@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { parseArgs } from 'node:util';
 import { join } from 'node:path';
-import { serveStdio } from '@modelcontextprotocol/server/stdio';
+import { StdioServerTransport } from '@modelcontextprotocol/server/stdio';
 import { createServer, notifyFeedback, SERVER_VERSION } from './mcp.js';
 import { watchFeedback } from './channel.js';
 import { findRepoRoot } from './git.js';
@@ -58,14 +58,16 @@ async function main(argv: string[]) {
       return;
     }
     case 'mcp': {
-      let current: ReturnType<typeof createServer> | undefined;
-      serveStdio(() => (current = createServer({ repoPath, channel: true })));
+      // A plain stdio connection on the 2025 handshake, not serveStdio: Claude Code only
+      // delivers channel events on that era, and serveStdio would accept a 2026 opening.
+      const current = createServer({ repoPath, channel: true });
+      await current.connect(new StdioServerTransport());
       // Push new comments to the agent while it is connected (MCP resource updates, plus a
       // Claude Code channel event when Claude was started with the arteffect channel).
       const feedbackWs = Workspace.open({ repoPath });
-      watchFeedback(() => feedbackWs, (e) => { if (current) void notifyFeedback(current, e); });
+      watchFeedback(() => feedbackWs, (e) => void notifyFeedback(current, e));
       // Let the viewer show that an agent is connected and can take feedback.
-      announce(homeStorePath(), { agent: () => current?.server.getClientVersion()?.name, repo: repoPath });
+      announce(homeStorePath(), { agent: () => current.server.getClientVersion()?.name, repo: repoPath });
       return;
     }
   }
