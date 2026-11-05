@@ -1,7 +1,7 @@
 {
   "name": "arteffect",
   "version": "0.1.0",
-  "description": "Open source, agent-agnostic tools for creating, versioning and reviewing agent artifacts.",
+  "description": "Open source, agent-agnostic tools for creating, versioning and reviewing agent exhibits.",
   "type": "module",
   "license": "MIT",
   "bin": {
@@ -30,7 +30,7 @@
   "keywords": [
     "mcp",
     "agents",
-    "artifacts",
+    "exhibits",
     "ai",
     "devtools"
   ],

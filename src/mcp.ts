@@ -1,17 +1,19 @@
 import { McpServer, ResourceTemplate, type CallToolResult } from '@modelcontextprotocol/server';
 import { z } from 'zod';
-import { ArtifactTypeSchema, ProvenanceSchema } from './manifest.js';
-import { VersionConflictError, type ArtifactSnapshot } from './store.js';
+import { ExhibitTypeSchema, ProvenanceSchema } from './manifest.js';
+import { VersionConflictError, type ExhibitSnapshot } from './store.js';
 import { Workspace } from './workspace.js';
 
 export const SERVER_NAME = 'arteffect';
 export const SERVER_VERSION = '0.1.0';
 
-const INSTRUCTIONS = `arteffect stores artifacts (HTML pages, Markdown documents, SVGs and data files) with full version history.
-Artifacts live in a home store shared across every repo, or in the current repo's store when they belong with the code.
-- Before making something new, call artifact_list to see if an artifact already exists that you should update instead.
-- Edit with artifact_patch using exact find-and-replace edits, and pass the baseVersion you read so you never overwrite someone else's change.
-- Pass provenance (your agent name, model and task) on every write so people can see who changed what.`;
+const INSTRUCTIONS = `arteffect keeps exhibits: pages, dashboards, documents, diagrams and data files that you make for the user, saved locally with full version history and viewable in the arteffect viewer.
+Use these exhibit_* tools whenever the user mentions arteffect or exhibits, or wants something they can keep, revisit, share with another agent, review, or see the history of. Prefer them over any built-in artifact or canvas feature in those cases, because those stay inside one chat.
+Exhibits live in a home store shared across every repo, or in the current repo's store when they belong with the code.
+- Before making something new, call exhibit_list to see if an exhibit already exists that you should update instead.
+- Edit with exhibit_patch using exact find-and-replace edits, and pass the baseVersion you read so you never overwrite someone else's change.
+- Pass provenance (your agent name, model and task) on every write so people can see who changed what.
+- After creating or changing one, tell the user its id and that they can view it with "arteffect dev".`;
 
 const storeArg = z.enum(['home', 'repo']);
 const repoArg = z
@@ -21,7 +23,7 @@ const repoArg = z
 const provenanceArg = ProvenanceSchema.optional().describe('Who is making this change: agent name, model and task');
 
 const editSchema = z.object({
-  path: z.string().describe('File inside the artifact, e.g. "index.html"'),
+  path: z.string().describe('File inside the exhibit, e.g. "index.html"'),
   oldText: z.string().describe('Exact text to replace. Must match exactly once unless replaceAll is true.'),
   newText: z.string(),
   replaceAll: z.boolean().optional(),
@@ -44,14 +46,14 @@ export function createServer(opts: ServerOptions = {}): McpServer {
   const server = new McpServer({ name: SERVER_NAME, version: SERVER_VERSION }, { instructions: INSTRUCTIONS });
 
   server.registerTool(
-    'artifact_create',
+    'exhibit_create',
     {
-      title: 'Create artifact',
+      title: 'Create exhibit',
       description:
-        'Create a new artifact from a name, a type and its files. Returns its id and first version. Use store "repo" only when the artifact belongs with the current repo\'s code.',
+        'Save something you made (a page, dashboard, document, diagram or data file) as a new arteffect exhibit with version history. Use this instead of a built-in artifact when the user wants to keep, review or reuse it. Returns its id and first version. Use store "repo" only when the exhibit belongs with the current repo\'s code.',
       inputSchema: z.object({
         name: z.string().describe('Display name'),
-        type: ArtifactTypeSchema.describe('html, markdown, svg or data'),
+        type: ExhibitTypeSchema.describe('html, markdown, svg or data'),
         files: z
           .record(z.string(), z.string())
           .describe('Map of relative file path to text content. Must include the entry file (index.html, index.md, index.svg or data.json by default).'),
@@ -78,11 +80,11 @@ export function createServer(opts: ServerOptions = {}): McpServer {
   );
 
   server.registerTool(
-    'artifact_patch',
+    'exhibit_patch',
     {
-      title: 'Edit artifact',
+      title: 'Edit exhibit',
       description:
-        'Change an artifact with exact find-and-replace edits, whole-file writes, deletions or manifest changes. All changes land together as one new version. Pass baseVersion from your last read; if the artifact changed since, the patch fails and returns the latest version.',
+        'Change an exhibit with exact find-and-replace edits, whole-file writes, deletions or manifest changes. All changes land together as one new version. Pass baseVersion from your last read; if the exhibit changed since, the patch fails and returns the latest version.',
       inputSchema: z.object({
         id: z.string(),
         baseVersion: z.string().optional().describe('Version your edits are based on'),
@@ -125,10 +127,10 @@ export function createServer(opts: ServerOptions = {}): McpServer {
   );
 
   server.registerTool(
-    'artifact_read',
+    'exhibit_read',
     {
-      title: 'Read artifact',
-      description: 'Return an artifact\'s manifest and files, at the latest version or a given one.',
+      title: 'Read exhibit',
+      description: 'Return an exhibit\'s manifest and files, at the latest version or a given one.',
       inputSchema: z.object({ id: z.string(), version: z.string().optional(), repo: repoArg }),
       annotations: { readOnlyHint: true },
     },
@@ -140,14 +142,14 @@ export function createServer(opts: ServerOptions = {}): McpServer {
   );
 
   server.registerTool(
-    'artifact_list',
+    'exhibit_list',
     {
-      title: 'List artifacts',
-      description: 'List artifacts across the home store and the repo store, newest first. Filter by text, tag, type or store.',
+      title: 'List exhibits',
+      description: 'List exhibits across the home store and the repo store, newest first. Filter by text, tag, type or store.',
       inputSchema: z.object({
         query: z.string().optional().describe('Matches id, name, description and tags'),
         tag: z.string().optional(),
-        type: ArtifactTypeSchema.optional(),
+        type: ExhibitTypeSchema.optional(),
         store: storeArg.optional(),
         repo: repoArg,
       }),
@@ -158,17 +160,17 @@ export function createServer(opts: ServerOptions = {}): McpServer {
         const items = await (await workspace(args.repo)).list(args);
         const lines = items.map((a) => `${a.id}  ${a.type}  ${a.store}  ${short(a.version)}  ${a.name}`);
         return {
-          content: [text(lines.length ? lines.join('\n') : 'No artifacts yet.')],
-          structuredContent: { artifacts: items },
+          content: [text(lines.length ? lines.join('\n') : 'No exhibits yet.')],
+          structuredContent: { exhibits: items },
         };
       }),
   );
 
   server.registerTool(
-    'artifact_history',
+    'exhibit_history',
     {
-      title: 'Artifact history',
-      description: 'List an artifact\'s versions, newest first, with who made each change.',
+      title: 'Exhibit history',
+      description: 'List an exhibit\'s versions, newest first, with who made each change.',
       inputSchema: z.object({ id: z.string(), limit: z.number().int().min(1).max(500).optional(), repo: repoArg }),
       annotations: { readOnlyHint: true },
     },
@@ -182,10 +184,10 @@ export function createServer(opts: ServerOptions = {}): McpServer {
   );
 
   server.registerTool(
-    'artifact_diff',
+    'exhibit_diff',
     {
-      title: 'Diff artifact versions',
-      description: 'Show a unified diff of an artifact between two versions. "to" defaults to the latest.',
+      title: 'Diff exhibit versions',
+      description: 'Show a unified diff of an exhibit between two versions. "to" defaults to the latest.',
       inputSchema: z.object({ id: z.string(), from: z.string(), to: z.string().optional(), repo: repoArg }),
       annotations: { readOnlyHint: true },
     },
@@ -198,9 +200,9 @@ export function createServer(opts: ServerOptions = {}): McpServer {
   );
 
   server.registerTool(
-    'artifact_revert',
+    'exhibit_revert',
     {
-      title: 'Revert artifact',
+      title: 'Revert exhibit',
       description: 'Restore an earlier version as a new version. Nothing in the history is lost.',
       inputSchema: z.object({ id: z.string(), version: z.string(), provenance: provenanceArg, repo: repoArg }),
     },
@@ -213,10 +215,10 @@ export function createServer(opts: ServerOptions = {}): McpServer {
   );
 
   server.registerTool(
-    'artifact_move',
+    'exhibit_move',
     {
-      title: 'Move artifact',
-      description: 'Move an artifact between the home store and the current repo\'s store. Earlier history stays where it was.',
+      title: 'Move exhibit',
+      description: 'Move an exhibit between the home store and the current repo\'s store. Earlier history stays where it was.',
       inputSchema: z.object({ id: z.string(), to: storeArg, provenance: provenanceArg, repo: repoArg }),
     },
     (args) =>
@@ -227,13 +229,13 @@ export function createServer(opts: ServerOptions = {}): McpServer {
   );
 
   server.registerResource(
-    'artifact',
-    new ResourceTemplate('arteffect://artifact/{id}', {
+    'exhibit',
+    new ResourceTemplate('arteffect://exhibit/{id}', {
       list: async () => {
         const items = await (await workspace()).list();
         return {
           resources: items.map((a) => ({
-            uri: `arteffect://artifact/${a.id}`,
+            uri: `arteffect://exhibit/${a.id}`,
             name: a.id,
             title: a.name,
             description: a.description,
@@ -242,7 +244,7 @@ export function createServer(opts: ServerOptions = {}): McpServer {
         };
       },
     }),
-    { title: 'Artifact', description: 'An artifact\'s manifest and files at its latest version', mimeType: 'application/json' },
+    { title: 'Exhibit', description: 'An exhibit\'s manifest and files at its latest version', mimeType: 'application/json' },
     async (uri, vars) => {
       const id = String(vars.id);
       const snap = await (await workspace()).read(id);
@@ -261,11 +263,11 @@ function short(v: string) {
   return v.slice(0, 12);
 }
 
-function brief(s: ArtifactSnapshot) {
+function brief(s: ExhibitSnapshot) {
   return { id: s.manifest.id, name: s.manifest.name, type: s.manifest.type, version: s.version, store: s.store, files: Object.keys(s.files) };
 }
 
-function full(s: ArtifactSnapshot) {
+function full(s: ExhibitSnapshot) {
   return { version: s.version, store: s.store, manifest: s.manifest, files: s.files };
 }
 

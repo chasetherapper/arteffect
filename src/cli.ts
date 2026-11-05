@@ -8,18 +8,18 @@ import { STORE_DIR, Workspace } from './workspace.js';
 import { Store } from './store.js';
 import { startViewer } from './viewer/server.js';
 
-const HELP = `arteffect ${SERVER_VERSION}: version and review artifacts made by any agent
+const HELP = `arteffect ${SERVER_VERSION}: version and review exhibits made by any agent
 
 Usage:
   arteffect init [--repo]            Set up the home store (and this repo's store with --repo)
   arteffect mcp [--repo <path>]      Start the MCP server over stdio
-  arteffect dev [--port 4400]        Open the viewer: browse, preview and diff artifacts live
-  arteffect ls [query]               List artifacts
-  arteffect show <id> [--version v]  Print an artifact's manifest and files
-  arteffect log <id>                 Show an artifact's versions
+  arteffect dev [--port 4400]        Open the viewer: browse, preview and diff exhibits live
+  arteffect ls [query]               List exhibits
+  arteffect show <id> [--version v]  Print an exhibit's manifest and files
+  arteffect log <id>                 Show an exhibit's versions
   arteffect diff <id> <from> [to]    Diff two versions
   arteffect revert <id> <version>    Restore an earlier version as a new one
-  arteffect move <id> --to home|repo Move an artifact between stores
+  arteffect move <id> --to home|repo Move an exhibit between stores
 
 The repo store is picked up from the current directory's git repo when it has a ${STORE_DIR}/ folder.
 Set ARTEFFECT_HOME to move the home store (default ~/${STORE_DIR}).`;
@@ -67,7 +67,7 @@ async function main(argv: string[]) {
     const port = typeof values.port === 'string' ? Number(values.port) : 4400;
     const viewer = await startViewer(ws, { port });
     console.log(`arteffect viewer running at ${viewer.url}`);
-    console.log(`Artifacts are sandboxed on ${viewer.contentOrigin}. Press Ctrl+C to stop.`);
+    console.log(`Exhibits are sandboxed on ${viewer.contentOrigin}. Press Ctrl+C to stop.`);
     return;
   }
 
@@ -78,7 +78,7 @@ async function main(argv: string[]) {
   switch (cmd) {
     case 'ls': {
       const items = await ws.list({ query: rest[0] });
-      if (!items.length) return console.log('No artifacts yet.');
+      if (!items.length) return console.log('No exhibits yet.');
       for (const a of items) console.log(`${a.id.padEnd(40)} ${a.type.padEnd(8)} ${a.store.padEnd(4)} ${a.version.slice(0, 12)}  ${a.name}`);
       return;
     }

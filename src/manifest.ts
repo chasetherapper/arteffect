@@ -1,16 +1,16 @@
 import { z } from 'zod';
 
-/** Version of the artifact.json format this package reads and writes. */
+/** Version of the exhibit.json format this package reads and writes. */
 export const SPEC_VERSION = '0.1';
 
-/** Artifact ids are lowercase slugs, unique across every store. */
+/** Exhibit ids are lowercase slugs, unique across every store. */
 export const ID_PATTERN = /^[a-z0-9][a-z0-9-]{0,63}$/;
 
-export const ArtifactTypeSchema = z.enum(['html', 'markdown', 'svg', 'data']);
-export type ArtifactType = z.infer<typeof ArtifactTypeSchema>;
+export const ExhibitTypeSchema = z.enum(['html', 'markdown', 'svg', 'data']);
+export type ExhibitType = z.infer<typeof ExhibitTypeSchema>;
 
-/** Default entry file for each artifact type. */
-export const DEFAULT_ENTRY: Record<ArtifactType, string> = {
+/** Default entry file for each exhibit type. */
+export const DEFAULT_ENTRY: Record<ExhibitType, string> = {
   html: 'index.html',
   markdown: 'index.md',
   svg: 'index.svg',
@@ -29,7 +29,7 @@ export const PermissionsSchema = z.object({
     .array(z.string().max(253))
     .max(50)
     .default([])
-    .describe('Hosts the rendered artifact may load from or call, e.g. "cdn.jsdelivr.net". Empty means no network.'),
+    .describe('Hosts the rendered exhibit may load from or call, e.g. "cdn.jsdelivr.net". Empty means no network.'),
 });
 
 export const ManifestSchema = z.object({
@@ -37,7 +37,7 @@ export const ManifestSchema = z.object({
   id: z.string().regex(ID_PATTERN),
   name: z.string().min(1).max(200),
   description: z.string().max(2000).optional(),
-  type: ArtifactTypeSchema,
+  type: ExhibitTypeSchema,
   entry: z.string().min(1),
   data: z
     .record(z.string().regex(/^[A-Za-z_][A-Za-z0-9_-]*$/), z.string())
@@ -51,11 +51,11 @@ export const ManifestSchema = z.object({
 });
 export type Manifest = z.infer<typeof ManifestSchema>;
 
-export const MANIFEST_FILE = 'artifact.json';
+export const MANIFEST_FILE = 'exhibit.json';
 
 /**
- * Checks that a file path inside an artifact is relative, normalized and stays
- * inside the artifact folder. Returns the normalized path or throws.
+ * Checks that a file path inside an exhibit is relative, normalized and stays
+ * inside the exhibit folder. Returns the normalized path or throws.
  */
 export function checkFilePath(path: string): string {
   const p = path.replace(/\\/g, '/');
@@ -87,5 +87,5 @@ export function makeId(name: string): string {
     .slice(0, 48)
     .replace(/-+$/g, '');
   const suffix = Math.random().toString(16).slice(2, 8).padEnd(6, '0');
-  return `${slug || 'artifact'}-${suffix}`;
+  return `${slug || 'exhibit'}-${suffix}`;
 }

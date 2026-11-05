@@ -10,25 +10,25 @@ import {
   checkFilePath,
   makeId,
   validateManifest,
-  type ArtifactType,
+  type ExhibitType,
   type Manifest,
   type Provenance,
 } from './manifest.js';
 
 export type StoreKind = 'home' | 'repo';
 
-export interface ArtifactSummary {
+export interface ExhibitSummary {
   id: string;
   name: string;
   description?: string;
-  type: ArtifactType;
+  type: ExhibitType;
   tags: string[];
   version: string;
   updatedAt: string;
   store: StoreKind;
 }
 
-export interface ArtifactSnapshot {
+export interface ExhibitSnapshot {
   manifest: Manifest;
   files: Record<string, string>;
   version: string;
@@ -46,7 +46,7 @@ export interface HistoryEntry {
 
 export interface CreateInput {
   name: string;
-  type: ArtifactType;
+  type: ExhibitType;
   files: Record<string, string>;
   id?: string;
   entry?: string;
@@ -81,10 +81,10 @@ export class VersionConflictError extends Error {
   constructor(
     readonly id: string,
     readonly baseVersion: string,
-    readonly current: ArtifactSnapshot,
+    readonly current: ExhibitSnapshot,
   ) {
     super(
-      `Artifact ${id} changed since version ${baseVersion.slice(0, 12)}; the latest is ${current.version.slice(0, 12)}. Re-read it and apply your edits to the latest version.`,
+      `Exhibit ${id} changed since version ${baseVersion.slice(0, 12)}; the latest is ${current.version.slice(0, 12)}. Re-read it and apply your edits to the latest version.`,
     );
   }
 }
@@ -95,12 +95,12 @@ const FIELD = '\x1f';
 const RECORD = '\x1e';
 
 /**
- * A folder of artifacts with its own git history. The history lives in
+ * A folder of exhibits with its own git history. The history lives in
  * `<root>/history`, separate from any project repository the folder sits in.
  */
 export class Store {
   readonly gitDir: string;
-  readonly artifactsDir: string;
+  readonly exhibitsDir: string;
   private queue: Promise<unknown> = Promise.resolve();
 
   private constructor(
@@ -108,13 +108,13 @@ export class Store {
     readonly kind: StoreKind,
   ) {
     this.gitDir = join(root, 'history');
-    this.artifactsDir = join(root, 'artifacts');
+    this.exhibitsDir = join(root, 'exhibits');
   }
 
   /** Opens a store, creating it on first use. */
   static async open(root: string, kind: StoreKind): Promise<Store> {
     const store = new Store(root, kind);
-    await mkdir(store.artifactsDir, { recursive: true });
+    await mkdir(store.exhibitsDir, { recursive: true });
     if (!existsSync(join(store.gitDir, 'HEAD'))) {
       await git(store.gitDir, root, ['init', '--quiet', '--initial-branch=main']);
       await writeFile(join(root, '.gitignore'), 'history/\n.lock\n');
@@ -134,11 +134,11 @@ export class Store {
   }
 
   private dir(id: string): string {
-    return join(this.artifactsDir, id);
+    return join(this.exhibitsDir, id);
   }
 
   private rel(id: string): string {
-    return `artifacts/${id}`;
+    return `exhibits/${id}`;
   }
 
   has(id: string): boolean {
@@ -146,14 +146,14 @@ export class Store {
   }
 
   async ids(): Promise<string[]> {
-    const entries = await readdir(this.artifactsDir, { withFileTypes: true });
+    const entries = await readdir(this.exhibitsDir, { withFileTypes: true });
     return entries.filter((e) => e.isDirectory() && this.has(e.name)).map((e) => e.name).sort();
   }
 
   // ---- reads -------------------------------------------------------------
 
-  async list(): Promise<ArtifactSummary[]> {
-    const out: ArtifactSummary[] = [];
+  async list(): Promise<ExhibitSummary[]> {
+    const out: ExhibitSummary[] = [];
     for (const id of await this.ids()) {
       const manifest = JSON.parse(await readFile(join(this.dir(id), MANIFEST_FILE), 'utf8')) as Manifest;
       const [version = '', updatedAt = ''] = (await this.git(['log', '-1', `--format=%H${FIELD}%aI`, '--', this.rel(id)]))
@@ -173,19 +173,19 @@ export class Store {
     return out;
   }
 
-  /** Reads an artifact at its latest version, or at `version` if given. */
-  read(id: string, version?: string): Promise<ArtifactSnapshot> {
+  /** Reads an exhibit at its latest version, or at `version` if given. */
+  read(id: string, version?: string): Promise<ExhibitSnapshot> {
     return this.locked(() => this.readUnlocked(id, version));
   }
 
-  private async readUnlocked(id: string, version?: string): Promise<ArtifactSnapshot> {
+  private async readUnlocked(id: string, version?: string): Promise<ExhibitSnapshot> {
     this.mustHave(id);
     await this.commitExternalEdits(id);
     const latest = await this.latestVersion(id);
     const ref = version ? await this.resolveVersion(id, version) : latest;
     const prefix = `${this.rel(id)}/`;
     const paths = (await this.git(['ls-tree', '-r', '--name-only', ref, '--', prefix])).split('\n').filter(Boolean);
-    if (paths.length === 0) throw new NotFoundError(`Artifact ${id} has no files at version ${version}`);
+    if (paths.length === 0) throw new NotFoundError(`Exhibit ${id} has no files at version ${version}`);
     const files: Record<string, string> = {};
     let manifest: Manifest | undefined;
     for (const p of paths) {
@@ -194,7 +194,7 @@ export class Store {
       if (name === MANIFEST_FILE) manifest = JSON.parse(content);
       else files[name] = content;
     }
-    if (!manifest) throw new Error(`Artifact ${id} has no ${MANIFEST_FILE} at ${ref}`);
+    if (!manifest) throw new Error(`Exhibit ${id} has no ${MANIFEST_FILE} at ${ref}`);
     return { manifest, files, version: ref, store: this.kind };
   }
 
@@ -213,7 +213,7 @@ export class Store {
       });
   }
 
-  /** Unified diff of an artifact between two versions (`to` defaults to the latest). */
+  /** Unified diff of an exhibit between two versions (`to` defaults to the latest). */
   async diff(id: string, from: string, to?: string): Promise<string> {
     this.mustHave(id);
     const a = await this.resolveVersion(id, from);
@@ -223,11 +223,11 @@ export class Store {
 
   // ---- writes ------------------------------------------------------------
 
-  create(input: CreateInput): Promise<ArtifactSnapshot> {
+  create(input: CreateInput): Promise<ExhibitSnapshot> {
     return this.locked(async () => {
       const id = input.id ?? makeId(input.name);
       if (!ID_PATTERN.test(id)) throw new Error(`Invalid id "${id}"`);
-      if (this.has(id)) throw new Error(`Artifact ${id} already exists`);
+      if (this.has(id)) throw new Error(`Exhibit ${id} already exists`);
       const files = normalizeFiles(input.files);
       const manifest = validateManifest(
         {
@@ -244,13 +244,13 @@ export class Store {
         },
         files,
       );
-      await this.writeArtifact(id, manifest, files);
+      await this.writeExhibit(id, manifest, files);
       await this.commit(id, input.summary ?? `Create ${manifest.name}`, input.provenance);
       return this.readUnlocked(id);
     });
   }
 
-  patch(id: string, input: PatchInput): Promise<ArtifactSnapshot> {
+  patch(id: string, input: PatchInput): Promise<ExhibitSnapshot> {
     return this.locked(async () => {
       const current = await this.readUnlocked(id);
       if (input.baseVersion) {
@@ -279,7 +279,7 @@ export class Store {
         },
         files,
       );
-      await this.writeArtifact(id, manifest, files);
+      await this.writeExhibit(id, manifest, files);
       const committed = await this.commit(id, input.summary ?? `Update ${manifest.name}`, input.provenance);
       if (!committed) return current;
       return this.readUnlocked(id);
@@ -287,27 +287,27 @@ export class Store {
   }
 
   /** Restores an earlier version as a new version. History is kept. */
-  revert(id: string, version: string, provenance?: Provenance): Promise<ArtifactSnapshot> {
+  revert(id: string, version: string, provenance?: Provenance): Promise<ExhibitSnapshot> {
     return this.locked(async () => {
       const old = await this.readUnlocked(id, version);
-      await this.writeArtifact(id, old.manifest, old.files);
+      await this.writeExhibit(id, old.manifest, old.files);
       await this.commit(id, `Revert to ${old.version.slice(0, 12)}`, provenance);
       return this.readUnlocked(id);
     });
   }
 
-  /** Adds an artifact that already has an id and manifest, e.g. one moved from another store. */
-  importArtifact(snapshot: { manifest: Manifest; files: Record<string, string> }, summary: string, provenance?: Provenance): Promise<ArtifactSnapshot> {
+  /** Adds an exhibit that already has an id and manifest, e.g. one moved from another store. */
+  importExhibit(snapshot: { manifest: Manifest; files: Record<string, string> }, summary: string, provenance?: Provenance): Promise<ExhibitSnapshot> {
     return this.locked(async () => {
       const { manifest, files } = snapshot;
-      if (this.has(manifest.id)) throw new Error(`Artifact ${manifest.id} already exists in the ${this.kind} store`);
-      await this.writeArtifact(manifest.id, validateManifest(manifest, files), files);
+      if (this.has(manifest.id)) throw new Error(`Exhibit ${manifest.id} already exists in the ${this.kind} store`);
+      await this.writeExhibit(manifest.id, validateManifest(manifest, files), files);
       await this.commit(manifest.id, summary, provenance);
       return this.readUnlocked(manifest.id);
     });
   }
 
-  /** Removes an artifact's files. Its history stays in this store. */
+  /** Removes an exhibit's files. Its history stays in this store. */
   remove(id: string, summary: string, provenance?: Provenance): Promise<void> {
     return this.locked(async () => {
       this.mustHave(id);
@@ -319,16 +319,16 @@ export class Store {
   // ---- internals ---------------------------------------------------------
 
   private mustHave(id: string) {
-    if (!this.has(id)) throw new NotFoundError(`No artifact with id ${id} in the ${this.kind} store`);
+    if (!this.has(id)) throw new NotFoundError(`No exhibit with id ${id} in the ${this.kind} store`);
   }
 
   private async latestVersion(id: string): Promise<string> {
     const v = (await this.git(['log', '-1', '--format=%H', '--', this.rel(id)])).trim();
-    if (!v) throw new NotFoundError(`Artifact ${id} has no history`);
+    if (!v) throw new NotFoundError(`Exhibit ${id} has no history`);
     return v;
   }
 
-  /** Resolves a full or abbreviated version to a full commit id that touched this artifact. */
+  /** Resolves a full or abbreviated version to a full commit id that touched this exhibit. */
   private async resolveVersion(id: string, version: string): Promise<string> {
     if (!/^[0-9a-f]{4,64}$/i.test(version)) throw new Error(`Invalid version "${version}"`);
     let full: string;
@@ -348,7 +348,7 @@ export class Store {
     if (status) await this.commit(id, 'Edit outside arteffect', { agent: 'external' });
   }
 
-  private async writeArtifact(id: string, manifest: Manifest, files: Record<string, string>) {
+  private async writeExhibit(id: string, manifest: Manifest, files: Record<string, string>) {
     const dir = this.dir(id);
     await rm(dir, { recursive: true, force: true });
     await mkdir(dir, { recursive: true });
@@ -360,13 +360,13 @@ export class Store {
     await writeFile(join(dir, MANIFEST_FILE), JSON.stringify(manifest, null, 2) + '\n');
   }
 
-  /** Commits the artifact's folder. Returns false if nothing changed. */
+  /** Commits the exhibit's folder. Returns false if nothing changed. */
   private async commit(id: string, summary: string, provenance?: Provenance): Promise<boolean> {
     await this.git(['add', '-A', '--', this.rel(id)]);
     const staged = (await this.git(['diff', '--cached', '--name-only', '--', this.rel(id)])).trim();
     if (!staged) return false;
     const oneLine = (s: string) => s.replace(/\s+/g, ' ').trim();
-    const trailers = [`Arteffect-Artifact: ${id}`];
+    const trailers = [`Arteffect-Exhibit: ${id}`];
     if (provenance?.agent) trailers.push(`Arteffect-Agent: ${oneLine(provenance.agent)}`);
     if (provenance?.model) trailers.push(`Arteffect-Model: ${oneLine(provenance.model)}`);
     if (provenance?.task) trailers.push(`Arteffect-Task: ${oneLine(provenance.task).slice(0, 500)}`);

@@ -89,7 +89,7 @@ export const APP_HTML = /* html */ `<!doctype html>
 </header>
 <aside>
   <div class="filters">
-    <input id="q" type="search" placeholder="Search artifacts" aria-label="Search artifacts">
+    <input id="q" type="search" placeholder="Search exhibits" aria-label="Search exhibits">
     <div class="seg" role="group" aria-label="Store">
       <button data-store="" aria-pressed="true">All</button>
       <button data-store="home" aria-pressed="false">Home</button>
@@ -100,7 +100,7 @@ export const APP_HTML = /* html */ `<!doctype html>
 </aside>
 <main id="main"></main>
 <script>
-const state = { artifacts: [], contentOrigin: '', store: '', q: '', current: null, detail: null, version: null, tab: 'preview', diffFor: null };
+const state = { exhibits: [], contentOrigin: '', store: '', q: '', current: null, detail: null, version: null, tab: 'preview', diffFor: null };
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const short = (v) => (v || '').slice(0, 7);
@@ -133,21 +133,21 @@ function writeHash() {
 }
 
 async function loadList() {
-  const data = await api('/api/artifacts');
-  state.artifacts = data.artifacts;
+  const data = await api('/api/exhibits');
+  state.exhibits = data.exhibits;
   state.contentOrigin = data.contentOrigin;
   $('#repo').textContent = data.repo ? 'repo: ' + data.repo : '';
   renderList();
 }
 function visible() {
   const q = state.q.toLowerCase();
-  return state.artifacts.filter((a) => (!state.store || a.store === state.store) && (!q || [a.id, a.name, a.description, ...(a.tags || [])].join(' ').toLowerCase().includes(q)));
+  return state.exhibits.filter((a) => (!state.store || a.store === state.store) && (!q || [a.id, a.name, a.description, ...(a.tags || [])].join(' ').toLowerCase().includes(q)));
 }
 function renderList() {
   const items = visible();
   $('#list').innerHTML = items.length
     ? items.map((a) => '<li><a href="#/' + esc(a.id) + '" aria-current="' + (a.id === state.current) + '"><div class="name">' + esc(a.name) + '</div><div class="meta"><span>' + esc(a.type) + '</span><span class="tag ' + esc(a.store) + '">' + esc(a.store) + '</span><span>' + ago(a.updatedAt) + '</span></div></a></li>').join('')
-    : '<li class="meta" style="padding:12px">No artifacts match.</li>';
+    : '<li class="meta" style="padding:12px">No exhibits match.</li>';
 }
 
 async function select(id, version, tab) {
@@ -157,7 +157,7 @@ async function select(id, version, tab) {
   renderList();
   if (!id) return renderEmpty();
   try {
-    state.detail = await api('/api/artifacts/' + encodeURIComponent(id));
+    state.detail = await api('/api/exhibits/' + encodeURIComponent(id));
   } catch (e) {
     state.detail = null;
     $('#main').innerHTML = '<div class="empty"><h2>Not found</h2><p>' + esc(e.message) + '</p></div>';
@@ -168,9 +168,9 @@ async function select(id, version, tab) {
 }
 
 function renderEmpty() {
-  $('#main').innerHTML = state.artifacts.length
-    ? '<div class="empty"><h2>Pick an artifact</h2><p>Choose one from the list to preview it and see its history.</p></div>'
-    : '<div class="empty"><h2>No artifacts yet</h2><p>Connect arteffect to your agent, then ask it to make something. It will show up here as soon as it is created.</p><code>claude mcp add arteffect -- npx -y arteffect mcp</code></div>';
+  $('#main').innerHTML = state.exhibits.length
+    ? '<div class="empty"><h2>Pick an exhibit</h2><p>Choose one from the list to preview it and see its history.</p></div>'
+    : '<div class="empty"><h2>No exhibits yet</h2><p>Connect arteffect to your agent, then ask it to make something. It will show up here as soon as it is created.</p><code>claude mcp add arteffect -- npx -y arteffect mcp</code></div>';
 }
 
 function frameSrc() {
@@ -207,10 +207,10 @@ async function renderChanges() {
   const out = $('#diff');
   if (!prev) { out.innerHTML = '<span class="f">First version: nothing to compare against.</span>'; return; }
   out.textContent = 'Loading…';
-  const { diff } = await api('/api/artifacts/' + encodeURIComponent(state.current) + '/diff?from=' + prev.version + '&to=' + state.diffFor);
+  const { diff } = await api('/api/exhibits/' + encodeURIComponent(state.current) + '/diff?from=' + prev.version + '&to=' + state.diffFor);
   out.innerHTML = diff.split('\\n').filter((l) => !/^(index |--- |\\+\\+\\+ |new file mode|deleted file mode)/.test(l)).map((l) => {
     const cls = l.startsWith('diff --git') ? 'f' : l.startsWith('@@') ? 'h' : l.startsWith('+') ? 'a' : l.startsWith('-') ? 'd' : '';
-    const text = l.startsWith('diff --git') ? l.replace(/^diff --git a\\/artifacts\\/[^/]+\\/(\\S+).*$/, '$1') : l;
+    const text = l.startsWith('diff --git') ? l.replace(/^diff --git a\\/exhibits\\/[^/]+\\/(\\S+).*$/, '$1') : l;
     return '<span class="' + cls + '">' + (esc(text) || ' ') + '</span>';
   }).join('') || '<span>No differences.</span>';
 }
@@ -225,7 +225,7 @@ function connect() {
     await loadList();
     if (state.current && (ids.length === 0 || ids.includes(state.current))) {
       const wasLatest = !state.version;
-      try { state.detail = await api('/api/artifacts/' + encodeURIComponent(state.current)); } catch { return select(null); }
+      try { state.detail = await api('/api/exhibits/' + encodeURIComponent(state.current)); } catch { return select(null); }
       if (wasLatest) state.diffFor = state.detail.version;
       render();
     } else if (!state.current) renderEmpty();
@@ -243,7 +243,7 @@ window.addEventListener('hashchange', () => { const h = readHash(); if (h.id !==
 (async () => {
   await loadList();
   const h = readHash();
-  await select(h.id || (state.artifacts[0] && state.artifacts[0].id) || null, h.version, h.tab);
+  await select(h.id || (state.exhibits[0] && state.exhibits[0].id) || null, h.version, h.tab);
   connect();
 })();
 </script>

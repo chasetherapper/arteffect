@@ -38,7 +38,7 @@ function mimeFor(path: string): string {
 }
 
 /**
- * The content security policy for one artifact: nothing outside the artifact
+ * The content security policy for one exhibit: nothing outside the exhibit
  * loads unless its manifest lists the host under permissions.network.
  */
 export function contentSecurityPolicy(manifest: Manifest): string {
@@ -90,7 +90,7 @@ function json(res: ServerResponse, status: number, value: unknown) {
   send(res, status, JSON.stringify(value), { 'content-type': 'application/json; charset=utf-8' });
 }
 
-/** Starts the local viewer: the app on one origin and artifact content on another. */
+/** Starts the local viewer: the app on one origin and exhibit content on another. */
 export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}): Promise<Viewer> {
   const host = opts.host ?? '127.0.0.1';
   const clients = new Set<ServerResponse>();
@@ -154,10 +154,10 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
         req.on('close', () => clients.delete(res));
         return;
       }
-      if (p === '/api/artifacts') {
-        return json(res, 200, { contentOrigin, repo: workspace.repo ? workspace.repoPath : null, artifacts: await workspace.list() });
+      if (p === '/api/exhibits') {
+        return json(res, 200, { contentOrigin, repo: workspace.repo ? workspace.repoPath : null, exhibits: await workspace.list() });
       }
-      const one = p.match(/^\/api\/artifacts\/([a-z0-9-]+)$/);
+      const one = p.match(/^\/api\/exhibits\/([a-z0-9-]+)$/);
       if (one) {
         const id = one[1];
         const store = workspace.storeFor(id);
@@ -165,7 +165,7 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
         const history = await store.history(id, 200);
         return json(res, 200, { manifest: snap.manifest, version: snap.version, store: snap.store, files: Object.keys(snap.files), history });
       }
-      const diff = p.match(/^\/api\/artifacts\/([a-z0-9-]+)\/diff$/);
+      const diff = p.match(/^\/api\/exhibits\/([a-z0-9-]+)\/diff$/);
       if (diff) {
         const from = url.searchParams.get('from');
         const to = url.searchParams.get('to') ?? undefined;
@@ -188,7 +188,7 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
     for (const c of clients) c.write(msg);
   };
   const watchers: FSWatcher[] = workspace.stores().map((s) =>
-    watch(s.artifactsDir, { recursive: true }, (_event, filename) => {
+    watch(s.exhibitsDir, { recursive: true }, (_event, filename) => {
       const id = filename?.toString().split(/[\\/]/)[0];
       if (id) pending.add(id);
       clearTimeout(timer);

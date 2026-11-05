@@ -2,7 +2,7 @@ import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { findRepoRoot } from './git.js';
 import type { Provenance } from './manifest.js';
-import { NotFoundError, Store, type ArtifactSnapshot, type ArtifactSummary, type CreateInput, type StoreKind } from './store.js';
+import { NotFoundError, Store, type ExhibitSnapshot, type ExhibitSummary, type CreateInput, type StoreKind } from './store.js';
 
 export const STORE_DIR = '.arteffect';
 
@@ -20,7 +20,7 @@ export interface ListFilter {
 
 /**
  * The home store plus, optionally, one repo's store, shown as one set of
- * artifacts. Ids are unique across both.
+ * exhibits. Ids are unique across both.
  */
 export class Workspace {
   private constructor(
@@ -51,7 +51,7 @@ export class Workspace {
 
   storeFor(id: string): Store {
     const store = this.stores().find((s) => s.has(id));
-    if (!store) throw new NotFoundError(`No artifact with id ${id}`);
+    if (!store) throw new NotFoundError(`No exhibit with id ${id}`);
     return store;
   }
 
@@ -69,7 +69,7 @@ export class Workspace {
     return this.home;
   }
 
-  async list(filter: ListFilter = {}): Promise<ArtifactSummary[]> {
+  async list(filter: ListFilter = {}): Promise<ExhibitSummary[]> {
     const stores = filter.store ? [this.target(filter.store)] : this.stores();
     const all = (await Promise.all(stores.map((s) => s.list()))).flat();
     const q = filter.query?.toLowerCase();
@@ -80,8 +80,8 @@ export class Workspace {
       .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
   }
 
-  async create(input: CreateInput & { store?: StoreKind }): Promise<ArtifactSnapshot> {
-    if (input.id && this.stores().some((s) => s.has(input.id!))) throw new Error(`Artifact ${input.id} already exists`);
+  async create(input: CreateInput & { store?: StoreKind }): Promise<ExhibitSnapshot> {
+    if (input.id && this.stores().some((s) => s.has(input.id!))) throw new Error(`Exhibit ${input.id} already exists`);
     return this.target(input.store).create(input);
   }
 
@@ -90,15 +90,15 @@ export class Workspace {
   }
 
   /**
-   * Moves an artifact between the home store and the repo store. The latest
+   * Moves an exhibit between the home store and the repo store. The latest
    * version moves; earlier history stays in the store it came from.
    */
-  async move(id: string, to: StoreKind, provenance?: Provenance): Promise<ArtifactSnapshot> {
+  async move(id: string, to: StoreKind, provenance?: Provenance): Promise<ExhibitSnapshot> {
     const from = this.storeFor(id);
     const dest = this.target(to);
-    if (from === dest) throw new Error(`Artifact ${id} is already in the ${to} store`);
+    if (from === dest) throw new Error(`Exhibit ${id} is already in the ${to} store`);
     const snap = await from.read(id);
-    const moved = await dest.importArtifact(snap, `Move ${snap.manifest.name} from the ${from.kind} store (was ${snap.version.slice(0, 12)})`, provenance);
+    const moved = await dest.importExhibit(snap, `Move ${snap.manifest.name} from the ${from.kind} store (was ${snap.version.slice(0, 12)})`, provenance);
     await from.remove(id, `Move ${snap.manifest.name} to the ${to} store`, provenance);
     return moved;
   }

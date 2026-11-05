@@ -17,18 +17,18 @@ describe('viewer', () => {
     await home.cleanup();
   });
 
-  it('serves the app and lists artifacts with the content origin', async () => {
+  it('serves the app and lists exhibits with the content origin', async () => {
     const a = await ws.create({ name: 'Page', type: 'html', files: { 'index.html': '<h1>Hi</h1>' } });
     const html = await (await fetch(viewer.url)).text();
     expect(html).toContain('<title>arteffect</title>');
-    const list = await (await fetch(`${viewer.url}/api/artifacts`)).json();
+    const list = await (await fetch(`${viewer.url}/api/exhibits`)).json();
     expect(list.contentOrigin).toBe(viewer.contentOrigin);
-    expect(list.artifacts.map((x: { id: string }) => x.id)).toEqual([a.manifest.id]);
-    const detail = await (await fetch(`${viewer.url}/api/artifacts/${a.manifest.id}`)).json();
+    expect(list.exhibits.map((x: { id: string }) => x.id)).toEqual([a.manifest.id]);
+    const detail = await (await fetch(`${viewer.url}/api/exhibits/${a.manifest.id}`)).json();
     expect(detail.history).toHaveLength(1);
   });
 
-  it('serves artifact files on a separate origin with a strict CSP', async () => {
+  it('serves exhibit files on a separate origin with a strict CSP', async () => {
     expect(new URL(viewer.contentOrigin).port).not.toBe(new URL(viewer.url).port);
     const a = await ws.create({
       name: 'Dash',
@@ -56,11 +56,11 @@ describe('viewer', () => {
     expect(latest).toContain('<p>Two</p>');
     const old = await (await fetch(`${viewer.contentOrigin}/a/${a.manifest.id}/${a.version.slice(0, 8)}/`)).text();
     expect(old).toContain('<p>One</p>');
-    const { diff } = await (await fetch(`${viewer.url}/api/artifacts/${a.manifest.id}/diff?from=${a.version}&to=${b.version}`)).json();
+    const { diff } = await (await fetch(`${viewer.url}/api/exhibits/${a.manifest.id}/diff?from=${a.version}&to=${b.version}`)).json();
     expect(diff).toContain('+Two');
   });
 
-  it('pushes a change event when an artifact is edited', async () => {
+  it('pushes a change event when an exhibit is edited', async () => {
     const a = await ws.create({ name: 'Live', type: 'html', files: { 'index.html': 'v1' } });
     const res = await fetch(`${viewer.url}/api/events`);
     const reader = res.body!.getReader();

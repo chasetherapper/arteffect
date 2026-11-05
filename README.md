@@ -1,10 +1,10 @@
 # arteffect
 
-Open source, agent-agnostic tools for creating, versioning and reviewing the artifacts agents make: pages, dashboards, documents, diagrams and data.
+Open source, agent-agnostic tools for creating, versioning and reviewing the exhibits agents make: pages, dashboards, documents, diagrams and data. Chat apps call these artifacts; arteffect calls them exhibits so agents never confuse its tools with a host's built-in artifact feature.
 
-Any agent that speaks [MCP](https://modelcontextprotocol.io) (Claude Code, Cursor, Codex and others) can create an artifact, edit it, see its history and roll it back. Every edit is a version you can diff, with a record of which agent made it and why.
+Any agent that speaks [MCP](https://modelcontextprotocol.io) (Claude Code, Cursor, Codex and others) can create an exhibit, edit it, see its history and roll it back. Every edit is a version you can diff, with a record of which agent made it and why.
 
-> Status: early. This has the artifact format, the stores, the MCP server, the CLI and a live local viewer. Comments and feedback to agents, the render check and PR previews come next.
+> Status: early. This has the exhibit format, the stores, the MCP server, the CLI and a live local viewer. Comments and feedback to agents, the render check and PR previews come next.
 
 ## Quick start
 
@@ -13,7 +13,7 @@ npx arteffect init                    # set up the home store and print MCP conf
 claude mcp add arteffect -- npx -y arteffect mcp
 ```
 
-Then ask your agent to make something, for example "make a dashboard of this CSV as an artifact", and open the viewer:
+Then ask your agent to make something, for example "make a dashboard of this CSV as an exhibit", and open the viewer:
 
 ```sh
 npx arteffect dev                     # http://127.0.0.1:4400
@@ -21,17 +21,17 @@ npx arteffect dev                     # http://127.0.0.1:4400
 
 ## Viewer
 
-`arteffect dev` opens a local canvas that lists every artifact in both stores, previews it, and updates live as agents edit it. The Changes tab shows each version with the agent, model and task behind it, and a diff against the version before.
+`arteffect dev` opens a local canvas that lists every exhibit in both stores, previews it, and updates live as agents edit it. The Changes tab shows each version with the agent, model and task behind it, and a diff against the version before.
 
-Artifacts run in a sandboxed iframe on a separate origin (the next port up) with a strict content security policy: nothing outside the artifact loads unless its manifest lists the host under `permissions.network`. Markdown is rendered, and SVGs are shown as images so their scripts never run.
+Exhibits run in a sandboxed iframe on a separate origin (the next port up) with a strict content security policy: nothing outside the exhibit loads unless its manifest lists the host under `permissions.network`. Markdown is rendered, and SVGs are shown as images so their scripts never run.
 
 ## How it works
 
-**An artifact is a folder.** It holds an `artifact.json` manifest and its files. Any tool can read or write one; see [`schema/artifact.schema.json`](schema/artifact.schema.json) and [`examples/`](examples).
+**An exhibit is a folder.** It holds an `exhibit.json` manifest and its files. Any tool can read or write one; see [`schema/exhibit.schema.json`](schema/exhibit.schema.json) and [`examples/`](examples).
 
 ```
 launch-dashboard-3fa91c/
-  artifact.json
+  exhibit.json
   index.html
   data/weekly.json
 ```
@@ -49,37 +49,37 @@ launch-dashboard-3fa91c/
 **Two stores, one view.**
 
 - The **home store** (`~/.arteffect`, or `$ARTEFFECT_HOME`) is the default. It's shared across every repo and agent, and every edit is a git commit in its own history.
-- A **repo store** (`<repo>/.arteffect`) is opt-in, for artifacts that belong with the code. Run `arteffect init --repo`, then commit `.arteffect/` with your code. Its version history lives in `.arteffect/history/`, which is git-ignored, so agent edits never clutter your project's commits.
+- A **repo store** (`<repo>/.arteffect`) is opt-in, for exhibits that belong with the code. Run `arteffect init --repo`, then commit `.arteffect/` with your code. Its version history lives in `.arteffect/history/`, which is git-ignored, so agent edits never clutter your project's commits.
 
-The MCP server and the CLI show both stores together. `arteffect move <id> --to repo|home` moves an artifact between them.
+The MCP server and the CLI show both stores together. `arteffect move <id> --to repo|home` moves an exhibit between them.
 
 ## MCP tools
 
 | Tool | What it does |
 | --- | --- |
-| `artifact_create` | Make an artifact from a name, a type and its files |
-| `artifact_patch` | Exact find-and-replace edits, whole-file writes, deletes and manifest changes, as one new version. Pass `baseVersion` and a stale patch fails with the latest version attached. |
-| `artifact_read` | Manifest and files, at the latest or any version |
-| `artifact_list` | Search across both stores |
-| `artifact_history` | Versions, with agent, model and task |
-| `artifact_diff` | Unified diff between versions |
-| `artifact_revert` | Restore an earlier version as a new one |
-| `artifact_move` | Move between the home and repo stores |
+| `exhibit_create` | Make an exhibit from a name, a type and its files |
+| `exhibit_patch` | Exact find-and-replace edits, whole-file writes, deletes and manifest changes, as one new version. Pass `baseVersion` and a stale patch fails with the latest version attached. |
+| `exhibit_read` | Manifest and files, at the latest or any version |
+| `exhibit_list` | Search across both stores |
+| `exhibit_history` | Versions, with agent, model and task |
+| `exhibit_diff` | Unified diff between versions |
+| `exhibit_revert` | Restore an earlier version as a new one |
+| `exhibit_move` | Move between the home and repo stores |
 
-Each artifact is also an MCP resource at `arteffect://artifact/{id}`. The server targets the 2026-07-28 MCP spec through the v2 TypeScript SDK and still serves 2025-era clients.
+Each exhibit is also an MCP resource at `arteffect://exhibit/{id}`. The server targets the 2026-07-28 MCP spec through the v2 TypeScript SDK and still serves 2025-era clients.
 
 ## CLI
 
 ```
 arteffect init [--repo]            Set up the home store (and this repo's store with --repo)
 arteffect mcp [--repo <path>]      Start the MCP server over stdio
-arteffect dev [--port 4400]        Open the viewer: browse, preview and diff artifacts live
-arteffect ls [query]               List artifacts
-arteffect show <id> [--version v]  Print an artifact's manifest and files
-arteffect log <id>                 Show an artifact's versions
+arteffect dev [--port 4400]        Open the viewer: browse, preview and diff exhibits live
+arteffect ls [query]               List exhibits
+arteffect show <id> [--version v]  Print an exhibit's manifest and files
+arteffect log <id>                 Show an exhibit's versions
 arteffect diff <id> <from> [to]    Diff two versions
 arteffect revert <id> <version>    Restore an earlier version as a new one
-arteffect move <id> --to home|repo Move an artifact between stores
+arteffect move <id> --to home|repo Move an exhibit between stores
 ```
 
 ## Development
