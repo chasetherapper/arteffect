@@ -35,11 +35,11 @@ A `canvas` exhibit is a set of pages, each holding artboards laid out on an infi
 ] }] }
 ```
 
-A canvas opens full screen with two tools: select (V) to drag artboards, and comment (C) to drop a pin. Pan by scrolling or dragging the empty board, zoom with ctrl/cmd-scroll or the zoom menu (Shift+1 fits, Shift+0 is 100%), and double-click an artboard to use it. Moving an artboard saves a new version, credited to you.
+A canvas opens full screen with two tools: select (V) to drag artboards, and comment (C) to point at an element and leave a comment on it. Pan by scrolling or dragging the empty board, zoom with ctrl/cmd-scroll or the zoom menu (Shift+1 fits, Shift+0 is 100%), and double-click an artboard to use it. Moving an artboard saves a new version, credited to you.
 
 ### Comments and feedback
 
-Every exhibit has a Comments panel. Comment threads are stored with the exhibit, versioned like everything else, and pinned to a spot on a canvas artboard when you leave them there. Agents pick feedback up with `exhibit_feedback_list`, and answer or mark it addressed with `exhibit_feedback_reply`, so feedback waits for the agent even if it was offline when you left it. The viewer shows whether an agent is connected: each running `arteffect mcp` keeps a small presence file in the home store while it runs.
+Every exhibit has a Comments panel. Comment threads are stored with the exhibit, versioned like everything else, and can be pinned to a specific element. Press C (or the comment button) on any HTML, Markdown or SVG exhibit or canvas artboard, hover to highlight an element, and click it to comment. The thread keeps the element's file, CSS selector, text and HTML, and the agent gets all of that with the comment, so it knows exactly what to change. Agents pick feedback up with `exhibit_feedback_list`, and answer or mark it addressed with `exhibit_feedback_reply`, so feedback waits for the agent even if it was offline when you left it. The viewer shows whether an agent is connected: each running `arteffect mcp` keeps a small presence file in the home store while it runs.
 
 ## How it works
 

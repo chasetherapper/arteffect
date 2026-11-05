@@ -121,4 +121,29 @@ describe('viewer writes', () => {
     const detail = await (await fetch(`${viewer.url}/api/exhibits/${c.manifest.id}`)).json();
     expect(detail.comments[0].status).toBe('resolved');
   });
+
+  it('pins comments to an element and hands its selector and HTML to the agent', async () => {
+    const c = await ws.create({ name: 'UI', type: 'canvas', files: canvasFiles() });
+    const plain = await (await fetch(`${viewer.contentOrigin}/a/${c.manifest.id}/latest/boards/home.html`)).text();
+    expect(plain).not.toContain('inspect.js');
+    const inspected = await (await fetch(`${viewer.contentOrigin}/a/${c.manifest.id}/latest/boards/home.html?inspect=1`)).text();
+    expect(inspected).toContain('<script src="/__arteffect/inspect.js"></script>');
+    const js = await fetch(`${viewer.contentOrigin}/__arteffect/inspect.js`);
+    expect(js.headers.get('content-type')).toContain('javascript');
+    expect(await js.text()).toContain("type: 'pick'");
+    const element = { selector: 'body > h1', tag: 'h1', text: 'Home', html: '<h1>Home</h1>' + 'x'.repeat(5000), file: 'boards/home.html', extra: 'dropped' };
+    const { thread } = await (await post(`/api/exhibits/${c.manifest.id}/comments`, { body: 'Bigger title', anchor: { page: 'main', artboard: 'home', x: 0.2, y: 0.1, element } })).json();
+    expect(thread.anchor.element).toMatchObject({ selector: 'body > h1', tag: 'h1', text: 'Home', file: 'boards/home.html' });
+    expect(thread.anchor.element.extra).toBeUndefined();
+    expect(thread.anchor.element.html.length).toBeLessThanOrEqual(2000);
+    const [a, b] = InMemoryTransport.createLinkedPair();
+    await createServer().connect(a);
+    const client = new Client({ name: 'agent', version: '1' });
+    await client.connect(b);
+    const text = ((await client.callTool({ name: 'exhibit_feedback_list', arguments: {} })) as any).content[0].text;
+    expect(text).toContain('On h1 "Home" in boards/home.html');
+    expect(text).toContain('Selector: body > h1');
+    expect(text).toContain('HTML: <h1>Home</h1>');
+    await client.close();
+  });
 });

@@ -16,7 +16,7 @@ Exhibits live in a home store shared across every repo, or in the current repo's
 - Pass provenance (your agent name, model and task) on every write so people can see who changed what.
 - After creating or changing one, tell the user its id and that they can view it with "arteffect dev".
 - For UI design and iteration, use type "canvas": canvas.json holds pages of artboards, and each artboard shows its own HTML file at a position and size on the canvas, e.g. {"pages":[{"id":"main","name":"Main","artboards":[{"id":"home","name":"Home","file":"boards/home.html","x":0,"y":0,"width":1280,"height":800}]}]}. To iterate, add a new artboard and file next to the old one (x + width + 80) instead of overwriting it, so people can compare.
-- People leave comments in the viewer. Call exhibit_feedback_list to see open feedback, make the change, then exhibit_feedback_reply with status "addressed" and a short note on what you changed.`;
+- People leave comments in the viewer. Call exhibit_feedback_list to see open feedback, make the change, then exhibit_feedback_reply with status "addressed" and a short note on what you changed. A comment pinned to an element includes its selector and HTML: change that element.`;
 
 const storeArg = z.enum(['home', 'repo']);
 const repoArg = z
@@ -236,7 +236,7 @@ export function createServer(opts: ServerOptions = {}): McpServer {
     {
       title: 'List feedback',
       description:
-        'List comment threads people left on exhibits in the viewer, oldest first. Defaults to open threads across all exhibits. Each thread says which exhibit, version, canvas page and artboard it is pinned to.',
+        'List comment threads people left on exhibits in the viewer, oldest first. Defaults to open threads across all exhibits. Each thread says which exhibit, version, canvas page and artboard it is pinned to, and, when someone clicked a specific element, the file, selector, text and HTML of that element so you can find it.',
       inputSchema: z.object({
         id: z.string().optional().describe('Only this exhibit'),
         status: z.enum(['open', 'addressed', 'resolved', 'all']).optional().describe('Default "open"'),
@@ -249,8 +249,12 @@ export function createServer(opts: ServerOptions = {}): McpServer {
         const items = await listFeedback(await workspace(args.repo), { id: args.id, status: args.status });
         const lines = items.map((t) => {
           const where = [t.anchor?.page && `page ${t.anchor.page}`, t.anchor?.artboard && `artboard ${t.anchor.artboard}`].filter(Boolean).join(', ');
+          const el = t.anchor?.element;
+          const target = el
+            ? `\n    On ${el.tag}${el.text ? ` "${el.text}"` : ''}${el.file ? ` in ${el.file}` : ''}\n    Selector: ${el.selector}${el.html ? `\n    HTML: ${el.html}` : ''}`
+            : '';
           const thread = t.messages.map((m) => `    ${m.author.name}: ${m.body}`).join('\n');
-          return `${t.exhibit.id} · thread ${t.id} · ${t.status}${where ? ` · ${where}` : ''} · on ${short(t.version)}\n${thread}`;
+          return `${t.exhibit.id} · thread ${t.id} · ${t.status}${where ? ` · ${where}` : ''} · on ${short(t.version)}${target}\n${thread}`;
         });
         return { content: [text(lines.length ? lines.join('\n\n') : 'No feedback.')], structuredContent: { threads: items } };
       }),

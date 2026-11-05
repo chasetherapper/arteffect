@@ -44,13 +44,27 @@ export interface CommentMessage {
   at: string;
 }
 
+/** The page element a comment points at, as the viewer saw it. */
+export interface ElementAnchor {
+  /** CSS selector for the element within its file. */
+  selector: string;
+  /** Short name, e.g. "button.primary". */
+  tag: string;
+  /** Its visible text, trimmed. */
+  text?: string;
+  /** Its HTML, trimmed. */
+  html?: string;
+  /** The exhibit file it is in. */
+  file?: string;
+}
+
 export interface CommentThread {
   id: string;
   status: CommentStatus;
   /** Exhibit version the thread was started on. */
   version: string;
-  /** Where it is pinned: a canvas page and artboard, and a point as fractions of the artboard (or page) size. */
-  anchor?: { page?: string; artboard?: string; x?: number; y?: number };
+  /** Where it is pinned: a canvas page and artboard, a point as fractions of the artboard (or page) size, and the element there. */
+  anchor?: { page?: string; artboard?: string; x?: number; y?: number; element?: ElementAnchor };
   messages: CommentMessage[];
   /** Version that addressed it, when an agent marks it addressed. */
   addressedIn?: string;

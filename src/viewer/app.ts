@@ -126,7 +126,9 @@ export const APP_HTML = /* html */ `<!doctype html>
   /* canvas */
   .cv { position: relative; flex: 1; min-width: 0; overflow: hidden; background: var(--bg); touch-action: none; user-select: none; outline: none; }
   .cv.space, .cv.panning { cursor: grabbing; }
-  .cv.tool-comment .ab-hit { cursor: crosshair; }
+  .cv.tool-comment .ab-hit { display: none; }
+  .pv-pop { position: absolute; z-index: 6; }
+  .target { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; padding: 1px 6px; border-radius: 5px; background: var(--accent-soft); color: var(--accent); font: 500 11px/18px ui-monospace, SFMono-Regular, Menlo, monospace; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; align-self: flex-start; }
   .cv-world { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
   .ab { position: absolute; }
   .ab-label { position: absolute; left: 0; bottom: 100%; padding: 0 0 6px; font-size: calc(12px * var(--inv, 1)); color: var(--muted); white-space: nowrap; cursor: grab; transform-origin: 0 100%; }
@@ -204,7 +206,7 @@ const I = {
   close: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>',
 };
 const TYPE = { html: 'HTML', markdown: 'Markdown', svg: 'SVG', data: 'Data', canvas: 'Canvas' };
-const state = { exhibits: [], agents: [], contentOrigin: '', q: '', current: null, detail: null, version: null, tab: 'preview', diffFor: null, fbShow: 'open', openThread: null };
+const state = { exhibits: [], agents: [], contentOrigin: '', q: '', current: null, detail: null, version: null, tab: 'preview', diffFor: null, fbShow: 'open', openThread: null, picking: false, pick: null };
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const short = (v) => (v || '').slice(0, 7);
@@ -340,10 +342,10 @@ function render() {
     mountCanvas();
   } else {
     $('#main').innerHTML = '<div class="card"><div class="head"><h1>' + esc(m.name) + '</h1><span class="meta">' + esc(TYPE[m.type] || m.type) + (d.store === 'repo' ? ' · repo' : '') + '</span>' + agentHtml() + oldNote() +
-      '<span class="spacer"></span>' + tabsHtml() + '<a class="ib" href="' + frameSrc() + '" target="_blank" rel="noopener" aria-label="Open in a new tab" title="Open in a new tab">' + I.open + '</a></div>' +
+      '<span class="spacer"></span>' + (state.tab !== 'history' && !readOnly() ? '<button class="ib" data-pick aria-label="Comment on an element (C)" title="Comment on an element (C)" aria-pressed="' + state.picking + '">' + I.comment + '</button>' : '') + tabsHtml() + '<a class="ib" href="' + frameSrc() + '" target="_blank" rel="noopener" aria-label="Open in a new tab" title="Open in a new tab">' + I.open + '</a></div>' +
       '<div class="body" id="body">' + (state.tab === 'history'
         ? '<ul class="versions" id="versions"></ul><div class="diffpane" id="diffpane"></div>'
-        : '<iframe class="page" id="frame" title="' + esc(m.name) + '" sandbox="allow-scripts allow-popups allow-forms" src="' + frameSrc() + '"></iframe>' + (state.tab === 'comments' ? fbHtml() : '')) +
+        : '<iframe class="page" id="frame" title="' + esc(m.name) + '" sandbox="allow-scripts allow-popups allow-forms" src="' + frameSrc() + '?inspect=1"></iframe><div id="ppop"></div>' + (state.tab === 'comments' ? fbHtml() : '')) +
       '</div></div>';
     if (state.tab === 'history') renderHistory();
     if (state.tab === 'comments') paintFeedback();
@@ -353,8 +355,35 @@ function render() {
 }
 
 function wireCommon() {
+  document.querySelectorAll('[data-pick]').forEach((b) => (b.onclick = () => setPicking(!state.picking)));
   document.querySelectorAll('[data-tab]').forEach((b) => (b.onclick = () => go(b.dataset.tab)));
   document.querySelectorAll('[data-latest]').forEach((b) => (b.onclick = () => viewVersion(null)));
+}
+function setPicking(on) {
+  state.picking = on;
+  if (!on) closePick();
+  document.querySelectorAll('[data-pick]').forEach((b) => b.setAttribute('aria-pressed', String(on)));
+  syncInspect();
+}
+function closePick() {
+  state.pick = null;
+  const host = $('#ppop');
+  if (host) host.innerHTML = '';
+}
+function paintPick() {
+  const host = $('#ppop');
+  const frame = $('#frame');
+  if (!host || !frame || !state.pick) return;
+  const body = $('#body').getBoundingClientRect();
+  const r = frame.getBoundingClientRect();
+  const x = r.left - body.left + state.pick.anchor.x * r.width;
+  const y = r.top - body.top + state.pick.anchor.y * r.height;
+  host.innerHTML = '<div class="cv-pop pv-pop" role="dialog" aria-label="Comment">' + targetHtml(state.pick.anchor.element) + sayHtml('pick', 'Add a comment') + '</div>';
+  const pop = host.firstChild;
+  pop.style.left = Math.max(8, Math.min(body.width - 272, x + 12)) + 'px';
+  pop.style.top = Math.max(8, Math.min(body.height - pop.offsetHeight - 8, y + 12)) + 'px';
+  wireSay(host);
+  host.querySelector('input').focus({ preventScroll: true });
 }
 function go(tab) {
   state.tab = tab;
@@ -404,11 +433,19 @@ function boardName(id) {
   for (const p of (state.detail.canvas || { pages: [] }).pages) for (const b of p.artboards) if (b.id === id) return b.name;
   return id;
 }
+function targetName(el) {
+  if (!el) return '';
+  return el.tag + (el.text && el.tag !== 'page' ? ' “' + (el.text.length > 40 ? el.text.slice(0, 39) + '…' : el.text) + '”' : '');
+}
+function targetHtml(el) {
+  return el ? '<span class="target" title="' + esc(el.selector) + '">' + esc(targetName(el)) + '</span>' : '';
+}
 function threadMeta(t) {
   const last = t.messages[t.messages.length - 1];
   const where = t.anchor && t.anchor.artboard ? boardName(t.anchor.artboard) : '';
   const who = t.messages.length > 1 && last.author.kind === 'agent' ? last.author.name + ' replied' : t.messages[0].author.name + ' · ' + ago(t.messages[0].at);
-  return [where, who, t.status === 'addressed' ? 'addressed' : ''].filter(Boolean).map(esc).join(' · ');
+  const el = t.anchor && t.anchor.element ? targetName(t.anchor.element) : '';
+  return [where, el, who, t.status === 'addressed' ? 'addressed' : ''].filter(Boolean).map(esc).join(' · ');
 }
 function msgsHtml(t, from) {
   return t.messages.slice(from).map((m) => '<div class="msg"><b>' + esc(m.author.name) + '</b><span>' + esc(m.body) + '</span></div>').join('');
@@ -465,7 +502,13 @@ async function say(id, text) {
   if (!body) return;
   const base = '/api/exhibits/' + encodeURIComponent(state.current) + '/comments';
   try {
-    if (id === 'new') {
+    if (id === 'pick') {
+      const out = await post(base, { body, anchor: state.pick.anchor });
+      state.openThread = out.thread.id;
+      closePick();
+      setPicking(false);
+      if (state.tab !== 'comments') { state.tab = 'comments'; render(); }
+    } else if (id === 'new') {
       const anchor = isCanvas() && cv.pop && cv.pop.anchor ? cv.pop.anchor : null;
       const out = await post(base, anchor ? { body, anchor } : { body });
       state.openThread = out.thread.id;
@@ -580,7 +623,7 @@ function paintCanvas() {
       node.innerHTML = '<div class="ab-label"></div><div class="ab-body"><iframe sandbox="allow-scripts allow-popups allow-forms"></iframe><div class="ab-hit"></div><div class="pins"></div></div>';
       world.appendChild(node);
     }
-    const src = base + b.file.split('/').map(encodeURIComponent).join('/');
+    const src = base + b.file.split('/').map(encodeURIComponent).join('/') + '?inspect=1';
     const frame = node.querySelector('iframe');
     if (frame.dataset.src !== src) { frame.dataset.src = src; frame.src = src; frame.title = b.name; }
     if (!(cv.act && cv.act.kind === 'drag' && cv.act.board === b.id)) { node.style.left = b.x + 'px'; node.style.top = b.y + 'px'; }
@@ -659,9 +702,9 @@ function paintPop() {
     const resolveBtn = readOnly() ? '' : t.status === 'resolved'
       ? '<button class="ib" data-status="open" data-t="' + t.id + '" aria-label="Reopen" title="Reopen">' + I.undo + '</button>'
       : '<button class="ib" data-status="resolved" data-t="' + t.id + '" aria-label="Resolve" title="Resolve">' + I.check + '</button>';
-    inner = '<div class="top"><b>' + esc(t.messages[0].author.name) + '</b><span class="meta">' + ago(t.messages[0].at) + (t.status === 'addressed' ? ' · addressed' : '') + '</span>' + resolveBtn + '</div><p>' + esc(t.messages[0].body) + '</p>' + msgsHtml(t, 1) + (readOnly() ? '' : sayHtml(t.id, 'Reply'));
+    inner = '<div class="top"><b>' + esc(t.messages[0].author.name) + '</b><span class="meta">' + ago(t.messages[0].at) + (t.status === 'addressed' ? ' · addressed' : '') + '</span>' + resolveBtn + '</div>' + targetHtml(t.anchor && t.anchor.element) + '<p>' + esc(t.messages[0].body) + '</p>' + msgsHtml(t, 1) + (readOnly() ? '' : sayHtml(t.id, 'Reply'));
   } else {
-    inner = sayHtml('new', 'Add a comment');
+    inner = targetHtml(cv.pop.anchor && cv.pop.anchor.element) + sayHtml('new', 'Add a comment');
   }
   host.innerHTML = '<div class="cv-pop cv-ui" role="dialog" aria-label="Comment">' + inner + '</div>';
   placePop(host.firstChild, target.at);
@@ -722,6 +765,7 @@ function setTool(t) {
   if (!el) return;
   el.className = 'cv tool-' + t + (cv.space ? ' space' : '');
   el.querySelectorAll('[data-tool]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.tool === t)));
+  syncInspect();
   if (cv.pop && !cv.pop.thread) closePop();
   paintCanvas();
 }
@@ -877,7 +921,12 @@ document.addEventListener('keydown', (e) => {
   if (e.target.closest('textarea, input, select')) return;
   const k = e.key.toLowerCase();
   if (k === '/' && !$('#cv')) { e.preventDefault(); $('#search').classList.add('on'); $('#q').focus(); return; }
-  if (!$('#cv')) return;
+  if (!$('#cv')) {
+    if (!$('#frame') || readOnly() || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (k === 'escape' && state.picking) { if (state.pick) closePick(); else setPicking(false); return; }
+    if (k === 'c') setPicking(!state.picking);
+    return;
+  }
   if (k === ' ') { if (!cv.space) { cv.space = true; $('#cv').classList.add('space'); } e.preventDefault(); return; }
   if (e.shiftKey && (k === '!' || k === '1')) return fit();
   if (e.shiftKey && (k === ')' || k === '0')) return zoomCmd('100');
@@ -901,7 +950,56 @@ $('#searchBtn').onclick = () => { const s = $('#search'); s.classList.toggle('on
 $('#q').oninput = (e) => { state.q = e.target.value; renderList(); };
 $('#q').onkeydown = (e) => { if (e.key === 'Escape') $('#searchBtn').onclick(); };
 window.addEventListener('hashchange', () => { const h = readHash(); if (h.id !== state.current || h.version !== state.version || h.tab !== state.tab) select(h.id, h.version, h.tab); });
-window.addEventListener('resize', () => { if ($('#cv')) applyTransform(); });
+window.addEventListener('resize', () => { if ($('#cv')) applyTransform(); if (state.pick) paintPick(); });
+
+// ---- element picking inside exhibit frames ------------------------------------------
+function inspectMode(frame) {
+  if (frame.id === 'frame') return { comment: state.picking && !readOnly(), wheel: false };
+  return { comment: cv.tool === 'comment' && !readOnly(), wheel: true };
+}
+function frames() {
+  return Array.from(document.querySelectorAll('#frame, #world iframe'));
+}
+function syncInspect() {
+  for (const f of frames()) if (f.contentWindow) f.contentWindow.postMessage(Object.assign({ arteffect: 1, type: 'mode' }, inspectMode(f)), '*');
+}
+window.addEventListener('message', (e) => {
+  // Exhibit frames are sandboxed without allow-same-origin, so their origin is opaque
+  // ("null"). Trust a message only when it comes from one of our own frame windows.
+  if (!e.data || e.data.arteffect !== 1 || (e.origin !== 'null' && e.origin !== state.contentOrigin)) return;
+  const frame = frames().find((f) => f.contentWindow === e.source);
+  if (!frame) return;
+  const m = e.data;
+  if (m.type === 'ready') return frame.contentWindow.postMessage(Object.assign({ arteffect: 1, type: 'mode' }, inspectMode(frame)), '*');
+  if (m.type === 'key') {
+    if (m.key === 'escape') { if (frame.id === 'frame') return state.pick ? closePick() : setPicking(false); return cv.pop ? closePop() : setTool('select'); }
+    if (frame.id === 'frame') return m.key === 'c' ? setPicking(!state.picking) : setPicking(false);
+    return setTool(m.key === 'c' ? 'comment' : 'select');
+  }
+  const fx = Math.max(0, Math.min(1, Number(m.x) || 0)), fy = Math.max(0, Math.min(1, Number(m.y) || 0));
+  if (m.type === 'wheel' && frame.id !== 'frame') {
+    const r = frame.getBoundingClientRect();
+    onWheel({ target: frame, preventDefault() {}, ctrlKey: !!m.zoom, metaKey: false, deltaX: Number(m.dx) || 0, deltaY: Number(m.dy) || 0, clientX: r.left + fx * r.width, clientY: r.top + fy * r.height });
+    return;
+  }
+  if (m.type !== 'pick' || readOnly()) return;
+  const el = m.element && typeof m.element === 'object' ? m.element : null;
+  const element = el ? { selector: String(el.selector || '').slice(0, 500), tag: String(el.tag || 'element').slice(0, 120), text: String(el.text || '').slice(0, 300), html: String(el.html || '').slice(0, 2000) } : undefined;
+  if (frame.id === 'frame') {
+    if (!state.picking) return;
+    if (element) element.file = state.detail.manifest.entry;
+    state.pick = { anchor: { x: fx, y: fy, element } };
+    return paintPick();
+  }
+  if (cv.tool !== 'comment') return;
+  const node = frame.closest('.ab');
+  const board = node && currentPage().artboards.find((b) => b.id === node.dataset.board);
+  if (!board) return;
+  if (element) element.file = board.file;
+  cv.pop = { anchor: { page: cv.page, artboard: board.id, x: fx, y: fy, element } };
+  paintPins();
+  paintPop();
+});
 
 (async () => {
   await loadList();
