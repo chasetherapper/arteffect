@@ -21,6 +21,9 @@ export interface Viewer {
   close(): Promise<void>;
 }
 
+/** Changes every time the viewer starts, so open tabs can tell they are running old page code. */
+const BOOT_ID = `${process.pid}-${Date.now()}`;
+
 const MIME: Record<string, string> = {
   html: 'text/html; charset=utf-8',
   htm: 'text/html; charset=utf-8',
@@ -150,7 +153,7 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
       }
       if (p === '/api/events') {
         res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive' });
-        res.write(': connected\n\n');
+        res.write(`event: hello\ndata: ${JSON.stringify({ boot: BOOT_ID })}\n\n`);
         clients.add(res);
         req.on('close', () => clients.delete(res));
         return;

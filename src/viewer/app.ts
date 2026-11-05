@@ -242,6 +242,13 @@ function connect() {
     dropped = false;
   };
   es.onerror = () => { dropped = true; live.className = 'live'; live.querySelector('span').textContent = 'Reconnecting'; };
+  let boot = null;
+  es.addEventListener('hello', (e) => {
+    const id = JSON.parse(e.data).boot;
+    // The viewer restarted, possibly with a newer build: reload to get its page code.
+    if (boot && boot !== id) return location.reload();
+    boot = id;
+  });
   es.addEventListener('changed', (e) => refresh(JSON.parse(e.data).ids));
   // Catch up when the tab comes back into view, in case an event was missed.
   document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh([]); });

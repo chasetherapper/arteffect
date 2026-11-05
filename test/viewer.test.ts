@@ -64,7 +64,7 @@ describe('viewer', () => {
     const a = await ws.create({ name: 'Live', type: 'html', files: { 'index.html': 'v1' } });
     const res = await fetch(`${viewer.url}/api/events`);
     const reader = res.body!.getReader();
-    await reader.read(); // ": connected"
+    await reader.read(); // hello
     await new Promise((r) => setTimeout(r, 100));
     await ws.home.patch(a.manifest.id, { writes: [{ path: 'index.html', content: 'v2' }] });
     let text = '';
