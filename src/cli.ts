@@ -4,7 +4,8 @@ import { join } from 'node:path';
 import { serveStdio } from '@modelcontextprotocol/server/stdio';
 import { createServer, SERVER_VERSION } from './mcp.js';
 import { findRepoRoot } from './git.js';
-import { STORE_DIR, Workspace } from './workspace.js';
+import { homeStorePath, STORE_DIR, Workspace } from './workspace.js';
+import { announce } from './presence.js';
 import { Store } from './store.js';
 import { startViewer } from './viewer/server.js';
 
@@ -56,7 +57,10 @@ async function main(argv: string[]) {
       return;
     }
     case 'mcp': {
-      serveStdio(() => createServer({ repoPath }));
+      let current: ReturnType<typeof createServer> | undefined;
+      serveStdio(() => (current = createServer({ repoPath })));
+      // Let the viewer show that an agent is connected and can take feedback.
+      announce(homeStorePath(), { agent: () => current?.server.getClientVersion()?.name, repo: repoPath });
       return;
     }
   }

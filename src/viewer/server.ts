@@ -7,6 +7,7 @@ import { userInfo } from 'node:os';
 import { addComment, updateThread } from '../comments.js';
 import { parseCanvas, type Manifest } from '../manifest.js';
 import { NotFoundError } from '../store.js';
+import { livePresence } from '../presence.js';
 import type { Workspace } from '../workspace.js';
 import { APP_HTML } from './app.js';
 
@@ -119,6 +120,8 @@ function json(res: ServerResponse, status: number, value: unknown) {
 export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}): Promise<Viewer> {
   const host = opts.host ?? '127.0.0.1';
   const clients = new Set<ServerResponse>();
+  /** Connected agents, as the viewer shows them. */
+  const agents = () => livePresence(workspace.home.root).map((a) => ({ agent: a.agent ?? 'agent', repo: a.repo ?? null, since: a.startedAt }));
 
   // ---- sandboxed content origin ---------------------------------------------
   const content = createServer(async (req, res) => {
@@ -177,10 +180,12 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
       if (p === '/api/events') {
         res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive' });
         res.write(`event: hello\ndata: ${JSON.stringify({ boot: BOOT_ID })}\n\n`);
+        res.write(`event: presence\ndata: ${JSON.stringify({ agents: agents() })}\n\n`);
         clients.add(res);
         req.on('close', () => clients.delete(res));
         return;
       }
+      if (p === '/api/presence') return json(res, 200, { agents: agents() });
       if (p === '/api/exhibits') {
         return json(res, 200, { contentOrigin, repo: workspace.repo ? workspace.repoPath : null, exhibits: await workspace.list() });
       }
@@ -317,6 +322,14 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
       if (cur.mtimeMs !== prev.mtimeMs) schedule();
     });
   }
+  // Agents come and go without touching any exhibit, so presence is polled.
+  let lastPresence = JSON.stringify(agents());
+  const presencePoll = setInterval(() => {
+    const now = JSON.stringify(agents());
+    if (now === lastPresence) return;
+    lastPresence = now;
+    for (const c of clients) c.write(`event: presence\ndata: ${JSON.stringify({ agents: JSON.parse(now) })}\n\n`);
+  }, 3000);
   const heartbeat = setInterval(() => {
     for (const c of clients) c.write(': ping\n\n');
   }, 25_000);
@@ -336,6 +349,7 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
     contentOrigin,
     async close() {
       clearInterval(heartbeat);
+      clearInterval(presencePoll);
       clearTimeout(timer);
       for (const w of watchers) w.close();
       for (const ref of refs) unwatchFile(ref);

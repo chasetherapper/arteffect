@@ -35,11 +35,11 @@ A `canvas` exhibit is a set of pages, each holding artboards laid out on an infi
 ] }] }
 ```
 
-In the viewer you can pan (scroll, space-drag or H), zoom (ctrl/cmd-scroll, + and -, Shift+1 to fit, Shift+0 for 100%), drag artboards by their label (V) and drop comment pins on them (C). Press I to use the artboard itself. Moving an artboard saves a new version, credited to you.
+A canvas opens full screen with two tools: select (V) to drag artboards, and comment (C) to drop a pin. Pan by scrolling or dragging the empty board, zoom with ctrl/cmd-scroll or the zoom menu (Shift+1 fits, Shift+0 is 100%), and double-click an artboard to use it. Moving an artboard saves a new version, credited to you.
 
 ### Comments and feedback
 
-Every exhibit has a Comments panel. Comment threads are stored with the exhibit, versioned like everything else, and pinned to a spot on a canvas artboard when you leave them there. Agents pick feedback up with `exhibit_feedback_list`, and answer or mark it addressed with `exhibit_feedback_reply`, so feedback waits for the agent even if it was offline when you left it.
+Every exhibit has a Comments panel. Comment threads are stored with the exhibit, versioned like everything else, and pinned to a spot on a canvas artboard when you leave them there. Agents pick feedback up with `exhibit_feedback_list`, and answer or mark it addressed with `exhibit_feedback_reply`, so feedback waits for the agent even if it was offline when you left it. The viewer shows whether an agent is connected: each running `arteffect mcp` keeps a small presence file in the home store while it runs.
 
 ## How it works
 
