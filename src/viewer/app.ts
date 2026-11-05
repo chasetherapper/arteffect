@@ -460,10 +460,6 @@ function wireSay(root) {
     btn.onclick = () => say(inp.dataset.say, inp.value);
   });
 }
-function savedToast() {
-  const name = agentName();
-  toast(name ? 'Saved · ' + name + ' can pick it up now' : 'Saved · waits for an agent');
-}
 async function say(id, text) {
   const body = (text || '').trim();
   if (!body) return;
@@ -481,13 +477,11 @@ async function say(id, text) {
       const box = document.querySelector('[data-say="' + id + '"]');
       if (box) box.value = '';
     }
-    savedToast();
   } catch (e) { toast('Could not save: ' + e.message); }
   refresh([]);
 }
 async function setStatus(id, status) {
   try { await post('/api/exhibits/' + encodeURIComponent(state.current) + '/comments/' + id, { status }); } catch (e) { return toast('Could not save: ' + e.message); }
-  toast(status === 'resolved' ? 'Resolved' : 'Reopened');
   if (status === 'resolved' && cv.pop && cv.pop.thread === id) closePop();
   refresh([]);
 }
@@ -805,7 +799,6 @@ async function onUp() {
   const b = currentPage().artboards.find((x) => x.id === a.board);
   try {
     await post('/api/exhibits/' + encodeURIComponent(state.current) + '/layout', { moves: [{ artboard: b.id, x: b.x, y: b.y }] });
-    toast('Moved ' + b.name + ' · saved as a new version');
   } catch (err) { toast('Could not save the move: ' + err.message); refresh([]); }
 }
 
@@ -816,7 +809,6 @@ function onDouble(e) {
   cv.live = board.id;
   cv.sel = board.id;
   paintCanvas();
-  toast('Using ' + board.name + ' · Esc to stop');
 }
 
 // ---- live updates ---------------------------------------------------------------
