@@ -1,0 +1,7 @@
+{
+  "specVersion": "0.1",
+  "id": "status-badge-7c44a0",
+  "name": "Build status badge",
+  "type": "svg",
+  "entry": "index.svg"
+}

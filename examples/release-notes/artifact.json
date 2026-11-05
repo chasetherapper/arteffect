@@ -1,0 +1,8 @@
+{
+  "specVersion": "0.1",
+  "id": "release-notes-0b12de",
+  "name": "Release notes 0.1",
+  "type": "markdown",
+  "entry": "index.md",
+  "tags": ["release"]
+}

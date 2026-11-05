@@ -1,0 +1,126 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/chasetherapper/arteffect/blob/main/schema/artifact.schema.json",
+  "title": "arteffect artifact manifest",
+  "description": "The artifact.json file at the root of every arteffect artifact folder.",
+  "type": "object",
+  "properties": {
+    "specVersion": {
+      "type": "string",
+      "const": "0.1"
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]{0,63}$"
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+    },
+    "description": {
+      "type": "string",
+      "maxLength": 2000
+    },
+    "type": {
+      "type": "string",
+      "enum": [
+        "html",
+        "markdown",
+        "svg",
+        "data"
+      ]
+    },
+    "entry": {
+      "type": "string",
+      "minLength": 1
+    },
+    "data": {
+      "description": "Named static data files the page reads, e.g. {\"sales\": \"data/sales.json\"}",
+      "type": "object",
+      "propertyNames": {
+        "type": "string",
+        "pattern": "^[A-Za-z_][A-Za-z0-9_-]*$"
+      },
+      "additionalProperties": {
+        "type": "string"
+      }
+    },
+    "permissions": {
+      "type": "object",
+      "properties": {
+        "network": {
+          "default": [],
+          "description": "Hosts the rendered artifact may load from or call, e.g. \"cdn.jsdelivr.net\". Empty means no network.",
+          "maxItems": 50,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 253
+          }
+        }
+      }
+    },
+    "tags": {
+      "maxItems": 50,
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 50
+      }
+    },
+    "provenance": {
+      "type": "object",
+      "properties": {
+        "createdBy": {
+          "type": "object",
+          "properties": {
+            "agent": {
+              "description": "The agent or client that made the change, e.g. \"claude-code\"",
+              "type": "string",
+              "maxLength": 200
+            },
+            "model": {
+              "description": "The model that made the change",
+              "type": "string",
+              "maxLength": 200
+            },
+            "task": {
+              "description": "The prompt or task the change came from",
+              "type": "string",
+              "maxLength": 2000
+            }
+          }
+        },
+        "updatedBy": {
+          "type": "object",
+          "properties": {
+            "agent": {
+              "description": "The agent or client that made the change, e.g. \"claude-code\"",
+              "type": "string",
+              "maxLength": 200
+            },
+            "model": {
+              "description": "The model that made the change",
+              "type": "string",
+              "maxLength": 200
+            },
+            "task": {
+              "description": "The prompt or task the change came from",
+              "type": "string",
+              "maxLength": 2000
+            }
+          }
+        }
+      }
+    }
+  },
+  "required": [
+    "specVersion",
+    "id",
+    "name",
+    "type",
+    "entry"
+  ]
+}

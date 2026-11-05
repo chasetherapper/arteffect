@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Launch dashboard</title>
+  <style>
+    body { font: 15px/1.5 system-ui, sans-serif; margin: 24px; color: #1f2328; background: #fff; }
+    table { border-collapse: collapse; }
+    th, td { padding: 6px 12px; border-bottom: 1px solid #d0d7de; text-align: right; }
+    th:first-child, td:first-child { text-align: left; }
+  </style>
+</head>
+<body>
+  <h1>Launch dashboard</h1>
+  <table id="weekly"><thead><tr><th>Week</th><th>Signups</th><th>Activated</th><th>Rate</th></tr></thead><tbody></tbody></table>
+  <script type="module">
+    const rows = await (await fetch('data/weekly.json')).json();
+    document.querySelector('#weekly tbody').innerHTML = rows
+      .map((r) => `<tr><td>${r.week}</td><td>${r.signups}</td><td>${r.activated}</td><td>${Math.round((100 * r.activated) / r.signups)}%</td></tr>`)
+      .join('');
+  </script>
+</body>
+</html>

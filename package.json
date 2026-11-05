@@ -1,0 +1,41 @@
+{
+  "name": "arteffect",
+  "version": "0.1.0",
+  "description": "Open source, agent-agnostic tools for creating, versioning and reviewing agent artifacts.",
+  "type": "module",
+  "license": "MIT",
+  "bin": {
+    "arteffect": "dist/cli.js"
+  },
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "files": [
+    "dist",
+    "schema"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "prepare": "npm run build"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/chasetherapper/arteffect.git"
+  },
+  "homepage": "https://github.com/chasetherapper/arteffect#readme",
+  "keywords": ["mcp", "agents", "artifacts", "ai", "devtools"],
+  "dependencies": {
+    "@modelcontextprotocol/server": "^2.4.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@modelcontextprotocol/client": "^2.4.0",
+    "@types/node": "^26.6.6",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.0"
+  }
+}
