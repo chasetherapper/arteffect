@@ -28,7 +28,8 @@
         "html",
         "markdown",
         "svg",
-        "data"
+        "data",
+        "canvas"
       ]
     },
     "entry": {

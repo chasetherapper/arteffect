@@ -3,7 +3,9 @@ import { unwatchFile, watch, watchFile, type FSWatcher } from 'node:fs';
 import { join } from 'node:path';
 import type { AddressInfo } from 'node:net';
 import { marked } from 'marked';
-import type { Manifest } from '../manifest.js';
+import { userInfo } from 'node:os';
+import { addComment, updateThread } from '../comments.js';
+import { parseCanvas, type Manifest } from '../manifest.js';
 import { NotFoundError } from '../store.js';
 import type { Workspace } from '../workspace.js';
 import { APP_HTML } from './app.js';
@@ -85,6 +87,25 @@ async function drainBody(req: IncomingMessage): Promise<void> {
   for await (const _ of req) void _;
 }
 
+async function readBody(req: IncomingMessage, limit = 1_000_000): Promise<string> {
+  let size = 0;
+  const chunks: Buffer[] = [];
+  for await (const chunk of req as AsyncIterable<Buffer>) {
+    size += chunk.length;
+    if (size > limit) throw new Error('Request body too large');
+    chunks.push(chunk);
+  }
+  return Buffer.concat(chunks).toString('utf8');
+}
+
+function userName(): string {
+  try {
+    return userInfo().username || 'you';
+  } catch {
+    return 'you';
+  }
+}
+
 function send(res: ServerResponse, status: number, body: string, headers: Record<string, string> = {}) {
   res.writeHead(status, { 'cache-control': 'no-store', ...headers });
   res.end(body);
@@ -140,10 +161,12 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
 
   // ---- app origin ---------------------------------------------------------
   let contentOrigin = '';
+  let appOrigins: string[] = [];
   const app = createServer(async (req, res) => {
     try {
       const url = new URL(req.url ?? '/', 'http://x');
       const p = url.pathname;
+      if (req.method === 'POST') return await handlePost(req, res, p);
       if (req.method !== 'GET') return send(res, 405, 'Method not allowed');
       if (p === '/') {
         return send(res, 200, APP_HTML, {
@@ -165,9 +188,21 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
       if (one) {
         const id = one[1];
         const store = workspace.storeFor(id);
-        const snap = await store.read(id);
+        const latest = await store.read(id);
+        const version = url.searchParams.get('version');
+        const snap = version ? await store.read(id, version) : latest;
         const history = await store.history(id, 200);
-        return json(res, 200, { manifest: snap.manifest, version: snap.version, store: snap.store, files: Object.keys(snap.files), history });
+        const canvas = snap.manifest.type === 'canvas' ? parseCanvas(snap.files[snap.manifest.entry], snap.files) : undefined;
+        return json(res, 200, {
+          manifest: snap.manifest,
+          version: latest.version,
+          shownVersion: snap.version,
+          store: snap.store,
+          files: Object.keys(snap.files),
+          history,
+          canvas,
+          comments: await store.comments(id),
+        });
       }
       const diff = p.match(/^\/api\/exhibits\/([a-z0-9-]+)\/diff$/);
       if (diff) {
@@ -181,6 +216,77 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
       return json(res, err instanceof NotFoundError ? 404 : 500, { error: err instanceof Error ? err.message : String(err) });
     }
   });
+
+
+  /**
+   * Writes from the viewer. The server only listens on localhost, but any web
+   * page can send requests there, so writes need a JSON body, a custom header
+   * (which forces a CORS preflight that this server never approves) and, when
+   * the browser sends one, an Origin matching the app.
+   */
+  async function handlePost(req: IncomingMessage, res: ServerResponse, p: string) {
+    const origin = req.headers.origin;
+    if (req.headers['x-arteffect'] !== '1' || !String(req.headers['content-type'] ?? '').startsWith('application/json') || (origin && !appOrigins.includes(origin))) {
+      return json(res, 403, { error: 'Forbidden' });
+    }
+    let body: any;
+    try {
+      body = JSON.parse(await readBody(req));
+    } catch {
+      return json(res, 400, { error: 'Invalid JSON' });
+    }
+    const person = { kind: 'person' as const, name: typeof body.name === 'string' && body.name.trim() ? body.name.trim().slice(0, 100) : userName() };
+
+    const layout = p.match(/^\/api\/exhibits\/([a-z0-9-]+)\/layout$/);
+    if (layout) {
+      const id = layout[1];
+      const store = workspace.storeFor(id);
+      const snap = await store.read(id);
+      if (snap.manifest.type !== 'canvas') return json(res, 400, { error: `${id} is not a canvas` });
+      const canvas = parseCanvas(snap.files[snap.manifest.entry], snap.files);
+      const moves: { artboard: string; x: number; y: number }[] = Array.isArray(body.moves) ? body.moves : [];
+      const moved: string[] = [];
+      for (const m of moves) {
+        const board = canvas.pages.flatMap((pg) => pg.artboards).find((b) => b.id === m.artboard);
+        if (!board || !Number.isFinite(m.x) || !Number.isFinite(m.y)) return json(res, 400, { error: `Bad move for ${m.artboard}` });
+        board.x = Math.round(m.x);
+        board.y = Math.round(m.y);
+        moved.push(board.name);
+      }
+      if (!moved.length) return json(res, 400, { error: 'No moves' });
+      const next = await store.patch(id, {
+        writes: [{ path: snap.manifest.entry, content: JSON.stringify(canvas, null, 2) + '\n' }],
+        summary: `Move ${moved.join(', ')}`,
+        provenance: { agent: `person:${person.name}`, task: 'Moved in the arteffect viewer' },
+      });
+      return json(res, 200, { version: next.version });
+    }
+
+    const add = p.match(/^\/api\/exhibits\/([a-z0-9-]+)\/comments$/);
+    if (add) {
+      const a = body.anchor ?? {};
+      const anchor = {
+        page: typeof a.page === 'string' ? a.page : undefined,
+        artboard: typeof a.artboard === 'string' ? a.artboard : undefined,
+        x: Number.isFinite(a.x) ? Math.min(1, Math.max(0, a.x)) : undefined,
+        y: Number.isFinite(a.y) ? Math.min(1, Math.max(0, a.y)) : undefined,
+      };
+      const thread = await addComment(workspace, add[1], { body: String(body.body ?? ''), author: person, anchor });
+      return json(res, 200, { thread });
+    }
+
+    const upd = p.match(/^\/api\/exhibits\/([a-z0-9-]+)\/comments\/([0-9a-f]+)$/);
+    if (upd) {
+      const status = ['open', 'addressed', 'resolved'].includes(body.status) ? body.status : undefined;
+      const thread = await updateThread(workspace, upd[1], upd[2], {
+        author: person,
+        body: typeof body.body === 'string' ? body.body : undefined,
+        status,
+      });
+      return json(res, 200, { thread });
+    }
+    return send(res, 404, 'Not found');
+  }
 
   // ---- live updates -------------------------------------------------------
   const pending = new Set<string>();
@@ -223,6 +329,7 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
   const appPort = await listen(app, opts.port ?? 4400);
   const contentPort = await listen(content, opts.contentPort ?? (opts.port === 0 ? 0 : appPort + 1));
   contentOrigin = `http://${host}:${contentPort}`;
+  appOrigins = [`http://${host}:${appPort}`, `http://localhost:${appPort}`, `http://127.0.0.1:${appPort}`];
 
   return {
     url: `http://${host}:${appPort}`,

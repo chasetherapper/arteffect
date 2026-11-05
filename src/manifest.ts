@@ -6,7 +6,7 @@ export const SPEC_VERSION = '0.1';
 /** Exhibit ids are lowercase slugs, unique across every store. */
 export const ID_PATTERN = /^[a-z0-9][a-z0-9-]{0,63}$/;
 
-export const ExhibitTypeSchema = z.enum(['html', 'markdown', 'svg', 'data']);
+export const ExhibitTypeSchema = z.enum(['html', 'markdown', 'svg', 'data', 'canvas']);
 export type ExhibitType = z.infer<typeof ExhibitTypeSchema>;
 
 /** Default entry file for each exhibit type. */
@@ -15,6 +15,7 @@ export const DEFAULT_ENTRY: Record<ExhibitType, string> = {
   markdown: 'index.md',
   svg: 'index.svg',
   data: 'data.json',
+  canvas: 'canvas.json',
 };
 
 export const ProvenanceSchema = z.object({
@@ -74,7 +75,57 @@ export function validateManifest(input: unknown, files: Record<string, string>):
   for (const [name, path] of Object.entries(manifest.data ?? {})) {
     if (!(path in files)) throw new Error(`Data binding "${name}" points at missing file "${path}"`);
   }
+  if (manifest.type === 'canvas') parseCanvas(files[manifest.entry], files);
   return manifest;
+}
+
+// ---- canvas exhibits --------------------------------------------------------
+
+const BoardId = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/);
+
+export const ArtboardSchema = z.object({
+  id: BoardId,
+  name: z.string().min(1).max(200),
+  file: z.string().min(1).describe('HTML file inside the exhibit that this artboard shows, e.g. "boards/home.html"'),
+  x: z.number().finite().default(0),
+  y: z.number().finite().default(0),
+  width: z.number().finite().min(40).max(10000).default(1280),
+  height: z.number().finite().min(40).max(10000).default(800),
+});
+export type Artboard = z.infer<typeof ArtboardSchema>;
+
+export const CanvasPageSchema = z.object({
+  id: BoardId,
+  name: z.string().min(1).max(200),
+  artboards: z.array(ArtboardSchema).max(500).default([]),
+});
+
+export const CanvasSchema = z.object({
+  pages: z.array(CanvasPageSchema).min(1).max(100),
+});
+export type Canvas = z.infer<typeof CanvasSchema>;
+
+/** Parses canvas.json and checks ids are unique and every artboard's file exists. */
+export function parseCanvas(text: string, files: Record<string, string>): Canvas {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(text);
+  } catch {
+    throw new Error('canvas.json is not valid JSON');
+  }
+  const canvas = CanvasSchema.parse(raw);
+  const pageIds = new Set<string>();
+  const boardIds = new Set<string>();
+  for (const page of canvas.pages) {
+    if (pageIds.has(page.id)) throw new Error(`Duplicate page id "${page.id}" in canvas.json`);
+    pageIds.add(page.id);
+    for (const board of page.artboards) {
+      if (boardIds.has(board.id)) throw new Error(`Duplicate artboard id "${board.id}" in canvas.json`);
+      boardIds.add(board.id);
+      if (!(board.file in files)) throw new Error(`Artboard "${board.id}" points at missing file "${board.file}"`);
+    }
+  }
+  return canvas;
 }
 
 /** Turns a display name into an id: a slug plus a short random suffix. */
