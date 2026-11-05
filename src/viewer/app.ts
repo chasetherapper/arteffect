@@ -147,7 +147,7 @@ function renderList() {
   const items = visible();
   $('#list').innerHTML = items.length
     ? items.map((a) => '<li><a href="#/' + esc(a.id) + '" aria-current="' + (a.id === state.current) + '"><div class="name">' + esc(a.name) + '</div><div class="meta"><span>' + esc(a.type) + '</span><span class="tag ' + esc(a.store) + '">' + esc(a.store) + '</span><span>' + ago(a.updatedAt) + '</span></div></a></li>').join('')
-    : '<li class="meta" style="padding:12px">No exhibits match.</li>';
+    : '<li class="meta" style="padding:12px">' + (state.exhibits.length ? 'No exhibits match.' : 'No exhibits yet.') + '</li>';
 }
 
 async function select(id, version, tab) {
@@ -215,21 +215,36 @@ async function renderChanges() {
   }).join('') || '<span>No differences.</span>';
 }
 
+async function refresh(ids) {
+  const before = new Set(state.exhibits.map((a) => a.id));
+  await loadList();
+  const added = state.exhibits.find((a) => !before.has(a.id));
+  if (!state.current && added) return select(added.id);
+  if (!state.current) return renderEmpty();
+  if (ids.length && !ids.includes(state.current)) return;
+  let detail;
+  try { detail = await api('/api/exhibits/' + encodeURIComponent(state.current)); } catch { return select(null); }
+  if (state.detail && detail.version === state.detail.version) return;
+  const wasLatest = !state.version;
+  state.detail = detail;
+  if (wasLatest) state.diffFor = detail.version;
+  render();
+}
+
 function connect() {
   const live = $('#live');
   const es = new EventSource('/api/events');
-  es.onopen = () => { live.className = 'live on'; live.querySelector('span').textContent = 'Live'; };
-  es.onerror = () => { live.className = 'live'; live.querySelector('span').textContent = 'Reconnecting'; };
-  es.addEventListener('changed', async (e) => {
-    const { ids } = JSON.parse(e.data);
-    await loadList();
-    if (state.current && (ids.length === 0 || ids.includes(state.current))) {
-      const wasLatest = !state.version;
-      try { state.detail = await api('/api/exhibits/' + encodeURIComponent(state.current)); } catch { return select(null); }
-      if (wasLatest) state.diffFor = state.detail.version;
-      render();
-    } else if (!state.current) renderEmpty();
-  });
+  let dropped = false;
+  es.onopen = () => {
+    live.className = 'live on';
+    live.querySelector('span').textContent = 'Live';
+    if (dropped) refresh([]);
+    dropped = false;
+  };
+  es.onerror = () => { dropped = true; live.className = 'live'; live.querySelector('span').textContent = 'Reconnecting'; };
+  es.addEventListener('changed', (e) => refresh(JSON.parse(e.data).ids));
+  // Catch up when the tab comes back into view, in case an event was missed.
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh([]); });
 }
 
 $('#q').oninput = (e) => { state.q = e.target.value; renderList(); };

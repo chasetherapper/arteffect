@@ -1,5 +1,6 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
-import { watch, type FSWatcher } from 'node:fs';
+import { unwatchFile, watch, watchFile, type FSWatcher } from 'node:fs';
+import { join } from 'node:path';
 import type { AddressInfo } from 'node:net';
 import { marked } from 'marked';
 import type { Manifest } from '../manifest.js';
@@ -187,14 +188,26 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
     const msg = `event: changed\ndata: ${JSON.stringify({ ids })}\n\n`;
     for (const c of clients) c.write(msg);
   };
+  const schedule = () => {
+    clearTimeout(timer);
+    timer = setTimeout(flush, 150);
+  };
+  // Fast path: file events from the exhibit folders. Recursive watching is
+  // unreliable on some platforms, so each store's history ref is also polled:
+  // every write through arteffect moves it, and an empty id list means "refresh".
   const watchers: FSWatcher[] = workspace.stores().map((s) =>
     watch(s.exhibitsDir, { recursive: true }, (_event, filename) => {
       const id = filename?.toString().split(/[\\/]/)[0];
       if (id) pending.add(id);
-      clearTimeout(timer);
-      timer = setTimeout(flush, 150);
+      schedule();
     }),
   );
+  const refs = workspace.stores().map((s) => join(s.gitDir, 'refs', 'heads', 'main'));
+  for (const ref of refs) {
+    watchFile(ref, { interval: 1000 }, (cur, prev) => {
+      if (cur.mtimeMs !== prev.mtimeMs) schedule();
+    });
+  }
   const heartbeat = setInterval(() => {
     for (const c of clients) c.write(': ping\n\n');
   }, 25_000);
@@ -215,6 +228,7 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
       clearInterval(heartbeat);
       clearTimeout(timer);
       for (const w of watchers) w.close();
+      for (const ref of refs) unwatchFile(ref);
       for (const c of clients) c.end();
       await Promise.all([app, content].map((s) => new Promise((r) => s.close(r))));
     },

@@ -77,4 +77,20 @@ describe('viewer', () => {
     expect(text).toContain(a.manifest.id);
     await reader.cancel();
   });
+
+  it('pushes a change event when a new exhibit is created in an empty store', async () => {
+    const res = await fetch(`${viewer.url}/api/events`);
+    const reader = res.body!.getReader();
+    await reader.read();
+    await new Promise((r) => setTimeout(r, 100));
+    await ws.create({ name: 'First', type: 'markdown', files: { 'index.md': '# First' } });
+    let text = '';
+    const deadline = Date.now() + 3000;
+    while (!text.includes('event: changed') && Date.now() < deadline) {
+      const { value } = await reader.read();
+      text += new TextDecoder().decode(value);
+    }
+    expect(text).toContain('event: changed');
+    await reader.cancel();
+  });
 });
