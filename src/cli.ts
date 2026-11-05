@@ -6,12 +6,14 @@ import { createServer, SERVER_VERSION } from './mcp.js';
 import { findRepoRoot } from './git.js';
 import { STORE_DIR, Workspace } from './workspace.js';
 import { Store } from './store.js';
+import { startViewer } from './viewer/server.js';
 
 const HELP = `arteffect ${SERVER_VERSION}: version and review artifacts made by any agent
 
 Usage:
   arteffect init [--repo]            Set up the home store (and this repo's store with --repo)
   arteffect mcp [--repo <path>]      Start the MCP server over stdio
+  arteffect dev [--port 4400]        Open the viewer: browse, preview and diff artifacts live
   arteffect ls [query]               List artifacts
   arteffect show <id> [--version v]  Print an artifact's manifest and files
   arteffect log <id>                 Show an artifact's versions
@@ -30,6 +32,7 @@ async function main(argv: string[]) {
       repo: { type: 'string' },
       version: { type: 'string' },
       to: { type: 'string' },
+      port: { type: 'string' },
       help: { type: 'boolean', short: 'h' },
     },
     strict: false,
@@ -59,6 +62,15 @@ async function main(argv: string[]) {
   }
 
   const ws = await Workspace.open({ repoPath });
+
+  if (cmd === 'dev') {
+    const port = typeof values.port === 'string' ? Number(values.port) : 4400;
+    const viewer = await startViewer(ws, { port });
+    console.log(`arteffect viewer running at ${viewer.url}`);
+    console.log(`Artifacts are sandboxed on ${viewer.contentOrigin}. Press Ctrl+C to stop.`);
+    return;
+  }
+
   const need = (n: number, usage: string) => {
     if (rest.length < n) throw new Error(`Usage: arteffect ${usage}`);
   };

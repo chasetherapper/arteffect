@@ -27,9 +27,16 @@
     "url": "git+https://github.com/chasetherapper/arteffect.git"
   },
   "homepage": "https://github.com/chasetherapper/arteffect#readme",
-  "keywords": ["mcp", "agents", "artifacts", "ai", "devtools"],
+  "keywords": [
+    "mcp",
+    "agents",
+    "artifacts",
+    "ai",
+    "devtools"
+  ],
   "dependencies": {
     "@modelcontextprotocol/server": "^2.4.0",
+    "marked": "18.1.1",
     "zod": "^4.6.7"
   },
   "devDependencies": {

@@ -4,7 +4,7 @@ Open source, agent-agnostic tools for creating, versioning and reviewing the art
 
 Any agent that speaks [MCP](https://modelcontextprotocol.io) (Claude Code, Cursor, Codex and others) can create an artifact, edit it, see its history and roll it back. Every edit is a version you can diff, with a record of which agent made it and why.
 
-> Status: early. This is the v1 core: the artifact format, the stores, the MCP server and the CLI. The review workspace, render check and PR previews come next.
+> Status: early. This has the artifact format, the stores, the MCP server, the CLI and a live local viewer. Comments and feedback to agents, the render check and PR previews come next.
 
 ## Quick start
 
@@ -13,7 +13,17 @@ npx arteffect init                    # set up the home store and print MCP conf
 claude mcp add arteffect -- npx -y arteffect mcp
 ```
 
-Then ask your agent to make something, for example "make a dashboard of this CSV as an artifact".
+Then ask your agent to make something, for example "make a dashboard of this CSV as an artifact", and open the viewer:
+
+```sh
+npx arteffect dev                     # http://127.0.0.1:4400
+```
+
+## Viewer
+
+`arteffect dev` opens a local canvas that lists every artifact in both stores, previews it, and updates live as agents edit it. The Changes tab shows each version with the agent, model and task behind it, and a diff against the version before.
+
+Artifacts run in a sandboxed iframe on a separate origin (the next port up) with a strict content security policy: nothing outside the artifact loads unless its manifest lists the host under `permissions.network`. Markdown is rendered, and SVGs are shown as images so their scripts never run.
 
 ## How it works
 
@@ -63,6 +73,7 @@ Each artifact is also an MCP resource at `arteffect://artifact/{id}`. The server
 ```
 arteffect init [--repo]            Set up the home store (and this repo's store with --repo)
 arteffect mcp [--repo <path>]      Start the MCP server over stdio
+arteffect dev [--port 4400]        Open the viewer: browse, preview and diff artifacts live
 arteffect ls [query]               List artifacts
 arteffect show <id> [--version v]  Print an artifact's manifest and files
 arteffect log <id>                 Show an artifact's versions
