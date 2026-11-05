@@ -2,7 +2,8 @@
 import { parseArgs } from 'node:util';
 import { join } from 'node:path';
 import { serveStdio } from '@modelcontextprotocol/server/stdio';
-import { createServer, SERVER_VERSION } from './mcp.js';
+import { createServer, notifyFeedback, SERVER_VERSION } from './mcp.js';
+import { watchFeedback } from './channel.js';
 import { findRepoRoot } from './git.js';
 import { homeStorePath, STORE_DIR, Workspace } from './workspace.js';
 import { announce } from './presence.js';
@@ -58,7 +59,11 @@ async function main(argv: string[]) {
     }
     case 'mcp': {
       let current: ReturnType<typeof createServer> | undefined;
-      serveStdio(() => (current = createServer({ repoPath })));
+      serveStdio(() => (current = createServer({ repoPath, channel: true })));
+      // Push new comments to the agent while it is connected (MCP resource updates, plus a
+      // Claude Code channel event when Claude was started with the arteffect channel).
+      const feedbackWs = Workspace.open({ repoPath });
+      watchFeedback(() => feedbackWs, (e) => { if (current) void notifyFeedback(current, e); });
       // Let the viewer show that an agent is connected and can take feedback.
       announce(homeStorePath(), { agent: () => current?.server.getClientVersion()?.name, repo: repoPath });
       return;

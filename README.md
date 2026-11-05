@@ -41,6 +41,19 @@ A canvas opens full screen with two tools: select (V) to drag artboards, and com
 
 Every exhibit has a Comments panel. Comment threads are stored with the exhibit, versioned like everything else, and can be pinned to a specific element. Press C (or the comment button) on any HTML, Markdown or SVG exhibit or canvas artboard, hover to highlight an element, and click it to comment. The thread keeps the element's file, CSS selector, text and HTML, and the agent gets all of that with the comment, so it knows exactly what to change. Agents pick feedback up with `exhibit_feedback_list`, and answer or mark it addressed with `exhibit_feedback_reply`, so feedback waits for the agent even if it was offline when you left it. The viewer shows whether an agent is connected: each running `arteffect mcp` keeps a small presence file in the home store while it runs.
 
+#### Getting comments to the agent while it works
+
+`arteffect mcp` watches for new comments and pushes them to the connected client two ways:
+
+- **Standard MCP.** Open feedback is the resource `arteffect://feedback` (and each exhibit is `arteffect://exhibit/{id}`). A client that subscribes gets `notifications/resources/updated` when someone comments. MCP leaves it to the client what to do next, and today clients don't start a new turn on their own.
+- **Claude Code channels** (research preview). The server declares the `claude/channel` capability and sends each new comment as a channel event, so Claude sees it in the running session and can act on it right away. Start Claude with the arteffect channel enabled:
+
+  ```sh
+  claude --dangerously-load-development-channels server:arteffect
+  ```
+
+  `arteffect` is the name the server was added under (`claude mcp add arteffect ...`). The flag is needed while arteffect is not on the approved channel list, and Claude asks you to confirm it at startup. It works with a claude.ai login (on Team or Enterprise, an admin has to turn channels on). Comments left while no agent is connected wait for `exhibit_feedback_list`.
+
 ## How it works
 
 **An exhibit is a folder.** It holds an `exhibit.json` manifest and its files. Any tool can read or write one; see [`schema/exhibit.schema.json`](schema/exhibit.schema.json) and [`examples/`](examples).
