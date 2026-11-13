@@ -37,6 +37,8 @@ export const INSPECT_JS = String.raw`(() => {
     let cur = el;
     while (cur && cur.nodeType === 1 && cur !== document.body && parts.length < 8) {
       if (cur.id && document.querySelectorAll('#' + CSS.escape(cur.id)).length === 1) { parts.unshift('#' + CSS.escape(cur.id)); break; }
+      // An SVG exhibit sits inline in the page: selectors start at its root svg element.
+      if (cur.hasAttribute('data-arteffect-root')) { parts.unshift(cur.tagName.toLowerCase()); cur = null; break; }
       let part = cur.tagName.toLowerCase();
       const sibs = cur.parentElement ? Array.from(cur.parentElement.children).filter((c) => c.tagName === cur.tagName) : [];
       if (sibs.length > 1) part += ':nth-of-type(' + (sibs.indexOf(cur) + 1) + ')';

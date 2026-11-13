@@ -41,7 +41,10 @@ describe('viewer', () => {
     expect(await (await fetch(dataUrl + '?view=raw')).text()).toContain('<pre>[{&quot;plan&quot;');
     const svg = await ws.create({ name: 'Dot', type: 'svg', files: { 'index.svg': '<svg xmlns="http://www.w3.org/2000/svg"/>' } });
     const svgUrl = `${viewer.contentOrigin}/a/${svg.manifest.id}/latest/`;
-    expect(await (await fetch(svgUrl)).text()).toContain('linear-gradient');
+    const svgPage = await (await fetch(svgUrl)).text();
+    expect(svgPage).toContain('linear-gradient');
+    // Inline, so each shape can be picked for a comment.
+    expect(svgPage).toContain('<svg data-arteffect-root xmlns="http://www.w3.org/2000/svg"/>');
     const dark = await (await fetch(svgUrl + '?zoom=actual&bg=dark')).text();
     expect(dark).toContain('background:#1b1b1a');
     expect(dark).toContain('max-width:none');

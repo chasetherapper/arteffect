@@ -315,6 +315,29 @@ function cleanElement(e: unknown): ElementAnchor | undefined {
   return { selector, tag: str(o.tag, 120) ?? 'element', text: str(o.text, 300), html: str(o.html, 2000), file: str(o.file, 300) };
 }
 
+/**
+ * An SVG file made ready to sit inline in a page: no XML prolog or doctype, the root marked
+ * so comment selectors start at it, and a viewBox so it can scale to fit.
+ */
+export function inlineSvg(text: string, actual = false): string {
+  const body = text.replace(/^\uFEFF?\s*(<\?xml[\s\S]*?\?>\s*)?(<!DOCTYPE[^>]*>\s*)?/i, '');
+  return body.replace(/<svg\b([^>]*)>/i, (_m, attrs: string) => {
+    const get = (n: string) => attrs.match(new RegExp(`\\s${n}\\s*=\\s*["']([^"']*)["']`, 'i'))?.[1];
+    const w = parseFloat(get('width') ?? ''), h = parseFloat(get('height') ?? '');
+    let out = attrs;
+    let vb = get('viewBox');
+    if (!vb && w > 0 && h > 0) {
+      vb = `0 0 ${w} ${h}`;
+      out += ` viewBox="${vb}"`;
+    }
+    if (actual && !(w > 0) && vb) {
+      const [, , vw, vh] = vb.split(/[\s,]+/).map(Number);
+      if (vw > 0 && vh > 0) out = out.replace(/\s(width|height)\s*=\s*["'][^"']*["']/gi, '') + ` width="${vw}" height="${vh}"`;
+    }
+    return `<svg data-arteffect-root${out}>`;
+  });
+}
+
 function vec3(v: unknown): Vec3 | undefined {
   if (!Array.isArray(v) || v.length !== 3 || !v.every((n) => typeof n === 'number' && Number.isFinite(n))) return undefined;
   return [v[0], v[1], v[2]].map((n) => Math.round(n * 1000) / 1000) as Vec3;
@@ -435,12 +458,13 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
         const body = table ? tableHtml(table) : `<pre>${escapeHtml(source)}</pre>`;
         return send(res, 200, html(page(snap.manifest.name, body, SOURCE_STYLE)), { ...headers, 'content-type': MIME.html });
       }
-      // The SVG itself is served as a file below, so the <img> in this wrapper can load it.
+      // The SVG is placed inline, so each shape, group and label can be picked for a comment.
+      // (Its file is still served as is below.)
       if (path === '' && snap.manifest.type === 'svg') {
         const actual = url.searchParams.get('zoom') === 'actual';
         const bg = SVG_BG[url.searchParams.get('bg') ?? ''] ?? SVG_BG.checker;
-        const style = `html,body{margin:0;height:100%}body{display:grid;place-items:center;${bg};overflow:auto}img{${actual ? 'max-width:none' : 'max-width:100%;max-height:100%'}}`;
-        return send(res, 200, html(page(snap.manifest.name, `<img src="${escapeHtml(snap.manifest.entry)}" alt="">`, style)), { ...headers, 'content-type': MIME.html });
+        const style = `html,body{margin:0;height:100%}body{display:grid;place-items:center;padding:16px;box-sizing:border-box;${bg};overflow:auto}svg[data-arteffect-root]{display:block;${actual ? 'max-width:none' : 'width:100%;height:100%'}}`;
+        return send(res, 200, html(page(snap.manifest.name, inlineSvg(source, actual), style)), { ...headers, 'content-type': MIME.html });
       }
       // A 3D model: a viewer page that fetches the model file from next to it. It does its
       // own picking (faces and edges), so inspect.js isn't added.
