@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { parseArgs } from 'node:util';
-import { join } from 'node:path';
+import { mkdir, readFile, readdir, stat, writeFile } from 'node:fs/promises';
+import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { StdioServerTransport } from '@modelcontextprotocol/server/stdio';
 import { createServer, notifyFeedback, SERVER_VERSION } from './mcp.js';
 import { watchFeedback } from './channel.js';
@@ -9,6 +10,23 @@ import { homeStorePath, STORE_DIR, Workspace } from './workspace.js';
 import { announce } from './presence.js';
 import { Store } from './store.js';
 import { startViewer } from './viewer/server.js';
+import { listFeedback, updateThread } from './comments.js';
+import { claimFeedback, noteRepo, releaseFeedback } from './delivery.js';
+import { formatThread } from './mcp.js';
+import { DEFAULT_ENTRY, ExhibitTypeSchema } from './manifest.js';
+import {
+  cliCommand,
+  handoverText,
+  INSTALL_TARGETS,
+  installHooks,
+  parseAgent,
+  parseHookInput,
+  checkHook,
+  queueIntoCodex,
+  stopHook,
+  wakeHook,
+  type InstallTarget,
+} from './hooks.js';
 
 const HELP = `arteffect ${SERVER_VERSION}: version and review exhibits made by any agent
 
@@ -17,14 +35,36 @@ Usage:
   arteffect mcp [--repo <path>]      Start the MCP server over stdio
   arteffect dev [--port 4400]        Open the viewer: browse, preview and diff exhibits live
   arteffect ls [query]               List exhibits
-  arteffect show <id> [--version v]  Print an exhibit's manifest and files
+  arteffect show <id> [--version v] [--out dir]
+                                     Print an exhibit's manifest and files, or write its files to a folder
+  arteffect create --name <n> --type <t> <file|dir>... [--entry f] [--store repo] [--summary s]
+                                     Make an exhibit from local files (a folder adds its files)
+  arteffect write <id> <file|dir>... [--delete path] [--summary s]
+                                     Save local files into an exhibit as a new version
   arteffect log <id>                 Show an exhibit's versions
   arteffect diff <id> <from> [to]    Diff two versions
   arteffect revert <id> <version>    Restore an earlier version as a new one
   arteffect move <id> --to home|repo Move an exhibit between stores
 
+Feedback (comments people leave in the viewer):
+  arteffect feedback [list] [--status open|addressed|resolved|all] [--id <exhibit>]
+                                     List comment threads (default: open)
+  arteffect feedback check [--all]   Print this project's comments no agent has picked up yet, and mark them
+                                     picked up (--all: every project's)
+  arteffect feedback wait [--timeout 540] [--all]
+                                     Wait until someone comments, then print it (seconds; 0 waits forever)
+  arteffect feedback reply <id> <thread> [message] [--status addressed] [--agent name]
+                                     Reply to a thread and/or change its status
+
+Agent hooks (comments reach the agent on their own):
+  arteffect hooks install [--agent claude-code|codex|cursor|opencode|agents-md|all] [--user] [--remove]
+                                     Add arteffect's hooks to an agent's config (default: all, in this repo)
+  arteffect hook stop|check|wake --agent <agent>
+                                     Run as a hook: reads the agent's hook input on stdin
+
 The repo store is picked up from the current directory's git repo when it has a ${STORE_DIR}/ folder.
-Set ARTEFFECT_HOME to move the home store (default ~/${STORE_DIR}).`;
+Set ARTEFFECT_HOME to move the home store (default ~/${STORE_DIR}).
+Add --agent <name> to create, write and reply to credit the change to your agent.`;
 
 async function main(argv: string[]) {
   const { values, positionals } = parseArgs({
@@ -36,13 +76,73 @@ async function main(argv: string[]) {
       to: { type: 'string' },
       port: { type: 'string' },
       help: { type: 'boolean', short: 'h' },
+      out: { type: 'string' },
+      name: { type: 'string' },
+      type: { type: 'string' },
+      store: { type: 'string' },
+      summary: { type: 'string' },
+      description: { type: 'string' },
+      delete: { type: 'string', multiple: true },
+      status: { type: 'string' },
+      id: { type: 'string' },
+      timeout: { type: 'string' },
+      agent: { type: 'string' },
+      user: { type: 'boolean' },
+      remove: { type: 'boolean' },
+      command: { type: 'string' },
+      entry: { type: 'string' },
+      all: { type: 'boolean' },
     },
     strict: false,
   });
   const [cmd, ...rest] = positionals;
   if (!cmd || values.help) return console.log(HELP);
 
-  const repoPath = typeof values.repo === 'string' ? values.repo : await findRepoRoot(process.cwd());
+  const str = (k: keyof typeof values) => (typeof values[k] === 'string' ? (values[k] as string) : undefined);
+  // Outside a git repo, the current folder stands in for the project (it routes comments).
+  const repoPath = str('repo') ?? (await findRepoRoot(process.cwd())) ?? process.cwd();
+
+  // Hooks read the agent's JSON on stdin and must answer in that agent's format, fast.
+  if (cmd === 'hook') {
+    const event = rest[0];
+    const agent = parseAgent(str('agent'));
+    const input = parseHookInput(await readStdin());
+    if (event === 'stop') return void process.stdout.write((await stopHook(agent, input)) + '\n');
+    if (event === 'check') return void process.stdout.write(await checkHook(agent, input));
+    if (event === 'wake') {
+      if (agent !== 'claude-code' && agent !== 'codex') throw new Error('hook wake is for Claude Code and Codex');
+      const h = await wakeHook(agent, input, { timeoutMs: seconds(str('timeout'), 86_340) * 1000 });
+      if (!h) return;
+      const text = handoverText(h);
+      if (agent === 'codex') {
+        // Codex background hooks can't start a turn; queue the comments into the thread.
+        const thread = input.session_id;
+        if (!thread || !(await queueIntoCodex(thread, text))) await releaseFeedback(h.ids);
+        return;
+      }
+      // Exit code 2 from an asyncRewake hook wakes Claude, with stderr as the message.
+      process.stderr.write(text + '\n');
+      process.exit(2);
+    }
+    throw new Error('Usage: arteffect hook stop|check|wake --agent <agent>');
+  }
+
+  if (cmd === 'hooks') {
+    if (rest[0] !== 'install') throw new Error('Usage: arteffect hooks install [--agent claude-code|codex|cursor|opencode|agents-md|all] [--user] [--remove]');
+    const which = str('agent') ?? 'all';
+    const targets: InstallTarget[] =
+      which === 'all' ? (values.user ? INSTALL_TARGETS.filter((t) => t !== 'agents-md') : INSTALL_TARGETS) : [which === 'claude' ? 'claude-code' : (which as InstallTarget)];
+    for (const t of targets) if (!INSTALL_TARGETS.includes(t)) throw new Error(`--agent must be one of ${INSTALL_TARGETS.join(', ')} or all`);
+    const project = repoPath ?? process.cwd();
+    for (const t of targets) {
+      const r = await installHooks(t, { project, user: !!values.user, command: str('command'), remove: !!values.remove });
+      const what = values.remove ? (r.changed ? 'removed from' : 'not in') : r.changed ? 'added to' : 'already in';
+      console.log(`${t.padEnd(12)} ${what} ${r.file}`);
+      if (r.note) console.log(`${''.padEnd(12)} ${r.note}`);
+    }
+    if (!values.remove) console.log(`\nHooks run: ${str('command') ?? cliCommand()}`);
+    return;
+  }
 
   switch (cmd) {
     case 'init': {
@@ -55,6 +155,7 @@ async function main(argv: string[]) {
       console.log(`\nAdd the MCP server to your agent, for example in .mcp.json:\n`);
       console.log(JSON.stringify({ mcpServers: { arteffect: { command: 'npx', args: ['-y', 'arteffect', 'mcp'] } } }, null, 2));
       console.log(`\nClaude Code: claude mcp add arteffect -- npx -y arteffect mcp`);
+      console.log(`\nSo agents get people's comments on their own: arteffect hooks install`);
       return;
     }
     case 'mcp': {
@@ -64,6 +165,8 @@ async function main(argv: string[]) {
       await current.connect(new StdioServerTransport());
       // Push new comments to the agent while it is connected (MCP resource updates, plus a
       // Claude Code channel event when Claude was started with the arteffect channel).
+      // The push is best effort: the server can't tell whether the client shows channel
+      // events, so it never marks a comment delivered. Hooks and `feedback check` do that.
       const feedbackWs = Workspace.open({ repoPath });
       watchFeedback(() => feedbackWs, (e) => void notifyFeedback(current, e));
       // Let the viewer show that an agent is connected and can take feedback.
@@ -82,6 +185,10 @@ async function main(argv: string[]) {
     return;
   }
 
+  const provenance = () => {
+    const agent = str('agent');
+    return agent ? { agent } : undefined;
+  };
   const need = (n: number, usage: string) => {
     if (rest.length < n) throw new Error(`Usage: arteffect ${usage}`);
   };
@@ -94,10 +201,59 @@ async function main(argv: string[]) {
       return;
     }
     case 'show': {
-      need(1, 'show <id> [--version v]');
-      const snap = await ws.read(rest[0], typeof values.version === 'string' ? values.version : undefined);
-      return console.log(JSON.stringify({ version: snap.version, store: snap.store, manifest: snap.manifest, files: snap.files }, null, 2));
+      need(1, 'show <id> [--version v] [--out dir]');
+      const snap = await ws.read(rest[0], str('version'));
+      const out = str('out');
+      if (!out) return console.log(JSON.stringify({ version: snap.version, store: snap.store, manifest: snap.manifest, files: snap.files }, null, 2));
+      for (const [path, content] of Object.entries(snap.files)) {
+        const dest = resolve(out, path);
+        if (relative(resolve(out), dest).startsWith('..')) throw new Error(`Refusing to write outside ${out}: ${path}`);
+        await mkdir(dirname(dest), { recursive: true });
+        await writeFile(dest, content);
+      }
+      const n = Object.keys(snap.files).length;
+      return console.log(`Wrote ${n} file${n === 1 ? '' : 's'} of ${rest[0]} (version ${snap.version.slice(0, 12)}) to ${out}. Edit them, then: arteffect write ${rest[0]} ${out}`);
     }
+    case 'create': {
+      const name = str('name');
+      const type = ExhibitTypeSchema.safeParse(str('type'));
+      if (!name || !type.success || !rest.length) throw new Error('Usage: arteffect create --name <name> --type html|markdown|svg|data|canvas <file|dir>...');
+      const store = str('store');
+      if (store && store !== 'home' && store !== 'repo') throw new Error('--store must be home or repo');
+      const files = await readLocalFiles(rest);
+      // One file named anything (notes.md, not just index.md) is the entry.
+      const only = Object.keys(files);
+      const entry = str('entry') ?? (only.length === 1 && only[0] !== DEFAULT_ENTRY[type.data] ? only[0] : undefined);
+      const snap = await ws.create({
+        name,
+        type: type.data,
+        entry,
+        description: str('description'),
+        files,
+        store: store as 'home' | 'repo' | undefined,
+        summary: str('summary'),
+        provenance: provenance(),
+      });
+      await noteRepo(snap.manifest.id, ws.repoPath);
+      return console.log(`Created ${snap.manifest.id} at version ${snap.version.slice(0, 12)} in the ${snap.store} store. View it with "arteffect dev".`);
+    }
+    case 'write': {
+      need(1, 'write <id> <file|dir>... [--delete path] [--summary s]');
+      const [id, ...paths] = rest;
+      const files = paths.length ? await readLocalFiles(paths) : {};
+      const deletes = (values.delete as string[] | undefined) ?? [];
+      if (!paths.length && !deletes.length) throw new Error('Usage: arteffect write <id> <file|dir>... [--delete path] [--summary s]');
+      const snap = await ws.storeFor(id).patch(id, {
+        writes: Object.entries(files).map(([path, content]) => ({ path, content })),
+        deletes,
+        summary: str('summary'),
+        provenance: provenance(),
+      });
+      await noteRepo(id, ws.repoPath);
+      return console.log(`${id} is now at version ${snap.version.slice(0, 12)}.`);
+    }
+    case 'feedback':
+      return feedback(ws, rest, { str, provenance, all: !!values.all });
     case 'log': {
       need(1, 'log <id>');
       for (const v of await ws.storeFor(rest[0]).history(rest[0])) {
@@ -113,6 +269,7 @@ async function main(argv: string[]) {
     case 'revert': {
       need(2, 'revert <id> <version>');
       const snap = await ws.storeFor(rest[0]).revert(rest[0], rest[1], { agent: 'arteffect-cli' });
+      await noteRepo(rest[0], ws.repoPath);
       return console.log(`Reverted ${rest[0]}; new version ${snap.version.slice(0, 12)}`);
     }
     case 'move': {
@@ -129,6 +286,89 @@ async function main(argv: string[]) {
     default:
       throw new Error(`Unknown command "${cmd}"\n\n${HELP}`);
   }
+}
+
+interface Flags {
+  str: (k: any) => string | undefined;
+  all: boolean;
+  provenance: () => { agent: string } | undefined;
+}
+
+async function feedback(ws: Workspace, args: string[], f: Flags) {
+  const [sub = 'list', ...rest] = args;
+  switch (sub) {
+    case 'list': {
+      const status = f.str('status') as 'open' | 'addressed' | 'resolved' | 'all' | undefined;
+      const items = await listFeedback(ws, { id: f.str('id'), status });
+      return console.log(items.length ? items.map(formatThread).join('\n\n') : 'No feedback.');
+    }
+    case 'check': {
+      const h = await claimFeedback(ws, { agent: f.str('agent') ?? 'cli' }, undefined, { scoped: !f.all });
+      return console.log(h.count ? handoverText(h) : 'No new feedback.');
+    }
+    case 'wait': {
+      // Agents' shells time out (Claude Code's default is 2 minutes, 10 at most), so
+      // the default stays under 10 minutes; run it again to keep waiting.
+      const limit = seconds(f.str('timeout'), 540);
+      const until = limit ? Date.now() + limit * 1000 : Infinity;
+      for (;;) {
+        const h = await claimFeedback(ws, { agent: f.str('agent') ?? 'cli' }, undefined, { scoped: !f.all });
+        if (h.count) return console.log(handoverText(h));
+        if (Date.now() >= until) return console.log(`No new feedback in ${limit}s. Run "arteffect feedback wait" again to keep waiting.`);
+        await new Promise((r) => setTimeout(r, 1000));
+      }
+    }
+    case 'reply': {
+      const [id, thread, body] = rest;
+      const status = f.str('status');
+      if (!id || !thread || (body === undefined && !status)) throw new Error('Usage: arteffect feedback reply <id> <thread> [message] [--status open|addressed|resolved]');
+      if (status && !['open', 'addressed', 'resolved'].includes(status)) throw new Error('--status must be open, addressed or resolved');
+      const t = await updateThread(ws, id, thread, {
+        author: { kind: 'agent', name: f.provenance()?.agent ?? 'agent' },
+        body,
+        status: status as 'open' | 'addressed' | 'resolved' | undefined,
+      });
+      return console.log(`Thread ${t.id} on ${id} is ${t.status}.`);
+    }
+    default:
+      throw new Error('Usage: arteffect feedback [list|check|wait|reply]');
+  }
+}
+
+/** Reads local files for an exhibit. A file keeps its name; a folder adds its files, relative to it. */
+async function readLocalFiles(paths: string[]): Promise<Record<string, string>> {
+  const files: Record<string, string> = {};
+  const walk = async (dir: string, base: string) => {
+    for (const e of await readdir(dir, { withFileTypes: true })) {
+      if (e.name.startsWith('.')) continue;
+      const p = join(dir, e.name);
+      if (e.isDirectory()) await walk(p, base);
+      else if (e.isFile()) files[relative(base, p).split('\\').join('/')] = await readFile(p, 'utf8');
+    }
+  };
+  for (const p of paths) {
+    if ((await stat(p)).isDirectory()) await walk(p, p);
+    else {
+      // Inside the current folder a file keeps its relative path; outside it, just its name.
+      const rel = relative(process.cwd(), resolve(p));
+      files[(rel.startsWith('..') || isAbsolute(rel) ? basename(p) : rel).split('\\').join('/')] = await readFile(p, 'utf8');
+    }
+  }
+  return files;
+}
+
+function seconds(v: string | undefined, fallback: number): number {
+  if (v === undefined) return fallback;
+  const n = Number(v);
+  if (!Number.isFinite(n) || n < 0) throw new Error(`Not a number of seconds: ${v}`);
+  return n;
+}
+
+async function readStdin(): Promise<string> {
+  if (process.stdin.isTTY) return '';
+  let s = '';
+  for await (const chunk of process.stdin) s += chunk;
+  return s;
 }
 
 main(process.argv.slice(2)).catch((err) => {

@@ -4,6 +4,7 @@ import { ExhibitTypeSchema, ProvenanceSchema } from './manifest.js';
 import { VersionConflictError, type ExhibitSnapshot } from './store.js';
 import { Workspace } from './workspace.js';
 import { listFeedback, updateThread, type FeedbackItem } from './comments.js';
+import { claimFeedback, noteRepo } from './delivery.js';
 import { SUPPORTED_PROTOCOL_VERSIONS } from '@modelcontextprotocol/server';
 import type { FeedbackEvent } from './channel.js';
 
@@ -63,7 +64,9 @@ const live = new WeakMap<McpServer, { subscriptions: Set<string>; channel: boole
  * Tells a connected client about a new comment: a standard resources/updated notice for
  * clients subscribed to the feedback (or that exhibit's) resource, and, when the server was
  * built with `channel`, a Claude Code channel event that puts the comment in front of the
- * agent in its running session.
+ * agent in its running session. It doesn't mark the comment delivered, because the server
+ * can't tell whether the client shows channel events (Claude Code drops them unless it was
+ * started with the channel flag), so hooks and `feedback check` still hand it over.
  */
 export async function notifyFeedback(server: McpServer, e: FeedbackEvent): Promise<void> {
   const state = live.get(server);
@@ -139,6 +142,7 @@ export function createServer(opts: ServerOptions = {}): McpServer {
           ...args,
           permissions: args.network ? { network: args.network } : undefined,
         });
+        await noteRepo(snap.manifest.id, ws.repoPath);
         return { content: [text(`Created ${snap.manifest.id} at version ${short(snap.version)} in the ${snap.store} store.`)], structuredContent: brief(snap) };
       }),
   );
@@ -186,6 +190,7 @@ export function createServer(opts: ServerOptions = {}): McpServer {
           summary: args.summary,
           provenance: args.provenance,
         });
+        await noteRepo(args.id, ws.repoPath);
         return { content: [text(`${args.id} is now at version ${short(snap.version)}.`)], structuredContent: brief(snap) };
       }),
   );
@@ -274,6 +279,7 @@ export function createServer(opts: ServerOptions = {}): McpServer {
       run(async () => {
         const ws = await workspace(args.repo);
         const snap = await ws.storeFor(args.id).revert(args.id, args.version, args.provenance);
+        await noteRepo(args.id, ws.repoPath);
         return { content: [text(`Reverted ${args.id} to ${short(args.version)}; new version ${short(snap.version)}.`)], structuredContent: brief(snap) };
       }),
   );
@@ -307,7 +313,11 @@ export function createServer(opts: ServerOptions = {}): McpServer {
     },
     (args) =>
       run(async () => {
-        const items = await listFeedback(await workspace(args.repo), { id: args.id, status: args.status });
+        const ws = await workspace(args.repo);
+        const items = await listFeedback(ws, { id: args.id, status: args.status });
+        // The agent has now seen these, so hooks don't hand the same comments over again.
+        const shown = new Set(items.map((t) => t.id));
+        if (shown.size) await claimFeedback(ws, { agent: server.server.getClientVersion()?.name ?? 'mcp' }, (t) => shown.has(t.id)).catch(() => {});
         const lines = items.map(formatThread);
         return { content: [text(lines.length ? lines.join('\n\n') : 'No feedback.')], structuredContent: { threads: items } };
       }),

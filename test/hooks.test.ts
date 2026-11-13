@@ -1,0 +1,216 @@
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { mkdtemp, readFile, rm, writeFile, mkdir } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { Client, InMemoryTransport } from '@modelcontextprotocol/client';
+import { Workspace } from '../src/workspace.js';
+import { addComment, updateThread } from '../src/comments.js';
+import { claimFeedback, noteRepo, peekFeedback } from '../src/delivery.js';
+import { checkHook, installHooks, stopHook, wakeHook, WAKE_HOOK_TIMEOUT_S } from '../src/hooks.js';
+import { createServer } from '../src/mcp.js';
+import { tempHome } from './helpers.js';
+
+const files = { 'index.html': '<h1>Home</h1>' };
+const chase = { kind: 'person' as const, name: 'chase' };
+const claude = { kind: 'agent' as const, name: 'claude' };
+
+describe('handing comments to agents', () => {
+  let home: Awaited<ReturnType<typeof tempHome>>;
+  let ws: Workspace;
+  let id: string;
+  let proj: string;
+  beforeEach(async () => {
+    home = await tempHome();
+    proj = await mkdtemp(join(tmpdir(), 'arteffect-proj-'));
+    ws = await Workspace.open({ repoPath: proj });
+    id = (await ws.create({ name: 'Page', type: 'html', files })).manifest.id;
+    await noteRepo(id, ws.repoPath);
+  });
+  afterEach(async () => {
+    await home.cleanup();
+    await rm(proj, { recursive: true, force: true });
+  });
+
+  it('hands each person comment over once, including ones left before any agent ran', async () => {
+    const t = await addComment(ws, id, { body: 'Bigger title', author: chase });
+    expect((await peekFeedback(ws)).count).toBe(1);
+    const first = await claimFeedback(ws, { agent: 'claude-code', session: 's1' });
+    expect(first.threads.map((x) => x.id)).toEqual([t.id]);
+    expect((await claimFeedback(ws, { agent: 'codex' })).count).toBe(0);
+
+    // An agent's reply is not new feedback; the person's next reply is.
+    await updateThread(ws, id, t.id, { author: claude, body: 'Done' });
+    expect((await claimFeedback(ws, { agent: 'cli' })).count).toBe(0);
+    await updateThread(ws, id, t.id, { author: chase, body: 'Bigger still' });
+    const again = await claimFeedback(ws, { agent: 'cli' });
+    expect(again.count).toBe(1);
+    expect(again.threads[0].messages.map((m) => m.body)).toEqual(['Bigger title', 'Done', 'Bigger still']);
+
+    const ledger = JSON.parse(await readFile(join(home.dir, 'delivered.json'), 'utf8'));
+    expect(Object.values(ledger.messages)).toContainEqual(expect.objectContaining({ to: 'claude-code', session: 's1' }));
+  });
+
+  it('skips threads that are no longer open', async () => {
+    const t = await addComment(ws, id, { body: 'Fix it', author: chase });
+    await updateThread(ws, id, t.id, { author: claude, status: 'addressed' });
+    expect((await claimFeedback(ws, { agent: 'cli' })).count).toBe(0);
+  });
+
+  it('never gives the same comment to two agents claiming at once', async () => {
+    await addComment(ws, id, { body: 'One', author: chase });
+    await addComment(ws, id, { body: 'Two', author: chase });
+    const results = await Promise.all(Array.from({ length: 6 }, (_, i) => claimFeedback(ws, { agent: `a${i}` })));
+    expect(results.reduce((n, r) => n + r.count, 0)).toBe(2);
+  });
+
+  it('answers a Stop hook in each agent’s format', async () => {
+    expect(await stopHook('claude-code', { cwd: proj })).toBe('{}');
+    await addComment(ws, id, { body: 'Make it blue', author: chase, anchor: { element: { selector: 'h1', tag: 'h1', text: 'Home' } } });
+    const out = JSON.parse(await stopHook('claude-code', { session_id: 's', cwd: proj }));
+    expect(out.hookSpecificOutput.hookEventName).toBe('Stop');
+    expect(out.hookSpecificOutput.additionalContext).toContain('Make it blue');
+    expect(out.hookSpecificOutput.additionalContext).toContain('Selector: h1');
+    expect(out.hookSpecificOutput.additionalContext).toContain('feedback reply');
+
+    await addComment(ws, id, { body: 'For codex', author: chase });
+    const codex = JSON.parse(await stopHook('codex', { session_id: 's', cwd: proj }));
+    expect(codex).toMatchObject({ decision: 'block', reason: expect.stringContaining('For codex') });
+
+    await addComment(ws, id, { body: 'For cursor', author: chase });
+    expect(await stopHook('cursor', { conversation_id: 'c', status: 'aborted', workspace_roots: [proj] })).toBe('{}');
+    const cursor = JSON.parse(await stopHook('cursor', { conversation_id: 'c', status: 'completed', workspace_roots: [proj] }));
+    expect(cursor.followup_message).toContain('For cursor');
+  });
+
+  it('wakes on a new comment and gives up quietly on timeout', async () => {
+    expect(await wakeHook('claude-code', { session_id: 'w1', cwd: proj }, { timeoutMs: 150, intervalMs: 20 })).toBeUndefined();
+    const waiting = wakeHook('codex', { session_id: 'w2', cwd: proj }, { timeoutMs: 5000, intervalMs: 20 });
+    await new Promise((r) => setTimeout(r, 100));
+    await addComment(ws, id, { body: 'Wake up', author: chase });
+    const h = await waiting;
+    expect(h?.threads[0].messages[0].body).toBe('Wake up');
+    expect(h?.ids).toHaveLength(1);
+    expect(existsSync(join(home.dir, 'hooks', 'wake-w2.pid'))).toBe(false);
+  });
+
+  it('gives OpenCode plain text, and puts back comments that could not be passed on', async () => {
+    expect(await checkHook('opencode', { cwd: proj })).toBe('');
+    await addComment(ws, id, { body: 'Plain please', author: chase });
+    const { releaseFeedback } = await import('../src/delivery.js');
+    const h = await claimFeedback(ws, { agent: 'codex' });
+    await releaseFeedback(h.ids);
+    expect(await checkHook('opencode', { session_id: 'ses_1', cwd: proj })).toContain('Plain please');
+    expect(await checkHook('opencode', { session_id: 'ses_1', cwd: proj })).toBe('');
+  });
+
+  it('gives a comment only to agents working on the exhibit’s project', async () => {
+    const other = await mkdtemp(join(tmpdir(), 'arteffect-other-'));
+    const otherWs = await Workspace.open({ repoPath: other });
+    const theirs = (await otherWs.create({ name: 'Theirs', type: 'html', files })).manifest.id;
+    await noteRepo(theirs, otherWs.repoPath);
+    const unknown = (await ws.create({ name: 'Made by hand', type: 'html', files })).manifest.id;
+    await addComment(ws, theirs, { body: 'For the other project', author: chase });
+    await addComment(ws, unknown, { body: 'Nobody knows where this came from', author: chase });
+    expect(await stopHook('codex', { cwd: proj })).toBe('{}');
+    expect(await checkHook('opencode', { cwd: other })).toContain('For the other project');
+    // Unscoped (`feedback check --all`) still reaches the rest.
+    const all = await claimFeedback(ws, { agent: 'cli' }, undefined, { scoped: false });
+    expect(all.threads.map((t) => t.exhibit.id)).toEqual([unknown]);
+    await rm(other, { recursive: true, force: true });
+  });
+
+  it('marks feedback an agent listed over MCP as handed over', async () => {
+    await addComment(ws, id, { body: 'Seen via MCP', author: chase });
+    const [a, b] = InMemoryTransport.createLinkedPair();
+    await createServer().connect(a);
+    const client = new Client({ name: 'test-agent', version: '1' });
+    await client.connect(b);
+    await client.callTool({ name: 'exhibit_feedback_list', arguments: {} });
+    expect((await peekFeedback(ws)).count).toBe(0);
+    await client.close();
+  });
+});
+
+describe('hooks install', () => {
+  let project: string;
+  const command = 'arteffect';
+  beforeEach(async () => {
+    project = await mkdtemp(join(tmpdir(), 'arteffect-project-'));
+  });
+  afterEach(() => rm(project, { recursive: true, force: true }));
+
+  const json = async (p: string) => JSON.parse(await readFile(join(project, p), 'utf8'));
+
+  it('adds Claude Code Stop and wake hooks next to existing ones, once', async () => {
+    await mkdir(join(project, '.claude'));
+    const mine = { type: 'command', command: 'npm run lint' };
+    await writeFile(join(project, '.claude/settings.json'), JSON.stringify({ model: 'x', hooks: { Stop: [{ hooks: [mine] }] } }));
+    const r = await installHooks('claude-code', { project, command });
+    expect(r.changed).toBe(true);
+    const cfg = await json('.claude/settings.json');
+    expect(cfg.model).toBe('x');
+    expect(cfg.hooks.Stop).toEqual([
+      { hooks: [mine] },
+      {
+        hooks: [
+          { type: 'command', command: 'arteffect hook stop --agent claude-code', timeout: 30 },
+          { type: 'command', command: expect.stringMatching(/^arteffect hook wake --agent claude-code --timeout \d+$/), asyncRewake: true, timeout: WAKE_HOOK_TIMEOUT_S },
+        ],
+      },
+    ]);
+    expect(cfg.hooks.SessionStart[0].hooks[0]).toMatchObject({ asyncRewake: true });
+
+    expect((await installHooks('claude-code', { project, command })).changed).toBe(false);
+    await installHooks('claude-code', { project, command: '"/usr/bin/node" "/x/arteffect/dist/cli.js"' });
+    expect((await json('.claude/settings.json')).hooks.Stop).toHaveLength(2);
+
+    await installHooks('claude-code', { project, command, remove: true });
+    expect(await json('.claude/settings.json')).toEqual({ model: 'x', hooks: { Stop: [{ hooks: [mine] }] } });
+  });
+
+  it('writes Codex and Cursor stop hooks', async () => {
+    const codex = await installHooks('codex', { project, command });
+    expect(codex.note).toContain('/hooks');
+    const cx = await json('.codex/hooks.json');
+    expect(cx.hooks.Stop[0].hooks).toEqual([
+      { type: 'command', command: 'arteffect hook stop --agent codex', timeout: 30 },
+      { type: 'command', command: expect.stringMatching(/^arteffect hook wake --agent codex --timeout \d+$/), async: true, timeout: WAKE_HOOK_TIMEOUT_S },
+    ]);
+    expect(cx.hooks.SessionStart[0].hooks[0]).toMatchObject({ async: true });
+
+    await installHooks('cursor', { project, command });
+    expect(await json('.cursor/hooks.json')).toEqual({ version: 1, hooks: { stop: [{ command: 'arteffect hook stop --agent cursor', timeout: 30, loop_limit: null }] } });
+    await installHooks('cursor', { project, command, remove: true });
+    expect(await json('.cursor/hooks.json')).toEqual({ version: 1, hooks: {} });
+  });
+
+  it('writes and removes the OpenCode plugin', async () => {
+    const r = await installHooks('opencode', { project, command: 'npx -y arteffect' });
+    expect(r.file).toBe(join(project, '.opencode/plugin/arteffect.js'));
+    const src = await readFile(r.file, 'utf8');
+    expect(src).toContain('const CLI = "npx -y arteffect"');
+    expect(src).toContain('session.idle');
+    expect(src).toContain('promptAsync');
+    // The plugin must at least parse as an ES module.
+    const mod = await import(r.file + '?t=' + Date.now());
+    expect(typeof mod.ArteffectFeedback).toBe('function');
+    expect((await installHooks('opencode', { project, command: 'npx -y arteffect' })).changed).toBe(false);
+    await installHooks('opencode', { project, remove: true });
+    expect(existsSync(r.file)).toBe(false);
+  });
+
+  it('adds, updates and removes its block in AGENTS.md', async () => {
+    await writeFile(join(project, 'AGENTS.md'), '# Project\n\nUse pnpm.\n');
+    await installHooks('agents-md', { project, command });
+    let md = await readFile(join(project, 'AGENTS.md'), 'utf8');
+    expect(md).toMatch(/^# Project\n\nUse pnpm.\n\n<!-- arteffect:start -->/);
+    expect(md).toContain('arteffect feedback check');
+    await installHooks('agents-md', { project, command: 'npx -y arteffect' });
+    md = await readFile(join(project, 'AGENTS.md'), 'utf8');
+    expect(md.match(/arteffect:start/g)).toHaveLength(1);
+    expect(md).toContain('npx -y arteffect feedback check');
+    await installHooks('agents-md', { project, command, remove: true });
+    expect(await readFile(join(project, 'AGENTS.md'), 'utf8')).toBe('# Project\n\nUse pnpm.\n');
+  });
+});

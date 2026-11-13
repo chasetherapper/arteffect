@@ -4,7 +4,7 @@ Open source, agent-agnostic tools for creating, versioning and reviewing the exh
 
 Any agent that speaks [MCP](https://modelcontextprotocol.io) (Claude Code, Cursor, Codex and others) can create an exhibit, edit it, see its history and roll it back. Every edit is a version you can diff, with a record of which agent made it and why.
 
-> Status: early. This has the exhibit format, the stores, the MCP server, the CLI and a live local viewer. Comments and feedback to agents, the render check and PR previews come next.
+> Status: early. This has the exhibit format, the stores, the MCP server, the CLI, a live local viewer with comments, and hooks that bring comments to agents. The render check and PR previews come next.
 
 ## Quick start
 
@@ -39,20 +39,35 @@ A canvas opens full screen with two tools: select (V) to drag artboards, and com
 
 ### Comments and feedback
 
-Every exhibit has a Comments panel. Comment threads are stored with the exhibit, versioned like everything else, and can be pinned to a specific element. Press C (or the comment button) on any HTML, Markdown or SVG exhibit or canvas artboard, hover to highlight an element, and click it to comment. The thread keeps the element's file, CSS selector, text and HTML, and the agent gets all of that with the comment, so it knows exactly what to change. Agents pick feedback up with `exhibit_feedback_list`, and answer or mark it addressed with `exhibit_feedback_reply`, so feedback waits for the agent even if it was offline when you left it. The viewer shows whether an agent is connected: each running `arteffect mcp` keeps a small presence file in the home store while it runs.
+Every exhibit has a Comments panel. Comment threads are stored with the exhibit, versioned like everything else, and can be pinned to a specific element. Press C (or the comment button) on any HTML, Markdown or SVG exhibit or canvas artboard, hover to highlight an element, and click it to comment. The thread keeps the element's file, CSS selector, text and HTML, and the agent gets all of that with the comment, so it knows exactly what to change. Agents pick feedback up with `exhibit_feedback_list` (or `arteffect feedback check`), and answer or mark it addressed with `exhibit_feedback_reply` (or `arteffect feedback reply`), so feedback waits for the agent even if it was offline when you left it. The viewer shows whether an agent is connected: each running `arteffect mcp` keeps a small presence file in the home store while it runs.
 
 #### Getting comments to the agent while it works
 
-`arteffect mcp` watches for new comments and pushes them to the connected client two ways:
+Hooks bring comments to the agent on their own, with no special flags. Install them once per repo:
+
+```sh
+npx arteffect hooks install          # Claude Code, Codex, Cursor, OpenCode and AGENTS.md, in this repo
+npx arteffect hooks install --agent claude-code --user   # or just one agent, for every repo
+```
+
+| Agent | While it works | While it's idle |
+| --- | --- | --- |
+| Claude Code | A Stop hook hands new comments over when Claude would stop, and it keeps going | A background hook (`asyncRewake`) wakes the session the moment someone comments |
+| Codex | A Stop hook continues the turn with the comments as the next prompt | A background hook queues the comments into the thread with `codex queue`. Run `/hooks` once to trust the hooks |
+| OpenCode | A plugin (`.opencode/plugin/arteffect.js`) sends the comments in when the session goes idle | The same plugin checks every few seconds while the session is idle |
+| Cursor | A stop hook sends the comments as a follow-up message | Waits for your next message |
+| Anything that reads AGENTS.md | The agent runs `arteffect feedback check` before it finishes, as AGENTS.md tells it | The agent runs `arteffect feedback wait` when you ask it to wait for your review |
+
+Each comment is handed to one agent once, by a hook, the CLI or `exhibit_feedback_list`. (The MCP server's channel push is extra: it can't tell whether the client shows it, so it never counts as delivery, and with both the channel flag and hooks on, Claude may see a comment twice.) The home store keeps that record in `delivered.json`, so a comment left while no agent is running waits for the next one.
+
+Comments go to an agent working on the exhibit's project: exhibits in the repo's own store, and home-store exhibits that were made or edited from that repo (or folder, outside git). arteffect records that in the home store's `exhibit-repos.json` whenever an agent creates or edits one. An exhibit with no record, such as one made before this existed, goes to no agent on its own: `arteffect feedback check --all` picks those up.
+
+Hooks see the environment the agent gives them. Codex runs hooks from its background app-server, so set `ARTEFFECT_HOME` where that starts if you use a custom home store. `--user` writes to the user-level config (`$CLAUDE_CONFIG_DIR` or `~/.claude`, `$CODEX_HOME` or `~/.codex`, `~/.cursor`, `~/.config/opencode`); `--remove` takes arteffect's hooks out again and leaves your other hooks alone. Hooks run the arteffect you installed them with; pass `--command "npx -y arteffect"` for a config you share with your team.
+
+`arteffect mcp` also watches for new comments and pushes them to the connected client:
 
 - **Standard MCP.** Open feedback is the resource `arteffect://feedback` (and each exhibit is `arteffect://exhibit/{id}`). A client that subscribes gets `notifications/resources/updated` when someone comments. MCP leaves it to the client what to do next, and today clients don't start a new turn on their own.
-- **Claude Code channels** (research preview). The server declares the `claude/channel` capability and sends each new comment as a channel event, so Claude sees it in the running session and can act on it right away. Start Claude with the arteffect channel enabled:
-
-  ```sh
-  claude --dangerously-load-development-channels server:arteffect
-  ```
-
-  `arteffect` is the name the server was added under (`claude mcp add arteffect ...`). The flag is needed while arteffect is not on the approved channel list, and Claude asks you to confirm it at startup. It works with a claude.ai login (on Team or Enterprise, an admin has to turn channels on). Comments left while no agent is connected wait for `exhibit_feedback_list`.
+- **Claude Code channels** (research preview). The server declares the `claude/channel` capability and sends each new comment as a channel event when Claude was started with `claude --dangerously-load-development-channels server:arteffect`. The hooks above do the same job without the flag.
 
 ## How it works
 
@@ -101,16 +116,38 @@ Each exhibit is also an MCP resource at `arteffect://exhibit/{id}`. The server t
 
 ## CLI
 
+The CLI covers what the MCP tools do, so any agent that can run a shell can make exhibits and answer comments.
+
 ```
-arteffect init [--repo]            Set up the home store (and this repo's store with --repo)
-arteffect mcp [--repo <path>]      Start the MCP server over stdio
-arteffect dev [--port 4400]        Open the viewer: browse, preview and diff exhibits live
-arteffect ls [query]               List exhibits
-arteffect show <id> [--version v]  Print an exhibit's manifest and files
-arteffect log <id>                 Show an exhibit's versions
-arteffect diff <id> <from> [to]    Diff two versions
-arteffect revert <id> <version>    Restore an earlier version as a new one
-arteffect move <id> --to home|repo Move an exhibit between stores
+  arteffect init [--repo]            Set up the home store (and this repo's store with --repo)
+  arteffect mcp [--repo <path>]      Start the MCP server over stdio
+  arteffect dev [--port 4400]        Open the viewer: browse, preview and diff exhibits live
+  arteffect ls [query]               List exhibits
+  arteffect show <id> [--version v] [--out dir]
+                                     Print an exhibit's manifest and files, or write its files to a folder
+  arteffect create --name <n> --type <t> <file|dir>... [--entry f] [--store repo] [--summary s]
+                                     Make an exhibit from local files (a folder adds its files)
+  arteffect write <id> <file|dir>... [--delete path] [--summary s]
+                                     Save local files into an exhibit as a new version
+  arteffect log <id>                 Show an exhibit's versions
+  arteffect diff <id> <from> [to]    Diff two versions
+  arteffect revert <id> <version>    Restore an earlier version as a new one
+  arteffect move <id> --to home|repo Move an exhibit between stores
+
+Feedback (comments people leave in the viewer):
+  arteffect feedback [list] [--status open|addressed|resolved|all] [--id <exhibit>]
+                                     List comment threads (default: open)
+  arteffect feedback check           Print comments no agent has picked up yet, and mark them picked up
+  arteffect feedback wait [--timeout 540]
+                                     Wait until someone comments, then print it (seconds; 0 waits forever)
+  arteffect feedback reply <id> <thread> [message] [--status addressed] [--agent name]
+                                     Reply to a thread and/or change its status
+
+Agent hooks (comments reach the agent on their own):
+  arteffect hooks install [--agent claude-code|codex|cursor|opencode|agents-md|all] [--user] [--remove]
+                                     Add arteffect's hooks to an agent's config (default: all, in this repo)
+  arteffect hook stop|check|wake --agent <agent>
+                                     Run as a hook: reads the agent's hook input on stdin
 ```
 
 ## Development

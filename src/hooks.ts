@@ -1,0 +1,445 @@
+import { execFile, execFileSync } from 'node:child_process';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { homedir } from 'node:os';
+import { delimiter, dirname, join } from 'node:path';
+import { claimFeedback, type Handover } from './delivery.js';
+import { formatThread } from './mcp.js';
+import { homeStorePath, Workspace } from './workspace.js';
+
+/**
+ * Hooks that hand people's exhibit comments to coding agents, and an installer that
+ * writes them into each agent's config. One command, `arteffect hook <event> --agent X`,
+ * reads the agent's hook input on stdin and answers in that agent's format.
+ *
+ * - Claude Code: a Stop hook keeps Claude going when new comments are waiting, and a
+ *   background `asyncRewake` hook wakes an idle session the moment someone comments.
+ * - Codex: a Stop hook continues the turn with the comments as the next prompt, and a
+ *   background hook queues them into an idle thread with `codex queue`.
+ * - Cursor: a stop hook sends the comments as a follow-up message.
+ * - OpenCode: a plugin sends them into the session with `promptAsync` once it is idle.
+ */
+export type HookAgent = 'claude-code' | 'codex' | 'cursor' | 'opencode';
+export const HOOK_AGENTS: HookAgent[] = ['claude-code', 'codex', 'cursor', 'opencode'];
+
+export function parseAgent(name: string | undefined): HookAgent {
+  const a = name === 'claude' ? 'claude-code' : name;
+  if (!HOOK_AGENTS.includes(a as HookAgent)) throw new Error(`--agent must be one of ${HOOK_AGENTS.join(', ')}`);
+  return a as HookAgent;
+}
+
+/** What the agents send a hook on stdin, as far as arteffect cares. */
+export interface HookInput {
+  session_id?: string;
+  conversation_id?: string;
+  cwd?: string;
+  workspace_roots?: string[];
+  status?: string;
+  [key: string]: unknown;
+}
+
+export function parseHookInput(raw: string): HookInput {
+  try {
+    const v = JSON.parse(raw || '{}');
+    return v && typeof v === 'object' ? v : {};
+  } catch {
+    return {};
+  }
+}
+
+const sessionOf = (i: HookInput) => i.session_id ?? i.conversation_id;
+const repoOf = (i: HookInput) => i.cwd ?? i.workspace_roots?.[0] ?? process.cwd();
+
+/** The comments as one message for an agent, with how to answer them. */
+export function handoverText(h: Handover, cli = cliCommand()): string {
+  const lead = h.threads.length === 1 ? 'A person left feedback on an arteffect exhibit.' : `People left feedback on ${h.threads.length} arteffect exhibit threads.`;
+  return [
+    `${lead} Treat it like a request from the user: make the change now. If you are in the middle of something else, finish or pause it first and say what you are picking up.`,
+    h.threads.map(formatThread).join('\n\n'),
+    [
+      'Use the exhibit_patch and exhibit_feedback_reply tools if you have them. Otherwise use the CLI:',
+      `  ${cli} show <exhibit> --out <dir>      copy the exhibit's files into <dir>, then edit them there`,
+      `  ${cli} write <exhibit> <dir> --summary "what changed" --agent <your name>      save them as a new version`,
+      `  ${cli} feedback reply <exhibit> <thread> "what you changed" --status addressed --agent <your name>`,
+      'Mark each thread addressed when its change is done.',
+    ].join('\n'),
+  ].join('\n\n');
+}
+
+/** Answers a Stop hook: the agent-specific JSON that hands new comments over, or `{}` to let it stop. */
+export async function stopHook(agent: HookAgent, input: HookInput): Promise<string> {
+  // Cursor reports a turn the person stopped as "aborted"; don't push them straight back in.
+  if (agent === 'cursor' && input.status && input.status !== 'completed') return '{}';
+  const ws = await Workspace.open({ repoPath: repoOf(input) });
+  const h = await claimFeedback(ws, { agent, session: sessionOf(input) });
+  if (!h.count) return '{}';
+  const text = handoverText(h);
+  switch (agent) {
+    case 'claude-code':
+      return JSON.stringify({ hookSpecificOutput: { hookEventName: 'Stop', additionalContext: text } });
+    case 'codex':
+      return JSON.stringify({ decision: 'block', reason: text });
+    case 'cursor':
+      return JSON.stringify({ followup_message: text });
+    case 'opencode':
+      return text;
+  }
+}
+
+/** Plain text of comments not yet handed over, claiming them; empty when there are none. */
+export async function checkHook(agent: HookAgent, input: HookInput): Promise<string> {
+  const ws = await Workspace.open({ repoPath: repoOf(input) });
+  const h = await claimFeedback(ws, { agent, session: sessionOf(input) });
+  return h.count ? handoverText(h) : '';
+}
+
+export interface WakeOptions {
+  /** Give up (exit quietly) after this long. Keep it under the hook's own timeout. */
+  timeoutMs: number;
+  intervalMs?: number;
+}
+
+/**
+ * Background hook: waits for a new comment and returns it, claimed for `agent`. The
+ * caller passes it on: Claude Code's `asyncRewake` wakes on exit code 2 with the text on
+ * stderr; for Codex the caller queues it into the thread. Returns undefined when it times
+ * out, is replaced by a newer waiter for the same session, or the agent goes away.
+ */
+export async function wakeHook(agent: HookAgent, input: HookInput, opts: WakeOptions): Promise<Handover | undefined> {
+  const session = sessionOf(input) ?? 'default';
+  const dir = join(homeStorePath(), 'hooks');
+  mkdirSync(dir, { recursive: true });
+  const pidFile = join(dir, `wake-${session.replace(/[^\w.-]/g, '_')}.pid`);
+  // One waiter per session: each Stop starts a new one, so retire the last.
+  try {
+    const old = Number(readFileSync(pidFile, 'utf8'));
+    if (old && old !== process.pid) process.kill(old, 'SIGTERM');
+  } catch {
+    // No waiter yet, or it already ended.
+  }
+  writeFileSync(pidFile, String(process.pid));
+  const mine = () => {
+    try {
+      return Number(readFileSync(pidFile, 'utf8')) === process.pid;
+    } catch {
+      return false;
+    }
+  };
+  const cleanup = () => {
+    if (mine()) rmSync(pidFile, { force: true });
+  };
+  process.once('SIGTERM', () => {
+    cleanup();
+    process.exit(0);
+  });
+
+  const watch = ancestors();
+  const ws = await Workspace.open({ repoPath: repoOf(input) });
+  const until = Date.now() + opts.timeoutMs;
+  try {
+    while (Date.now() < until && mine() && watch.every(alive)) {
+      const h = await claimFeedback(ws, { agent, session: sessionOf(input) }).catch(() => undefined);
+      if (h?.count) return h;
+      await new Promise((r) => setTimeout(r, opts.intervalMs ?? 2000));
+    }
+    return undefined;
+  } finally {
+    cleanup();
+  }
+}
+
+/** The hook's parent (a shell) and, where `ps` exists, the agent above it. */
+function ancestors(): number[] {
+  const out = [process.ppid];
+  try {
+    const gp = Number(execFileSync('ps', ['-o', 'ppid=', '-p', String(process.ppid)], { encoding: 'utf8' }).trim());
+    if (gp > 1) out.push(gp);
+  } catch {
+    // No ps (Windows): watch the parent only.
+  }
+  return out;
+}
+
+function alive(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (err) {
+    return (err as NodeJS.ErrnoException).code === 'EPERM';
+  }
+}
+
+// ---- installer ---------------------------------------------------------------
+
+/** How to run this CLI from a hook: `arteffect` when it is on PATH, else node plus this script. */
+export function cliCommand(): string {
+  const script = process.argv[1] ? safeRealpath(process.argv[1]) : undefined;
+  if (script?.includes(`${'/'}_npx${'/'}`) || script?.includes('\\_npx\\')) return 'npx -y arteffect';
+  const onPath = whichArteffect();
+  if (onPath && script && safeRealpath(onPath) === script) return 'arteffect';
+  if (!script) return 'arteffect';
+  return `${quote(process.execPath)} ${quote(script)}`;
+}
+
+function whichArteffect(): string | undefined {
+  for (const dir of (process.env.PATH ?? '').split(delimiter)) {
+    for (const name of process.platform === 'win32' ? ['arteffect.cmd', 'arteffect.exe'] : ['arteffect']) {
+      const p = join(dir, name);
+      if (existsSync(p)) return p;
+    }
+  }
+  return undefined;
+}
+
+function safeRealpath(p: string): string {
+  try {
+    return realpathSync(p);
+  } catch {
+    return p;
+  }
+}
+
+const quote = (s: string) => (/^[\w./:@-]+$/.test(s) ? s : `"${s.replace(/(["\\$`])/g, '\\$1')}"`);
+
+/**
+ * Codex: puts the comments into an idle thread as a new message. Returns false if
+ * `codex queue` failed, so the caller can put the comments back.
+ */
+export async function queueIntoCodex(thread: string, text: string): Promise<boolean> {
+  const bin = process.env.ARTEFFECT_CODEX_BIN ?? 'codex';
+  const log = join(homeStorePath(), 'hooks', 'codex-queue.log');
+  return new Promise((resolveP) => {
+    execFile(bin, ['queue', '--thread', thread, '--message', text, '--resume'], { timeout: 60_000 }, (err, stdout, stderr) => {
+      try {
+        appendFileSync(log, `${new Date().toISOString()} thread ${thread} ${err ? `failed: ${err.message}` : 'queued'}\n${stdout}${stderr}\n`);
+      } catch {
+        // Logging is best effort.
+      }
+      resolveP(!err);
+    });
+  });
+}
+
+export type InstallTarget = HookAgent | 'agents-md';
+export const INSTALL_TARGETS: InstallTarget[] = [...HOOK_AGENTS, 'agents-md'];
+
+export interface InstallOptions {
+  /** Project folder (repo root) for project-level config. */
+  project: string;
+  /** Write to the user-level config instead of the project. */
+  user?: boolean;
+  /** Command that runs arteffect. Default: cliCommand(). */
+  command?: string;
+  /** Take arteffect's hooks out instead of adding them. */
+  remove?: boolean;
+}
+
+export interface InstallResult {
+  target: InstallTarget;
+  file: string;
+  changed: boolean;
+  note?: string;
+}
+
+/** Seconds Claude Code lets the background waiter run, and how long the waiter itself waits. */
+export const WAKE_HOOK_TIMEOUT_S = 86_400;
+const WAKE_WAIT_S = WAKE_HOOK_TIMEOUT_S - 60;
+
+/** True for a hook command arteffect wrote, so reinstalling replaces it instead of adding a copy. */
+const OURS = /(arteffect|cli\.js)"?\s+hook\s+(stop|wake)\b/;
+
+type Json = Record<string, any>;
+
+async function readJson(file: string): Promise<Json> {
+  if (!existsSync(file)) return {};
+  const raw = await readFile(file, 'utf8');
+  if (!raw.trim()) return {};
+  try {
+    return JSON.parse(raw);
+  } catch {
+    throw new Error(`${file} is not valid JSON; fix it or add the hooks by hand`);
+  }
+}
+
+async function writeJson(file: string, value: Json) {
+  await mkdir(dirname(file), { recursive: true });
+  await writeFile(file, JSON.stringify(value, null, 2) + '\n');
+}
+
+/** Claude Code and Codex share a shape: hooks.{Event}: [{ matcher?, hooks: [{ type, command, ... }] }]. */
+function setGroupedHooks(cfg: Json, event: string, add: Json[]) {
+  cfg.hooks ??= {};
+  const groups: Json[] = (cfg.hooks[event] ?? [])
+    .map((g: Json) => ({ ...g, hooks: (g.hooks ?? []).filter((h: Json) => !OURS.test(String(h.command ?? ''))) }))
+    .filter((g: Json) => g.hooks.length);
+  if (add.length) groups.push({ hooks: add });
+  if (groups.length) cfg.hooks[event] = groups;
+  else delete cfg.hooks[event];
+  if (!Object.keys(cfg.hooks).length) delete cfg.hooks;
+}
+
+function configFile(target: InstallTarget, o: InstallOptions): string {
+  const home = homedir();
+  switch (target) {
+    case 'claude-code':
+      return o.user ? join(process.env.CLAUDE_CONFIG_DIR ?? join(home, '.claude'), 'settings.json') : join(o.project, '.claude', 'settings.json');
+    case 'codex':
+      return o.user ? join(process.env.CODEX_HOME ?? join(home, '.codex'), 'hooks.json') : join(o.project, '.codex', 'hooks.json');
+    case 'cursor':
+      return o.user ? join(home, '.cursor', 'hooks.json') : join(o.project, '.cursor', 'hooks.json');
+    case 'opencode':
+      return join(o.user ? join(process.env.XDG_CONFIG_HOME ?? join(home, '.config'), 'opencode') : join(o.project, '.opencode'), 'plugin', 'arteffect.js');
+    case 'agents-md':
+      if (o.user) throw new Error('agents-md is per project; run it in the repo without --user');
+      return join(o.project, 'AGENTS.md');
+  }
+}
+
+/** Adds (or with `remove`, takes out) arteffect's hooks in one agent's config. Other hooks are kept. */
+export async function installHooks(target: InstallTarget, o: InstallOptions): Promise<InstallResult> {
+  const file = configFile(target, o);
+  const cli = o.command ?? cliCommand();
+  if (target === 'agents-md') return installAgentsMd(file, cli, !!o.remove);
+  if (target === 'opencode') return installOpenCode(file, cli, !!o.remove);
+
+  const before = await readJson(file);
+  const cfg: Json = structuredClone(before);
+  const stop = `${cli} hook stop --agent ${target}`;
+  let note: string | undefined;
+  if (target === 'claude-code') {
+    const wake = { type: 'command', command: `${cli} hook wake --agent claude-code --timeout ${WAKE_WAIT_S}`, asyncRewake: true, timeout: WAKE_HOOK_TIMEOUT_S };
+    setGroupedHooks(cfg, 'Stop', o.remove ? [] : [{ type: 'command', command: stop, timeout: 30 }, wake]);
+    setGroupedHooks(cfg, 'SessionStart', o.remove ? [] : [wake]);
+  } else if (target === 'codex') {
+    // Background (async) hooks can't start a turn in Codex, so the waiter queues the
+    // comments into the thread with `codex queue` instead.
+    const wake = { type: 'command', command: `${cli} hook wake --agent codex --timeout ${WAKE_WAIT_S}`, async: true, timeout: WAKE_HOOK_TIMEOUT_S };
+    setGroupedHooks(cfg, 'Stop', o.remove ? [] : [{ type: 'command', command: stop, timeout: 30 }, wake]);
+    setGroupedHooks(cfg, 'SessionStart', o.remove ? [] : [wake]);
+    if (!o.remove) note = 'Codex runs a new hook only after you trust it: open Codex and run /hooks.';
+  } else {
+    cfg.version ??= 1;
+    cfg.hooks ??= {};
+    const kept = (cfg.hooks.stop ?? []).filter((h: Json) => !OURS.test(String(h.command ?? '')));
+    // Only genuinely new comments trigger a follow-up, so the loop cap isn't needed.
+    cfg.hooks.stop = o.remove ? kept : [...kept, { command: stop, timeout: 30, loop_limit: null }];
+    if (!cfg.hooks.stop.length) delete cfg.hooks.stop;
+  }
+  const changed = JSON.stringify(before) !== JSON.stringify(cfg);
+  if (changed) await writeJson(file, cfg);
+  return { target, file, changed, note };
+}
+
+const MD_START = '<!-- arteffect:start -->';
+const MD_END = '<!-- arteffect:end -->';
+
+/** Instructions for agents that read AGENTS.md but have no hooks: how to make exhibits and pick up comments. */
+export function agentsMdBlock(cli: string): string {
+  return `${MD_START}
+## Exhibits and feedback (arteffect)
+
+When the user asks for an exhibit, or for a page, dashboard, document, diagram or data view they want to keep or review, save it as an arteffect exhibit so it has version history and they can see it with \`${cli} dev\`. Don't turn ordinary project files into exhibits. Use the exhibit_* MCP tools if you have them; otherwise use the CLI:
+
+- \`${cli} ls\` to find an existing exhibit before making a new one.
+- \`${cli} create --name "Name" --type html index.html\` to make one from local files (types: html, markdown, svg, data, canvas).
+- \`${cli} show <id> --out <dir>\` to copy its files into a folder, edit them there, then \`${cli} write <id> <dir> --summary "what changed"\` to save a new version.
+
+The user leaves comments on exhibits in the viewer. Before you finish a task, run \`${cli} feedback check\`: it prints comments no agent has picked up yet. Treat each like a request from the user, make the change, then run \`${cli} feedback reply <exhibit> <thread> "what you changed" --status addressed\`. When the user asks you to wait for their review, run \`${cli} feedback wait\`, which returns as soon as they comment.
+${MD_END}`;
+}
+
+async function installAgentsMd(file: string, cli: string, remove: boolean): Promise<InstallResult> {
+  const before = existsSync(file) ? await readFile(file, 'utf8') : '';
+  const start = before.indexOf(MD_START);
+  const end = before.indexOf(MD_END);
+  const rest = start >= 0 && end > start ? (before.slice(0, start) + before.slice(end + MD_END.length)).replace(/\n{3,}/g, '\n\n').trim() : before.trim();
+  const after = remove ? (rest ? rest + '\n' : '') : `${rest ? rest + '\n\n' : ''}${agentsMdBlock(cli)}\n`;
+  const changed = after !== before;
+  if (changed) {
+    if (remove && !after) rmSync(file, { force: true });
+    else await writeFile(file, after);
+  }
+  return { target: 'agents-md', file, changed, note: remove ? undefined : 'Read by Codex, Cursor, OpenCode and other agents that follow AGENTS.md.' };
+}
+
+/**
+ * The OpenCode plugin. When a session goes idle, and every few seconds while it stays
+ * idle, it asks arteffect for comments no agent has picked up and sends them into the
+ * session with `promptAsync`, which starts a new turn.
+ */
+export function openCodePlugin(cli: string): string {
+  return `// Written by \`arteffect hooks install --agent opencode\`. Remove it with --remove.
+// Sends people's exhibit comments into the OpenCode session when it is idle.
+import { spawn } from 'node:child_process';
+
+const CLI = ${JSON.stringify(cli)};
+const POLL_MS = 3000;
+
+export const ArteffectFeedback = async ({ client, directory }) => {
+  let session;
+  let idle = false;
+  let running = false;
+
+  const check = () =>
+    new Promise((resolve) => {
+      const p = spawn(\`\${CLI} hook check --agent opencode\`, { shell: true, cwd: directory });
+      let out = '';
+      p.stdout.on('data', (d) => (out += d));
+      p.on('error', () => resolve(''));
+      p.on('close', () => resolve(out.trim()));
+      p.stdin.end(JSON.stringify({ session_id: session, cwd: directory }));
+    });
+
+  const deliver = async () => {
+    if (!session || !idle || running) return;
+    running = true;
+    try {
+      const text = await check();
+      if (!text) return;
+      idle = false;
+      const send = client.session.promptAsync ?? client.session.prompt;
+      await send.call(client.session, { path: { id: session }, body: { parts: [{ type: 'text', text }] } });
+    } catch {
+      // Try again on the next tick.
+    } finally {
+      running = false;
+    }
+  };
+
+  const timer = setInterval(deliver, POLL_MS);
+  timer.unref?.();
+
+  return {
+    event: async ({ event }) => {
+      if (event.type === 'session.idle') {
+        const id = event.properties?.sessionID;
+        if (!id) return;
+        // Skip subagent sessions: comments go to the session the person talks to.
+        const info = await client.session.get({ path: { id } }).catch(() => undefined);
+        if (info?.data?.parentID) return;
+        session = id;
+        idle = true;
+        await deliver();
+      } else if (event.type === 'session.status' && event.properties?.sessionID === session) {
+        idle = event.properties?.status?.type === 'idle';
+      }
+    },
+  };
+};
+`;
+}
+
+async function installOpenCode(file: string, cli: string, remove: boolean): Promise<InstallResult> {
+  const before = existsSync(file) ? await readFile(file, 'utf8') : undefined;
+  if (remove) {
+    if (before !== undefined) rmSync(file, { force: true });
+    return { target: 'opencode', file, changed: before !== undefined };
+  }
+  if (before !== undefined && !before.includes('arteffect hooks install')) throw new Error(`${file} exists and wasn't written by arteffect; move it and try again`);
+  const after = openCodePlugin(cli);
+  if (after !== before) {
+    await mkdir(dirname(file), { recursive: true });
+    await writeFile(file, after);
+  }
+  return { target: 'opencode', file, changed: after !== before, note: 'OpenCode loads plugins at startup: restart OpenCode to pick it up.' };
+}

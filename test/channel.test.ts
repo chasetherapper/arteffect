@@ -58,6 +58,9 @@ describe('feedback push', () => {
     expect(channel[0].params.content).toContain('And blue');
     expect(channel[0].params.meta).toEqual({ exhibit: c.manifest.id, thread: expect.any(String) });
     expect(got.some((n) => n.method === 'notifications/resources/updated' && n.params.uri === FEEDBACK_URI)).toBe(true);
+    // The push never marks comments delivered, so hooks and `feedback check` still get them.
+    const { peekFeedback } = await import('../src/delivery.js');
+    expect((await peekFeedback(ws)).count).toBe(2);
     const r = await client.readResource({ uri: FEEDBACK_URI });
     expect((r.contents[0] as any).text).toContain('Selector: body > button');
     expect(t.id).toBeTruthy();
