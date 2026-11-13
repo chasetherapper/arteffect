@@ -58,7 +58,7 @@ npx arteffect hooks install --agent claude-code --user   # or just one agent, fo
 | Cursor | A stop hook sends the comments as a follow-up message | Waits for your next message |
 | Anything that reads AGENTS.md | The agent runs `arteffect feedback check` before it finishes, as AGENTS.md tells it | The agent runs `arteffect feedback wait` when you ask it to wait for your review |
 
-Each comment is handed to one agent once, whichever way it travels (a hook, the CLI, or the MCP server's push). The home store keeps that record in `delivered.json`, so a comment left while no agent is running waits for the next one.
+Each comment is handed to one agent once, by a hook, the CLI or `exhibit_feedback_list`. (The MCP server's channel push is extra: it can't tell whether the client shows it, so it never counts as delivery, and with both the channel flag and hooks on, Claude may see a comment twice.) The home store keeps that record in `delivered.json`, so a comment left while no agent is running waits for the next one.
 
 Comments go to an agent working on the exhibit's project: exhibits in the repo's own store, and home-store exhibits that were made or edited from that repo (or folder, outside git). arteffect records that in the home store's `exhibit-repos.json` whenever an agent creates or edits one. An exhibit with no record, such as one made before this existed, goes to no agent on its own: `arteffect feedback check --all` picks those up.
 
