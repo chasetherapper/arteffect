@@ -41,6 +41,7 @@ fn main() {
         .manage(State::default())
         .setup(|app| {
             let handle = app.handle().clone();
+            stop_server_on_signals(&handle);
             *app.state::<State>().pending.lock().unwrap() = exhibit_arg(&std::env::args().collect::<Vec<_>>());
             let win = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
                 .title("arteffect")
@@ -121,6 +122,26 @@ fn main() {
             _ => {}
         });
 }
+
+/// `kill`, a supervisor or Ctrl+C on the app alone skips the normal exit, so
+/// the `arteffect dev` it started would outlive it. Turn those into a clean exit.
+#[cfg(unix)]
+fn stop_server_on_signals(app: &AppHandle) {
+    use signal_hook::consts::{SIGHUP, SIGINT, SIGTERM};
+    let Ok(mut signals) = signal_hook::iterator::Signals::new([SIGINT, SIGTERM, SIGHUP]) else { return };
+    let app = app.clone();
+    std::thread::spawn(move || {
+        if signals.forever().next().is_some() {
+            if let Some(mut s) = app.state::<State>().server.lock().unwrap().take() {
+                s.stop();
+            }
+            app.exit(0);
+        }
+    });
+}
+
+#[cfg(not(unix))]
+fn stop_server_on_signals(_app: &AppHandle) {}
 
 /// Pages the window may load itself: its own bundled page and the local viewer.
 fn is_local(url: &Url) -> bool {
