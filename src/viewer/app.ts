@@ -1402,7 +1402,11 @@ function connect() {
 }
 
 // ---- keys -----------------------------------------------------------------------
+// WebKit (the macOS app) treats Backspace outside a text field as "go back", which would
+// step through previously opened tabs.
+const editable = (t) => t && t.closest && !!t.closest('input, textarea, select, [contenteditable=""], [contenteditable="true"]');
 document.addEventListener('keydown', (e) => {
+  if (e.key === 'Backspace' && !editable(e.target)) e.preventDefault();
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); return togglePicker(); }
   if (e.key === 'Escape' && $('#modal').firstChild) return closeSettings();
   if (state.edit) {

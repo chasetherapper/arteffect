@@ -147,6 +147,10 @@ export const INSPECT_JS = String.raw`(() => {
     e.preventDefault();
     post({ type: 'wheel', dx: e.deltaX, dy: e.deltaY, zoom: e.ctrlKey || e.metaKey, x: e.clientX / innerWidth, y: e.clientY / innerHeight });
   }, { capture: true, passive: false });
+  // Backspace outside a text field would go back in the viewer's history (WebKit), changing tabs.
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'Backspace' && !(e.target.closest && e.target.closest('input, textarea, select, [contenteditable=""], [contenteditable="true"]'))) e.preventDefault();
+  }, true);
   window.addEventListener('keydown', (e) => {
     if (!on) return;
     const k = e.key.toLowerCase();

@@ -406,6 +406,7 @@ window.addEventListener('message', (e) => {
   if (m.type === 'pins' && Array.isArray(m.pins)) { pins = m.pins.filter((p) => Array.isArray(p.point) && p.point.length === 3); paintPins(); placePins(); }
 });
 window.addEventListener('keydown', (e) => {
+  if (e.key === 'Backspace') e.preventDefault();
   const k = e.key.toLowerCase();
   if (k === 'escape' || (k === 'c' && !e.metaKey && !e.ctrlKey && !e.altKey)) { e.preventDefault(); post({ type: 'key', key: k }); }
   else if (k === 'k' && (e.metaKey || e.ctrlKey) && !e.altKey) { e.preventDefault(); post({ type: 'key', key: 'find' }); }
