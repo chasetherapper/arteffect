@@ -667,7 +667,9 @@ function toolsHtml() {
   if (type === 'markdown') return segHtml('md', 'Show', [['rendered', 'Rendered'], ['source', 'Source']]) + pick;
   if (type === 'svg') return segHtml('zoom', 'Zoom', [['fit', 'Fit'], ['actual', '100%']]) + segHtml('bg', 'Background', [['checker', '<span class="swatch"></span>', 'Checkerboard background'], ['light', 'Light'], ['dark', 'Dark']]) + pick;
   if (type === 'data') return segHtml('data', 'Show', [['table', 'Table'], ['raw', 'Raw']]) + pick;
-  if (type === 'mermaid') return segHtml('md', 'Show', [['rendered', 'Diagram'], ['source', 'Source']]) + segHtml('cbg', 'Background', [['light', 'Light'], ['dark', 'Dark']]) + pick;
+  if (type === 'mermaid') return segHtml('md', 'Show', [['rendered', 'Diagram'], ['source', 'Source']]) +
+    (state.view.md === 'source' ? '' : '<div class="seg" role="group" aria-label="Zoom"><button class="i" data-zoom="-1" aria-label="Zoom out (-)" title="Zoom out (-)">−</button><button data-fitview title="Fit the diagram (0)">Fit</button><button class="i" data-zoom="1" aria-label="Zoom in (+)" title="Zoom in (+)">+</button></div>') +
+    segHtml('cbg', 'Background', [['light', 'Light'], ['dark', 'Dark']]) + pick;
   // A 3D model: shading and background change in the frame without reloading it, so the camera stays put.
   if (type === 'cad') return segHtml('shade', 'Shading', [['solid', 'Solid'], ['edges', 'Edges'], ['wire', 'Wireframe']]) + segHtml('cbg', 'Background', [['light', 'Light'], ['dark', 'Dark']]) +
     '<button class="tb" data-fit title="Fit the model in view (F)">' + I.reload + 'Reset view</button>';
@@ -703,6 +705,8 @@ function wireBar() {
   bar.querySelectorAll('[data-opt]').forEach((b) => (b.onclick = () => setView(b.dataset.opt, b.dataset.val)));
   bar.querySelectorAll('[data-reload]').forEach((b) => (b.onclick = () => { const f = $('#frame'); if (f) f.src = f.src; }));
   bar.querySelectorAll('[data-fit]').forEach((b) => (b.onclick = () => toFrame({ type: 'cad', fit: true })));
+  bar.querySelectorAll('[data-fitview]').forEach((b) => (b.onclick = () => toFrame({ type: 'view', fit: true })));
+  bar.querySelectorAll('[data-zoom]').forEach((b) => (b.onclick = () => toFrame({ type: 'view', zoom: Number(b.dataset.zoom) })));
 }
 function toFrame(msg) {
   const f = $('#frame');

@@ -108,8 +108,83 @@ const mermaidScript = (theme: 'auto' | 'light' | 'dark') => {
   return `<script src="/__arteffect/vendor/mermaid/mermaid.min.js"></script><script>mermaid.initialize({ startOnLoad: true, securityLevel: 'strict', theme: ${t} });</script>`;
 };
 
+/**
+ * A standalone diagram fills the frame and pans and zooms: scroll or pinch to zoom
+ * toward the pointer, drag to pan, double-click (or the bar's Fit) to fit it again.
+ */
+const PANZOOM = String.raw`
+mermaid.initialize({ startOnLoad: false, securityLevel: 'strict', theme: THEME });
+const stage = document.getElementById('stage');
+const pre = stage.querySelector('pre.mermaid');
+let x = 0, y = 0, k = 1, w = 0, h = 0;
+const apply = () => { pre.style.transform = 'translate(' + x + 'px,' + y + 'px) scale(' + k + ')'; };
+function fit() {
+  const pad = 32, W = stage.clientWidth - pad * 2, H = stage.clientHeight - pad * 2;
+  k = Math.min(W / w, H / h, 4);
+  x = (stage.clientWidth - w * k) / 2;
+  y = (stage.clientHeight - h * k) / 2;
+  apply();
+}
+function zoomAt(f, cx, cy) {
+  const nk = Math.min(Math.max(k * f, 0.05), 40);
+  x = cx - (cx - x) * (nk / k);
+  y = cy - (cy - y) * (nk / k);
+  k = nk;
+  apply();
+}
+mermaid.run({ nodes: [pre] }).then(() => {
+  const svg = pre.querySelector('svg');
+  if (!svg) return;
+  const vb = svg.viewBox.baseVal;
+  w = vb && vb.width ? vb.width : svg.getBoundingClientRect().width;
+  h = vb && vb.height ? vb.height : svg.getBoundingClientRect().height;
+  svg.style.maxWidth = 'none';
+  svg.setAttribute('width', w);
+  svg.setAttribute('height', h);
+  fit();
+  pre.style.visibility = 'visible';
+});
+stage.addEventListener('wheel', (e) => {
+  e.preventDefault();
+  const r = stage.getBoundingClientRect();
+  // Pinch and ctrl-wheel zoom faster; a plain wheel or two-finger scroll zooms gently.
+  zoomAt(Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0025)), e.clientX - r.left, e.clientY - r.top);
+}, { passive: false });
+let drag = null;
+stage.addEventListener('pointerdown', (e) => {
+  if (e.button !== 0) return;
+  drag = { px: e.clientX, py: e.clientY, x, y };
+  stage.setPointerCapture(e.pointerId);
+  stage.classList.add('dragging');
+});
+stage.addEventListener('pointermove', (e) => {
+  if (!drag) return;
+  x = drag.x + e.clientX - drag.px;
+  y = drag.y + e.clientY - drag.py;
+  apply();
+});
+const end = () => { drag = null; stage.classList.remove('dragging'); };
+stage.addEventListener('pointerup', end);
+stage.addEventListener('pointercancel', end);
+stage.addEventListener('dblclick', fit);
+window.addEventListener('resize', () => { if (w) fit(); });
+const center = (f) => zoomAt(f, stage.clientWidth / 2, stage.clientHeight / 2);
+window.addEventListener('keydown', (e) => {
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  if (e.key === '+' || e.key === '=') center(1.25);
+  else if (e.key === '-') center(0.8);
+  else if (e.key === '0' || e.key === 'f') fit();
+});
+window.addEventListener('message', (e) => {
+  const m = e.data;
+  if (!m || m.type !== 'view') return;
+  if (m.fit) fit();
+  if (m.zoom) center(m.zoom > 0 ? 1.25 : 0.8);
+});
+`;
+
 function mermaidBlock(source: string, dark: boolean): string {
-  return `<pre class="mermaid">${escapeHtml(source)}</pre>${mermaidScript(dark ? 'dark' : 'light')}`;
+  return `<div id="stage"><pre class="mermaid">${escapeHtml(source)}</pre></div><script src="/__arteffect/vendor/mermaid/mermaid.min.js"></script><script>${PANZOOM.replace('THEME', dark ? "'dark'" : "'default'")}</script>`;
 }
 
 /** Turns mermaid code fences in rendered Markdown into diagrams. */
@@ -336,8 +411,7 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
       if (isEntry && snap.manifest.type === 'mermaid') {
         if (view === 'source') return send(res, 200, html(page(snap.manifest.name, `<pre>${escapeHtml(source)}</pre>`, SOURCE_STYLE)), { ...headers, 'content-type': MIME.html });
         const dark = url.searchParams.get('bg') === 'dark';
-        // Mermaid draws at a small natural size; scale the diagram up to fill the frame.
-        const style = `html,body{margin:0;height:100%}body{display:grid;place-items:center;padding:32px;box-sizing:border-box;background:${dark ? '#1b1b1a' : '#fff'}}pre.mermaid{margin:0;width:100%;height:100%;display:flex;align-items:center;justify-content:center}pre.mermaid svg{width:100%;height:100%;max-width:none!important}`;
+        const style = `html,body{margin:0;height:100%;overflow:hidden}body{background:${dark ? '#1b1b1a' : '#fff'}}#stage{position:fixed;inset:0;overflow:hidden;cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none}#stage.dragging{cursor:grabbing}pre.mermaid{position:absolute;left:0;top:0;margin:0;transform-origin:0 0;visibility:hidden}pre.mermaid svg{display:block}`;
         return send(res, 200, html(page(snap.manifest.name, mermaidBlock(source, dark), style)), { ...headers, 'content-type': MIME.html });
       }
       if (isEntry && snap.manifest.type === 'data') {
