@@ -30,7 +30,8 @@
         "svg",
         "data",
         "canvas",
-        "cad"
+        "cad",
+        "mermaid"
       ]
     },
     "entry": {

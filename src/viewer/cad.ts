@@ -12,11 +12,13 @@ const require = createRequire(import.meta.url);
 const ROOTS: Record<string, string> = {
   three: dirname(dirname(require.resolve('three'))), // .../three/build/three.cjs
   occt: dirname(require.resolve('occt-import-js')), // .../occt-import-js/dist/occt-import-js.js
+  mermaid: dirname(require.resolve('mermaid')), // .../mermaid/dist/mermaid.core.mjs
 };
 /** Only these parts of each package are served. */
 const ALLOWED: Record<string, RegExp> = {
   three: /^(build\/three\.(module|core)\.js|examples\/jsm\/(controls|loaders|libs|utils)\/[A-Za-z0-9_./-]+\.js)$/,
   occt: /^occt-import-js\.(js|wasm)$/,
+  mermaid: /^mermaid\.min\.js$/,
 };
 const TYPES: Record<string, string> = { js: 'text/javascript; charset=utf-8', wasm: 'application/wasm' };
 

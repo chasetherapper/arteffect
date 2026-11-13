@@ -6,7 +6,7 @@ export const SPEC_VERSION = '0.1';
 /** Exhibit ids are lowercase slugs, unique across every store. */
 export const ID_PATTERN = /^[a-z0-9][a-z0-9-]{0,63}$/;
 
-export const ExhibitTypeSchema = z.enum(['html', 'markdown', 'svg', 'data', 'canvas', 'cad']);
+export const ExhibitTypeSchema = z.enum(['html', 'markdown', 'svg', 'data', 'canvas', 'cad', 'mermaid']);
 export type ExhibitType = z.infer<typeof ExhibitTypeSchema>;
 
 /** Default entry file for each exhibit type. */
@@ -17,6 +17,7 @@ export const DEFAULT_ENTRY: Record<ExhibitType, string> = {
   data: 'data.json',
   canvas: 'canvas.json',
   cad: 'model.step',
+  mermaid: 'diagram.mmd',
 };
 
 /** File types a cad exhibit's entry can be: meshes and CAD solids the viewer can show in 3D. */

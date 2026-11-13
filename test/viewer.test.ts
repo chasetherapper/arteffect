@@ -71,6 +71,23 @@ describe('viewer', () => {
     await expect(ws.home.patch(a.manifest.id, { edits: [{ path: 'part.glb', oldText: 'a', newText: 'b' }] })).rejects.toThrow(/binary/);
   });
 
+  it('draws Mermaid diagrams, on their own and inside Markdown', async () => {
+    const m = await ws.create({ name: 'Flow', type: 'mermaid', files: { 'diagram.mmd': 'flowchart LR\n  A-->B' } });
+    const url = `${viewer.contentOrigin}/a/${m.manifest.id}/latest/`;
+    const html = await (await fetch(url)).text();
+    expect(html).toContain('<pre class="mermaid">flowchart LR\n  A--&gt;B</pre>');
+    expect(html).toContain('/__arteffect/vendor/mermaid/mermaid.min.js');
+    expect(await (await fetch(url + '?bg=dark')).text()).toContain("theme: 'dark'");
+    expect(await (await fetch(url + '?view=source')).text()).toContain('<pre>flowchart LR');
+    expect((await fetch(`${viewer.contentOrigin}/__arteffect/vendor/mermaid/mermaid.min.js`)).status).toBe(200);
+    const md = await ws.create({ name: 'Doc', type: 'markdown', files: { 'index.md': '# Doc\n\n```mermaid\ngraph TD\n  A-->B\n```\n\n```js\nx\n```\n' } });
+    const doc = await (await fetch(`${viewer.contentOrigin}/a/${md.manifest.id}/latest/`)).text();
+    expect(doc).toContain('<pre class="mermaid">graph TD');
+    expect(doc).toContain('language-js');
+    const plain = await ws.create({ name: 'Plain', type: 'markdown', files: { 'index.md': '# Plain' } });
+    expect(await (await fetch(`${viewer.contentOrigin}/a/${plain.manifest.id}/latest/`)).text()).not.toContain('mermaid.min.js');
+  });
+
   it('reads tables from JSON and CSV', () => {
     expect(tableRows('d.csv', 'a,b\n1,"x, y"\n')).toEqual({ head: ['a', 'b'], rows: [['1', 'x, y']] });
     expect(tableRows('d.json', '{"rows":[[1,2],[3,4]]}')).toEqual({ head: ['1', '2'], rows: [['3', '4']] });

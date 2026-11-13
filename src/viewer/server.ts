@@ -46,6 +46,7 @@ const MIME: Record<string, string> = {
   md: 'text/markdown; charset=utf-8',
   csv: 'text/csv; charset=utf-8',
   txt: 'text/plain; charset=utf-8',
+  mmd: 'text/plain; charset=utf-8',
   png: 'image/png',
   jpg: 'image/jpeg',
   jpeg: 'image/jpeg',
@@ -99,6 +100,26 @@ function cadPolicy(csp: string): string {
   return csp.replace(/script-src ([^;]*)/, "script-src $1 'wasm-unsafe-eval' 'unsafe-eval'");
 }
 
+/** Mermaid draws in the page from text, using the vendored build on the content origin. */
+const mermaidScript = (theme: 'auto' | 'light' | 'dark') => {
+  const t = theme === 'auto' ? "matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'default'" : theme === 'dark' ? "'dark'" : "'default'";
+  return `<script src="/__arteffect/vendor/mermaid/mermaid.min.js"></script><script>mermaid.initialize({ startOnLoad: true, securityLevel: 'strict', theme: ${t} });</script>`;
+};
+
+function mermaidBlock(source: string, dark: boolean): string {
+  return `<pre class="mermaid">${escapeHtml(source)}</pre>${mermaidScript(dark ? 'dark' : 'light')}`;
+}
+
+/** Turns mermaid code fences in rendered Markdown into diagrams. */
+export function withMermaid(html: string): string {
+  let found = false;
+  const out = html.replace(/<pre><code class="language-mermaid">([\s\S]*?)<\/code><\/pre>/g, (_, code: string) => {
+    found = true;
+    return `<pre class="mermaid">${code}</pre>`;
+  });
+  return found ? out + mermaidScript('auto') : out;
+}
+
 const MARKDOWN_STYLE = `
   :root { color-scheme: light dark; --fg:#1f2328; --bg:#ffffff; --muted:#59636e; --line:#d1d9e0; --code:#f6f8fa; }
   @media (prefers-color-scheme: dark) { :root { --fg:#e6edf3; --bg:#0d1117; --muted:#9198a1; --line:#3d444d; --code:#151b23; } }
@@ -106,6 +127,7 @@ const MARKDOWN_STYLE = `
   h1, h2, h3 { line-height: 1.25; } h1, h2 { border-bottom: 1px solid var(--line); padding-bottom: .3em; }
   code, pre { font: 13px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; background: var(--code); border-radius: 6px; }
   code { padding: .15em .35em; } pre { padding: 14px 16px; overflow: auto; } pre code { padding: 0; background: none; }
+  pre.mermaid { background: none; text-align: center; }
   table { border-collapse: collapse; } th, td { border: 1px solid var(--line); padding: 6px 12px; }
   blockquote { margin: 0; padding: 0 1em; color: var(--muted); border-left: 4px solid var(--line); }
   img { max-width: 100%; } a { color: #4493f8; }`;
@@ -306,8 +328,15 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
       const source = textOf(snap.files[snap.manifest.entry]);
       if (isEntry && snap.manifest.type === 'markdown') {
         if (view === 'source') return send(res, 200, html(page(snap.manifest.name, `<pre>${escapeHtml(source)}</pre>`, SOURCE_STYLE)), { ...headers, 'content-type': MIME.html });
-        const md = await marked.parse(source, { async: true });
+        const md = withMermaid(await marked.parse(source, { async: true }));
         return send(res, 200, html(page(snap.manifest.name, md)), { ...headers, 'content-type': MIME.html });
+      }
+      if (isEntry && snap.manifest.type === 'mermaid') {
+        if (view === 'source') return send(res, 200, html(page(snap.manifest.name, `<pre>${escapeHtml(source)}</pre>`, SOURCE_STYLE)), { ...headers, 'content-type': MIME.html });
+        const dark = url.searchParams.get('bg') === 'dark';
+        // Mermaid draws at a small natural size; scale the diagram up to fill the frame.
+        const style = `html,body{margin:0;height:100%}body{display:grid;place-items:center;padding:32px;box-sizing:border-box;background:${dark ? '#1b1b1a' : '#fff'}}pre.mermaid{margin:0;width:100%;height:100%;display:flex;align-items:center;justify-content:center}pre.mermaid svg{width:100%;height:100%;max-width:none!important}`;
+        return send(res, 200, html(page(snap.manifest.name, mermaidBlock(source, dark), style)), { ...headers, 'content-type': MIME.html });
       }
       if (isEntry && snap.manifest.type === 'data') {
         const table = view === 'raw' ? null : tableRows(snap.manifest.entry, source);

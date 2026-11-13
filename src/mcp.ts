@@ -20,6 +20,7 @@ Exhibits live in a home store shared across every repo, or in the current repo's
 - Pass provenance (your agent name, model and task) on every write so people can see who changed what.
 - After creating or changing one, tell the user its id and that they can view it with "arteffect dev".
 - For UI design and iteration, use type "canvas": canvas.json holds pages of artboards, and each artboard shows its own HTML file at a position and size on the canvas, e.g. {"pages":[{"id":"main","name":"Main","artboards":[{"id":"home","name":"Home","file":"boards/home.html","x":0,"y":0,"width":1280,"height":800}]}]}. To iterate, add a new artboard and file next to the old one (x + width + 80) instead of overwriting it, so people can compare.
+- For flowcharts, sequence, state, ER and other diagrams, use type "mermaid" with the Mermaid source in diagram.mmd. Markdown exhibits also draw \`\`\`mermaid code blocks as diagrams.
 - For 3D models and CAD parts, use type "cad" with the model file as the entry (STL, OBJ, glTF, 3MF, PLY, STEP, IGES or BREP). The viewer shows it in 3D with solid, edges and wireframe shading. Text formats (ASCII STL, OBJ, glTF, STEP) can be written with these tools; binary files go through the CLI: "arteffect create --name <n> --type cad part.glb".
 - People leave comments in the viewer. Call exhibit_feedback_list to see open feedback, make the change, then exhibit_feedback_reply with status "addressed" and a short note on what you changed. A comment pinned to an element includes its selector and HTML: change that element.`;
 
@@ -122,10 +123,10 @@ export function createServer(opts: ServerOptions = {}): McpServer {
         'Save something you made (a page, dashboard, document, diagram or data file) as a new arteffect exhibit with version history. Use this instead of a built-in artifact when the user wants to keep, review or reuse it. Returns its id and first version. Use store "repo" only when the exhibit belongs with the current repo\'s code.',
       inputSchema: z.object({
         name: z.string().describe('Display name'),
-        type: ExhibitTypeSchema.describe('html, markdown, svg, data, canvas (pages of artboards for UI design; see the server instructions), or cad (a 3D model: STL, OBJ, glTF, 3MF, PLY, STEP, IGES or BREP, shown in a 3D viewer)'),
+        type: ExhibitTypeSchema.describe('html, markdown, svg, data, canvas (pages of artboards for UI design; see the server instructions), cad (a 3D model: STL, OBJ, glTF, 3MF, PLY, STEP, IGES or BREP, shown in a 3D viewer), or mermaid (a Mermaid diagram in diagram.mmd)'),
         files: z
           .record(z.string(), z.string())
-          .describe('Map of relative file path to text content. Must include the entry file (index.html, index.md, index.svg, data.json, canvas.json or model.step by default) and, for a canvas, every artboard file. Text only: for a binary model (binary STL, GLB, 3MF) or a file already on disk, run `arteffect create --type cad <file>` instead.'),
+          .describe('Map of relative file path to text content. Must include the entry file (index.html, index.md, index.svg, data.json, canvas.json, model.step or diagram.mmd by default) and, for a canvas, every artboard file. Text only: for a binary model (binary STL, GLB, 3MF) or a file already on disk, run `arteffect create --type cad <file>` instead.'),
         entry: z.string().optional().describe('File to render, if not the default for the type'),
         description: z.string().optional(),
         tags: z.array(z.string()).optional(),

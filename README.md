@@ -89,7 +89,7 @@ launch-dashboard-3fa91c/
 | Field | Purpose |
 | --- | --- |
 | `id`, `name`, `description` | Identity and display |
-| `type` | `html`, `markdown`, `svg`, `data`, `canvas` or `cad` (a 3D model: STL, OBJ, glTF/GLB, 3MF, PLY, STEP, IGES or BREP) |
+| `type` | `html`, `markdown`, `svg`, `data`, `canvas`, `cad` (a 3D model: STL, OBJ, glTF/GLB, 3MF, PLY, STEP, IGES or BREP) or `mermaid` (a Mermaid diagram; Markdown also draws `mermaid` code blocks) |
 | `entry` | The file to render |
 | `data` | Named static data files the page reads |
 | `permissions.network` | Hosts the page may load from; empty by default |
