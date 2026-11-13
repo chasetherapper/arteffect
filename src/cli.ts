@@ -14,6 +14,7 @@ import { listFeedback, updateThread } from './comments.js';
 import { claimFeedback, noteRepo, releaseFeedback } from './delivery.js';
 import { formatThread } from './mcp.js';
 import { matchExisting } from './paths.js';
+import { markWorking } from './activity.js';
 import { DEFAULT_ENTRY, ExhibitTypeSchema } from './manifest.js';
 import {
   cliCommand,
@@ -54,6 +55,8 @@ Feedback (comments people leave in the viewer):
                                      picked up (--all: every project's)
   arteffect feedback wait [--timeout 540] [--all]
                                      Wait until someone comments, then print it (seconds; 0 waits forever)
+  arteffect feedback working <id> <thread> ["what you are doing"] [--agent name]
+                                     Show the person you're on it (a heartbeat: repeat every minute or two)
   arteffect feedback reply <id> <thread> [message] [--status addressed] [--agent name]
                                      Reply to a thread and/or change its status
 
@@ -342,8 +345,15 @@ async function feedback(ws: Workspace, args: string[], f: Flags) {
       });
       return console.log(`Thread ${t.id} on ${id} is ${t.status}.`);
     }
+    case 'working': {
+      const [id, thread, note] = rest;
+      if (!id || !thread) throw new Error('Usage: arteffect feedback working <id> <thread> ["what you are doing"] [--agent name]');
+      if (!(await ws.storeFor(id).comments(id)).some((t) => t.id === thread)) throw new Error(`No comment thread ${thread} on ${id}`);
+      await markWorking(thread, f.provenance()?.agent ?? 'agent', note);
+      return console.log(`Showing that you're working on thread ${thread}. Run this again every minute or two while you work; your reply clears it.`);
+    }
     default:
-      throw new Error('Usage: arteffect feedback [list|check|wait|reply]');
+      throw new Error('Usage: arteffect feedback [list|check|wait|working|reply]');
   }
 }
 

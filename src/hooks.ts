@@ -57,9 +57,10 @@ export function handoverText(h: Handover, cli = cliCommand()): string {
     `${lead} Treat it like a request from the user: make the change now. If you are in the middle of something else, finish or pause it first and say what you are picking up.`,
     h.threads.map(formatThread).join('\n\n'),
     [
-      'Use the exhibit_patch and exhibit_feedback_reply tools if you have them. Otherwise use the CLI:',
+      'Use the exhibit_patch, exhibit_feedback_working and exhibit_feedback_reply tools if you have them. Otherwise use the CLI:',
       `  ${cli} show <exhibit> --out <dir>      copy the exhibit's files into <dir>, then edit them there`,
       `  ${cli} write <exhibit> <dir> --summary "what changed" --agent <your name>      save them as a new version`,
+      `  ${cli} feedback working <exhibit> <thread> "what you're doing" --agent <your name>      show the person you're on it (first thing, then every minute or two)`,
       `  ${cli} feedback reply <exhibit> <thread> "what you changed" --status addressed --agent <your name>`,
       'Mark each thread addressed when its change is done.',
     ].join('\n'),
@@ -344,7 +345,7 @@ When the user asks for an exhibit, or for a page, dashboard, document, diagram o
 - \`${cli} create --name "Name" --type html index.html\` to make one from local files (types: html, markdown, svg, data, canvas).
 - \`${cli} show <id> --out <dir>\` to copy its files into a folder, edit them there, then \`${cli} write <id> <dir> --summary "what changed"\` to save a new version.
 
-The user leaves comments on exhibits in the viewer. Before you finish a task, run \`${cli} feedback check\`: it prints comments no agent has picked up yet. Treat each like a request from the user, make the change, then run \`${cli} feedback reply <exhibit> <thread> "what you changed" --status addressed\`. When the user asks you to wait for their review, run \`${cli} feedback wait\`, which returns as soon as they comment.
+The user leaves comments on exhibits in the viewer. Before you finish a task, run \`${cli} feedback check\`: it prints comments no agent has picked up yet. Treat each like a request from the user: run \`${cli} feedback working <exhibit> <thread> "what you're doing"\` so they see you're on it, make the change, then run \`${cli} feedback reply <exhibit> <thread> "what you changed" --status addressed\`. When the user asks you to wait for their review, run \`${cli} feedback wait\`, which returns as soon as they comment.
 ${MD_END}`;
 }
 

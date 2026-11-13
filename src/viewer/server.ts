@@ -8,6 +8,9 @@ import { addComment, updateThread } from '../comments.js';
 import { parseCanvas, type Manifest } from '../manifest.js';
 import { NotFoundError, type ElementAnchor } from '../store.js';
 import { livePresence } from '../presence.js';
+import { isFresh, readActivity } from '../activity.js';
+import { deliveries } from '../delivery.js';
+import type { CommentThread, HistoryEntry } from '../store.js';
 import type { Workspace } from '../workspace.js';
 import { APP_HTML } from './app.js';
 import { INSPECT_JS } from './inspect.js';
@@ -130,6 +133,36 @@ function json(res: ServerResponse, status: number, value: unknown) {
   send(res, status, JSON.stringify(value), { 'content-type': 'application/json; charset=utf-8' });
 }
 
+/** Where an agent is with a thread whose last word is the person's, as the comments panel shows it. */
+export type Progress =
+  | { state: 'waiting' }
+  | { state: 'picked'; agent: string; at: string }
+  | { state: 'working'; agent: string; note?: string; at: string }
+  | { state: 'changed'; agent: string; at: string; version: string };
+
+/**
+ * Adds `progress` to each open thread still waiting on an agent: not picked up yet,
+ * handed to an agent (delivered.json), being worked on (a fresh activity.json heartbeat),
+ * or changed by a new agent version since it was handed over.
+ */
+export async function withProgress(home: string, threads: CommentThread[], history: HistoryEntry[]): Promise<(CommentThread & { progress?: Progress })[]> {
+  const [ledger, activity] = await Promise.all([deliveries(home), readActivity(home)]);
+  const now = Date.now();
+  return threads.map((t) => {
+    const last = t.messages[t.messages.length - 1];
+    if (t.status === 'resolved' || !last || last.author.kind === 'agent') return t;
+    const act = activity[t.id];
+    if (isFresh(act, now)) return { ...t, progress: { state: 'working', agent: act.agent, ...(act.note ? { note: act.note } : {}), at: act.at } };
+    const rec = ledger[last.id];
+    if (!rec) return { ...t, progress: { state: 'waiting' } };
+    // Git dates have one-second precision, so allow a second of slack.
+    const since = Date.parse(rec.at) - 1000;
+    const edit = history.find((h) => h.agent && !h.agent.startsWith('person:') && Date.parse(h.date) >= since);
+    if (edit) return { ...t, progress: { state: 'changed', agent: edit.agent!, at: edit.date, version: edit.version } };
+    return { ...t, progress: { state: 'picked', agent: rec.to, at: rec.at } };
+  });
+}
+
 /** Starts the local viewer: the app on one origin and exhibit content on another. */
 export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}): Promise<Viewer> {
   const host = opts.host ?? '127.0.0.1';
@@ -227,7 +260,7 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
           files: Object.keys(snap.files),
           history,
           canvas,
-          comments: await store.comments(id),
+          comments: await withProgress(workspace.home.root, await store.comments(id), history),
         });
       }
       const diff = p.match(/^\/api\/exhibits\/([a-z0-9-]+)\/diff$/);
@@ -344,6 +377,13 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
       if (cur.mtimeMs !== prev.mtimeMs) schedule();
     });
   }
+  // Hand-overs and "working" heartbeats live outside the exhibits; a change refreshes the open one.
+  const signals = ['delivered.json', 'activity.json'].map((f) => join(workspace.home.root, f));
+  for (const f of signals) {
+    watchFile(f, { interval: 1000 }, (cur, prev) => {
+      if (cur.mtimeMs !== prev.mtimeMs) schedule();
+    });
+  }
   // Agents come and go without touching any exhibit, so presence is polled.
   let lastPresence = JSON.stringify(agents());
   const presencePoll = setInterval(() => {
@@ -374,7 +414,7 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
       clearInterval(presencePoll);
       clearTimeout(timer);
       for (const w of watchers) w.close();
-      for (const ref of refs) unwatchFile(ref);
+      for (const f of [...refs, ...signals]) unwatchFile(f);
       for (const c of clients) c.end();
       await Promise.all([app, content].map((s) => new Promise((r) => s.close(r))));
     },

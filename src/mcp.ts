@@ -5,6 +5,7 @@ import { VersionConflictError, type ExhibitSnapshot } from './store.js';
 import { Workspace } from './workspace.js';
 import { listFeedback, updateThread, type FeedbackItem } from './comments.js';
 import { claimFeedback, noteRepo } from './delivery.js';
+import { markWorking } from './activity.js';
 import { SUPPORTED_PROTOCOL_VERSIONS } from '@modelcontextprotocol/server';
 import type { FeedbackEvent } from './channel.js';
 
@@ -80,7 +81,7 @@ export async function notifyFeedback(server: McpServer, e: FeedbackEvent): Promi
     .notification({
       method: 'notifications/claude/channel',
       params: {
-        content: `${lead}:\n${formatThread(e.thread)}\n\nMake the change, then call exhibit_feedback_reply with id "${e.thread.exhibit.id}", thread "${e.thread.id}" and status "addressed".`,
+        content: `${lead}:\n${formatThread(e.thread)}\n\nCall exhibit_feedback_working on it first so the person sees you're on it, make the change, then call exhibit_feedback_reply with id "${e.thread.exhibit.id}", thread "${e.thread.id}" and status "addressed".`,
         meta: { exhibit: e.thread.exhibit.id, thread: e.thread.id },
       },
     } as never)
@@ -320,6 +321,29 @@ export function createServer(opts: ServerOptions = {}): McpServer {
         if (shown.size) await claimFeedback(ws, { agent: server.server.getClientVersion()?.name ?? 'mcp' }, (t) => shown.has(t.id)).catch(() => {});
         const lines = items.map(formatThread);
         return { content: [text(lines.length ? lines.join('\n\n') : 'No feedback.')], structuredContent: { threads: items } };
+      }),
+  );
+
+  server.registerTool(
+    'exhibit_feedback_working',
+    {
+      title: 'Show you are working on feedback',
+      description:
+        'Tell the person you have picked up a comment and are working on it; the viewer shows it on the comment live. Call it as soon as you start on a thread, and again every minute or two with a short note on what you are doing. Your exhibit_feedback_reply clears it.',
+      inputSchema: z.object({
+        id: z.string().describe('Exhibit id'),
+        thread: z.string().describe('Thread id from exhibit_feedback_list'),
+        note: z.string().optional().describe('A few words on what you are doing now, e.g. "Switching the bars to a line chart"'),
+        agent: z.string().optional().describe('Your agent name'),
+        repo: repoArg,
+      }),
+    },
+    (args) =>
+      run(async () => {
+        const ws = await workspace(args.repo);
+        if (!(await ws.storeFor(args.id).comments(args.id)).some((t) => t.id === args.thread)) throw new Error(`No comment thread ${args.thread} on ${args.id}`);
+        await markWorking(args.thread, args.agent ?? server.server.getClientVersion()?.name ?? 'agent', args.note);
+        return { content: [text(`The person now sees you're working on thread ${args.thread}.`)] };
       }),
   );
 

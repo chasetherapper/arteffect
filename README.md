@@ -45,6 +45,8 @@ A canvas opens full screen with two tools: select (V) to drag artboards, and com
 
 Every exhibit has a Comments panel. Comment threads are stored with the exhibit, versioned like everything else, and can be pinned to a specific element. Press C (or the comment button) on any HTML, Markdown or SVG exhibit or canvas artboard, hover to highlight an element, and click it to comment. The thread keeps the element's file, CSS selector, text and HTML, and the agent gets all of that with the comment, so it knows exactly what to change. Agents pick feedback up with `exhibit_feedback_list` (or `arteffect feedback check`), and answer or mark it addressed with `exhibit_feedback_reply` (or `arteffect feedback reply`), so feedback waits for the agent even if it was offline when you left it. The viewer shows whether an agent is connected: each running `arteffect mcp` keeps a small presence file in the home store while it runs.
 
+Each open comment also shows where an agent is with it, live: **waiting** for an agent, **picked up** by one (from `delivered.json`), **working** on it, with the agent's own note, or **saved a change**, when a new version lands after the hand-over and the reply is still coming. "Working" is a heartbeat the agent sends with `exhibit_feedback_working` or `arteffect feedback working <id> <thread> "what I'm doing"`. It lasts three minutes unless renewed, and the agent's reply clears it. The hooks and channel messages ask agents to send it.
+
 #### Getting comments to the agent while it works
 
 Hooks bring comments to the agent on their own, with no special flags. Install them once per repo:
@@ -114,6 +116,7 @@ The MCP server and the CLI show both stores together. `arteffect move <id> --to 
 | `exhibit_revert` | Restore an earlier version as a new one |
 | `exhibit_move` | Move between the home and repo stores |
 | `exhibit_feedback_list` | Open comment threads, across exhibits or for one |
+| `exhibit_feedback_working` | Show the person you're working on a thread, with a short note (a heartbeat) |
 | `exhibit_feedback_reply` | Reply to a thread, or mark it addressed or resolved |
 
 Each exhibit is also an MCP resource at `arteffect://exhibit/{id}`. The server targets the 2026-07-28 MCP spec through the v2 TypeScript SDK and still serves 2025-era clients.
@@ -144,6 +147,8 @@ Feedback (comments people leave in the viewer):
   arteffect feedback check           Print comments no agent has picked up yet, and mark them picked up
   arteffect feedback wait [--timeout 540]
                                      Wait until someone comments, then print it (seconds; 0 waits forever)
+  arteffect feedback working <id> <thread> ["what you're doing"] [--agent name]
+                                     Show the person you're on it (repeat every minute or two)
   arteffect feedback reply <id> <thread> [message] [--status addressed] [--agent name]
                                      Reply to a thread and/or change its status
 
