@@ -7,7 +7,7 @@ import { userInfo } from 'node:os';
 import { addComment, updateThread } from '../comments.js';
 import { parseCanvas, textOf, type Manifest } from '../manifest.js';
 import { CAD_PAGE, vendorFile } from './cad.js';
-import { NotFoundError, type ElementAnchor, type ModelAnchor, type Vec3 } from '../store.js';
+import { NotFoundError, VersionConflictError, type ElementAnchor, type ModelAnchor, type Vec3 } from '../store.js';
 import { livePresence } from '../presence.js';
 import { isFresh, readActivity } from '../activity.js';
 import { deliveries } from '../delivery.js';
@@ -132,7 +132,7 @@ function zoomAt(f, cx, cy) {
   k = nk;
   apply();
 }
-mermaid.run({ nodes: [pre] }).then(() => {
+function size(refit) {
   const svg = pre.querySelector('svg');
   if (!svg) return;
   const vb = svg.viewBox.baseVal;
@@ -141,8 +141,32 @@ mermaid.run({ nodes: [pre] }).then(() => {
   svg.style.maxWidth = 'none';
   svg.setAttribute('width', w);
   svg.setAttribute('height', h);
-  fit();
+  if (refit) fit();
   pre.style.visibility = 'visible';
+}
+mermaid.run({ nodes: [pre] }).then(() => size(true));
+// While a person edits the source, the viewer sends drafts to redraw. A draft that doesn't
+// parse keeps the last good drawing and shows the error.
+let drafts = 0;
+const err = document.createElement('div');
+err.style.cssText = 'position:fixed;left:12px;right:12px;bottom:12px;padding:8px 10px;border-radius:6px;background:#fdecea;color:#8a1c12;font:12px/1.4 ui-monospace,Menlo,monospace;white-space:pre-wrap;display:none';
+document.body.append(err);
+window.addEventListener('message', async (e) => {
+  const m = e.data;
+  if (!m || m.arteffect !== 1 || m.type !== 'draft' || typeof m.text !== 'string') return;
+  const n = ++drafts;
+  try {
+    const out = await mermaid.render('draft' + n, m.text);
+    if (n !== drafts) return;
+    pre.innerHTML = out.svg;
+    err.style.display = 'none';
+    size(!w);
+  } catch (ex) {
+    if (n !== drafts) return;
+    err.textContent = String(ex && ex.message || ex).split('\n').slice(0, 4).join('\n');
+    err.style.display = 'block';
+    document.querySelectorAll('body > [id^="ddraft"]').forEach((el) => el.remove());
+  }
 });
 stage.addEventListener('wheel', (e) => {
   e.preventDefault();
@@ -186,6 +210,30 @@ window.addEventListener('message', (e) => {
 function mermaidBlock(source: string, dark: boolean): string {
   return `<div id="stage"><pre class="mermaid">${escapeHtml(source)}</pre></div><script src="/__arteffect/vendor/mermaid/mermaid.min.js"></script><script>${PANZOOM.replace('THEME', dark ? "'dark'" : "'default'")}</script>`;
 }
+
+/** In edit mode, a Markdown page re-renders drafts the viewer sends while a person types. */
+const MARKDOWN_DRAFTS = `<script src="/__arteffect/vendor/marked/marked.umd.js"></script><script src="/__arteffect/vendor/mermaid/mermaid.min.js"></script><script>
+mermaid.initialize({ startOnLoad: false, securityLevel: 'strict', theme: matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'default' });
+let drafts = 0;
+window.addEventListener('message', async (e) => {
+  const m = e.data;
+  if (!m || m.arteffect !== 1 || m.type !== 'draft' || typeof m.text !== 'string') return;
+  const n = ++drafts;
+  const html = await marked.parse(m.text, { async: true });
+  if (n !== drafts) return;
+  let main = document.getElementById('draft');
+  if (!main) {
+    main = document.createElement('main');
+    main.id = 'draft';
+    Array.from(document.body.childNodes).forEach((c) => { if (!(c.nodeType === 1 && (c.tagName === 'SCRIPT' || c.hasAttribute('data-arteffect-ui')))) c.remove(); });
+    document.body.prepend(main);
+  }
+  main.innerHTML = html;
+  main.querySelectorAll('pre > code.language-mermaid').forEach((c) => { const p = c.parentNode; p.className = 'mermaid'; p.textContent = c.textContent; });
+  const nodes = main.querySelectorAll('pre.mermaid');
+  if (nodes.length) { try { await mermaid.run({ nodes }); } catch {} }
+});
+</script>`;
 
 /** Turns mermaid code fences in rendered Markdown into diagrams. */
 export function withMermaid(html: string): string {
@@ -338,6 +386,10 @@ export function inlineSvg(text: string, actual = false): string {
   });
 }
 
+/** Types a person can edit in the viewer: their entry file is the whole exhibit, as text. */
+const EDITABLE: string[] = ['markdown', 'mermaid'];
+const TYPE_NAMES: Record<string, string> = { html: 'HTML', svg: 'SVG', data: 'Data', canvas: 'Canvas', cad: 'CAD' };
+
 function vec3(v: unknown): Vec3 | undefined {
   if (!Array.isArray(v) || v.length !== 3 || !v.every((n) => typeof n === 'number' && Number.isFinite(n))) return undefined;
   return [v[0], v[1], v[2]].map((n) => Math.round(n * 1000) / 1000) as Vec3;
@@ -445,7 +497,8 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
       if (isEntry && snap.manifest.type === 'markdown') {
         if (view === 'source') return send(res, 200, html(page(snap.manifest.name, `<pre>${escapeHtml(source)}</pre>`, SOURCE_STYLE)), { ...headers, 'content-type': MIME.html });
         const md = withMermaid(await marked.parse(source, { async: true }));
-        return send(res, 200, html(page(snap.manifest.name, md)), { ...headers, 'content-type': MIME.html });
+        const drafts = url.searchParams.has('edit') ? MARKDOWN_DRAFTS : '';
+        return send(res, 200, html(page(snap.manifest.name, md + drafts)), { ...headers, 'content-type': MIME.html });
       }
       if (isEntry && snap.manifest.type === 'mermaid') {
         if (view === 'source') return send(res, 200, html(page(snap.manifest.name, `<pre>${escapeHtml(source)}</pre>`, SOURCE_STYLE)), { ...headers, 'content-type': MIME.html });
@@ -563,6 +616,30 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
     const person = { kind: 'person' as const, name: typeof body.name === 'string' && body.name.trim() ? body.name.trim().slice(0, 100) : userName() };
 
     if (p === '/api/settings') return json(res, 200, await updateSettings(workspace.home.root, body));
+
+    // A person editing an exhibit's source in the viewer. Saved like an agent's patch: a new
+    // version credited to them, refused if someone saved since the version they started from.
+    const edit = p.match(/^\/api\/exhibits\/([a-z0-9-]+)\/source$/);
+    if (edit) {
+      const id = edit[1];
+      const store = workspace.storeFor(id);
+      const snap = await store.read(id);
+      if (!EDITABLE.includes(snap.manifest.type)) return json(res, 400, { error: `${TYPE_NAMES[snap.manifest.type] ?? snap.manifest.type} exhibits can't be edited here yet` });
+      if (typeof body.content !== 'string' || typeof body.baseVersion !== 'string') return json(res, 400, { error: 'content and baseVersion are required' });
+      const path = snap.manifest.entry;
+      try {
+        const next = await store.patch(id, {
+          baseVersion: body.baseVersion,
+          writes: [{ path, content: body.content }],
+          summary: typeof body.summary === 'string' && body.summary.trim() ? body.summary.trim().slice(0, 200) : `Edit ${path} by hand`,
+          provenance: { agent: `person:${person.name}`, task: 'Edited in the arteffect viewer' },
+        });
+        return json(res, 200, { version: next.version, changed: next.version !== snap.version });
+      } catch (err) {
+        if (err instanceof VersionConflictError) return json(res, 409, { error: 'conflict', latest: err.current.version, content: textOf(err.current.files[path]) });
+        throw err;
+      }
+    }
 
     const layout = p.match(/^\/api\/exhibits\/([a-z0-9-]+)\/layout$/);
     if (layout) {

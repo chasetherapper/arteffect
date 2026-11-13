@@ -57,16 +57,51 @@ export const INSPECT_JS = String.raw`(() => {
     return clip(open, 300) + clip(el.innerText || el.textContent, 200) + '…';
   }
 
+  // SVG: shapes inside <defs>, markers, clip paths, masks and patterns are drawn where they
+  // are used, so the hit test can return them with the wrong box. Skip them.
+  const HIDDEN = ['defs', 'marker', 'clippath', 'mask', 'pattern', 'symbol'];
+  function hidden(el) {
+    for (let n = el; n && n.nodeType === 1; n = n.parentNode) if (HIDDEN.includes(n.tagName.toLowerCase())) return true;
+    return false;
+  }
+  const THIN = ['path', 'line', 'polyline'];
+  const area = (el) => { const r = el.getBoundingClientRect(); return r.width * r.height; };
   function at(e) {
-    const el = document.elementFromPoint(e.clientX, e.clientY);
-    return !el || ours(el) ? null : el;
+    let el = document.elementFromPoint(e.clientX, e.clientY);
+    if (!el || ours(el)) return null;
+    const root = el.closest && el.closest('[data-arteffect-root]');
+    if (!root) return el;
+    if (hidden(el)) el = root;
+    // Thin lines are hard to hit. When the pointer is on the background (the root or a
+    // shape nearly as big as it), take the topmost line or outline within 6px instead,
+    // testing each against a widened stroke.
+    if (el === root || area(el) > area(root) * 0.5) {
+      let best = null;
+      for (const c of root.querySelectorAll('path, line, polyline, polygon')) {
+        if (hidden(c) || typeof c.isPointInStroke !== 'function' || area(c) > area(root) * 0.5) continue;
+        const m = c.getScreenCTM();
+        if (!m) continue;
+        const pt = new DOMPoint(e.clientX, e.clientY).matrixTransform(m.inverse());
+        const scale = Math.hypot(m.a, m.b) || 1;
+        const before = c.style.strokeWidth;
+        c.style.strokeWidth = String(12 / scale);
+        const hit = c.isPointInStroke(pt);
+        c.style.strokeWidth = before;
+        if (hit) best = c;
+      }
+      if (best) return best;
+    }
+    return el;
   }
 
   function show(el) {
     last = el;
     if (!el) { box.style.display = 'none'; return; }
     const whole = el === document.body || el === document.documentElement;
-    const r = whole ? { left: 0, top: 0, width: innerWidth, height: innerHeight } : el.getBoundingClientRect();
+    let r = whole ? { left: 0, top: 0, width: innerWidth, height: innerHeight } : el.getBoundingClientRect();
+    // A straight line has no width or height; pad it so the outline shows.
+    const padX = r.width < 6 ? (6 - r.width) / 2 : 0, padY = r.height < 6 ? (6 - r.height) / 2 : 0;
+    r = { left: r.left - padX, top: r.top - padY, width: r.width + padX * 2, height: r.height + padY * 2 };
     box.style.display = 'block';
     box.style.left = r.left + 'px';
     box.style.top = r.top + 'px';
