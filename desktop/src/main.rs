@@ -1,0 +1,298 @@
+//! arteffect desktop: a native window around the arteffect viewer.
+//!
+//! The Rust side owns what a browser tab can't do: starting and stopping the
+//! viewer server, a menu bar item showing which agents are connected, native
+//! notifications and a dock badge when an agent replies to a comment, and
+//! opening links outside the app in the default browser.
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+mod server;
+mod watch;
+
+use std::sync::Mutex;
+use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
+use tauri::tray::{TrayIcon, TrayIconBuilder};
+use tauri::{AppHandle, Manager, RunEvent, Url, WebviewUrl, WebviewWindowBuilder, WindowEvent, Wry};
+use tauri_plugin_notification::NotificationExt;
+
+#[derive(Default)]
+struct State {
+    server: Mutex<Option<server::Server>>,
+    /// The viewer origin once it is up.
+    url: Mutex<Option<String>>,
+    /// Exhibit id the window should open: from the command line, or the last notification.
+    pending: Mutex<Option<String>>,
+    /// Agent replies that arrived while the window was in the background.
+    unread: Mutex<i64>,
+    agents: Mutex<Vec<watch::Agent>>,
+    tray: Mutex<Option<TrayIcon>>,
+}
+
+fn main() {
+    tauri::Builder::default()
+        // A second launch (e.g. `arteffect-desktop <exhibit>`) focuses this one instead.
+        .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
+            show(app);
+            if let Some(id) = exhibit_arg(&argv) {
+                open_exhibit(app, &id);
+            }
+        }))
+        .plugin(tauri_plugin_notification::init())
+        .manage(State::default())
+        .setup(|app| {
+            let handle = app.handle().clone();
+            stop_server_on_signals(&handle);
+            *app.state::<State>().pending.lock().unwrap() = exhibit_arg(&std::env::args().collect::<Vec<_>>());
+            let win = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
+                .title("arteffect")
+                .inner_size(1280.0, 820.0)
+                .min_inner_size(640.0, 420.0)
+                .on_navigation(|url| {
+                    if is_local(url) {
+                        return true;
+                    }
+                    let _ = open::that_detached(url.as_str());
+                    false
+                })
+                .on_new_window(|url, _features| {
+                    // "Open in a new tab" and target=_blank links go to the default browser.
+                    let _ = open::that_detached(url.as_str());
+                    tauri::webview::NewWindowResponse::Deny
+                })
+                .build()?;
+            // Linux needs libappindicator for a tray; without it the app still works, just with no tray.
+            match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| build_tray(&handle))) {
+                Ok(r) => r?,
+                Err(_) => eprintln!("No system tray available; continuing without it."),
+            }
+
+            std::thread::spawn(move || match server::connect() {
+                Ok(s) => {
+                    let url = s.url.clone();
+                    eprintln!("arteffect viewer at {url} ({})", if s.started_here() { "started by the app" } else { "already running" });
+                    let state = handle.state::<State>();
+                    *state.server.lock().unwrap() = Some(s);
+                    *state.url.lock().unwrap() = Some(url.clone());
+                    let hash = state.pending.lock().unwrap().take().map(|id| format!("#/{id}")).unwrap_or_default();
+                    if let Ok(u) = Url::parse(&format!("{url}/{hash}")) {
+                        let _ = win.navigate(u);
+                    }
+                    let h = handle.clone();
+                    watch::run(url, move |ev| on_event(&h, ev));
+                }
+                Err(msg) => {
+                    eprintln!("arteffect viewer failed to start: {msg}");
+                    let _ = win.eval(format!("window.showError({})", serde_json::to_string(&msg).unwrap()));
+                }
+            });
+            Ok(())
+        })
+        .on_window_event(|window, event| match event {
+            // On macOS closing the window keeps the app in the menu bar, so
+            // agent replies still notify. Quit from the menu or with Cmd+Q.
+            WindowEvent::CloseRequested { api, .. } if cfg!(target_os = "macos") => {
+                api.prevent_close();
+                let _ = window.hide();
+            }
+            WindowEvent::Focused(true) => {
+                let app = window.app_handle();
+                let state = app.state::<State>();
+                *state.unread.lock().unwrap() = 0;
+                if let Some(w) = app.get_webview_window("main") {
+                    let _ = w.set_badge_count(None);
+                }
+                // Coming back after a notification lands on that exhibit.
+                let pending = state.pending.lock().unwrap().take();
+                if let Some(id) = pending {
+                    open_exhibit(app, &id);
+                }
+            }
+            _ => {}
+        })
+        .build(tauri::generate_context!())
+        .expect("error while building arteffect desktop")
+        .run(|app, event| match event {
+            #[cfg(target_os = "macos")]
+            RunEvent::Reopen { .. } => show(app),
+            RunEvent::Exit => {
+                if let Some(mut s) = app.state::<State>().server.lock().unwrap().take() {
+                    s.stop();
+                }
+            }
+            _ => {}
+        });
+}
+
+/// `kill`, a supervisor or Ctrl+C on the app alone skips the normal exit, so
+/// the `arteffect dev` it started would outlive it. Turn those into a clean exit.
+#[cfg(unix)]
+fn stop_server_on_signals(app: &AppHandle) {
+    use signal_hook::consts::{SIGHUP, SIGINT, SIGTERM};
+    let Ok(mut signals) = signal_hook::iterator::Signals::new([SIGINT, SIGTERM, SIGHUP]) else { return };
+    let app = app.clone();
+    std::thread::spawn(move || {
+        if signals.forever().next().is_some() {
+            if let Some(mut s) = app.state::<State>().server.lock().unwrap().take() {
+                s.stop();
+            }
+            app.exit(0);
+        }
+    });
+}
+
+#[cfg(not(unix))]
+fn stop_server_on_signals(_app: &AppHandle) {}
+
+/// Pages the window may load itself: its own bundled page and the local viewer.
+fn is_local(url: &Url) -> bool {
+    match url.scheme() {
+        "tauri" | "about" | "data" | "blob" => true,
+        "http" | "https" => matches!(url.host_str(), Some("127.0.0.1" | "localhost" | "tauri.localhost" | "[::1]")),
+        _ => false,
+    }
+}
+
+/// An exhibit id passed on the command line, e.g. `arteffect-desktop my-chart`.
+fn exhibit_arg(argv: &[String]) -> Option<String> {
+    argv.iter()
+        .skip(1)
+        .find(|a| !a.starts_with('-') && !a.is_empty() && a.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-'))
+        .cloned()
+}
+
+fn show(app: &AppHandle) {
+    if let Some(w) = app.get_webview_window("main") {
+        let _ = w.show();
+        let _ = w.unminimize();
+        let _ = w.set_focus();
+    }
+}
+
+fn open_exhibit(app: &AppHandle, id: &str) {
+    let state = app.state::<State>();
+    let Some(w) = app.get_webview_window("main") else { return };
+    if state.url.lock().unwrap().is_some() {
+        let _ = w.eval(format!("location.hash = {}", serde_json::to_string(&format!("/{id}")).unwrap()));
+    } else {
+        *state.pending.lock().unwrap() = Some(id.to_string());
+    }
+}
+
+fn on_event(app: &AppHandle, ev: watch::Event) {
+    let state = app.state::<State>();
+    match ev {
+        watch::Event::Presence(agents) => {
+            let mut current = state.agents.lock().unwrap();
+            if *current != agents {
+                *current = agents;
+                drop(current);
+                let _ = refresh_tray(app);
+            }
+        }
+        watch::Event::Alert(alert) => {
+            eprintln!("{alert:?}");
+            let focused = app.get_webview_window("main").and_then(|w| w.is_focused().ok()).unwrap_or(false);
+            if focused {
+                return; // The viewer already shows it live.
+            }
+            let (exhibit, title, body) = match alert {
+                watch::Alert::Reply { exhibit, exhibit_name, agent, body } => (exhibit, format!("{agent} replied on {exhibit_name}"), body),
+                watch::Alert::NewExhibit { exhibit, exhibit_name } => (exhibit, "New exhibit".to_string(), exhibit_name),
+            };
+            let body: String = if body.chars().count() > 180 { body.chars().take(179).chain(['…']).collect() } else { body };
+            let _ = app.notification().builder().title(title).body(body).show();
+            *state.pending.lock().unwrap() = Some(exhibit);
+            let mut unread = state.unread.lock().unwrap();
+            *unread += 1;
+            if let Some(w) = app.get_webview_window("main") {
+                let _ = w.set_badge_count(Some(*unread));
+            }
+        }
+    }
+}
+
+fn tray_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
+    let state = app.state::<State>();
+    let agents = state.agents.lock().unwrap().clone();
+    let menu = Menu::new(app)?;
+    menu.append(&MenuItem::with_id(app, "open", "Open arteffect", true, None::<&str>)?)?;
+    menu.append(&PredefinedMenuItem::separator(app)?)?;
+    if agents.is_empty() {
+        menu.append(&MenuItem::new(app, "No agents connected", false, None::<&str>)?)?;
+    } else {
+        let n = agents.len();
+        menu.append(&MenuItem::new(app, format!("{n} agent{} connected", if n == 1 { "" } else { "s" }), false, None::<&str>)?)?;
+        for a in agents {
+            let repo = a.repo.as_deref().and_then(|r| r.rsplit(['/', '\\']).next()).map(|r| format!(" · {r}")).unwrap_or_default();
+            menu.append(&MenuItem::new(app, format!("● {}{repo}", a.agent), false, None::<&str>)?)?;
+        }
+    }
+    menu.append(&PredefinedMenuItem::separator(app)?)?;
+    menu.append(&MenuItem::with_id(app, "browser", "Open in browser", true, None::<&str>)?)?;
+    menu.append(&MenuItem::with_id(app, "quit", "Quit arteffect", true, Some("CmdOrCtrl+Q"))?)?;
+    Ok(menu)
+}
+
+fn tooltip(app: &AppHandle) -> String {
+    match app.state::<State>().agents.lock().unwrap().len() {
+        0 => "arteffect · no agents connected".into(),
+        1 => "arteffect · 1 agent connected".into(),
+        n => format!("arteffect · {n} agents connected"),
+    }
+}
+
+fn build_tray(app: &AppHandle) -> tauri::Result<()> {
+    let mut builder = TrayIconBuilder::with_id("main")
+        .menu(&tray_menu(app)?)
+        .tooltip(tooltip(app))
+        .on_menu_event(|app, e| match e.id().as_ref() {
+            "open" => show(app),
+            "browser" => {
+                if let Some(url) = app.state::<State>().url.lock().unwrap().clone() {
+                    let _ = open::that_detached(url);
+                }
+            }
+            "quit" => app.exit(0),
+            _ => {}
+        });
+    if let Some(icon) = app.default_window_icon() {
+        builder = builder.icon(icon.clone());
+    }
+    let tray = builder.build(app)?;
+    *app.state::<State>().tray.lock().unwrap() = Some(tray);
+    Ok(())
+}
+
+fn refresh_tray(app: &AppHandle) -> tauri::Result<()> {
+    let menu = tray_menu(app)?;
+    let tip = tooltip(app);
+    if let Some(tray) = app.state::<State>().tray.lock().unwrap().as_ref() {
+        tray.set_menu(Some(menu))?;
+        tray.set_tooltip(Some(tip))?;
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn local_urls() {
+        for ok in ["http://127.0.0.1:4400/#/x", "http://127.0.0.1:4401/a/x/latest/", "http://localhost:4400/", "tauri://localhost/index.html", "about:blank"] {
+            assert!(is_local(&Url::parse(ok).unwrap()), "{ok}");
+        }
+        for no in ["https://github.com/chasetherapper/arteffect", "http://127.0.0.1.evil.com/", "file:///etc/passwd"] {
+            assert!(!is_local(&Url::parse(no).unwrap()), "{no}");
+        }
+    }
+
+    #[test]
+    fn exhibit_from_args() {
+        let a = |v: &[&str]| exhibit_arg(&v.iter().map(|s| s.to_string()).collect::<Vec<_>>());
+        assert_eq!(a(&["app", "my-chart"]), Some("my-chart".into()));
+        assert_eq!(a(&["app", "-psn_0_1234"]), None);
+        assert_eq!(a(&["app"]), None);
+        assert_eq!(a(&["app", "Not An Id"]), None);
+    }
+}

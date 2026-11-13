@@ -118,6 +118,15 @@ export const APP_HTML = /* html */ `<!doctype html>
   .msg { display: flex; flex-direction: column; gap: 2px; padding-left: 10px; border-left: 2px solid var(--line); }
   .msg b { font-size: 12px; font-weight: 600; }
   .msg span { white-space: pre-wrap; word-break: break-word; }
+  .prog { display: inline-flex; align-items: baseline; gap: 6px; font-size: 12px; color: var(--soft); min-width: 0; }
+  .prog i { width: 7px; height: 7px; transform: translateY(-1px); border-radius: 50%; flex: none; background: var(--done); }
+  .prog.waiting i { background: none; box-shadow: inset 0 0 0 1.5px var(--done); }
+  .prog.picked i { background: #d29922; }
+  .prog.working i { background: var(--accent); animation: beat 1.2s ease-in-out infinite; }
+  .prog.changed i { background: var(--live); }
+  .prog span { word-break: break-word; }
+  @keyframes beat { 0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 45%, transparent); } 50% { box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 0%, transparent); } }
+  @media (prefers-reduced-motion: reduce) { .prog.working i { animation: none; } }
   .say { display: flex; align-items: center; gap: 6px; padding: 4px 4px 4px 10px; border-radius: 8px; background: var(--hover); }
   .say input { flex: 1; min-width: 0; border: 0; background: none; outline: none; height: 28px; }
   .say .send { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border: 0; border-radius: 6px; background: var(--done); color: #fff; }
@@ -447,6 +456,18 @@ function threadMeta(t) {
   const el = t.anchor && t.anchor.element ? targetName(t.anchor.element) : '';
   return [where, el, who, t.status === 'addressed' ? 'addressed' : ''].filter(Boolean).map(esc).join(' · ');
 }
+function agentName(n) { return !n || n === 'cli' || n === 'mcp' ? 'An agent' : n; }
+/** Where an agent is with this comment: waiting, picked up, working (a live heartbeat), or changed. */
+function progressHtml(t) {
+  const p = t.progress;
+  if (!p) return '';
+  const who = agentName(p.agent);
+  const text = p.state === 'waiting' ? 'Waiting for an agent to pick this up'
+    : p.state === 'picked' ? who + ' picked this up · ' + ago(p.at)
+    : p.state === 'working' ? who + ' is working on it' + (p.note ? ': ' + p.note : '')
+    : who + ' saved a change · reply coming';
+  return '<span class="prog ' + p.state + '" title="' + esc(text) + '"><i></i><span>' + esc(text) + '</span></span>';
+}
 function msgsHtml(t, from) {
   return t.messages.slice(from).map((m) => '<div class="msg"><b>' + esc(m.author.name) + '</b><span>' + esc(m.body) + '</span></div>').join('');
 }
@@ -469,7 +490,7 @@ function paintFeedback() {
       ? '<div class="open-thread">' + msgsHtml(t, 1) + (readOnly() ? '' : sayHtml(t.id, 'Reply')) +
         '<div style="display:flex;gap:6px">' + (t.status === 'resolved' ? '<button class="btn" data-status="open" data-t="' + t.id + '">Reopen</button>' : '<button class="btn" data-status="resolved" data-t="' + t.id + '">Resolve</button>') + '</div></div>'
       : '';
-    return '<li class="' + (on ? 'on' : '') + '"><button class="row" data-thread="' + t.id + '"><span class="av ' + t.status + '">' + initial(t) + '</span><span class="txt"><span>' + esc(t.messages[0].body) + '</span><span class="meta">' + threadMeta(t) + '</span></span></button>' + extra + '</li>';
+    return '<li class="' + (on ? 'on' : '') + '"><button class="row" data-thread="' + t.id + '"><span class="av ' + t.status + '">' + initial(t) + '</span><span class="txt"><span>' + esc(t.messages[0].body) + '</span><span class="meta">' + threadMeta(t) + '</span>' + progressHtml(t) + '</span></button>' + extra + '</li>';
   }).join('') : '<li class="nothing">' + (state.fbShow === 'open' ? 'Nothing open' : 'Nothing resolved yet') + '</li>';
   list.querySelectorAll('[data-thread]').forEach((b) => (b.onclick = () => openThread(b.dataset.thread)));
   const fb = $('#fb');
@@ -702,7 +723,7 @@ function paintPop() {
     const resolveBtn = readOnly() ? '' : t.status === 'resolved'
       ? '<button class="ib" data-status="open" data-t="' + t.id + '" aria-label="Reopen" title="Reopen">' + I.undo + '</button>'
       : '<button class="ib" data-status="resolved" data-t="' + t.id + '" aria-label="Resolve" title="Resolve">' + I.check + '</button>';
-    inner = '<div class="top"><b>' + esc(t.messages[0].author.name) + '</b><span class="meta">' + ago(t.messages[0].at) + (t.status === 'addressed' ? ' · addressed' : '') + '</span>' + resolveBtn + '</div>' + targetHtml(t.anchor && t.anchor.element) + '<p>' + esc(t.messages[0].body) + '</p>' + msgsHtml(t, 1) + (readOnly() ? '' : sayHtml(t.id, 'Reply'));
+    inner = '<div class="top"><b>' + esc(t.messages[0].author.name) + '</b><span class="meta">' + ago(t.messages[0].at) + (t.status === 'addressed' ? ' · addressed' : '') + '</span>' + resolveBtn + '</div>' + targetHtml(t.anchor && t.anchor.element) + '<p>' + esc(t.messages[0].body) + '</p>' + msgsHtml(t, 1) + progressHtml(t) + (readOnly() ? '' : sayHtml(t.id, 'Reply'));
   } else {
     inner = targetHtml(cv.pop.anchor && cv.pop.anchor.element) + sayHtml('new', 'Add a comment');
   }
@@ -865,7 +886,7 @@ async function refresh(ids) {
   if (ids.length && !ids.includes(state.current)) return;
   let detail;
   try { detail = await api(detailUrl()); } catch { return select(null); }
-  const sig = (d) => d.version + '|' + (d.comments || []).map((t) => t.id + t.updatedAt).join(',');
+  const sig = (d) => d.version + '|' + (d.comments || []).map((t) => t.id + t.updatedAt + (t.progress ? t.progress.state + (t.progress.at || '') + (t.progress.note || '') : '')).join(',');
   if (state.detail && sig(detail) === sig(state.detail)) return;
   const sameVersion = state.detail && detail.version === state.detail.version;
   if (!state.version) state.diffFor = detail.version;
@@ -883,7 +904,8 @@ async function refresh(ids) {
     return;
   }
   state.detail = detail;
-  if (state.tab === 'comments' && $('#fb') && sameVersion) {
+  // Same version: only comments changed, so repaint them and leave the exhibit frame alone.
+  if (sameVersion && (state.tab !== 'comments' || $('#fb'))) {
     paintFeedback();
     const tab = document.querySelector('[data-tab="comments"]');
     if (tab) tab.textContent = 'Comments' + (openCount() ? ' ' + openCount() : '');

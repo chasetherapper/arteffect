@@ -1,0 +1,52 @@
+# arteffect desktop
+
+A native app for reviewing exhibits and talking to agents through comments. It is a small Rust ([Tauri 2](https://tauri.app)) shell around the same viewer `arteffect dev` serves, so the library, previews, history, element comments and agent presence all look and behave the same as in the browser. What the app adds:
+
+- **It runs the viewer for you.** On launch it uses a viewer already running on `:4400` (say, an `arteffect dev` you started in a repo, which also shows that repo's store), or starts `arteffect dev` itself and stops it when you quit.
+- **Notifications when an agent answers.** When an agent replies to a comment or makes a new exhibit while the window is in the background, you get a native notification and a dock badge. Coming back to the window opens that exhibit.
+- **Agents in the menu bar.** The tray menu lists which agents are connected right now (from each `arteffect mcp`'s presence file), so you know whether a comment will be picked up live.
+- **Links open in your browser.** "Open in a new tab" and links out of an exhibit go to your default browser; the window only ever shows the local viewer.
+- **One window.** Launching again, or `arteffect-desktop <exhibit-id>`, focuses the open window and jumps to that exhibit. On macOS, closing the window keeps the app in the menu bar; quit with Cmd+Q.
+
+The app doesn't read the store itself. The Node CLI owns the exhibit format, comments and the `delivered.json` bookkeeping that hooks and the MCP server share, so everything that writes comments goes through one implementation.
+
+## Run it
+
+You need the `arteffect` CLI (`npm i -g arteffect`, or a checkout) and Rust 1.80+. On Linux, also the WebKitGTK and appindicator libraries Tauri lists in its [prerequisites](https://v2.tauri.app/start/prerequisites/).
+
+```sh
+cd desktop
+cargo run                                              # uses arteffect on your PATH
+ARTEFFECT_BIN=../dist/cli.js cargo run                 # or a checkout (after npm run build)
+ARTEFFECT_HOME=/tmp/scratch-home cargo run             # a throwaway home store
+```
+
+To build an installable app (`.app`/`.dmg` on macOS, `.deb`/AppImage on Linux, `.msi` on Windows):
+
+```sh
+cargo install tauri-cli --version "^2" --locked
+cargo tauri build
+```
+
+The app finds the CLI through your login shell's `PATH`, so a Homebrew, nvm or npm-global install works even when the app is opened from Finder or the Dock.
+
+| Variable | Effect |
+| --- | --- |
+| `ARTEFFECT_BIN` | The CLI to run: a binary, or a `cli.js` (run with `node`) |
+| `ARTEFFECT_URL` | Use the viewer at this URL instead of finding or starting one |
+| `ARTEFFECT_HOME` | Passed through to the CLI: where the home store lives |
+
+## How it fits together
+
+```
+arteffect-desktop (Rust)
+ ├─ server.rs  attach to :4400, or spawn `arteffect dev` and read its URL
+ ├─ watch.rs   follow /api/events; diff comments to spot new agent replies
+ └─ main.rs    window, tray menu, notifications, badge, link handling
+        │
+        ▼
+arteffect dev (Node): app on :4400, sandboxed exhibit content on :4401
+        │
+        ▼
+home store (~/.arteffect): exhibits, comments, presence, delivered.json
+```

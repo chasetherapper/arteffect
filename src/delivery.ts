@@ -134,6 +134,11 @@ function pendingIn(items: FeedbackItem[], ledger: Record<string, DeliveryRecord>
   return { threads, ids };
 }
 
+/** Who each comment message was handed to, keyed by message id. */
+export function deliveries(home = homeStorePath()): Promise<Record<string, DeliveryRecord>> {
+  return readLedger(paths(home).ledger);
+}
+
 /** Open threads with person comments no agent has been handed yet. Changes nothing. */
 export async function peekFeedback(ws: Workspace): Promise<Handover> {
   const { threads, ids } = pendingIn(await listFeedback(ws), await readLedger(paths().ledger));

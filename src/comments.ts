@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 import type { Provenance } from './manifest.js';
 import type { CommentMessage, CommentStatus, CommentThread } from './store.js';
 import type { Workspace } from './workspace.js';
+import { clearWorking } from './activity.js';
 
 const newId = () => randomBytes(6).toString('hex');
 const now = () => new Date().toISOString();
@@ -51,7 +52,14 @@ export interface ThreadUpdate {
 }
 
 /** Replies to a thread and/or changes its status. */
-export function updateThread(ws: Workspace, id: string, threadId: string, u: ThreadUpdate): Promise<CommentThread> {
+export async function updateThread(ws: Workspace, id: string, threadId: string, u: ThreadUpdate): Promise<CommentThread> {
+  const thread = await writeThread(ws, id, threadId, u);
+  // An agent's reply ends its "working on it" heartbeat.
+  if (u.author.kind === 'agent') await clearWorking(threadId);
+  return thread;
+}
+
+function writeThread(ws: Workspace, id: string, threadId: string, u: ThreadUpdate): Promise<CommentThread> {
   const summary = u.status ? `Mark comment ${threadId} ${u.status}` : `Reply to comment ${threadId}`;
   return ws.storeFor(id).updateComments(id, summary, provenanceOf(u.author), (threads, version) => {
     const thread = threads.find((t) => t.id === threadId);
