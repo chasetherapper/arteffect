@@ -122,6 +122,22 @@ describe('viewer writes', () => {
     expect(detail.comments[0].status).toBe('resolved');
   });
 
+  it('saves a person\'s edit to Markdown as a version, and refuses one written against an old version', async () => {
+    const md = await ws.create({ name: 'Notes', type: 'markdown', files: { 'index.md': '# One' } });
+    const src = await (await fetch(`${viewer.url}/api/exhibits/${md.manifest.id}/source`)).json();
+    expect(src).toEqual({ path: 'index.md', version: md.version, content: '# One' });
+    const ok = await post(`/api/exhibits/${md.manifest.id}/source`, { content: '# Two', baseVersion: src.version, name: 'chase' });
+    expect(ok.status).toBe(200);
+    const detail = await (await fetch(`${viewer.url}/api/exhibits/${md.manifest.id}`)).json();
+    expect(detail.history[0]).toMatchObject({ summary: 'Edit index.md by hand', agent: 'person:chase' });
+    const stale = await post(`/api/exhibits/${md.manifest.id}/source`, { content: '# Three', baseVersion: src.version });
+    expect(stale.status).toBe(409);
+    expect(await stale.json()).toMatchObject({ error: 'conflict', latest: (await ok.json()).version, content: '# Two' });
+    const html = await ws.create({ name: 'Page', type: 'html', files: { 'index.html': 'x' } });
+    expect((await post(`/api/exhibits/${html.manifest.id}/source`, { content: 'y', baseVersion: html.version })).status).toBe(400);
+    expect((await post(`/api/exhibits/${md.manifest.id}/source`, { content: 'y', baseVersion: src.version }, { 'content-type': 'application/json' })).status).toBe(403);
+  });
+
   it('pins comments to a face or edge of a 3D model and tells the agent where', async () => {
     const c = await ws.create({ name: 'Part', type: 'cad', entry: 'part.step', files: { 'part.step': 'ISO-10303-21;' } });
     const page = await (await fetch(`${viewer.contentOrigin}/a/${c.manifest.id}/latest/?inspect=1`)).text();

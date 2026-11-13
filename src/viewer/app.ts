@@ -157,6 +157,14 @@ export const APP_HTML = /* html */ `<!doctype html>
   .cbtn .dot { width: 7px; height: 7px; }
   .swatch { width: 14px; height: 14px; border-radius: 3px; box-shadow: 0 0 0 1px var(--line); background-color: #fff; background-image: linear-gradient(45deg, #ddd 25%, transparent 25%, transparent 75%, #ddd 75%), linear-gradient(45deg, #ddd 25%, transparent 25%, transparent 75%, #ddd 75%); background-size: 6px 6px; background-position: 0 0, 3px 3px; }
   .stage { flex: 1; min-width: 0; display: flex; justify-content: center; background: var(--bg); }
+  /* editing an exhibit's source by hand */
+  .editor { flex: 1; min-width: 0; display: flex; }
+  .editor textarea { flex: 0 0 46%; min-width: 0; box-sizing: border-box; margin: 0; padding: 16px 18px; border: 0; border-right: 1px solid var(--line); resize: none; outline: none; background: var(--panel); color: var(--fg); font: 13px/1.6 ui-monospace, SFMono-Regular, Menlo, monospace; tab-size: 2; }
+  .tb.primary { background: var(--fg); color: var(--panel); font-weight: 500; }
+  .tb.primary:disabled { opacity: .45; }
+  .edlabel { color: var(--muted); font-size: 12px; padding: 0 4px; }
+  .ednote { display: inline-flex; align-items: center; gap: 6px; padding: 0 4px 0 10px; height: 30px; border-radius: 8px; background: var(--del); color: var(--del-fg); font-size: 12px; }
+  .ednote button { border: 0; border-radius: 6px; height: 24px; padding: 0 8px; background: var(--panel); color: var(--fg); font-size: 12px; }
   .stage iframe.page { flex: 1 1 auto; width: 100%; }
   .stage.w-tablet iframe.page { flex: 0 1 820px; box-shadow: var(--ring); }
   .stage.w-phone iframe.page { flex: 0 1 390px; box-shadow: var(--ring); }
@@ -330,6 +338,7 @@ const I = {
   undo: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14L4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></svg>',
   up: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg>',
   open: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>',
+  pencil: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M14 6l4 4"/></svg>',
   clock: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/></svg>',
   reload: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 5v6h-6"/></svg>',
   desktop: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>',
@@ -583,7 +592,7 @@ function readOnly() { return !!state.version && state.version !== state.detail.v
 
 async function select(id, version, tab) {
   const from = state.current;
-  if (id !== state.current) { state.openThread = null; cv.pop = null; }
+  if (id !== state.current) { state.openThread = null; cv.pop = null; state.edit = null; }
   state.current = id;
   if (id && !prefs.open.includes(id)) {
     const at = prefs.open.indexOf(from);
@@ -664,12 +673,12 @@ function toolsHtml() {
   }
   const pick = readOnly() ? '' : '<button class="tb" data-pick aria-pressed="' + state.picking + '" title="Comment on an element (C)">' + I.comment + 'Comment</button>';
   if (type === 'html') return segHtml('width', 'Width', [['desktop', I.desktop, 'Desktop width'], ['tablet', I.tablet, 'Tablet width'], ['phone', I.phone, 'Phone width']]) + '<button class="tb" data-reload title="Reload the page">' + I.reload + 'Reload</button>' + pick;
-  if (type === 'markdown') return segHtml('md', 'Show', [['rendered', 'Rendered'], ['source', 'Source']]) + pick;
+  if (type === 'markdown') return segHtml('md', 'Show', [['rendered', 'Rendered'], ['source', 'Source']]) + editBtn() + pick;
   if (type === 'svg') return segHtml('zoom', 'Zoom', [['fit', 'Fit'], ['actual', '100%']]) + segHtml('bg', 'Background', [['checker', '<span class="swatch"></span>', 'Checkerboard background'], ['light', 'Light'], ['dark', 'Dark']]) + pick;
   if (type === 'data') return segHtml('data', 'Show', [['table', 'Table'], ['raw', 'Raw']]) + pick;
   if (type === 'mermaid') return segHtml('md', 'Show', [['rendered', 'Diagram'], ['source', 'Source']]) +
     (state.view.md === 'source' ? '' : '<div class="seg" role="group" aria-label="Zoom"><button class="i" data-zoom="-1" aria-label="Zoom out (-)" title="Zoom out (-)">−</button><button data-fitview title="Fit the diagram (0)">Fit</button><button class="i" data-zoom="1" aria-label="Zoom in (+)" title="Zoom in (+)">+</button></div>') +
-    segHtml('cbg', 'Background', [['light', 'Light'], ['dark', 'Dark']]) + pick;
+    segHtml('cbg', 'Background', [['light', 'Light'], ['dark', 'Dark']]) + editBtn() + pick;
   // A 3D model: shading and background change in the frame without reloading it, so the camera stays put.
   if (type === 'cad') return segHtml('shade', 'Shading', [['solid', 'Solid'], ['edges', 'Edges'], ['wire', 'Wireframe']]) + segHtml('cbg', 'Background', [['light', 'Light'], ['dark', 'Dark']]) +
     '<button class="tb" data-fit title="Fit the model in view (F)">' + I.reload + 'Reset view</button>' + pick.replace('Comment on an element (C)', 'Comment on a face or edge (C)');
@@ -681,7 +690,11 @@ function commentsBtn() {
   return '<button class="cbtn" data-tab="' + (on ? 'preview' : 'comments') + '" aria-pressed="' + on + '" title="' + esc(agentTitle()) + '">' + I.comment + 'Comments<span class="n"' + (n ? '' : ' hidden') + '>' + n + '</span><span class="dot' + (agentName() ? ' on' : '') + '" aria-hidden="true"></span></button>';
 }
 /** One bar for every type: version on the left, type tools in the middle, comments on the right. */
+function editBtn() {
+  return readOnly() ? '' : '<button class="tb" data-edit title="Edit the ' + esc(TYPE[state.detail.manifest.type]) + ' source (E)">' + I.pencil + 'Edit</button>';
+}
 function barHtml() {
+  if (state.edit) return editBarHtml();
   const v = shownVersion();
   const when = v.h ? agoLong(v.h.date) + (whoMade(v.h) ? ' by ' + whoMade(v.h) : '') : '';
   const tools = toolsHtml();
@@ -689,6 +702,68 @@ function barHtml() {
     '<div class="menuwrap"><button class="vbtn" data-menu="versions" aria-haspopup="menu" aria-expanded="false" aria-pressed="' + (state.tab === 'history') + '" title="' + esc(when ? v.label + ', ' + when : 'Versions and history') + '">' + I.clock + '<b>' + esc(v.label) + '</b>' + I.down + '</button><div id="versionsmenu"></div></div>' +
     oldNote() + (tools ? '<span class="vsep" aria-hidden="true"></span><div class="tools">' + tools + '</div>' : '') +
     '<span class="grow"></span>' + commentsBtn() + '</div>';
+}
+function editBarHtml() {
+  const e = state.edit;
+  const dirty = e.text !== e.orig;
+  const note = e.conflict
+    ? '<span class="ednote">Someone saved a newer version while you were editing.<button data-edkeep>Save mine over it</button><button data-edtheirs>Take theirs</button></span>'
+    : '<span class="edlabel">' + (e.saving ? 'Saving…' : dirty ? 'Unsaved changes' : 'Editing ' + esc(state.detail.manifest.entry)) + '</span>';
+  return '<div class="xbar" role="toolbar" aria-label="Editing">' + '<b style="padding:0 6px">' + esc(shownVersion().label) + '</b><span class="vsep" aria-hidden="true"></span><div class="tools">' + note + '</div><span class="grow"></span>' +
+    '<button class="tb" data-edcancel title="Stop editing (Esc)">' + (dirty ? (e.discard ? 'Discard changes?' : 'Cancel') : 'Done') + '</button>' +
+    '<button class="tb primary" data-edsave title="Save as a new version (' + MOD + 'S)"' + (dirty && !e.saving && !e.conflict ? '' : ' disabled') + '>Save</button></div>';
+}
+async function startEdit() {
+  if (readOnly() || !['markdown', 'mermaid'].includes(state.detail.manifest.type)) return;
+  let src;
+  try { src = await api('/api/exhibits/' + encodeURIComponent(state.current) + '/source'); } catch (err) { return toast('Could not open the source: ' + err.message); }
+  setPicking(false);
+  state.edit = { text: src.content, orig: src.content, base: src.version, conflict: null, saving: false, discard: false };
+  if (state.view.md === 'source') state.view.md = 'rendered';
+  state.tab = 'preview';
+  render();
+}
+function stopEdit() {
+  state.edit = null;
+  render();
+}
+let draftTimer = null;
+function sendDraft() {
+  clearTimeout(draftTimer);
+  draftTimer = setTimeout(() => toFrame({ arteffect: 1, type: 'draft', text: state.edit ? state.edit.text : '' }), 250);
+}
+async function saveEdit(force) {
+  const e = state.edit;
+  if (!e || e.saving || (e.text === e.orig && !force)) return;
+  e.saving = true;
+  repaintBar();
+  const r = await fetch('/api/exhibits/' + encodeURIComponent(state.current) + '/source', { method: 'POST', headers: { 'content-type': 'application/json', 'x-arteffect': '1' }, body: JSON.stringify({ content: e.text, baseVersion: force ? e.conflict.latest : e.base }) });
+  const out = await r.json().catch(() => ({}));
+  e.saving = false;
+  if (r.status === 409) { e.conflict = { latest: out.latest, content: out.content }; return repaintBar(); }
+  if (!r.ok) { repaintBar(); return toast('Could not save: ' + (out.error || r.statusText)); }
+  state.edit = null;
+  toast('Saved as a new version');
+  await refresh([]);
+  render();
+}
+function wireEditor() {
+  const ta = $('#src');
+  if (!ta || !state.edit) return;
+  ta.value = state.edit.text;
+  ta.oninput = () => {
+    const was = state.edit.text !== state.edit.orig;
+    state.edit.text = ta.value;
+    state.edit.discard = false;
+    if (was !== (state.edit.text !== state.edit.orig)) repaintBar();
+    sendDraft();
+  };
+  ta.onkeydown = (e) => {
+    if (e.key === 'Tab' && !e.metaKey && !e.ctrlKey) { e.preventDefault(); ta.setRangeText('  ', ta.selectionStart, ta.selectionEnd, 'end'); ta.oninput(); }
+  };
+  const f = $('#frame');
+  if (f) f.onload = () => { if (state.edit && state.edit.text !== state.edit.orig) sendDraft(); };
+  ta.focus();
 }
 function versionsMenu() {
   const d = state.detail;
@@ -705,6 +780,15 @@ function wireBar() {
   bar.querySelectorAll('[data-opt]').forEach((b) => (b.onclick = () => setView(b.dataset.opt, b.dataset.val)));
   bar.querySelectorAll('[data-reload]').forEach((b) => (b.onclick = () => { const f = $('#frame'); if (f) f.src = f.src; }));
   bar.querySelectorAll('[data-fit]').forEach((b) => (b.onclick = () => toFrame({ type: 'cad', fit: true })));
+  bar.querySelectorAll('[data-edit]').forEach((b) => (b.onclick = startEdit));
+  bar.querySelectorAll('[data-edsave]').forEach((b) => (b.onclick = () => saveEdit(false)));
+  bar.querySelectorAll('[data-edkeep]').forEach((b) => (b.onclick = () => saveEdit(true)));
+  bar.querySelectorAll('[data-edtheirs]').forEach((b) => (b.onclick = () => { const e = state.edit; e.text = e.orig = e.conflict.content; e.base = e.conflict.latest; e.conflict = null; render(); }));
+  bar.querySelectorAll('[data-edcancel]').forEach((b) => (b.onclick = () => {
+    const e = state.edit;
+    if (e.text !== e.orig && !e.discard) { e.discard = true; return repaintBar(); }
+    stopEdit();
+  }));
   bar.querySelectorAll('[data-fitview]').forEach((b) => (b.onclick = () => toFrame({ type: 'view', fit: true })));
   bar.querySelectorAll('[data-zoom]').forEach((b) => (b.onclick = () => toFrame({ type: 'view', zoom: Number(b.dataset.zoom) })));
 }
@@ -748,8 +832,11 @@ function render() {
     $('#main').innerHTML = '<div class="card">' + barHtml() +
       '<div class="body" id="body">' + (state.tab === 'history'
         ? '<ul class="versions" id="versions"></ul><div class="diffpane" id="diffpane"></div>'
+        : state.edit
+        ? '<div class="editor"><textarea id="src" spellcheck="false" aria-label="' + esc(m.entry) + ' source"></textarea><div class="stage w-desktop"><iframe class="page" id="frame" title="Preview" sandbox="allow-scripts allow-popups allow-forms" src="' + frameSrc() + frameQuery() + '&edit=1"></iframe></div></div>'
         : '<div class="stage w-' + (m.type === 'html' ? state.view.width : 'desktop') + '"><iframe class="page" id="frame" title="' + esc(m.name) + '" sandbox="allow-scripts allow-popups allow-forms" src="' + frameSrc() + frameQuery() + '"></iframe></div><div id="ppop"></div>' + (state.tab === 'comments' ? fbHtml() : '')) +
       '</div></div>';
+    wireEditor();
     if (state.tab === 'history') renderHistory();
     if (state.tab === 'comments') paintFeedback();
     paintMenus();
@@ -1279,6 +1366,8 @@ async function refresh(ids) {
     return;
   }
   state.detail = detail;
+  // While editing, leave the editor alone; a newer version shows up as a conflict on save.
+  if (state.edit) return repaintBar();
   // Same version: only comments changed, so repaint them and leave the exhibit frame alone.
   if (sameVersion && (state.tab !== 'comments' || $('#fb'))) {
     paintFeedback();
@@ -1316,6 +1405,11 @@ function connect() {
 document.addEventListener('keydown', (e) => {
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); return togglePicker(); }
   if (e.key === 'Escape' && $('#modal').firstChild) return closeSettings();
+  if (state.edit) {
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') { e.preventDefault(); return saveEdit(false); }
+    if (e.key === 'Escape') { const c = document.querySelector('[data-edcancel]'); if (c) c.click(); }
+    return;
+  }
   if (e.target.closest('textarea, input, select')) return;
   if (e.key === 'Escape' && cv.menu) { cv.menu = null; return paintMenus(); }
   const k = e.key.toLowerCase();
@@ -1325,6 +1419,7 @@ document.addEventListener('keydown', (e) => {
     if (!$('#frame') || readOnly() || e.metaKey || e.ctrlKey || e.altKey) return;
     if (k === 'escape' && state.picking) { if (state.pick) closePick(); else setPicking(false); return; }
     if (k === 'c') setPicking(!state.picking);
+    if (k === 'e' && document.querySelector('[data-edit]')) { e.preventDefault(); startEdit(); }
     return;
   }
   if (k === ' ') { if (!cv.space) { cv.space = true; $('#cv').classList.add('space'); } e.preventDefault(); return; }

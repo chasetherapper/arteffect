@@ -160,7 +160,10 @@ window.addEventListener('message', async (e) => {
     if (n !== drafts) return;
     pre.innerHTML = out.svg;
     err.style.display = 'none';
-    size(!w);
+    // Keep the person's zoom while the drawing keeps its size; refit when it grows or shrinks.
+    const ow = w, oh = h;
+    size(false);
+    if (Math.abs(w - ow) > 1 || Math.abs(h - oh) > 1) fit();
   } catch (ex) {
     if (n !== drafts) return;
     err.textContent = String(ex && ex.message || ex).split('\n').slice(0, 4).join('\n');
@@ -561,6 +564,11 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
       if (p === '/api/settings') return json(res, 200, await readSettings(workspace.home.root));
       if (p === '/api/exhibits') {
         return json(res, 200, { contentOrigin, repo: workspace.repo ? workspace.repoPath : null, exhibits: await workspace.list() });
+      }
+      const src = p.match(/^\/api\/exhibits\/([a-z0-9-]+)\/source$/);
+      if (src) {
+        const snap = await workspace.storeFor(src[1]).read(src[1]);
+        return json(res, 200, { path: snap.manifest.entry, version: snap.version, content: textOf(snap.files[snap.manifest.entry]) });
       }
       const one = p.match(/^\/api\/exhibits\/([a-z0-9-]+)$/);
       if (one) {
