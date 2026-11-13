@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/chasetherapper/arteffect/blob/main/schema/artifact.schema.json",
-  "title": "arteffect artifact manifest",
-  "description": "The artifact.json file at the root of every arteffect artifact folder.",
+  "$id": "https://github.com/chasetherapper/arteffect/blob/main/schema/exhibit.schema.json",
+  "title": "arteffect exhibit manifest",
+  "description": "The exhibit.json file at the root of every arteffect exhibit folder.",
   "type": "object",
   "properties": {
     "specVersion": {
@@ -51,7 +51,7 @@
       "properties": {
         "network": {
           "default": [],
-          "description": "Hosts the rendered artifact may load from or call, e.g. \"cdn.jsdelivr.net\". Empty means no network.",
+          "description": "Hosts the rendered exhibit may load from or call, e.g. \"cdn.jsdelivr.net\". Empty means no network.",
           "maxItems": 50,
           "type": "array",
           "items": {

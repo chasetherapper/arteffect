@@ -17,12 +17,12 @@ describe('Store', () => {
   });
   afterEach(() => home.cleanup());
 
-  it('creates an artifact with a manifest and a first version', async () => {
+  it('creates an exhibit with a manifest and a first version', async () => {
     const snap = await store.create({ name: 'Launch dashboard', type: 'html', files: { 'index.html': page }, provenance: { agent: 'test', model: 'm1', task: 'make a page' } });
     expect(snap.manifest.id).toMatch(/^launch-dashboard-[0-9a-f]{6}$/);
     expect(snap.manifest.entry).toBe('index.html');
     expect(snap.files['index.html']).toBe(page);
-    const onDisk = JSON.parse(await readFile(join(home.dir, 'artifacts', snap.manifest.id, 'artifact.json'), 'utf8'));
+    const onDisk = JSON.parse(await readFile(join(home.dir, 'exhibits', snap.manifest.id, 'exhibit.json'), 'utf8'));
     expect(onDisk.specVersion).toBe('0.1');
     const [v] = await store.history(snap.manifest.id);
     expect(v).toMatchObject({ version: snap.version, agent: 'test', model: 'm1', task: 'make a page' });
@@ -31,7 +31,7 @@ describe('Store', () => {
   it('rejects a missing entry file and paths that escape the folder', async () => {
     await expect(store.create({ name: 'x', type: 'html', files: { 'page.html': page } })).rejects.toThrow(/Entry file/);
     await expect(store.create({ name: 'x', type: 'html', files: { 'index.html': page, '../evil': 'x' } })).rejects.toThrow(/Invalid file path/);
-    await expect(store.create({ name: 'x', type: 'html', files: { 'index.html': page, 'artifact.json': '{}' } })).rejects.toThrow(/managed/);
+    await expect(store.create({ name: 'x', type: 'html', files: { 'index.html': page, 'exhibit.json': '{}' } })).rejects.toThrow(/managed/);
   });
 
   it('patches with exact edits and records each version', async () => {
@@ -83,7 +83,7 @@ describe('Store', () => {
 
   it('commits edits made by hand before the next change', async () => {
     const a = await store.create({ name: 'Page', type: 'html', files: { 'index.html': page } });
-    await writeFile(join(home.dir, 'artifacts', a.manifest.id, 'index.html'), '<h1>by hand</h1>');
+    await writeFile(join(home.dir, 'exhibits', a.manifest.id, 'index.html'), '<h1>by hand</h1>');
     const r = await store.read(a.manifest.id);
     expect(r.files['index.html']).toBe('<h1>by hand</h1>');
     expect((await store.history(a.manifest.id))[0]).toMatchObject({ summary: 'Edit outside arteffect', agent: 'external' });
@@ -111,7 +111,7 @@ describe('Workspace', () => {
     await repo.cleanup();
   });
 
-  it('lists both stores and moves artifacts between them', async () => {
+  it('lists both stores and moves exhibits between them', async () => {
     const ws = await Workspace.open({ repoPath: repo.dir, createRepoStore: true });
     const a = await ws.create({ name: 'Plan', type: 'markdown', files: { 'index.md': '# Plan' } });
     const b = await ws.create({ name: 'Docs', type: 'markdown', files: { 'index.md': '# Docs' }, store: 'repo' });
@@ -127,7 +127,7 @@ describe('Workspace', () => {
     const ws = await Workspace.open({ repoPath: repo.dir, createRepoStore: true });
     await ws.create({ name: 'Docs', type: 'markdown', files: { 'index.md': '# Docs' }, store: 'repo' });
     const status = execFileSync('git', ['status', '--porcelain', '--untracked-files=all'], { cwd: repo.dir, encoding: 'utf8' });
-    expect(status).toContain('.arteffect/artifacts/');
+    expect(status).toContain('.arteffect/exhibits/');
     expect(status).toContain('.arteffect/.gitignore');
     expect(status).not.toContain('.arteffect/history');
     expect(() => execFileSync('git', ['log'], { cwd: repo.dir, stdio: 'pipe' })).toThrow();

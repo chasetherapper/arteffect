@@ -1,0 +1,239 @@
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
+import { unwatchFile, watch, watchFile, type FSWatcher } from 'node:fs';
+import { join } from 'node:path';
+import type { AddressInfo } from 'node:net';
+import { marked } from 'marked';
+import type { Manifest } from '../manifest.js';
+import { NotFoundError } from '../store.js';
+import type { Workspace } from '../workspace.js';
+import { APP_HTML } from './app.js';
+
+export interface ViewerOptions {
+  /** Port for the app. The sandboxed content is served on its own port. 0 picks free ports. */
+  port?: number;
+  contentPort?: number;
+  host?: string;
+}
+
+export interface Viewer {
+  url: string;
+  contentOrigin: string;
+  close(): Promise<void>;
+}
+
+/** Changes every time the viewer starts, so open tabs can tell they are running old page code. */
+const BOOT_ID = `${process.pid}-${Date.now()}`;
+
+const MIME: Record<string, string> = {
+  html: 'text/html; charset=utf-8',
+  htm: 'text/html; charset=utf-8',
+  css: 'text/css; charset=utf-8',
+  js: 'text/javascript; charset=utf-8',
+  mjs: 'text/javascript; charset=utf-8',
+  json: 'application/json; charset=utf-8',
+  svg: 'image/svg+xml',
+  md: 'text/markdown; charset=utf-8',
+  csv: 'text/csv; charset=utf-8',
+  txt: 'text/plain; charset=utf-8',
+};
+
+function mimeFor(path: string): string {
+  return MIME[path.split('.').pop()?.toLowerCase() ?? ''] ?? 'text/plain; charset=utf-8';
+}
+
+/**
+ * The content security policy for one exhibit: nothing outside the exhibit
+ * loads unless its manifest lists the host under permissions.network.
+ */
+export function contentSecurityPolicy(manifest: Manifest): string {
+  const hosts = (manifest.permissions?.network ?? []).filter((h) => /^[a-z0-9.-]+(:\d+)?$/i.test(h)).map((h) => `https://${h}`);
+  const src = ["'self'", ...hosts].join(' ');
+  return [
+    "default-src 'none'",
+    `script-src ${src} 'unsafe-inline'`,
+    `style-src ${src} 'unsafe-inline'`,
+    `img-src ${src} data: blob:`,
+    `font-src ${src} data:`,
+    `connect-src ${src}`,
+    `media-src ${src} data: blob:`,
+    "form-action 'none'",
+    "base-uri 'none'",
+    'frame-ancestors *',
+  ].join('; ');
+}
+
+const MARKDOWN_STYLE = `
+  :root { color-scheme: light dark; --fg:#1f2328; --bg:#ffffff; --muted:#59636e; --line:#d1d9e0; --code:#f6f8fa; }
+  @media (prefers-color-scheme: dark) { :root { --fg:#e6edf3; --bg:#0d1117; --muted:#9198a1; --line:#3d444d; --code:#151b23; } }
+  body { font: 16px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--fg); background: var(--bg); max-width: 760px; margin: 0 auto; padding: 32px 24px; }
+  h1, h2, h3 { line-height: 1.25; } h1, h2 { border-bottom: 1px solid var(--line); padding-bottom: .3em; }
+  code, pre { font: 13px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; background: var(--code); border-radius: 6px; }
+  code { padding: .15em .35em; } pre { padding: 14px 16px; overflow: auto; } pre code { padding: 0; background: none; }
+  table { border-collapse: collapse; } th, td { border: 1px solid var(--line); padding: 6px 12px; }
+  blockquote { margin: 0; padding: 0 1em; color: var(--muted); border-left: 4px solid var(--line); }
+  img { max-width: 100%; } a { color: #4493f8; }`;
+
+function escapeHtml(s: string): string {
+  return s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
+}
+
+function page(title: string, body: string, style = MARKDOWN_STYLE): string {
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${escapeHtml(title)}</title><style>${style}</style></head><body>${body}</body></html>`;
+}
+
+async function drainBody(req: IncomingMessage): Promise<void> {
+  for await (const _ of req) void _;
+}
+
+function send(res: ServerResponse, status: number, body: string, headers: Record<string, string> = {}) {
+  res.writeHead(status, { 'cache-control': 'no-store', ...headers });
+  res.end(body);
+}
+
+function json(res: ServerResponse, status: number, value: unknown) {
+  send(res, status, JSON.stringify(value), { 'content-type': 'application/json; charset=utf-8' });
+}
+
+/** Starts the local viewer: the app on one origin and exhibit content on another. */
+export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}): Promise<Viewer> {
+  const host = opts.host ?? '127.0.0.1';
+  const clients = new Set<ServerResponse>();
+
+  // ---- sandboxed content origin ---------------------------------------------
+  const content = createServer(async (req, res) => {
+    try {
+      await drainBody(req);
+      const url = new URL(req.url ?? '/', 'http://x');
+      const match = url.pathname.match(/^\/a\/([a-z0-9-]+)\/([0-9a-f]{4,64}|latest)(?:\/(.*))?$/);
+      if (!match) return send(res, 404, 'Not found');
+      const [, id, versionParam, rawPath] = match;
+      const snap = await workspace.read(id, versionParam === 'latest' ? undefined : versionParam);
+      const csp = contentSecurityPolicy(snap.manifest);
+      const headers = {
+        'content-security-policy': csp,
+        'x-content-type-options': 'nosniff',
+        'access-control-allow-origin': '*',
+        'cross-origin-resource-policy': 'cross-origin',
+        'referrer-policy': 'no-referrer',
+      };
+      const path = rawPath ? decodeURIComponent(rawPath) : '';
+      const isEntry = path === '' || path === snap.manifest.entry;
+      if (isEntry && snap.manifest.type === 'markdown') {
+        const html = await marked.parse(snap.files[snap.manifest.entry], { async: true });
+        return send(res, 200, page(snap.manifest.name, html), { ...headers, 'content-type': MIME.html });
+      }
+      if (isEntry && snap.manifest.type === 'data') {
+        const body = `<pre>${escapeHtml(snap.files[snap.manifest.entry])}</pre>`;
+        return send(res, 200, page(snap.manifest.name, body), { ...headers, 'content-type': MIME.html });
+      }
+      if (isEntry && snap.manifest.type === 'svg') {
+        const style = 'html,body{margin:0;height:100%}body{display:grid;place-items:center;background:#fff}img{max-width:100%;max-height:100%}';
+        return send(res, 200, page(snap.manifest.name, `<img src="${escapeHtml(snap.manifest.entry)}" alt="">`, style), { ...headers, 'content-type': MIME.html });
+      }
+      const file = isEntry ? snap.manifest.entry : path;
+      if (!(file in snap.files)) return send(res, 404, 'Not found', headers);
+      return send(res, 200, snap.files[file], { ...headers, 'content-type': mimeFor(file) });
+    } catch (err) {
+      return send(res, err instanceof NotFoundError ? 404 : 500, err instanceof Error ? err.message : 'Error');
+    }
+  });
+
+  // ---- app origin ---------------------------------------------------------
+  let contentOrigin = '';
+  const app = createServer(async (req, res) => {
+    try {
+      const url = new URL(req.url ?? '/', 'http://x');
+      const p = url.pathname;
+      if (req.method !== 'GET') return send(res, 405, 'Method not allowed');
+      if (p === '/') {
+        return send(res, 200, APP_HTML, {
+          'content-type': MIME.html,
+          'content-security-policy': `default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; frame-src ${contentOrigin}; img-src 'self' data:`,
+        });
+      }
+      if (p === '/api/events') {
+        res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive' });
+        res.write(`event: hello\ndata: ${JSON.stringify({ boot: BOOT_ID })}\n\n`);
+        clients.add(res);
+        req.on('close', () => clients.delete(res));
+        return;
+      }
+      if (p === '/api/exhibits') {
+        return json(res, 200, { contentOrigin, repo: workspace.repo ? workspace.repoPath : null, exhibits: await workspace.list() });
+      }
+      const one = p.match(/^\/api\/exhibits\/([a-z0-9-]+)$/);
+      if (one) {
+        const id = one[1];
+        const store = workspace.storeFor(id);
+        const snap = await store.read(id);
+        const history = await store.history(id, 200);
+        return json(res, 200, { manifest: snap.manifest, version: snap.version, store: snap.store, files: Object.keys(snap.files), history });
+      }
+      const diff = p.match(/^\/api\/exhibits\/([a-z0-9-]+)\/diff$/);
+      if (diff) {
+        const from = url.searchParams.get('from');
+        const to = url.searchParams.get('to') ?? undefined;
+        if (!from) return json(res, 400, { error: 'from is required' });
+        return json(res, 200, { diff: await workspace.storeFor(diff[1]).diff(diff[1], from, to) });
+      }
+      return send(res, 404, 'Not found');
+    } catch (err) {
+      return json(res, err instanceof NotFoundError ? 404 : 500, { error: err instanceof Error ? err.message : String(err) });
+    }
+  });
+
+  // ---- live updates -------------------------------------------------------
+  const pending = new Set<string>();
+  let timer: NodeJS.Timeout | undefined;
+  const flush = () => {
+    const ids = [...pending];
+    pending.clear();
+    const msg = `event: changed\ndata: ${JSON.stringify({ ids })}\n\n`;
+    for (const c of clients) c.write(msg);
+  };
+  const schedule = () => {
+    clearTimeout(timer);
+    timer = setTimeout(flush, 150);
+  };
+  // Fast path: file events from the exhibit folders. Recursive watching is
+  // unreliable on some platforms, so each store's history ref is also polled:
+  // every write through arteffect moves it, and an empty id list means "refresh".
+  const watchers: FSWatcher[] = workspace.stores().map((s) =>
+    watch(s.exhibitsDir, { recursive: true }, (_event, filename) => {
+      const id = filename?.toString().split(/[\\/]/)[0];
+      if (id) pending.add(id);
+      schedule();
+    }),
+  );
+  const refs = workspace.stores().map((s) => join(s.gitDir, 'refs', 'heads', 'main'));
+  for (const ref of refs) {
+    watchFile(ref, { interval: 1000 }, (cur, prev) => {
+      if (cur.mtimeMs !== prev.mtimeMs) schedule();
+    });
+  }
+  const heartbeat = setInterval(() => {
+    for (const c of clients) c.write(': ping\n\n');
+  }, 25_000);
+
+  const listen = (server: Server, port: number) =>
+    new Promise<number>((resolve, reject) => {
+      server.once('error', reject);
+      server.listen(port, host, () => resolve((server.address() as AddressInfo).port));
+    });
+  const appPort = await listen(app, opts.port ?? 4400);
+  const contentPort = await listen(content, opts.contentPort ?? (opts.port === 0 ? 0 : appPort + 1));
+  contentOrigin = `http://${host}:${contentPort}`;
+
+  return {
+    url: `http://${host}:${appPort}`,
+    contentOrigin,
+    async close() {
+      clearInterval(heartbeat);
+      clearTimeout(timer);
+      for (const w of watchers) w.close();
+      for (const ref of refs) unwatchFile(ref);
+      for (const c of clients) c.end();
+      await Promise.all([app, content].map((s) => new Promise((r) => s.close(r))));
+    },
+  };
+}
