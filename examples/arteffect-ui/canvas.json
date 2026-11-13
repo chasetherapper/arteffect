@@ -1,0 +1,19 @@
+{
+  "pages": [
+    {
+      "id": "viewer",
+      "name": "Viewer",
+      "artboards": [
+        { "id": "library", "name": "Library", "file": "boards/library.html", "x": 0, "y": 0, "width": 1280, "height": 800 },
+        { "id": "library-grid", "name": "Library, grid idea", "file": "boards/library-grid.html", "x": 1360, "y": 0, "width": 1280, "height": 800 }
+      ]
+    },
+    {
+      "id": "mobile",
+      "name": "Mobile",
+      "artboards": [
+        { "id": "mobile-list", "name": "Mobile list", "file": "boards/mobile-list.html", "x": 0, "y": 0, "width": 390, "height": 844 }
+      ]
+    }
+  ]
+}

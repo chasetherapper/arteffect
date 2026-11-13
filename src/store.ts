@@ -35,6 +35,29 @@ export interface ExhibitSnapshot {
   store: StoreKind;
 }
 
+export type CommentStatus = 'open' | 'addressed' | 'resolved';
+
+export interface CommentMessage {
+  id: string;
+  author: { kind: 'person' | 'agent'; name: string };
+  body: string;
+  at: string;
+}
+
+export interface CommentThread {
+  id: string;
+  status: CommentStatus;
+  /** Exhibit version the thread was started on. */
+  version: string;
+  /** Where it is pinned: a canvas page and artboard, and a point as fractions of the artboard (or page) size. */
+  anchor?: { page?: string; artboard?: string; x?: number; y?: number };
+  messages: CommentMessage[];
+  /** Version that addressed it, when an agent marks it addressed. */
+  addressedIn?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface HistoryEntry {
   version: string;
   date: string;
@@ -316,6 +339,51 @@ export class Store {
     });
   }
 
+  // ---- comments ----------------------------------------------------------
+
+  private commentsRel(id: string): string {
+    return `comments/${id}.json`;
+  }
+
+  /** All comment threads on an exhibit, oldest first. */
+  async comments(id: string): Promise<CommentThread[]> {
+    this.mustHave(id);
+    return this.readComments(id);
+  }
+
+  private async readComments(id: string): Promise<CommentThread[]> {
+    try {
+      return JSON.parse(await readFile(join(this.root, this.commentsRel(id)), 'utf8')).threads ?? [];
+    } catch {
+      return [];
+    }
+  }
+
+  /**
+   * Changes an exhibit's comment threads under the store lock and commits the
+   * result. Comments are versioned with the store but are not exhibit versions.
+   */
+  updateComments<T>(id: string, summary: string, provenance: Provenance | undefined, fn: (threads: CommentThread[], latestVersion: string) => T): Promise<T> {
+    return this.locked(async () => {
+      this.mustHave(id);
+      await this.commitExternalEdits(id);
+      const threads = await this.readComments(id);
+      const result = fn(threads, await this.latestVersion(id));
+      await mkdir(join(this.root, 'comments'), { recursive: true });
+      await writeFile(join(this.root, this.commentsRel(id)), JSON.stringify({ threads }, null, 2) + '\n');
+      await this.commit(id, summary, provenance, [this.commentsRel(id)]);
+      return result;
+    });
+  }
+
+  /** Writes a full set of threads, e.g. when an exhibit moves in from another store. */
+  importComments(id: string, threads: CommentThread[]): Promise<void> {
+    if (!threads.length) return Promise.resolve();
+    return this.updateComments(id, `Move comments for ${id}`, undefined, (existing) => {
+      existing.splice(0, existing.length, ...threads);
+    });
+  }
+
   // ---- internals ---------------------------------------------------------
 
   private mustHave(id: string) {
@@ -361,18 +429,19 @@ export class Store {
   }
 
   /** Commits the exhibit's folder. Returns false if nothing changed. */
-  private async commit(id: string, summary: string, provenance?: Provenance): Promise<boolean> {
-    await this.git(['add', '-A', '--', this.rel(id)]);
-    const staged = (await this.git(['diff', '--cached', '--name-only', '--', this.rel(id)])).trim();
+  private async commit(id: string, summary: string, provenance?: Provenance, paths: string[] = [this.rel(id)]): Promise<boolean> {
+    await this.git(['add', '-A', '--', ...paths]);
+    const staged = (await this.git(['diff', '--cached', '--name-only', '--', ...paths])).trim();
     if (!staged) return false;
     const oneLine = (s: string) => s.replace(/\s+/g, ' ').trim();
     const trailers = [`Arteffect-Exhibit: ${id}`];
     if (provenance?.agent) trailers.push(`Arteffect-Agent: ${oneLine(provenance.agent)}`);
     if (provenance?.model) trailers.push(`Arteffect-Model: ${oneLine(provenance.model)}`);
     if (provenance?.task) trailers.push(`Arteffect-Task: ${oneLine(provenance.task).slice(0, 500)}`);
-    await this.git(['commit', '--quiet', '-m', `${oneLine(summary).slice(0, 200)}\n\n${trailers.join('\n')}`, '--', this.rel(id)]);
+    await this.git(['commit', '--quiet', '-m', `${oneLine(summary).slice(0, 200)}\n\n${trailers.join('\n')}`, '--', ...paths]);
     return true;
   }
+
 
   /** Serializes writes within this process and across processes sharing the store. */
   private locked<T>(fn: () => Promise<T>): Promise<T> {

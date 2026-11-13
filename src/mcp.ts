@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { ExhibitTypeSchema, ProvenanceSchema } from './manifest.js';
 import { VersionConflictError, type ExhibitSnapshot } from './store.js';
 import { Workspace } from './workspace.js';
+import { listFeedback, updateThread } from './comments.js';
 
 export const SERVER_NAME = 'arteffect';
 export const SERVER_VERSION = '0.1.0';
@@ -13,7 +14,9 @@ Exhibits live in a home store shared across every repo, or in the current repo's
 - Before making something new, call exhibit_list to see if an exhibit already exists that you should update instead.
 - Edit with exhibit_patch using exact find-and-replace edits, and pass the baseVersion you read so you never overwrite someone else's change.
 - Pass provenance (your agent name, model and task) on every write so people can see who changed what.
-- After creating or changing one, tell the user its id and that they can view it with "arteffect dev".`;
+- After creating or changing one, tell the user its id and that they can view it with "arteffect dev".
+- For UI design and iteration, use type "canvas": canvas.json holds pages of artboards, and each artboard shows its own HTML file at a position and size on the canvas, e.g. {"pages":[{"id":"main","name":"Main","artboards":[{"id":"home","name":"Home","file":"boards/home.html","x":0,"y":0,"width":1280,"height":800}]}]}. To iterate, add a new artboard and file next to the old one (x + width + 80) instead of overwriting it, so people can compare.
+- People leave comments in the viewer. Call exhibit_feedback_list to see open feedback, make the change, then exhibit_feedback_reply with status "addressed" and a short note on what you changed.`;
 
 const storeArg = z.enum(['home', 'repo']);
 const repoArg = z
@@ -53,10 +56,10 @@ export function createServer(opts: ServerOptions = {}): McpServer {
         'Save something you made (a page, dashboard, document, diagram or data file) as a new arteffect exhibit with version history. Use this instead of a built-in artifact when the user wants to keep, review or reuse it. Returns its id and first version. Use store "repo" only when the exhibit belongs with the current repo\'s code.',
       inputSchema: z.object({
         name: z.string().describe('Display name'),
-        type: ExhibitTypeSchema.describe('html, markdown, svg or data'),
+        type: ExhibitTypeSchema.describe('html, markdown, svg, data, or canvas (pages of artboards for UI design; see the server instructions)'),
         files: z
           .record(z.string(), z.string())
-          .describe('Map of relative file path to text content. Must include the entry file (index.html, index.md, index.svg or data.json by default).'),
+          .describe('Map of relative file path to text content. Must include the entry file (index.html, index.md, index.svg, data.json or canvas.json by default) and, for a canvas, every artboard file.'),
         entry: z.string().optional().describe('File to render, if not the default for the type'),
         description: z.string().optional(),
         tags: z.array(z.string()).optional(),
@@ -225,6 +228,57 @@ export function createServer(opts: ServerOptions = {}): McpServer {
       run(async () => {
         const snap = await (await workspace(args.repo)).move(args.id, args.to, args.provenance);
         return { content: [text(`Moved ${args.id} to the ${args.to} store.`)], structuredContent: brief(snap) };
+      }),
+  );
+
+  server.registerTool(
+    'exhibit_feedback_list',
+    {
+      title: 'List feedback',
+      description:
+        'List comment threads people left on exhibits in the viewer, oldest first. Defaults to open threads across all exhibits. Each thread says which exhibit, version, canvas page and artboard it is pinned to.',
+      inputSchema: z.object({
+        id: z.string().optional().describe('Only this exhibit'),
+        status: z.enum(['open', 'addressed', 'resolved', 'all']).optional().describe('Default "open"'),
+        repo: repoArg,
+      }),
+      annotations: { readOnlyHint: true },
+    },
+    (args) =>
+      run(async () => {
+        const items = await listFeedback(await workspace(args.repo), { id: args.id, status: args.status });
+        const lines = items.map((t) => {
+          const where = [t.anchor?.page && `page ${t.anchor.page}`, t.anchor?.artboard && `artboard ${t.anchor.artboard}`].filter(Boolean).join(', ');
+          const thread = t.messages.map((m) => `    ${m.author.name}: ${m.body}`).join('\n');
+          return `${t.exhibit.id} · thread ${t.id} · ${t.status}${where ? ` · ${where}` : ''} · on ${short(t.version)}\n${thread}`;
+        });
+        return { content: [text(lines.length ? lines.join('\n\n') : 'No feedback.')], structuredContent: { threads: items } };
+      }),
+  );
+
+  server.registerTool(
+    'exhibit_feedback_reply',
+    {
+      title: 'Reply to feedback',
+      description:
+        'Reply to a comment thread and/or change its status. After making the change someone asked for, set status "addressed" with a short note on what changed. Only set "resolved" if the person asked you to.',
+      inputSchema: z.object({
+        id: z.string().describe('Exhibit id'),
+        thread: z.string().describe('Thread id from exhibit_feedback_list'),
+        body: z.string().optional().describe('Your reply'),
+        status: z.enum(['open', 'addressed', 'resolved']).optional(),
+        agent: z.string().optional().describe('Your agent name, shown as the reply author'),
+        repo: repoArg,
+      }),
+    },
+    (args) =>
+      run(async () => {
+        const t = await updateThread(await workspace(args.repo), args.id, args.thread, {
+          author: { kind: 'agent', name: args.agent ?? 'agent' },
+          body: args.body,
+          status: args.status,
+        });
+        return { content: [text(`Thread ${t.id} on ${args.id} is ${t.status}.`)], structuredContent: { thread: t } };
       }),
   );
 

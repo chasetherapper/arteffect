@@ -99,6 +99,7 @@ export class Workspace {
     if (from === dest) throw new Error(`Exhibit ${id} is already in the ${to} store`);
     const snap = await from.read(id);
     const moved = await dest.importExhibit(snap, `Move ${snap.manifest.name} from the ${from.kind} store (was ${snap.version.slice(0, 12)})`, provenance);
+    await dest.importComments(id, await from.comments(id));
     await from.remove(id, `Move ${snap.manifest.name} to the ${to} store`, provenance);
     return moved;
   }

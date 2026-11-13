@@ -1,0 +1,124 @@
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { Client, InMemoryTransport } from '@modelcontextprotocol/client';
+import { parseCanvas } from '../src/manifest.js';
+import { Workspace } from '../src/workspace.js';
+import { addComment, listFeedback, updateThread } from '../src/comments.js';
+import { createServer } from '../src/mcp.js';
+import { startViewer, type Viewer } from '../src/viewer/server.js';
+import { tempHome, tempRepo } from './helpers.js';
+
+const canvasJson = (boards: { id: string; file: string; x?: number }[]) =>
+  JSON.stringify({ pages: [{ id: 'main', name: 'Main', artboards: boards.map((b) => ({ name: b.id, width: 400, height: 300, y: 0, x: 0, ...b })) }] });
+const canvasFiles = () => ({ 'canvas.json': canvasJson([{ id: 'home', file: 'boards/home.html' }]), 'boards/home.html': '<h1>Home</h1>' });
+
+describe('canvas exhibits', () => {
+  it('validates pages, artboards and their files', () => {
+    expect(parseCanvas(canvasJson([{ id: 'a', file: 'a.html' }]), { 'a.html': 'x' }).pages[0].artboards[0]).toMatchObject({ id: 'a', x: 0, width: 400 });
+    expect(() => parseCanvas(canvasJson([{ id: 'a', file: 'missing.html' }]), {})).toThrow(/missing file/);
+    expect(() => parseCanvas(canvasJson([{ id: 'a', file: 'a.html' }, { id: 'a', file: 'a.html' }]), { 'a.html': '' })).toThrow(/Duplicate artboard/);
+    expect(() => parseCanvas('{"pages":[]}', {})).toThrow();
+    expect(() => parseCanvas('nope', {})).toThrow(/not valid JSON/);
+  });
+
+  let home: Awaited<ReturnType<typeof tempHome>>;
+  let ws: Workspace;
+  beforeEach(async () => {
+    home = await tempHome();
+    ws = await Workspace.open();
+  });
+  afterEach(() => home.cleanup());
+
+  it('creates a canvas and rejects a patch that breaks it', async () => {
+    const c = await ws.create({ name: 'UI', type: 'canvas', files: canvasFiles() });
+    expect(c.manifest.entry).toBe('canvas.json');
+    await expect(ws.home.patch(c.manifest.id, { deletes: ['boards/home.html'] })).rejects.toThrow(/missing file/);
+  });
+
+  it('stores comment threads, replies and status without new exhibit versions', async () => {
+    const c = await ws.create({ name: 'UI', type: 'canvas', files: canvasFiles() });
+    const t = await addComment(ws, c.manifest.id, { body: 'Make the header darker', author: { kind: 'person', name: 'chase' }, anchor: { page: 'main', artboard: 'home', x: 0.5, y: 0.1 } });
+    expect(t).toMatchObject({ status: 'open', version: c.version });
+    expect(await listFeedback(ws)).toHaveLength(1);
+    const done = await updateThread(ws, c.manifest.id, t.id, { author: { kind: 'agent', name: 'claude' }, body: 'Darkened it', status: 'addressed' });
+    expect(done.status).toBe('addressed');
+    expect(done.addressedIn).toBe(c.version);
+    expect(done.messages.map((m) => m.body)).toEqual(['Make the header darker', 'Darkened it']);
+    expect(await listFeedback(ws)).toHaveLength(0);
+    expect(await listFeedback(ws, { status: 'all' })).toHaveLength(1);
+    expect(await ws.home.history(c.manifest.id)).toHaveLength(1);
+  });
+
+  it('moves comments with the exhibit', async () => {
+    const repo = await tempRepo();
+    try {
+      const w = await Workspace.open({ repoPath: repo.dir, createRepoStore: true });
+      const c = await w.create({ name: 'UI', type: 'canvas', files: canvasFiles() });
+      await addComment(w, c.manifest.id, { body: 'hi', author: { kind: 'person', name: 'chase' } });
+      await w.move(c.manifest.id, 'repo');
+      expect((await w.repo!.comments(c.manifest.id)).map((t) => t.messages[0].body)).toEqual(['hi']);
+    } finally {
+      await repo.cleanup();
+    }
+  });
+
+  it('lets an agent read and answer feedback over MCP', async () => {
+    const c = await ws.create({ name: 'UI', type: 'canvas', files: canvasFiles() });
+    const t = await addComment(ws, c.manifest.id, { body: 'Add a footer', author: { kind: 'person', name: 'chase' }, anchor: { page: 'main', artboard: 'home' } });
+    const [a, b] = InMemoryTransport.createLinkedPair();
+    await createServer().connect(a);
+    const client = new Client({ name: 'agent', version: '1' });
+    await client.connect(b);
+    const list = (await client.callTool({ name: 'exhibit_feedback_list', arguments: {} })) as any;
+    expect(list.content[0].text).toContain('Add a footer');
+    expect(list.content[0].text).toContain('artboard home');
+    const reply = (await client.callTool({ name: 'exhibit_feedback_reply', arguments: { id: c.manifest.id, thread: t.id, body: 'Added', status: 'addressed', agent: 'claude-code' } })) as any;
+    expect(reply.isError).toBeFalsy();
+    expect((await ws.home.comments(c.manifest.id))[0].messages[1]).toMatchObject({ author: { kind: 'agent', name: 'claude-code' }, body: 'Added' });
+    await client.close();
+  });
+});
+
+describe('viewer writes', () => {
+  let home: Awaited<ReturnType<typeof tempHome>>;
+  let ws: Workspace;
+  let viewer: Viewer;
+  beforeEach(async () => {
+    home = await tempHome();
+    ws = await Workspace.open();
+    viewer = await startViewer(ws, { port: 0 });
+  });
+  afterEach(async () => {
+    await viewer.close();
+    await home.cleanup();
+  });
+
+  const post = (path: string, body: unknown, headers: Record<string, string> = { 'x-arteffect': '1', 'content-type': 'application/json' }) =>
+    fetch(viewer.url + path, { method: 'POST', headers, body: JSON.stringify(body) });
+
+  it('rejects writes without the custom header, as a cross-site form post would be', async () => {
+    const c = await ws.create({ name: 'UI', type: 'canvas', files: canvasFiles() });
+    expect((await post(`/api/exhibits/${c.manifest.id}/comments`, { body: 'x' }, { 'content-type': 'text/plain' })).status).toBe(403);
+    expect((await post(`/api/exhibits/${c.manifest.id}/comments`, { body: 'x' }, { 'x-arteffect': '1', 'content-type': 'application/json', origin: 'https://evil.example' })).status).toBe(403);
+    expect(await ws.home.comments(c.manifest.id)).toHaveLength(0);
+  });
+
+  it('saves artboard moves as a new version and returns the canvas', async () => {
+    const c = await ws.create({ name: 'UI', type: 'canvas', files: canvasFiles() });
+    const r = await post(`/api/exhibits/${c.manifest.id}/layout`, { moves: [{ artboard: 'home', x: 520.4, y: -40 }], name: 'chase' });
+    expect(r.status).toBe(200);
+    const detail = await (await fetch(`${viewer.url}/api/exhibits/${c.manifest.id}`)).json();
+    expect(detail.canvas.pages[0].artboards[0]).toMatchObject({ x: 520, y: -40 });
+    expect(detail.history[0]).toMatchObject({ summary: 'Move home', agent: 'person:chase' });
+    const old = await (await fetch(`${viewer.url}/api/exhibits/${c.manifest.id}?version=${c.version}`)).json();
+    expect(old.canvas.pages[0].artboards[0].x).toBe(0);
+  });
+
+  it('adds comments and replies from the viewer', async () => {
+    const c = await ws.create({ name: 'UI', type: 'canvas', files: canvasFiles() });
+    const { thread } = await (await post(`/api/exhibits/${c.manifest.id}/comments`, { body: 'Bigger title', anchor: { page: 'main', artboard: 'home', x: 2, y: 0.25 } })).json();
+    expect(thread.anchor).toEqual({ page: 'main', artboard: 'home', x: 1, y: 0.25 });
+    await post(`/api/exhibits/${c.manifest.id}/comments/${thread.id}`, { status: 'resolved' });
+    const detail = await (await fetch(`${viewer.url}/api/exhibits/${c.manifest.id}`)).json();
+    expect(detail.comments[0].status).toBe('resolved');
+  });
+});

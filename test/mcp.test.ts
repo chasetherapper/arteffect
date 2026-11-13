@@ -23,10 +23,10 @@ describe('MCP server', () => {
     return r as { isError?: boolean; content: { type: string; text: string }[]; structuredContent?: any };
   };
 
-  it('lists the v1 tools', async () => {
+  it('lists the tools', async () => {
     const { tools } = await client.listTools();
     expect(tools.map((t) => t.name).sort()).toEqual([
-      'exhibit_create', 'exhibit_diff', 'exhibit_history', 'exhibit_list', 'exhibit_move', 'exhibit_patch', 'exhibit_read', 'exhibit_revert',
+      'exhibit_create', 'exhibit_diff', 'exhibit_feedback_list', 'exhibit_feedback_reply', 'exhibit_history', 'exhibit_list', 'exhibit_move', 'exhibit_patch', 'exhibit_read', 'exhibit_revert',
     ]);
   });
 
