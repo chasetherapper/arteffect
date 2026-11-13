@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { Workspace } from '../src/workspace.js';
-import { startViewer, type Viewer } from '../src/viewer/server.js';
+import { startViewer, tableRows, type Viewer } from '../src/viewer/server.js';
 import { tempHome } from './helpers.js';
 
 describe('viewer', () => {
@@ -26,6 +26,34 @@ describe('viewer', () => {
     expect(list.exhibits.map((x: { id: string }) => x.id)).toEqual([a.manifest.id]);
     const detail = await (await fetch(`${viewer.url}/api/exhibits/${a.manifest.id}`)).json();
     expect(detail.history).toHaveLength(1);
+  });
+
+  it('shows Markdown, data and SVG the way the exhibit bar asks', async () => {
+    const md = await ws.create({ name: 'Notes', type: 'markdown', files: { 'index.md': '# Hi <b>' } });
+    const mdUrl = `${viewer.contentOrigin}/a/${md.manifest.id}/latest/`;
+    expect(await (await fetch(mdUrl)).text()).toContain('<h1>Hi <b></h1>');
+    expect(await (await fetch(mdUrl + '?view=source')).text()).toContain('<pre># Hi &lt;b&gt;</pre>');
+    const data = await ws.create({ name: 'Rows', type: 'data', files: { 'data.json': '[{"plan":"Pro","n":3}]' } });
+    const dataUrl = `${viewer.contentOrigin}/a/${data.manifest.id}/latest/`;
+    const table = await (await fetch(dataUrl)).text();
+    expect(table).toContain('<th>plan</th><th class="n">n</th>');
+    expect(table).toContain('<td class="n">3</td>');
+    expect(await (await fetch(dataUrl + '?view=raw')).text()).toContain('<pre>[{&quot;plan&quot;');
+    const svg = await ws.create({ name: 'Dot', type: 'svg', files: { 'index.svg': '<svg xmlns="http://www.w3.org/2000/svg"/>' } });
+    const svgUrl = `${viewer.contentOrigin}/a/${svg.manifest.id}/latest/`;
+    expect(await (await fetch(svgUrl)).text()).toContain('linear-gradient');
+    const dark = await (await fetch(svgUrl + '?zoom=actual&bg=dark')).text();
+    expect(dark).toContain('background:#1b1b1a');
+    expect(dark).toContain('max-width:none');
+    const file = await fetch(svgUrl + 'index.svg');
+    expect(file.headers.get('content-type')).toContain('image/svg+xml');
+  });
+
+  it('reads tables from JSON and CSV', () => {
+    expect(tableRows('d.csv', 'a,b\n1,"x, y"\n')).toEqual({ head: ['a', 'b'], rows: [['1', 'x, y']] });
+    expect(tableRows('d.json', '{"rows":[[1,2],[3,4]]}')).toEqual({ head: ['1', '2'], rows: [['3', '4']] });
+    expect(tableRows('d.json', '{"a":1}')).toBeNull();
+    expect(tableRows('d.json', 'not json')).toBeNull();
   });
 
   it('serves exhibit files on a separate origin with a strict CSP', async () => {

@@ -83,6 +83,78 @@ const MARKDOWN_STYLE = `
   blockquote { margin: 0; padding: 0 1em; color: var(--muted); border-left: 4px solid var(--line); }
   img { max-width: 100%; } a { color: #4493f8; }`;
 
+const SOURCE_STYLE = `
+  :root { color-scheme: light dark; --fg:#1f2328; --bg:#ffffff; --muted:#59636e; --line:#d1d9e0; --head:#f6f8fa; }
+  @media (prefers-color-scheme: dark) { :root { --fg:#e6edf3; --bg:#0d1117; --muted:#9198a1; --line:#3d444d; --head:#151b23; } }
+  body { margin: 0; color: var(--fg); background: var(--bg); font: 13px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  pre { margin: 0; padding: 20px 24px; font: 13px/1.6 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; word-break: break-word; }
+  table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+  th, td { padding: 7px 14px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; white-space: nowrap; }
+  th { position: sticky; top: 0; background: var(--head); font-weight: 600; }
+  td.n, th.n { text-align: right; }`;
+
+/** Splits one CSV or TSV line, honouring double quotes. */
+function splitRow(line: string, sep: string): string[] {
+  const out: string[] = [];
+  let cur = '';
+  let quoted = false;
+  for (let i = 0; i < line.length; i++) {
+    const c = line[i];
+    if (quoted) {
+      if (c === '"' && line[i + 1] === '"') { cur += '"'; i++; }
+      else if (c === '"') quoted = false;
+      else cur += c;
+    } else if (c === '"') quoted = true;
+    else if (c === sep) { out.push(cur); cur = ''; }
+    else cur += c;
+  }
+  out.push(cur);
+  return out;
+}
+
+/** Rows for a data exhibit shown as a table: a JSON array, or CSV/TSV. Null when it isn't tabular. */
+export function tableRows(file: string, text: string): { head: string[]; rows: string[][] } | null {
+  const ext = file.split('.').pop()?.toLowerCase();
+  const cell = (v: unknown) => (v === null || v === undefined ? '' : typeof v === 'object' ? JSON.stringify(v) : String(v));
+  if (ext === 'csv' || ext === 'tsv') {
+    const lines = text.split(/\r?\n/).filter((l) => l.trim() !== '');
+    if (!lines.length) return null;
+    const sep = ext === 'tsv' ? '\t' : ',';
+    const [head, ...rest] = lines.map((l) => splitRow(l, sep));
+    return { head, rows: rest };
+  }
+  let data: unknown;
+  try { data = JSON.parse(text); } catch { return null; }
+  if (data && typeof data === 'object' && !Array.isArray(data)) {
+    // { "rows": [...] } and similar: use the first array value.
+    const inner = Object.values(data as Record<string, unknown>).find(Array.isArray);
+    if (!inner) return null;
+    data = inner;
+  }
+  if (!Array.isArray(data) || !data.length) return null;
+  if (data.every((r) => Array.isArray(r))) {
+    const [head, ...rest] = data as unknown[][];
+    return { head: head.map(cell), rows: rest.map((r) => r.map(cell)) };
+  }
+  if (!data.every((r) => r && typeof r === 'object')) return { head: ['value'], rows: data.map((r) => [cell(r)]) };
+  const head = [...new Set(data.flatMap((r) => Object.keys(r as object)))];
+  return { head, rows: data.map((r) => head.map((k) => cell((r as Record<string, unknown>)[k]))) };
+}
+
+function tableHtml(t: { head: string[]; rows: string[][] }): string {
+  const num = (v: string) => v !== '' && !Number.isNaN(Number(v));
+  const numeric = t.head.map((_, i) => t.rows.length > 0 && t.rows.every((r) => (r[i] ?? '') === '' || num(r[i])));
+  return `<table><thead><tr>${t.head.map((h, i) => `<th${numeric[i] ? ' class="n"' : ''}>${escapeHtml(h)}</th>`).join('')}</tr></thead><tbody>${t.rows
+    .map((r) => `<tr>${t.head.map((_, i) => `<td${num(r[i] ?? '') ? ' class="n"' : ''}>${escapeHtml(r[i] ?? '')}</td>`).join('')}</tr>`)
+    .join('')}</tbody></table>`;
+}
+
+const SVG_BG: Record<string, string> = {
+  checker: 'background-color:#fff;background-image:linear-gradient(45deg,#eee 25%,transparent 25%,transparent 75%,#eee 75%),linear-gradient(45deg,#eee 25%,transparent 25%,transparent 75%,#eee 75%);background-size:20px 20px;background-position:0 0,10px 10px',
+  light: 'background:#fff',
+  dark: 'background:#1b1b1a',
+};
+
 function escapeHtml(s: string): string {
   return s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 }
@@ -196,16 +268,25 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
       const html = (body: string) => (inspect ? body + INSPECT_TAG : body);
       const path = rawPath ? decodeURIComponent(rawPath) : '';
       const isEntry = path === '' || path === snap.manifest.entry;
+      // The viewer's exhibit bar picks how the entry is shown: ?view= for Markdown and data,
+      // ?zoom= and ?bg= for SVG.
+      const view = url.searchParams.get('view');
+      const source = snap.files[snap.manifest.entry];
       if (isEntry && snap.manifest.type === 'markdown') {
-        const md = await marked.parse(snap.files[snap.manifest.entry], { async: true });
+        if (view === 'source') return send(res, 200, html(page(snap.manifest.name, `<pre>${escapeHtml(source)}</pre>`, SOURCE_STYLE)), { ...headers, 'content-type': MIME.html });
+        const md = await marked.parse(source, { async: true });
         return send(res, 200, html(page(snap.manifest.name, md)), { ...headers, 'content-type': MIME.html });
       }
       if (isEntry && snap.manifest.type === 'data') {
-        const body = `<pre>${escapeHtml(snap.files[snap.manifest.entry])}</pre>`;
-        return send(res, 200, html(page(snap.manifest.name, body)), { ...headers, 'content-type': MIME.html });
+        const table = view === 'raw' ? null : tableRows(snap.manifest.entry, source);
+        const body = table ? tableHtml(table) : `<pre>${escapeHtml(source)}</pre>`;
+        return send(res, 200, html(page(snap.manifest.name, body, SOURCE_STYLE)), { ...headers, 'content-type': MIME.html });
       }
-      if (isEntry && snap.manifest.type === 'svg') {
-        const style = 'html,body{margin:0;height:100%}body{display:grid;place-items:center;background:#fff}img{max-width:100%;max-height:100%}';
+      // The SVG itself is served as a file below, so the <img> in this wrapper can load it.
+      if (path === '' && snap.manifest.type === 'svg') {
+        const actual = url.searchParams.get('zoom') === 'actual';
+        const bg = SVG_BG[url.searchParams.get('bg') ?? ''] ?? SVG_BG.checker;
+        const style = `html,body{margin:0;height:100%}body{display:grid;place-items:center;${bg};overflow:auto}img{${actual ? 'max-width:none' : 'max-width:100%;max-height:100%'}}`;
         return send(res, 200, html(page(snap.manifest.name, `<img src="${escapeHtml(snap.manifest.entry)}" alt="">`, style)), { ...headers, 'content-type': MIME.html });
       }
       const file = isEntry ? snap.manifest.entry : path;
