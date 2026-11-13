@@ -18,7 +18,7 @@ import { APP_HTML } from './app.js';
 import { INSPECT_JS } from './inspect.js';
 import { AGENT_LOGOS } from './logos.js';
 import { expandHome, readConfig, tildify, updateConfig } from '../config.js';
-import { connectAgent, detectAgents, doctor, isConnected, scanRoot, suggestRoots } from '../setup.js';
+import { canPickFolder, connectAgent, detectAgents, doctor, isConnected, pickFolder, scanRoot, suggestRoots } from '../setup.js';
 import { defaultHomeStorePath, homeStorePath } from '../workspace.js';
 import { existsSync, statSync } from 'node:fs';
 
@@ -559,6 +559,7 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
       onboarded: !!config.onboarded,
       home: tildify(workspace.home.root),
       homeFromEnv: !!process.env.ARTEFFECT_HOME,
+      canPick: canPickFolder(),
       roots,
       agents: detectAgents().map((a) => ({
         id: a.id, kind: a.kind, name: a.name, profile: a.profile ?? null,
@@ -673,6 +674,14 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
       const path = typeof body.path === 'string' ? expandHome(body.path.trim()) : '';
       if (!path || !existsSync(path) || !statSync(path).isDirectory()) return json(res, 400, { error: 'No such folder' });
       return json(res, 200, { ...scanRoot(path), path: tildify(path) });
+    }
+    if (p === '/api/setup/pick') {
+      try {
+        const picked = await pickFolder(String(body.prompt ?? 'Choose a folder'), typeof body.start === 'string' ? expandHome(body.start) : undefined);
+        return json(res, 200, { path: picked ? tildify(picked) : null });
+      } catch (err) {
+        return json(res, 501, { error: err instanceof Error ? err.message : String(err) });
+      }
     }
     if (p === '/api/setup/doctor') return json(res, 200, { checks: await doctor() });
     if (p === '/api/setup/finish') {

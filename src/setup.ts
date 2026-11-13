@@ -394,3 +394,37 @@ export function scanRoot(root: string, depth = 3, budget = 4000): CodeRoot {
   walk(root, 0);
   return res;
 }
+
+// ---- native folder picker -------------------------------------------------------------
+
+/** Whether this machine can show a native "choose folder" dialog (macOS, or Linux with zenity). */
+export function canPickFolder(): boolean {
+  return process.platform === 'darwin' || (process.platform === 'linux' && onPath('zenity'));
+}
+
+/**
+ * Shows the system's folder picker (the viewer runs on the person's own machine) and
+ * returns the chosen folder, or undefined if they cancelled.
+ */
+export function pickFolder(prompt: string, start?: string): Promise<string | undefined> {
+  return new Promise((resolveP, reject) => {
+    const done = (err: Error | null, out: string, cancelled: boolean) => {
+      if (cancelled) return resolveP(undefined);
+      if (err) return reject(err);
+      const p = out.trim().replace(/\/$/, '');
+      resolveP(p || undefined);
+    };
+    if (process.platform === 'darwin') {
+      const str = (s: string) => '"' + s.replace(/["\\]/g, '\\$&') + '"';
+      const loc = start && isDir(start) ? ` default location (POSIX file ${str(start)})` : '';
+      // Ask the frontmost app (the browser or arteffect) so the dialog comes up in front.
+      const script = `tell application (path to frontmost application as text) to POSIX path of (choose folder with prompt ${str(prompt)}${loc})`;
+      execFile('osascript', ['-e', script], { timeout: 600_000 }, (err, stdout, stderr) => done(err, stdout, !!err && /-128|User canceled/i.test(stderr)));
+    } else if (process.platform === 'linux') {
+      const args = ['--file-selection', '--directory', `--title=${prompt}`, ...(start && isDir(start) ? [`--filename=${start}/`] : [])];
+      execFile('zenity', args, { timeout: 600_000 }, (err, stdout) => done(err, stdout, !!err && (err as any).code === 1));
+    } else {
+      reject(new Error('No folder picker on this system; type the path instead'));
+    }
+  });
+}

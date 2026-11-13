@@ -10,7 +10,7 @@ export const ONBOARDING_CSS = String.raw`
   #onboard:empty { display: none; }
   .ob-bg { position: fixed; inset: 0; z-index: 70; background: var(--bg); display: flex; align-items: center; justify-content: center; padding: 24px; }
   body.overlay .ob-bg, .ob-bg.full { padding: 0; }
-  .ob { position: relative; width: 1120px; height: 720px; max-width: 100%; max-height: 100%; display: flex; overflow: hidden; border-radius: 14px; background: var(--panel); box-shadow: var(--pop); font-size: 14px; -webkit-font-smoothing: antialiased; }
+  .ob { position: relative; width: 1180px; height: 820px; max-width: 100%; max-height: 100%; display: flex; overflow: hidden; border-radius: 14px; background: var(--panel); box-shadow: var(--pop); font-size: 14px; -webkit-font-smoothing: antialiased; }
   .ob-bg.full .ob { width: 100%; height: 100%; border-radius: 0; box-shadow: none; }
   .ob-art { flex: none; width: 43%; max-width: 480px; position: relative; overflow: hidden; background-color: var(--ghost); background-image: radial-gradient(var(--line) 1.2px, transparent 1.2px); background-size: 18px 18px; border-right: 1px solid var(--line); }
   .ob-art .stage { position: absolute; left: 50%; top: 50%; width: 480px; height: 720px; margin: -360px 0 0 -240px; }
@@ -23,7 +23,7 @@ export const ONBOARDING_CSS = String.raw`
   .ob-tile { position: absolute; width: 64px; height: 64px; border-radius: 18px; background: #fff; display: flex; align-items: center; justify-content: center; transition: box-shadow 200ms, opacity 200ms; }
   .ob-tile.on { box-shadow: 0 0 0 1.5px var(--fg), 0 12px 28px rgb(0 0 0 / 12%); }
   .ob-tile.off { opacity: 0.5; box-shadow: 0 0 0 1px var(--line); }
-  .ob-main { flex: 1; min-width: 0; display: flex; flex-direction: column; padding: 64px 72px 36px; overflow: auto; }
+  .ob-main { flex: 1; min-width: 0; display: flex; flex-direction: column; padding: 56px 72px 32px; overflow: auto; }
   .ob-prog { display: flex; align-items: center; gap: 14px; }
   .ob-prog .segs { display: flex; gap: 5px; }
   .ob-prog .segs i { display: block; height: 4px; width: 12px; border-radius: 2px; background: var(--line); transition: all 220ms; }
@@ -31,7 +31,7 @@ export const ONBOARDING_CSS = String.raw`
   .ob-prog .segs i.cur { width: 28px; background: var(--fg); }
   .ob-prog span { font-size: 12px; font-weight: 500; color: var(--muted); }
   .ob-close { margin-left: auto; }
-  .ob-body { flex: 1; padding-top: 36px; display: flex; flex-direction: column; gap: 28px; }
+  .ob-body { flex: 1; padding-top: 32px; display: flex; flex-direction: column; gap: 28px; }
   .ob h1 { margin: 0; font-size: 32px; line-height: 1.15; font-weight: 600; letter-spacing: -0.025em; }
   .ob .lede { margin: 12px 0 0; max-width: 440px; color: var(--soft); font-size: 15px; line-height: 1.55; }
   .ob-field { display: flex; flex-direction: column; gap: 10px; }
@@ -41,7 +41,7 @@ export const ONBOARDING_CSS = String.raw`
   .ob-input:focus-within { box-shadow: inset 0 0 0 1.5px var(--fg); }
   .ob-input input { all: unset; flex: 1; min-width: 0; font: 13px ui-monospace, SFMono-Regular, Menlo, monospace; }
   .ob-btn2 { all: unset; box-sizing: border-box; height: 32px; padding: 0 12px; border-radius: 7px; background: var(--panel); box-shadow: 0 0 0 1px var(--line), 0 1px 2px rgb(0 0 0 / 4%); cursor: pointer; font-size: 13px; font-weight: 500; }
-  .ob-btn2:focus-visible, .ob-primary:focus-visible, .ob-link:focus-visible, .ob-row:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .ob-btn2:focus-visible, .ob-primary:focus-visible, .ob-link:focus-visible, .ob-swl:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
   .ob-list { display: flex; flex-direction: column; gap: 8px; }
   .ob-root { display: flex; align-items: center; gap: 14px; min-height: 52px; padding: 0 16px; border-radius: 10px; cursor: pointer; background: var(--ghost); box-shadow: inset 0 0 0 1px var(--line); transition: box-shadow 160ms; }
   .ob-root.on { background: var(--panel); box-shadow: inset 0 0 0 1.5px var(--fg); }
@@ -53,8 +53,17 @@ export const ONBOARDING_CSS = String.raw`
   .ob-root .p { flex: 1; font: 13px ui-monospace, SFMono-Regular, Menlo, monospace; }
   .ob-root .n { color: var(--muted); font-size: 12px; }
   .ob-agents { display: flex; flex-direction: column; border-radius: 12px; box-shadow: inset 0 0 0 1px var(--line); }
-  .ob-row { display: flex; align-items: center; gap: 14px; min-height: 62px; padding: 0 16px; border-bottom: 1px solid var(--line); cursor: pointer; }
+  .ob-row { display: flex; align-items: center; gap: 14px; min-height: 60px; padding: 0 16px; border-bottom: 1px solid var(--line); }
   .ob-row:last-child { border-bottom: 0; }
+  .ob-row.multi { padding-top: 12px; padding-bottom: 12px; align-items: flex-start; }
+  .ob-row.multi .ob-logo, .ob-row.multi .ob-swl { margin-top: 2px; }
+  .ob-row .t small.plain { font-family: inherit; }
+  .ob-swl { display: flex; cursor: pointer; }
+  .ob-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  .ob-chip { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 10px; border-radius: 13px; font-size: 12px; font-weight: 500; cursor: pointer; color: var(--soft); box-shadow: inset 0 0 0 1px var(--line); }
+  .ob-chip.on { color: var(--panel); background: var(--fg); box-shadow: none; padding-left: 8px; }
+  .ob-chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .ob-chip svg { width: 10px; height: 10px; }
   .ob-row.missing { opacity: 0.55; cursor: default; }
   .ob-logo { flex: none; width: 36px; height: 36px; border-radius: 10px; background: #fff; box-shadow: 0 0 0 1px var(--line), 0 1px 2px rgb(0 0 0 / 5%); display: flex; align-items: center; justify-content: center; }
   .ob-row .t { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
@@ -122,6 +131,17 @@ async function openOnboarding(step, s, closable) {
 function closeOnboarding() { $('#onboard').innerHTML = ''; }
 
 const obAgentLabel = (a) => a.name + (a.profile ? ' (' + a.profile + ')' : '');
+/** Agents for the list: the installed profiles of one agent share a row. */
+function obAgentRows() {
+  const rows = [];
+  const seen = {};
+  ob.s.agents.forEach((a) => {
+    const key = a.installed ? a.kind : a.id;
+    if (seen[key]) seen[key].push(a);
+    else { seen[key] = [a]; rows.push(seen[key]); }
+  });
+  return rows;
+}
 const obPicked = () => ob.s.agents.filter((a) => a.installed && ob.on[a.id]);
 
 function obArt() {
@@ -171,27 +191,31 @@ function obBody() {
   if (st === 0) {
     return '<div><h1 id="ob-h">Your agents make it.<br>You shape it.</h1><p class="lede">Every page, diagram and doc your agents make lands here. Comment on any part of it and the agent picks it up, even mid-task.</p></div>' +
       '<div class="ob-field"><label for="ob-home">Keep exhibits that aren' + "'" + 't in a repo in</label>' +
-      '<div class="ob-input">' + OB_FOLDER + '<input id="ob-home" value="' + esc(ob.home) + '" spellcheck="false"' + (ob.s.homeFromEnv ? ' disabled' : '') + '></div>' +
+      '<div class="ob-input">' + OB_FOLDER + '<input id="ob-home" value="' + esc(ob.home) + '" spellcheck="false"' + (ob.s.homeFromEnv ? ' disabled' : '') + '>' + (ob.s.canPick && !ob.s.homeFromEnv ? '<button class="ob-btn2" type="button" data-pick="home">Choose…</button>' : '') + '</div>' +
       '<span class="hint">' + (ob.s.homeFromEnv ? 'Set by ARTEFFECT_HOME for this session.' : 'Exhibits made inside a repo stay with that repo. You can change this later in Settings.') + '</span></div>';
   }
   if (st === 1) {
     return '<div><h1 id="ob-h">Where do your repos live?</h1><p class="lede">Your library is organized by repo. Pick the folders that hold your code and arteffect finds the repos with exhibits.</p></div>' +
       '<div class="ob-list" role="group" aria-label="Code folders">' +
       ob.roots.map((r, i) => '<label class="ob-root' + (r.selected ? ' on' : '') + '"><input type="checkbox" data-root="' + i + '"' + (r.selected ? ' checked' : '') + '><span class="box">' + OB_CHECK + '</span><span class="p">' + esc(r.path) + '</span><span class="n">' + r.repos + (r.repos === 1 ? ' repo' : ' repos') + (r.withExhibits ? ' · ' + r.withExhibits + ' with exhibits' : '') + '</span></label>').join('') +
-      '<form class="ob-input" data-addroot>' + OB_FOLDER + '<input name="path" placeholder="Add a folder, like ~/work" spellcheck="false" aria-label="Add a folder"><button class="ob-btn2" type="submit">Add</button></form>' +
+      '<form class="ob-input" data-addroot>' + OB_FOLDER + '<input name="path" placeholder="Add a folder, like ~/work" spellcheck="false" aria-label="Add a folder"><button class="ob-btn2" type="submit">Add</button>' + (ob.s.canPick ? '<button class="ob-btn2" type="button" data-pick="root">Choose…</button>' : '') + '</form>' +
       '</div>' + (ob.err ? '<span class="ob-err">' + esc(ob.err) + '</span>' : '');
   }
   if (st === 2) {
     const n = obPicked().length;
     return '<div><h1 id="ob-h">Bring your agents</h1><p class="lede">' + (ob.s.agents.some((a) => a.installed) ? 'These are on this ' + (navigator.platform.includes('Mac') ? 'Mac' : 'computer') + '. Each one gets arteffect' + "'" + 's tools, and the hooks that bring it your comments.' : 'No coding agents found yet. Install one, then connect it here or with arteffect setup.') + '</p></div>' +
-      '<div class="ob-agents">' + ob.s.agents.map((a) => {
-        const on = a.installed && ob.on[a.id];
-        const note = !a.installed ? 'Not installed' : on && a.kind === 'codex' && !a.connected ? 'Afterwards, run /hooks in Codex once to trust the hooks' : a.configDir;
-        return '<label class="ob-row' + (a.installed ? '' : ' missing') + (on ? ' on' : '') + '">' +
+      '<div class="ob-agents">' + obAgentRows().map((g) => {
+        const a = g[0];
+        const on = g.some((x) => x.installed && ob.on[x.id]);
+        const multi = g.length > 1;
+        const warn = on && a.kind === 'codex' && !a.connected;
+        const note = !a.installed ? 'Not installed' : warn ? 'Afterwards, run /hooks in Codex once to trust the hooks' : multi ? g.length + ' profiles' : a.configDir;
+        const chips = multi ? '<span class="ob-chips">' + g.map((x) => '<button type="button" class="ob-chip' + (ob.on[x.id] ? ' on' : '') + '" data-chip="' + esc(x.id) + '" aria-pressed="' + !!ob.on[x.id] + '" title="' + esc(x.configDir) + '">' + (ob.on[x.id] ? OB_CHECK : '') + esc(x.profile ? x.profile.replace(/ profile$/, '') : 'default') + '</button>').join('') + '</span>' : '';
+        return '<div class="ob-row' + (a.installed ? '' : ' missing') + (on ? ' on' : '') + (multi ? ' multi' : '') + '">' +
           '<span class="ob-logo"><img src="' + LOGO(a.kind) + '" alt="" style="width:' + LOGO_SIZE[a.kind] + 'px;height:' + LOGO_SIZE[a.kind] + 'px"></span>' +
-          '<span class="t"><b>' + esc(a.name) + (a.profile ? ' <span>' + esc(a.profile) + '</span>' : '') + '</b><small' + (on && a.kind === 'codex' && !a.connected ? ' class="warn"' : '') + '>' + esc(note) + '</small></span>' +
-          (a.installed ? '<input type="checkbox" role="switch" data-agent="' + esc(a.id) + '"' + (on ? ' checked' : '') + ' aria-label="Connect ' + esc(obAgentLabel(a)) + '"><span class="ob-sw" aria-hidden="true"></span>' : '') +
-          '</label>';
+          '<span class="t"><b>' + esc(a.name) + (!multi && a.profile ? ' <span>' + esc(a.profile) + '</span>' : '') + '</b><small' + (warn ? ' class="warn"' : multi ? ' class="plain"' : '') + '>' + esc(note) + '</small>' + chips + '</span>' +
+          (a.installed ? '<label class="ob-swl"><input type="checkbox" role="switch" data-group="' + esc(g.map((x) => x.id).join(',')) + '"' + (on ? ' checked' : '') + ' aria-label="Connect ' + esc(a.name) + (multi ? ' (all profiles)' : '') + '"><span class="ob-sw" aria-hidden="true"></span></label>' : '') +
+          '</div>';
       }).join('') + '</div>' + (ob.err ? '<span class="ob-err">' + esc(ob.err) + '</span>' : '') + (n ? '' : '<span class="hint" style="color:var(--muted);font-size:12px">You can connect agents later in Settings.</span>');
   }
   const res = ob.results || [];
@@ -218,7 +242,24 @@ function paintOnboarding() {
   const home = root.querySelector('#ob-home');
   if (home) home.oninput = () => (ob.home = home.value);
   root.querySelectorAll('[data-root]').forEach((inp) => (inp.onchange = () => { ob.roots[+inp.dataset.root].selected = inp.checked; paintOnboarding(); }));
-  root.querySelectorAll('[data-agent]').forEach((inp) => (inp.onchange = () => { ob.on[inp.dataset.agent] = inp.checked; paintOnboarding(); }));
+  root.querySelectorAll('[data-group]').forEach((inp) => (inp.onchange = () => { inp.dataset.group.split(',').forEach((id) => (ob.on[id] = inp.checked)); paintOnboarding(); }));
+  root.querySelectorAll('[data-chip]').forEach((b) => (b.onclick = () => { ob.on[b.dataset.chip] = !ob.on[b.dataset.chip]; paintOnboarding(); }));
+  root.querySelectorAll('[data-pick]').forEach((b) => (b.onclick = async () => {
+    const which = b.dataset.pick;
+    let r;
+    try { r = await post('/api/setup/pick', { prompt: which === 'home' ? 'Choose where to keep exhibits that aren' + "'" + 't in a repo' : 'Choose a folder that holds your code', start: which === 'home' ? ob.home : '~' }); }
+    catch (err) { ob.err = err.message; return paintOnboarding(); }
+    if (!r.path) return;
+    if (which === 'home') ob.home = r.path;
+    else {
+      try {
+        const scanned = await post('/api/setup/root', { path: r.path });
+        const have = ob.roots.find((x) => x.path === scanned.path);
+        if (have) have.selected = true; else ob.roots.push(Object.assign(scanned, { selected: true }));
+      } catch (err) { ob.err = r.path + ': ' + err.message; }
+    }
+    paintOnboarding();
+  }));
   const add = root.querySelector('[data-addroot]');
   if (add) add.onsubmit = async (e) => {
     e.preventDefault();
