@@ -25,6 +25,10 @@ npx arteffect dev                     # http://127.0.0.1:4400
 
 Exhibits run in a sandboxed iframe on a separate origin (the next port up) with a strict content security policy: nothing outside the exhibit loads unless its manifest lists the host under `permissions.network`. Markdown is rendered, and SVGs are shown as images so their scripts never run.
 
+### Desktop app
+
+[`desktop/`](desktop/README.md) is a native app (Rust, Tauri) around the same viewer. It starts the viewer for you, shows which agents are connected in the menu bar, and sends a notification when an agent replies to your comment while you're in another window. `cd desktop && cargo run`.
+
 ### Canvases
 
 A `canvas` exhibit is a set of pages, each holding artboards laid out on an infinite board. Each artboard is an HTML file in the exhibit, so an agent iterates by adding a new artboard next to the last one instead of overwriting it.

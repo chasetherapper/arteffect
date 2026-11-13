@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "The viewer page needs no Tauri commands; the Rust side drives the window.",
+  "windows": ["main"],
+  "permissions": []
+}

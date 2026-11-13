@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>arteffect</title>
+<style>
+  :root { color-scheme: light; --bg: #efefed; --panel: #ffffff; --fg: #1f1f1e; --muted: #74746f; --accent: #4f5bd5; --line: #e6e6e3; --code: #f4f4f2; }
+  @media (prefers-color-scheme: dark) {
+    :root { color-scheme: dark; --bg: #141413; --panel: #1c1c1b; --fg: #ececea; --muted: #9a9a94; --accent: #8d96f0; --line: #2c2c2a; --code: #262624; }
+  }
+  html, body { height: 100%; margin: 0; }
+  body { font: 13px/1.5 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--bg); color: var(--fg); display: grid; place-items: center; padding: 16px; box-sizing: border-box; }
+  .card { max-width: 460px; width: 100%; background: var(--panel); border-radius: 12px; padding: 24px; box-shadow: 0 0 0 1px rgb(0 0 0 / 6%); }
+  h1 { font-size: 15px; margin: 0 0 6px; font-weight: 600; }
+  p { margin: 0 0 10px; color: var(--muted); }
+  pre { margin: 10px 0 0; padding: 10px 12px; background: var(--code); border-radius: 8px; white-space: pre-wrap; word-break: break-word; font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--fg); }
+  code { font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; }
+  .spin { width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--line); border-top-color: var(--accent); animation: r .8s linear infinite; display: inline-block; vertical-align: -3px; margin-right: 8px; }
+  @keyframes r { to { transform: rotate(1turn); } }
+  #error { display: none; }
+  body.failed #loading { display: none; }
+  body.failed #error { display: block; }
+</style>
+</head>
+<body>
+  <div class="card" id="loading"><h1><span class="spin"></span>Starting the viewer</h1><p>Looking for a running <code>arteffect dev</code>, or starting one.</p></div>
+  <div class="card" id="error">
+    <h1>Couldn't start the viewer</h1>
+    <p>The app runs the <code>arteffect</code> CLI to read your exhibits. Install it with <code>npm i -g arteffect</code>, or point the app at a checkout with <code>ARTEFFECT_BIN=/path/to/arteffect/dist/cli.js</code>.</p>
+    <pre id="detail"></pre>
+  </div>
+  <script>
+    // Called by the app when the server could not be started.
+    window.showError = (msg) => { document.getElementById('detail').textContent = msg; document.body.classList.add('failed'); };
+  </script>
+</body>
+</html>
