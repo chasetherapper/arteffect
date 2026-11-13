@@ -13,6 +13,7 @@ import { startViewer } from './viewer/server.js';
 import { listFeedback, updateThread } from './comments.js';
 import { claimFeedback, releaseFeedback } from './delivery.js';
 import { formatThread } from './mcp.js';
+import { matchExisting } from './paths.js';
 import { DEFAULT_ENTRY, ExhibitTypeSchema } from './manifest.js';
 import {
   cliCommand,
@@ -243,9 +244,20 @@ async function main(argv: string[]) {
     case 'write': {
       need(1, 'write <id> <file|dir>... [--delete path] [--summary s]');
       const [id, ...paths] = rest;
-      const files = paths.length ? await readLocalFiles(paths) : {};
       const deletes = (values.delete as string[] | undefined) ?? [];
       if (!paths.length && !deletes.length) throw new Error('Usage: arteffect write <id> <file|dir>... [--delete path] [--summary s]');
+      const existing = Object.keys((await ws.storeFor(id).read(id)).files);
+      const files: Record<string, string> = {};
+      for (const p of paths) {
+        const read = await readLocalFiles([p]);
+        const isFile = !(await stat(p)).isDirectory();
+        for (const [path, content] of Object.entries(read)) {
+          const target = isFile ? matchExisting(path, existing) : path;
+          if (target !== path) console.log(`Saving ${p} as ${target}, the exhibit's existing file.`);
+          else if (!existing.includes(path)) console.log(`Adding new file ${path}.`);
+          files[target] = content;
+        }
+      }
       const snap = await ws.storeFor(id).patch(id, {
         writes: Object.entries(files).map(([path, content]) => ({ path, content })),
         deletes,
