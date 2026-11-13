@@ -51,7 +51,8 @@ export const INSPECT_JS = String.raw`(() => {
 
   function snippet(el) {
     if (el === document.body || el === document.documentElement) return '';
-    const html = el.outerHTML || '';
+    // WebKit can leave an empty style attribute after the stroke test; it isn't in the file.
+    const html = (el.outerHTML || '').replace(/ style=""/g, '');
     if (html.length <= 600) return html;
     const open = html.slice(0, html.indexOf('>') + 1);
     return clip(open, 300) + clip(el.innerText || el.textContent, 200) + '…';
@@ -87,7 +88,7 @@ export const INSPECT_JS = String.raw`(() => {
         c.style.strokeWidth = String(12 / scale);
         const hit = c.isPointInStroke(pt);
         // Put the style back exactly, so the picked element's HTML stays as written.
-        if (had === null) c.removeAttribute('style');
+        if (had === null) { c.removeAttribute('style'); if (c.hasAttribute('style')) c.removeAttribute('style'); }
         else c.setAttribute('style', had);
         if (hit) best = c;
       }
