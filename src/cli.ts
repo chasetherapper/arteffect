@@ -165,17 +165,10 @@ async function main(argv: string[]) {
       await current.connect(new StdioServerTransport());
       // Push new comments to the agent while it is connected (MCP resource updates, plus a
       // Claude Code channel event when Claude was started with the arteffect channel).
-      // A comment a hook or `feedback check` already handed over isn't pushed again.
+      // The push is best effort: the server can't tell whether the client shows channel
+      // events, so it never marks a comment delivered. Hooks and `feedback check` do that.
       const feedbackWs = Workspace.open({ repoPath });
-      const agent = () => current.server.getClientVersion()?.name ?? 'mcp';
-      watchFeedback(
-        () => feedbackWs,
-        (e) =>
-          void notifyFeedback(current, e, async () => {
-            const h = await claimFeedback(await feedbackWs, { agent: agent() }, (t) => t.id === e.thread.id);
-            return h.count > 0;
-          }),
-      );
+      watchFeedback(() => feedbackWs, (e) => void notifyFeedback(current, e));
       // Let the viewer show that an agent is connected and can take feedback.
       announce(homeStorePath(), { agent: () => current.server.getClientVersion()?.name, repo: repoPath });
       return;

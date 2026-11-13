@@ -64,18 +64,17 @@ const live = new WeakMap<McpServer, { subscriptions: Set<string>; channel: boole
  * Tells a connected client about a new comment: a standard resources/updated notice for
  * clients subscribed to the feedback (or that exhibit's) resource, and, when the server was
  * built with `channel`, a Claude Code channel event that puts the comment in front of the
- * agent in its running session. Pass `claim` to send the channel event only if no other
- * route (a hook, `arteffect feedback check`) has handed the comment over already.
+ * agent in its running session. It doesn't mark the comment delivered, because the server
+ * can't tell whether the client shows channel events (Claude Code drops them unless it was
+ * started with the channel flag), so hooks and `feedback check` still hand it over.
  */
-export async function notifyFeedback(server: McpServer, e: FeedbackEvent, claim?: () => Promise<boolean>): Promise<void> {
+export async function notifyFeedback(server: McpServer, e: FeedbackEvent): Promise<void> {
   const state = live.get(server);
   if (!state || !server.isConnected()) return;
   for (const uri of [FEEDBACK_URI, `arteffect://exhibit/${e.thread.exhibit.id}`]) {
     if (state.subscriptions.has(uri)) await server.server.sendResourceUpdated({ uri }).catch(() => {});
   }
   if (!state.channel) return;
-  // `claim` records the hand-over so hooks and the CLI don't deliver the same comment again.
-  if (claim && !(await claim().catch(() => true))) return;
   const lead = e.isNew ? `New comment on exhibit "${e.thread.exhibit.name}"` : `New reply on exhibit "${e.thread.exhibit.name}"`;
   await server.server
     .notification({
