@@ -524,6 +524,11 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
       }
       // A 3D model: a viewer page that fetches the model file from next to it. It does its
       // own picking (faces and edges), so inspect.js isn't added.
+      // A model made from code shows its script with ?view=source.
+      if (path === '' && snap.manifest.type === 'cad' && view === 'source' && snap.manifest.source) {
+        const code = textOf(snap.files[snap.manifest.source]);
+        return send(res, 200, html(page(snap.manifest.name, `<pre>${escapeHtml(code)}</pre>`, SOURCE_STYLE)), { ...headers, 'content-type': MIME.html });
+      }
       if (path === '' && snap.manifest.type === 'cad') {
         return send(res, 200, CAD_PAGE(snap.manifest.name, snap.manifest.entry), { ...headers, 'content-security-policy': cadPolicy(csp), 'content-type': MIME.html });
       }

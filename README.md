@@ -90,6 +90,7 @@ launch-dashboard-3fa91c/
 | --- | --- |
 | `id`, `name`, `description` | Identity and display |
 | `type` | `html`, `markdown`, `svg`, `data`, `canvas`, `cad` (a 3D model: STL, OBJ, glTF/GLB, 3MF, PLY, STEP, IGES or BREP) or `mermaid` (a Mermaid diagram; Markdown also draws `mermaid` code blocks) |
+| `source` | For a CAD model made from code: the script (`model.py` for CadQuery or build123d, `model.scad` for OpenSCAD) that exports the entry. `arteffect build <id>` reruns it and saves the new model; `arteffect write` of a changed script rebuilds in the same version |
 | `entry` | The file to render |
 | `data` | Named static data files the page reads |
 | `permissions.network` | Hosts the page may load from; empty by default |

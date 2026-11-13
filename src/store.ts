@@ -109,6 +109,8 @@ export interface CreateInput {
   files: Record<string, FileContent>;
   id?: string;
   entry?: string;
+  /** For a model built from code: the script the entry is generated from. */
+  source?: string;
   description?: string;
   tags?: string[];
   data?: Record<string, string>;
@@ -130,7 +132,7 @@ export interface PatchInput {
   edits?: Edit[];
   writes?: { path: string; content: FileContent }[];
   deletes?: string[];
-  manifest?: Partial<Pick<Manifest, 'name' | 'description' | 'entry' | 'data' | 'permissions' | 'tags'>>;
+  manifest?: Partial<Pick<Manifest, 'name' | 'description' | 'entry' | 'source' | 'data' | 'permissions' | 'tags'>>;
   provenance?: Provenance;
   summary?: string;
 }
@@ -296,6 +298,7 @@ export class Store {
           description: input.description,
           type: input.type,
           entry: input.entry ?? DEFAULT_ENTRY[input.type],
+          source: input.source,
           data: input.data,
           permissions: input.permissions,
           tags: input.tags,

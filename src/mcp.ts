@@ -22,6 +22,7 @@ Exhibits live in a home store shared across every repo, or in the current repo's
 - For UI design and iteration, use type "canvas": canvas.json holds pages of artboards, and each artboard shows its own HTML file at a position and size on the canvas, e.g. {"pages":[{"id":"main","name":"Main","artboards":[{"id":"home","name":"Home","file":"boards/home.html","x":0,"y":0,"width":1280,"height":800}]}]}. To iterate, add a new artboard and file next to the old one (x + width + 80) instead of overwriting it, so people can compare.
 - For flowcharts, sequence, state, ER and other diagrams, use type "mermaid" with the Mermaid source in diagram.mmd. Markdown exhibits also draw \`\`\`mermaid code blocks as diagrams.
 - For 3D models and CAD parts, use type "cad" with the model file as the entry (STL, OBJ, glTF, 3MF, PLY, STEP, IGES or BREP). The viewer shows it in 3D with solid, edges and wireframe shading. Text formats (ASCII STL, OBJ, glTF, STEP) can be written with these tools; binary files go through the CLI: "arteffect create --name <n> --type cad part.glb".
+- Make CAD models in code whenever you can, so every change is a reviewable script edit: write a CadQuery (or build123d) model.py that exports a STEP file to the path in the ARTEFFECT_OUTPUT environment variable (e.g. cq.exporters.export(part, os.environ["ARTEFFECT_OUTPUT"])), or an OpenSCAD model.scad. Put the dimensions as named parameters at the top. Create it with "arteffect create --name <n> --type cad model.py --source model.py", which runs the script and saves model.step next to it. To change the model (including for a comment on a face or edge), edit model.py: either "arteffect show <id> --out dir", edit dir/model.py, then "arteffect write <id> dir/model.py", which rebuilds model.step into the same version; or exhibit_patch then "arteffect build <id>". Pass --python <path> (or set ARTEFFECT_PYTHON) when CadQuery lives in its own environment. An existing CAD exhibit gets a script with "arteffect write <id> model.py" then "arteffect build <id> --source model.py".
 - People leave comments in the viewer. Call exhibit_feedback_list to see open feedback, make the change, then exhibit_feedback_reply with status "addressed" and a short note on what you changed. A comment pinned to an element includes its selector and HTML: change that element.`;
 
 const storeArg = z.enum(['home', 'repo']);
@@ -60,7 +61,8 @@ export function formatThread(t: FeedbackItem): string {
   const xyz = (v: number[]) => `(${v.join(', ')})`;
   const on3d = md
     ? `\n    On ${md.edge ? 'an edge' : md.face ? `face ${md.face}` : 'the surface'} of part "${md.part}"${md.file ? ` in ${md.file}` : ''}` +
-      `\n    Point: ${xyz(md.point)}${md.normal ? `, normal ${xyz(md.normal)}` : ''}${md.edge ? `\n    Edge: ${xyz(md.edge[0])} to ${xyz(md.edge[1])}` : ''}`
+      `\n    Point: ${xyz(md.point)}${md.normal ? `, normal ${xyz(md.normal)}` : ''}${md.edge ? `\n    Edge: ${xyz(md.edge[0])} to ${xyz(md.edge[1])}` : ''}` +
+      `\n    If the model is built from a script (its manifest has a "source"), change the script and run: arteffect build ${t.exhibit.id}`
     : '';
   const thread = t.messages.map((m) => `    ${m.author.name}: ${m.body}`).join('\n');
   return `${t.exhibit.id} · thread ${t.id} · ${t.status}${where ? ` · ${where}` : ''} · on ${short(t.version)}${target}${on3d}\n${thread}`;
@@ -172,6 +174,7 @@ export function createServer(opts: ServerOptions = {}): McpServer {
         description: z.string().optional(),
         tags: z.array(z.string()).optional(),
         entry: z.string().optional(),
+        source: z.string().optional().describe('For a CAD model built from code: the script file it is built from'),
         data: z.record(z.string(), z.string()).optional(),
         network: z.array(z.string()).optional(),
         summary: z.string().optional().describe('One-line description of this change'),
@@ -193,6 +196,7 @@ export function createServer(opts: ServerOptions = {}): McpServer {
             description: args.description,
             tags: args.tags,
             entry: args.entry,
+            source: args.source,
             data: args.data,
             permissions: args.network ? { network: args.network } : undefined,
           },
@@ -200,7 +204,11 @@ export function createServer(opts: ServerOptions = {}): McpServer {
           provenance: args.provenance,
         });
         await noteRepo(args.id, ws.repoPath);
-        return { content: [text(`${args.id} is now at version ${short(snap.version)}.`)], structuredContent: brief(snap) };
+        // A model script changed without its model: the agent needs to rebuild.
+        const { source, entry } = snap.manifest;
+        const touched = new Set([...(args.edits ?? []), ...(args.writes ?? [])].map((c) => c.path));
+        const stale = source && touched.has(source) && !touched.has(entry) ? ` ${entry} is now older than ${source}: run "arteffect build ${args.id}" to rebuild it.` : '';
+        return { content: [text(`${args.id} is now at version ${short(snap.version)}.${stale}`)], structuredContent: brief(snap) };
       }),
   );
 

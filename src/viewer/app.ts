@@ -360,7 +360,7 @@ const TYPE_ICON = {
 };
 const state = { exhibits: [], agents: [], contentOrigin: '', q: '', current: null, detail: null, version: null, tab: 'preview', diffFor: null, fbShow: 'open', openThread: null, picking: false, pick: null,
   // How each type is shown, set from the exhibit bar.
-  view: { width: 'desktop', md: 'rendered', zoom: 'fit', bg: 'checker', data: 'table', shade: 'solid', cbg: 'light' } };
+  view: { width: 'desktop', md: 'rendered', zoom: 'fit', bg: 'checker', data: 'table', cad: 'model', cad: 'model', shade: 'solid', cbg: 'light' } };
 const $ = (s) => document.querySelector(s);
 // The desktop app loads the viewer with ?app=desktop, plus chrome=overlay on macOS,
 // where the page draws under the window's title bar.
@@ -654,7 +654,7 @@ function frameQuery() {
   if (t === 'data' && v.data === 'raw') q.set('view', 'raw');
   if (t === 'svg') { q.set('zoom', v.zoom); q.set('bg', v.bg); }
   if (t === 'mermaid') { if (v.md === 'source') q.set('view', 'source'); q.set('bg', v.cbg); }
-  if (t === 'cad') { q.set('shade', v.shade); q.set('bg', v.cbg); }
+  if (t === 'cad') { if (codeShown()) q.set('view', 'source'); q.set('shade', v.shade); q.set('bg', v.cbg); }
   return '?' + q;
 }
 function segHtml(key, label, opts) {
@@ -680,9 +680,21 @@ function toolsHtml() {
     (state.view.md === 'source' ? '' : '<div class="seg" role="group" aria-label="Zoom"><button class="i" data-zoom="-1" aria-label="Zoom out (-)" title="Zoom out (-)">−</button><button data-fitview title="Fit the diagram (0)">Fit</button><button class="i" data-zoom="1" aria-label="Zoom in (+)" title="Zoom in (+)">+</button></div>') +
     segHtml('cbg', 'Background', [['light', 'Light'], ['dark', 'Dark']]) + editBtn() + pick;
   // A 3D model: shading and background change in the frame without reloading it, so the camera stays put.
-  if (type === 'cad') return segHtml('shade', 'Shading', [['solid', 'Solid'], ['edges', 'Edges'], ['wire', 'Wireframe']]) + segHtml('cbg', 'Background', [['light', 'Light'], ['dark', 'Dark']]) +
-    '<button class="tb" data-fit title="Fit the model in view (F)">' + I.reload + 'Reset view</button>' + pick.replace('Comment on an element (C)', 'Comment on a face or edge (C)');
+  if (type === 'cad' && state.detail.manifest.source) {
+    const show = segHtml('cad', 'Show', [['model', 'Model'], ['code', 'Code']]);
+    if (codeShown()) return show + pick.replace('an element', 'a line');
+    return show + cadTools(pick);
+  }
+  if (type === 'cad') return cadTools(pick);
   return pick;
+}
+/** Is a CAD exhibit showing the script it's built from instead of the model? */
+function codeShown() {
+  return state.detail.manifest.type === 'cad' && !!state.detail.manifest.source && state.view.cad === 'code';
+}
+function cadTools(pick) {
+  return segHtml('shade', 'Shading', [['solid', 'Solid'], ['edges', 'Edges'], ['wire', 'Wireframe']]) + segHtml('cbg', 'Background', [['light', 'Light'], ['dark', 'Dark']]) +
+    '<button class="tb" data-fit title="Fit the model in view (F)">' + I.reload + 'Reset view</button>' + pick.replace('Comment on an element (C)', 'Comment on a face or edge (C)');
 }
 function commentsBtn() {
   const n = openCount();
@@ -799,7 +811,7 @@ function toFrame(msg) {
 function setView(key, val) {
   if (state.view[key] === val) return;
   state.view[key] = val;
-  if ((key === 'shade' || key === 'cbg') && state.detail.manifest.type === 'cad') {
+  if ((key === 'shade' || key === 'cbg') && state.detail.manifest.type === 'cad' && !codeShown()) {
     document.querySelectorAll('[data-opt="' + key + '"]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.val === val)));
     return toFrame({ type: 'cad', shade: state.view.shade, bg: state.view.cbg });
   }

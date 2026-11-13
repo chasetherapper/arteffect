@@ -45,6 +45,11 @@ export const ManifestSchema = z.object({
   description: z.string().max(2000).optional(),
   type: ExhibitTypeSchema,
   entry: z.string().min(1),
+  source: z
+    .string()
+    .min(1)
+    .optional()
+    .describe('For a model built from code: the script the entry is generated from, e.g. "model.py" (CadQuery) or "model.scad" (OpenSCAD). `arteffect build` runs it and saves the result.'),
   data: z
     .record(z.string().regex(/^[A-Za-z_][A-Za-z0-9_-]*$/), z.string())
     .optional()
@@ -111,6 +116,7 @@ export function checkFilePath(path: string): string {
 export function validateManifest(input: unknown, files: Record<string, FileContent>): Manifest {
   const manifest = ManifestSchema.parse(input);
   if (!(manifest.entry in files)) throw new Error(`Entry file "${manifest.entry}" is missing`);
+  if (manifest.source && !(manifest.source in files)) throw new Error(`Source file "${manifest.source}" is missing`);
   for (const [name, path] of Object.entries(manifest.data ?? {})) {
     if (!(path in files)) throw new Error(`Data binding "${name}" points at missing file "${path}"`);
   }
