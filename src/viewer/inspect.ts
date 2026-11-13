@@ -83,10 +83,12 @@ export const INSPECT_JS = String.raw`(() => {
         if (!m) continue;
         const pt = new DOMPoint(e.clientX, e.clientY).matrixTransform(m.inverse());
         const scale = Math.hypot(m.a, m.b) || 1;
-        const before = c.style.strokeWidth;
+        const had = c.getAttribute('style');
         c.style.strokeWidth = String(12 / scale);
         const hit = c.isPointInStroke(pt);
-        c.style.strokeWidth = before;
+        // Put the style back exactly, so the picked element's HTML stays as written.
+        if (had === null) c.removeAttribute('style');
+        else c.setAttribute('style', had);
         if (hit) best = c;
       }
       if (best) return best;
