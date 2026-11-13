@@ -676,14 +676,14 @@ function barHtml() {
   const when = v.h ? agoLong(v.h.date) + (whoMade(v.h) ? ' by ' + whoMade(v.h) : '') : '';
   const tools = toolsHtml();
   return '<div class="xbar" role="toolbar" aria-label="' + esc(TYPE[state.detail.manifest.type] || 'Exhibit') + ' exhibit">' +
-    '<div class="menuwrap"><button class="vbtn" data-menu="versions" aria-haspopup="menu" aria-expanded="false" aria-pressed="' + (state.tab === 'history') + '" title="Versions and history">' + I.clock + '<b>' + esc(v.label) + '</b><span>' + esc(when) + '</span>' + I.down + '</button><div id="versionsmenu"></div></div>' +
+    '<div class="menuwrap"><button class="vbtn" data-menu="versions" aria-haspopup="menu" aria-expanded="false" aria-pressed="' + (state.tab === 'history') + '" title="' + esc(when ? v.label + ', ' + when : 'Versions and history') + '">' + I.clock + '<b>' + esc(v.label) + '</b>' + I.down + '</button><div id="versionsmenu"></div></div>' +
     oldNote() + (tools ? '<span class="vsep" aria-hidden="true"></span><div class="tools">' + tools + '</div>' : '') +
     '<span class="grow"></span>' + commentsBtn() + '</div>';
 }
 function versionsMenu() {
   const d = state.detail;
   const shown = state.version || d.version;
-  return '<div class="menu l wide" role="menu">' + d.history.slice(0, 8).map((h, i) => '<button role="menuitemradio" aria-checked="' + (h.version === shown) + '" data-ver="' + h.version + '"><span>v' + (d.history.length - i) + ' · ' + esc(h.summary) + '</span><span class="k">' + esc(ago(h.date)) + '</span></button>').join('') +
+  return '<div class="menu l wide" role="menu">' + d.history.slice(0, 8).map((h, i) => '<button role="menuitemradio" aria-checked="' + (h.version === shown) + '" data-ver="' + h.version + '"><span>v' + (d.history.length - i) + ' · ' + esc(h.summary) + '</span><span class="k">' + esc([ago(h.date), whoMade(h)].filter(Boolean).join(' · ')) + '</span></button>').join('') +
     '<div class="msep"></div><button role="menuitem" data-history><span>' + (state.tab === 'history' ? 'Back to the exhibit' : 'Compare and restore versions') + '</span></button>' +
     '<a role="menuitem" href="' + frameSrc() + '" target="_blank" rel="noopener" data-openext><span>' + (APP ? 'Open in your browser' : 'Open in a new tab') + '</span></a></div>';
 }
