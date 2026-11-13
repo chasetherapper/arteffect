@@ -13,7 +13,7 @@ import { startViewer } from './viewer/server.js';
 import { listFeedback, updateThread } from './comments.js';
 import { claimFeedback } from './delivery.js';
 import { formatThread } from './mcp.js';
-import { ExhibitTypeSchema } from './manifest.js';
+import { DEFAULT_ENTRY, ExhibitTypeSchema } from './manifest.js';
 import {
   cliCommand,
   handoverText,
@@ -35,7 +35,7 @@ Usage:
   arteffect ls [query]               List exhibits
   arteffect show <id> [--version v] [--out dir]
                                      Print an exhibit's manifest and files, or write its files to a folder
-  arteffect create --name <n> --type <t> <file|dir>... [--store repo] [--summary s]
+  arteffect create --name <n> --type <t> <file|dir>... [--entry f] [--store repo] [--summary s]
                                      Make an exhibit from local files (a folder adds its files)
   arteffect write <id> <file|dir>... [--delete path] [--summary s]
                                      Save local files into an exhibit as a new version
@@ -87,6 +87,7 @@ async function main(argv: string[]) {
       user: { type: 'boolean' },
       remove: { type: 'boolean' },
       command: { type: 'string' },
+      entry: { type: 'string' },
     },
     strict: false,
   });
@@ -215,11 +216,16 @@ async function main(argv: string[]) {
       if (!name || !type.success || !rest.length) throw new Error('Usage: arteffect create --name <name> --type html|markdown|svg|data|canvas <file|dir>...');
       const store = str('store');
       if (store && store !== 'home' && store !== 'repo') throw new Error('--store must be home or repo');
+      const files = await readLocalFiles(rest);
+      // One file named anything (notes.md, not just index.md) is the entry.
+      const only = Object.keys(files);
+      const entry = str('entry') ?? (only.length === 1 && only[0] !== DEFAULT_ENTRY[type.data] ? only[0] : undefined);
       const snap = await ws.create({
         name,
         type: type.data,
+        entry,
         description: str('description'),
-        files: await readLocalFiles(rest),
+        files,
         store: store as 'home' | 'repo' | undefined,
         summary: str('summary'),
         provenance: provenance(),

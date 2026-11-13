@@ -120,7 +120,7 @@ The CLI covers what the MCP tools do, so any agent that can run a shell can make
   arteffect ls [query]               List exhibits
   arteffect show <id> [--version v] [--out dir]
                                      Print an exhibit's manifest and files, or write its files to a folder
-  arteffect create --name <n> --type <t> <file|dir>... [--store repo] [--summary s]
+  arteffect create --name <n> --type <t> <file|dir>... [--entry f] [--store repo] [--summary s]
                                      Make an exhibit from local files (a folder adds its files)
   arteffect write <id> <file|dir>... [--delete path] [--summary s]
                                      Save local files into an exhibit as a new version

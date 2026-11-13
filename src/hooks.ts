@@ -301,7 +301,7 @@ export function agentsMdBlock(cli: string): string {
   return `${MD_START}
 ## Exhibits and feedback (arteffect)
 
-Save pages, dashboards, documents, diagrams and data you make for the user as arteffect exhibits, so they keep version history and the user can review them with \`${cli} dev\`. Use the exhibit_* MCP tools if you have them; otherwise use the CLI:
+When the user asks for an exhibit, or for a page, dashboard, document, diagram or data view they want to keep or review, save it as an arteffect exhibit so it has version history and they can see it with \`${cli} dev\`. Don't turn ordinary project files into exhibits. Use the exhibit_* MCP tools if you have them; otherwise use the CLI:
 
 - \`${cli} ls\` to find an existing exhibit before making a new one.
 - \`${cli} create --name "Name" --type html index.html\` to make one from local files (types: html, markdown, svg, data, canvas).
