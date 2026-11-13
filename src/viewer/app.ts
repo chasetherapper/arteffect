@@ -287,6 +287,7 @@ export const APP_HTML = /* html */ `<!doctype html>
   <nav class="xtabs" id="xtabs" aria-label="Open exhibits"></nav>
   <div class="menuwrap"><button class="ib" id="addTab" aria-label="Open an exhibit (/)" title="Open an exhibit (/)" aria-haspopup="dialog" aria-expanded="false"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button><div id="picker"></div></div>
   <span class="grow" data-tauri-drag-region></span>
+  <button class="ib" data-find aria-label="Search exhibits (/)" title="Search exhibits (/)"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg></button>
   <button class="ib" data-settings aria-label="Settings" title="Settings"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
 </header>
 <nav id="side" aria-label="Exhibits">
@@ -568,7 +569,11 @@ function whoMade(h) {
 }
 function agoLong(iso) {
   const a = ago(iso);
-  return a === 'now' ? 'just now' : /[mh]$/.test(a) ? a + ' ago' : a;
+  if (a === 'now') return 'just now';
+  if (/[mh]$/.test(a)) return a + ' ago';
+  if (a === 'yesterday') return a;
+  const d = new Date(iso);
+  return d.toLocaleDateString(undefined, d.getFullYear() === new Date().getFullYear() ? { month: 'short', day: 'numeric' } : { month: 'short', day: 'numeric', year: 'numeric' });
 }
 /** The shown version as "v12", plus its history entry. */
 function shownVersion() {
@@ -1267,6 +1272,7 @@ document.addEventListener('pointerdown', (e) => {
   if (pickerOn && !e.target.closest('#picker, #addTab')) togglePicker(false);
 });
 $('#addTab').onclick = () => togglePicker();
+document.querySelectorAll('[data-find]').forEach((b) => (b.onclick = (e) => { e.stopPropagation(); togglePicker(true); }));
 document.querySelectorAll('[data-settings]').forEach((b) => (b.onclick = () => openSettings()));
 
 $('#searchBtn').onclick = () => { const s = $('#search'); s.classList.toggle('on'); if (s.classList.contains('on')) $('#q').focus(); else { $('#q').value = ''; state.q = ''; renderList(); } };
