@@ -6,9 +6,13 @@ import { marked } from 'marked';
 import { userInfo } from 'node:os';
 import { addComment, updateThread } from '../comments.js';
 import { parseCanvas, type Manifest } from '../manifest.js';
-import { NotFoundError } from '../store.js';
+import { NotFoundError, type ElementAnchor } from '../store.js';
+import { livePresence } from '../presence.js';
 import type { Workspace } from '../workspace.js';
 import { APP_HTML } from './app.js';
+import { INSPECT_JS } from './inspect.js';
+
+const INSPECT_TAG = '<script src="/__arteffect/inspect.js"></script>';
 
 export interface ViewerOptions {
   /** Port for the app. The sandboxed content is served on its own port. 0 picks free ports. */
@@ -98,6 +102,17 @@ async function readBody(req: IncomingMessage, limit = 1_000_000): Promise<string
   return Buffer.concat(chunks).toString('utf8');
 }
 
+const str = (v: unknown, max: number) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : undefined);
+
+/** Keeps only the element fields a comment stores, at sane sizes. The frame that sent them is untrusted. */
+function cleanElement(e: unknown): ElementAnchor | undefined {
+  if (!e || typeof e !== 'object') return undefined;
+  const o = e as Record<string, unknown>;
+  const selector = str(o.selector, 500);
+  if (!selector) return undefined;
+  return { selector, tag: str(o.tag, 120) ?? 'element', text: str(o.text, 300), html: str(o.html, 2000), file: str(o.file, 300) };
+}
+
 function userName(): string {
   try {
     return userInfo().username || 'you';
@@ -119,12 +134,17 @@ function json(res: ServerResponse, status: number, value: unknown) {
 export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}): Promise<Viewer> {
   const host = opts.host ?? '127.0.0.1';
   const clients = new Set<ServerResponse>();
+  /** Connected agents, as the viewer shows them. */
+  const agents = () => livePresence(workspace.home.root).map((a) => ({ agent: a.agent ?? 'agent', repo: a.repo ?? null, since: a.startedAt }));
 
   // ---- sandboxed content origin ---------------------------------------------
   const content = createServer(async (req, res) => {
     try {
       await drainBody(req);
       const url = new URL(req.url ?? '/', 'http://x');
+      if (url.pathname === '/__arteffect/inspect.js') {
+        return send(res, 200, INSPECT_JS, { 'content-type': MIME.js, 'x-content-type-options': 'nosniff', 'cross-origin-resource-policy': 'cross-origin' });
+      }
       const match = url.pathname.match(/^\/a\/([a-z0-9-]+)\/([0-9a-f]{4,64}|latest)(?:\/(.*))?$/);
       if (!match) return send(res, 404, 'Not found');
       const [, id, versionParam, rawPath] = match;
@@ -137,23 +157,27 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
         'cross-origin-resource-policy': 'cross-origin',
         'referrer-policy': 'no-referrer',
       };
+      // The viewer asks for ?inspect=1 so people can point comments at elements.
+      const inspect = url.searchParams.has('inspect');
+      const html = (body: string) => (inspect ? body + INSPECT_TAG : body);
       const path = rawPath ? decodeURIComponent(rawPath) : '';
       const isEntry = path === '' || path === snap.manifest.entry;
       if (isEntry && snap.manifest.type === 'markdown') {
-        const html = await marked.parse(snap.files[snap.manifest.entry], { async: true });
-        return send(res, 200, page(snap.manifest.name, html), { ...headers, 'content-type': MIME.html });
+        const md = await marked.parse(snap.files[snap.manifest.entry], { async: true });
+        return send(res, 200, html(page(snap.manifest.name, md)), { ...headers, 'content-type': MIME.html });
       }
       if (isEntry && snap.manifest.type === 'data') {
         const body = `<pre>${escapeHtml(snap.files[snap.manifest.entry])}</pre>`;
-        return send(res, 200, page(snap.manifest.name, body), { ...headers, 'content-type': MIME.html });
+        return send(res, 200, html(page(snap.manifest.name, body)), { ...headers, 'content-type': MIME.html });
       }
       if (isEntry && snap.manifest.type === 'svg') {
         const style = 'html,body{margin:0;height:100%}body{display:grid;place-items:center;background:#fff}img{max-width:100%;max-height:100%}';
-        return send(res, 200, page(snap.manifest.name, `<img src="${escapeHtml(snap.manifest.entry)}" alt="">`, style), { ...headers, 'content-type': MIME.html });
+        return send(res, 200, html(page(snap.manifest.name, `<img src="${escapeHtml(snap.manifest.entry)}" alt="">`, style)), { ...headers, 'content-type': MIME.html });
       }
       const file = isEntry ? snap.manifest.entry : path;
       if (!(file in snap.files)) return send(res, 404, 'Not found', headers);
-      return send(res, 200, snap.files[file], { ...headers, 'content-type': mimeFor(file) });
+      const type = mimeFor(file);
+      return send(res, 200, type === MIME.html ? html(snap.files[file]) : snap.files[file], { ...headers, 'content-type': type });
     } catch (err) {
       return send(res, err instanceof NotFoundError ? 404 : 500, err instanceof Error ? err.message : 'Error');
     }
@@ -177,10 +201,12 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
       if (p === '/api/events') {
         res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive' });
         res.write(`event: hello\ndata: ${JSON.stringify({ boot: BOOT_ID })}\n\n`);
+        res.write(`event: presence\ndata: ${JSON.stringify({ agents: agents() })}\n\n`);
         clients.add(res);
         req.on('close', () => clients.delete(res));
         return;
       }
+      if (p === '/api/presence') return json(res, 200, { agents: agents() });
       if (p === '/api/exhibits') {
         return json(res, 200, { contentOrigin, repo: workspace.repo ? workspace.repoPath : null, exhibits: await workspace.list() });
       }
@@ -270,6 +296,7 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
         artboard: typeof a.artboard === 'string' ? a.artboard : undefined,
         x: Number.isFinite(a.x) ? Math.min(1, Math.max(0, a.x)) : undefined,
         y: Number.isFinite(a.y) ? Math.min(1, Math.max(0, a.y)) : undefined,
+        element: cleanElement(a.element),
       };
       const thread = await addComment(workspace, add[1], { body: String(body.body ?? ''), author: person, anchor });
       return json(res, 200, { thread });
@@ -317,6 +344,14 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
       if (cur.mtimeMs !== prev.mtimeMs) schedule();
     });
   }
+  // Agents come and go without touching any exhibit, so presence is polled.
+  let lastPresence = JSON.stringify(agents());
+  const presencePoll = setInterval(() => {
+    const now = JSON.stringify(agents());
+    if (now === lastPresence) return;
+    lastPresence = now;
+    for (const c of clients) c.write(`event: presence\ndata: ${JSON.stringify({ agents: JSON.parse(now) })}\n\n`);
+  }, 3000);
   const heartbeat = setInterval(() => {
     for (const c of clients) c.write(': ping\n\n');
   }, 25_000);
@@ -336,6 +371,7 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
     contentOrigin,
     async close() {
       clearInterval(heartbeat);
+      clearInterval(presencePoll);
       clearTimeout(timer);
       for (const w of watchers) w.close();
       for (const ref of refs) unwatchFile(ref);

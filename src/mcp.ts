@@ -3,7 +3,9 @@ import { z } from 'zod';
 import { ExhibitTypeSchema, ProvenanceSchema } from './manifest.js';
 import { VersionConflictError, type ExhibitSnapshot } from './store.js';
 import { Workspace } from './workspace.js';
-import { listFeedback, updateThread } from './comments.js';
+import { listFeedback, updateThread, type FeedbackItem } from './comments.js';
+import { SUPPORTED_PROTOCOL_VERSIONS } from '@modelcontextprotocol/server';
+import type { FeedbackEvent } from './channel.js';
 
 export const SERVER_NAME = 'arteffect';
 export const SERVER_VERSION = '0.1.0';
@@ -16,7 +18,7 @@ Exhibits live in a home store shared across every repo, or in the current repo's
 - Pass provenance (your agent name, model and task) on every write so people can see who changed what.
 - After creating or changing one, tell the user its id and that they can view it with "arteffect dev".
 - For UI design and iteration, use type "canvas": canvas.json holds pages of artboards, and each artboard shows its own HTML file at a position and size on the canvas, e.g. {"pages":[{"id":"main","name":"Main","artboards":[{"id":"home","name":"Home","file":"boards/home.html","x":0,"y":0,"width":1280,"height":800}]}]}. To iterate, add a new artboard and file next to the old one (x + width + 80) instead of overwriting it, so people can compare.
-- People leave comments in the viewer. Call exhibit_feedback_list to see open feedback, make the change, then exhibit_feedback_reply with status "addressed" and a short note on what you changed.`;
+- People leave comments in the viewer. Call exhibit_feedback_list to see open feedback, make the change, then exhibit_feedback_reply with status "addressed" and a short note on what you changed. A comment pinned to an element includes its selector and HTML: change that element.`;
 
 const storeArg = z.enum(['home', 'repo']);
 const repoArg = z
@@ -35,7 +37,55 @@ const editSchema = z.object({
 export interface ServerOptions {
   /** Repo whose store to include, besides the home store. */
   repoPath?: string;
+  /**
+   * Declare the Claude Code channel capability, so new comments can be pushed into a
+   * running session (see watchFeedback). Claude Code registers channels only on the
+   * pre-2026 handshake, so this also keeps the server on that protocol era.
+   */
+  channel?: boolean;
 }
+
+/** One feedback thread as plain text for an agent: where it is pinned and what was said. */
+export function formatThread(t: FeedbackItem): string {
+  const where = [t.anchor?.page && `page ${t.anchor.page}`, t.anchor?.artboard && `artboard ${t.anchor.artboard}`].filter(Boolean).join(', ');
+  const el = t.anchor?.element;
+  const target = el
+    ? `\n    On ${el.tag}${el.text ? ` "${el.text}"` : ''}${el.file ? ` in ${el.file}` : ''}\n    Selector: ${el.selector}${el.html ? `\n    HTML: ${el.html}` : ''}`
+    : '';
+  const thread = t.messages.map((m) => `    ${m.author.name}: ${m.body}`).join('\n');
+  return `${t.exhibit.id} · thread ${t.id} · ${t.status}${where ? ` · ${where}` : ''} · on ${short(t.version)}${target}\n${thread}`;
+}
+
+export const FEEDBACK_URI = 'arteffect://feedback';
+const live = new WeakMap<McpServer, { subscriptions: Set<string>; channel: boolean }>();
+
+/**
+ * Tells a connected client about a new comment: a standard resources/updated notice for
+ * clients subscribed to the feedback (or that exhibit's) resource, and, when the server was
+ * built with `channel`, a Claude Code channel event that puts the comment in front of the
+ * agent in its running session.
+ */
+export async function notifyFeedback(server: McpServer, e: FeedbackEvent): Promise<void> {
+  const state = live.get(server);
+  if (!state || !server.isConnected()) return;
+  for (const uri of [FEEDBACK_URI, `arteffect://exhibit/${e.thread.exhibit.id}`]) {
+    if (state.subscriptions.has(uri)) await server.server.sendResourceUpdated({ uri }).catch(() => {});
+  }
+  if (!state.channel) return;
+  const lead = e.isNew ? `New comment on exhibit "${e.thread.exhibit.name}"` : `New reply on exhibit "${e.thread.exhibit.name}"`;
+  await server.server
+    .notification({
+      method: 'notifications/claude/channel',
+      params: {
+        content: `${lead}:\n${formatThread(e.thread)}\n\nMake the change, then call exhibit_feedback_reply with id "${e.thread.exhibit.id}", thread "${e.thread.id}" and status "addressed".`,
+        meta: { exhibit: e.thread.exhibit.id, thread: e.thread.id },
+      },
+    } as never)
+    .catch(() => {});
+}
+
+const CHANNEL_INSTRUCTIONS = `
+- New comments may also arrive on their own as <channel source="arteffect"> events while you work. Each one is a person's feedback on an exhibit, in the same form exhibit_feedback_list gives. Treat it like a request from the user: make the change, then call exhibit_feedback_reply with status "addressed". If you are in the middle of something else, finish or pause it first and say what you are picking up.`;
 
 /** Builds the arteffect MCP server. */
 export function createServer(opts: ServerOptions = {}): McpServer {
@@ -46,7 +96,18 @@ export function createServer(opts: ServerOptions = {}): McpServer {
     return workspaces.get(key)!;
   };
 
-  const server = new McpServer({ name: SERVER_NAME, version: SERVER_VERSION }, { instructions: INSTRUCTIONS });
+  const server = new McpServer(
+    { name: SERVER_NAME, version: SERVER_VERSION },
+    opts.channel
+      ? {
+          instructions: INSTRUCTIONS + CHANNEL_INSTRUCTIONS,
+          capabilities: { experimental: { 'claude/channel': {} } },
+          supportedProtocolVersions: SUPPORTED_PROTOCOL_VERSIONS.filter((v) => !v.startsWith('2026')),
+        }
+      : { instructions: INSTRUCTIONS },
+  );
+  const subscriptions = new Set<string>();
+  live.set(server, { subscriptions, channel: !!opts.channel });
 
   server.registerTool(
     'exhibit_create',
@@ -236,7 +297,7 @@ export function createServer(opts: ServerOptions = {}): McpServer {
     {
       title: 'List feedback',
       description:
-        'List comment threads people left on exhibits in the viewer, oldest first. Defaults to open threads across all exhibits. Each thread says which exhibit, version, canvas page and artboard it is pinned to.',
+        'List comment threads people left on exhibits in the viewer, oldest first. Defaults to open threads across all exhibits. Each thread says which exhibit, version, canvas page and artboard it is pinned to, and, when someone clicked a specific element, the file, selector, text and HTML of that element so you can find it.',
       inputSchema: z.object({
         id: z.string().optional().describe('Only this exhibit'),
         status: z.enum(['open', 'addressed', 'resolved', 'all']).optional().describe('Default "open"'),
@@ -247,11 +308,7 @@ export function createServer(opts: ServerOptions = {}): McpServer {
     (args) =>
       run(async () => {
         const items = await listFeedback(await workspace(args.repo), { id: args.id, status: args.status });
-        const lines = items.map((t) => {
-          const where = [t.anchor?.page && `page ${t.anchor.page}`, t.anchor?.artboard && `artboard ${t.anchor.artboard}`].filter(Boolean).join(', ');
-          const thread = t.messages.map((m) => `    ${m.author.name}: ${m.body}`).join('\n');
-          return `${t.exhibit.id} · thread ${t.id} · ${t.status}${where ? ` · ${where}` : ''} · on ${short(t.version)}\n${thread}`;
-        });
+        const lines = items.map(formatThread);
         return { content: [text(lines.length ? lines.join('\n\n') : 'No feedback.')], structuredContent: { threads: items } };
       }),
   );
@@ -281,6 +338,31 @@ export function createServer(opts: ServerOptions = {}): McpServer {
         return { content: [text(`Thread ${t.id} on ${args.id} is ${t.status}.`)], structuredContent: { thread: t } };
       }),
   );
+
+  server.registerResource(
+    'feedback',
+    FEEDBACK_URI,
+    {
+      title: 'Open feedback',
+      description: 'Open comment threads people left on exhibits. Subscribe to be told when someone comments.',
+      mimeType: 'text/plain',
+    },
+    async (uri) => {
+      const items = await listFeedback(await workspace());
+      return { contents: [{ uri: uri.href, mimeType: 'text/plain', text: items.length ? items.map(formatThread).join('\n\n') : 'No feedback.' }] };
+    },
+  );
+  // Standard MCP change notices: a client that subscribes to the feedback resource gets
+  // notifications/resources/updated when someone comments (see notifyFeedback).
+  server.server.registerCapabilities({ resources: { subscribe: true } });
+  server.server.setRequestHandler('resources/subscribe', async (req) => {
+    subscriptions.add(req.params.uri);
+    return {};
+  });
+  server.server.setRequestHandler('resources/unsubscribe', async (req) => {
+    subscriptions.delete(req.params.uri);
+    return {};
+  });
 
   server.registerResource(
     'exhibit',
