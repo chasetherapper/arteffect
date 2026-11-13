@@ -1,5 +1,6 @@
 import { mkdir, readFile, rename, rmdir, stat, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { realpathSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 import { listFeedback, type FeedbackItem } from './comments.js';
 import { homeStorePath, type Workspace } from './workspace.js';
 
@@ -27,11 +28,68 @@ export interface Handover {
 }
 
 const LEDGER = 'delivered.json';
+const REPOS = 'exhibit-repos.json';
 const LOCK = 'delivered.lock';
 const STALE_LOCK_MS = 10_000;
 
 function paths(home = homeStorePath()) {
-  return { ledger: join(home, LEDGER), lock: join(home, LOCK) };
+  return { ledger: join(home, LEDGER), lock: join(home, LOCK), repos: join(home, REPOS) };
+}
+
+function canonical(p: string): string {
+  try {
+    return realpathSync(p);
+  } catch {
+    return resolve(p);
+  }
+}
+
+/**
+ * Which project folders each exhibit was made or edited from, so a comment goes to an
+ * agent working on that project and not to whichever idle agent asks first. Kept in the
+ * home store as `exhibit-repos.json`.
+ */
+export async function noteRepo(id: string, repoPath: string | undefined): Promise<void> {
+  if (!repoPath) return;
+  const { repos, lock } = paths();
+  const repo = canonical(repoPath);
+  await mkdir(homeStorePath(), { recursive: true });
+  await withLock(lock, async () => {
+    let all: Record<string, string[]> = {};
+    try {
+      all = JSON.parse(await readFile(repos, 'utf8')).exhibits ?? {};
+    } catch {
+      // First one.
+    }
+    const list = all[id] ?? [];
+    if (list.includes(repo)) return;
+    all[id] = [...list, repo];
+    const tmp = `${repos}.${process.pid}.tmp`;
+    await writeFile(tmp, JSON.stringify({ exhibits: all }, null, 2) + '\n');
+    await rename(tmp, repos);
+  }).catch(() => {
+    // Routing is a convenience; never fail an edit over it.
+  });
+}
+
+async function readRepos(): Promise<Record<string, string[]>> {
+  try {
+    return JSON.parse(await readFile(paths().repos, 'utf8')).exhibits ?? {};
+  } catch {
+    return {};
+  }
+}
+
+/**
+ * Keeps the threads an agent working in `repoPath` should get: exhibits in that repo's
+ * own store, and home-store exhibits made or edited from that folder. Exhibits with no
+ * record (made before arteffect kept one, or by hand) go to no agent automatically;
+ * `arteffect feedback list` still shows them.
+ */
+export async function forRepo(repoPath: string): Promise<(t: FeedbackItem) => boolean> {
+  const repo = canonical(repoPath);
+  const repos = await readRepos();
+  return (t) => t.exhibit.store === 'repo' || (repos[t.exhibit.id] ?? []).includes(repo);
 }
 
 async function readLedger(file: string): Promise<Record<string, DeliveryRecord>> {
@@ -86,12 +144,19 @@ export async function peekFeedback(ws: Workspace): Promise<Handover> {
  * Takes every open comment no agent has been handed yet, records it as handed to `to`,
  * and returns it. Safe to call from several processes at once.
  */
-export async function claimFeedback(ws: Workspace, to: { agent: string; session?: string }, filter?: (t: FeedbackItem) => boolean): Promise<Handover> {
+export async function claimFeedback(
+  ws: Workspace,
+  to: { agent: string; session?: string },
+  filter?: (t: FeedbackItem) => boolean,
+  opts: { scoped?: boolean } = {},
+): Promise<Handover> {
   const { ledger, lock } = paths();
   await mkdir(homeStorePath(), { recursive: true });
+  // Unless told otherwise, an agent only gets comments on its own project's exhibits.
+  const scope = opts.scoped !== false && ws.repoPath ? await forRepo(ws.repoPath) : undefined;
   return withLock(lock, async () => {
     const records = await readLedger(ledger);
-    const items = (await listFeedback(ws)).filter((t) => !filter || filter(t));
+    const items = (await listFeedback(ws)).filter((t) => (!filter || filter(t)) && (!scope || scope(t)));
     const { threads, ids } = pendingIn(items, records);
     if (!ids.length) return { threads, count: 0, ids };
     const at = new Date().toISOString();

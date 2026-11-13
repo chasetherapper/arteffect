@@ -4,7 +4,7 @@ import { ExhibitTypeSchema, ProvenanceSchema } from './manifest.js';
 import { VersionConflictError, type ExhibitSnapshot } from './store.js';
 import { Workspace } from './workspace.js';
 import { listFeedback, updateThread, type FeedbackItem } from './comments.js';
-import { claimFeedback } from './delivery.js';
+import { claimFeedback, noteRepo } from './delivery.js';
 import { SUPPORTED_PROTOCOL_VERSIONS } from '@modelcontextprotocol/server';
 import type { FeedbackEvent } from './channel.js';
 
@@ -143,6 +143,7 @@ export function createServer(opts: ServerOptions = {}): McpServer {
           ...args,
           permissions: args.network ? { network: args.network } : undefined,
         });
+        await noteRepo(snap.manifest.id, ws.repoPath);
         return { content: [text(`Created ${snap.manifest.id} at version ${short(snap.version)} in the ${snap.store} store.`)], structuredContent: brief(snap) };
       }),
   );
@@ -190,6 +191,7 @@ export function createServer(opts: ServerOptions = {}): McpServer {
           summary: args.summary,
           provenance: args.provenance,
         });
+        await noteRepo(args.id, ws.repoPath);
         return { content: [text(`${args.id} is now at version ${short(snap.version)}.`)], structuredContent: brief(snap) };
       }),
   );
@@ -278,6 +280,7 @@ export function createServer(opts: ServerOptions = {}): McpServer {
       run(async () => {
         const ws = await workspace(args.repo);
         const snap = await ws.storeFor(args.id).revert(args.id, args.version, args.provenance);
+        await noteRepo(args.id, ws.repoPath);
         return { content: [text(`Reverted ${args.id} to ${short(args.version)}; new version ${short(snap.version)}.`)], structuredContent: brief(snap) };
       }),
   );
