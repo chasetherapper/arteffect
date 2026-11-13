@@ -180,15 +180,14 @@ export const APP_HTML = /* html */ `<!doctype html>
   #modal { display: contents; }
   body.h { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
   body.h #side { display: none; }
-  body.h #top { display: flex; align-items: flex-end; gap: 4px; height: 44px; padding: 0 10px 0 12px; background: var(--bar); min-width: 0; }
+  body.h #top { display: flex; align-items: center; gap: 4px; height: 44px; padding: 0 10px 0 12px; background: var(--bar); min-width: 0; user-select: none; -webkit-user-select: none; cursor: default; }
   body.h #main { padding: 0; }
   body.h .card { border-radius: 0; box-shadow: none; }
   body.h .card > .head { display: none; }
-  .xtabs { display: flex; align-items: flex-end; gap: 2px; min-width: 0; overflow: hidden; }
-  .xtab { display: flex; align-items: center; gap: 4px; flex: 0 1 176px; min-width: 72px; height: 34px; padding: 0 4px 0 12px; border-radius: 9px 9px 0 0; color: var(--soft); text-decoration: none; }
+  .xtabs { display: flex; align-items: center; gap: 4px; min-width: 0; overflow: hidden; padding: 2px; }
+  .xtab { display: flex; align-items: center; gap: 4px; flex: 0 1 176px; min-width: 72px; height: 28px; padding: 0 3px 0 12px; border-radius: 8px; color: var(--soft); text-decoration: none; }
   .xtab:hover { background: color-mix(in srgb, var(--panel) 45%, transparent); }
-  .xtab[aria-current="true"] { background: var(--panel); color: var(--fg); font-weight: 500; }
-  body.focus .xtab[aria-current="true"] { background: var(--bg); }
+  .xtab[aria-current="true"] { background: var(--panel); color: var(--fg); font-weight: 500; box-shadow: 0 1px 2px rgb(0 0 0 / 8%), var(--ring); }
   .xtab .n { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .xtab .x { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--muted); opacity: 0; }
   .xtab:hover .x, .xtab[aria-current="true"] .x, .xtab .x:focus-visible { opacity: 1; }
