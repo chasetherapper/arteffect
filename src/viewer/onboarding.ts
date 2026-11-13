@@ -13,16 +13,96 @@ export const ONBOARDING_CSS = String.raw`
   .ob { position: relative; width: 1180px; height: 820px; max-width: 100%; max-height: 100%; display: flex; overflow: hidden; border-radius: 14px; background: var(--panel); box-shadow: var(--pop); font-size: 14px; -webkit-font-smoothing: antialiased; }
   .ob-bg.full .ob { width: 100%; height: 100%; border-radius: 0; box-shadow: none; }
   .ob-art { flex: none; width: 43%; max-width: 480px; position: relative; overflow: hidden; background-color: var(--ghost); background-image: radial-gradient(var(--line) 1.2px, transparent 1.2px); background-size: 18px 18px; border-right: 1px solid var(--line); }
-  .ob-art .stage { position: absolute; left: 50%; top: 50%; width: 480px; height: 720px; margin: -360px 0 0 -240px; }
+  .ob-art .ob-stage { position: absolute; left: 50%; top: 50%; width: 480px; height: 720px; margin: -360px 0 0 -240px; }
   .ob-art .mark { position: absolute; left: 28px; bottom: 26px; display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; letter-spacing: -0.01em; }
   .ob-art .drag { position: absolute; left: 0; right: 0; top: 0; height: 44px; }
   .ob-card { position: absolute; border-radius: 12px; background: var(--panel); box-shadow: 0 1px 2px rgb(0 0 0 / 6%), 0 18px 40px rgb(0 0 0 / 10%); box-sizing: border-box; }
   .ob-bar { display: block; border-radius: 3px; background: var(--sel); }
   .ob-bubble { padding: 9px 12px; border-radius: 4px 12px 12px 12px; background: var(--panel); box-shadow: 0 1px 2px rgb(0 0 0 / 6%), 0 10px 24px rgb(0 0 0 / 10%); font-size: 12px; line-height: 1.45; white-space: nowrap; }
   .ob-av { flex: none; width: 26px; height: 26px; border-radius: 50%; background: var(--accent); color: #fff; font-size: 11px; font-weight: 600; display: flex; align-items: center; justify-content: center; }
-  .ob-tile { position: absolute; width: 64px; height: 64px; border-radius: 18px; background: #fff; display: flex; align-items: center; justify-content: center; transition: box-shadow 200ms, opacity 200ms; }
-  .ob-tile.on { box-shadow: 0 0 0 1.5px var(--fg), 0 12px 28px rgb(0 0 0 / 12%); }
-  .ob-tile.off { opacity: 0.5; box-shadow: 0 0 0 1px var(--line); }
+  /* Left panel motion. Each step's scene plays when the step opens; the panel is kept across
+     repaints of the same step so clicks on the right don't restart it. */
+  .ob-art { --obe: cubic-bezier(.22,1,.36,1); --obt: 9s; }
+  .ob-art .sc0 .c1 { animation: obk-c1 var(--obt) var(--obe) infinite; }
+  .ob-art .sc0 .c2 { animation: obk-c2 var(--obt) var(--obe) infinite; }
+  .ob-art .sc0 .ob-head { animation: obk-head var(--obt) var(--obe) infinite; }
+  .ob-art .sc0 .cm { animation: obk-pop var(--obt) var(--obe) infinite; transform-origin: 0 0; }
+  .ob-art .sc0 .pill { animation: obk-pill var(--obt) var(--obe) infinite; }
+  .ob-art .sc0 .ver { animation: obk-ver var(--obt) var(--obe) infinite; }
+  .ob-art .sc0 .ob-dot { animation: obk-pulse 1.2s ease-in-out infinite; }
+  .ob-art .sc0 .ob-float { position: absolute; inset: 0; animation: obk-float 6s ease-in-out infinite; }
+  @keyframes obk-c1 { 0% { opacity: 0; transform: translate(-30px,30px) rotate(-14deg); } 9%,92% { opacity: 1; transform: rotate(-6deg); } 100% { opacity: 0; transform: rotate(-6deg) translateY(-10px); } }
+  @keyframes obk-c2 { 0%,4% { opacity: 0; transform: translate(30px,40px) rotate(12deg); } 14%,92% { opacity: 1; transform: rotate(4deg); } 100% { opacity: 0; transform: rotate(4deg) translateY(-10px); } }
+  @keyframes obk-head { 0%,58% { width: 150px; background: var(--fg); } 62% { width: 150px; background: var(--accent); } 68% { width: 96px; background: var(--accent); } 76%,100% { width: 96px; background: var(--fg); } }
+  @keyframes obk-pop { 0%,20% { opacity: 0; transform: scale(.6) translateY(8px); } 25%,92% { opacity: 1; transform: none; } 100% { opacity: 0; } }
+  @keyframes obk-pill { 0%,34% { opacity: 0; transform: translateY(16px); } 40%,92% { opacity: 1; transform: none; } 100% { opacity: 0; } }
+  @keyframes obk-ver { 0%,66% { opacity: 0; transform: scale(.6); } 70%,92% { opacity: 1; transform: none; } 100% { opacity: 0; } }
+  @keyframes obk-pulse { 0%,100% { transform: scale(1); opacity: 1; } 50% { transform: scale(1.6); opacity: .5; } }
+  @keyframes obk-float { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-6px); } }
+
+  .ob-art .sc1 .tree { animation: obk-in .9s var(--obe) both; }
+  .ob-art .sc1 .ob-srow { display: flex; align-items: center; gap: 10px; height: 38px; padding: 0 10px 0 22px; color: var(--muted); opacity: 0; animation: obk-row .7s var(--obe) forwards; animation-delay: calc(.35s + var(--i) * .28s); }
+  .ob-art .sc1 .ob-srow svg { animation: obk-ic .7s var(--obe) both; animation-delay: calc(.35s + var(--i) * .28s); }
+  .ob-art .sc1 .nm { font-weight: 500; color: var(--fg); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; clip-path: inset(0 100% 0 0); animation: obk-nm .8s var(--obe) forwards; animation-delay: calc(.45s + var(--i) * .28s); }
+  .ob-art .sc1 .more { padding: 6px 10px 6px 48px; font-size: 12px; color: var(--muted); }
+  @keyframes obk-in { from { opacity: 0; transform: translateY(24px) scale(.98); } to { opacity: 1; transform: none; } }
+  @keyframes obk-row { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+  @keyframes obk-nm { to { clip-path: inset(0 0 0 0); } }
+  @keyframes obk-ic { 0% { transform: scale(.4); } 60% { transform: scale(1.12); } 100% { transform: none; } }
+
+  .ob-art .sc2 { position: absolute; left: 240px; top: 330px; width: 0; height: 0; perspective: 900px; perspective-origin: 0 -40px; }
+  .ob-art .sc2 .plane { position: absolute; left: 0; top: 0; transform-style: preserve-3d; transform: rotateX(64deg); }
+  .ob-art .sc2 .spin { position: absolute; left: 0; top: 0; transform-style: preserve-3d; animation: obk-spin 48s linear infinite; }
+  .ob-art .sc2 .cs { transform-style: preserve-3d; animation: obk-spin 48s linear infinite reverse; }
+  .ob-art .sc2 .arm, .ob-art .sc2 .node { position: absolute; left: 0; top: 0; transform-style: preserve-3d; }
+  .ob-art .sc2 .face { position: absolute; left: -30px; top: -30px; width: 60px; height: 60px; transform: rotateX(-64deg); transition: opacity 300ms; }
+  .ob-art .sc2 .ring { position: absolute; left: 0; top: 0; border-radius: 50%; transform: translate(-50%,-50%); }
+  .ob-art .sc2 .ripple { position: absolute; left: 0; top: 0; width: 120px; height: 120px; margin: -60px 0 0 -60px; border-radius: 50%; border: 1px solid color-mix(in srgb, var(--fg) 22%, transparent); animation: obk-ripple 4.8s cubic-bezier(.2,.6,.3,1) infinite; }
+  .ob-art .sc2 .ripple.r2 { animation-delay: 2.4s; }
+  .ob-art .sc2 .glow { position: absolute; left: 0; top: 0; width: 220px; height: 220px; margin: -110px 0 0 -110px; border-radius: 50%; background: radial-gradient(closest-side, color-mix(in srgb, var(--accent) 16%, transparent), transparent); animation: obk-fade 2s ease both; }
+  .ob-art .sc2 .shadow { position: absolute; left: 150px; top: 0; width: 70px; height: 70px; margin: -35px 0 0 -35px; border-radius: 50%; background: radial-gradient(closest-side, rgb(0 0 0 / 22%), transparent); opacity: 0; animation: obk-fade 1.2s var(--obe) forwards; animation-delay: calc(.9s + var(--i) * .32s); }
+  .ob-art .sc2 .tile { position: absolute; left: 0; top: 0; width: 60px; height: 60px; border-radius: 17px; background: linear-gradient(180deg, #ffffff, #f7f6f3); display: flex; align-items: center; justify-content: center; box-shadow: 0 0 0 1px rgb(0 0 0 / 6%), 0 1px 1px rgb(0 0 0 / 4%), 0 8px 16px -6px rgb(0 0 0 / 16%); opacity: 0; filter: blur(10px); transform: scale(.7) translateY(14px); animation: obk-surface 1.3s var(--obe) forwards; animation-delay: calc(.95s + var(--i) * .32s); }
+  .ob-art .sc2 .ok { position: absolute; right: -5px; top: -5px; width: 18px; height: 18px; border-radius: 50%; background: #1b9e4b; color: #fff; display: flex; align-items: center; justify-content: center; box-shadow: 0 0 0 2px #fff, 0 4px 10px rgb(27 158 75 / 35%); transform: scale(0); animation: obk-ok .7s cubic-bezier(.34,1.4,.64,1) forwards; animation-delay: calc(1.75s + var(--i) * .32s); transition: opacity 200ms; }
+  .ob-art .sc2 .ok svg { width: 10px; height: 10px; }
+  .ob-art .sc2 .off .face { opacity: .4; }
+  .ob-art .sc2 .off img { filter: grayscale(1); }
+  .ob-art .sc2 .off .ok { opacity: 0; }
+  .ob-art .sc2 .hub { position: absolute; left: 0; top: 0; width: 76px; height: 76px; border-radius: 22px; background: linear-gradient(160deg, #3a3a38, #151514); display: flex; align-items: center; justify-content: center; box-shadow: inset 0 1px 0 rgb(255 255 255 / 12%), 0 2px 4px rgb(0 0 0 / 20%), 0 12px 24px -8px rgb(0 0 0 / 40%); animation: obk-hub 1s var(--obe) both, obk-breathe 4.8s ease-in-out 1s infinite; }
+  @keyframes obk-spin { to { transform: rotate(360deg); } }
+  @keyframes obk-fade { to { opacity: 1; } }
+  @keyframes obk-surface { to { opacity: 1; filter: blur(0); transform: none; } }
+  @keyframes obk-ok { to { transform: scale(1); } }
+  @keyframes obk-hub { from { opacity: 0; transform: scale(.85); } to { opacity: 1; transform: none; } }
+  @keyframes obk-breathe { 0%,100% { box-shadow: inset 0 1px 0 rgb(255 255 255 / 12%), 0 2px 4px rgb(0 0 0 / 20%), 0 12px 24px -8px rgb(0 0 0 / 40%), 0 0 0 0 rgb(79 91 213 / 0%); } 50% { box-shadow: inset 0 1px 0 rgb(255 255 255 / 12%), 0 2px 4px rgb(0 0 0 / 20%), 0 14px 28px -8px rgb(0 0 0 / 45%), 0 0 0 10px rgb(79 91 213 / 7%); } }
+  @keyframes obk-ripple { 0% { transform: scale(.6); opacity: 0; } 15% { opacity: 1; } 100% { transform: scale(3.2); opacity: 0; } }
+
+  .ob-art .sc3 .ex { animation: obk-rise var(--obt) var(--obe) infinite; }
+  .ob-art .sc3 .you { animation: obk-pop3 var(--obt) var(--obe) infinite; }
+  .ob-art .sc3 .typing { animation: obk-typing var(--obt) var(--obe) infinite; }
+  .ob-art .sc3 .typing i { display: inline-block; width: 5px; height: 5px; margin: 0 1.5px; border-radius: 50%; background: var(--muted); animation: obk-blink 1s ease-in-out infinite; }
+  .ob-art .sc3 .typing i:nth-child(2) { animation-delay: .15s; }
+  .ob-art .sc3 .typing i:nth-child(3) { animation-delay: .3s; }
+  .ob-art .sc3 .reply { animation: obk-reply var(--obt) var(--obe) infinite; }
+  .ob-art .sc3 .v2 { animation: obk-v2 var(--obt) var(--obe) infinite; }
+  .ob-art .sc3 .v3 { animation: obk-v3 var(--obt) var(--obe) infinite; }
+  .ob-art .sc3 .t1 { animation: obk-t1 var(--obt) var(--obe) infinite; }
+  .ob-art .sc3 .t2 { animation: obk-t2 var(--obt) var(--obe) infinite; }
+  @keyframes obk-rise { 0% { opacity: 0; transform: translateY(24px) scale(.98); } 8%,92% { opacity: 1; transform: none; } 100% { opacity: 0; } }
+  @keyframes obk-pop3 { 0%,14% { opacity: 0; transform: translateY(10px) scale(.96); } 20%,92% { opacity: 1; transform: none; } 100% { opacity: 0; } }
+  @keyframes obk-typing { 0%,26% { opacity: 0; transform: translateY(8px); } 30%,46% { opacity: 1; transform: none; } 50%,100% { opacity: 0; } }
+  @keyframes obk-reply { 0%,48% { opacity: 0; transform: translateY(8px); } 54%,92% { opacity: 1; transform: none; } 100% { opacity: 0; } }
+  @keyframes obk-blink { 0%,100% { opacity: .3; } 50% { opacity: 1; } }
+  @keyframes obk-v2 { 0%,50% { opacity: 1; transform: none; } 54%,100% { opacity: 0; transform: translateY(-10px); } }
+  @keyframes obk-v3 { 0%,50% { opacity: 0; transform: translateY(10px); } 54%,92% { opacity: 1; transform: none; } 100% { opacity: 0; } }
+  @keyframes obk-t1 { 0%,51% { opacity: 1; } 52%,100% { opacity: 0; } }
+  @keyframes obk-t2 { 0%,51% { opacity: 0; } 53%,92% { opacity: 1; } 100% { opacity: 0; } }
+  @media (prefers-reduced-motion: reduce) {
+    .ob-art .ob-stage *, .ob-art .ob-stage { animation: none !important; }
+    .ob-art .sc1 .ob-srow, .ob-art .sc2 .shadow, .ob-art .sc2 .tile { opacity: 1; filter: none; transform: none; }
+    .ob-art .sc1 .nm { clip-path: none; }
+    .ob-art .sc2 .ok { transform: none; }
+    .ob-art .sc2 .ripple, .ob-art .sc0 .ver, .ob-art .sc3 .typing, .ob-art .sc3 .v2, .ob-art .sc3 .t1 { display: none; }
+  }
   .ob-main { flex: 1; min-width: 0; display: flex; flex-direction: column; padding: 56px 72px 32px; overflow: auto; }
   .ob-prog { display: flex; align-items: center; gap: 14px; }
   .ob-prog .segs { display: flex; gap: 5px; }
@@ -144,44 +224,67 @@ function obAgentRows() {
 }
 const obPicked = () => ob.s.agents.filter((a) => a.installed && ob.on[a.id]);
 
+const OB_KINDS = ['claude-code', 'codex', 'cursor', 'opencode'];
+const obLive = (k) => ob.s.agents.some((a) => a.kind === k && a.installed && ob.on[a.id]);
+/** Repos for the "Your code" scene: from the folders picked (or offered), in order. */
+function obRepoNames() {
+  const roots = ob.roots.filter((r) => r.selected);
+  const from = roots.length ? roots : ob.roots;
+  const names = [];
+  from.forEach((r) => (r.repoNames || []).forEach((n) => { if (!names.includes(n)) names.push(n); }));
+  return { path: (from[0] || {}).path || '~', names: names, total: from.reduce((t, r) => t + r.repos, 0) };
+}
+/** What the left panel shows; the panel is rebuilt only when this changes. */
+function obArtKey() {
+  if (ob.step === 1) { const r = obRepoNames(); return '1:' + r.path + ':' + r.names.slice(0, 6).join(','); }
+  return String(ob.step);
+}
+
 function obArt() {
   const st = ob.step;
   let h = '';
   if (st === 0) {
-    h += '<div class="ob-card" style="left:92px;top:150px;width:260px;height:190px;transform:rotate(-6deg);padding:16px;display:flex;flex-direction:column;gap:10px">' +
+    h += '<div class="sc0"><div class="ob-float">' +
+      '<div class="ob-card c1" style="left:92px;top:150px;width:260px;height:190px;padding:16px;display:flex;flex-direction:column;gap:10px">' +
       '<span class="ob-bar" style="width:90px;height:8px"></span><span style="flex:1;display:flex;align-items:flex-end;gap:8px">' +
       '<span class="ob-bar" style="flex:1;height:40%"></span><span class="ob-bar" style="flex:1;height:65%"></span><span class="ob-bar" style="flex:1;height:50%"></span><span class="ob-bar" style="flex:1;height:85%;background:var(--accent)"></span></span></div>' +
-      '<div class="ob-card" style="left:150px;top:250px;width:250px;height:200px;transform:rotate(4deg);padding:18px;display:flex;flex-direction:column;gap:9px">' +
-      '<span class="ob-bar" style="width:140px;height:10px;background:var(--fg)"></span>' +
-      ['100%', '92%', '96%', '70%', '100%', '84%'].map((w, i) => '<span class="ob-bar" style="width:' + w + ';height:6px' + (i === 4 ? ';margin-top:6px' : '') + '"></span>').join('') + '</div>' +
-      '<div style="position:absolute;left:236px;top:392px;display:flex;gap:8px;align-items:flex-start"><span class="ob-av" style="box-shadow:0 0 0 3px var(--panel)">' + esc((userInitial())) + '</span><span class="ob-bubble">Make this headline punchier</span></div>' +
-      '<div class="ob-bubble" style="position:absolute;left:104px;top:486px;display:flex;align-items:center;gap:8px;border-radius:15px;padding:6px 12px 6px 8px;color:var(--soft)"><img src="' + LOGO('claude-code') + '" alt="" style="width:16px;height:16px">Your agent is on it<span style="width:6px;height:6px;border-radius:50%;background:var(--live)"></span></div>';
+      '<div class="ob-card c2" style="left:150px;top:250px;width:250px;height:200px;padding:18px;display:flex;flex-direction:column;gap:9px">' +
+      '<span style="display:flex;align-items:center;justify-content:space-between"><span class="ob-bar ob-head" style="height:10px;width:150px;background:var(--fg)"></span><span class="ver" style="font-size:10px;font-weight:600;color:var(--accent)">v2</span></span>' +
+      ['100%', '92%', '96%', '70%', '100%', '84%'].map((w, i) => '<span class="ob-bar" style="width:' + w + ';height:6px' + (i === 4 ? ';margin-top:6px' : '') + '"></span>').join('') + '</div></div>' +
+      '<div class="cm" style="position:absolute;left:236px;top:392px;display:flex;gap:8px;align-items:flex-start"><span class="ob-av" style="box-shadow:0 0 0 3px var(--panel)">' + esc(userInitial()) + '</span><span class="ob-bubble">Make this headline punchier</span></div>' +
+      '<div class="ob-bubble pill" style="position:absolute;left:104px;top:486px;display:flex;align-items:center;gap:8px;border-radius:15px;padding:6px 12px 6px 8px;color:var(--soft)"><img src="' + LOGO('claude-code') + '" alt="" style="width:16px;height:16px">Your agent is on it<span class="ob-dot" style="width:6px;height:6px;border-radius:50%;background:var(--live)"></span></div></div>';
   } else if (st === 1) {
-    const roots = ob.roots.filter((r) => r.selected);
-    const first = roots[0] || ob.roots[0];
-    const names = first ? first.exhibitRepos.slice(0, 3) : [];
-    const rows = names.map((n) => ({ n: n, has: true }));
-    const fill = ['api', 'website', 'notes', 'scripts', 'infra'].filter((x) => !names.includes(x));
-    while (rows.length < 5) rows.push({ n: fill.shift(), has: false });
-    h += '<div class="ob-card" style="left:80px;top:180px;width:320px;padding:10px;display:flex;flex-direction:column;font-size:13px">' +
-      '<span style="height:36px;display:flex;align-items:center;padding:0 10px;color:var(--muted);font:12px ui-monospace,SFMono-Regular,Menlo,monospace">' + esc(first ? first.path : '~/Coding') + '</span>' +
-      rows.map((r) => '<span style="display:flex;align-items:center;gap:10px;height:38px;padding:0 10px 0 22px;border-radius:8px;color:var(--muted);' + (r.has ? 'background:var(--ghost)' : '') + '">' + OB_FOLDER + '<span style="flex:1;font-weight:500;color:var(--fg)">' + esc(r.n) + '</span>' + (r.has ? '<span style="font-size:11px;font-weight:600;color:var(--accent)">exhibits</span>' : '') + '</span>').join('') + '</div>';
+    const r = obRepoNames();
+    const shown = r.names.slice(0, 6);
+    const more = r.total - shown.length;
+    h += '<div class="sc1"><div class="ob-card tree" style="left:80px;top:170px;width:320px;padding:10px;display:flex;flex-direction:column;font-size:13px;overflow:hidden">' +
+      '<span style="height:36px;display:flex;align-items:center;padding:0 10px;color:var(--muted);font:12px ui-monospace,SFMono-Regular,Menlo,monospace;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + esc(r.path) + '</span>' +
+      (shown.length ? shown.map((n, i) => '<span class="ob-srow" style="--i:' + i + '">' + OB_FOLDER + '<span class="nm">' + esc(n) + '</span></span>').join('') : '<span class="ob-srow" style="--i:0"><span class="nm" style="color:var(--muted);font-weight:400">No repos here yet</span></span>') +
+      (more > 0 ? '<span class="ob-srow more" style="--i:' + shown.length + '">and ' + more + ' more</span>' : '') + '</div></div>';
   } else if (st === 2) {
-    const kinds = ['claude-code', 'codex', 'cursor', 'opencode'];
-    const pos = { 'claude-code': [98, 208], codex: [318, 208], cursor: [98, 448], opencode: [318, 448] };
-    const live = (k) => ob.s.agents.some((a) => a.kind === k && a.installed && ob.on[a.id]);
-    h += '<svg width="480" height="720" viewBox="0 0 480 720" fill="none" style="position:absolute;inset:0" aria-hidden="true">' +
-      kinds.map((k) => '<path d="M240 360 L' + (pos[k][0] + 32) + ' ' + (pos[k][1] + 32) + '" stroke="' + (live(k) ? 'var(--fg)' : 'var(--done)') + '" stroke-width="1.5"' + (live(k) ? '' : ' stroke-dasharray="4 5"') + '/>').join('') + '</svg>' +
-      '<span style="position:absolute;left:204px;top:324px;width:72px;height:72px;border-radius:20px;background:#1f1f1e;display:flex;align-items:center;justify-content:center;box-shadow:0 0 0 1px rgb(255 255 255 / 12%),0 18px 40px rgb(0 0 0 / 22%)">' + MARK('#ffffff', 34) + '</span>' +
-      kinds.map((k) => '<span class="ob-tile ' + (live(k) ? 'on' : 'off') + '" style="left:' + pos[k][0] + 'px;top:' + pos[k][1] + 'px"><img src="' + LOGO(k) + '" alt="" style="width:' + (LOGO_SIZE[k] + 12) + 'px;height:' + (LOGO_SIZE[k] + 12) + 'px"></span>').join('');
+    const sizes = { 'claude-code': 32, codex: 38, cursor: 30, opencode: 26 };
+    const arms = OB_KINDS.map((k, i) => {
+      const th = -135 + i * 90;
+      return '<div class="arm' + (obLive(k) ? '' : ' off') + '" data-kind="' + k + '" style="--i:' + i + ';transform:rotate(' + th + 'deg)"><span class="shadow"></span>' +
+        '<div class="node" style="left:150px;transform:rotate(' + (-th) + 'deg)"><div class="cs"><div class="face">' +
+        '<span class="tile"><img src="' + LOGO(k) + '" alt="" style="width:' + sizes[k] + 'px;height:' + sizes[k] + 'px"><span class="ok">' + OB_CHECK + '</span></span></div></div></div></div>';
+    }).join('');
+    h += '<div class="sc2"><div class="plane"><span class="glow"></span>' +
+      '<span class="ring" style="width:300px;height:300px;border:1px solid color-mix(in srgb, var(--fg) 10%, transparent)"></span>' +
+      '<span class="ring" style="width:190px;height:190px;border:1px dashed color-mix(in srgb, var(--fg) 8%, transparent)"></span>' +
+      '<span class="ripple"></span><span class="ripple r2"></span>' +
+      '<div class="spin">' + arms + '<div class="node"><div class="cs"><div class="face" style="left:-38px;top:-38px;width:76px;height:76px"><span class="hub">' + MARK('#ffffff', 34) + '</span></div></div></div></div></div></div>';
   } else {
-    h += '<div style="position:absolute;left:70px;top:150px;width:340px;display:flex;flex-direction:column;gap:14px">' +
-      '<div class="ob-card" style="position:static;overflow:hidden"><div style="height:130px;background:#1f1f1e;padding:20px;box-sizing:border-box;display:flex;flex-direction:column;justify-content:flex-end;gap:6px"><span style="width:60px;height:6px;border-radius:3px;background:var(--accent)"></span><span style="color:#fff;font-size:18px;font-weight:600;letter-spacing:-0.01em">Your first exhibit</span></div>' +
-      '<div style="padding:14px 16px;display:flex;justify-content:space-between;font-size:12px;color:var(--muted)"><span>Made by your agent</span><span style="font-weight:500;color:var(--fg)">v3</span></div></div>' +
-      '<div style="display:flex;gap:8px;align-items:flex-start"><span class="ob-av">' + esc(userInitial()) + '</span><span class="ob-bubble">Make this headline punchier</span></div>' +
-      '<div style="display:flex;gap:8px;align-items:flex-start;padding-left:34px"><span class="ob-av" style="background:#fff;box-shadow:0 0 0 1px var(--line)"><img src="' + LOGO('claude-code') + '" alt="" style="width:15px;height:15px"></span><span class="ob-bubble">Done. Shorter headline, saved as v3.<br><span style="color:var(--live);font-weight:500">Saved a change</span></span></div></div>';
+    h += '<div class="sc3" style="position:absolute;left:70px;top:150px;width:340px;display:flex;flex-direction:column;gap:14px">' +
+      '<div class="ob-card ex" style="position:relative;overflow:hidden"><div style="height:130px;background:#1f1f1e;padding:20px;box-sizing:border-box;display:flex;flex-direction:column;justify-content:flex-end;gap:6px"><span style="width:60px;height:6px;border-radius:3px;background:var(--accent)"></span>' +
+      '<span style="position:relative;height:24px;color:#fff;font-size:18px;font-weight:600;letter-spacing:-0.01em"><span class="t1" style="position:absolute;left:0;top:0;white-space:nowrap">Q3 launch: what we shipped</span><span class="t2" style="position:absolute;left:0;top:0;white-space:nowrap">Q3, shipped</span></span></div>' +
+      '<div style="padding:14px 16px;display:flex;justify-content:space-between;font-size:12px;color:var(--muted)"><span>Made by your agent</span><span style="position:relative;width:20px;height:16px;font-weight:500;color:var(--fg)"><span class="v2" style="position:absolute;right:0">v2</span><span class="v3" style="position:absolute;right:0;color:var(--accent)">v3</span></span></div></div>' +
+      '<div class="you" style="display:flex;gap:8px;align-items:flex-start"><span class="ob-av">' + esc(userInitial()) + '</span><span class="ob-bubble">Make this headline punchier</span></div>' +
+      '<div style="position:relative;height:56px">' +
+      '<div class="typing" style="position:absolute;left:34px;top:0;display:flex;gap:8px;align-items:center"><span class="ob-av" style="background:#fff;box-shadow:0 0 0 1px var(--line)"><img src="' + LOGO('claude-code') + '" alt="" style="width:15px;height:15px"></span><span class="ob-bubble" style="padding:10px 12px"><i></i><i></i><i></i></span></div>' +
+      '<div class="reply" style="position:absolute;left:34px;top:0;display:flex;gap:8px;align-items:flex-start"><span class="ob-av" style="background:#fff;box-shadow:0 0 0 1px var(--line)"><img src="' + LOGO('claude-code') + '" alt="" style="width:15px;height:15px"></span><span class="ob-bubble">Done. Shorter headline, saved as v3.<br><span style="color:var(--live);font-weight:500">Saved a change</span></span></div></div></div>';
   }
-  return '<div class="ob-art" aria-hidden="true"><div class="drag" data-tauri-drag-region></div><div class="stage">' + h + '</div><div class="mark">' + MARK('currentColor', 18) + '<span>arteffect</span></div></div>';
+  return '<div class="ob-art" aria-hidden="true" data-key="' + esc(obArtKey()) + '"><div class="drag" data-tauri-drag-region></div><div class="ob-stage">' + h + '</div><div class="mark">' + MARK('currentColor', 18) + '<span>arteffect</span></div></div>';
 }
 
 function userInitial() { return 'Y'; }
@@ -233,12 +336,17 @@ function paintOnboarding() {
   const left = st === 0 ? '<span class="ob-note">Prefer the terminal? <code>npx arteffect setup</code></span>'
     : st === 3 ? '<span class="ob-note">Change any of this in Settings.</span>'
     : '<button class="ob-link" type="button" data-back>Back</button>';
+  const prevArt = $('#onboard .ob-art');
   $('#onboard').innerHTML = '<div class="ob-bg' + (APP ? ' full' : '') + '"><div class="ob" role="dialog" aria-modal="true" aria-labelledby="ob-h">' + obArt() +
     '<div class="ob-main"><div class="ob-prog"><span class="segs" aria-hidden="true">' + segs + '</span><span>' + OB_STEPS[st] + '</span>' +
     (ob.closable ? '<button class="ib ob-close" type="button" data-obclose aria-label="Close" title="Close">' + I.close + '</button>' : '') + '</div>' +
     '<div class="ob-body">' + obBody() + '</div>' +
     '<div class="ob-foot">' + left + '<button class="ob-primary" type="button" data-next' + (ob.busy ? ' disabled' : '') + '>' + (ob.busy ? 'Working…' : esc(next)) + OB_ARROW + '</button></div></div></div></div>';
   const root = $('#onboard');
+  // Keep the running animation when only the right side changed.
+  const newArt = root.querySelector('.ob-art');
+  if (prevArt && newArt && prevArt.dataset.key === newArt.dataset.key) newArt.replaceWith(prevArt);
+  if (st === 2) root.querySelectorAll('.ob-art .arm').forEach((el) => el.classList.toggle('off', !obLive(el.dataset.kind)));
   const home = root.querySelector('#ob-home');
   if (home) home.oninput = () => (ob.home = home.value);
   root.querySelectorAll('[data-root]').forEach((inp) => (inp.onchange = () => { ob.roots[+inp.dataset.root].selected = inp.checked; paintOnboarding(); }));

@@ -85,7 +85,7 @@ describe('setup', () => {
     await mkdir(join(home, 'Coding', 'b', '.git'), { recursive: true });
     await mkdir(join(home, 'Coding', 'b', '.arteffect'), { recursive: true });
     await mkdir(join(home, 'Coding', 'group', 'c', '.git'), { recursive: true });
-    expect(scanRoot(join(home, 'Coding'))).toEqual({ path: join(home, 'Coding'), repos: 3, withExhibits: 1, exhibitRepos: ['b'] });
+    expect(scanRoot(join(home, 'Coding'))).toEqual({ path: join(home, 'Coding'), repos: 3, withExhibits: 1, exhibitRepos: ['b'], repoNames: ['a', 'b', 'c'] });
   });
 
   it('reads the home folder from the config file, with ARTEFFECT_HOME winning', () => {

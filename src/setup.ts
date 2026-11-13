@@ -340,6 +340,8 @@ export interface CodeRoot {
   withExhibits: number;
   /** Names of those repos, a few at most. */
   exhibitRepos: string[];
+  /** Names of the repos found, in folder order, a dozen at most (for the setup screens). */
+  repoNames: string[];
 }
 
 const COMMON_ROOTS = ['Coding', 'code', 'Code', 'src', 'dev', 'Developer', 'Projects', 'projects', 'repos', 'GitHub', 'git', 'workspace', 'Work'];
@@ -366,18 +368,19 @@ const SKIP = new Set(['node_modules', 'Library', 'vendor', 'target', 'dist', 'bu
 
 /** Counts git repos under `root` (to `depth` levels), and which of them have exhibits. */
 export function scanRoot(root: string, depth = 3, budget = 4000): CodeRoot {
-  const res: CodeRoot = { path: root, repos: 0, withExhibits: 0, exhibitRepos: [] };
+  const res: CodeRoot = { path: root, repos: 0, withExhibits: 0, exhibitRepos: [], repoNames: [] };
   let left = budget;
   const walk = (dir: string, d: number) => {
     if (left-- <= 0) return;
     let entries: string[];
     try {
-      entries = readdirSync(dir);
+      entries = readdirSync(dir).sort();
     } catch {
       return;
     }
     if (entries.includes('.git')) {
       res.repos++;
+      if (res.repoNames.length < 12) res.repoNames.push(basename(dir));
       if (entries.includes('.arteffect') || entries.includes('.exhibits')) {
         res.withExhibits++;
         if (res.exhibitRepos.length < 6) res.exhibitRepos.push(basename(dir));
