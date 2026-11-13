@@ -497,6 +497,9 @@ function togglePicker(on) {
       const hay = [a.id, a.name, a.description, a.type, TYPE[a.type], a.store, ...(a.tags || [])].join(' ').toLowerCase();
       return words.every((w) => hay.includes(w));
     });
+    // Best name matches first: exact, then prefix, then every word in the name.
+    const rank = (a) => { const n = a.name.toLowerCase(); return n === s ? 0 : n.startsWith(s) ? 1 : words.every((w) => n.includes(w)) ? 2 : 3; };
+    if (s) finder.items.sort((x, y) => rank(x) - rank(y));
     // With nothing typed, open tabs come first, in tab order.
     if (!s && horizontal()) finder.items.sort((x, y) => (prefs.open.includes(x.id) ? prefs.open.indexOf(x.id) : 1e9) - (prefs.open.includes(y.id) ? prefs.open.indexOf(y.id) : 1e9));
     finder.sel = Math.min(finder.sel, Math.max(0, finder.items.length - 1));
