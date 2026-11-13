@@ -1,0 +1,18 @@
+{
+  "specVersion": "0.1",
+  "id": "launch-dashboard-3fa91c",
+  "name": "Launch dashboard",
+  "description": "Weekly signups and activation for the launch, from a static snapshot.",
+  "type": "html",
+  "entry": "index.html",
+  "data": {
+    "weekly": "data/weekly.json"
+  },
+  "permissions": {
+    "network": []
+  },
+  "tags": ["launch", "metrics"],
+  "provenance": {
+    "createdBy": { "agent": "claude-code", "task": "Build a launch dashboard from the weekly export" }
+  }
+}
