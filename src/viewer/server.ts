@@ -7,7 +7,7 @@ import { userInfo } from 'node:os';
 import { addComment, updateThread } from '../comments.js';
 import { parseCanvas, textOf, type Manifest } from '../manifest.js';
 import { CAD_PAGE, vendorFile } from './cad.js';
-import { NotFoundError, type ElementAnchor } from '../store.js';
+import { NotFoundError, type ElementAnchor, type ModelAnchor, type Vec3 } from '../store.js';
 import { livePresence } from '../presence.js';
 import { isFresh, readActivity } from '../activity.js';
 import { deliveries } from '../delivery.js';
@@ -315,6 +315,22 @@ function cleanElement(e: unknown): ElementAnchor | undefined {
   return { selector, tag: str(o.tag, 120) ?? 'element', text: str(o.text, 300), html: str(o.html, 2000), file: str(o.file, 300) };
 }
 
+function vec3(v: unknown): Vec3 | undefined {
+  if (!Array.isArray(v) || v.length !== 3 || !v.every((n) => typeof n === 'number' && Number.isFinite(n))) return undefined;
+  return [v[0], v[1], v[2]].map((n) => Math.round(n * 1000) / 1000) as Vec3;
+}
+
+function cleanModel(m: unknown): ModelAnchor | undefined {
+  if (!m || typeof m !== 'object') return undefined;
+  const o = m as Record<string, unknown>;
+  const point = vec3(o.point);
+  if (!point) return undefined;
+  const face = Number.isInteger(o.face) && (o.face as number) > 0 ? (o.face as number) : undefined;
+  const ends = Array.isArray(o.edge) ? o.edge.map(vec3) : [];
+  const edge = ends.length === 2 && ends[0] && ends[1] ? ([ends[0], ends[1]] as [Vec3, Vec3]) : undefined;
+  return { part: str(o.part, 200) ?? 'part', face, point, normal: vec3(o.normal), edge, file: str(o.file, 300) };
+}
+
 function userName(): string {
   try {
     return userInfo().username || 'you';
@@ -426,9 +442,10 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
         const style = `html,body{margin:0;height:100%}body{display:grid;place-items:center;${bg};overflow:auto}img{${actual ? 'max-width:none' : 'max-width:100%;max-height:100%'}}`;
         return send(res, 200, html(page(snap.manifest.name, `<img src="${escapeHtml(snap.manifest.entry)}" alt="">`, style)), { ...headers, 'content-type': MIME.html });
       }
-      // A 3D model: a viewer page that fetches the model file from next to it.
+      // A 3D model: a viewer page that fetches the model file from next to it. It does its
+      // own picking (faces and edges), so inspect.js isn't added.
       if (path === '' && snap.manifest.type === 'cad') {
-        return send(res, 200, html(CAD_PAGE(snap.manifest.name, snap.manifest.entry)), { ...headers, 'content-security-policy': cadPolicy(csp), 'content-type': MIME.html });
+        return send(res, 200, CAD_PAGE(snap.manifest.name, snap.manifest.entry), { ...headers, 'content-security-policy': cadPolicy(csp), 'content-type': MIME.html });
       }
       const file = isEntry ? snap.manifest.entry : path;
       if (!(file in snap.files)) return send(res, 404, 'Not found', headers);
@@ -557,6 +574,7 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
         x: Number.isFinite(a.x) ? Math.min(1, Math.max(0, a.x)) : undefined,
         y: Number.isFinite(a.y) ? Math.min(1, Math.max(0, a.y)) : undefined,
         element: cleanElement(a.element),
+        model: cleanModel(a.model),
       };
       const thread = await addComment(workspace, add[1], { body: String(body.body ?? ''), author: person, anchor });
       return json(res, 200, { thread });

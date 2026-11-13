@@ -62,13 +62,31 @@ export interface ElementAnchor {
   file?: string;
 }
 
+export type Vec3 = [number, number, number];
+
+/** Where a comment on a 3D model points, in the model file's own coordinates (mm for STEP and IGES). */
+export interface ModelAnchor {
+  /** The part (mesh) name, or "part N" when the file doesn't name it. */
+  part: string;
+  /** The CAD face number within the part (STEP, IGES and BREP only), counted from 1. */
+  face?: number;
+  /** The point clicked on the surface. */
+  point: Vec3;
+  /** The surface direction there. */
+  normal?: Vec3;
+  /** When the comment is on an edge: its two end points. */
+  edge?: [Vec3, Vec3];
+  /** The model file. */
+  file?: string;
+}
+
 export interface CommentThread {
   id: string;
   status: CommentStatus;
   /** Exhibit version the thread was started on. */
   version: string;
   /** Where it is pinned: a canvas page and artboard, a point as fractions of the artboard (or page) size, and the element there. */
-  anchor?: { page?: string; artboard?: string; x?: number; y?: number; element?: ElementAnchor };
+  anchor?: { page?: string; artboard?: string; x?: number; y?: number; element?: ElementAnchor; model?: ModelAnchor };
   messages: CommentMessage[];
   /** Version that addressed it, when an agent marks it addressed. */
   addressedIn?: string;

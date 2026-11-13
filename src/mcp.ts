@@ -56,8 +56,14 @@ export function formatThread(t: FeedbackItem): string {
   const target = el
     ? `\n    On ${el.tag}${el.text ? ` "${el.text}"` : ''}${el.file ? ` in ${el.file}` : ''}\n    Selector: ${el.selector}${el.html ? `\n    HTML: ${el.html}` : ''}`
     : '';
+  const md = t.anchor?.model;
+  const xyz = (v: number[]) => `(${v.join(', ')})`;
+  const on3d = md
+    ? `\n    On ${md.edge ? 'an edge' : md.face ? `face ${md.face}` : 'the surface'} of part "${md.part}"${md.file ? ` in ${md.file}` : ''}` +
+      `\n    Point: ${xyz(md.point)}${md.normal ? `, normal ${xyz(md.normal)}` : ''}${md.edge ? `\n    Edge: ${xyz(md.edge[0])} to ${xyz(md.edge[1])}` : ''}`
+    : '';
   const thread = t.messages.map((m) => `    ${m.author.name}: ${m.body}`).join('\n');
-  return `${t.exhibit.id} · thread ${t.id} · ${t.status}${where ? ` · ${where}` : ''} · on ${short(t.version)}${target}\n${thread}`;
+  return `${t.exhibit.id} · thread ${t.id} · ${t.status}${where ? ` · ${where}` : ''} · on ${short(t.version)}${target}${on3d}\n${thread}`;
 }
 
 export const FEEDBACK_URI = 'arteffect://feedback';

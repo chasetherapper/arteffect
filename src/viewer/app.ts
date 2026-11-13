@@ -672,7 +672,7 @@ function toolsHtml() {
     segHtml('cbg', 'Background', [['light', 'Light'], ['dark', 'Dark']]) + pick;
   // A 3D model: shading and background change in the frame without reloading it, so the camera stays put.
   if (type === 'cad') return segHtml('shade', 'Shading', [['solid', 'Solid'], ['edges', 'Edges'], ['wire', 'Wireframe']]) + segHtml('cbg', 'Background', [['light', 'Light'], ['dark', 'Dark']]) +
-    '<button class="tb" data-fit title="Fit the model in view (F)">' + I.reload + 'Reset view</button>';
+    '<button class="tb" data-fit title="Fit the model in view (F)">' + I.reload + 'Reset view</button>' + pick.replace('Comment on an element (C)', 'Comment on a face or edge (C)');
   return pick;
 }
 function commentsBtn() {
@@ -841,7 +841,7 @@ function boardName(id) {
 }
 function threadMeta(t) {
   const last = t.messages[t.messages.length - 1];
-  const where = t.anchor && t.anchor.artboard ? boardName(t.anchor.artboard) : '';
+  const where = t.anchor && t.anchor.artboard ? boardName(t.anchor.artboard) : t.anchor && t.anchor.model ? modelPlace(t.anchor.model) : '';
   const who = t.messages.length > 1 && last.author.kind === 'agent' ? last.author.name + ' replied' : t.messages[0].author.name + ' · ' + ago(t.messages[0].at);
   return [where, who, t.status === 'addressed' ? 'addressed' : ''].filter(Boolean).map(esc).join(' · ');
 }
@@ -869,6 +869,7 @@ function fbHtml() {
     '</header><ul id="fblist"></ul>' + (isCanvas() || readOnly() ? '' : '<div class="compose">' + sayHtml('new', 'Comment for the agent') + '</div>') + '</aside>';
 }
 function paintFeedback() {
+  sendPins();
   const list = $('#fblist');
   if (!list) return;
   const ts = threads(state.fbShow);
@@ -1366,6 +1367,27 @@ function inspectMode(frame) {
 function frames() {
   return Array.from(document.querySelectorAll('#frame, #world iframe'));
 }
+/** A comment's place on a 3D model, as the CAD frame sent it. */
+function cleanModel(o) {
+  if (!o || typeof o !== 'object') return null;
+  const v = (a) => Array.isArray(a) && a.length === 3 && a.every((n) => typeof n === 'number' && isFinite(n)) ? a.slice() : null;
+  const point = v(o.point);
+  if (!point) return null;
+  const edge = Array.isArray(o.edge) && o.edge.length === 2 && v(o.edge[0]) && v(o.edge[1]) ? [v(o.edge[0]), v(o.edge[1])] : undefined;
+  return { part: String(o.part || 'part').slice(0, 200), face: Number.isInteger(o.face) && o.face > 0 ? o.face : undefined, point, normal: v(o.normal) || undefined, edge, file: state.detail.manifest.entry };
+}
+function modelPlace(md) {
+  return (md.edge ? 'Edge' : md.face ? 'Face ' + md.face : 'Point') + ' of ' + md.part;
+}
+/** Shows comments pinned to a 3D model as pins in its frame. */
+function sendPins() {
+  const f = $('#frame');
+  if (!f || !f.contentWindow || !state.detail || state.detail.manifest.type !== 'cad') return;
+  const pins = (state.detail.comments || [])
+    .filter((t) => t.anchor && t.anchor.model && (state.fbShow === 'all' || t.status !== 'resolved'))
+    .map((t) => ({ id: t.id, point: t.anchor.model.point, label: (t.messages[0].author.name || '?').charAt(0).toUpperCase(), title: modelPlace(t.anchor.model) + ': ' + t.messages[0].body.slice(0, 80), on: state.openThread === t.id, done: t.status !== 'open' }));
+  f.contentWindow.postMessage({ arteffect: 1, type: 'pins', pins }, '*');
+}
 function syncInspect() {
   for (const f of frames()) if (f.contentWindow) f.contentWindow.postMessage(Object.assign({ arteffect: 1, type: 'mode' }, inspectMode(f)), '*');
 }
@@ -1376,7 +1398,13 @@ window.addEventListener('message', (e) => {
   const frame = frames().find((f) => f.contentWindow === e.source);
   if (!frame) return;
   const m = e.data;
-  if (m.type === 'ready') return frame.contentWindow.postMessage(Object.assign({ arteffect: 1, type: 'mode' }, inspectMode(frame)), '*');
+  if (m.type === 'ready') { frame.contentWindow.postMessage(Object.assign({ arteffect: 1, type: 'mode' }, inspectMode(frame)), '*'); return sendPins(); }
+  if (m.type === 'thread' && frame.id === 'frame') {
+    const id = String(m.id || '');
+    state.openThread = id;
+    if (state.tab !== 'comments') { state.tab = 'comments'; return render(); }
+    return paintFeedback();
+  }
   if (m.type === 'key') {
     if (m.key === 'find') return togglePicker();
     if (m.key === 'escape') { if (frame.id === 'frame') return state.pick ? closePick() : setPicking(false); return cv.pop ? closePop() : setTool('select'); }
@@ -1395,7 +1423,8 @@ window.addEventListener('message', (e) => {
   if (frame.id === 'frame') {
     if (!state.picking) return;
     if (element) element.file = state.detail.manifest.entry;
-    state.pick = { anchor: { x: fx, y: fy, element } };
+    const model = cleanModel(m.model);
+    state.pick = { anchor: model ? { x: fx, y: fy, model } : { x: fx, y: fy, element } };
     return paintPick();
   }
   if (cv.tool !== 'comment') return;

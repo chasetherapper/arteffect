@@ -3,7 +3,7 @@ import { Client, InMemoryTransport } from '@modelcontextprotocol/client';
 import { parseCanvas } from '../src/manifest.js';
 import { Workspace } from '../src/workspace.js';
 import { addComment, listFeedback, updateThread } from '../src/comments.js';
-import { createServer } from '../src/mcp.js';
+import { createServer, formatThread } from '../src/mcp.js';
 import { startViewer, type Viewer } from '../src/viewer/server.js';
 import { tempHome, tempRepo } from './helpers.js';
 
@@ -120,6 +120,24 @@ describe('viewer writes', () => {
     await post(`/api/exhibits/${c.manifest.id}/comments/${thread.id}`, { status: 'resolved' });
     const detail = await (await fetch(`${viewer.url}/api/exhibits/${c.manifest.id}`)).json();
     expect(detail.comments[0].status).toBe('resolved');
+  });
+
+  it('pins comments to a face or edge of a 3D model and tells the agent where', async () => {
+    const c = await ws.create({ name: 'Part', type: 'cad', entry: 'part.step', files: { 'part.step': 'ISO-10303-21;' } });
+    const page = await (await fetch(`${viewer.contentOrigin}/a/${c.manifest.id}/latest/?inspect=1`)).text();
+    expect(page).not.toContain('inspect.js');
+    const model = { part: 'plate', face: 3, point: [104.6401, 28.9, 20], normal: [0, 0, 1], file: 'part.step', extra: 'dropped' };
+    const { thread } = await (await post(`/api/exhibits/${c.manifest.id}/comments`, { body: 'Chamfer this', anchor: { x: 0.4, y: 0.6, model } })).json();
+    expect(thread.anchor.model).toEqual({ part: 'plate', face: 3, point: [104.64, 28.9, 20], normal: [0, 0, 1], file: 'part.step' });
+    const edge = { part: 'plate', point: [1, 0, 0], edge: [[0, 0, 0], [180, 0, 0]], face: -1 };
+    const e = await (await post(`/api/exhibits/${c.manifest.id}/comments`, { body: 'Round this', anchor: { x: 0.1, y: 0.1, model: edge } })).json();
+    expect(e.thread.anchor.model).toEqual({ part: 'plate', point: [1, 0, 0], edge: [[0, 0, 0], [180, 0, 0]] });
+    const bad = await (await post(`/api/exhibits/${c.manifest.id}/comments`, { body: 'x', anchor: { model: { part: 'a', point: [1, 'x', 2] } } })).json();
+    expect(bad.thread.anchor.model).toBeUndefined();
+    const text = (await listFeedback(ws)).filter((t) => t.exhibit.id === c.manifest.id).map(formatThread).join('\n');
+    expect(text).toContain('On face 3 of part "plate" in part.step');
+    expect(text).toContain('Point: (104.64, 28.9, 20), normal (0, 0, 1)');
+    expect(text).toContain('Edge: (0, 0, 0) to (180, 0, 0)');
   });
 
   it('pins comments to an element and hands its selector and HTML to the agent', async () => {
