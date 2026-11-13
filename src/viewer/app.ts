@@ -53,7 +53,9 @@ export const APP_HTML = /* html */ `<!doctype html>
   #search.on { display: block; }
   #search input { width: 100%; height: 32px; padding: 0 10px; border: 0; border-radius: 8px; background: var(--panel); box-shadow: var(--ring); outline: none; }
   ul.list { list-style: none; margin: 0; padding: 0; overflow: auto; flex: 1; }
-  ul.list a { display: flex; flex-direction: column; gap: 1px; padding: 8px 10px; border-radius: 8px; color: inherit; text-decoration: none; }
+  ul.list a { display: flex; align-items: center; gap: 8px; padding: 7px 10px; border-radius: 8px; color: inherit; text-decoration: none; }
+  ul.list a .ti { flex: none; display: flex; color: var(--muted); }
+  ul.list a .name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   ul.list a:hover { background: var(--hover); }
   ul.list a[aria-current="true"] { background: var(--sel); }
   .name { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -226,11 +228,24 @@ export const APP_HTML = /* html */ `<!doctype html>
   #top > .menuwrap, #top > .ib { align-self: center; }
   #top .grow { flex: 1; align-self: stretch; min-width: 12px; }
   #top > .ib, #top > .menuwrap > .ib { width: 30px; height: 30px; }
-  .picker { position: absolute; top: 38px; left: 0; width: 300px; max-height: 60vh; padding: 6px; background: var(--panel); border-radius: 12px; box-shadow: var(--pop); display: flex; flex-direction: column; gap: 4px; z-index: 30; }
-  .picker input { height: 32px; padding: 0 10px; border: 0; border-radius: 8px; background: var(--hover); outline: none; }
-  .picker ul { list-style: none; margin: 0; padding: 0; overflow: auto; }
-  .picker a { display: flex; flex-direction: column; gap: 1px; padding: 7px 10px; border-radius: 8px; color: inherit; text-decoration: none; }
-  .picker a:hover, .picker a.on { background: var(--hover); }
+  /* ⌘K: find an exhibit, open it in a new tab or switch to its tab */
+  .finder-bg { align-items: flex-start; padding-top: 14vh; }
+  .finder { width: 560px; max-width: 100%; max-height: 64vh; display: flex; flex-direction: column; background: var(--panel); border-radius: 14px; box-shadow: var(--pop); overflow: hidden; }
+  .fq { display: flex; align-items: center; gap: 10px; padding: 0 14px; height: 52px; border-bottom: 1px solid var(--bg); color: var(--muted); }
+  .fq input { flex: 1; min-width: 0; height: 100%; border: 0; background: none; outline: none; font-size: 15px; color: var(--fg); }
+  .finder kbd { display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 20px; padding: 0 5px; border-radius: 5px; background: var(--hover); color: var(--soft); font: 11px ui-sans-serif, system-ui, sans-serif; }
+  .finder ul { list-style: none; margin: 0; padding: 6px; overflow: auto; flex: 1; }
+  .fi { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 10px; width: 100%; height: 36px; padding: 0 10px; border-radius: 8px; cursor: pointer; }
+  .fi.on { background: var(--hover); }
+  .fi .ti { flex: none; display: flex; color: var(--muted); }
+  .fi .t { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .fi .t .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .fi .go { flex: none; color: var(--muted); font-size: 12px; visibility: hidden; }
+  .fi.on .go { visibility: visible; }
+  .fi .tabdot { flex: none; font-size: 11px; color: var(--soft); padding: 1px 6px; border-radius: 5px; background: var(--hover); }
+  .fi.on .tabdot { display: none; }
+  .fhint { display: flex; gap: 14px; padding: 8px 14px; border-top: 1px solid var(--bg); color: var(--muted); font-size: 12px; }
+  .fhint span { display: inline-flex; align-items: center; gap: 4px; }
   /* desktop app on macOS: the page draws under the window's title bar, next to its buttons */
   .dragstrip { display: none; }
   body.overlay:not(.h) { padding-top: 28px; }
@@ -285,7 +300,7 @@ export const APP_HTML = /* html */ `<!doctype html>
 <div class="dragstrip" data-tauri-drag-region></div>
 <header id="top" data-tauri-drag-region>
   <nav class="xtabs" id="xtabs" aria-label="Open exhibits"></nav>
-  <div class="menuwrap"><button class="ib" id="addTab" aria-label="Open an exhibit (/)" title="Open an exhibit (/)" aria-haspopup="dialog" aria-expanded="false"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button><div id="picker"></div></div>
+  <button class="ib" id="addTab" aria-label="Open an exhibit" title="Open an exhibit" aria-haspopup="dialog"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
   <span class="grow" data-tauri-drag-region></span>
   <button class="ib" data-find aria-label="Search exhibits (/)" title="Search exhibits (/)"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg></button>
   <button class="ib" data-settings aria-label="Settings" title="Settings"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
@@ -432,7 +447,7 @@ function visible() {
 function renderList() {
   const items = visible();
   $('#list').innerHTML = items.length
-    ? items.map((a) => '<li><a href="#/' + esc(a.id) + '" aria-current="' + (a.id === state.current) + '"><span class="name">' + esc(a.name) + '</span><span class="meta">' + [TYPE[a.type] || a.type, a.store === 'repo' ? 'repo' : '', ago(a.updatedAt)].filter(Boolean).map(esc).join(' · ') + '</span></a></li>').join('')
+    ? items.map((a) => '<li><a href="#/' + esc(a.id) + '" aria-current="' + (a.id === state.current) + '" title="' + esc(TYPE[a.type] || a.type) + '"><span class="ti">' + (TYPE_ICON[a.type] || '') + '</span><span class="name">' + esc(a.name) + '</span></a></li>').join('')
     : '<li class="side-empty">' + (state.exhibits.length ? 'No exhibits match.' : 'No exhibits yet.') + '</li>';
 }
 
@@ -458,26 +473,60 @@ function closeTab(id) {
   if (next) location.hash = '#/' + next;
   else select(null);
 }
-let pickerOn = false;
+const MOD = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl+';
+const finder = { sel: 0, items: [] };
+/** ⌘K: search every exhibit; Enter opens it in a new tab, or switches to its tab if it's open. */
 function togglePicker(on) {
-  pickerOn = on === undefined ? !pickerOn : on;
-  $('#addTab').setAttribute('aria-expanded', String(pickerOn));
-  const host = $('#picker');
-  if (!pickerOn) { host.innerHTML = ''; return; }
-  host.innerHTML = '<div class="picker" role="dialog" aria-label="Open an exhibit"><label class="sr" for="pq">Search exhibits</label><input id="pq" type="search" placeholder="Search name, tag or store" autocomplete="off"><ul id="plist"></ul></div>';
-  const q = $('#pq');
+  const open = !!$('#finder');
+  if (on === false || (on === undefined && open)) { if (open) closeSettings(); return; }
+  if (open) return $('#fq').focus();
+  $('#modal').innerHTML = '<div class="modal-bg finder-bg" id="modalbg"><div class="finder" id="finder" role="dialog" aria-modal="true" aria-label="Open an exhibit">' +
+    '<div class="fq"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>' +
+    '<input id="fq" type="search" placeholder="Search exhibits by name, type or tag" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="true" aria-controls="flist" aria-autocomplete="list"><kbd>esc</kbd></div>' +
+    '<ul id="flist" role="listbox" aria-label="Exhibits"></ul>' +
+    '<div class="fhint"><span><kbd>↑</kbd><kbd>↓</kbd> move</span><span><kbd>↵</kbd> ' + (horizontal() ? 'open or switch to tab' : 'open') + '</span><span><kbd>' + MOD + 'K</kbd> close</span></div></div></div>';
+  const bg = $('#modalbg');
+  bg.onclick = (e) => { if (e.target === bg) closeSettings(); };
+  const q = $('#fq');
+  finder.sel = 0;
+  const label = (a) => !horizontal() ? 'Open' : a.id === state.current ? 'Current tab' : prefs.open.includes(a.id) ? 'Switch to tab' : 'Open in new tab';
   const paint = () => {
-    const s = q.value.toLowerCase();
-    const items = state.exhibits.filter((a) => !s || [a.id, a.name, a.description, a.type, a.store, ...(a.tags || [])].join(' ').toLowerCase().includes(s));
-    $('#plist').innerHTML = items.length
-      ? items.map((a, i) => '<li><a href="#/' + esc(a.id) + '" class="' + (i === 0 && s ? 'on' : '') + '"><span class="name">' + esc(a.name) + '</span><span class="meta">' + [TYPE[a.type] || a.type, a.store === 'repo' ? 'repo' : '', ago(a.updatedAt), prefs.open.includes(a.id) ? 'open' : ''].filter(Boolean).map(esc).join(' · ') + '</span></a></li>').join('')
+    const s = q.value.toLowerCase().trim();
+    const words = s.split(/ +/).filter(Boolean);
+    finder.items = state.exhibits.filter((a) => {
+      const hay = [a.id, a.name, a.description, a.type, TYPE[a.type], a.store, ...(a.tags || [])].join(' ').toLowerCase();
+      return words.every((w) => hay.includes(w));
+    });
+    // With nothing typed, open tabs come first, in tab order.
+    if (!s && horizontal()) finder.items.sort((x, y) => (prefs.open.includes(x.id) ? prefs.open.indexOf(x.id) : 1e9) - (prefs.open.includes(y.id) ? prefs.open.indexOf(y.id) : 1e9));
+    finder.sel = Math.min(finder.sel, Math.max(0, finder.items.length - 1));
+    $('#flist').innerHTML = finder.items.length
+      ? finder.items.map((a, i) => '<li role="option" aria-selected="' + (i === finder.sel) + '"><button class="fi' + (i === finder.sel ? ' on' : '') + '" data-i="' + i + '" tabindex="-1"><span class="ti">' + (TYPE_ICON[a.type] || '') + '</span><span class="t" title="' + esc(TYPE[a.type] || a.type) + '"><span class="name">' + esc(a.name) + '</span></span>' +
+        (horizontal() && prefs.open.includes(a.id) ? '<span class="tabdot">' + (a.id === state.current ? 'Current' : 'Open') + '</span>' : '') + '<span class="go">' + label(a) + ' ↵</span></button></li>').join('')
       : '<li class="side-empty">' + (state.exhibits.length ? 'No exhibits match.' : 'No exhibits yet.') + '</li>';
-    $('#plist').querySelectorAll('a').forEach((a) => (a.onclick = () => togglePicker(false)));
+    $('#flist').querySelectorAll('[data-i]').forEach((b) => {
+      b.onclick = () => choose(Number(b.dataset.i));
+      b.onmousemove = () => { if (finder.sel !== Number(b.dataset.i)) move(Number(b.dataset.i) - finder.sel); };
+    });
   };
-  q.oninput = paint;
+  const move = (by) => {
+    if (!finder.items.length) return;
+    finder.sel = (finder.sel + by + finder.items.length) % finder.items.length;
+    $('#flist').querySelectorAll('.fi').forEach((b, i) => { b.classList.toggle('on', i === finder.sel); b.parentNode.setAttribute('aria-selected', String(i === finder.sel)); });
+    const on = $('#flist .fi.on');
+    if (on) on.scrollIntoView({ block: 'nearest' });
+  };
+  const choose = (i) => {
+    const a = finder.items[i];
+    if (!a) return;
+    closeSettings();
+    if (a.id !== state.current) location.hash = '#/' + a.id;
+  };
+  q.oninput = () => { finder.sel = 0; paint(); };
   q.onkeydown = (e) => {
-    if (e.key === 'Escape') { togglePicker(false); $('#addTab').focus(); }
-    if (e.key === 'Enter') { const first = $('#plist a'); if (first) { location.hash = first.getAttribute('href'); togglePicker(false); } }
+    if (e.key === 'ArrowDown' || (e.ctrlKey && e.key === 'n')) { e.preventDefault(); move(1); }
+    else if (e.key === 'ArrowUp' || (e.ctrlKey && e.key === 'p')) { e.preventDefault(); move(-1); }
+    else if (e.key === 'Enter') { e.preventDefault(); choose(finder.sel); }
   };
   paint();
   q.focus();
@@ -1240,6 +1289,7 @@ function connect() {
 
 // ---- keys -----------------------------------------------------------------------
 document.addEventListener('keydown', (e) => {
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); return togglePicker(); }
   if (e.key === 'Escape' && $('#modal').firstChild) return closeSettings();
   if (e.target.closest('textarea, input, select')) return;
   if (e.key === 'Escape' && cv.menu) { cv.menu = null; return paintMenus(); }
@@ -1271,10 +1321,11 @@ document.addEventListener('keydown', (e) => {
 document.addEventListener('keyup', (e) => { if (e.key === ' ' && $('#cv')) { cv.space = false; $('#cv').classList.remove('space'); } });
 document.addEventListener('pointerdown', (e) => {
   if (cv.menu && !e.target.closest('.menuwrap')) { cv.menu = null; paintMenus(); }
-  if (pickerOn && !e.target.closest('#picker, #addTab')) togglePicker(false);
 });
-$('#addTab').onclick = () => togglePicker();
-document.querySelectorAll('[data-find]').forEach((b) => (b.onclick = (e) => { e.stopPropagation(); togglePicker(true); }));
+$('#addTab').onclick = () => togglePicker(true);
+$('#addTab').title = 'Open an exhibit (' + MOD + 'K)';
+document.querySelectorAll('[data-find]').forEach((b) => (b.title = 'Search exhibits (' + MOD + 'K)'));
+document.querySelectorAll('[data-find]').forEach((b) => (b.onclick = () => togglePicker(true)));
 document.querySelectorAll('[data-settings]').forEach((b) => (b.onclick = () => openSettings()));
 
 $('#searchBtn').onclick = () => { const s = $('#search'); s.classList.toggle('on'); if (s.classList.contains('on')) $('#q').focus(); else { $('#q').value = ''; state.q = ''; renderList(); } };
@@ -1303,6 +1354,7 @@ window.addEventListener('message', (e) => {
   const m = e.data;
   if (m.type === 'ready') return frame.contentWindow.postMessage(Object.assign({ arteffect: 1, type: 'mode' }, inspectMode(frame)), '*');
   if (m.type === 'key') {
+    if (m.key === 'find') return togglePicker();
     if (m.key === 'escape') { if (frame.id === 'frame') return state.pick ? closePick() : setPicking(false); return cv.pop ? closePop() : setTool('select'); }
     if (frame.id === 'frame') return m.key === 'c' ? setPicking(!state.picking) : setPicking(false);
     return setTool(m.key === 'c' ? 'comment' : 'select');

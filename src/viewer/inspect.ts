@@ -111,6 +111,8 @@ export const INSPECT_JS = String.raw`(() => {
     if (!on) return;
     const k = e.key.toLowerCase();
     if (k === 'escape' || ((k === 'v' || k === 'c') && !e.metaKey && !e.ctrlKey && !e.altKey)) { e.preventDefault(); post({ type: 'key', key: k }); }
+    // ⌘K / Ctrl+K opens the viewer's exhibit search even while focus is inside the exhibit.
+    else if (k === 'k' && (e.metaKey || e.ctrlKey) && !e.altKey) { e.preventDefault(); post({ type: 'key', key: 'find' }); }
   }, true);
   post({ type: 'ready' });
 })();`;
