@@ -359,7 +359,11 @@ function ago(iso) {
   if (s < 3600) return Math.floor(s / 60) + 'm';
   if (s < 86400) return Math.floor(s / 3600) + 'h';
   if (s < 172800) return 'yesterday';
-  return new Date(iso).toLocaleDateString();
+  return shortDate(iso);
+}
+function shortDate(iso) {
+  const d = new Date(iso);
+  return d.toLocaleDateString(undefined, d.getFullYear() === new Date().getFullYear() ? { month: 'short', day: 'numeric' } : { month: 'short', day: 'numeric', year: 'numeric' });
 }
 async function api(path) {
   const r = await fetch(path);
@@ -571,9 +575,7 @@ function agoLong(iso) {
   const a = ago(iso);
   if (a === 'now') return 'just now';
   if (/[mh]$/.test(a)) return a + ' ago';
-  if (a === 'yesterday') return a;
-  const d = new Date(iso);
-  return d.toLocaleDateString(undefined, d.getFullYear() === new Date().getFullYear() ? { month: 'short', day: 'numeric' } : { month: 'short', day: 'numeric', year: 'numeric' });
+  return a;
 }
 /** The shown version as "v12", plus its history entry. */
 function shownVersion() {
