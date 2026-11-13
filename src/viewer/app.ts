@@ -337,7 +337,7 @@ const I = {
   phone: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="7" y="3" width="10" height="18" rx="2"/><path d="M11 18h2"/></svg>',
   close: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>',
 };
-const TYPE = { html: 'HTML', markdown: 'Markdown', svg: 'SVG', data: 'Data', canvas: 'Canvas' };
+const TYPE = { html: 'HTML', markdown: 'Markdown', svg: 'SVG', data: 'Data', canvas: 'Canvas', cad: 'CAD' };
 const ti = (d) => '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + '</svg>';
 /** Small type icons for the tabs. */
 const TYPE_ICON = {
@@ -346,10 +346,11 @@ const TYPE_ICON = {
   svg: ti('<circle cx="7" cy="7" r="4"/><rect x="13" y="13" width="8" height="8" rx="1"/><path d="M10 10l3 3"/>'),
   data: ti('<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M9 4v16"/>'),
   canvas: ti('<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>'),
+  cad: ti('<path d="M12 2l9 5v10l-9 5-9-5V7z"/><path d="M3 7l9 5 9-5M12 12v10"/>'),
 };
 const state = { exhibits: [], agents: [], contentOrigin: '', q: '', current: null, detail: null, version: null, tab: 'preview', diffFor: null, fbShow: 'open', openThread: null, picking: false, pick: null,
   // How each type is shown, set from the exhibit bar.
-  view: { width: 'desktop', md: 'rendered', zoom: 'fit', bg: 'checker', data: 'table' } };
+  view: { width: 'desktop', md: 'rendered', zoom: 'fit', bg: 'checker', data: 'table', shade: 'solid', cbg: 'light' } };
 const $ = (s) => document.querySelector(s);
 // The desktop app loads the viewer with ?app=desktop, plus chrome=overlay on macOS,
 // where the page draws under the window's title bar.
@@ -642,6 +643,7 @@ function frameQuery() {
   if (t === 'markdown' && v.md === 'source') q.set('view', 'source');
   if (t === 'data' && v.data === 'raw') q.set('view', 'raw');
   if (t === 'svg') { q.set('zoom', v.zoom); q.set('bg', v.bg); }
+  if (t === 'cad') { q.set('shade', v.shade); q.set('bg', v.cbg); }
   return '?' + q;
 }
 function segHtml(key, label, opts) {
@@ -663,6 +665,9 @@ function toolsHtml() {
   if (type === 'markdown') return segHtml('md', 'Show', [['rendered', 'Rendered'], ['source', 'Source']]) + pick;
   if (type === 'svg') return segHtml('zoom', 'Zoom', [['fit', 'Fit'], ['actual', '100%']]) + segHtml('bg', 'Background', [['checker', '<span class="swatch"></span>', 'Checkerboard background'], ['light', 'Light'], ['dark', 'Dark']]) + pick;
   if (type === 'data') return segHtml('data', 'Show', [['table', 'Table'], ['raw', 'Raw']]) + pick;
+  // A 3D model: shading and background change in the frame without reloading it, so the camera stays put.
+  if (type === 'cad') return segHtml('shade', 'Shading', [['solid', 'Solid'], ['edges', 'Edges'], ['wire', 'Wireframe']]) + segHtml('cbg', 'Background', [['light', 'Light'], ['dark', 'Dark']]) +
+    '<button class="tb" data-fit title="Fit the model in view (F)">' + I.reload + 'Reset view</button>';
   return pick;
 }
 function commentsBtn() {
@@ -694,10 +699,19 @@ function wireBar() {
   bar.querySelectorAll('[data-tool]').forEach((b) => (b.onclick = () => setTool(b.dataset.tool)));
   bar.querySelectorAll('[data-opt]').forEach((b) => (b.onclick = () => setView(b.dataset.opt, b.dataset.val)));
   bar.querySelectorAll('[data-reload]').forEach((b) => (b.onclick = () => { const f = $('#frame'); if (f) f.src = f.src; }));
+  bar.querySelectorAll('[data-fit]').forEach((b) => (b.onclick = () => toFrame({ type: 'cad', fit: true })));
+}
+function toFrame(msg) {
+  const f = $('#frame');
+  if (f && f.contentWindow) f.contentWindow.postMessage(msg, '*');
 }
 function setView(key, val) {
   if (state.view[key] === val) return;
   state.view[key] = val;
+  if (key === 'shade' || key === 'cbg') {
+    document.querySelectorAll('[data-opt="' + key + '"]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.val === val)));
+    return toFrame({ type: 'cad', shade: state.view.shade, bg: state.view.cbg });
+  }
   if (key !== 'width') return render();
   document.querySelectorAll('[data-opt="width"]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.val === val)));
   const stage = $('.stage');

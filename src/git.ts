@@ -14,6 +14,15 @@ export class GitError extends Error {
  * directory, so a store inside a project never touches the project's own git.
  */
 export function git(gitDir: string, workTree: string, args: string[]): Promise<string> {
+  return run(gitDir, workTree, args, 'utf8') as Promise<string>;
+}
+
+/** Like git(), but returns stdout as bytes, for files that may be binary. */
+export function gitBytes(gitDir: string, workTree: string, args: string[]): Promise<Buffer> {
+  return run(gitDir, workTree, args, 'buffer') as Promise<Buffer>;
+}
+
+function run(gitDir: string, workTree: string, args: string[], encoding: 'utf8' | 'buffer'): Promise<string | Buffer> {
   const fullArgs = [
     '--git-dir',
     gitDir,
@@ -30,8 +39,8 @@ export function git(gitDir: string, workTree: string, args: string[]): Promise<s
     ...args,
   ];
   return new Promise((resolve, reject) => {
-    execFile('git', fullArgs, { maxBuffer: 64 * 1024 * 1024, cwd: workTree }, (err, stdout, stderr) => {
-      if (err) reject(new GitError(`git ${args[0]} failed: ${stderr.trim() || err.message}`, stderr));
+    execFile('git', fullArgs, { maxBuffer: 256 * 1024 * 1024, cwd: workTree, encoding }, (err, stdout, stderr) => {
+      if (err) reject(new GitError(`git ${args[0]} failed: ${String(stderr).trim() || err.message}`, String(stderr)));
       else resolve(stdout);
     });
   });

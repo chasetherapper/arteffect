@@ -15,7 +15,7 @@ import { claimFeedback, noteRepo, releaseFeedback } from './delivery.js';
 import { formatThread } from './mcp.js';
 import { matchExisting } from './paths.js';
 import { markWorking } from './activity.js';
-import { DEFAULT_ENTRY, ExhibitTypeSchema } from './manifest.js';
+import { DEFAULT_ENTRY, ExhibitTypeSchema, decodeFile, describeFiles, type FileContent } from './manifest.js';
 import {
   cliCommand,
   handoverText,
@@ -208,7 +208,7 @@ async function main(argv: string[]) {
       need(1, 'show <id> [--version v] [--out dir]');
       const snap = await ws.read(rest[0], str('version'));
       const out = str('out');
-      if (!out) return console.log(JSON.stringify({ version: snap.version, store: snap.store, manifest: snap.manifest, files: snap.files }, null, 2));
+      if (!out) return console.log(JSON.stringify({ version: snap.version, store: snap.store, manifest: snap.manifest, files: describeFiles(snap.files) }, null, 2));
       for (const [path, content] of Object.entries(snap.files)) {
         const dest = resolve(out, path);
         if (relative(resolve(out), dest).startsWith('..')) throw new Error(`Refusing to write outside ${out}: ${path}`);
@@ -247,7 +247,7 @@ async function main(argv: string[]) {
       const deletes = (values.delete as string[] | undefined) ?? [];
       if (!paths.length && !deletes.length) throw new Error('Usage: arteffect write <id> <file|dir>... [--delete path] [--summary s]');
       const existing = Object.keys((await ws.storeFor(id).read(id)).files);
-      const files: Record<string, string> = {};
+      const files: Record<string, FileContent> = {};
       for (const p of paths) {
         const read = await readLocalFiles([p]);
         const isFile = !(await stat(p)).isDirectory();
@@ -358,14 +358,14 @@ async function feedback(ws: Workspace, args: string[], f: Flags) {
 }
 
 /** Reads local files for an exhibit. A file keeps its name; a folder adds its files, relative to it. */
-async function readLocalFiles(paths: string[]): Promise<Record<string, string>> {
-  const files: Record<string, string> = {};
+async function readLocalFiles(paths: string[]): Promise<Record<string, FileContent>> {
+  const files: Record<string, FileContent> = {};
   const walk = async (dir: string, base: string) => {
     for (const e of await readdir(dir, { withFileTypes: true })) {
       if (e.name.startsWith('.')) continue;
       const p = join(dir, e.name);
       if (e.isDirectory()) await walk(p, base);
-      else if (e.isFile()) files[relative(base, p).split('\\').join('/')] = await readFile(p, 'utf8');
+      else if (e.isFile()) files[relative(base, p).split('\\').join('/')] = decodeFile(await readFile(p));
     }
   };
   for (const p of paths) {
@@ -373,7 +373,7 @@ async function readLocalFiles(paths: string[]): Promise<Record<string, string>> 
     else {
       // Inside the current folder a file keeps its relative path; outside it, just its name.
       const rel = relative(process.cwd(), resolve(p));
-      files[(rel.startsWith('..') || isAbsolute(rel) ? basename(p) : rel).split('\\').join('/')] = await readFile(p, 'utf8');
+      files[(rel.startsWith('..') || isAbsolute(rel) ? basename(p) : rel).split('\\').join('/')] = decodeFile(await readFile(p));
     }
   }
   return files;

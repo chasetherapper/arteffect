@@ -6,7 +6,7 @@ export const SPEC_VERSION = '0.1';
 /** Exhibit ids are lowercase slugs, unique across every store. */
 export const ID_PATTERN = /^[a-z0-9][a-z0-9-]{0,63}$/;
 
-export const ExhibitTypeSchema = z.enum(['html', 'markdown', 'svg', 'data', 'canvas']);
+export const ExhibitTypeSchema = z.enum(['html', 'markdown', 'svg', 'data', 'canvas', 'cad']);
 export type ExhibitType = z.infer<typeof ExhibitTypeSchema>;
 
 /** Default entry file for each exhibit type. */
@@ -16,7 +16,11 @@ export const DEFAULT_ENTRY: Record<ExhibitType, string> = {
   svg: 'index.svg',
   data: 'data.json',
   canvas: 'canvas.json',
+  cad: 'model.step',
 };
+
+/** File types a cad exhibit's entry can be: meshes and CAD solids the viewer can show in 3D. */
+export const CAD_FORMATS = ['stl', 'obj', 'gltf', 'glb', '3mf', 'ply', 'step', 'stp', 'iges', 'igs', 'brep'];
 
 export const ProvenanceSchema = z.object({
   agent: z.string().max(200).optional().describe('The agent or client that made the change, e.g. "claude-code"'),
@@ -55,6 +59,40 @@ export type Manifest = z.infer<typeof ManifestSchema>;
 export const MANIFEST_FILE = 'exhibit.json';
 
 /**
+ * A file's content: text, or bytes for binary files such as CAD models and images.
+ * Text files stay strings so agents can read and edit them.
+ */
+export type FileContent = string | Uint8Array;
+
+/** Reads bytes back as text when they are valid UTF-8 without NUL bytes, else keeps the bytes. */
+export function decodeFile(bytes: Uint8Array): FileContent {
+  if (bytes.includes(0)) return bytes;
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+  } catch {
+    return bytes;
+  }
+}
+
+export function isBinary(content: FileContent): content is Uint8Array {
+  return typeof content !== 'string';
+}
+
+/** Files for a JSON answer: text as is, binary files as a short note (agents read text). */
+export function describeFiles(files: Record<string, FileContent>): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const [p, c] of Object.entries(files)) out[p] = isBinary(c) ? `<binary file, ${c.byteLength} bytes>` : c;
+  return out;
+}
+
+/** A file as text, for readers that only take text (a binary file decodes lossily). */
+export function textOf(content: FileContent | undefined): string {
+  if (content === undefined) return '';
+  return typeof content === 'string' ? content : Buffer.from(content).toString('utf8');
+}
+
+
+/**
  * Checks that a file path inside an exhibit is relative, normalized and stays
  * inside the exhibit folder. Returns the normalized path or throws.
  */
@@ -69,13 +107,17 @@ export function checkFilePath(path: string): string {
 }
 
 /** Validates a manifest and its relationship to the files it ships with. */
-export function validateManifest(input: unknown, files: Record<string, string>): Manifest {
+export function validateManifest(input: unknown, files: Record<string, FileContent>): Manifest {
   const manifest = ManifestSchema.parse(input);
   if (!(manifest.entry in files)) throw new Error(`Entry file "${manifest.entry}" is missing`);
   for (const [name, path] of Object.entries(manifest.data ?? {})) {
     if (!(path in files)) throw new Error(`Data binding "${name}" points at missing file "${path}"`);
   }
-  if (manifest.type === 'canvas') parseCanvas(files[manifest.entry], files);
+  if (manifest.type === 'canvas') parseCanvas(textOf(files[manifest.entry]), files);
+  if (manifest.type === 'cad') {
+    const ext = manifest.entry.split('.').pop()?.toLowerCase() ?? '';
+    if (!CAD_FORMATS.includes(ext)) throw new Error(`A cad exhibit's entry must be one of: ${CAD_FORMATS.map((f) => '.' + f).join(', ')}`);
+  }
   return manifest;
 }
 
@@ -106,7 +148,7 @@ export const CanvasSchema = z.object({
 export type Canvas = z.infer<typeof CanvasSchema>;
 
 /** Parses canvas.json and checks ids are unique and every artboard's file exists. */
-export function parseCanvas(text: string, files: Record<string, string>): Canvas {
+export function parseCanvas(text: string, files: Record<string, unknown>): Canvas {
   let raw: unknown;
   try {
     raw = JSON.parse(text);

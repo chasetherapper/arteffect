@@ -29,7 +29,8 @@
         "markdown",
         "svg",
         "data",
-        "canvas"
+        "canvas",
+        "cad"
       ]
     },
     "entry": {

@@ -49,6 +49,28 @@ describe('viewer', () => {
     expect(file.headers.get('content-type')).toContain('image/svg+xml');
   });
 
+  it('keeps binary model files intact and shows cad exhibits in the 3D viewer', async () => {
+    const bytes = new Uint8Array([0, 1, 2, 250, 255, 0, 128]);
+    const a = await ws.create({ name: 'Part', type: 'cad', entry: 'part.glb', files: { 'part.glb': bytes } });
+    const read = await ws.read(a.manifest.id);
+    expect(new Uint8Array(read.files['part.glb'] as Uint8Array)).toEqual(bytes);
+    const base = `${viewer.contentOrigin}/a/${a.manifest.id}/latest/`;
+    const file = await fetch(base + 'part.glb');
+    expect(file.headers.get('content-type')).toBe('model/gltf-binary');
+    expect(new Uint8Array(await file.arrayBuffer())).toEqual(bytes);
+    const page = await fetch(base);
+    expect(await page.text()).toContain('data-entry="part.glb"');
+    expect(page.headers.get('content-security-policy')).toContain("'wasm-unsafe-eval'");
+    const three = await fetch(`${viewer.contentOrigin}/__arteffect/vendor/three/build/three.module.js`);
+    expect(three.status).toBe(200);
+    expect(three.headers.get('access-control-allow-origin')).toBe('*');
+    expect((await fetch(`${viewer.contentOrigin}/__arteffect/vendor/occt/occt-import-js.wasm`)).headers.get('content-type')).toBe('application/wasm');
+    expect((await fetch(`${viewer.contentOrigin}/__arteffect/vendor/three/package.json`)).status).toBe(404);
+    expect((await fetch(`${viewer.contentOrigin}/__arteffect/vendor/three/build/../../../../package.json`)).status).toBe(404);
+    await expect(ws.create({ name: 'Bad', type: 'cad', files: { 'part.dwg': 'x' }, entry: 'part.dwg' })).rejects.toThrow(/entry must be one of/);
+    await expect(ws.home.patch(a.manifest.id, { edits: [{ path: 'part.glb', oldText: 'a', newText: 'b' }] })).rejects.toThrow(/binary/);
+  });
+
   it('reads tables from JSON and CSV', () => {
     expect(tableRows('d.csv', 'a,b\n1,"x, y"\n')).toEqual({ head: ['a', 'b'], rows: [['1', 'x, y']] });
     expect(tableRows('d.json', '{"rows":[[1,2],[3,4]]}')).toEqual({ head: ['1', '2'], rows: [['3', '4']] });

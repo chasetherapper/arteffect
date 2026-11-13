@@ -5,7 +5,8 @@ import type { AddressInfo } from 'node:net';
 import { marked } from 'marked';
 import { userInfo } from 'node:os';
 import { addComment, updateThread } from '../comments.js';
-import { parseCanvas, type Manifest } from '../manifest.js';
+import { parseCanvas, textOf, type Manifest } from '../manifest.js';
+import { CAD_PAGE, vendorFile } from './cad.js';
 import { NotFoundError, type ElementAnchor } from '../store.js';
 import { livePresence } from '../presence.js';
 import { isFresh, readActivity } from '../activity.js';
@@ -45,6 +46,23 @@ const MIME: Record<string, string> = {
   md: 'text/markdown; charset=utf-8',
   csv: 'text/csv; charset=utf-8',
   txt: 'text/plain; charset=utf-8',
+  png: 'image/png',
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  gif: 'image/gif',
+  webp: 'image/webp',
+  glb: 'model/gltf-binary',
+  gltf: 'model/gltf+json',
+  bin: 'application/octet-stream',
+  stl: 'model/stl',
+  obj: 'model/obj',
+  '3mf': 'model/3mf',
+  ply: 'application/octet-stream',
+  step: 'model/step',
+  stp: 'model/step',
+  iges: 'model/iges',
+  igs: 'model/iges',
+  brep: 'application/octet-stream',
 };
 
 function mimeFor(path: string): string {
@@ -70,6 +88,15 @@ export function contentSecurityPolicy(manifest: Manifest): string {
     "base-uri 'none'",
     'frame-ancestors *',
   ].join('; ');
+}
+
+/**
+ * The CAD viewer reads STEP, IGES and BREP with OpenCascade compiled to WebAssembly, whose
+ * bindings build functions at runtime. The page is arteffect's own (the exhibit supplies only
+ * the model file), so it alone may run wasm and eval.
+ */
+function cadPolicy(csp: string): string {
+  return csp.replace(/script-src ([^;]*)/, "script-src $1 'wasm-unsafe-eval' 'unsafe-eval'");
 }
 
 const MARKDOWN_STYLE = `
@@ -197,7 +224,7 @@ function userName(): string {
   }
 }
 
-function send(res: ServerResponse, status: number, body: string, headers: Record<string, string> = {}) {
+function send(res: ServerResponse, status: number, body: string | Uint8Array, headers: Record<string, string> = {}) {
   res.writeHead(status, { 'cache-control': 'no-store', ...headers });
   res.end(body);
 }
@@ -248,6 +275,11 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
     try {
       await drainBody(req);
       const url = new URL(req.url ?? '/', 'http://x');
+      if (url.pathname.startsWith('/__arteffect/vendor/')) {
+        const file = await vendorFile(url.pathname.slice('/__arteffect/vendor/'.length));
+        if (!file) return send(res, 404, 'Not found');
+        return send(res, 200, file.body, { 'content-type': file.type, 'x-content-type-options': 'nosniff', 'access-control-allow-origin': '*', 'cross-origin-resource-policy': 'cross-origin', 'cache-control': 'max-age=86400' });
+      }
       if (url.pathname === '/__arteffect/inspect.js') {
         return send(res, 200, INSPECT_JS, { 'content-type': MIME.js, 'x-content-type-options': 'nosniff', 'cross-origin-resource-policy': 'cross-origin' });
       }
@@ -271,7 +303,7 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
       // The viewer's exhibit bar picks how the entry is shown: ?view= for Markdown and data,
       // ?zoom= and ?bg= for SVG.
       const view = url.searchParams.get('view');
-      const source = snap.files[snap.manifest.entry];
+      const source = textOf(snap.files[snap.manifest.entry]);
       if (isEntry && snap.manifest.type === 'markdown') {
         if (view === 'source') return send(res, 200, html(page(snap.manifest.name, `<pre>${escapeHtml(source)}</pre>`, SOURCE_STYLE)), { ...headers, 'content-type': MIME.html });
         const md = await marked.parse(source, { async: true });
@@ -289,10 +321,15 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
         const style = `html,body{margin:0;height:100%}body{display:grid;place-items:center;${bg};overflow:auto}img{${actual ? 'max-width:none' : 'max-width:100%;max-height:100%'}}`;
         return send(res, 200, html(page(snap.manifest.name, `<img src="${escapeHtml(snap.manifest.entry)}" alt="">`, style)), { ...headers, 'content-type': MIME.html });
       }
+      // A 3D model: a viewer page that fetches the model file from next to it.
+      if (path === '' && snap.manifest.type === 'cad') {
+        return send(res, 200, html(CAD_PAGE(snap.manifest.name, snap.manifest.entry)), { ...headers, 'content-security-policy': cadPolicy(csp), 'content-type': MIME.html });
+      }
       const file = isEntry ? snap.manifest.entry : path;
       if (!(file in snap.files)) return send(res, 404, 'Not found', headers);
       const type = mimeFor(file);
-      return send(res, 200, type === MIME.html ? html(snap.files[file]) : snap.files[file], { ...headers, 'content-type': type });
+      const body = snap.files[file];
+      return send(res, 200, type === MIME.html ? html(textOf(body)) : body, { ...headers, 'content-type': type });
     } catch (err) {
       return send(res, err instanceof NotFoundError ? 404 : 500, err instanceof Error ? err.message : 'Error');
     }
@@ -334,7 +371,7 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
         const version = url.searchParams.get('version');
         const snap = version ? await store.read(id, version) : latest;
         const history = await store.history(id, 200);
-        const canvas = snap.manifest.type === 'canvas' ? parseCanvas(snap.files[snap.manifest.entry], snap.files) : undefined;
+        const canvas = snap.manifest.type === 'canvas' ? parseCanvas(textOf(snap.files[snap.manifest.entry]), snap.files) : undefined;
         return json(res, 200, {
           manifest: snap.manifest,
           version: latest.version,
@@ -387,7 +424,7 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
       const store = workspace.storeFor(id);
       const snap = await store.read(id);
       if (snap.manifest.type !== 'canvas') return json(res, 400, { error: `${id} is not a canvas` });
-      const canvas = parseCanvas(snap.files[snap.manifest.entry], snap.files);
+      const canvas = parseCanvas(textOf(snap.files[snap.manifest.entry]), snap.files);
       const moves: { artboard: string; x: number; y: number }[] = Array.isArray(body.moves) ? body.moves : [];
       const moved: string[] = [];
       for (const m of moves) {
