@@ -60,6 +60,17 @@ describe('viewer', () => {
     expect(diff).toContain('+Two');
   });
 
+  it('reads and saves app settings, ignoring unknown keys', async () => {
+    const get = async () => (await fetch(`${viewer.url}/api/settings`)).json();
+    expect(await get()).toEqual({ notify: { replies: true, exhibits: true, badge: true } });
+    const save = (body: unknown, headers: Record<string, string> = { 'x-arteffect': '1' }) =>
+      fetch(`${viewer.url}/api/settings`, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(body) });
+    expect((await save({ notify: { badge: false } }, {})).status).toBe(403);
+    const res = await save({ notify: { badge: false, replies: 'no', sneaky: true }, other: 1 });
+    expect(await res.json()).toEqual({ notify: { replies: true, exhibits: true, badge: false } });
+    expect(await get()).toEqual({ notify: { replies: true, exhibits: true, badge: false } });
+  });
+
   it('pushes a change event when an exhibit is edited', async () => {
     const a = await ws.create({ name: 'Live', type: 'html', files: { 'index.html': 'v1' } });
     const res = await fetch(`${viewer.url}/api/events`);

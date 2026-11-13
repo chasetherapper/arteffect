@@ -9,7 +9,7 @@ export const APP_HTML = /* html */ `<!doctype html>
   :root {
     color-scheme: light;
     --bg: #efefed; --panel: #ffffff; --fg: #1f1f1e; --soft: #5c5c58; --muted: #74746f; --line: #e6e6e3;
-    --hover: #f4f4f2; --sel: #e4e4e1; --ghost: #fafaf9;
+    --hover: #f4f4f2; --sel: #e4e4e1; --ghost: #fafaf9; --bar: #e6e6e3;
     --accent: #4f5bd5; --accent-soft: #eef0fd; --live: #1f9d55; --done: #b9b9b4;
     --add: #e7f5ea; --add-fg: #145c2c; --del: #fdecec; --del-fg: #a40e26;
     --ring: 0 0 0 1px rgb(0 0 0 / 6%); --float: 0 0 0 1px rgb(0 0 0 / 6%), 0 2px 8px rgb(0 0 0 / 6%); --pop: 0 0 0 1px rgb(0 0 0 / 6%), 0 8px 24px rgb(0 0 0 / 12%);
@@ -18,7 +18,7 @@ export const APP_HTML = /* html */ `<!doctype html>
     :root:not([data-theme="light"]) {
       color-scheme: dark;
       --bg: #141413; --panel: #1c1c1b; --fg: #ececea; --soft: #b4b4ae; --muted: #9a9a94; --line: #2c2c2a;
-      --hover: #262624; --sel: #2e2e2b; --ghost: #20201f;
+      --hover: #262624; --sel: #2e2e2b; --ghost: #20201f; --bar: #0e0e0d;
       --accent: #8d96f0; --accent-soft: #262a4a; --live: #3fbf75; --done: #5a5a56;
       --add: #12261a; --add-fg: #6fdd8b; --del: #2d1517; --del-fg: #ff8a8a;
       --ring: 0 0 0 1px rgb(255 255 255 / 7%); --float: 0 0 0 1px rgb(255 255 255 / 8%), 0 2px 8px rgb(0 0 0 / 40%); --pop: 0 0 0 1px rgb(255 255 255 / 8%), 0 8px 24px rgb(0 0 0 / 50%);
@@ -45,7 +45,8 @@ export const APP_HTML = /* html */ `<!doctype html>
   /* sidebar */
   #side { display: flex; flex-direction: column; min-height: 0; padding: 14px 10px; gap: 2px; }
   .brand { display: flex; align-items: center; gap: 8px; padding: 0 4px 12px 8px; font-weight: 600; font-size: 14px; }
-  .brand .ib { margin-left: auto; width: 28px; height: 28px; }
+  .brand .ib { width: 28px; height: 28px; }
+  .brand .ib[data-settings] { margin-left: auto; }
   .conn { width: 6px; height: 6px; border-radius: 50%; background: var(--done); }
   .conn.on { background: var(--live); }
   #search { display: none; margin: 0 2px 8px; }
@@ -137,7 +138,6 @@ export const APP_HTML = /* html */ `<!doctype html>
   .cv.space, .cv.panning { cursor: grabbing; }
   .cv.tool-comment .ab-hit { display: none; }
   .pv-pop { position: absolute; z-index: 6; }
-  .target { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; padding: 1px 6px; border-radius: 5px; background: var(--accent-soft); color: var(--accent); font: 500 11px/18px ui-monospace, SFMono-Regular, Menlo, monospace; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; align-self: flex-start; }
   .cv-world { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
   .ab { position: absolute; }
   .ab-label { position: absolute; left: 0; bottom: 100%; padding: 0 0 6px; font-size: calc(12px * var(--inv, 1)); color: var(--muted); white-space: nowrap; cursor: grab; transform-origin: 0 100%; }
@@ -175,6 +175,66 @@ export const APP_HTML = /* html */ `<!doctype html>
   .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); padding: 8px 14px; border-radius: 999px; background: var(--fg); color: var(--panel); font-size: 12px; box-shadow: 0 4px 16px rgb(0 0 0 / 18%); z-index: 20; opacity: 0; transition: opacity 160ms; pointer-events: none; }
   .toast.on { opacity: 1; }
 
+  /* horizontal tabs: one top bar holds the open exhibits and the exhibit's actions */
+  #top { display: none; }
+  #modal { display: contents; }
+  body.h { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+  body.h #side { display: none; }
+  body.h #top { display: flex; align-items: flex-end; gap: 4px; height: 44px; padding: 0 10px 0 12px; background: var(--bar); min-width: 0; }
+  body.h #main { padding: 0; }
+  body.h .card { border-radius: 0; box-shadow: none; }
+  body.h .card > .head { display: none; }
+  .xtabs { display: flex; align-items: flex-end; gap: 2px; min-width: 0; overflow: hidden; }
+  .xtab { display: flex; align-items: center; gap: 4px; flex: 0 1 176px; min-width: 72px; height: 34px; padding: 0 4px 0 12px; border-radius: 9px 9px 0 0; color: var(--soft); text-decoration: none; }
+  .xtab:hover { background: color-mix(in srgb, var(--panel) 45%, transparent); }
+  .xtab[aria-current="true"] { background: var(--panel); color: var(--fg); font-weight: 500; }
+  body.focus .xtab[aria-current="true"] { background: var(--bg); }
+  .xtab .n { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .xtab .x { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--muted); opacity: 0; }
+  .xtab:hover .x, .xtab[aria-current="true"] .x, .xtab .x:focus-visible { opacity: 1; }
+  .xtab .x:hover { background: var(--sel); color: var(--fg); }
+  #top > .menuwrap, #top > .ib { align-self: center; }
+  #top .grow { flex: 1; align-self: stretch; min-width: 12px; }
+  .top-actions { align-self: center; display: flex; align-items: center; gap: 4px; flex: none; }
+  .top-actions .seg { background: var(--sel); padding: 2px; }
+  .top-actions .seg button { height: 26px; }
+  .top-actions .ib, #top > .ib, #top > .menuwrap > .ib { width: 30px; height: 30px; }
+  .picker { position: absolute; top: 38px; left: 0; width: 300px; max-height: 60vh; padding: 6px; background: var(--panel); border-radius: 12px; box-shadow: var(--pop); display: flex; flex-direction: column; gap: 4px; z-index: 30; }
+  .picker input { height: 32px; padding: 0 10px; border: 0; border-radius: 8px; background: var(--hover); outline: none; }
+  .picker ul { list-style: none; margin: 0; padding: 0; overflow: auto; }
+  .picker a { display: flex; flex-direction: column; gap: 1px; padding: 7px 10px; border-radius: 8px; color: inherit; text-decoration: none; }
+  .picker a:hover, .picker a.on { background: var(--hover); }
+  /* desktop app on macOS: the page draws under the window's title bar, next to its buttons */
+  .dragstrip { display: none; }
+  body.overlay:not(.h) { padding-top: 28px; }
+  body.overlay:not(.h) .dragstrip { display: block; position: fixed; left: 0; right: 0; top: 0; height: 28px; z-index: 40; }
+  body.overlay.h #top { padding-left: 84px; }
+
+  /* settings */
+  .modal-bg { position: fixed; inset: 0; background: rgb(0 0 0 / 28%); display: flex; align-items: center; justify-content: center; padding: 16px; z-index: 50; }
+  .modal { width: 520px; max-width: 100%; max-height: calc(100vh - 32px); overflow: auto; background: var(--panel); border-radius: 14px; box-shadow: var(--pop); padding: 16px 24px 24px; display: flex; flex-direction: column; gap: 20px; }
+  .modal header { display: flex; align-items: center; }
+  .modal h2 { margin: 0; font-size: 15px; font-weight: 600; flex: 1; }
+  .modal h3 { margin: 0 0 8px; font-size: 13px; font-weight: 600; }
+  .choices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .choice { all: unset; box-sizing: border-box; display: flex; flex-direction: column; gap: 6px; padding: 10px; border-radius: 10px; box-shadow: 0 0 0 1px var(--line); cursor: pointer; }
+  .choice[aria-checked="true"] { box-shadow: 0 0 0 2px var(--accent); }
+  .choice:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .choice b { font-weight: 600; }
+  .choice > span:last-child { color: var(--soft); font-size: 12px; line-height: 1.4; }
+  .mini { display: flex; gap: 5px; height: 64px; padding: 6px; border-radius: 6px; background: var(--bg); }
+  .mini.h { flex-direction: column; gap: 0; }
+  .mini i { display: block; border-radius: 3px; background: var(--sel); }
+  .mini .p { flex: 1; background: var(--panel); border-radius: 4px; }
+  .sw { display: flex; align-items: center; gap: 12px; min-height: 48px; border-bottom: 1px solid var(--line); cursor: pointer; }
+  .sw:last-child { border-bottom: 0; }
+  .sw .t { flex: 1; display: flex; flex-direction: column; gap: 1px; }
+  .sw input { appearance: none; -webkit-appearance: none; flex: none; position: relative; width: 36px; height: 22px; margin: 0; border-radius: 11px; background: var(--done); cursor: pointer; transition: background 120ms; }
+  .sw input::after { content: ""; position: absolute; top: 2px; left: 2px; width: 18px; height: 18px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgb(0 0 0 / 20%); transition: left 120ms; }
+  .sw input:checked { background: var(--accent); }
+  .sw input:checked::after { left: 16px; }
+  .sw input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
   @media (max-width: 760px) {
     body { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
     #side { max-height: 36vh; }
@@ -185,15 +245,31 @@ export const APP_HTML = /* html */ `<!doctype html>
     .body > .fb { width: auto; max-height: 45vh; border-left: 0; border-top: 1px solid var(--bg); }
     .cv > .fb { left: 8px; right: 8px; width: auto; top: auto; max-height: 55%; }
     .float .title, .float .agent { display: none; }
+    .top-actions .agent { display: none; }
+    body.h #top { flex-wrap: wrap; height: auto; row-gap: 6px; padding-top: 6px; }
+    body.h #top .grow { display: none; }
+    .top-actions { order: -1; flex: 1; justify-content: flex-end; }
+    #top > [data-settings] { order: -1; }
+    .xtabs { flex: 1 1 calc(100% - 44px); }
+    .xtab { flex-basis: 120px; }
   }
 </style>
 </head>
 <body>
+<div class="dragstrip" data-tauri-drag-region></div>
+<header id="top" data-tauri-drag-region>
+  <nav class="xtabs" id="xtabs" aria-label="Open exhibits"></nav>
+  <div class="menuwrap"><button class="ib" id="addTab" aria-label="Open an exhibit (/)" title="Open an exhibit (/)" aria-haspopup="dialog" aria-expanded="false"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button><div id="picker"></div></div>
+  <span class="grow" data-tauri-drag-region></span>
+  <div class="top-actions" id="topActions"></div>
+  <button class="ib" data-settings aria-label="Settings" title="Settings"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
+</header>
 <nav id="side" aria-label="Exhibits">
   <div class="brand">
     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>
     <span>arteffect</span>
     <span class="conn" id="conn" title="Connecting"></span>
+    <button class="ib" data-settings aria-label="Settings" title="Settings"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
     <button class="ib" id="searchBtn" aria-label="Search (/)" title="Search (/)"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg></button>
   </div>
   <div id="search"><label class="sr" for="q">Search exhibits</label><input id="q" type="search" placeholder="Search name, tag or store"></div>
@@ -201,6 +277,7 @@ export const APP_HTML = /* html */ `<!doctype html>
 </nav>
 <main id="main"></main>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
+<div id="modal"></div>
 <script>
 const I = {
   back: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>',
@@ -217,6 +294,21 @@ const I = {
 const TYPE = { html: 'HTML', markdown: 'Markdown', svg: 'SVG', data: 'Data', canvas: 'Canvas' };
 const state = { exhibits: [], agents: [], contentOrigin: '', q: '', current: null, detail: null, version: null, tab: 'preview', diffFor: null, fbShow: 'open', openThread: null, picking: false, pick: null };
 const $ = (s) => document.querySelector(s);
+// The desktop app loads the viewer with ?app=desktop, plus chrome=overlay on macOS,
+// where the page draws under the window's title bar.
+const QS = new URLSearchParams(location.search);
+const APP = QS.get('app') === 'desktop';
+const OVERLAY = APP && QS.get('chrome') === 'overlay';
+/** Per-viewer preferences, kept in this browser (or the app's webview). */
+const prefs = { tabs: APP ? 'horizontal' : 'vertical', open: [] };
+try { Object.assign(prefs, JSON.parse(localStorage.getItem('arteffect.prefs') || '{}')); } catch {}
+if (!Array.isArray(prefs.open)) prefs.open = [];
+function savePrefs() { try { localStorage.setItem('arteffect.prefs', JSON.stringify(prefs)); } catch {} }
+const horizontal = () => prefs.tabs === 'horizontal';
+function applyLayout() {
+  document.body.classList.toggle('h', horizontal());
+  document.body.classList.toggle('overlay', OVERLAY);
+}
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const short = (v) => (v || '').slice(0, 7);
 function ago(iso) {
@@ -283,6 +375,7 @@ async function loadList() {
   state.exhibits = data.exhibits;
   state.contentOrigin = data.contentOrigin;
   renderList();
+  paintTabs();
 }
 function visible() {
   const q = state.q.toLowerCase();
@@ -295,14 +388,106 @@ function renderList() {
     : '<li class="side-empty">' + (state.exhibits.length ? 'No exhibits match.' : 'No exhibits yet.') + '</li>';
 }
 
+// ---- horizontal tabs -------------------------------------------------------------
+function paintTabs() {
+  if (!horizontal()) return;
+  const known = new Map(state.exhibits.map((a) => [a.id, a]));
+  if (state.exhibits.length) prefs.open = prefs.open.filter((id) => known.has(id));
+  $('#xtabs').innerHTML = prefs.open.map((id) => {
+    const a = known.get(id);
+    const name = a ? a.name : id;
+    return '<a class="xtab" href="#/' + esc(id) + '" aria-current="' + (id === state.current) + '" title="' + esc(name) + '"><span class="n">' + esc(name) + '</span><button class="x" data-close="' + esc(id) + '" aria-label="Close ' + esc(name) + '" title="Close">' + I.close + '</button></a>';
+  }).join('');
+  $('#xtabs').querySelectorAll('[data-close]').forEach((b) => (b.onclick = (e) => { e.preventDefault(); e.stopPropagation(); closeTab(b.dataset.close); }));
+}
+function closeTab(id) {
+  const i = prefs.open.indexOf(id);
+  if (i < 0) return;
+  prefs.open.splice(i, 1);
+  savePrefs();
+  if (id !== state.current) return paintTabs();
+  const next = prefs.open[Math.min(i, prefs.open.length - 1)];
+  if (next) location.hash = '#/' + next;
+  else select(null);
+}
+let pickerOn = false;
+function togglePicker(on) {
+  pickerOn = on === undefined ? !pickerOn : on;
+  $('#addTab').setAttribute('aria-expanded', String(pickerOn));
+  const host = $('#picker');
+  if (!pickerOn) { host.innerHTML = ''; return; }
+  host.innerHTML = '<div class="picker" role="dialog" aria-label="Open an exhibit"><label class="sr" for="pq">Search exhibits</label><input id="pq" type="search" placeholder="Search name, tag or store" autocomplete="off"><ul id="plist"></ul></div>';
+  const q = $('#pq');
+  const paint = () => {
+    const s = q.value.toLowerCase();
+    const items = state.exhibits.filter((a) => !s || [a.id, a.name, a.description, a.type, a.store, ...(a.tags || [])].join(' ').toLowerCase().includes(s));
+    $('#plist').innerHTML = items.length
+      ? items.map((a, i) => '<li><a href="#/' + esc(a.id) + '" class="' + (i === 0 && s ? 'on' : '') + '"><span class="name">' + esc(a.name) + '</span><span class="meta">' + [TYPE[a.type] || a.type, a.store === 'repo' ? 'repo' : '', ago(a.updatedAt), prefs.open.includes(a.id) ? 'open' : ''].filter(Boolean).map(esc).join(' · ') + '</span></a></li>').join('')
+      : '<li class="side-empty">' + (state.exhibits.length ? 'No exhibits match.' : 'No exhibits yet.') + '</li>';
+    $('#plist').querySelectorAll('a').forEach((a) => (a.onclick = () => togglePicker(false)));
+  };
+  q.oninput = paint;
+  q.onkeydown = (e) => {
+    if (e.key === 'Escape') { togglePicker(false); $('#addTab').focus(); }
+    if (e.key === 'Enter') { const first = $('#plist a'); if (first) { location.hash = first.getAttribute('href'); togglePicker(false); } }
+  };
+  paint();
+  q.focus();
+}
+
+// ---- settings ---------------------------------------------------------------------
+let appSettings = null;
+async function openSettings() {
+  if (APP && !appSettings) { try { appSettings = await api('/api/settings'); } catch { appSettings = null; } }
+  const n = (appSettings && appSettings.notify) || {};
+  const sw = (key, label, hint) => '<label class="sw"><span class="t"><span>' + label + '</span><span class="meta">' + hint + '</span></span><input type="checkbox" role="switch" data-notify="' + key + '"' + (n[key] !== false ? ' checked' : '') + '></label>';
+  $('#modal').innerHTML = '<div class="modal-bg" id="modalbg"><div class="modal" role="dialog" aria-modal="true" aria-labelledby="settings-h">' +
+    '<header><h2 id="settings-h">Settings</h2><button class="ib" data-closemodal aria-label="Close" title="Close">' + I.close + '</button></header>' +
+    '<section><h3 id="tabs-h">Tabs</h3><div class="choices" role="radiogroup" aria-labelledby="tabs-h">' +
+      '<button class="choice" role="radio" data-tabs="vertical" aria-checked="' + !horizontal() + '"><span class="mini" aria-hidden="true"><span style="width:30%;display:flex;flex-direction:column;gap:4px"><i style="height:8px"></i><i style="height:8px"></i><i style="height:8px"></i></span><span class="p"></span></span><b>Vertical</b><span>Exhibits in a sidebar, newest first. Best for long lists.</span></button>' +
+      '<button class="choice" role="radio" data-tabs="horizontal" aria-checked="' + horizontal() + '"><span class="mini h" aria-hidden="true"><span style="display:flex;gap:3px;height:12px"><i style="width:28%;background:var(--panel);border-radius:3px 3px 0 0"></i><i style="width:22%;margin-bottom:3px"></i><i style="width:22%;margin-bottom:3px"></i></span><span class="p" style="border-radius:0 4px 4px 4px"></span></span><b>Horizontal</b><span>Open exhibits as tabs along the top, with the actions beside them. More room for the exhibit.</span></button>' +
+    '</div></section>' +
+    (APP && appSettings ? '<section><h3>Notifications</h3>' +
+      sw('replies', 'When an agent replies to a comment', 'Only while the window is in the background') +
+      sw('exhibits', 'When an agent makes a new exhibit', 'Opens it when you come back') +
+      sw('badge', 'Show a count on the dock icon', 'Clears when you focus the window') + '</section>' : '') +
+    '</div></div>';
+  const bg = $('#modalbg');
+  bg.onclick = (e) => { if (e.target === bg || e.target.closest('[data-closemodal]')) closeSettings(); };
+  bg.querySelectorAll('[data-tabs]').forEach((b) => (b.onclick = () => {
+    prefs.tabs = b.dataset.tabs;
+    savePrefs();
+    bg.querySelectorAll('[data-tabs]').forEach((x) => x.setAttribute('aria-checked', String(x === b)));
+    relayout();
+  }));
+  bg.querySelectorAll('[data-notify]').forEach((inp) => (inp.onchange = async () => {
+    const next = { notify: Object.assign({}, appSettings.notify, { [inp.dataset.notify]: inp.checked }) };
+    try { appSettings = await post('/api/settings', next); } catch (e) { inp.checked = !inp.checked; toast('Could not save: ' + e.message); }
+  }));
+  bg.querySelector('[data-tabs="' + prefs.tabs + '"]').focus();
+}
+function closeSettings() { $('#modal').innerHTML = ''; }
+function relayout() {
+  applyLayout();
+  if (horizontal() && state.current && !prefs.open.includes(state.current)) { prefs.open.push(state.current); savePrefs(); }
+  if (state.detail) render(); else renderEmpty();
+  paintTabs();
+}
+
 // ---- detail -------------------------------------------------------------------
 function detailUrl() { return '/api/exhibits/' + encodeURIComponent(state.current) + (state.version ? '?version=' + encodeURIComponent(state.version) : ''); }
 function isCanvas() { return !!state.detail && state.detail.manifest.type === 'canvas'; }
 function readOnly() { return !!state.version && state.version !== state.detail.version; }
 
 async function select(id, version, tab) {
+  const from = state.current;
   if (id !== state.current) { state.openThread = null; cv.pop = null; }
   state.current = id;
+  if (id && !prefs.open.includes(id)) {
+    const at = prefs.open.indexOf(from);
+    prefs.open.splice(at < 0 ? prefs.open.length : at + 1, 0, id);
+    savePrefs();
+  }
   state.version = version || null;
   state.tab = tab || 'preview';
   renderList();
@@ -312,6 +497,8 @@ async function select(id, version, tab) {
   } catch (e) {
     state.detail = null;
     document.body.classList.remove('focus');
+    $('#topActions').innerHTML = '';
+    paintTabs();
     $('#main').innerHTML = '<div class="card"><div class="empty"><h2>Not found</h2><p>' + esc(e.message) + '</p></div></div>';
     return;
   }
@@ -321,6 +508,8 @@ async function select(id, version, tab) {
 
 function renderEmpty() {
   document.body.classList.remove('focus');
+  $('#topActions').innerHTML = '';
+  paintTabs();
   writeHash();
   $('#main').innerHTML = '<div class="card">' + (state.exhibits.length
     ? '<div class="empty"><h2>Pick an exhibit</h2><p>Choose one from the list to see it, its history and its comments.</p></div>'
@@ -347,11 +536,14 @@ function render() {
   const full = isCanvas() && state.tab !== 'history';
   document.body.classList.toggle('focus', full);
   if (full) {
+    $('#topActions').innerHTML = horizontal() ? canvasActions() : '';
     $('#main').innerHTML = canvasHtml();
     mountCanvas();
   } else {
-    $('#main').innerHTML = '<div class="card"><div class="head"><h1>' + esc(m.name) + '</h1><span class="meta">' + esc(TYPE[m.type] || m.type) + (d.store === 'repo' ? ' · repo' : '') + '</span>' + agentHtml() + oldNote() +
-      '<span class="spacer"></span>' + (state.tab !== 'history' && !readOnly() ? '<button class="ib" data-pick aria-label="Comment on an element (C)" title="Comment on an element (C)" aria-pressed="' + state.picking + '">' + I.comment + '</button>' : '') + tabsHtml() + '<a class="ib" href="' + frameSrc() + '" target="_blank" rel="noopener" aria-label="Open in a new tab" title="Open in a new tab">' + I.open + '</a></div>' +
+    const openLabel = APP ? 'Open in your browser' : 'Open in a new tab';
+    const actions = agentHtml() + oldNote() + (horizontal() ? '' : '<span class="spacer"></span>') + (state.tab !== 'history' && !readOnly() ? '<button class="ib" data-pick aria-label="Comment on an element (C)" title="Comment on an element (C)" aria-pressed="' + state.picking + '">' + I.comment + '</button>' : '') + tabsHtml() + '<a class="ib" href="' + frameSrc() + '" target="_blank" rel="noopener" aria-label="' + openLabel + '" title="' + openLabel + '">' + I.open + '</a>';
+    $('#topActions').innerHTML = horizontal() ? actions : '';
+    $('#main').innerHTML = '<div class="card"><div class="head"><h1>' + esc(m.name) + '</h1><span class="meta">' + esc(TYPE[m.type] || m.type) + (d.store === 'repo' ? ' · repo' : '') + '</span>' + (horizontal() ? '' : actions) + '</div>' +
       '<div class="body" id="body">' + (state.tab === 'history'
         ? '<ul class="versions" id="versions"></ul><div class="diffpane" id="diffpane"></div>'
         : '<iframe class="page" id="frame" title="' + esc(m.name) + '" sandbox="allow-scripts allow-popups allow-forms" src="' + frameSrc() + '?inspect=1"></iframe><div id="ppop"></div>' + (state.tab === 'comments' ? fbHtml() : '')) +
@@ -359,6 +551,7 @@ function render() {
     if (state.tab === 'history') renderHistory();
     if (state.tab === 'comments') paintFeedback();
   }
+  paintTabs();
   wireCommon();
   writeHash();
 }
@@ -387,7 +580,7 @@ function paintPick() {
   const r = frame.getBoundingClientRect();
   const x = r.left - body.left + state.pick.anchor.x * r.width;
   const y = r.top - body.top + state.pick.anchor.y * r.height;
-  host.innerHTML = '<div class="cv-pop pv-pop" role="dialog" aria-label="Comment">' + targetHtml(state.pick.anchor.element) + sayHtml('pick', 'Add a comment') + '</div>';
+  host.innerHTML = '<div class="cv-pop pv-pop" role="dialog" aria-label="Comment">' + sayHtml('pick', 'Add a comment') + '</div>';
   const pop = host.firstChild;
   pop.style.left = Math.max(8, Math.min(body.width - 272, x + 12)) + 'px';
   pop.style.top = Math.max(8, Math.min(body.height - pop.offsetHeight - 8, y + 12)) + 'px';
@@ -442,19 +635,11 @@ function boardName(id) {
   for (const p of (state.detail.canvas || { pages: [] }).pages) for (const b of p.artboards) if (b.id === id) return b.name;
   return id;
 }
-function targetName(el) {
-  if (!el) return '';
-  return el.tag + (el.text && el.tag !== 'page' ? ' “' + (el.text.length > 40 ? el.text.slice(0, 39) + '…' : el.text) + '”' : '');
-}
-function targetHtml(el) {
-  return el ? '<span class="target" title="' + esc(el.selector) + '">' + esc(targetName(el)) + '</span>' : '';
-}
 function threadMeta(t) {
   const last = t.messages[t.messages.length - 1];
   const where = t.anchor && t.anchor.artboard ? boardName(t.anchor.artboard) : '';
   const who = t.messages.length > 1 && last.author.kind === 'agent' ? last.author.name + ' replied' : t.messages[0].author.name + ' · ' + ago(t.messages[0].at);
-  const el = t.anchor && t.anchor.element ? targetName(t.anchor.element) : '';
-  return [where, el, who, t.status === 'addressed' ? 'addressed' : ''].filter(Boolean).map(esc).join(' · ');
+  return [where, who, t.status === 'addressed' ? 'addressed' : ''].filter(Boolean).map(esc).join(' · ');
 }
 function agentName(n) { return !n || n === 'cli' || n === 'mcp' ? 'An agent' : n; }
 /** Where an agent is with this comment: waiting, picked up, working (a live heartbeat), or changed. */
@@ -563,22 +748,27 @@ function canvasHtml() {
   const n = openCount();
   return '<div class="cv tool-' + cv.tool + '" id="cv" tabindex="0" aria-label="Canvas"><div class="cv-world" id="world"></div>' +
     '<div class="float left cv-ui">' +
-      '<a class="ib" href="#/" data-back aria-label="Back to exhibits" title="Back to exhibits">' + I.back + '</a>' +
-      '<span class="title" title="' + esc(m.name) + '">' + esc(m.name) + '</span>' + agentHtml() +
+      (horizontal() ? '' : '<a class="ib" href="#/" data-back aria-label="Back to exhibits" title="Back to exhibits">' + I.back + '</a>' +
+      '<span class="title" title="' + esc(m.name) + '">' + esc(m.name) + '</span>' + agentHtml() + '<span class="sep"></span>') +
       (pages.length > 1 ? '<div class="menuwrap"><button class="tb" data-menu="pages" aria-haspopup="menu" aria-expanded="false"><span id="pagename"></span>' + I.down + '</button><div id="pagesmenu"></div></div>' : '') +
-      '<span class="sep"></span>' +
+      (pages.length > 1 ? '<span class="sep"></span>' : '') +
       '<button class="ib" data-tool="select" aria-label="Select and move (V)" title="Select and move (V)" aria-pressed="' + (cv.tool === 'select') + '">' + I.select + '</button>' +
       '<button class="ib" data-tool="comment" aria-label="Comment (C)" title="Comment (C)" aria-pressed="' + (cv.tool === 'comment') + '">' + I.comment + '</button>' +
     '</div>' +
     (readOnly() ? '<span class="note banner cv-ui">Viewing ' + short(state.version) + ' · read only<button data-latest>Back to latest</button></span>' : '') +
-    '<div class="float right cv-ui">' +
-      '<button class="tb" data-tab="' + (state.tab === 'comments' ? 'preview' : 'comments') + '" aria-pressed="' + (state.tab === 'comments') + '" aria-label="Comments" title="Comments">' + I.comment + '<span id="count">' + n + '</span></button>' +
-      '<button class="ib" data-tab="history" aria-label="History" title="History">' + I.history + '</button>' +
+    '<div class="float right cv-ui">' + (horizontal() ? '' : commentsToggle(n) +
+      '<button class="ib" data-tab="history" aria-label="History" title="History">' + I.history + '</button>') +
       '<div class="menuwrap"><button class="tb zoom" data-menu="zoom" aria-haspopup="menu" aria-expanded="false"><span id="zoom"></span>' + I.down + '</button><div id="zoommenu"></div></div>' +
     '</div>' +
     '<div id="pop"></div>' + (state.tab === 'comments' ? fbHtml() : '') + '</div>';
 }
 
+function commentsToggle(n) {
+  return '<button class="tb" data-tab="' + (state.tab === 'comments' ? 'preview' : 'comments') + '" aria-pressed="' + (state.tab === 'comments') + '" aria-label="Comments" title="Comments">' + I.comment + '<span id="count">' + n + '</span></button>';
+}
+function canvasActions() {
+  return agentHtml() + oldNote() + commentsToggle(openCount()) + '<button class="ib" data-tab="history" aria-label="History" title="History">' + I.history + '</button>';
+}
 function mountCanvas() {
   const el = $('#cv');
   if (cv.id !== state.current) { cv.id = state.current; cv.page = null; cv.fitted = {}; cv.sel = null; cv.live = null; cv.pop = null; }
@@ -586,7 +776,8 @@ function mountCanvas() {
   cv.menu = null;
   el.querySelectorAll('[data-tool]').forEach((b) => (b.onclick = () => setTool(b.dataset.tool)));
   el.querySelectorAll('[data-menu]').forEach((b) => (b.onclick = () => { cv.menu = cv.menu === b.dataset.menu ? null : b.dataset.menu; paintMenus(); }));
-  el.querySelector('[data-back]').onclick = (e) => { e.preventDefault(); select(null); };
+  const back = el.querySelector('[data-back]');
+  if (back) back.onclick = (e) => { e.preventDefault(); select(null); };
   el.addEventListener('wheel', onWheel, { passive: false });
   el.addEventListener('pointerdown', onDown);
   el.addEventListener('pointermove', onMove);
@@ -723,9 +914,9 @@ function paintPop() {
     const resolveBtn = readOnly() ? '' : t.status === 'resolved'
       ? '<button class="ib" data-status="open" data-t="' + t.id + '" aria-label="Reopen" title="Reopen">' + I.undo + '</button>'
       : '<button class="ib" data-status="resolved" data-t="' + t.id + '" aria-label="Resolve" title="Resolve">' + I.check + '</button>';
-    inner = '<div class="top"><b>' + esc(t.messages[0].author.name) + '</b><span class="meta">' + ago(t.messages[0].at) + (t.status === 'addressed' ? ' · addressed' : '') + '</span>' + resolveBtn + '</div>' + targetHtml(t.anchor && t.anchor.element) + '<p>' + esc(t.messages[0].body) + '</p>' + msgsHtml(t, 1) + progressHtml(t) + (readOnly() ? '' : sayHtml(t.id, 'Reply'));
+    inner = '<div class="top"><b>' + esc(t.messages[0].author.name) + '</b><span class="meta">' + ago(t.messages[0].at) + (t.status === 'addressed' ? ' · addressed' : '') + '</span>' + resolveBtn + '</div><p>' + esc(t.messages[0].body) + '</p>' + msgsHtml(t, 1) + progressHtml(t) + (readOnly() ? '' : sayHtml(t.id, 'Reply'));
   } else {
-    inner = targetHtml(cv.pop.anchor && cv.pop.anchor.element) + sayHtml('new', 'Add a comment');
+    inner = sayHtml('new', 'Add a comment');
   }
   host.innerHTML = '<div class="cv-pop cv-ui" role="dialog" aria-label="Comment">' + inner + '</div>';
   placePop(host.firstChild, target.at);
@@ -940,8 +1131,10 @@ function connect() {
 
 // ---- keys -----------------------------------------------------------------------
 document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && $('#modal').firstChild) return closeSettings();
   if (e.target.closest('textarea, input, select')) return;
   const k = e.key.toLowerCase();
+  if (k === '/' && horizontal() && !$('#cv')) { e.preventDefault(); togglePicker(true); return; }
   if (k === '/' && !$('#cv')) { e.preventDefault(); $('#search').classList.add('on'); $('#q').focus(); return; }
   if (!$('#cv')) {
     if (!$('#frame') || readOnly() || e.metaKey || e.ctrlKey || e.altKey) return;
@@ -966,7 +1159,12 @@ document.addEventListener('keydown', (e) => {
   if (k === 'c') setTool('comment');
 });
 document.addEventListener('keyup', (e) => { if (e.key === ' ' && $('#cv')) { cv.space = false; $('#cv').classList.remove('space'); } });
-document.addEventListener('pointerdown', (e) => { if (cv.menu && !e.target.closest('.menuwrap')) { cv.menu = null; paintMenus(); } });
+document.addEventListener('pointerdown', (e) => {
+  if (cv.menu && !e.target.closest('.menuwrap')) { cv.menu = null; paintMenus(); }
+  if (pickerOn && !e.target.closest('#picker, #addTab')) togglePicker(false);
+});
+$('#addTab').onclick = () => togglePicker();
+document.querySelectorAll('[data-settings]').forEach((b) => (b.onclick = () => openSettings()));
 
 $('#searchBtn').onclick = () => { const s = $('#search'); s.classList.toggle('on'); if (s.classList.contains('on')) $('#q').focus(); else { $('#q').value = ''; state.q = ''; renderList(); } };
 $('#q').oninput = (e) => { state.q = e.target.value; renderList(); };
@@ -1024,10 +1222,13 @@ window.addEventListener('message', (e) => {
 });
 
 (async () => {
+  applyLayout();
   await loadList();
   try { state.agents = (await api('/api/presence')).agents; } catch {}
   const h = readHash();
-  await select(h.id || (state.exhibits[0] && state.exhibits[0].id) || null, h.version, h.tab);
+  // With tabs along the top, come back to the last open tab.
+  const last = horizontal() && prefs.open.find((id) => state.exhibits.some((a) => a.id === id));
+  await select(h.id || last || (state.exhibits[0] && state.exhibits[0].id) || null, h.version, h.tab);
   connect();
 })();
 </script>

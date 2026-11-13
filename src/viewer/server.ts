@@ -10,6 +10,7 @@ import { NotFoundError, type ElementAnchor } from '../store.js';
 import { livePresence } from '../presence.js';
 import { isFresh, readActivity } from '../activity.js';
 import { deliveries } from '../delivery.js';
+import { readSettings, updateSettings } from '../settings.js';
 import type { CommentThread, HistoryEntry } from '../store.js';
 import type { Workspace } from '../workspace.js';
 import { APP_HTML } from './app.js';
@@ -240,6 +241,7 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
         return;
       }
       if (p === '/api/presence') return json(res, 200, { agents: agents() });
+      if (p === '/api/settings') return json(res, 200, await readSettings(workspace.home.root));
       if (p === '/api/exhibits') {
         return json(res, 200, { contentOrigin, repo: workspace.repo ? workspace.repoPath : null, exhibits: await workspace.list() });
       }
@@ -295,6 +297,8 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
       return json(res, 400, { error: 'Invalid JSON' });
     }
     const person = { kind: 'person' as const, name: typeof body.name === 'string' && body.name.trim() ? body.name.trim().slice(0, 100) : userName() };
+
+    if (p === '/api/settings') return json(res, 200, await updateSettings(workspace.home.root, body));
 
     const layout = p.match(/^\/api\/exhibits\/([a-z0-9-]+)\/layout$/);
     if (layout) {

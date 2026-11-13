@@ -8,7 +8,7 @@
 export const INSPECT_JS = String.raw`(() => {
   if (window.top === window || window.__arteffectInspect) return;
   window.__arteffectInspect = true;
-  let on = false, wheel = false, box = null, label = null, style = null, last = null;
+  let on = false, wheel = false, box = null, style = null, last = null;
   const post = (m) => window.parent.postMessage(Object.assign({ arteffect: 1 }, m), '*');
   const clip = (s, n) => { s = String(s || '').replace(/\s+/g, ' ').trim(); return s.length > n ? s.slice(0, n - 1) + '…' : s; };
   const ours = (el) => el && el.closest && el.closest('[data-arteffect-ui]');
@@ -18,9 +18,6 @@ export const INSPECT_JS = String.raw`(() => {
     box = document.createElement('div');
     box.setAttribute('data-arteffect-ui', '');
     box.style.cssText = 'position:fixed;pointer-events:none;z-index:2147483647;border:2px solid #4f5bd5;background:rgba(79,91,213,.08);border-radius:3px;display:none;box-sizing:border-box';
-    label = document.createElement('div');
-    label.style.cssText = 'position:absolute;left:-2px;bottom:100%;margin-bottom:2px;padding:1px 6px;border-radius:4px;background:#4f5bd5;color:#fff;font:600 11px/16px system-ui,sans-serif;white-space:nowrap;max-width:280px;overflow:hidden;text-overflow:ellipsis';
-    box.appendChild(label);
     style = document.createElement('style');
     style.setAttribute('data-arteffect-ui', '');
     style.textContent = '*{cursor:crosshair!important}';
@@ -73,10 +70,6 @@ export const INSPECT_JS = String.raw`(() => {
     box.style.top = r.top + 'px';
     box.style.width = r.width + 'px';
     box.style.height = r.height + 'px';
-    label.textContent = name(el);
-    label.style.bottom = r.top < 20 ? 'auto' : '100%';
-    label.style.top = r.top < 20 ? '2px' : 'auto';
-    label.style.left = r.top < 20 ? '2px' : '-2px';
   }
 
   function setMode(next, fwd) {
