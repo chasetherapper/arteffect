@@ -11,7 +11,7 @@ import { announce } from './presence.js';
 import { Store } from './store.js';
 import { startViewer } from './viewer/server.js';
 import { listFeedback, updateThread } from './comments.js';
-import { claimFeedback, releaseFeedback } from './delivery.js';
+import { claimFeedback, noteRepo, releaseFeedback } from './delivery.js';
 import { formatThread } from './mcp.js';
 import { matchExisting } from './paths.js';
 import { DEFAULT_ENTRY, ExhibitTypeSchema } from './manifest.js';
@@ -50,8 +50,9 @@ Usage:
 Feedback (comments people leave in the viewer):
   arteffect feedback [list] [--status open|addressed|resolved|all] [--id <exhibit>]
                                      List comment threads (default: open)
-  arteffect feedback check           Print comments no agent has picked up yet, and mark them picked up
-  arteffect feedback wait [--timeout 540]
+  arteffect feedback check [--all]   Print this project's comments no agent has picked up yet, and mark them
+                                     picked up (--all: every project's)
+  arteffect feedback wait [--timeout 540] [--all]
                                      Wait until someone comments, then print it (seconds; 0 waits forever)
   arteffect feedback reply <id> <thread> [message] [--status addressed] [--agent name]
                                      Reply to a thread and/or change its status
@@ -91,6 +92,7 @@ async function main(argv: string[]) {
       remove: { type: 'boolean' },
       command: { type: 'string' },
       entry: { type: 'string' },
+      all: { type: 'boolean' },
     },
     strict: false,
   });
@@ -98,7 +100,8 @@ async function main(argv: string[]) {
   if (!cmd || values.help) return console.log(HELP);
 
   const str = (k: keyof typeof values) => (typeof values[k] === 'string' ? (values[k] as string) : undefined);
-  const repoPath = str('repo') ?? (await findRepoRoot(process.cwd()));
+  // Outside a git repo, the current folder stands in for the project (it routes comments).
+  const repoPath = str('repo') ?? (await findRepoRoot(process.cwd())) ?? process.cwd();
 
   // Hooks read the agent's JSON on stdin and must answer in that agent's format, fast.
   if (cmd === 'hook') {
@@ -163,17 +166,10 @@ async function main(argv: string[]) {
       await current.connect(new StdioServerTransport());
       // Push new comments to the agent while it is connected (MCP resource updates, plus a
       // Claude Code channel event when Claude was started with the arteffect channel).
-      // A comment a hook or `feedback check` already handed over isn't pushed again.
+      // The push is best effort: the server can't tell whether the client shows channel
+      // events, so it never marks a comment delivered. Hooks and `feedback check` do that.
       const feedbackWs = Workspace.open({ repoPath });
-      const agent = () => current.server.getClientVersion()?.name ?? 'mcp';
-      watchFeedback(
-        () => feedbackWs,
-        (e) =>
-          void notifyFeedback(current, e, async () => {
-            const h = await claimFeedback(await feedbackWs, { agent: agent() }, (t) => t.id === e.thread.id);
-            return h.count > 0;
-          }),
-      );
+      watchFeedback(() => feedbackWs, (e) => void notifyFeedback(current, e));
       // Let the viewer show that an agent is connected and can take feedback.
       announce(homeStorePath(), { agent: () => current.server.getClientVersion()?.name, repo: repoPath });
       return;
@@ -239,6 +235,7 @@ async function main(argv: string[]) {
         summary: str('summary'),
         provenance: provenance(),
       });
+      await noteRepo(snap.manifest.id, ws.repoPath);
       return console.log(`Created ${snap.manifest.id} at version ${snap.version.slice(0, 12)} in the ${snap.store} store. View it with "arteffect dev".`);
     }
     case 'write': {
@@ -264,10 +261,11 @@ async function main(argv: string[]) {
         summary: str('summary'),
         provenance: provenance(),
       });
+      await noteRepo(id, ws.repoPath);
       return console.log(`${id} is now at version ${snap.version.slice(0, 12)}.`);
     }
     case 'feedback':
-      return feedback(ws, rest, { str, provenance });
+      return feedback(ws, rest, { str, provenance, all: !!values.all });
     case 'log': {
       need(1, 'log <id>');
       for (const v of await ws.storeFor(rest[0]).history(rest[0])) {
@@ -283,6 +281,7 @@ async function main(argv: string[]) {
     case 'revert': {
       need(2, 'revert <id> <version>');
       const snap = await ws.storeFor(rest[0]).revert(rest[0], rest[1], { agent: 'arteffect-cli' });
+      await noteRepo(rest[0], ws.repoPath);
       return console.log(`Reverted ${rest[0]}; new version ${snap.version.slice(0, 12)}`);
     }
     case 'move': {
@@ -303,6 +302,7 @@ async function main(argv: string[]) {
 
 interface Flags {
   str: (k: any) => string | undefined;
+  all: boolean;
   provenance: () => { agent: string } | undefined;
 }
 
@@ -315,7 +315,7 @@ async function feedback(ws: Workspace, args: string[], f: Flags) {
       return console.log(items.length ? items.map(formatThread).join('\n\n') : 'No feedback.');
     }
     case 'check': {
-      const h = await claimFeedback(ws, { agent: f.str('agent') ?? 'cli' });
+      const h = await claimFeedback(ws, { agent: f.str('agent') ?? 'cli' }, undefined, { scoped: !f.all });
       return console.log(h.count ? handoverText(h) : 'No new feedback.');
     }
     case 'wait': {
@@ -324,7 +324,7 @@ async function feedback(ws: Workspace, args: string[], f: Flags) {
       const limit = seconds(f.str('timeout'), 540);
       const until = limit ? Date.now() + limit * 1000 : Infinity;
       for (;;) {
-        const h = await claimFeedback(ws, { agent: f.str('agent') ?? 'cli' });
+        const h = await claimFeedback(ws, { agent: f.str('agent') ?? 'cli' }, undefined, { scoped: !f.all });
         if (h.count) return console.log(handoverText(h));
         if (Date.now() >= until) return console.log(`No new feedback in ${limit}s. Run "arteffect feedback wait" again to keep waiting.`);
         await new Promise((r) => setTimeout(r, 1000));

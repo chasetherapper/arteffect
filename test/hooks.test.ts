@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { Client, InMemoryTransport } from '@modelcontextprotocol/client';
 import { Workspace } from '../src/workspace.js';
 import { addComment, updateThread } from '../src/comments.js';
-import { claimFeedback, peekFeedback } from '../src/delivery.js';
+import { claimFeedback, noteRepo, peekFeedback } from '../src/delivery.js';
 import { checkHook, installHooks, stopHook, wakeHook, WAKE_HOOK_TIMEOUT_S } from '../src/hooks.js';
 import { createServer } from '../src/mcp.js';
 import { tempHome } from './helpers.js';
@@ -19,12 +19,18 @@ describe('handing comments to agents', () => {
   let home: Awaited<ReturnType<typeof tempHome>>;
   let ws: Workspace;
   let id: string;
+  let proj: string;
   beforeEach(async () => {
     home = await tempHome();
-    ws = await Workspace.open();
+    proj = await mkdtemp(join(tmpdir(), 'arteffect-proj-'));
+    ws = await Workspace.open({ repoPath: proj });
     id = (await ws.create({ name: 'Page', type: 'html', files })).manifest.id;
+    await noteRepo(id, ws.repoPath);
   });
-  afterEach(() => home.cleanup());
+  afterEach(async () => {
+    await home.cleanup();
+    await rm(proj, { recursive: true, force: true });
+  });
 
   it('hands each person comment over once, including ones left before any agent ran', async () => {
     const t = await addComment(ws, id, { body: 'Bigger title', author: chase });
@@ -59,27 +65,27 @@ describe('handing comments to agents', () => {
   });
 
   it('answers a Stop hook in each agent’s format', async () => {
-    expect(await stopHook('claude-code', { cwd: home.dir })).toBe('{}');
+    expect(await stopHook('claude-code', { cwd: proj })).toBe('{}');
     await addComment(ws, id, { body: 'Make it blue', author: chase, anchor: { element: { selector: 'h1', tag: 'h1', text: 'Home' } } });
-    const out = JSON.parse(await stopHook('claude-code', { session_id: 's', cwd: home.dir }));
+    const out = JSON.parse(await stopHook('claude-code', { session_id: 's', cwd: proj }));
     expect(out.hookSpecificOutput.hookEventName).toBe('Stop');
     expect(out.hookSpecificOutput.additionalContext).toContain('Make it blue');
     expect(out.hookSpecificOutput.additionalContext).toContain('Selector: h1');
     expect(out.hookSpecificOutput.additionalContext).toContain('feedback reply');
 
     await addComment(ws, id, { body: 'For codex', author: chase });
-    const codex = JSON.parse(await stopHook('codex', { session_id: 's' }));
+    const codex = JSON.parse(await stopHook('codex', { session_id: 's', cwd: proj }));
     expect(codex).toMatchObject({ decision: 'block', reason: expect.stringContaining('For codex') });
 
     await addComment(ws, id, { body: 'For cursor', author: chase });
-    expect(await stopHook('cursor', { conversation_id: 'c', status: 'aborted' })).toBe('{}');
-    const cursor = JSON.parse(await stopHook('cursor', { conversation_id: 'c', status: 'completed', workspace_roots: [home.dir] }));
+    expect(await stopHook('cursor', { conversation_id: 'c', status: 'aborted', workspace_roots: [proj] })).toBe('{}');
+    const cursor = JSON.parse(await stopHook('cursor', { conversation_id: 'c', status: 'completed', workspace_roots: [proj] }));
     expect(cursor.followup_message).toContain('For cursor');
   });
 
   it('wakes on a new comment and gives up quietly on timeout', async () => {
-    expect(await wakeHook('claude-code', { session_id: 'w1' }, { timeoutMs: 150, intervalMs: 20 })).toBeUndefined();
-    const waiting = wakeHook('codex', { session_id: 'w2' }, { timeoutMs: 5000, intervalMs: 20 });
+    expect(await wakeHook('claude-code', { session_id: 'w1', cwd: proj }, { timeoutMs: 150, intervalMs: 20 })).toBeUndefined();
+    const waiting = wakeHook('codex', { session_id: 'w2', cwd: proj }, { timeoutMs: 5000, intervalMs: 20 });
     await new Promise((r) => setTimeout(r, 100));
     await addComment(ws, id, { body: 'Wake up', author: chase });
     const h = await waiting;
@@ -89,13 +95,29 @@ describe('handing comments to agents', () => {
   });
 
   it('gives OpenCode plain text, and puts back comments that could not be passed on', async () => {
-    expect(await checkHook('opencode', {})).toBe('');
+    expect(await checkHook('opencode', { cwd: proj })).toBe('');
     await addComment(ws, id, { body: 'Plain please', author: chase });
     const { releaseFeedback } = await import('../src/delivery.js');
     const h = await claimFeedback(ws, { agent: 'codex' });
     await releaseFeedback(h.ids);
-    expect(await checkHook('opencode', { session_id: 'ses_1' })).toContain('Plain please');
-    expect(await checkHook('opencode', { session_id: 'ses_1' })).toBe('');
+    expect(await checkHook('opencode', { session_id: 'ses_1', cwd: proj })).toContain('Plain please');
+    expect(await checkHook('opencode', { session_id: 'ses_1', cwd: proj })).toBe('');
+  });
+
+  it('gives a comment only to agents working on the exhibit’s project', async () => {
+    const other = await mkdtemp(join(tmpdir(), 'arteffect-other-'));
+    const otherWs = await Workspace.open({ repoPath: other });
+    const theirs = (await otherWs.create({ name: 'Theirs', type: 'html', files })).manifest.id;
+    await noteRepo(theirs, otherWs.repoPath);
+    const unknown = (await ws.create({ name: 'Made by hand', type: 'html', files })).manifest.id;
+    await addComment(ws, theirs, { body: 'For the other project', author: chase });
+    await addComment(ws, unknown, { body: 'Nobody knows where this came from', author: chase });
+    expect(await stopHook('codex', { cwd: proj })).toBe('{}');
+    expect(await checkHook('opencode', { cwd: other })).toContain('For the other project');
+    // Unscoped (`feedback check --all`) still reaches the rest.
+    const all = await claimFeedback(ws, { agent: 'cli' }, undefined, { scoped: false });
+    expect(all.threads.map((t) => t.exhibit.id)).toEqual([unknown]);
+    await rm(other, { recursive: true, force: true });
   });
 
   it('marks feedback an agent listed over MCP as handed over', async () => {
