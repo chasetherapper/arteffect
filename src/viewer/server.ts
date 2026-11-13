@@ -74,9 +74,11 @@ function mimeFor(path: string): string {
  * The content security policy for one exhibit: nothing outside the exhibit
  * loads unless its manifest lists the host under permissions.network.
  */
-export function contentSecurityPolicy(manifest: Manifest): string {
+export function contentSecurityPolicy(manifest: Manifest, origin?: string): string {
   const hosts = (manifest.permissions?.network ?? []).filter((h) => /^[a-z0-9.-]+(:\d+)?$/i.test(h)).map((h) => `https://${h}`);
-  const src = ["'self'", ...hosts].join(' ');
+  // Exhibit frames are sandboxed with an opaque origin, and WebKit (Safari, the macOS app)
+  // does not match 'self' there, so the content origin is also named outright.
+  const src = ["'self'", ...(origin ? [origin] : []), ...hosts].join(' ');
   return [
     "default-src 'none'",
     `script-src ${src} 'unsafe-inline'`,
@@ -309,7 +311,7 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
       if (!match) return send(res, 404, 'Not found');
       const [, id, versionParam, rawPath] = match;
       const snap = await workspace.read(id, versionParam === 'latest' ? undefined : versionParam);
-      const csp = contentSecurityPolicy(snap.manifest);
+      const csp = contentSecurityPolicy(snap.manifest, contentOrigin);
       const headers = {
         'content-security-policy': csp,
         'x-content-type-options': 'nosniff',

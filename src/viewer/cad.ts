@@ -97,8 +97,13 @@ async function occt() {
 }
 
 async function load() {
-  const res = await fetch(entry);
-  if (!res.ok) throw new Error('Could not load ' + entry);
+  let res;
+  try {
+    res = await fetch(entry);
+  } catch (err) {
+    throw new Error('Could not fetch ' + entry + ' (' + (err && err.message) + ')');
+  }
+  if (!res.ok) throw new Error('Could not load ' + entry + ' (' + res.status + ')');
   const buf = await res.arrayBuffer();
   if (ext === 'stl') {
     const { STLLoader } = await import('three/addons/loaders/STLLoader.js');
@@ -132,7 +137,12 @@ async function load() {
   }
   if (['step', 'stp', 'iges', 'igs', 'brep'].includes(ext)) {
     status.textContent = 'Reading the CAD model...';
-    const o = await occt();
+    let o;
+    try {
+      o = await occt();
+    } catch (err) {
+      throw new Error('Could not start the STEP reader (' + (err && err.message) + ')');
+    }
     const read = ext === 'brep' ? o.ReadBrepFile : ext === 'iges' || ext === 'igs' ? o.ReadIgesFile : o.ReadStepFile;
     const result = read(new Uint8Array(buf), null);
     if (!result.success) throw new Error('This file could not be read as ' + ext.toUpperCase());
@@ -241,6 +251,7 @@ load().then((obj) => {
   status.textContent = '';
 }).catch((err) => {
   status.textContent = err && err.message ? err.message : String(err);
+  console.error(err);
 });
 `;
 
