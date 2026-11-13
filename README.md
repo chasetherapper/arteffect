@@ -46,18 +46,19 @@ Every exhibit has a Comments panel. Comment threads are stored with the exhibit,
 Hooks bring comments to the agent on their own, with no special flags. Install them once per repo:
 
 ```sh
-npx arteffect hooks install          # Claude Code, Codex, Cursor and AGENTS.md, in this repo
+npx arteffect hooks install          # Claude Code, Codex, Cursor, OpenCode and AGENTS.md, in this repo
 npx arteffect hooks install --agent claude-code --user   # or just one agent, for every repo
 ```
 
 | Agent | While it works | While it's idle |
 | --- | --- | --- |
 | Claude Code | A Stop hook hands new comments over when Claude would stop, and it keeps going | A background hook (`asyncRewake`) wakes the session the moment someone comments |
-| Codex | A Stop hook continues the turn with the comments as the next prompt | Waits for your next message (Codex can't start a turn from a hook). Run `/hooks` once to trust the hook |
+| Codex | A Stop hook continues the turn with the comments as the next prompt | A background hook queues the comments into the thread with `codex queue`. Run `/hooks` once to trust the hooks |
+| OpenCode | A plugin (`.opencode/plugin/arteffect.js`) sends the comments in when the session goes idle | The same plugin checks every few seconds while the session is idle |
 | Cursor | A stop hook sends the comments as a follow-up message | Waits for your next message |
-| Anything that reads AGENTS.md (OpenCode and others) | The agent runs `arteffect feedback check` before it finishes, as AGENTS.md tells it | The agent runs `arteffect feedback wait` when you ask it to wait for your review |
+| Anything that reads AGENTS.md | The agent runs `arteffect feedback check` before it finishes, as AGENTS.md tells it | The agent runs `arteffect feedback wait` when you ask it to wait for your review |
 
-Each comment is handed to one agent once, whichever way it travels (a hook, the CLI, or the MCP server's push). The home store keeps that record in `delivered.json`, so a comment left while no agent is running waits for the next one. `--user` writes to the user-level config (`$CLAUDE_CONFIG_DIR` or `~/.claude`, `$CODEX_HOME` or `~/.codex`, `~/.cursor`); `--remove` takes arteffect's hooks out again and leaves your other hooks alone. Hooks run the arteffect you installed them with; pass `--command "npx -y arteffect"` for a config you share with your team.
+Each comment is handed to one agent once, whichever way it travels (a hook, the CLI, or the MCP server's push). The home store keeps that record in `delivered.json`, so a comment left while no agent is running waits for the next one. `--user` writes to the user-level config (`$CLAUDE_CONFIG_DIR` or `~/.claude`, `$CODEX_HOME` or `~/.codex`, `~/.cursor`, `~/.config/opencode`); `--remove` takes arteffect's hooks out again and leaves your other hooks alone. Hooks run the arteffect you installed them with; pass `--command "npx -y arteffect"` for a config you share with your team.
 
 `arteffect mcp` also watches for new comments and pushes them to the connected client:
 
@@ -139,9 +140,9 @@ Feedback (comments people leave in the viewer):
                                      Reply to a thread and/or change its status
 
 Agent hooks (comments reach the agent on their own):
-  arteffect hooks install [--agent claude-code|codex|cursor|agents-md|all] [--user] [--remove]
+  arteffect hooks install [--agent claude-code|codex|cursor|opencode|agents-md|all] [--user] [--remove]
                                      Add arteffect's hooks to an agent's config (default: all, in this repo)
-  arteffect hook stop|wake --agent <agent>
+  arteffect hook stop|check|wake --agent <agent>
                                      Run as a hook: reads the agent's hook input on stdin
 ```
 

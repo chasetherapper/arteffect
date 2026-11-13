@@ -22,6 +22,8 @@ export interface Handover {
   threads: FeedbackItem[];
   /** How many person messages were new. */
   count: number;
+  /** Their message ids. */
+  ids: string[];
 }
 
 const LEDGER = 'delivered.json';
@@ -77,7 +79,7 @@ function pendingIn(items: FeedbackItem[], ledger: Record<string, DeliveryRecord>
 /** Open threads with person comments no agent has been handed yet. Changes nothing. */
 export async function peekFeedback(ws: Workspace): Promise<Handover> {
   const { threads, ids } = pendingIn(await listFeedback(ws), await readLedger(paths().ledger));
-  return { threads, count: ids.length };
+  return { threads, count: ids.length, ids };
 }
 
 /**
@@ -91,12 +93,25 @@ export async function claimFeedback(ws: Workspace, to: { agent: string; session?
     const records = await readLedger(ledger);
     const items = (await listFeedback(ws)).filter((t) => !filter || filter(t));
     const { threads, ids } = pendingIn(items, records);
-    if (!ids.length) return { threads, count: 0 };
+    if (!ids.length) return { threads, count: 0, ids };
     const at = new Date().toISOString();
     for (const id of ids) records[id] = { to: to.agent, ...(to.session ? { session: to.session } : {}), at };
     const tmp = `${ledger}.${process.pid}.tmp`;
     await writeFile(tmp, JSON.stringify({ messages: records }, null, 2) + '\n');
     await rename(tmp, ledger);
-    return { threads, count: ids.length };
+    return { threads, count: ids.length, ids };
+  });
+}
+
+/** Puts comments back as not handed over, e.g. when passing them to the agent failed. */
+export async function releaseFeedback(ids: string[]): Promise<void> {
+  if (!ids.length) return;
+  const { ledger, lock } = paths();
+  await withLock(lock, async () => {
+    const records = await readLedger(ledger);
+    for (const id of ids) delete records[id];
+    const tmp = `${ledger}.${process.pid}.tmp`;
+    await writeFile(tmp, JSON.stringify({ messages: records }, null, 2) + '\n');
+    await rename(tmp, ledger);
   });
 }

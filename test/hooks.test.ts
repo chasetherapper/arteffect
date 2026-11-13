@@ -7,7 +7,7 @@ import { Client, InMemoryTransport } from '@modelcontextprotocol/client';
 import { Workspace } from '../src/workspace.js';
 import { addComment, updateThread } from '../src/comments.js';
 import { claimFeedback, peekFeedback } from '../src/delivery.js';
-import { installHooks, stopHook, wakeHook, WAKE_HOOK_TIMEOUT_S } from '../src/hooks.js';
+import { checkHook, installHooks, stopHook, wakeHook, WAKE_HOOK_TIMEOUT_S } from '../src/hooks.js';
 import { createServer } from '../src/mcp.js';
 import { tempHome } from './helpers.js';
 
@@ -78,12 +78,24 @@ describe('handing comments to agents', () => {
   });
 
   it('wakes on a new comment and gives up quietly on timeout', async () => {
-    expect(await wakeHook({ session_id: 'w1' }, { timeoutMs: 150, intervalMs: 20 })).toBeUndefined();
-    const waiting = wakeHook({ session_id: 'w2' }, { timeoutMs: 5000, intervalMs: 20 });
+    expect(await wakeHook('claude-code', { session_id: 'w1' }, { timeoutMs: 150, intervalMs: 20 })).toBeUndefined();
+    const waiting = wakeHook('codex', { session_id: 'w2' }, { timeoutMs: 5000, intervalMs: 20 });
     await new Promise((r) => setTimeout(r, 100));
     await addComment(ws, id, { body: 'Wake up', author: chase });
-    expect(await waiting).toContain('Wake up');
+    const h = await waiting;
+    expect(h?.threads[0].messages[0].body).toBe('Wake up');
+    expect(h?.ids).toHaveLength(1);
     expect(existsSync(join(home.dir, 'hooks', 'wake-w2.pid'))).toBe(false);
+  });
+
+  it('gives OpenCode plain text, and puts back comments that could not be passed on', async () => {
+    expect(await checkHook('opencode', {})).toBe('');
+    await addComment(ws, id, { body: 'Plain please', author: chase });
+    const { releaseFeedback } = await import('../src/delivery.js');
+    const h = await claimFeedback(ws, { agent: 'codex' });
+    await releaseFeedback(h.ids);
+    expect(await checkHook('opencode', { session_id: 'ses_1' })).toContain('Plain please');
+    expect(await checkHook('opencode', { session_id: 'ses_1' })).toBe('');
   });
 
   it('marks feedback an agent listed over MCP as handed over', async () => {
@@ -138,12 +150,32 @@ describe('hooks install', () => {
   it('writes Codex and Cursor stop hooks', async () => {
     const codex = await installHooks('codex', { project, command });
     expect(codex.note).toContain('/hooks');
-    expect((await json('.codex/hooks.json')).hooks.Stop[0].hooks).toEqual([{ type: 'command', command: 'arteffect hook stop --agent codex', timeout: 30 }]);
+    const cx = await json('.codex/hooks.json');
+    expect(cx.hooks.Stop[0].hooks).toEqual([
+      { type: 'command', command: 'arteffect hook stop --agent codex', timeout: 30 },
+      { type: 'command', command: expect.stringMatching(/^arteffect hook wake --agent codex --timeout \d+$/), async: true, timeout: WAKE_HOOK_TIMEOUT_S },
+    ]);
+    expect(cx.hooks.SessionStart[0].hooks[0]).toMatchObject({ async: true });
 
     await installHooks('cursor', { project, command });
     expect(await json('.cursor/hooks.json')).toEqual({ version: 1, hooks: { stop: [{ command: 'arteffect hook stop --agent cursor', timeout: 30, loop_limit: null }] } });
     await installHooks('cursor', { project, command, remove: true });
     expect(await json('.cursor/hooks.json')).toEqual({ version: 1, hooks: {} });
+  });
+
+  it('writes and removes the OpenCode plugin', async () => {
+    const r = await installHooks('opencode', { project, command: 'npx -y arteffect' });
+    expect(r.file).toBe(join(project, '.opencode/plugin/arteffect.js'));
+    const src = await readFile(r.file, 'utf8');
+    expect(src).toContain('const CLI = "npx -y arteffect"');
+    expect(src).toContain('session.idle');
+    expect(src).toContain('promptAsync');
+    // The plugin must at least parse as an ES module.
+    const mod = await import(r.file + '?t=' + Date.now());
+    expect(typeof mod.ArteffectFeedback).toBe('function');
+    expect((await installHooks('opencode', { project, command: 'npx -y arteffect' })).changed).toBe(false);
+    await installHooks('opencode', { project, remove: true });
+    expect(existsSync(r.file)).toBe(false);
   });
 
   it('adds, updates and removes its block in AGENTS.md', async () => {

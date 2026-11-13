@@ -1,5 +1,5 @@
-import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { execFile, execFileSync } from 'node:child_process';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { delimiter, dirname, join } from 'node:path';
@@ -14,11 +14,13 @@ import { homeStorePath, Workspace } from './workspace.js';
  *
  * - Claude Code: a Stop hook keeps Claude going when new comments are waiting, and a
  *   background `asyncRewake` hook wakes an idle session the moment someone comments.
- * - Codex: a Stop hook continues the turn with the comments as the next prompt.
+ * - Codex: a Stop hook continues the turn with the comments as the next prompt, and a
+ *   background hook queues them into an idle thread with `codex queue`.
  * - Cursor: a stop hook sends the comments as a follow-up message.
+ * - OpenCode: a plugin sends them into the session with `promptAsync` once it is idle.
  */
-export type HookAgent = 'claude-code' | 'codex' | 'cursor';
-export const HOOK_AGENTS: HookAgent[] = ['claude-code', 'codex', 'cursor'];
+export type HookAgent = 'claude-code' | 'codex' | 'cursor' | 'opencode';
+export const HOOK_AGENTS: HookAgent[] = ['claude-code', 'codex', 'cursor', 'opencode'];
 
 export function parseAgent(name: string | undefined): HookAgent {
   const a = name === 'claude' ? 'claude-code' : name;
@@ -79,7 +81,16 @@ export async function stopHook(agent: HookAgent, input: HookInput): Promise<stri
       return JSON.stringify({ decision: 'block', reason: text });
     case 'cursor':
       return JSON.stringify({ followup_message: text });
+    case 'opencode':
+      return text;
   }
+}
+
+/** Plain text of comments not yet handed over, claiming them; empty when there are none. */
+export async function checkHook(agent: HookAgent, input: HookInput): Promise<string> {
+  const ws = await Workspace.open({ repoPath: repoOf(input) });
+  const h = await claimFeedback(ws, { agent, session: sessionOf(input) });
+  return h.count ? handoverText(h) : '';
 }
 
 export interface WakeOptions {
@@ -89,12 +100,12 @@ export interface WakeOptions {
 }
 
 /**
- * Claude Code background hook (`asyncRewake`): waits for a new comment and returns it
- * so the caller can print it to stderr and exit 2, which wakes Claude even when the
- * session is idle. Returns undefined when it times out, is replaced by a newer waiter
- * for the same session, or Claude goes away.
+ * Background hook: waits for a new comment and returns it, claimed for `agent`. The
+ * caller passes it on: Claude Code's `asyncRewake` wakes on exit code 2 with the text on
+ * stderr; for Codex the caller queues it into the thread. Returns undefined when it times
+ * out, is replaced by a newer waiter for the same session, or the agent goes away.
  */
-export async function wakeHook(input: HookInput, opts: WakeOptions): Promise<string | undefined> {
+export async function wakeHook(agent: HookAgent, input: HookInput, opts: WakeOptions): Promise<Handover | undefined> {
   const session = sessionOf(input) ?? 'default';
   const dir = join(homeStorePath(), 'hooks');
   mkdirSync(dir, { recursive: true });
@@ -127,8 +138,8 @@ export async function wakeHook(input: HookInput, opts: WakeOptions): Promise<str
   const until = Date.now() + opts.timeoutMs;
   try {
     while (Date.now() < until && mine() && watch.every(alive)) {
-      const h = await claimFeedback(ws, { agent: 'claude-code', session: sessionOf(input) }).catch(() => undefined);
-      if (h?.count) return handoverText(h);
+      const h = await claimFeedback(ws, { agent, session: sessionOf(input) }).catch(() => undefined);
+      if (h?.count) return h;
       await new Promise((r) => setTimeout(r, opts.intervalMs ?? 2000));
     }
     return undefined;
@@ -189,6 +200,25 @@ function safeRealpath(p: string): string {
 }
 
 const quote = (s: string) => (/^[\w./:@-]+$/.test(s) ? s : `"${s.replace(/(["\\$`])/g, '\\$1')}"`);
+
+/**
+ * Codex: puts the comments into an idle thread as a new message. Returns false if
+ * `codex queue` failed, so the caller can put the comments back.
+ */
+export async function queueIntoCodex(thread: string, text: string): Promise<boolean> {
+  const bin = process.env.ARTEFFECT_CODEX_BIN ?? 'codex';
+  const log = join(homeStorePath(), 'hooks', 'codex-queue.log');
+  return new Promise((resolveP) => {
+    execFile(bin, ['queue', '--thread', thread, '--message', text, '--resume'], { timeout: 60_000 }, (err, stdout, stderr) => {
+      try {
+        appendFileSync(log, `${new Date().toISOString()} thread ${thread} ${err ? `failed: ${err.message}` : 'queued'}\n${stdout}${stderr}\n`);
+      } catch {
+        // Logging is best effort.
+      }
+      resolveP(!err);
+    });
+  });
+}
 
 export type InstallTarget = HookAgent | 'agents-md';
 export const INSTALL_TARGETS: InstallTarget[] = [...HOOK_AGENTS, 'agents-md'];
@@ -257,6 +287,8 @@ function configFile(target: InstallTarget, o: InstallOptions): string {
       return o.user ? join(process.env.CODEX_HOME ?? join(home, '.codex'), 'hooks.json') : join(o.project, '.codex', 'hooks.json');
     case 'cursor':
       return o.user ? join(home, '.cursor', 'hooks.json') : join(o.project, '.cursor', 'hooks.json');
+    case 'opencode':
+      return join(o.user ? join(process.env.XDG_CONFIG_HOME ?? join(home, '.config'), 'opencode') : join(o.project, '.opencode'), 'plugin', 'arteffect.js');
     case 'agents-md':
       if (o.user) throw new Error('agents-md is per project; run it in the repo without --user');
       return join(o.project, 'AGENTS.md');
@@ -268,6 +300,7 @@ export async function installHooks(target: InstallTarget, o: InstallOptions): Pr
   const file = configFile(target, o);
   const cli = o.command ?? cliCommand();
   if (target === 'agents-md') return installAgentsMd(file, cli, !!o.remove);
+  if (target === 'opencode') return installOpenCode(file, cli, !!o.remove);
 
   const before = await readJson(file);
   const cfg: Json = structuredClone(before);
@@ -278,7 +311,11 @@ export async function installHooks(target: InstallTarget, o: InstallOptions): Pr
     setGroupedHooks(cfg, 'Stop', o.remove ? [] : [{ type: 'command', command: stop, timeout: 30 }, wake]);
     setGroupedHooks(cfg, 'SessionStart', o.remove ? [] : [wake]);
   } else if (target === 'codex') {
-    setGroupedHooks(cfg, 'Stop', o.remove ? [] : [{ type: 'command', command: stop, timeout: 30 }]);
+    // Background (async) hooks can't start a turn in Codex, so the waiter queues the
+    // comments into the thread with `codex queue` instead.
+    const wake = { type: 'command', command: `${cli} hook wake --agent codex --timeout ${WAKE_WAIT_S}`, async: true, timeout: WAKE_HOOK_TIMEOUT_S };
+    setGroupedHooks(cfg, 'Stop', o.remove ? [] : [{ type: 'command', command: stop, timeout: 30 }, wake]);
+    setGroupedHooks(cfg, 'SessionStart', o.remove ? [] : [wake]);
     if (!o.remove) note = 'Codex runs a new hook only after you trust it: open Codex and run /hooks.';
   } else {
     cfg.version ??= 1;
@@ -323,4 +360,86 @@ async function installAgentsMd(file: string, cli: string, remove: boolean): Prom
     else await writeFile(file, after);
   }
   return { target: 'agents-md', file, changed, note: remove ? undefined : 'Read by Codex, Cursor, OpenCode and other agents that follow AGENTS.md.' };
+}
+
+/**
+ * The OpenCode plugin. When a session goes idle, and every few seconds while it stays
+ * idle, it asks arteffect for comments no agent has picked up and sends them into the
+ * session with `promptAsync`, which starts a new turn.
+ */
+export function openCodePlugin(cli: string): string {
+  return `// Written by \`arteffect hooks install --agent opencode\`. Remove it with --remove.
+// Sends people's exhibit comments into the OpenCode session when it is idle.
+import { spawn } from 'node:child_process';
+
+const CLI = ${JSON.stringify(cli)};
+const POLL_MS = 3000;
+
+export const ArteffectFeedback = async ({ client, directory }) => {
+  let session;
+  let idle = false;
+  let running = false;
+
+  const check = () =>
+    new Promise((resolve) => {
+      const p = spawn(\`\${CLI} hook check --agent opencode\`, { shell: true, cwd: directory });
+      let out = '';
+      p.stdout.on('data', (d) => (out += d));
+      p.on('error', () => resolve(''));
+      p.on('close', () => resolve(out.trim()));
+      p.stdin.end(JSON.stringify({ session_id: session, cwd: directory }));
+    });
+
+  const deliver = async () => {
+    if (!session || !idle || running) return;
+    running = true;
+    try {
+      const text = await check();
+      if (!text) return;
+      idle = false;
+      const send = client.session.promptAsync ?? client.session.prompt;
+      await send.call(client.session, { path: { id: session }, body: { parts: [{ type: 'text', text }] } });
+    } catch {
+      // Try again on the next tick.
+    } finally {
+      running = false;
+    }
+  };
+
+  const timer = setInterval(deliver, POLL_MS);
+  timer.unref?.();
+
+  return {
+    event: async ({ event }) => {
+      if (event.type === 'session.idle') {
+        const id = event.properties?.sessionID;
+        if (!id) return;
+        // Skip subagent sessions: comments go to the session the person talks to.
+        const info = await client.session.get({ path: { id } }).catch(() => undefined);
+        if (info?.data?.parentID) return;
+        session = id;
+        idle = true;
+        await deliver();
+      } else if (event.type === 'session.status' && event.properties?.sessionID === session) {
+        idle = event.properties?.status?.type === 'idle';
+      }
+    },
+  };
+};
+`;
+}
+
+async function installOpenCode(file: string, cli: string, remove: boolean): Promise<InstallResult> {
+  const before = existsSync(file) ? await readFile(file, 'utf8') : undefined;
+  if (remove) {
+    if (before !== undefined) rmSync(file, { force: true });
+    return { target: 'opencode', file, changed: before !== undefined };
+  }
+  if (before !== undefined && !before.includes('arteffect hooks install')) throw new Error(`${file} exists and wasn't written by arteffect; move it and try again`);
+  const after = openCodePlugin(cli);
+  if (after !== before) {
+    await mkdir(dirname(file), { recursive: true });
+    await writeFile(file, after);
+  }
+  return { target: 'opencode', file, changed: after !== before, note: 'OpenCode loads plugins at startup: restart OpenCode to pick it up.' };
 }

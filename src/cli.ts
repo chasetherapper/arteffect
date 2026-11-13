@@ -11,7 +11,7 @@ import { announce } from './presence.js';
 import { Store } from './store.js';
 import { startViewer } from './viewer/server.js';
 import { listFeedback, updateThread } from './comments.js';
-import { claimFeedback } from './delivery.js';
+import { claimFeedback, releaseFeedback } from './delivery.js';
 import { formatThread } from './mcp.js';
 import { DEFAULT_ENTRY, ExhibitTypeSchema } from './manifest.js';
 import {
@@ -21,6 +21,8 @@ import {
   installHooks,
   parseAgent,
   parseHookInput,
+  checkHook,
+  queueIntoCodex,
   stopHook,
   wakeHook,
   type InstallTarget,
@@ -54,9 +56,9 @@ Feedback (comments people leave in the viewer):
                                      Reply to a thread and/or change its status
 
 Agent hooks (comments reach the agent on their own):
-  arteffect hooks install [--agent claude-code|codex|cursor|agents-md|all] [--user] [--remove]
+  arteffect hooks install [--agent claude-code|codex|cursor|opencode|agents-md|all] [--user] [--remove]
                                      Add arteffect's hooks to an agent's config (default: all, in this repo)
-  arteffect hook stop|wake --agent <agent>
+  arteffect hook stop|check|wake --agent <agent>
                                      Run as a hook: reads the agent's hook input on stdin
 
 The repo store is picked up from the current directory's git repo when it has a ${STORE_DIR}/ folder.
@@ -103,21 +105,27 @@ async function main(argv: string[]) {
     const agent = parseAgent(str('agent'));
     const input = parseHookInput(await readStdin());
     if (event === 'stop') return void process.stdout.write((await stopHook(agent, input)) + '\n');
+    if (event === 'check') return void process.stdout.write(await checkHook(agent, input));
     if (event === 'wake') {
-      if (agent !== 'claude-code') throw new Error('hook wake is for Claude Code (asyncRewake)');
-      const text = await wakeHook(input, { timeoutMs: seconds(str('timeout'), 86_340) * 1000 });
-      if (text) {
-        // Exit code 2 from an asyncRewake hook wakes Claude, with stderr as the message.
-        process.stderr.write(text + '\n');
-        process.exit(2);
+      if (agent !== 'claude-code' && agent !== 'codex') throw new Error('hook wake is for Claude Code and Codex');
+      const h = await wakeHook(agent, input, { timeoutMs: seconds(str('timeout'), 86_340) * 1000 });
+      if (!h) return;
+      const text = handoverText(h);
+      if (agent === 'codex') {
+        // Codex background hooks can't start a turn; queue the comments into the thread.
+        const thread = input.session_id;
+        if (!thread || !(await queueIntoCodex(thread, text))) await releaseFeedback(h.ids);
+        return;
       }
-      return;
+      // Exit code 2 from an asyncRewake hook wakes Claude, with stderr as the message.
+      process.stderr.write(text + '\n');
+      process.exit(2);
     }
-    throw new Error('Usage: arteffect hook stop|wake --agent <agent>');
+    throw new Error('Usage: arteffect hook stop|check|wake --agent <agent>');
   }
 
   if (cmd === 'hooks') {
-    if (rest[0] !== 'install') throw new Error('Usage: arteffect hooks install [--agent claude-code|codex|cursor|agents-md|all] [--user] [--remove]');
+    if (rest[0] !== 'install') throw new Error('Usage: arteffect hooks install [--agent claude-code|codex|cursor|opencode|agents-md|all] [--user] [--remove]');
     const which = str('agent') ?? 'all';
     const targets: InstallTarget[] =
       which === 'all' ? (values.user ? INSTALL_TARGETS.filter((t) => t !== 'agents-md') : INSTALL_TARGETS) : [which === 'claude' ? 'claude-code' : (which as InstallTarget)];
