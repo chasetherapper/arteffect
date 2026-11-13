@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { parseArgs } from 'node:util';
+import { runDoctor, runSetup } from './setup-cli.js';
 import { mkdir, readFile, readdir, stat, writeFile } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { StdioServerTransport } from '@modelcontextprotocol/server/stdio';
@@ -32,6 +33,12 @@ import {
 } from './hooks.js';
 
 const HELP = `arteffect ${SERVER_VERSION}: version and review exhibits made by any agent
+
+Start here:
+  arteffect setup [--yes] [--agent <id>] [--remove] [--json]
+                                     Pick where exhibits live, connect the agents on this machine
+                                     (MCP server + hooks), and check that they work
+  arteffect doctor                   Check every connected agent
 
 Usage:
   arteffect init [--repo]            Set up the home store (and this repo's store with --repo)
@@ -73,7 +80,7 @@ Agent hooks (comments reach the agent on their own):
                                      Run as a hook: reads the agent's hook input on stdin
 
 The repo store is picked up from the current directory's git repo when it has a ${STORE_DIR}/ folder.
-Set ARTEFFECT_HOME to move the home store (default ~/${STORE_DIR}).
+The home store is ~/${STORE_DIR}, or what setup saved in ~/.config/arteffect/config.json; ARTEFFECT_HOME overrides both.
 Add --agent <name> to create, write and reply to credit the change to your agent.`;
 
 async function main(argv: string[]) {
@@ -104,6 +111,9 @@ async function main(argv: string[]) {
       source: { type: 'string' },
       python: { type: 'string' },
       all: { type: 'boolean' },
+      yes: { type: 'boolean', short: 'y' },
+      json: { type: 'boolean' },
+      home: { type: 'string' },
     },
     strict: false,
   });
@@ -138,6 +148,13 @@ async function main(argv: string[]) {
     }
     throw new Error('Usage: arteffect hook stop|check|wake --agent <agent>');
   }
+
+  if (cmd === 'setup') return runSetup({ yes: !!values.yes, agent: str('agent'), remove: !!values.remove, json: !!values.json, home: str('home') });
+  if (cmd === 'doctor') {
+    if (!(await runDoctor())) process.exitCode = 1;
+    return;
+  }
+  if (cmd === 'version' || cmd === '--version') return console.log(SERVER_VERSION);
 
   if (cmd === 'hooks') {
     if (rest[0] !== 'install') throw new Error('Usage: arteffect hooks install [--agent claude-code|codex|cursor|opencode|agents-md|all] [--user] [--remove]');

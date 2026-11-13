@@ -9,15 +9,17 @@ Any agent that speaks [MCP](https://modelcontextprotocol.io) (Claude Code, Curso
 ## Quick start
 
 ```sh
-npx arteffect init                    # set up the home store and print MCP config
-claude mcp add arteffect -- npx -y arteffect mcp
+npx arteffect setup                   # pick where exhibits live, connect your agents, check them
+npx arteffect dev                     # open the viewer: http://127.0.0.1:4400
 ```
 
-Then ask your agent to make something, for example "make a dashboard of this CSV as an exhibit", and open the viewer:
+`setup` finds the coding agents on your machine (Claude Code, including extra profiles like `~/.claude-personal`, Codex, Cursor and OpenCode), and for each one you pick it adds arteffect's MCP server and the hooks that bring your comments to the agent, at the user level so every repo gets them. Then it checks that each one works. Before it first changes a config file it keeps a copy next to it (`<file>.arteffect.bak`). It's safe to run again; `--agent <id>` connects one agent, `--remove` takes arteffect out, and `arteffect doctor` re-checks later.
 
-```sh
-npx arteffect dev                     # http://127.0.0.1:4400
-```
+The first time you open the viewer (or the desktop app) it walks you through the same setup on screen, and Settings → Open setup brings it back.
+
+Then ask your agent to make something, for example "make an exhibit that explains this repo".
+
+Settings live in `~/.config/arteffect/config.json` (`home`: where exhibits outside a repo live; `scanRoots`: the folders that hold your code). `ARTEFFECT_HOME` still overrides the home folder.
 
 ## Viewer
 

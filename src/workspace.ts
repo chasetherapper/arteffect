@@ -1,14 +1,21 @@
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { expandHome, readConfig } from './config.js';
 import { findRepoRoot } from './git.js';
 import type { Provenance } from './manifest.js';
 import { NotFoundError, Store, type ExhibitSnapshot, type ExhibitSummary, type CreateInput, type StoreKind } from './store.js';
 
 export const STORE_DIR = '.arteffect';
 
-/** Where the home store lives: $ARTEFFECT_HOME, or ~/.arteffect. */
+/** Where the home store lives: $ARTEFFECT_HOME, else `home` in the config file, else ~/.arteffect. */
 export function homeStorePath(): string {
-  return process.env.ARTEFFECT_HOME ? resolve(process.env.ARTEFFECT_HOME) : join(homedir(), STORE_DIR);
+  if (process.env.ARTEFFECT_HOME) return resolve(process.env.ARTEFFECT_HOME);
+  const configured = readConfig().home;
+  return configured ? expandHome(configured) : defaultHomeStorePath();
+}
+
+export function defaultHomeStorePath(): string {
+  return join(homedir(), STORE_DIR);
 }
 
 export interface ListFilter {
