@@ -1,0 +1,66 @@
+import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
+
+/**
+ * Machine-wide settings, at a fixed path so every process finds them without environment
+ * variables: hooks run by Codex's background daemon, the desktop app opened from Finder,
+ * and MCP servers started by any agent.
+ */
+export interface Config {
+  /** Where exhibits that aren't in a repo live. Default ~/.arteffect. */
+  home?: string;
+  /** Folders that hold the person's repos, for grouping the library by repo. */
+  scanRoots?: string[];
+  /** When first-run setup finished (ISO time). Unset: the viewer shows onboarding. */
+  onboarded?: string;
+}
+
+/** `$ARTEFFECT_CONFIG`, else `$XDG_CONFIG_HOME/arteffect/config.json` (~/.config by default). */
+export function configPath(): string {
+  if (process.env.ARTEFFECT_CONFIG) return resolve(process.env.ARTEFFECT_CONFIG);
+  const base = process.env.XDG_CONFIG_HOME || join(homedir(), '.config');
+  return join(base, 'arteffect', 'config.json');
+}
+
+/** `~/x` to an absolute path; other paths resolved against the current directory. */
+export function expandHome(p: string): string {
+  if (p === '~') return homedir();
+  if (p.startsWith('~/')) return join(homedir(), p.slice(2));
+  return resolve(p);
+}
+
+/** `/Users/me/x` as `~/x`, for showing paths to people. */
+export function tildify(p: string): string {
+  const h = homedir();
+  return p === h ? '~' : p.startsWith(h + '/') ? '~' + p.slice(h.length) : p;
+}
+
+export function readConfig(): Config {
+  try {
+    const v = JSON.parse(readFileSync(configPath(), 'utf8'));
+    if (!v || typeof v !== 'object') return {};
+    const out: Config = {};
+    if (typeof v.home === 'string' && v.home.trim()) out.home = v.home.trim();
+    if (Array.isArray(v.scanRoots)) out.scanRoots = v.scanRoots.filter((r: unknown): r is string => typeof r === 'string' && !!r.trim());
+    if (typeof v.onboarded === 'string') out.onboarded = v.onboarded;
+    return { ...v, ...out };
+  } catch {
+    return {};
+  }
+}
+
+/** Merges `patch` into the config file (keys set to undefined are removed) and returns the result. */
+export function updateConfig(patch: Partial<Config>): Config {
+  const next: Record<string, unknown> = { ...readConfig() };
+  for (const [k, v] of Object.entries(patch)) {
+    if (v === undefined) delete next[k];
+    else next[k] = v;
+  }
+  const file = configPath();
+  mkdirSync(dirname(file), { recursive: true });
+  const tmp = `${file}.${process.pid}.tmp`;
+  writeFileSync(tmp, JSON.stringify(next, null, 2) + '\n');
+  renameSync(tmp, file);
+  return next as Config;
+}

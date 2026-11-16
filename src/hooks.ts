@@ -182,6 +182,22 @@ export function cliCommand(): string {
   return `${quote(process.execPath)} ${quote(script)}`;
 }
 
+/**
+ * The command that runs this arteffect, as an argv list with absolute paths, for configs
+ * that apps started from the Dock or Finder read (their PATH often lacks node or arteffect).
+ */
+export function cliArgv(): string[] {
+  const script = process.argv[1] ? safeRealpath(process.argv[1]) : undefined;
+  if (script && /[\\/]_npx[\\/]/.test(script)) return ['npx', '-y', 'arteffect'];
+  if (!script) return ['arteffect'];
+  return [process.execPath, script];
+}
+
+/** An argv list as one shell command line. */
+export function shellJoin(argv: string[]): string {
+  return argv.map(quote).join(' ');
+}
+
 function whichArteffect(): string | undefined {
   for (const dir of (process.env.PATH ?? '').split(delimiter)) {
     for (const name of process.platform === 'win32' ? ['arteffect.cmd', 'arteffect.exe'] : ['arteffect']) {
@@ -233,6 +249,8 @@ export interface InstallOptions {
   command?: string;
   /** Take arteffect's hooks out instead of adding them. */
   remove?: boolean;
+  /** With `user`: the agent's config folder, instead of the default (~/.claude, ~/.codex, ~/.cursor, ~/.config/opencode). */
+  configDir?: string;
 }
 
 export interface InstallResult {
@@ -283,13 +301,13 @@ function configFile(target: InstallTarget, o: InstallOptions): string {
   const home = homedir();
   switch (target) {
     case 'claude-code':
-      return o.user ? join(process.env.CLAUDE_CONFIG_DIR ?? join(home, '.claude'), 'settings.json') : join(o.project, '.claude', 'settings.json');
+      return o.user ? join(o.configDir ?? process.env.CLAUDE_CONFIG_DIR ?? join(home, '.claude'), 'settings.json') : join(o.project, '.claude', 'settings.json');
     case 'codex':
-      return o.user ? join(process.env.CODEX_HOME ?? join(home, '.codex'), 'hooks.json') : join(o.project, '.codex', 'hooks.json');
+      return o.user ? join(o.configDir ?? process.env.CODEX_HOME ?? join(home, '.codex'), 'hooks.json') : join(o.project, '.codex', 'hooks.json');
     case 'cursor':
-      return o.user ? join(home, '.cursor', 'hooks.json') : join(o.project, '.cursor', 'hooks.json');
+      return o.user ? join(o.configDir ?? join(home, '.cursor'), 'hooks.json') : join(o.project, '.cursor', 'hooks.json');
     case 'opencode':
-      return join(o.user ? join(process.env.XDG_CONFIG_HOME ?? join(home, '.config'), 'opencode') : join(o.project, '.opencode'), 'plugin', 'arteffect.js');
+      return join(o.user ? (o.configDir ?? join(process.env.XDG_CONFIG_HOME ?? join(home, '.config'), 'opencode')) : join(o.project, '.opencode'), 'plugin', 'arteffect.js');
     case 'agents-md':
       if (o.user) throw new Error('agents-md is per project; run it in the repo without --user');
       return join(o.project, 'AGENTS.md');

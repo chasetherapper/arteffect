@@ -1,4 +1,6 @@
 /** The viewer's single-page app. Self-contained: no network access beyond its own API. */
+import { ONBOARDING_CSS, ONBOARDING_HTML, ONBOARDING_JS } from './onboarding.js';
+
 export const APP_HTML = /* html */ `<!doctype html>
 <html lang="en">
 <head>
@@ -302,6 +304,7 @@ export const APP_HTML = /* html */ `<!doctype html>
     .vbtn span { display: none; }
     .xtab { flex-basis: 120px; }
   }
+${ONBOARDING_CSS}
 </style>
 </head>
 <body>
@@ -327,6 +330,7 @@ export const APP_HTML = /* html */ `<!doctype html>
 <main id="main"></main>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <div id="modal"></div>
+${ONBOARDING_HTML}
 <script>
 const I = {
   back: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>',
@@ -558,6 +562,7 @@ async function openSettings() {
       '<button class="choice" role="radio" data-tabs="vertical" aria-checked="' + !horizontal() + '"><span class="mini" aria-hidden="true"><span style="width:30%;display:flex;flex-direction:column;gap:4px"><i style="height:8px"></i><i style="height:8px"></i><i style="height:8px"></i></span><span class="p"></span></span><b>Vertical</b><span>Exhibits in a sidebar, newest first. Best for long lists.</span></button>' +
       '<button class="choice" role="radio" data-tabs="horizontal" aria-checked="' + horizontal() + '"><span class="mini h" aria-hidden="true"><span style="display:flex;gap:3px;height:12px"><i style="width:28%;background:var(--panel);border-radius:3px 3px 0 0"></i><i style="width:22%;margin-bottom:3px"></i><i style="width:22%;margin-bottom:3px"></i></span><span class="p" style="border-radius:0 4px 4px 4px"></span></span><b>Horizontal</b><span>Open exhibits as tabs along the top, with the actions beside them. More room for the exhibit.</span></button>' +
     '</div></section>' +
+    '<section><h3>Agents and folders</h3><div class="sw" style="cursor:default"><span class="t"><span>Connect agents, or change where exhibits live</span><span class="meta">Runs setup again. Same as arteffect setup in a terminal.</span></span><button class="ob-btn2" type="button" data-opensetup>Open setup</button></div></section>' +
     (APP && appSettings ? '<section><h3>Notifications</h3>' +
       sw('replies', 'When an agent replies to a comment', 'Only while the window is in the background') +
       sw('exhibits', 'When an agent makes a new exhibit', 'Opens it when you come back') +
@@ -575,6 +580,7 @@ async function openSettings() {
     const next = { notify: Object.assign({}, appSettings.notify, { [inp.dataset.notify]: inp.checked }) };
     try { appSettings = await post('/api/settings', next); } catch (e) { inp.checked = !inp.checked; toast('Could not save: ' + e.message); }
   }));
+  bg.querySelector('[data-opensetup]').onclick = () => { closeSettings(); openOnboarding(2, null, true); };
   bg.querySelector('[data-tabs="' + prefs.tabs + '"]').focus();
 }
 function closeSettings() { $('#modal').innerHTML = ''; }
@@ -620,7 +626,9 @@ function renderEmpty() {
   writeHash();
   $('#main').innerHTML = '<div class="card">' + (state.exhibits.length
     ? '<div class="empty"><h2>Pick an exhibit</h2><p>Choose one from the list to see it, its history and its comments.</p></div>'
-    : '<div class="empty"><h2>No exhibits yet</h2><p>Connect arteffect to your agent, then ask it to make something. It shows up here as soon as it exists.</p><code>claude mcp add arteffect -- npx -y arteffect mcp</code></div>') + '</div>';
+    : '<div class="empty"><h2>No exhibits yet</h2><p>Ask a connected agent to make something, like "make an exhibit that explains this repo". It shows up here as soon as it exists.</p><button class="ob-btn2" type="button" data-emptysetup>Connect agents</button></div>') + '</div>';
+  const b = $('#main [data-emptysetup]');
+  if (b) b.onclick = () => openOnboarding(2, null, true);
 }
 
 function frameSrc() {
@@ -1548,8 +1556,11 @@ window.addEventListener('message', (e) => {
   paintPop();
 });
 
+${ONBOARDING_JS}
+
 (async () => {
   applyLayout();
+  await maybeOnboard();
   await loadList();
   try { state.agents = (await api('/api/presence')).agents; } catch {}
   const h = readHash();

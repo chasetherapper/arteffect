@@ -16,6 +16,11 @@ import type { CommentThread, HistoryEntry } from '../store.js';
 import type { Workspace } from '../workspace.js';
 import { APP_HTML } from './app.js';
 import { INSPECT_JS } from './inspect.js';
+import { AGENT_LOGOS } from './logos.js';
+import { expandHome, readConfig, tildify, updateConfig } from '../config.js';
+import { canPickFolder, connectAgent, detectAgents, doctor, isConnected, pickFolder, scanRoot, suggestRoots } from '../setup.js';
+import { defaultHomeStorePath, homeStorePath } from '../workspace.js';
+import { existsSync, statSync } from 'node:fs';
 
 const INSPECT_TAG = '<script src="/__arteffect/inspect.js"></script>';
 
@@ -542,6 +547,27 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
     }
   });
 
+  /** What the onboarding screens show: the folders, the code roots and every known agent. */
+  function setupState() {
+    const config = readConfig();
+    const chosen = config.scanRoots?.map(expandHome);
+    const roots = [...new Set([...(chosen ?? []), ...suggestRoots()])].map((r) => {
+      const s = scanRoot(r);
+      return { ...s, path: tildify(r), selected: chosen ? chosen.includes(r) : s.repos > 0 };
+    });
+    return {
+      onboarded: !!config.onboarded,
+      home: tildify(workspace.home.root),
+      homeFromEnv: !!process.env.ARTEFFECT_HOME,
+      canPick: canPickFolder(),
+      roots,
+      agents: detectAgents().map((a) => ({
+        id: a.id, kind: a.kind, name: a.name, profile: a.profile ?? null,
+        configDir: tildify(a.configDir), installed: a.installed, connected: isConnected(a), partial: (a.mcp || a.hooks) && !isConnected(a),
+      })),
+    };
+  }
+
   // ---- app origin ---------------------------------------------------------
   let contentOrigin = '';
   let appOrigins: string[] = [];
@@ -567,6 +593,9 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
       }
       if (p === '/api/presence') return json(res, 200, { agents: agents() });
       if (p === '/api/settings') return json(res, 200, await readSettings(workspace.home.root));
+      if (p === '/api/setup') return json(res, 200, setupState());
+      const logo = p.match(/^\/__arteffect\/logos\/([a-z-]+)\.svg$/);
+      if (logo && AGENT_LOGOS[logo[1]]) return send(res, 200, AGENT_LOGOS[logo[1]], { 'content-type': 'image/svg+xml', 'cache-control': 'max-age=86400' });
       if (p === '/api/exhibits') {
         return json(res, 200, { contentOrigin, repo: workspace.repo ? workspace.repoPath : null, exhibits: await workspace.list() });
       }
@@ -629,6 +658,42 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
     const person = { kind: 'person' as const, name: typeof body.name === 'string' && body.name.trim() ? body.name.trim().slice(0, 100) : userName() };
 
     if (p === '/api/settings') return json(res, 200, await updateSettings(workspace.home.root, body));
+
+    // First-run setup (the onboarding screens): connect agents, pick folders, finish.
+    if (p === '/api/setup/agent') {
+      const a = detectAgents().find((x) => x.id === body.id);
+      if (!a) return json(res, 404, { error: 'Unknown agent' });
+      try {
+        const r = await connectAgent(a, { remove: body.connect === false });
+        return json(res, 200, { result: r, state: setupState() });
+      } catch (err) {
+        return json(res, 400, { error: err instanceof Error ? err.message : String(err) });
+      }
+    }
+    if (p === '/api/setup/root') {
+      const path = typeof body.path === 'string' ? expandHome(body.path.trim()) : '';
+      if (!path || !existsSync(path) || !statSync(path).isDirectory()) return json(res, 400, { error: 'No such folder' });
+      return json(res, 200, { ...scanRoot(path), path: tildify(path) });
+    }
+    if (p === '/api/setup/pick') {
+      try {
+        const picked = await pickFolder(String(body.prompt ?? 'Choose a folder'), typeof body.start === 'string' ? expandHome(body.start) : undefined);
+        return json(res, 200, { path: picked ? tildify(picked) : null });
+      } catch (err) {
+        return json(res, 501, { error: err instanceof Error ? err.message : String(err) });
+      }
+    }
+    if (p === '/api/setup/doctor') return json(res, 200, { checks: await doctor() });
+    if (p === '/api/setup/finish') {
+      const patch: Record<string, unknown> = { onboarded: new Date().toISOString() };
+      if (typeof body.home === 'string' && body.home.trim()) {
+        const abs = expandHome(body.home.trim());
+        patch.home = abs === defaultHomeStorePath() ? undefined : tildify(abs);
+      }
+      if (Array.isArray(body.scanRoots)) patch.scanRoots = body.scanRoots.filter((r: unknown) => typeof r === 'string').map((r: string) => tildify(expandHome(r)));
+      updateConfig(patch);
+      return json(res, 200, { ...setupState(), restart: homeStorePath() !== workspace.home.root, newHome: tildify(homeStorePath()) });
+    }
 
     // A person editing an exhibit's source in the viewer. Saved like an agent's patch: a new
     // version credited to them, refused if someone saved since the version they started from.

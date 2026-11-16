@@ -1,0 +1,118 @@
+import { createInterface } from 'node:readline/promises';
+import { configPath, expandHome, readConfig, tildify, updateConfig } from './config.js';
+import { connectAgent, detectAgents, doctor, isConnected, scanRoot, suggestRoots, type AgentInstall } from './setup.js';
+import { defaultHomeStorePath, homeStorePath } from './workspace.js';
+
+export interface SetupFlags {
+  yes?: boolean;
+  /** Only these agent ids (comma separated). */
+  agent?: string;
+  remove?: boolean;
+  json?: boolean;
+  home?: string;
+}
+
+const label = (a: AgentInstall) => (a.profile ? `${a.name} (${a.profile})` : a.name);
+const green = (s: string) => (process.stdout.isTTY ? `\x1b[32m${s}\x1b[0m` : s);
+const yellow = (s: string) => (process.stdout.isTTY ? `\x1b[33m${s}\x1b[0m` : s);
+const dim = (s: string) => (process.stdout.isTTY ? `\x1b[2m${s}\x1b[0m` : s);
+const bold = (s: string) => (process.stdout.isTTY ? `\x1b[1m${s}\x1b[0m` : s);
+
+/** `arteffect setup`: pick a home folder and code folders, connect agents, then check them. */
+export async function runSetup(f: SetupFlags): Promise<void> {
+  const all = detectAgents();
+  if (f.json) {
+    console.log(JSON.stringify({ config: readConfig(), configPath: configPath(), home: homeStorePath(), agents: all, roots: suggestRoots().map((r) => scanRoot(r)) }, null, 2));
+    return;
+  }
+  const only = f.agent ? f.agent.split(',').map((s) => (s.trim() === 'claude' ? 'claude-code' : s.trim())) : undefined;
+  if (only) {
+    const unknown = only.filter((id) => !all.some((a) => a.id === id));
+    if (unknown.length) throw new Error(`Unknown agent ${unknown.join(', ')}. Found: ${all.map((a) => a.id).join(', ')}`);
+  }
+
+  if (f.remove) {
+    for (const a of all.filter((x) => (only ? only.includes(x.id) : x.mcp || x.hooks))) {
+      const r = await connectAgent(a, { remove: true });
+      console.log(`${label(a).padEnd(32)} ${r.files.length ? 'removed from ' + r.files.map(tildify).join(', ') : 'nothing to remove'}`);
+    }
+    return;
+  }
+
+  const rl = f.yes || !process.stdin.isTTY ? undefined : createInterface({ input: process.stdin, output: process.stdout });
+  const ask = async (q: string, def: string) => {
+    if (!rl) return def;
+    const a = (await rl.question(`${q} ${dim(`(${def})`)} `)).trim();
+    return a || def;
+  };
+  const yesNo = async (q: string, def: boolean) => /^y/i.test(await ask(q, def ? 'Y/n' : 'y/N').then((a) => (a === 'Y/n' ? 'y' : a === 'y/N' ? 'n' : a)));
+
+  try {
+    console.log(`\n${bold('arteffect setup')}  ${dim('(safe to run again)')}\n`);
+
+    if (!only) {
+      // Home folder
+      const current = tildify(f.home ? expandHome(f.home) : homeStorePath());
+      const chosen = f.home ?? (await ask('Where should exhibits that aren\'t in a repo live?', current));
+      const abs = expandHome(chosen);
+      updateConfig({ home: abs === defaultHomeStorePath() ? undefined : tildify(abs) });
+      console.log(`  ${green('✓')} Home folder ${tildify(abs)}\n`);
+
+      // Code folders
+      const known = readConfig().scanRoots?.map(expandHome) ?? [];
+      const candidates = [...new Set([...known, ...suggestRoots()])];
+      const roots: string[] = [];
+      if (candidates.length) console.log('Which folders hold your code? The library groups exhibits by repo.');
+      for (const c of candidates) {
+        const s = scanRoot(c);
+        const desc = `${tildify(c)} ${dim(`${s.repos} repos${s.withExhibits ? `, ${s.withExhibits} with exhibits` : ''}`)}`;
+        const on = await yesNo(`  ${desc}?`, s.repos > 0);
+        if (on) roots.push(tildify(c));
+        if (!rl) console.log(`  ${on ? green('✓') : dim('–')} ${desc}`);
+      }
+      updateConfig({ scanRoots: roots });
+      if (candidates.length) console.log('');
+    }
+
+    // Agents
+    const targets = all.filter((a) => (only ? only.includes(a.id) : true));
+    const picked: AgentInstall[] = [];
+    if (!only) console.log('Connect these agents? Each gets arteffect\'s tools and the hooks that deliver your comments.');
+    for (const a of targets) {
+      if (!a.installed && !only) {
+        console.log(`  ${dim('–')} ${label(a).padEnd(32)} ${dim('not installed')}`);
+        continue;
+      }
+      if (only || (await yesNo(`  ${label(a).padEnd(32)} ${dim(tildify(a.configDir))}${isConnected(a) ? dim(' connected') : ''}`, true))) picked.push(a);
+    }
+    console.log('');
+    for (const a of picked) {
+      const r = await connectAgent(a);
+      console.log(`${green('✓')} ${label(a).padEnd(32)} ${r.files.length ? r.files.map(tildify).join(', ') : dim('already set up')}`);
+      if (r.note && r.files.length) console.log(`  ${yellow(r.note)}`);
+    }
+
+    // Doctor
+    console.log(`\n${bold('Checking…')}`);
+    const checks = await doctor(detectAgents().filter((a) => picked.some((p) => p.id === a.id)));
+    for (const c of checks) console.log(c.ok ? `${green('✓')} ${c.name}` : `${yellow('!')} ${c.name}: ${c.problem}`);
+    if (!checks.length) console.log(dim('  No agents connected.'));
+
+    if (!only) updateConfig({ onboarded: new Date().toISOString() });
+    console.log(`\nDone. Try asking your agent: ${yellow('"Make an exhibit that explains this repo"')}`);
+    console.log(`Open the library: arteffect dev ${dim('or open the desktop app')}`);
+  } finally {
+    rl?.close();
+  }
+}
+
+/** `arteffect doctor`: checks every agent that has arteffect in its config. */
+export async function runDoctor(): Promise<boolean> {
+  console.log(`Config  ${tildify(configPath())}`);
+  console.log(`Home    ${tildify(homeStorePath())}${process.env.ARTEFFECT_HOME ? dim(' (from ARTEFFECT_HOME)') : ''}\n`);
+  const checks = await doctor();
+  if (!checks.length) console.log('No agents are connected. Run: arteffect setup');
+  for (const c of checks) console.log(c.ok ? `${green('✓')} ${c.name}` : `${yellow('!')} ${c.name}: ${c.problem}`);
+  for (const a of detectAgents().filter((x) => x.installed && !x.mcp && !x.hooks)) console.log(`${dim('–')} ${label(a)} ${dim('found, not connected')}`);
+  return checks.every((c) => c.ok);
+}
