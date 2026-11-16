@@ -99,12 +99,13 @@ launch-dashboard-3fa91c/
 | `tags` | For search and grouping |
 | `provenance` | Which agent and model created and last updated it |
 
-**Two stores, one view.**
+**Exhibits live with the code.**
 
-- The **home store** (`~/.arteffect`, or `$ARTEFFECT_HOME`) is the default. It's shared across every repo and agent, and every edit is a git commit in its own history.
-- A **repo store** (`<repo>/.arteffect`) is opt-in, for exhibits that belong with the code. Run `arteffect init --repo`, then commit `.arteffect/` with your code. Its version history lives in `.arteffect/history/`, which is git-ignored, so agent edits never clutter your project's commits.
+- Inside a git repo, new exhibits go to its **`exhibits/` folder**, one folder per exhibit with an `exhibit.json`, like `docs/`. Commit it with your code and review exhibits in pull requests. The format is an open convention any agent can follow: see [docs/exhibits-folder.md](docs/exhibits-folder.md).
+- Every save (each agent edit, with agent, model, task and branch) and every comment is also recorded on `refs/exhibits/history` in the same repo, built with git plumbing so your index, branches and `git status` are never touched. It stays local unless you run `arteffect history share`.
+- Outside a repo, exhibits go to the **home store** (`~/.arteffect`, or `$ARTEFFECT_HOME`), shared across every repo and agent with its own git history. Set `"defaultStore": "home"` in `~/.config/arteffect/config.json` to keep everything there.
 
-The MCP server and the CLI show both stores together. `arteffect move <id> --to repo|home` moves an exhibit between them.
+The MCP server and the CLI show the current repo's exhibits and the home store together. `arteffect move <id> --to repo|home` moves an exhibit between them. The viewer groups its library by repo: every repo with exhibits under the code folders you picked in setup, plus any repo an agent made an exhibit from. Repos with the older `.arteffect/` store keep working; `arteffect migrate` moves them to `exhibits/` with their history.
 
 ## MCP tools
 
@@ -129,20 +130,25 @@ Each exhibit is also an MCP resource at `arteffect://exhibit/{id}`. The server t
 The CLI covers what the MCP tools do, so any agent that can run a shell can make exhibits and answer comments.
 
 ```
-  arteffect init [--repo]            Set up the home store (and this repo's store with --repo)
+  arteffect init [--repo]            Set up the home store (and this repo's exhibits/ folder with --repo)
   arteffect mcp [--repo <path>]      Start the MCP server over stdio
   arteffect dev [--port 4400]        Open the viewer: browse, preview and diff exhibits live
   arteffect ls [query]               List exhibits
   arteffect show <id> [--version v] [--out dir]
                                      Print an exhibit's manifest and files, or write its files to a folder
-  arteffect create --name <n> --type <t> <file|dir>... [--entry f] [--store repo] [--summary s]
+  arteffect create --name <n> --type <t> <file|dir>... [--entry f] [--store home|repo] [--summary s]
                                      Make an exhibit from local files (a folder adds its files)
   arteffect write <id> <file|dir>... [--delete path] [--summary s]
                                      Save local files into an exhibit as a new version
   arteffect log <id>                 Show an exhibit's versions
   arteffect diff <id> <from> [to]    Diff two versions
   arteffect revert <id> <version>    Restore an earlier version as a new one
-  arteffect move <id> --to home|repo Move an exhibit between stores
+  arteffect move <id> --to home|repo Move an exhibit between the home store and this repo's exhibits/ folder
+
+Repo history (every save and comment, on refs/exhibits/history in the repo):
+  arteffect history status|share|unshare [--remote origin]
+                                     Check, start or stop pushing and fetching it with the repo
+  arteffect migrate                  Move this repo's old .arteffect/ store to exhibits/ (history kept)
 
 Feedback (comments people leave in the viewer):
   arteffect feedback [list] [--status open|addressed|resolved|all] [--id <exhibit>]

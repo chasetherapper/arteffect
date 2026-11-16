@@ -83,7 +83,10 @@ describe('setup', () => {
   it('counts repos and the ones with exhibits under a code folder', async () => {
     await mkdir(join(home, 'Coding', 'a', '.git'), { recursive: true });
     await mkdir(join(home, 'Coding', 'b', '.git'), { recursive: true });
-    await mkdir(join(home, 'Coding', 'b', '.arteffect'), { recursive: true });
+    await mkdir(join(home, 'Coding', 'b', 'exhibits', 'plan'), { recursive: true });
+    await writeFile(join(home, 'Coding', 'b', 'exhibits', 'plan', 'exhibit.json'), '{}');
+    // A folder that happens to be called exhibits isn't an exhibits/ folder.
+    await mkdir(join(home, 'Coding', 'a', 'exhibits', 'photos'), { recursive: true });
     await mkdir(join(home, 'Coding', 'group', 'c', '.git'), { recursive: true });
     expect(scanRoot(join(home, 'Coding'))).toEqual({ path: join(home, 'Coding'), repos: 3, withExhibits: 1, exhibitRepos: ['b'], repoNames: ['a', 'b', 'c'] });
   });

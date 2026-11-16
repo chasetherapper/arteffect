@@ -177,8 +177,8 @@ export function parseCanvas(text: string, files: Record<string, unknown>): Canva
   return canvas;
 }
 
-/** Turns a display name into an id: a slug plus a short random suffix. */
-export function makeId(name: string): string {
+/** A display name as a readable folder name, e.g. "Launch dashboard" to "launch-dashboard". */
+export function slugify(name: string): string {
   const slug = name
     .toLowerCase()
     .normalize('NFKD')
@@ -186,6 +186,11 @@ export function makeId(name: string): string {
     .replace(/^-+|-+$/g, '')
     .slice(0, 48)
     .replace(/-+$/g, '');
+  return slug || 'exhibit';
+}
+
+/** Turns a display name into an id: a slug plus a short random suffix. */
+export function makeId(name: string): string {
   const suffix = Math.random().toString(16).slice(2, 8).padEnd(6, '0');
-  return `${slug || 'exhibit'}-${suffix}`;
+  return `${slugify(name)}-${suffix}`;
 }

@@ -51,8 +51,8 @@ describe('canvas exhibits', () => {
   it('moves comments with the exhibit', async () => {
     const repo = await tempRepo();
     try {
-      const w = await Workspace.open({ repoPath: repo.dir, createRepoStore: true });
-      const c = await w.create({ name: 'UI', type: 'canvas', files: canvasFiles() });
+      const w = await Workspace.open({ repoPath: repo.dir });
+      const c = await w.create({ name: 'UI', type: 'canvas', files: canvasFiles(), store: 'home' });
       await addComment(w, c.manifest.id, { body: 'hi', author: { kind: 'person', name: 'chase' } });
       await w.move(c.manifest.id, 'repo');
       expect((await w.repo!.comments(c.manifest.id)).map((t) => t.messages[0].body)).toEqual(['hi']);

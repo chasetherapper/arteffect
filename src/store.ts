@@ -1,7 +1,8 @@
 import { mkdir, open, readFile, readdir, rm, stat, unlink, writeFile } from 'node:fs/promises';
-import { existsSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { git, gitBytes } from './git.js';
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
+import { git, gitBytes, gitIn, gitInBytes, type GitInOptions } from './git.js';
 import {
   DEFAULT_ENTRY,
   ID_PATTERN,
@@ -9,6 +10,7 @@ import {
   SPEC_VERSION,
   checkFilePath,
   makeId,
+  slugify,
   validateManifest,
   type ExhibitType,
   type Manifest,
@@ -30,6 +32,8 @@ export interface ExhibitSummary {
   version: string;
   updatedAt: string;
   store: StoreKind;
+  /** For an exhibit in a repo: the repo's top folder. */
+  repo?: string;
 }
 
 export interface ExhibitSnapshot {
@@ -101,6 +105,8 @@ export interface HistoryEntry {
   agent?: string;
   model?: string;
   task?: string;
+  /** The branch checked out when it was saved (repo stores). */
+  branch?: string;
 }
 
 export interface CreateInput {
@@ -155,26 +161,56 @@ export class NotFoundError extends Error {}
 const FIELD = '\x1f';
 const RECORD = '\x1e';
 
+/** The side ref that holds a repo's per-save exhibit history and comments. */
+export const HISTORY_REF = 'refs/exhibits/history';
+/** The folder at a repo's root that holds its exhibits (the exhibits/ folder standard). */
+export const REPO_FOLDER = 'exhibits';
+
 /**
- * A folder of exhibits with its own git history. The history lives in
- * `<root>/history`, separate from any project repository the folder sits in.
+ * How a store keeps its history:
+ * - `store`: a folder with its own git repo in `<root>/history` (the home store, and
+ *   repo stores made before the exhibits/ folder standard, in `<repo>/.arteffect`).
+ * - `repo`: exhibits in `<repo>/exhibits/<folder>/`, tracked by the repo's own git like any
+ *   other file, with every save recorded on the side ref refs/exhibits/history in that same
+ *   repo. Saves never touch the repo's index, branches or working tree outside exhibits/.
+ */
+export type StoreLayout = 'store' | 'repo';
+
+/**
+ * A folder of exhibits with its own version history.
  */
 export class Store {
+  /** The git directory holding the history (for a repo store, the repo's common git dir). */
   readonly gitDir: string;
   readonly exhibitsDir: string;
+  /** The ref every save moves. */
+  readonly ref: string;
+  /** For a repo store: the repo's top folder. */
+  readonly repoRoot?: string;
   private queue: Promise<unknown> = Promise.resolve();
+  private folderCache = new Map<string, { mtime: number; id?: string }>();
 
   private constructor(
     readonly root: string,
     readonly kind: StoreKind,
+    readonly layout: StoreLayout,
+    gitDir: string,
   ) {
-    this.gitDir = join(root, 'history');
-    this.exhibitsDir = join(root, 'exhibits');
+    this.gitDir = gitDir;
+    if (layout === 'repo') {
+      this.exhibitsDir = join(root, REPO_FOLDER);
+      this.ref = HISTORY_REF;
+      this.repoRoot = root;
+    } else {
+      this.exhibitsDir = join(root, 'exhibits');
+      this.ref = 'HEAD';
+      if (kind === 'repo') this.repoRoot = dirname(root);
+    }
   }
 
-  /** Opens a store, creating it on first use. */
+  /** Opens a store with its own history folder, creating it on first use. */
   static async open(root: string, kind: StoreKind): Promise<Store> {
-    const store = new Store(root, kind);
+    const store = new Store(root, kind, 'store', join(root, 'history'));
     await mkdir(store.exhibitsDir, { recursive: true });
     if (!existsSync(join(store.gitDir, 'HEAD'))) {
       await git(store.gitDir, root, ['init', '--quiet', '--initial-branch=main']);
@@ -185,53 +221,147 @@ export class Store {
     return store;
   }
 
-  /** Returns true if a store already exists at `root`. */
+  /**
+   * Opens the exhibits/ folder of the git repo at `repoRoot`. Nothing is written until
+   * the first save, which creates exhibits/ (with a README) and the history ref.
+   */
+  static async openRepo(repoRoot: string): Promise<Store> {
+    const common = (await gitIn(repoRoot, ['rev-parse', '--git-common-dir'])).trim();
+    return new Store(repoRoot, 'repo', 'repo', resolve(repoRoot, common));
+  }
+
+  /** Returns true if a store with its own history folder already exists at `root`. */
   static exists(root: string): boolean {
     return existsSync(join(root, 'history', 'HEAD'));
   }
 
-  private git(args: string[]): Promise<string> {
-    return git(this.gitDir, this.root, args);
+  /** The file that changes whenever a save lands (for watching). */
+  get refFile(): string {
+    return this.layout === 'repo' ? join(this.gitDir, ...HISTORY_REF.split('/')) : join(this.gitDir, 'refs', 'heads', 'main');
+  }
+
+  private git(args: string[], opts?: GitInOptions): Promise<string> {
+    return this.layout === 'repo' ? gitIn(this.root, args, opts) : git(this.gitDir, this.root, args);
+  }
+
+  private gitBytes(args: string[]): Promise<Buffer> {
+    return this.layout === 'repo' ? gitInBytes(this.root, args) : gitBytes(this.gitDir, this.root, args);
+  }
+
+  /** Exhibit id to folder name, read from each folder's exhibit.json. */
+  private folders(): Map<string, string> {
+    const out = new Map<string, string>();
+    if (this.layout !== 'repo') return out;
+    let names: string[];
+    try {
+      names = readdirSync(this.exhibitsDir, { withFileTypes: true })
+        .filter((e) => e.isDirectory() && !e.name.startsWith('.'))
+        .map((e) => e.name)
+        .sort();
+    } catch {
+      return out;
+    }
+    for (const name of names) {
+      const file = join(this.exhibitsDir, name, MANIFEST_FILE);
+      let mtime: number;
+      try {
+        mtime = statSync(file).mtimeMs;
+      } catch {
+        this.folderCache.delete(name);
+        continue;
+      }
+      let entry = this.folderCache.get(name);
+      if (!entry || entry.mtime !== mtime) {
+        let id: string | undefined;
+        try {
+          const m = JSON.parse(readFileSync(file, 'utf8'));
+          id = typeof m?.id === 'string' && ID_PATTERN.test(m.id) ? m.id : undefined;
+        } catch {}
+        // The spec asks for an id; a folder whose manifest has none goes by its folder name.
+        if (!id && ID_PATTERN.test(name)) id = name;
+        entry = { mtime, id };
+        this.folderCache.set(name, entry);
+      }
+      if (entry.id && !out.has(entry.id)) out.set(entry.id, name);
+    }
+    return out;
+  }
+
+  /** The exhibit id whose folder is `folder`, if any (for file watchers). */
+  idForFolder(folder: string): string | undefined {
+    if (this.layout !== 'repo') return folder;
+    for (const [id, f] of this.folders()) if (f === folder) return id;
+    return undefined;
   }
 
   private dir(id: string): string {
-    return join(this.exhibitsDir, id);
+    if (this.layout !== 'repo') return join(this.exhibitsDir, id);
+    return join(this.exhibitsDir, this.folders().get(id) ?? id);
   }
 
+  /** Where an exhibit lives in the history's tree: exhibits/<id>, whatever its folder is called. */
   private rel(id: string): string {
     return `exhibits/${id}`;
   }
 
   has(id: string): boolean {
-    return ID_PATTERN.test(id) && existsSync(join(this.dir(id), MANIFEST_FILE));
+    if (!ID_PATTERN.test(id)) return false;
+    if (this.layout === 'repo') return this.folders().has(id);
+    return existsSync(join(this.dir(id), MANIFEST_FILE));
   }
 
   async ids(): Promise<string[]> {
+    if (this.layout === 'repo') return [...this.folders().keys()].sort();
     const entries = await readdir(this.exhibitsDir, { withFileTypes: true });
     return entries.filter((e) => e.isDirectory() && this.has(e.name)).map((e) => e.name).sort();
+  }
+
+  /** Whether the history ref exists yet. */
+  private async hasRef(): Promise<boolean> {
+    try {
+      await this.git(['rev-parse', '--verify', '--quiet', `${this.ref}^{commit}`]);
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   // ---- reads -------------------------------------------------------------
 
   async list(): Promise<ExhibitSummary[]> {
     const out: ExhibitSummary[] = [];
+    const hasRef = this.layout !== 'repo' || (await this.hasRef());
     for (const id of await this.ids()) {
-      const manifest = JSON.parse(await readFile(join(this.dir(id), MANIFEST_FILE), 'utf8')) as Manifest;
-      const [version = '', updatedAt = ''] = (await this.git(['log', '-1', `--format=%H${FIELD}%aI`, '--', this.rel(id)]))
-        .trim()
-        .split(FIELD);
+      let manifest: Manifest;
+      try {
+        manifest = JSON.parse(await readFile(join(this.dir(id), MANIFEST_FILE), 'utf8')) as Manifest;
+      } catch {
+        continue;
+      }
+      const [version = '', updatedAt = ''] = hasRef
+        ? (await this.git(['log', '-1', `--format=%H${FIELD}%aI`, this.ref, '--', this.rel(id)])).trim().split(FIELD)
+        : [];
       out.push({
         id,
-        name: manifest.name,
+        name: manifest.name ?? id,
         description: manifest.description,
         type: manifest.type,
         tags: manifest.tags ?? [],
         version,
-        updatedAt,
+        updatedAt: updatedAt || (await this.mtime(id)),
         store: this.kind,
+        ...(this.repoRoot ? { repo: this.repoRoot } : {}),
       });
     }
     return out;
+  }
+
+  private async mtime(id: string): Promise<string> {
+    try {
+      return (await stat(join(this.dir(id), MANIFEST_FILE))).mtime.toISOString();
+    } catch {
+      return '';
+    }
   }
 
   /** Reads an exhibit at its latest version, or at `version` if given. */
@@ -250,27 +380,30 @@ export class Store {
     const files: Record<string, FileContent> = {};
     let manifest: Manifest | undefined;
     for (const p of paths) {
-      const bytes = await gitBytes(this.gitDir, this.root, ['show', `${ref}:${p}`]);
+      const bytes = await this.gitBytes(['show', `${ref}:${p}`]);
       const name = p.slice(prefix.length);
       if (name === MANIFEST_FILE) manifest = JSON.parse(bytes.toString('utf8'));
       else files[name] = decodeFile(bytes);
     }
     if (!manifest) throw new Error(`Exhibit ${id} has no ${MANIFEST_FILE} at ${ref}`);
+    if (!manifest.id) manifest.id = id;
     return { manifest, files, version: ref, store: this.kind };
   }
 
   async history(id: string, limit = 50): Promise<HistoryEntry[]> {
     this.mustHave(id);
+    if (!(await this.hasRef())) return [];
     const trailer = (key: string) => `%(trailers:key=Arteffect-${key},valueonly,separator=%x20)`;
-    const format = ['%H', '%aI', '%s', trailer('Agent'), trailer('Model'), trailer('Task')].join(FIELD) + RECORD;
-    const raw = await this.git(['log', `-n${limit}`, `--format=${format}`, '--', this.rel(id)]);
+    const format = ['%H', '%aI', '%s', trailer('Agent'), trailer('Model'), trailer('Task'), trailer('Branch')].join(FIELD) + RECORD;
+    // --full-history keeps saves made in another clone and folded in by syncShared().
+    const raw = await this.git(['log', '--full-history', '--no-merges', `-n${limit}`, `--format=${format}`, this.ref, '--', this.rel(id)]);
     return raw
       .split(RECORD)
       .map((r) => r.trim())
       .filter(Boolean)
       .map((r) => {
-        const [version, date, summary, agent, model, task] = r.split(FIELD).map((s) => s.trim());
-        return { version, date, summary, agent: agent || undefined, model: model || undefined, task: task || undefined };
+        const [version, date, summary, agent, model, task, branch] = r.split(FIELD).map((s) => s.trim());
+        return { version, date, summary, agent: agent || undefined, model: model || undefined, task: task || undefined, ...(branch ? { branch } : {}) };
       });
   }
 
@@ -376,6 +509,7 @@ export class Store {
     return this.locked(async () => {
       this.mustHave(id);
       await rm(this.dir(id), { recursive: true, force: true });
+      this.folderCache.clear();
       await this.commit(id, summary, provenance);
     });
   }
@@ -394,7 +528,11 @@ export class Store {
 
   private async readComments(id: string): Promise<CommentThread[]> {
     try {
-      return JSON.parse(await readFile(join(this.root, this.commentsRel(id)), 'utf8')).threads ?? [];
+      const raw =
+        this.layout === 'repo'
+          ? await this.git(['show', `${this.ref}:${this.commentsRel(id)}`])
+          : await readFile(join(this.root, this.commentsRel(id)), 'utf8');
+      return JSON.parse(raw).threads ?? [];
     } catch {
       return [];
     }
@@ -403,6 +541,7 @@ export class Store {
   /**
    * Changes an exhibit's comment threads under the store lock and commits the
    * result. Comments are versioned with the store but are not exhibit versions.
+   * In a repo they live only on the history ref, never in the working tree.
    */
   updateComments<T>(id: string, summary: string, provenance: Provenance | undefined, fn: (threads: CommentThread[], latestVersion: string) => T): Promise<T> {
     return this.locked(async () => {
@@ -410,9 +549,14 @@ export class Store {
       await this.commitExternalEdits(id);
       const threads = await this.readComments(id);
       const result = fn(threads, await this.latestVersion(id));
-      await mkdir(join(this.root, 'comments'), { recursive: true });
-      await writeFile(join(this.root, this.commentsRel(id)), JSON.stringify({ threads }, null, 2) + '\n');
-      await this.commit(id, summary, provenance, [this.commentsRel(id)]);
+      const json = JSON.stringify({ threads }, null, 2) + '\n';
+      if (this.layout === 'repo') {
+        await this.commitToRef(id, summary, provenance, { exhibit: false, comments: json });
+      } else {
+        await mkdir(join(this.root, 'comments'), { recursive: true });
+        await writeFile(join(this.root, this.commentsRel(id)), json);
+        await this.commit(id, summary, provenance, [this.commentsRel(id)]);
+      }
       return result;
     });
   }
@@ -425,6 +569,82 @@ export class Store {
     });
   }
 
+  // ---- shared history (repo stores) ----------------------------------------
+
+  /**
+   * Folds in history fetched from teammates (refs/exhibits-remote/<remote>/history, see
+   * `arteffect history share`). Fast-forwards when one side is behind. When both sides saved,
+   * it records a merge: each exhibit keeps the side that changed it (this clone's when both
+   * did, with the other side's versions still in History to restore), and comment threads
+   * are combined. File contents are never merged line by line.
+   */
+  syncShared(): Promise<string[]> {
+    if (this.layout !== 'repo') return Promise.resolve([]);
+    return this.locked(async () => {
+      const remotes = (await this.git(['for-each-ref', '--format=%(refname)', 'refs/exhibits-remote/'])).split('\n').filter((r) => r.endsWith('/history'));
+      const merged: string[] = [];
+      for (const remote of remotes) if (await this.integrate(remote)) merged.push(remote);
+      return merged;
+    });
+  }
+
+  private async integrate(remote: string): Promise<boolean> {
+    const theirs = (await this.git(['rev-parse', remote])).trim();
+    const ours = (await this.hasRef()) ? (await this.git(['rev-parse', this.ref])).trim() : '';
+    if (!ours) {
+      await this.git(['update-ref', this.ref, theirs, '']);
+      return true;
+    }
+    if (ours === theirs) return false;
+    const base = (await this.git(['merge-base', ours, theirs]).catch(() => '')).trim();
+    if (base === theirs) return false;
+    const entry = async (commit: string, path: string) => {
+      if (!commit) return '';
+      return (await this.git(['rev-parse', '--verify', '--quiet', `${commit}:${path}`]).catch(() => '')).trim();
+    };
+    const top = async (commit: string, dir: string) =>
+      (await this.git(['ls-tree', '--name-only', `${commit}:${dir}`]).catch(() => '')).split('\n').filter(Boolean);
+    const index = await this.tempIndex();
+    try {
+      const env = { GIT_INDEX_FILE: index };
+      await this.git(['read-tree', ours], { env });
+      const ids = new Set([...(await top(ours, 'exhibits')), ...(await top(theirs, 'exhibits'))]);
+      for (const id of ids) {
+        const path = `exhibits/${id}`;
+        const [o, t] = await Promise.all([entry(ours, path), entry(theirs, path)]);
+        if (o === t) continue;
+        // The files in exhibits/ are the truth (they travel with the branch). Take the other
+        // side's tree only when the files here already match it (the branch was pulled), or
+        // when this clone has never seen the exhibit. Either way both sides' saves stay in History.
+        const here = this.folders().has(id) ? await this.workingTree(id) : '';
+        if (here !== t && (o || here)) continue;
+        await this.dropFromIndex(path, env);
+        if (t) await this.git(['read-tree', `--prefix=${path}/`, t], { env });
+      }
+      const files = new Set([...(await top(ours, 'comments')), ...(await top(theirs, 'comments'))]);
+      for (const f of files) {
+        const path = `comments/${f}`;
+        const [o, t] = await Promise.all([entry(ours, path), entry(theirs, path)]);
+        if (!t || o === t) continue;
+        const read = async (sha: string) => (sha ? (JSON.parse(await this.git(['cat-file', 'blob', sha])).threads ?? []) as CommentThread[] : []);
+        const json = JSON.stringify({ threads: mergeThreads(await read(o), await read(t)) }, null, 2) + '\n';
+        const sha = (await this.git(['hash-object', '-w', '--stdin'], { input: json })).trim();
+        await this.git(['update-index', '--add', '--cacheinfo', `100644,${sha},${path}`], { env });
+      }
+      const tree = (await this.git(['write-tree'], { env })).trim();
+      if (base === ours && tree === (await this.git(['rev-parse', `${theirs}^{tree}`])).trim()) {
+        await this.git(['update-ref', this.ref, theirs, ours]);
+        return true;
+      }
+      const name = remote.split('/')[2] ?? 'a teammate';
+      const commit = (await this.git(['commit-tree', tree, '-p', ours, '-p', theirs, '-m', `Merge exhibit history from ${name}`])).trim();
+      await this.git(['update-ref', this.ref, commit, ours]);
+      return true;
+    } finally {
+      await rm(index, { force: true });
+    }
+  }
+
   // ---- internals ---------------------------------------------------------
 
   private mustHave(id: string) {
@@ -432,7 +652,7 @@ export class Store {
   }
 
   private async latestVersion(id: string): Promise<string> {
-    const v = (await this.git(['log', '-1', '--format=%H', '--', this.rel(id)])).trim();
+    const v = (await this.hasRef()) ? (await this.git(['log', '-1', '--format=%H', this.ref, '--', this.rel(id)])).trim() : '';
     if (!v) throw new NotFoundError(`Exhibit ${id} has no history`);
     return v;
   }
@@ -446,19 +666,46 @@ export class Store {
     } catch {
       throw new NotFoundError(`Unknown version ${version}`);
     }
-    const touched = (await this.git(['log', '--format=%H', '--', this.rel(id)])).split('\n');
+    const touched = (await this.git(['log', '--full-history', '--format=%H', this.ref, '--', this.rel(id)])).split('\n');
     if (!touched.includes(full)) throw new NotFoundError(`Version ${version} is not a version of ${id}`);
     return full;
   }
 
-  /** Commits edits someone made to the files by hand, so versions stay honest. */
+  /**
+   * Records edits someone made to the files by hand (or an exhibit another tool added to
+   * exhibits/ on its own), so versions stay honest.
+   */
   private async commitExternalEdits(id: string) {
+    if (this.layout === 'repo') {
+      const known = (await this.hasRef()) && (await this.git(['rev-parse', '--verify', '--quiet', `${this.ref}:${this.rel(id)}`]).catch(() => '')).trim();
+      if (!known) {
+        await this.commitToRef(id, `Add ${id} (made outside arteffect)`, { agent: 'external' });
+        return;
+      }
+      const here = await this.workingTree(id);
+      if (!here || here === known) return;
+      // A checkout, pull or teammate's version can bring back files some earlier save had.
+      const versions = (await this.git(['log', '--full-history', '--no-merges', '-n50', '--format=%H', this.ref, '--', this.rel(id)])).split('\n').filter(Boolean);
+      let match: string | undefined;
+      for (const v of versions) {
+        if ((await this.git(['rev-parse', '--verify', '--quiet', `${v}:${this.rel(id)}`]).catch(() => '')).trim() === here) {
+          match = v;
+          break;
+        }
+      }
+      await this.commitToRef(id, match ? `Files match ${match.slice(0, 12)} again (checkout or pull)` : 'Edit outside arteffect', { agent: 'external' });
+      return;
+    }
     const status = (await this.git(['status', '--porcelain', '--', this.rel(id)])).trim();
     if (status) await this.commit(id, 'Edit outside arteffect', { agent: 'external' });
   }
 
   private async writeExhibit(id: string, manifest: Manifest, files: Record<string, FileContent>) {
-    const dir = this.dir(id);
+    let dir = this.dir(id);
+    if (this.layout === 'repo' && !this.folders().has(id)) {
+      await this.ensureRepoFolder();
+      dir = join(this.exhibitsDir, this.freeFolder(manifest.name));
+    }
     await rm(dir, { recursive: true, force: true });
     await mkdir(dir, { recursive: true });
     for (const [p, content] of Object.entries(files)) {
@@ -469,25 +716,116 @@ export class Store {
     await writeFile(join(dir, MANIFEST_FILE), JSON.stringify(manifest, null, 2) + '\n');
   }
 
+  /** A folder name for a new exhibit: its name as a slug, numbered if taken. */
+  private freeFolder(name: string): string {
+    const base = slugify(name);
+    for (let n = 1; ; n++) {
+      const candidate = n === 1 ? base : `${base}-${n}`;
+      if (!existsSync(join(this.exhibitsDir, candidate))) return candidate;
+    }
+  }
+
+  /** Creates exhibits/ with its README the first time a repo gets an exhibit. */
+  private async ensureRepoFolder() {
+    await mkdir(this.exhibitsDir, { recursive: true });
+    const readme = join(this.exhibitsDir, 'README.md');
+    if (!existsSync(readme)) await writeFile(readme, REPO_README);
+  }
+
   /** Commits the exhibit's folder. Returns false if nothing changed. */
   private async commit(id: string, summary: string, provenance?: Provenance, paths: string[] = [this.rel(id)]): Promise<boolean> {
+    if (this.layout === 'repo') return this.commitToRef(id, summary, provenance);
     await this.git(['add', '-A', '--', ...paths]);
     const staged = (await this.git(['diff', '--cached', '--name-only', '--', ...paths])).trim();
     if (!staged) return false;
+    await this.git(['commit', '--quiet', '-m', await this.message(id, summary, provenance), '--', ...paths]);
+    return true;
+  }
+
+  private async message(id: string, summary: string, provenance?: Provenance): Promise<string> {
     const oneLine = (s: string) => s.replace(/\s+/g, ' ').trim();
     const trailers = [`Arteffect-Exhibit: ${id}`];
     if (provenance?.agent) trailers.push(`Arteffect-Agent: ${oneLine(provenance.agent)}`);
     if (provenance?.model) trailers.push(`Arteffect-Model: ${oneLine(provenance.model)}`);
     if (provenance?.task) trailers.push(`Arteffect-Task: ${oneLine(provenance.task).slice(0, 500)}`);
-    await this.git(['commit', '--quiet', '-m', `${oneLine(summary).slice(0, 200)}\n\n${trailers.join('\n')}`, '--', ...paths]);
-    return true;
+    if (this.layout === 'repo') {
+      const branch = (await this.git(['symbolic-ref', '--short', '-q', 'HEAD']).catch(() => '')).trim();
+      if (branch) trailers.push(`Arteffect-Branch: ${branch}`);
+    }
+    return `${oneLine(summary).slice(0, 200)}\n\n${trailers.join('\n')}`;
   }
 
+  private tempIndex(): Promise<string> {
+    return Promise.resolve(join(tmpdir(), `arteffect-index-${process.pid}-${Math.random().toString(16).slice(2)}`));
+  }
+
+  /**
+   * Records a save on the history ref with git plumbing: the exhibit's files (as they are
+   * in exhibits/<folder>/, stored under exhibits/<id>/) and, if given, its comments. Uses a
+   * private index, so the repo's own index, branch and working tree are left alone.
+   * Returns false if nothing changed.
+   */
+  private async commitToRef(id: string, summary: string, provenance: Provenance | undefined, opts: { exhibit?: boolean; comments?: string } = {}): Promise<boolean> {
+    const parent = (await this.hasRef()) ? (await this.git(['rev-parse', this.ref])).trim() : '';
+    const index = await this.tempIndex();
+    const env = { GIT_INDEX_FILE: index };
+    try {
+      if (parent) await this.git(['read-tree', parent], { env });
+      if (opts.exhibit !== false) {
+        const path = this.rel(id);
+        await this.dropFromIndex(path, env);
+        await this.stageFolder(id, env);
+      }
+      if (opts.comments !== undefined) {
+        const sha = (await this.git(['hash-object', '-w', '--stdin'], { input: opts.comments })).trim();
+        await this.git(['update-index', '--add', '--cacheinfo', `100644,${sha},${this.commentsRel(id)}`], { env });
+      }
+      const tree = (await this.git(['write-tree'], { env })).trim();
+      if (parent && tree === (await this.git(['rev-parse', `${parent}^{tree}`])).trim()) return false;
+      const msg = await this.message(id, summary, provenance);
+      const commit = (await this.git(['commit-tree', tree, ...(parent ? ['-p', parent] : []), '-F', '-'], { input: msg })).trim();
+      await this.git(['update-ref', '-m', 'arteffect save', this.ref, commit, parent]);
+      return true;
+    } finally {
+      await rm(index, { force: true });
+    }
+  }
+
+  /** Adds an exhibit's files, as they are in its folder, to a private index under exhibits/<id>/. */
+  private async stageFolder(id: string, env: Record<string, string>) {
+    const dir = this.folders().has(id) ? this.dir(id) : undefined;
+    const files = dir ? await listFiles(dir) : [];
+    if (!files.length) return;
+    const shas = (await this.git(['hash-object', '-w', '--no-filters', '--stdin-paths'], { input: files.map((f) => join(dir!, f)).join('\n') + '\n' }))
+      .trim()
+      .split('\n');
+    const info = files.map((f, i) => `100644 ${shas[i]}\t${this.rel(id)}/${f}`).join('\n') + '\n';
+    await this.git(['update-index', '--add', '--index-info'], { env, input: info });
+  }
+
+  /** The git tree id of an exhibit's folder as it is now. */
+  private async workingTree(id: string): Promise<string> {
+    const index = await this.tempIndex();
+    const env = { GIT_INDEX_FILE: index };
+    try {
+      await this.stageFolder(id, env);
+      return (await this.git(['write-tree', `--prefix=${this.rel(id)}/`], { env }).catch(() => '')).trim();
+    } finally {
+      await rm(index, { force: true });
+    }
+  }
+
+  /** Removes everything under `path` from a private index (git rm would compare it with the repo's HEAD). */
+  private async dropFromIndex(path: string, env: Record<string, string>) {
+    const listed = await this.git(['ls-files', '-z', '--', path], { env });
+    if (listed) await this.git(['update-index', '--force-remove', '-z', '--stdin'], { env, input: listed });
+  }
 
   /** Serializes writes within this process and across processes sharing the store. */
   private locked<T>(fn: () => Promise<T>): Promise<T> {
     const run = this.queue.then(async () => {
-      const release = await acquireFileLock(join(this.root, '.lock'));
+      const lock = this.layout === 'repo' ? join(this.gitDir, 'arteffect.lock') : join(this.root, '.lock');
+      const release = await acquireFileLock(lock);
       try {
         return await fn();
       } finally {
@@ -498,6 +836,61 @@ export class Store {
     return run;
   }
 }
+
+/** Every file under `dir`, as sorted relative paths with forward slashes (OS clutter skipped). */
+async function listFiles(dir: string): Promise<string[]> {
+  const out: string[] = [];
+  const walk = async (d: string, prefix: string) => {
+    for (const e of await readdir(d, { withFileTypes: true })) {
+      if (e.name === '.DS_Store' || e.name === 'Thumbs.db' || e.name === '.git') continue;
+      if (e.isDirectory()) await walk(join(d, e.name), prefix + e.name + '/');
+      else if (e.isFile()) out.push(prefix + e.name);
+    }
+  };
+  await walk(dir, '');
+  return out.sort();
+}
+
+/** Two clones' threads on one exhibit, combined: every thread and message from both sides. */
+export function mergeThreads(a: CommentThread[], b: CommentThread[]): CommentThread[] {
+  const byId = new Map<string, CommentThread>();
+  for (const t of [...a, ...b]) {
+    const prev = byId.get(t.id);
+    if (!prev) {
+      byId.set(t.id, { ...t, messages: [...t.messages] });
+      continue;
+    }
+    const seen = new Set(prev.messages.map((m) => m.id));
+    const messages = [...prev.messages, ...t.messages.filter((m) => !seen.has(m.id))].sort((x, y) => x.at.localeCompare(y.at));
+    const newer = t.updatedAt > prev.updatedAt ? t : prev;
+    byId.set(t.id, { ...newer, messages, createdAt: prev.createdAt < t.createdAt ? prev.createdAt : t.createdAt });
+  }
+  return [...byId.values()].sort((x, y) => x.createdAt.localeCompare(y.createdAt));
+}
+
+/** The README written into a repo's exhibits/ folder: for people browsing the repo, and for agents. */
+export const REPO_README = `# Exhibits
+
+This folder holds exhibits: pages, dashboards, documents, diagrams, data and 3D models made
+for this project, often by coding agents, and kept here so they can be reviewed and versioned
+with the code.
+
+Each exhibit is one folder with an \`exhibit.json\` manifest:
+
+\`\`\`
+exhibits/
+  launch-dashboard/
+    exhibit.json      # {"specVersion": "0.1", "id": "launch-dashboard-3f2a1c", "name": "Launch dashboard", "type": "html", "entry": "index.html"}
+    index.html
+\`\`\`
+
+For agents: make new exhibits here, one folder each, with a manifest that has a stable \`id\`
+(lowercase letters, digits and dashes), a \`name\`, a \`type\` (html, markdown, svg, data,
+canvas, cad or mermaid) and the \`entry\` file to show. Edit an exhibit's files in place;
+don't rename its id. Comments and per-save history are kept outside this folder.
+
+Spec: https://github.com/chasetherapper/arteffect/blob/main/docs/exhibits-folder.md
+`;
 
 function normalizeFiles(files: Record<string, FileContent>): Record<string, FileContent> {
   const out: Record<string, FileContent> = {};

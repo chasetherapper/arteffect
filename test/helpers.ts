@@ -7,12 +7,17 @@ import { execFileSync } from 'node:child_process';
 export async function tempHome() {
   const dir = await mkdtemp(join(tmpdir(), 'arteffect-home-'));
   const previous = process.env.ARTEFFECT_HOME;
+  const previousConfig = process.env.ARTEFFECT_CONFIG;
   process.env.ARTEFFECT_HOME = dir;
+  // Keep the machine's own config file (e.g. its defaultStore) out of tests.
+  process.env.ARTEFFECT_CONFIG = join(dir, 'test-config.json');
   return {
     dir,
     async cleanup() {
       if (previous === undefined) delete process.env.ARTEFFECT_HOME;
       else process.env.ARTEFFECT_HOME = previous;
+      if (previousConfig === undefined) delete process.env.ARTEFFECT_CONFIG;
+      else process.env.ARTEFFECT_CONFIG = previousConfig;
       await rm(dir, { recursive: true, force: true });
     },
   };
