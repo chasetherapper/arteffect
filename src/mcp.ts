@@ -1,6 +1,6 @@
 import { McpServer, ResourceTemplate, type CallToolResult } from '@modelcontextprotocol/server';
 import { z } from 'zod';
-import { ExhibitTypeSchema, ProvenanceSchema } from './manifest.js';
+import { ExhibitTypeSchema, ProvenanceSchema, describeFiles } from './manifest.js';
 import { VersionConflictError, type ExhibitSnapshot } from './store.js';
 import { Workspace } from './workspace.js';
 import { listFeedback, updateThread, type FeedbackItem } from './comments.js';
@@ -20,6 +20,9 @@ Exhibits live in a home store shared across every repo, or in the current repo's
 - Pass provenance (your agent name, model and task) on every write so people can see who changed what.
 - After creating or changing one, tell the user its id and that they can view it with "arteffect dev".
 - For UI design and iteration, use type "canvas": canvas.json holds pages of artboards, and each artboard shows its own HTML file at a position and size on the canvas, e.g. {"pages":[{"id":"main","name":"Main","artboards":[{"id":"home","name":"Home","file":"boards/home.html","x":0,"y":0,"width":1280,"height":800}]}]}. To iterate, add a new artboard and file next to the old one (x + width + 80) instead of overwriting it, so people can compare.
+- For flowcharts, sequence, state, ER and other diagrams, use type "mermaid" with the Mermaid source in diagram.mmd. Markdown exhibits also draw \`\`\`mermaid code blocks as diagrams.
+- For 3D models and CAD parts, use type "cad" with the model file as the entry (STL, OBJ, glTF, 3MF, PLY, STEP, IGES or BREP). The viewer shows it in 3D with solid, edges and wireframe shading. Text formats (ASCII STL, OBJ, glTF, STEP) can be written with these tools; binary files go through the CLI: "arteffect create --name <n> --type cad part.glb".
+- Make CAD models in code whenever you can, so every change is a reviewable script edit: write a CadQuery (or build123d) model.py that exports a STEP file to the path in the ARTEFFECT_OUTPUT environment variable (e.g. cq.exporters.export(part, os.environ["ARTEFFECT_OUTPUT"])), or an OpenSCAD model.scad. Put the dimensions as named parameters at the top, and name the part (e.g. export cq.Assembly().add(part, name="bracket")) so comments on a face say which part they're on. Create it with "arteffect create --name <n> --type cad model.py --source model.py", which runs the script and saves model.step next to it. To change the model (including for a comment on a face or edge), edit model.py: either "arteffect show <id> --out dir", edit dir/model.py, then "arteffect write <id> dir/model.py", which rebuilds model.step into the same version; or exhibit_patch then "arteffect build <id>". Pass --python <path> (or set ARTEFFECT_PYTHON) when CadQuery lives in its own environment. An existing CAD exhibit gets a script with "arteffect write <id> model.py" then "arteffect build <id> --source model.py".
 - People leave comments in the viewer. Call exhibit_feedback_list to see open feedback, make the change, then exhibit_feedback_reply with status "addressed" and a short note on what you changed. A comment pinned to an element includes its selector and HTML: change that element.`;
 
 const storeArg = z.enum(['home', 'repo']);
@@ -54,8 +57,15 @@ export function formatThread(t: FeedbackItem): string {
   const target = el
     ? `\n    On ${el.tag}${el.text ? ` "${el.text}"` : ''}${el.file ? ` in ${el.file}` : ''}\n    Selector: ${el.selector}${el.html ? `\n    HTML: ${el.html}` : ''}`
     : '';
+  const md = t.anchor?.model;
+  const xyz = (v: number[]) => `(${v.join(', ')})`;
+  const on3d = md
+    ? `\n    On ${md.edge ? 'an edge' : md.face ? `face ${md.face}` : 'the surface'} of part "${md.part}"${md.file ? ` in ${md.file}` : ''}` +
+      `\n    Point: ${xyz(md.point)}${md.normal ? `, normal ${xyz(md.normal)}` : ''}${md.edge ? `\n    Edge: ${xyz(md.edge[0])} to ${xyz(md.edge[1])}` : ''}` +
+      `\n    If the model is built from a script (its manifest has a "source"), change the script and run: arteffect build ${t.exhibit.id}`
+    : '';
   const thread = t.messages.map((m) => `    ${m.author.name}: ${m.body}`).join('\n');
-  return `${t.exhibit.id} · thread ${t.id} · ${t.status}${where ? ` · ${where}` : ''} · on ${short(t.version)}${target}\n${thread}`;
+  return `${t.exhibit.id} · thread ${t.id} · ${t.status}${where ? ` · ${where}` : ''} · on ${short(t.version)}${target}${on3d}\n${thread}`;
 }
 
 export const FEEDBACK_URI = 'arteffect://feedback';
@@ -121,10 +131,10 @@ export function createServer(opts: ServerOptions = {}): McpServer {
         'Save something you made (a page, dashboard, document, diagram or data file) as a new arteffect exhibit with version history. Use this instead of a built-in artifact when the user wants to keep, review or reuse it. Returns its id and first version. Use store "repo" only when the exhibit belongs with the current repo\'s code.',
       inputSchema: z.object({
         name: z.string().describe('Display name'),
-        type: ExhibitTypeSchema.describe('html, markdown, svg, data, or canvas (pages of artboards for UI design; see the server instructions)'),
+        type: ExhibitTypeSchema.describe('html, markdown, svg, data, canvas (pages of artboards for UI design; see the server instructions), cad (a 3D model: STL, OBJ, glTF, 3MF, PLY, STEP, IGES or BREP, shown in a 3D viewer), or mermaid (a Mermaid diagram in diagram.mmd)'),
         files: z
           .record(z.string(), z.string())
-          .describe('Map of relative file path to text content. Must include the entry file (index.html, index.md, index.svg, data.json or canvas.json by default) and, for a canvas, every artboard file.'),
+          .describe('Map of relative file path to text content. Must include the entry file (index.html, index.md, index.svg, data.json, canvas.json, model.step or diagram.mmd by default) and, for a canvas, every artboard file. Text only: for a binary model (binary STL, GLB, 3MF) or a file already on disk, run `arteffect create --type cad <file>` instead.'),
         entry: z.string().optional().describe('File to render, if not the default for the type'),
         description: z.string().optional(),
         tags: z.array(z.string()).optional(),
@@ -164,6 +174,7 @@ export function createServer(opts: ServerOptions = {}): McpServer {
         description: z.string().optional(),
         tags: z.array(z.string()).optional(),
         entry: z.string().optional(),
+        source: z.string().optional().describe('For a CAD model built from code: the script file it is built from'),
         data: z.record(z.string(), z.string()).optional(),
         network: z.array(z.string()).optional(),
         summary: z.string().optional().describe('One-line description of this change'),
@@ -185,6 +196,7 @@ export function createServer(opts: ServerOptions = {}): McpServer {
             description: args.description,
             tags: args.tags,
             entry: args.entry,
+            source: args.source,
             data: args.data,
             permissions: args.network ? { network: args.network } : undefined,
           },
@@ -192,7 +204,11 @@ export function createServer(opts: ServerOptions = {}): McpServer {
           provenance: args.provenance,
         });
         await noteRepo(args.id, ws.repoPath);
-        return { content: [text(`${args.id} is now at version ${short(snap.version)}.`)], structuredContent: brief(snap) };
+        // A model script changed without its model: the agent needs to rebuild.
+        const { source, entry } = snap.manifest;
+        const touched = new Set([...(args.edits ?? []), ...(args.writes ?? [])].map((c) => c.path));
+        const stale = source && touched.has(source) && !touched.has(entry) ? ` ${entry} is now older than ${source}: run "arteffect build ${args.id}" to rebuild it.` : '';
+        return { content: [text(`${args.id} is now at version ${short(snap.version)}.${stale}`)], structuredContent: brief(snap) };
       }),
   );
 
@@ -438,7 +454,7 @@ function brief(s: ExhibitSnapshot) {
 }
 
 function full(s: ExhibitSnapshot) {
-  return { version: s.version, store: s.store, manifest: s.manifest, files: s.files };
+  return { version: s.version, store: s.store, manifest: s.manifest, files: describeFiles(s.files) };
 }
 
 /** Runs a tool body, turning failures into tool errors the agent can read and act on. */

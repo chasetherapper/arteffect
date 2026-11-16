@@ -1,7 +1,7 @@
 import { mkdir, open, readFile, readdir, rm, stat, unlink, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { git } from './git.js';
+import { git, gitBytes } from './git.js';
 import {
   DEFAULT_ENTRY,
   ID_PATTERN,
@@ -13,7 +13,11 @@ import {
   type ExhibitType,
   type Manifest,
   type Provenance,
+  decodeFile,
+  isBinary,
+  type FileContent,
 } from './manifest.js';
+export { decodeFile, isBinary, textOf, type FileContent } from './manifest.js';
 
 export type StoreKind = 'home' | 'repo';
 
@@ -30,7 +34,7 @@ export interface ExhibitSummary {
 
 export interface ExhibitSnapshot {
   manifest: Manifest;
-  files: Record<string, string>;
+  files: Record<string, FileContent>;
   version: string;
   store: StoreKind;
 }
@@ -58,13 +62,31 @@ export interface ElementAnchor {
   file?: string;
 }
 
+export type Vec3 = [number, number, number];
+
+/** Where a comment on a 3D model points, in the model file's own coordinates (mm for STEP and IGES). */
+export interface ModelAnchor {
+  /** The part (mesh) name, or "part N" when the file doesn't name it. */
+  part: string;
+  /** The CAD face number within the part (STEP, IGES and BREP only), counted from 1. */
+  face?: number;
+  /** The point clicked on the surface. */
+  point: Vec3;
+  /** The surface direction there. */
+  normal?: Vec3;
+  /** When the comment is on an edge: its two end points. */
+  edge?: [Vec3, Vec3];
+  /** The model file. */
+  file?: string;
+}
+
 export interface CommentThread {
   id: string;
   status: CommentStatus;
   /** Exhibit version the thread was started on. */
   version: string;
   /** Where it is pinned: a canvas page and artboard, a point as fractions of the artboard (or page) size, and the element there. */
-  anchor?: { page?: string; artboard?: string; x?: number; y?: number; element?: ElementAnchor };
+  anchor?: { page?: string; artboard?: string; x?: number; y?: number; element?: ElementAnchor; model?: ModelAnchor };
   messages: CommentMessage[];
   /** Version that addressed it, when an agent marks it addressed. */
   addressedIn?: string;
@@ -84,9 +106,11 @@ export interface HistoryEntry {
 export interface CreateInput {
   name: string;
   type: ExhibitType;
-  files: Record<string, string>;
+  files: Record<string, FileContent>;
   id?: string;
   entry?: string;
+  /** For a model built from code: the script the entry is generated from. */
+  source?: string;
   description?: string;
   tags?: string[];
   data?: Record<string, string>;
@@ -106,9 +130,9 @@ export interface PatchInput {
   /** Version the edits were written against. If it is not the latest, the patch fails. */
   baseVersion?: string;
   edits?: Edit[];
-  writes?: { path: string; content: string }[];
+  writes?: { path: string; content: FileContent }[];
   deletes?: string[];
-  manifest?: Partial<Pick<Manifest, 'name' | 'description' | 'entry' | 'data' | 'permissions' | 'tags'>>;
+  manifest?: Partial<Pick<Manifest, 'name' | 'description' | 'entry' | 'source' | 'data' | 'permissions' | 'tags'>>;
   provenance?: Provenance;
   summary?: string;
 }
@@ -223,13 +247,13 @@ export class Store {
     const prefix = `${this.rel(id)}/`;
     const paths = (await this.git(['ls-tree', '-r', '--name-only', ref, '--', prefix])).split('\n').filter(Boolean);
     if (paths.length === 0) throw new NotFoundError(`Exhibit ${id} has no files at version ${version}`);
-    const files: Record<string, string> = {};
+    const files: Record<string, FileContent> = {};
     let manifest: Manifest | undefined;
     for (const p of paths) {
-      const content = await this.git(['show', `${ref}:${p}`]);
+      const bytes = await gitBytes(this.gitDir, this.root, ['show', `${ref}:${p}`]);
       const name = p.slice(prefix.length);
-      if (name === MANIFEST_FILE) manifest = JSON.parse(content);
-      else files[name] = content;
+      if (name === MANIFEST_FILE) manifest = JSON.parse(bytes.toString('utf8'));
+      else files[name] = decodeFile(bytes);
     }
     if (!manifest) throw new Error(`Exhibit ${id} has no ${MANIFEST_FILE} at ${ref}`);
     return { manifest, files, version: ref, store: this.kind };
@@ -274,6 +298,7 @@ export class Store {
           description: input.description,
           type: input.type,
           entry: input.entry ?? DEFAULT_ENTRY[input.type],
+          source: input.source,
           data: input.data,
           permissions: input.permissions,
           tags: input.tags,
@@ -304,7 +329,9 @@ export class Store {
       for (const e of input.edits ?? []) {
         const p = checkFilePath(e.path);
         if (!(p in files)) throw new Error(`Cannot edit ${p}: no such file`);
-        files[p] = applyEdit(files[p], e);
+        const current = files[p];
+        if (isBinary(current)) throw new Error(`Cannot edit ${p}: it is a binary file; write it whole instead`);
+        files[p] = applyEdit(current, e);
       }
       const manifest = validateManifest(
         {
@@ -334,7 +361,7 @@ export class Store {
   }
 
   /** Adds an exhibit that already has an id and manifest, e.g. one moved from another store. */
-  importExhibit(snapshot: { manifest: Manifest; files: Record<string, string> }, summary: string, provenance?: Provenance): Promise<ExhibitSnapshot> {
+  importExhibit(snapshot: { manifest: Manifest; files: Record<string, FileContent> }, summary: string, provenance?: Provenance): Promise<ExhibitSnapshot> {
     return this.locked(async () => {
       const { manifest, files } = snapshot;
       if (this.has(manifest.id)) throw new Error(`Exhibit ${manifest.id} already exists in the ${this.kind} store`);
@@ -430,7 +457,7 @@ export class Store {
     if (status) await this.commit(id, 'Edit outside arteffect', { agent: 'external' });
   }
 
-  private async writeExhibit(id: string, manifest: Manifest, files: Record<string, string>) {
+  private async writeExhibit(id: string, manifest: Manifest, files: Record<string, FileContent>) {
     const dir = this.dir(id);
     await rm(dir, { recursive: true, force: true });
     await mkdir(dir, { recursive: true });
@@ -472,8 +499,8 @@ export class Store {
   }
 }
 
-function normalizeFiles(files: Record<string, string>): Record<string, string> {
-  const out: Record<string, string> = {};
+function normalizeFiles(files: Record<string, FileContent>): Record<string, FileContent> {
+  const out: Record<string, FileContent> = {};
   for (const [p, content] of Object.entries(files)) out[checkFilePath(p)] = content;
   return out;
 }

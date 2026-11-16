@@ -15,7 +15,8 @@ import { claimFeedback, noteRepo, releaseFeedback } from './delivery.js';
 import { formatThread } from './mcp.js';
 import { matchExisting } from './paths.js';
 import { markWorking } from './activity.js';
-import { DEFAULT_ENTRY, ExhibitTypeSchema } from './manifest.js';
+import { buildModel } from './build.js';
+import { DEFAULT_ENTRY, ExhibitTypeSchema, decodeFile, describeFiles, type FileContent } from './manifest.js';
 import {
   cliCommand,
   handoverText,
@@ -39,10 +40,15 @@ Usage:
   arteffect ls [query]               List exhibits
   arteffect show <id> [--version v] [--out dir]
                                      Print an exhibit's manifest and files, or write its files to a folder
-  arteffect create --name <n> --type <t> <file|dir>... [--entry f] [--store repo] [--summary s]
-                                     Make an exhibit from local files (a folder adds its files)
+  arteffect create --name <n> --type <t> <file|dir>... [--entry f] [--source f] [--store repo] [--summary s]
+                                     Make an exhibit from local files (a folder adds its files). --source names
+                                     the script a CAD model is built from; the model is built if it's missing
+  arteffect build <id> [--source f] [--python p] [--summary s]
+                                     Re-run a CAD exhibit's source script (CadQuery .py or OpenSCAD .scad) and
+                                     save the model it exports as a new version
   arteffect write <id> <file|dir>... [--delete path] [--summary s]
-                                     Save local files into an exhibit as a new version
+                                     Save local files into an exhibit as a new version (a CAD model's
+                                     changed source script is rebuilt into the same version)
   arteffect log <id>                 Show an exhibit's versions
   arteffect diff <id> <from> [to]    Diff two versions
   arteffect revert <id> <version>    Restore an earlier version as a new one
@@ -95,6 +101,8 @@ async function main(argv: string[]) {
       remove: { type: 'boolean' },
       command: { type: 'string' },
       entry: { type: 'string' },
+      source: { type: 'string' },
+      python: { type: 'string' },
       all: { type: 'boolean' },
     },
     strict: false,
@@ -208,7 +216,7 @@ async function main(argv: string[]) {
       need(1, 'show <id> [--version v] [--out dir]');
       const snap = await ws.read(rest[0], str('version'));
       const out = str('out');
-      if (!out) return console.log(JSON.stringify({ version: snap.version, store: snap.store, manifest: snap.manifest, files: snap.files }, null, 2));
+      if (!out) return console.log(JSON.stringify({ version: snap.version, store: snap.store, manifest: snap.manifest, files: describeFiles(snap.files) }, null, 2));
       for (const [path, content] of Object.entries(snap.files)) {
         const dest = resolve(out, path);
         if (relative(resolve(out), dest).startsWith('..')) throw new Error(`Refusing to write outside ${out}: ${path}`);
@@ -221,14 +229,24 @@ async function main(argv: string[]) {
     case 'create': {
       const name = str('name');
       const type = ExhibitTypeSchema.safeParse(str('type'));
-      if (!name || !type.success || !rest.length) throw new Error('Usage: arteffect create --name <name> --type html|markdown|svg|data|canvas <file|dir>...');
+      if (!name || !type.success || !rest.length) throw new Error('Usage: arteffect create --name <name> --type html|markdown|svg|data|canvas|cad|mermaid <file|dir>...');
       const store = str('store');
       if (store && store !== 'home' && store !== 'repo') throw new Error('--store must be home or repo');
       const files = await readLocalFiles(rest);
       // One file named anything (notes.md, not just index.md) is the entry.
       const only = Object.keys(files);
-      const entry = str('entry') ?? (only.length === 1 && only[0] !== DEFAULT_ENTRY[type.data] ? only[0] : undefined);
+      const source = str('source');
+      if (source && !(source in files)) throw new Error(`--source ${source} isn't one of the files: ${only.join(', ')}`);
+      const entry = str('entry') ?? (!source && only.length === 1 && only[0] !== DEFAULT_ENTRY[type.data] ? only[0] : undefined);
+      if (source) {
+        const target = entry ?? DEFAULT_ENTRY[type.data];
+        if (!(target in files)) {
+          console.log(`Building ${target} from ${source}...`);
+          files[target] = (await buildModel(files, source, target, { python: str('python') })).content;
+        }
+      }
       const snap = await ws.create({
+        source,
         name,
         type: type.data,
         entry,
@@ -246,8 +264,9 @@ async function main(argv: string[]) {
       const [id, ...paths] = rest;
       const deletes = (values.delete as string[] | undefined) ?? [];
       if (!paths.length && !deletes.length) throw new Error('Usage: arteffect write <id> <file|dir>... [--delete path] [--summary s]');
-      const existing = Object.keys((await ws.storeFor(id).read(id)).files);
-      const files: Record<string, string> = {};
+      const current = await ws.storeFor(id).read(id);
+      const existing = Object.keys(current.files);
+      const files: Record<string, FileContent> = {};
       for (const p of paths) {
         const read = await readLocalFiles([p]);
         const isFile = !(await stat(p)).isDirectory();
@@ -258,14 +277,50 @@ async function main(argv: string[]) {
           files[target] = content;
         }
       }
+      // A changed model script is rebuilt into the same version, so the model always matches its code.
+      const { source, entry } = current.manifest;
+      let built = false;
+      if (source && source in files && !(entry in files)) {
+        console.log(`Building ${entry} from ${source}...`);
+        const merged = { ...current.files, ...files };
+        for (const d of deletes) delete merged[d];
+        files[entry] = (await buildModel(merged, source, entry, { python: str('python') })).content;
+        built = true;
+      }
       const snap = await ws.storeFor(id).patch(id, {
         writes: Object.entries(files).map(([path, content]) => ({ path, content })),
+        baseVersion: current.version,
+        summary: str('summary') ?? (built ? `Change ${source} and rebuild ${entry}` : undefined),
         deletes,
-        summary: str('summary'),
         provenance: provenance(),
       });
       await noteRepo(id, ws.repoPath);
       return console.log(`${id} is now at version ${snap.version.slice(0, 12)}.`);
+    }
+    case 'build': {
+      need(1, 'build <id> [--python p] [--summary s]');
+      const id = rest[0];
+      const store = ws.storeFor(id);
+      const snap = await store.read(id);
+      const { entry } = snap.manifest;
+      // --source points an existing exhibit at a script already in it (arteffect write <id> model.py first).
+      const source = str('source') ?? snap.manifest.source;
+      if (!source) throw new Error(`${id} has no source script. Save one into it (arteffect write ${id} model.py), then run: arteffect build ${id} --source model.py`);
+      const built = await buildModel(snap.files, source, entry, { python: str('python') });
+      if (built.log.trim()) process.stdout.write(built.log.endsWith('\n') ? built.log : built.log + '\n');
+      const old = snap.files[entry];
+      const same = old !== undefined && Buffer.from(old as string | Uint8Array).equals(Buffer.from(built.content as string | Uint8Array));
+      const setSource = source !== snap.manifest.source ? { source } : undefined;
+      if (same && !setSource) return console.log(`${entry} didn't change; ${id} stays at version ${snap.version.slice(0, 12)}.`);
+      const next = await store.patch(id, {
+        writes: same ? [] : [{ path: entry, content: built.content }],
+        manifest: setSource,
+        baseVersion: snap.version,
+        summary: str('summary') ?? `Build ${entry} from ${source}`,
+        provenance: provenance(),
+      });
+      await noteRepo(id, ws.repoPath);
+      return console.log(`Built ${entry} from ${source}. ${id} is now at version ${next.version.slice(0, 12)}.`);
     }
     case 'feedback':
       return feedback(ws, rest, { str, provenance, all: !!values.all });
@@ -358,14 +413,14 @@ async function feedback(ws: Workspace, args: string[], f: Flags) {
 }
 
 /** Reads local files for an exhibit. A file keeps its name; a folder adds its files, relative to it. */
-async function readLocalFiles(paths: string[]): Promise<Record<string, string>> {
-  const files: Record<string, string> = {};
+async function readLocalFiles(paths: string[]): Promise<Record<string, FileContent>> {
+  const files: Record<string, FileContent> = {};
   const walk = async (dir: string, base: string) => {
     for (const e of await readdir(dir, { withFileTypes: true })) {
       if (e.name.startsWith('.')) continue;
       const p = join(dir, e.name);
       if (e.isDirectory()) await walk(p, base);
-      else if (e.isFile()) files[relative(base, p).split('\\').join('/')] = await readFile(p, 'utf8');
+      else if (e.isFile()) files[relative(base, p).split('\\').join('/')] = decodeFile(await readFile(p));
     }
   };
   for (const p of paths) {
@@ -373,7 +428,7 @@ async function readLocalFiles(paths: string[]): Promise<Record<string, string>> 
     else {
       // Inside the current folder a file keeps its relative path; outside it, just its name.
       const rel = relative(process.cwd(), resolve(p));
-      files[(rel.startsWith('..') || isAbsolute(rel) ? basename(p) : rel).split('\\').join('/')] = await readFile(p, 'utf8');
+      files[(rel.startsWith('..') || isAbsolute(rel) ? basename(p) : rel).split('\\').join('/')] = decodeFile(await readFile(p));
     }
   }
   return files;

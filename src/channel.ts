@@ -25,11 +25,29 @@ export function watchFeedback(
   opts: { intervalMs?: number } = {},
 ): FeedbackWatcher {
   let seen: Set<string> | undefined;
-  let running = false;
+  let running: Promise<void> | undefined;
+  let again = false;
 
-  async function check() {
-    if (running) return;
-    running = true;
+  /** Runs one check. A call during a check waits for it and then runs one more, so its caller sees current comments. */
+  function check(): Promise<void> {
+    if (running) {
+      again = true;
+      return running;
+    }
+    running = (async () => {
+      try {
+        do {
+          again = false;
+          await once();
+        } while (again);
+      } finally {
+        running = undefined;
+      }
+    })();
+    return running;
+  }
+
+  async function once() {
     try {
       const items = await listFeedback(await workspace());
       const first = !seen;
@@ -42,13 +60,11 @@ export function watchFeedback(
       }
     } catch {
       // A half-written file or a store that is not there yet: try again next tick.
-    } finally {
-      running = false;
     }
   }
 
   void check();
-  const timer = setInterval(check, opts.intervalMs ?? 2000);
+  const timer = setInterval(() => void check(), opts.intervalMs ?? 2000);
   timer.unref();
   return { check, stop: () => clearInterval(timer) };
 }

@@ -9,7 +9,7 @@ export const APP_HTML = /* html */ `<!doctype html>
   :root {
     color-scheme: light;
     --bg: #efefed; --panel: #ffffff; --fg: #1f1f1e; --soft: #5c5c58; --muted: #74746f; --line: #e6e6e3;
-    --hover: #f4f4f2; --sel: #e4e4e1; --ghost: #fafaf9;
+    --hover: #f4f4f2; --sel: #e4e4e1; --ghost: #fafaf9; --bar: #e6e6e3;
     --accent: #4f5bd5; --accent-soft: #eef0fd; --live: #1f9d55; --done: #b9b9b4;
     --add: #e7f5ea; --add-fg: #145c2c; --del: #fdecec; --del-fg: #a40e26;
     --ring: 0 0 0 1px rgb(0 0 0 / 6%); --float: 0 0 0 1px rgb(0 0 0 / 6%), 0 2px 8px rgb(0 0 0 / 6%); --pop: 0 0 0 1px rgb(0 0 0 / 6%), 0 8px 24px rgb(0 0 0 / 12%);
@@ -18,7 +18,7 @@ export const APP_HTML = /* html */ `<!doctype html>
     :root:not([data-theme="light"]) {
       color-scheme: dark;
       --bg: #141413; --panel: #1c1c1b; --fg: #ececea; --soft: #b4b4ae; --muted: #9a9a94; --line: #2c2c2a;
-      --hover: #262624; --sel: #2e2e2b; --ghost: #20201f;
+      --hover: #262624; --sel: #2e2e2b; --ghost: #20201f; --bar: #0e0e0d;
       --accent: #8d96f0; --accent-soft: #262a4a; --live: #3fbf75; --done: #5a5a56;
       --add: #12261a; --add-fg: #6fdd8b; --del: #2d1517; --del-fg: #ff8a8a;
       --ring: 0 0 0 1px rgb(255 255 255 / 7%); --float: 0 0 0 1px rgb(255 255 255 / 8%), 0 2px 8px rgb(0 0 0 / 40%); --pop: 0 0 0 1px rgb(255 255 255 / 8%), 0 8px 24px rgb(0 0 0 / 50%);
@@ -45,14 +45,17 @@ export const APP_HTML = /* html */ `<!doctype html>
   /* sidebar */
   #side { display: flex; flex-direction: column; min-height: 0; padding: 14px 10px; gap: 2px; }
   .brand { display: flex; align-items: center; gap: 8px; padding: 0 4px 12px 8px; font-weight: 600; font-size: 14px; }
-  .brand .ib { margin-left: auto; width: 28px; height: 28px; }
+  .brand .ib { width: 28px; height: 28px; }
+  .brand .ib[data-settings] { margin-left: auto; }
   .conn { width: 6px; height: 6px; border-radius: 50%; background: var(--done); }
   .conn.on { background: var(--live); }
   #search { display: none; margin: 0 2px 8px; }
   #search.on { display: block; }
   #search input { width: 100%; height: 32px; padding: 0 10px; border: 0; border-radius: 8px; background: var(--panel); box-shadow: var(--ring); outline: none; }
   ul.list { list-style: none; margin: 0; padding: 0; overflow: auto; flex: 1; }
-  ul.list a { display: flex; flex-direction: column; gap: 1px; padding: 8px 10px; border-radius: 8px; color: inherit; text-decoration: none; }
+  ul.list a { display: flex; align-items: center; gap: 8px; padding: 7px 10px; border-radius: 8px; color: inherit; text-decoration: none; }
+  ul.list a .ti { flex: none; display: flex; color: var(--muted); }
+  ul.list a .name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   ul.list a:hover { background: var(--hover); }
   ul.list a[aria-current="true"] { background: var(--sel); }
   .name { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -100,7 +103,7 @@ export const APP_HTML = /* html */ `<!doctype html>
   /* comments sidebar */
   .fb { width: 320px; flex: none; display: flex; flex-direction: column; min-height: 0; background: var(--panel); }
   .body > .fb { border-left: 1px solid var(--bg); }
-  .cv > .fb { position: absolute; right: 16px; top: 64px; bottom: 16px; border-radius: 12px; box-shadow: var(--pop); overflow: hidden; z-index: 6; }
+  .cv > .fb { position: absolute; right: 16px; top: 16px; bottom: 16px; border-radius: 12px; box-shadow: var(--pop); overflow: hidden; z-index: 6; }
   .fb header { display: flex; align-items: center; gap: 8px; padding: 12px 12px 8px 16px; }
   .fb h2 { margin: 0; font-size: 14px; font-weight: 600; }
   .fb header .seg { margin-left: auto; }
@@ -132,12 +135,45 @@ export const APP_HTML = /* html */ `<!doctype html>
   .say .send { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border: 0; border-radius: 6px; background: var(--done); color: #fff; }
   .say .send.ready { background: var(--fg); color: var(--panel); }
 
+  /* exhibit bar: version on the left, this type's tools in the middle, comments on the right */
+  .xbar { position: relative; z-index: 8; flex: none; display: flex; align-items: center; gap: 10px; height: 48px; padding: 0 10px 0 10px; border-bottom: 1px solid var(--bg); min-width: 0; }
+  .xbar + .body { border-top: 0; }
+  .xbar .vsep { flex: none; width: 1px; height: 20px; background: var(--line); }
+  .xbar .tools { display: flex; align-items: center; gap: 6px; min-width: 0; }
+  .xbar .grow { flex: 1; min-width: 8px; }
+  .xbar .seg { padding: 2px; border-radius: 9px; }
+  .xbar .seg button { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 9px; }
+  .xbar .seg button.i { width: 32px; padding: 0; justify-content: center; }
+  .vbtn { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 8px; border: 0; border-radius: 8px; background: none; color: var(--soft); white-space: nowrap; }
+  .vbtn:hover, .vbtn[aria-expanded="true"] { background: var(--hover); }
+  .vbtn[aria-pressed="true"] { background: var(--sel); color: var(--fg); }
+  .vbtn b { color: var(--fg); font-weight: 600; }
+  .cbtn { display: inline-flex; align-items: center; gap: 7px; flex: none; height: 32px; padding: 0 11px; border: 0; border-radius: 8px; background: none; color: var(--soft); font-weight: 500; white-space: nowrap; }
+  .cbtn:hover { background: var(--hover); }
+  .cbtn[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); }
+  .cbtn .n { min-width: 18px; height: 18px; box-sizing: border-box; padding: 0 5px; display: inline-flex; align-items: center; justify-content: center; border-radius: 9px; background: var(--sel); color: var(--fg); font-size: 11px; font-weight: 600; }
+  .cbtn .n[hidden] { display: none; }
+  .cbtn[aria-pressed="true"] .n { background: var(--accent); color: #fff; }
+  .cbtn .dot { width: 7px; height: 7px; }
+  .swatch { width: 14px; height: 14px; border-radius: 3px; box-shadow: 0 0 0 1px var(--line); background-color: #fff; background-image: linear-gradient(45deg, #ddd 25%, transparent 25%, transparent 75%, #ddd 75%), linear-gradient(45deg, #ddd 25%, transparent 25%, transparent 75%, #ddd 75%); background-size: 6px 6px; background-position: 0 0, 3px 3px; }
+  .stage { flex: 1; min-width: 0; display: flex; justify-content: center; background: var(--bg); }
+  /* editing an exhibit's source by hand */
+  .editor { flex: 1; min-width: 0; display: flex; }
+  .editor textarea { flex: 0 0 46%; min-width: 0; box-sizing: border-box; margin: 0; padding: 16px 18px; border: 0; border-right: 1px solid var(--line); resize: none; outline: none; background: var(--panel); color: var(--fg); font: 13px/1.6 ui-monospace, SFMono-Regular, Menlo, monospace; tab-size: 2; }
+  .tb.primary { background: var(--fg); color: var(--panel); font-weight: 500; }
+  .tb.primary:disabled { opacity: .45; }
+  .edlabel { color: var(--muted); font-size: 12px; padding: 0 4px; }
+  .ednote { display: inline-flex; align-items: center; gap: 6px; padding: 0 4px 0 10px; height: 30px; border-radius: 8px; background: var(--del); color: var(--del-fg); font-size: 12px; }
+  .ednote button { border: 0; border-radius: 6px; height: 24px; padding: 0 8px; background: var(--panel); color: var(--fg); font-size: 12px; }
+  .stage iframe.page { flex: 1 1 auto; width: 100%; }
+  .stage.w-tablet iframe.page { flex: 0 1 820px; box-shadow: var(--ring); }
+  .stage.w-phone iframe.page { flex: 0 1 390px; box-shadow: var(--ring); }
+
   /* canvas */
   .cv { position: relative; flex: 1; min-width: 0; overflow: hidden; background: var(--bg); touch-action: none; user-select: none; outline: none; }
   .cv.space, .cv.panning { cursor: grabbing; }
   .cv.tool-comment .ab-hit { display: none; }
   .pv-pop { position: absolute; z-index: 6; }
-  .target { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; padding: 1px 6px; border-radius: 5px; background: var(--accent-soft); color: var(--accent); font: 500 11px/18px ui-monospace, SFMono-Regular, Menlo, monospace; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; align-self: flex-start; }
   .cv-world { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
   .ab { position: absolute; }
   .ab-label { position: absolute; left: 0; bottom: 100%; padding: 0 0 6px; font-size: calc(12px * var(--inv, 1)); color: var(--muted); white-space: nowrap; cursor: grab; transform-origin: 0 100%; }
@@ -165,7 +201,11 @@ export const APP_HTML = /* html */ `<!doctype html>
   .menu.l { left: 0; } .menu.r { right: 0; }
   .menu button { display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 10px; border: 0; border-radius: 6px; background: none; text-align: left; white-space: nowrap; }
   .menu button:hover, .menu button[aria-checked="true"] { background: var(--hover); }
-  .menu button span:first-child { flex: 1; }
+  .menu button span:first-child, .menu a span:first-child { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .menu a { display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 10px; border-radius: 6px; color: inherit; text-decoration: none; white-space: nowrap; }
+  .menu a:hover { background: var(--hover); }
+  .menu.wide { width: 340px; }
+  .menu .msep { height: 1px; margin: 4px 6px; background: var(--line); }
   .menu .k { color: var(--muted); font-size: 12px; }
   .cv-pop { position: absolute; width: 264px; padding: 12px; background: var(--panel); border-radius: 12px; box-shadow: var(--pop); display: flex; flex-direction: column; gap: 10px; z-index: 6; }
   .cv-pop .top { display: flex; align-items: center; gap: 6px; }
@@ -174,6 +214,76 @@ export const APP_HTML = /* html */ `<!doctype html>
   .banner { position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 5; box-shadow: var(--float); background: var(--panel); }
   .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); padding: 8px 14px; border-radius: 999px; background: var(--fg); color: var(--panel); font-size: 12px; box-shadow: 0 4px 16px rgb(0 0 0 / 18%); z-index: 20; opacity: 0; transition: opacity 160ms; pointer-events: none; }
   .toast.on { opacity: 1; }
+
+  /* horizontal tabs: one top bar holds the open exhibits and the exhibit's actions */
+  #top { display: none; }
+  #modal { display: contents; }
+  body.h { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+  body.h #side { display: none; }
+  body.h #top { display: flex; align-items: center; gap: 4px; height: 44px; padding: 0 10px 0 12px; background: var(--bar); min-width: 0; user-select: none; -webkit-user-select: none; cursor: default; }
+  body.h #main { padding: 0; }
+  body.h .card { border-radius: 0; box-shadow: none; }
+  body.h .card > .head { display: none; }
+  .xtabs { display: flex; align-items: center; gap: 4px; min-width: 0; overflow: hidden; padding: 2px; }
+  .xtab { display: flex; align-items: center; gap: 4px; flex: 0 1 176px; min-width: 72px; height: 28px; padding: 0 3px 0 12px; border-radius: 8px; color: var(--soft); text-decoration: none; }
+  .xtab:hover { background: color-mix(in srgb, var(--panel) 45%, transparent); }
+  .xtab[aria-current="true"] { background: var(--panel); color: var(--fg); font-weight: 500; box-shadow: 0 1px 2px rgb(0 0 0 / 8%), var(--ring); }
+  .xtab .ti { flex: none; display: flex; color: var(--muted); }
+  .xtab .n { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .xtab .x { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--muted); opacity: 0; }
+  .xtab:hover .x, .xtab[aria-current="true"] .x, .xtab .x:focus-visible { opacity: 1; }
+  .xtab .x:hover { background: var(--sel); color: var(--fg); }
+  #top > .menuwrap, #top > .ib { align-self: center; }
+  #top .grow { flex: 1; align-self: stretch; min-width: 12px; }
+  #top > .ib, #top > .menuwrap > .ib { width: 30px; height: 30px; }
+  /* ⌘K: find an exhibit, open it in a new tab or switch to its tab */
+  .finder-bg { align-items: flex-start; padding-top: 14vh; }
+  .finder { width: 560px; max-width: 100%; max-height: 64vh; display: flex; flex-direction: column; background: var(--panel); border-radius: 14px; box-shadow: var(--pop); overflow: hidden; }
+  .fq { display: flex; align-items: center; gap: 10px; padding: 0 14px; height: 52px; border-bottom: 1px solid var(--bg); color: var(--muted); }
+  .fq input { flex: 1; min-width: 0; height: 100%; border: 0; background: none; outline: none; font-size: 15px; color: var(--fg); }
+  .finder kbd { display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 20px; padding: 0 5px; border-radius: 5px; background: var(--hover); color: var(--soft); font: 11px ui-sans-serif, system-ui, sans-serif; }
+  .finder ul { list-style: none; margin: 0; padding: 6px; overflow: auto; flex: 1; }
+  .fi { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 10px; width: 100%; height: 36px; padding: 0 10px; border-radius: 8px; cursor: pointer; }
+  .fi.on { background: var(--hover); }
+  .fi .ti { flex: none; display: flex; color: var(--muted); }
+  .fi .t { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .fi .t .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .fi .go { flex: none; color: var(--muted); font-size: 12px; visibility: hidden; }
+  .fi.on .go { visibility: visible; }
+  .fi .tabdot { flex: none; font-size: 11px; color: var(--soft); padding: 1px 6px; border-radius: 5px; background: var(--hover); }
+  .fi.on .tabdot { display: none; }
+  .fhint { display: flex; gap: 14px; padding: 8px 14px; border-top: 1px solid var(--bg); color: var(--muted); font-size: 12px; }
+  .fhint span { display: inline-flex; align-items: center; gap: 4px; }
+  /* desktop app on macOS: the page draws under the window's title bar, next to its buttons */
+  .dragstrip { display: none; }
+  body.overlay:not(.h) { padding-top: 28px; }
+  body.overlay:not(.h) .dragstrip { display: block; position: fixed; left: 0; right: 0; top: 0; height: 28px; z-index: 40; }
+  body.overlay.h #top { padding-left: 84px; }
+
+  /* settings */
+  .modal-bg { position: fixed; inset: 0; background: rgb(0 0 0 / 28%); display: flex; align-items: center; justify-content: center; padding: 16px; z-index: 50; }
+  .modal { width: 520px; max-width: 100%; max-height: calc(100vh - 32px); overflow: auto; background: var(--panel); border-radius: 14px; box-shadow: var(--pop); padding: 16px 24px 24px; display: flex; flex-direction: column; gap: 20px; }
+  .modal header { display: flex; align-items: center; }
+  .modal h2 { margin: 0; font-size: 15px; font-weight: 600; flex: 1; }
+  .modal h3 { margin: 0 0 8px; font-size: 13px; font-weight: 600; }
+  .choices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .choice { all: unset; box-sizing: border-box; display: flex; flex-direction: column; gap: 6px; padding: 10px; border-radius: 10px; box-shadow: 0 0 0 1px var(--line); cursor: pointer; }
+  .choice[aria-checked="true"] { box-shadow: 0 0 0 2px var(--accent); }
+  .choice:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .choice b { font-weight: 600; }
+  .choice > span:last-child { color: var(--soft); font-size: 12px; line-height: 1.4; }
+  .mini { display: flex; gap: 5px; height: 64px; padding: 6px; border-radius: 6px; background: var(--bg); }
+  .mini.h { flex-direction: column; gap: 0; }
+  .mini i { display: block; border-radius: 3px; background: var(--sel); }
+  .mini .p { flex: 1; background: var(--panel); border-radius: 4px; }
+  .sw { display: flex; align-items: center; gap: 12px; min-height: 48px; border-bottom: 1px solid var(--line); cursor: pointer; }
+  .sw:last-child { border-bottom: 0; }
+  .sw .t { flex: 1; display: flex; flex-direction: column; gap: 1px; }
+  .sw input { appearance: none; -webkit-appearance: none; flex: none; position: relative; width: 36px; height: 22px; margin: 0; border-radius: 11px; background: var(--done); cursor: pointer; transition: background 120ms; }
+  .sw input::after { content: ""; position: absolute; top: 2px; left: 2px; width: 18px; height: 18px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgb(0 0 0 / 20%); transition: left 120ms; }
+  .sw input:checked { background: var(--accent); }
+  .sw input:checked::after { left: 16px; }
+  .sw input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
   @media (max-width: 760px) {
     body { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
@@ -185,15 +295,30 @@ export const APP_HTML = /* html */ `<!doctype html>
     .body > .fb { width: auto; max-height: 45vh; border-left: 0; border-top: 1px solid var(--bg); }
     .cv > .fb { left: 8px; right: 8px; width: auto; top: auto; max-height: 55%; }
     .float .title, .float .agent { display: none; }
+    body.h #top { flex-wrap: wrap; height: auto; row-gap: 6px; padding-top: 6px; }
+    body.h #top .grow { display: none; }
+    .xtabs { flex: 1 1 calc(100% - 80px); }
+    .xbar { overflow-x: auto; }
+    .vbtn span { display: none; }
+    .xtab { flex-basis: 120px; }
   }
 </style>
 </head>
 <body>
+<div class="dragstrip" data-tauri-drag-region></div>
+<header id="top" data-tauri-drag-region>
+  <nav class="xtabs" id="xtabs" aria-label="Open exhibits"></nav>
+  <button class="ib" id="addTab" aria-label="Open an exhibit" title="Open an exhibit" aria-haspopup="dialog"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+  <span class="grow" data-tauri-drag-region></span>
+  <button class="ib" data-find aria-label="Search exhibits (/)" title="Search exhibits (/)"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg></button>
+  <button class="ib" data-settings aria-label="Settings" title="Settings"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
+</header>
 <nav id="side" aria-label="Exhibits">
   <div class="brand">
     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>
     <span>arteffect</span>
     <span class="conn" id="conn" title="Connecting"></span>
+    <button class="ib" data-settings aria-label="Settings" title="Settings"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
     <button class="ib" id="searchBtn" aria-label="Search (/)" title="Search (/)"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg></button>
   </div>
   <div id="search"><label class="sr" for="q">Search exhibits</label><input id="q" type="search" placeholder="Search name, tag or store"></div>
@@ -201,6 +326,7 @@ export const APP_HTML = /* html */ `<!doctype html>
 </nav>
 <main id="main"></main>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
+<div id="modal"></div>
 <script>
 const I = {
   back: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>',
@@ -212,11 +338,45 @@ const I = {
   undo: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14L4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></svg>',
   up: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg>',
   open: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>',
+  pencil: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M14 6l4 4"/></svg>',
+  clock: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/></svg>',
+  reload: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 5v6h-6"/></svg>',
+  desktop: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>',
+  tablet: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M11 18h2"/></svg>',
+  phone: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="7" y="3" width="10" height="18" rx="2"/><path d="M11 18h2"/></svg>',
   close: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>',
 };
-const TYPE = { html: 'HTML', markdown: 'Markdown', svg: 'SVG', data: 'Data', canvas: 'Canvas' };
-const state = { exhibits: [], agents: [], contentOrigin: '', q: '', current: null, detail: null, version: null, tab: 'preview', diffFor: null, fbShow: 'open', openThread: null, picking: false, pick: null };
+const TYPE = { html: 'HTML', markdown: 'Markdown', svg: 'SVG', data: 'Data', canvas: 'Canvas', cad: 'CAD', mermaid: 'Mermaid' };
+const ti = (d) => '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + '</svg>';
+/** Small type icons for the tabs. */
+const TYPE_ICON = {
+  html: ti('<path d="M8 8l-4 4 4 4M16 8l4 4-4 4"/>'),
+  markdown: ti('<path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 13h7M9 17h5"/>'),
+  svg: ti('<circle cx="7" cy="7" r="4"/><rect x="13" y="13" width="8" height="8" rx="1"/><path d="M10 10l3 3"/>'),
+  data: ti('<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M9 4v16"/>'),
+  canvas: ti('<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>'),
+  mermaid: ti('<rect x="3" y="3" width="7" height="5" rx="1"/><rect x="14" y="16" width="7" height="5" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/><path d="M6.5 8v8M6.5 12h11v4"/>'),
+  cad: ti('<path d="M12 2l9 5v10l-9 5-9-5V7z"/><path d="M3 7l9 5 9-5M12 12v10"/>'),
+};
+const state = { exhibits: [], agents: [], contentOrigin: '', q: '', current: null, detail: null, version: null, tab: 'preview', diffFor: null, fbShow: 'open', openThread: null, picking: false, pick: null,
+  // How each type is shown, set from the exhibit bar.
+  view: { width: 'desktop', md: 'rendered', zoom: 'fit', bg: 'checker', data: 'table', cad: 'model', cad: 'model', shade: 'solid', cbg: 'light' } };
 const $ = (s) => document.querySelector(s);
+// The desktop app loads the viewer with ?app=desktop, plus chrome=overlay on macOS,
+// where the page draws under the window's title bar.
+const QS = new URLSearchParams(location.search);
+const APP = QS.get('app') === 'desktop';
+const OVERLAY = APP && QS.get('chrome') === 'overlay';
+/** Per-viewer preferences, kept in this browser (or the app's webview). */
+const prefs = { tabs: APP ? 'horizontal' : 'vertical', open: [] };
+try { Object.assign(prefs, JSON.parse(localStorage.getItem('arteffect.prefs') || '{}')); } catch {}
+if (!Array.isArray(prefs.open)) prefs.open = [];
+function savePrefs() { try { localStorage.setItem('arteffect.prefs', JSON.stringify(prefs)); } catch {} }
+const horizontal = () => prefs.tabs === 'horizontal';
+function applyLayout() {
+  document.body.classList.toggle('h', horizontal());
+  document.body.classList.toggle('overlay', OVERLAY);
+}
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const short = (v) => (v || '').slice(0, 7);
 function ago(iso) {
@@ -225,7 +385,11 @@ function ago(iso) {
   if (s < 3600) return Math.floor(s / 60) + 'm';
   if (s < 86400) return Math.floor(s / 3600) + 'h';
   if (s < 172800) return 'yesterday';
-  return new Date(iso).toLocaleDateString();
+  return shortDate(iso);
+}
+function shortDate(iso) {
+  const d = new Date(iso);
+  return d.toLocaleDateString(undefined, d.getFullYear() === new Date().getFullYear() ? { month: 'short', day: 'numeric' } : { month: 'short', day: 'numeric', year: 'numeric' });
 }
 async function api(path) {
   const r = await fetch(path);
@@ -268,13 +432,15 @@ function agentName() {
   if (!names.length) return null;
   return names[0] + (names.length > 1 ? ' +' + (names.length - 1) : '');
 }
-function agentHtml() {
+function agentTitle() {
   const name = agentName();
-  const title = name ? 'An agent is connected and can pick up feedback now' : 'No agent is connected. Feedback waits until one checks in';
-  return '<span class="agent" data-agent title="' + title + '"><span class="dot' + (name ? ' on' : '') + '"></span>' + (name ? esc(name) + ' live' : 'No agent') + '</span>';
+  return name ? name + ' is connected and will pick up comments now' : 'No agent is connected. Comments wait until one checks in';
 }
 function paintAgent() {
-  document.querySelectorAll('[data-agent]').forEach((el) => (el.outerHTML = agentHtml()));
+  const b = document.querySelector('.cbtn');
+  if (!b) return;
+  b.title = agentTitle();
+  b.querySelector('.dot').classList.toggle('on', !!agentName());
 }
 
 // ---- list ---------------------------------------------------------------------
@@ -283,6 +449,7 @@ async function loadList() {
   state.exhibits = data.exhibits;
   state.contentOrigin = data.contentOrigin;
   renderList();
+  paintTabs();
 }
 function visible() {
   const q = state.q.toLowerCase();
@@ -291,8 +458,131 @@ function visible() {
 function renderList() {
   const items = visible();
   $('#list').innerHTML = items.length
-    ? items.map((a) => '<li><a href="#/' + esc(a.id) + '" aria-current="' + (a.id === state.current) + '"><span class="name">' + esc(a.name) + '</span><span class="meta">' + [TYPE[a.type] || a.type, a.store === 'repo' ? 'repo' : '', ago(a.updatedAt)].filter(Boolean).map(esc).join(' · ') + '</span></a></li>').join('')
+    ? items.map((a) => '<li><a href="#/' + esc(a.id) + '" aria-current="' + (a.id === state.current) + '" title="' + esc(TYPE[a.type] || a.type) + '"><span class="ti">' + (TYPE_ICON[a.type] || '') + '</span><span class="name">' + esc(a.name) + '</span></a></li>').join('')
     : '<li class="side-empty">' + (state.exhibits.length ? 'No exhibits match.' : 'No exhibits yet.') + '</li>';
+}
+
+// ---- horizontal tabs -------------------------------------------------------------
+function paintTabs() {
+  if (!horizontal()) return;
+  const known = new Map(state.exhibits.map((a) => [a.id, a]));
+  if (state.exhibits.length) prefs.open = prefs.open.filter((id) => known.has(id));
+  $('#xtabs').innerHTML = prefs.open.map((id) => {
+    const a = known.get(id);
+    const name = a ? a.name : id;
+    return '<a class="xtab" href="#/' + esc(id) + '" aria-current="' + (id === state.current) + '" title="' + esc(name) + '"><span class="ti" aria-hidden="true">' + (a ? TYPE_ICON[a.type] || '' : '') + '</span><span class="n">' + esc(name) + '</span><button class="x" data-close="' + esc(id) + '" aria-label="Close ' + esc(name) + '" title="Close">' + I.close + '</button></a>';
+  }).join('');
+  $('#xtabs').querySelectorAll('[data-close]').forEach((b) => (b.onclick = (e) => { e.preventDefault(); e.stopPropagation(); closeTab(b.dataset.close); }));
+}
+function closeTab(id) {
+  const i = prefs.open.indexOf(id);
+  if (i < 0) return;
+  prefs.open.splice(i, 1);
+  savePrefs();
+  if (id !== state.current) return paintTabs();
+  const next = prefs.open[Math.min(i, prefs.open.length - 1)];
+  if (next) location.hash = '#/' + next;
+  else select(null);
+}
+const MOD = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl+';
+const finder = { sel: 0, items: [] };
+/** ⌘K: search every exhibit; Enter opens it in a new tab, or switches to its tab if it's open. */
+function togglePicker(on) {
+  const open = !!$('#finder');
+  if (on === false || (on === undefined && open)) { if (open) closeSettings(); return; }
+  if (open) return $('#fq').focus();
+  $('#modal').innerHTML = '<div class="modal-bg finder-bg" id="modalbg"><div class="finder" id="finder" role="dialog" aria-modal="true" aria-label="Open an exhibit">' +
+    '<div class="fq"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>' +
+    '<input id="fq" type="search" placeholder="Search exhibits by name, type or tag" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="true" aria-controls="flist" aria-autocomplete="list"><kbd>esc</kbd></div>' +
+    '<ul id="flist" role="listbox" aria-label="Exhibits"></ul>' +
+    '<div class="fhint"><span><kbd>↑</kbd><kbd>↓</kbd> move</span><span><kbd>↵</kbd> ' + (horizontal() ? 'open or switch to tab' : 'open') + '</span><span><kbd>' + MOD + 'K</kbd> close</span></div></div></div>';
+  const bg = $('#modalbg');
+  bg.onclick = (e) => { if (e.target === bg) closeSettings(); };
+  const q = $('#fq');
+  finder.sel = 0;
+  const label = (a) => !horizontal() ? 'Open' : a.id === state.current ? 'Current tab' : prefs.open.includes(a.id) ? 'Switch to tab' : 'Open in new tab';
+  const paint = () => {
+    const s = q.value.toLowerCase().trim();
+    const words = s.split(/ +/).filter(Boolean);
+    finder.items = state.exhibits.filter((a) => {
+      const hay = [a.id, a.name, a.description, a.type, TYPE[a.type], a.store, ...(a.tags || [])].join(' ').toLowerCase();
+      return words.every((w) => hay.includes(w));
+    });
+    // Best name matches first: exact, then prefix, then every word in the name.
+    const rank = (a) => { const n = a.name.toLowerCase(); return n === s ? 0 : n.startsWith(s) ? 1 : words.every((w) => n.includes(w)) ? 2 : 3; };
+    if (s) finder.items.sort((x, y) => rank(x) - rank(y));
+    // With nothing typed, open tabs come first, in tab order.
+    if (!s && horizontal()) finder.items.sort((x, y) => (prefs.open.includes(x.id) ? prefs.open.indexOf(x.id) : 1e9) - (prefs.open.includes(y.id) ? prefs.open.indexOf(y.id) : 1e9));
+    finder.sel = Math.min(finder.sel, Math.max(0, finder.items.length - 1));
+    $('#flist').innerHTML = finder.items.length
+      ? finder.items.map((a, i) => '<li role="option" aria-selected="' + (i === finder.sel) + '"><button class="fi' + (i === finder.sel ? ' on' : '') + '" data-i="' + i + '" tabindex="-1"><span class="ti">' + (TYPE_ICON[a.type] || '') + '</span><span class="t" title="' + esc(TYPE[a.type] || a.type) + '"><span class="name">' + esc(a.name) + '</span></span>' +
+        (horizontal() && prefs.open.includes(a.id) ? '<span class="tabdot">' + (a.id === state.current ? 'Current' : 'Open') + '</span>' : '') + '<span class="go">' + label(a) + ' ↵</span></button></li>').join('')
+      : '<li class="side-empty">' + (state.exhibits.length ? 'No exhibits match.' : 'No exhibits yet.') + '</li>';
+    $('#flist').querySelectorAll('[data-i]').forEach((b) => {
+      b.onclick = () => choose(Number(b.dataset.i));
+      b.onmousemove = () => { if (finder.sel !== Number(b.dataset.i)) move(Number(b.dataset.i) - finder.sel); };
+    });
+  };
+  const move = (by) => {
+    if (!finder.items.length) return;
+    finder.sel = (finder.sel + by + finder.items.length) % finder.items.length;
+    $('#flist').querySelectorAll('.fi').forEach((b, i) => { b.classList.toggle('on', i === finder.sel); b.parentNode.setAttribute('aria-selected', String(i === finder.sel)); });
+    const on = $('#flist .fi.on');
+    if (on) on.scrollIntoView({ block: 'nearest' });
+  };
+  const choose = (i) => {
+    const a = finder.items[i];
+    if (!a) return;
+    closeSettings();
+    if (a.id !== state.current) location.hash = '#/' + a.id;
+  };
+  q.oninput = () => { finder.sel = 0; paint(); };
+  q.onkeydown = (e) => {
+    if (e.key === 'ArrowDown' || (e.ctrlKey && e.key === 'n')) { e.preventDefault(); move(1); }
+    else if (e.key === 'ArrowUp' || (e.ctrlKey && e.key === 'p')) { e.preventDefault(); move(-1); }
+    else if (e.key === 'Enter') { e.preventDefault(); choose(finder.sel); }
+  };
+  paint();
+  q.focus();
+}
+
+// ---- settings ---------------------------------------------------------------------
+let appSettings = null;
+async function openSettings() {
+  if (APP && !appSettings) { try { appSettings = await api('/api/settings'); } catch { appSettings = null; } }
+  const n = (appSettings && appSettings.notify) || {};
+  const sw = (key, label, hint) => '<label class="sw"><span class="t"><span>' + label + '</span><span class="meta">' + hint + '</span></span><input type="checkbox" role="switch" data-notify="' + key + '"' + (n[key] !== false ? ' checked' : '') + '></label>';
+  $('#modal').innerHTML = '<div class="modal-bg" id="modalbg"><div class="modal" role="dialog" aria-modal="true" aria-labelledby="settings-h">' +
+    '<header><h2 id="settings-h">Settings</h2><button class="ib" data-closemodal aria-label="Close" title="Close">' + I.close + '</button></header>' +
+    '<section><h3 id="tabs-h">Tabs</h3><div class="choices" role="radiogroup" aria-labelledby="tabs-h">' +
+      '<button class="choice" role="radio" data-tabs="vertical" aria-checked="' + !horizontal() + '"><span class="mini" aria-hidden="true"><span style="width:30%;display:flex;flex-direction:column;gap:4px"><i style="height:8px"></i><i style="height:8px"></i><i style="height:8px"></i></span><span class="p"></span></span><b>Vertical</b><span>Exhibits in a sidebar, newest first. Best for long lists.</span></button>' +
+      '<button class="choice" role="radio" data-tabs="horizontal" aria-checked="' + horizontal() + '"><span class="mini h" aria-hidden="true"><span style="display:flex;gap:3px;height:12px"><i style="width:28%;background:var(--panel);border-radius:3px 3px 0 0"></i><i style="width:22%;margin-bottom:3px"></i><i style="width:22%;margin-bottom:3px"></i></span><span class="p" style="border-radius:0 4px 4px 4px"></span></span><b>Horizontal</b><span>Open exhibits as tabs along the top, with the actions beside them. More room for the exhibit.</span></button>' +
+    '</div></section>' +
+    (APP && appSettings ? '<section><h3>Notifications</h3>' +
+      sw('replies', 'When an agent replies to a comment', 'Only while the window is in the background') +
+      sw('exhibits', 'When an agent makes a new exhibit', 'Opens it when you come back') +
+      sw('badge', 'Show a count on the dock icon', 'Clears when you focus the window') + '</section>' : '') +
+    '</div></div>';
+  const bg = $('#modalbg');
+  bg.onclick = (e) => { if (e.target === bg || e.target.closest('[data-closemodal]')) closeSettings(); };
+  bg.querySelectorAll('[data-tabs]').forEach((b) => (b.onclick = () => {
+    prefs.tabs = b.dataset.tabs;
+    savePrefs();
+    bg.querySelectorAll('[data-tabs]').forEach((x) => x.setAttribute('aria-checked', String(x === b)));
+    relayout();
+  }));
+  bg.querySelectorAll('[data-notify]').forEach((inp) => (inp.onchange = async () => {
+    const next = { notify: Object.assign({}, appSettings.notify, { [inp.dataset.notify]: inp.checked }) };
+    try { appSettings = await post('/api/settings', next); } catch (e) { inp.checked = !inp.checked; toast('Could not save: ' + e.message); }
+  }));
+  bg.querySelector('[data-tabs="' + prefs.tabs + '"]').focus();
+}
+function closeSettings() { $('#modal').innerHTML = ''; }
+function relayout() {
+  applyLayout();
+  if (horizontal() && state.current && !prefs.open.includes(state.current)) { prefs.open.push(state.current); savePrefs(); }
+  if (state.detail) render(); else renderEmpty();
+  paintTabs();
 }
 
 // ---- detail -------------------------------------------------------------------
@@ -301,8 +591,14 @@ function isCanvas() { return !!state.detail && state.detail.manifest.type === 'c
 function readOnly() { return !!state.version && state.version !== state.detail.version; }
 
 async function select(id, version, tab) {
-  if (id !== state.current) { state.openThread = null; cv.pop = null; }
+  const from = state.current;
+  if (id !== state.current) { state.openThread = null; cv.pop = null; state.edit = null; }
   state.current = id;
+  if (id && !prefs.open.includes(id)) {
+    const at = prefs.open.indexOf(from);
+    prefs.open.splice(at < 0 ? prefs.open.length : at + 1, 0, id);
+    savePrefs();
+  }
   state.version = version || null;
   state.tab = tab || 'preview';
   renderList();
@@ -311,7 +607,7 @@ async function select(id, version, tab) {
     state.detail = await api(detailUrl());
   } catch (e) {
     state.detail = null;
-    document.body.classList.remove('focus');
+    paintTabs();
     $('#main').innerHTML = '<div class="card"><div class="empty"><h2>Not found</h2><p>' + esc(e.message) + '</p></div></div>';
     return;
   }
@@ -320,7 +616,7 @@ async function select(id, version, tab) {
 }
 
 function renderEmpty() {
-  document.body.classList.remove('focus');
+  paintTabs();
   writeHash();
   $('#main').innerHTML = '<div class="card">' + (state.exhibits.length
     ? '<div class="empty"><h2>Pick an exhibit</h2><p>Choose one from the list to see it, its history and its comments.</p></div>'
@@ -332,33 +628,233 @@ function frameSrc() {
 }
 function openCount() { return (state.detail.comments || []).filter((t) => t.status !== 'resolved').length; }
 
-function tabsHtml() {
-  const n = openCount();
-  return '<div class="seg" role="tablist" aria-label="Views">' +
-    [['preview', 'Preview'], ['history', 'History'], ['comments', 'Comments' + (n ? ' ' + n : '')]].map((t) => '<button role="tab" data-tab="' + t[0] + '" aria-selected="' + (state.tab === t[0]) + '">' + t[1] + '</button>').join('') + '</div>';
-}
 function oldNote() {
-  return readOnly() ? '<span class="note">Viewing ' + short(state.version) + '<button data-latest>Back to latest</button></span>' : '';
+  return readOnly() ? '<span class="note">Viewing an older version<button data-latest>Back to latest</button></span>' : '';
+}
+function whoMade(h) {
+  return h.agent === 'external' ? 'by hand' : h.agent && h.agent.indexOf('person:') === 0 ? h.agent.slice(7) : h.agent;
+}
+function agoLong(iso) {
+  const a = ago(iso);
+  if (a === 'now') return 'just now';
+  if (/[mh]$/.test(a)) return a + ' ago';
+  return a;
+}
+/** The shown version as "v12", plus its history entry. */
+function shownVersion() {
+  const d = state.detail;
+  const shown = state.version || d.version;
+  const i = d.history.findIndex((h) => h.version === shown);
+  return { label: i < 0 ? short(shown) : 'v' + (d.history.length - i), h: d.history[i] };
+}
+function frameQuery() {
+  const t = state.detail.manifest.type, v = state.view;
+  const q = new URLSearchParams({ inspect: '1' });
+  if (t === 'markdown' && v.md === 'source') q.set('view', 'source');
+  if (t === 'data' && v.data === 'raw') q.set('view', 'raw');
+  if (t === 'svg') { q.set('zoom', v.zoom); q.set('bg', v.bg); }
+  if (t === 'mermaid') { if (v.md === 'source') q.set('view', 'source'); q.set('bg', v.cbg); }
+  if (t === 'cad') { if (codeShown()) q.set('view', 'source'); q.set('shade', v.shade); q.set('bg', v.cbg); }
+  return '?' + q;
+}
+function segHtml(key, label, opts) {
+  return '<div class="seg" role="group" aria-label="' + label + '">' + opts.map((o) => '<button class="' + (o[2] ? 'i' : '') + '" data-opt="' + key + '" data-val="' + o[0] + '" aria-pressed="' + (state.view[key] === o[0]) + '"' + (o[2] ? ' aria-label="' + o[2] + '" title="' + o[2] + '"' : '') + '>' + o[1] + '</button>').join('') + '</div>';
+}
+/** Tools that only make sense for this type of exhibit. */
+function toolsHtml() {
+  if (state.tab === 'history') return '';
+  const type = state.detail.manifest.type;
+  if (type === 'canvas') {
+    const pages = state.detail.canvas.pages;
+    return (pages.length > 1 ? '<div class="menuwrap"><button class="tb" data-menu="pages" aria-haspopup="menu" aria-expanded="false"><span id="pagename"></span>' + I.down + '</button><div id="pagesmenu"></div></div>' : '') +
+      '<div class="seg" role="group" aria-label="Tool"><button class="i" data-tool="select" aria-label="Select and move (V)" title="Select and move (V)" aria-pressed="' + (cv.tool === 'select') + '">' + I.select + '</button>' +
+      '<button class="i" data-tool="comment" aria-label="Comment (C)" title="Comment (C)" aria-pressed="' + (cv.tool === 'comment') + '">' + I.comment + '</button></div>' +
+      '<div class="menuwrap"><button class="tb zoom" data-menu="zoom" aria-haspopup="menu" aria-expanded="false"><span id="zoom"></span>' + I.down + '</button><div id="zoommenu"></div></div>';
+  }
+  const pick = readOnly() ? '' : '<button class="tb" data-pick aria-pressed="' + state.picking + '" title="Comment on an element (C)">' + I.comment + 'Comment</button>';
+  if (type === 'html') return segHtml('width', 'Width', [['desktop', I.desktop, 'Desktop width'], ['tablet', I.tablet, 'Tablet width'], ['phone', I.phone, 'Phone width']]) + '<button class="tb" data-reload title="Reload the page">' + I.reload + 'Reload</button>' + pick;
+  if (type === 'markdown') return segHtml('md', 'Show', [['rendered', 'Rendered'], ['source', 'Source']]) + editBtn() + pick;
+  if (type === 'svg') return segHtml('zoom', 'Zoom', [['fit', 'Fit'], ['actual', '100%']]) + segHtml('bg', 'Background', [['checker', '<span class="swatch"></span>', 'Checkerboard background'], ['light', 'Light'], ['dark', 'Dark']]) + pick;
+  if (type === 'data') return segHtml('data', 'Show', [['table', 'Table'], ['raw', 'Raw']]) + pick;
+  if (type === 'mermaid') return segHtml('md', 'Show', [['rendered', 'Diagram'], ['source', 'Source']]) +
+    (state.view.md === 'source' ? '' : '<div class="seg" role="group" aria-label="Zoom"><button class="i" data-zoom="-1" aria-label="Zoom out (-)" title="Zoom out (-)">−</button><button data-fitview title="Fit the diagram (0)">Fit</button><button class="i" data-zoom="1" aria-label="Zoom in (+)" title="Zoom in (+)">+</button></div>') +
+    segHtml('cbg', 'Background', [['light', 'Light'], ['dark', 'Dark']]) + editBtn() + pick;
+  // A 3D model: shading and background change in the frame without reloading it, so the camera stays put.
+  if (type === 'cad' && state.detail.manifest.source) {
+    const show = segHtml('cad', 'Show', [['model', 'Model'], ['code', 'Code']]);
+    if (codeShown()) return show + pick.replace('an element', 'a line');
+    return show + cadTools(pick);
+  }
+  if (type === 'cad') return cadTools(pick);
+  return pick;
+}
+/** Is a CAD exhibit showing the script it's built from instead of the model? */
+function codeShown() {
+  return state.detail.manifest.type === 'cad' && !!state.detail.manifest.source && state.view.cad === 'code';
+}
+function cadTools(pick) {
+  return segHtml('shade', 'Shading', [['solid', 'Solid'], ['edges', 'Edges'], ['wire', 'Wireframe']]) + segHtml('cbg', 'Background', [['light', 'Light'], ['dark', 'Dark']]) +
+    '<button class="tb" data-fit title="Fit the model in view (F)">' + I.reload + 'Reset view</button>' + pick.replace('Comment on an element (C)', 'Comment on a face or edge (C)');
+}
+function commentsBtn() {
+  const n = openCount();
+  const on = state.tab === 'comments';
+  return '<button class="cbtn" data-tab="' + (on ? 'preview' : 'comments') + '" aria-pressed="' + on + '" title="' + esc(agentTitle()) + '">' + I.comment + 'Comments<span class="n"' + (n ? '' : ' hidden') + '>' + n + '</span><span class="dot' + (agentName() ? ' on' : '') + '" aria-hidden="true"></span></button>';
+}
+/** One bar for every type: version on the left, type tools in the middle, comments on the right. */
+function editBtn() {
+  return readOnly() ? '' : '<button class="tb" data-edit title="Edit the ' + esc(TYPE[state.detail.manifest.type]) + ' source (E)">' + I.pencil + 'Edit</button>';
+}
+function barHtml() {
+  if (state.edit) return editBarHtml();
+  const v = shownVersion();
+  const when = v.h ? agoLong(v.h.date) + (whoMade(v.h) ? ' by ' + whoMade(v.h) : '') : '';
+  const tools = toolsHtml();
+  return '<div class="xbar" role="toolbar" aria-label="' + esc(TYPE[state.detail.manifest.type] || 'Exhibit') + ' exhibit">' +
+    '<div class="menuwrap"><button class="vbtn" data-menu="versions" aria-haspopup="menu" aria-expanded="false" aria-pressed="' + (state.tab === 'history') + '" title="' + esc(when ? v.label + ', ' + when : 'Versions and history') + '">' + I.clock + '<b>' + esc(v.label) + '</b>' + I.down + '</button><div id="versionsmenu"></div></div>' +
+    oldNote() + (tools ? '<span class="vsep" aria-hidden="true"></span><div class="tools">' + tools + '</div>' : '') +
+    '<span class="grow"></span>' + commentsBtn() + '</div>';
+}
+function editBarHtml() {
+  const e = state.edit;
+  const dirty = e.text !== e.orig;
+  const note = e.conflict
+    ? '<span class="ednote">Someone saved a newer version while you were editing.<button data-edkeep>Save mine over it</button><button data-edtheirs>Take theirs</button></span>'
+    : '<span class="edlabel">' + (e.saving ? 'Saving…' : dirty ? 'Unsaved changes' : 'Editing ' + esc(state.detail.manifest.entry)) + '</span>';
+  return '<div class="xbar" role="toolbar" aria-label="Editing">' + '<b style="padding:0 6px">' + esc(shownVersion().label) + '</b><span class="vsep" aria-hidden="true"></span><div class="tools">' + note + '</div><span class="grow"></span>' +
+    '<button class="tb" data-edcancel title="Stop editing (Esc)">' + (dirty ? (e.discard ? 'Discard changes?' : 'Cancel') : 'Done') + '</button>' +
+    '<button class="tb primary" data-edsave title="Save as a new version (' + MOD + 'S)"' + (dirty && !e.saving && !e.conflict ? '' : ' disabled') + '>Save</button></div>';
+}
+async function startEdit() {
+  if (readOnly() || !['markdown', 'mermaid'].includes(state.detail.manifest.type)) return;
+  let src;
+  try { src = await api('/api/exhibits/' + encodeURIComponent(state.current) + '/source'); } catch (err) { return toast('Could not open the source: ' + err.message); }
+  setPicking(false);
+  state.edit = { text: src.content, orig: src.content, base: src.version, conflict: null, saving: false, discard: false };
+  if (state.view.md === 'source') state.view.md = 'rendered';
+  state.tab = 'preview';
+  render();
+}
+function stopEdit() {
+  state.edit = null;
+  render();
+}
+let draftTimer = null;
+function sendDraft() {
+  clearTimeout(draftTimer);
+  draftTimer = setTimeout(() => toFrame({ arteffect: 1, type: 'draft', text: state.edit ? state.edit.text : '' }), 250);
+}
+async function saveEdit(force) {
+  const e = state.edit;
+  if (!e || e.saving || (e.text === e.orig && !force)) return;
+  e.saving = true;
+  repaintBar();
+  const r = await fetch('/api/exhibits/' + encodeURIComponent(state.current) + '/source', { method: 'POST', headers: { 'content-type': 'application/json', 'x-arteffect': '1' }, body: JSON.stringify({ content: e.text, baseVersion: force ? e.conflict.latest : e.base }) });
+  const out = await r.json().catch(() => ({}));
+  e.saving = false;
+  if (r.status === 409) { e.conflict = { latest: out.latest, content: out.content }; return repaintBar(); }
+  if (!r.ok) { repaintBar(); return toast('Could not save: ' + (out.error || r.statusText)); }
+  state.edit = null;
+  toast('Saved as a new version');
+  await refresh([]);
+  render();
+}
+function wireEditor() {
+  const ta = $('#src');
+  if (!ta || !state.edit) return;
+  ta.value = state.edit.text;
+  ta.oninput = () => {
+    const was = state.edit.text !== state.edit.orig;
+    state.edit.text = ta.value;
+    state.edit.discard = false;
+    if (was !== (state.edit.text !== state.edit.orig)) repaintBar();
+    sendDraft();
+  };
+  ta.onkeydown = (e) => {
+    if (e.key === 'Tab' && !e.metaKey && !e.ctrlKey) { e.preventDefault(); ta.setRangeText('  ', ta.selectionStart, ta.selectionEnd, 'end'); ta.oninput(); }
+  };
+  const f = $('#frame');
+  if (f) f.onload = () => { if (state.edit && state.edit.text !== state.edit.orig) sendDraft(); };
+  ta.focus();
+}
+function versionsMenu() {
+  const d = state.detail;
+  const shown = state.version || d.version;
+  return '<div class="menu l wide" role="menu">' + d.history.slice(0, 8).map((h, i) => '<button role="menuitemradio" aria-checked="' + (h.version === shown) + '" data-ver="' + h.version + '"><span>v' + (d.history.length - i) + ' · ' + esc(h.summary) + '</span><span class="k">' + esc([ago(h.date), whoMade(h)].filter(Boolean).join(' · ')) + '</span></button>').join('') +
+    '<div class="msep"></div><button role="menuitem" data-history><span>' + (state.tab === 'history' ? 'Back to the exhibit' : 'Compare and restore versions') + '</span></button>' +
+    '<a role="menuitem" href="' + frameSrc() + '" target="_blank" rel="noopener" data-openext><span>' + (APP ? 'Open in your browser' : 'Open in a new tab') + '</span></a></div>';
+}
+function wireBar() {
+  const bar = $('.xbar');
+  if (!bar) return;
+  bar.querySelectorAll('[data-menu]').forEach((b) => (b.onclick = () => { cv.menu = cv.menu === b.dataset.menu ? null : b.dataset.menu; paintMenus(); }));
+  bar.querySelectorAll('[data-tool]').forEach((b) => (b.onclick = () => setTool(b.dataset.tool)));
+  bar.querySelectorAll('[data-opt]').forEach((b) => (b.onclick = () => setView(b.dataset.opt, b.dataset.val)));
+  bar.querySelectorAll('[data-reload]').forEach((b) => (b.onclick = () => { const f = $('#frame'); if (f) f.src = f.src; }));
+  bar.querySelectorAll('[data-fit]').forEach((b) => (b.onclick = () => toFrame({ type: 'cad', fit: true })));
+  bar.querySelectorAll('[data-edit]').forEach((b) => (b.onclick = startEdit));
+  bar.querySelectorAll('[data-edsave]').forEach((b) => (b.onclick = () => saveEdit(false)));
+  bar.querySelectorAll('[data-edkeep]').forEach((b) => (b.onclick = () => saveEdit(true)));
+  bar.querySelectorAll('[data-edtheirs]').forEach((b) => (b.onclick = () => { const e = state.edit; e.text = e.orig = e.conflict.content; e.base = e.conflict.latest; e.conflict = null; render(); }));
+  bar.querySelectorAll('[data-edcancel]').forEach((b) => (b.onclick = () => {
+    const e = state.edit;
+    if (e.text !== e.orig && !e.discard) { e.discard = true; return repaintBar(); }
+    stopEdit();
+  }));
+  bar.querySelectorAll('[data-fitview]').forEach((b) => (b.onclick = () => toFrame({ type: 'view', fit: true })));
+  bar.querySelectorAll('[data-zoom]').forEach((b) => (b.onclick = () => toFrame({ type: 'view', zoom: Number(b.dataset.zoom) })));
+}
+function toFrame(msg) {
+  const f = $('#frame');
+  if (f && f.contentWindow) f.contentWindow.postMessage(msg, '*');
+}
+function setView(key, val) {
+  if (state.view[key] === val) return;
+  state.view[key] = val;
+  if ((key === 'shade' || key === 'cbg') && state.detail.manifest.type === 'cad' && !codeShown()) {
+    document.querySelectorAll('[data-opt="' + key + '"]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.val === val)));
+    return toFrame({ type: 'cad', shade: state.view.shade, bg: state.view.cbg });
+  }
+  if (key !== 'width') return render();
+  document.querySelectorAll('[data-opt="width"]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.val === val)));
+  const stage = $('.stage');
+  if (stage) stage.className = 'stage w-' + val;
+  if (state.pick) paintPick();
+}
+/** Repaints the bar in place, leaving the exhibit frame alone. */
+function repaintBar() {
+  const bar = $('.xbar');
+  if (!bar) return;
+  bar.outerHTML = barHtml();
+  wireBar();
+  wireCommon();
+  paintMenus();
+  if ($('#cv')) applyTransform();
 }
 
 function render() {
   const d = state.detail;
   const m = d.manifest;
-  const full = isCanvas() && state.tab !== 'history';
-  document.body.classList.toggle('focus', full);
-  if (full) {
-    $('#main').innerHTML = canvasHtml();
+  const canvas = isCanvas() && state.tab !== 'history';
+  if (canvas) {
+    $('#main').innerHTML = '<div class="card">' + barHtml() + canvasHtml() + '</div>';
     mountCanvas();
   } else {
-    $('#main').innerHTML = '<div class="card"><div class="head"><h1>' + esc(m.name) + '</h1><span class="meta">' + esc(TYPE[m.type] || m.type) + (d.store === 'repo' ? ' · repo' : '') + '</span>' + agentHtml() + oldNote() +
-      '<span class="spacer"></span>' + (state.tab !== 'history' && !readOnly() ? '<button class="ib" data-pick aria-label="Comment on an element (C)" title="Comment on an element (C)" aria-pressed="' + state.picking + '">' + I.comment + '</button>' : '') + tabsHtml() + '<a class="ib" href="' + frameSrc() + '" target="_blank" rel="noopener" aria-label="Open in a new tab" title="Open in a new tab">' + I.open + '</a></div>' +
+    if (state.tab === 'history') state.picking = false;
+    $('#main').innerHTML = '<div class="card">' + barHtml() +
       '<div class="body" id="body">' + (state.tab === 'history'
         ? '<ul class="versions" id="versions"></ul><div class="diffpane" id="diffpane"></div>'
-        : '<iframe class="page" id="frame" title="' + esc(m.name) + '" sandbox="allow-scripts allow-popups allow-forms" src="' + frameSrc() + '?inspect=1"></iframe><div id="ppop"></div>' + (state.tab === 'comments' ? fbHtml() : '')) +
+        : state.edit
+        ? '<div class="editor"><textarea id="src" spellcheck="false" aria-label="' + esc(m.entry) + ' source"></textarea><div class="stage w-desktop"><iframe class="page" id="frame" title="Preview" sandbox="allow-scripts allow-popups allow-forms" src="' + frameSrc() + frameQuery() + '&edit=1"></iframe></div></div>'
+        : '<div class="stage w-' + (m.type === 'html' ? state.view.width : 'desktop') + '"><iframe class="page" id="frame" title="' + esc(m.name) + '" sandbox="allow-scripts allow-popups allow-forms" src="' + frameSrc() + frameQuery() + '"></iframe></div><div id="ppop"></div>' + (state.tab === 'comments' ? fbHtml() : '')) +
       '</div></div>';
+    wireEditor();
     if (state.tab === 'history') renderHistory();
     if (state.tab === 'comments') paintFeedback();
+    paintMenus();
   }
+  wireBar();
+  paintTabs();
   wireCommon();
   writeHash();
 }
@@ -387,7 +883,7 @@ function paintPick() {
   const r = frame.getBoundingClientRect();
   const x = r.left - body.left + state.pick.anchor.x * r.width;
   const y = r.top - body.top + state.pick.anchor.y * r.height;
-  host.innerHTML = '<div class="cv-pop pv-pop" role="dialog" aria-label="Comment">' + targetHtml(state.pick.anchor.element) + sayHtml('pick', 'Add a comment') + '</div>';
+  host.innerHTML = '<div class="cv-pop pv-pop" role="dialog" aria-label="Comment">' + sayHtml('pick', 'Add a comment') + '</div>';
   const pop = host.firstChild;
   pop.style.left = Math.max(8, Math.min(body.width - 272, x + 12)) + 'px';
   pop.style.top = Math.max(8, Math.min(body.height - pop.offsetHeight - 8, y + 12)) + 'px';
@@ -409,7 +905,7 @@ async function viewVersion(v) {
 async function renderHistory() {
   const d = state.detail;
   $('#versions').innerHTML = d.history.map((h, i) => {
-    const who = h.agent === 'external' ? 'by hand' : h.agent && h.agent.indexOf('person:') === 0 ? h.agent.slice(7) : h.agent;
+    const who = whoMade(h);
     return '<li><button data-v="' + h.version + '" aria-current="' + (h.version === state.diffFor) + '"><span class="name">' + esc(h.summary) + '</span><span class="meta">' + [who, i === 0 ? 'latest' : '', ago(h.date)].filter(Boolean).map(esc).join(' · ') + '</span></button></li>';
   }).join('');
   $('#versions').querySelectorAll('button').forEach((b) => (b.onclick = () => { state.diffFor = b.dataset.v; renderHistory(); }));
@@ -442,26 +938,18 @@ function boardName(id) {
   for (const p of (state.detail.canvas || { pages: [] }).pages) for (const b of p.artboards) if (b.id === id) return b.name;
   return id;
 }
-function targetName(el) {
-  if (!el) return '';
-  return el.tag + (el.text && el.tag !== 'page' ? ' “' + (el.text.length > 40 ? el.text.slice(0, 39) + '…' : el.text) + '”' : '');
-}
-function targetHtml(el) {
-  return el ? '<span class="target" title="' + esc(el.selector) + '">' + esc(targetName(el)) + '</span>' : '';
-}
 function threadMeta(t) {
   const last = t.messages[t.messages.length - 1];
-  const where = t.anchor && t.anchor.artboard ? boardName(t.anchor.artboard) : '';
+  const where = t.anchor && t.anchor.artboard ? boardName(t.anchor.artboard) : t.anchor && t.anchor.model ? modelPlace(t.anchor.model) : '';
   const who = t.messages.length > 1 && last.author.kind === 'agent' ? last.author.name + ' replied' : t.messages[0].author.name + ' · ' + ago(t.messages[0].at);
-  const el = t.anchor && t.anchor.element ? targetName(t.anchor.element) : '';
-  return [where, el, who, t.status === 'addressed' ? 'addressed' : ''].filter(Boolean).map(esc).join(' · ');
+  return [where, who, t.status === 'addressed' ? 'addressed' : ''].filter(Boolean).map(esc).join(' · ');
 }
-function agentName(n) { return !n || n === 'cli' || n === 'mcp' ? 'An agent' : n; }
+function agentLabel(n) { return !n || n === 'cli' || n === 'mcp' ? 'An agent' : n; }
 /** Where an agent is with this comment: waiting, picked up, working (a live heartbeat), or changed. */
 function progressHtml(t) {
   const p = t.progress;
   if (!p) return '';
-  const who = agentName(p.agent);
+  const who = agentLabel(p.agent);
   const text = p.state === 'waiting' ? 'Waiting for an agent to pick this up'
     : p.state === 'picked' ? who + ' picked this up · ' + ago(p.at)
     : p.state === 'working' ? who + ' is working on it' + (p.note ? ': ' + p.note : '')
@@ -480,6 +968,7 @@ function fbHtml() {
     '</header><ul id="fblist"></ul>' + (isCanvas() || readOnly() ? '' : '<div class="compose">' + sayHtml('new', 'Comment for the agent') + '</div>') + '</aside>';
 }
 function paintFeedback() {
+  sendPins();
   const list = $('#fblist');
   if (!list) return;
   const ts = threads(state.fbShow);
@@ -558,24 +1047,7 @@ function currentPage() {
   return pages.find((p) => p.id === cv.page) || pages[0];
 }
 function canvasHtml() {
-  const m = state.detail.manifest;
-  const pages = state.detail.canvas.pages;
-  const n = openCount();
   return '<div class="cv tool-' + cv.tool + '" id="cv" tabindex="0" aria-label="Canvas"><div class="cv-world" id="world"></div>' +
-    '<div class="float left cv-ui">' +
-      '<a class="ib" href="#/" data-back aria-label="Back to exhibits" title="Back to exhibits">' + I.back + '</a>' +
-      '<span class="title" title="' + esc(m.name) + '">' + esc(m.name) + '</span>' + agentHtml() +
-      (pages.length > 1 ? '<div class="menuwrap"><button class="tb" data-menu="pages" aria-haspopup="menu" aria-expanded="false"><span id="pagename"></span>' + I.down + '</button><div id="pagesmenu"></div></div>' : '') +
-      '<span class="sep"></span>' +
-      '<button class="ib" data-tool="select" aria-label="Select and move (V)" title="Select and move (V)" aria-pressed="' + (cv.tool === 'select') + '">' + I.select + '</button>' +
-      '<button class="ib" data-tool="comment" aria-label="Comment (C)" title="Comment (C)" aria-pressed="' + (cv.tool === 'comment') + '">' + I.comment + '</button>' +
-    '</div>' +
-    (readOnly() ? '<span class="note banner cv-ui">Viewing ' + short(state.version) + ' · read only<button data-latest>Back to latest</button></span>' : '') +
-    '<div class="float right cv-ui">' +
-      '<button class="tb" data-tab="' + (state.tab === 'comments' ? 'preview' : 'comments') + '" aria-pressed="' + (state.tab === 'comments') + '" aria-label="Comments" title="Comments">' + I.comment + '<span id="count">' + n + '</span></button>' +
-      '<button class="ib" data-tab="history" aria-label="History" title="History">' + I.history + '</button>' +
-      '<div class="menuwrap"><button class="tb zoom" data-menu="zoom" aria-haspopup="menu" aria-expanded="false"><span id="zoom"></span>' + I.down + '</button><div id="zoommenu"></div></div>' +
-    '</div>' +
     '<div id="pop"></div>' + (state.tab === 'comments' ? fbHtml() : '') + '</div>';
 }
 
@@ -584,9 +1056,6 @@ function mountCanvas() {
   if (cv.id !== state.current) { cv.id = state.current; cv.page = null; cv.fitted = {}; cv.sel = null; cv.live = null; cv.pop = null; }
   if (!state.detail.canvas.pages.some((p) => p.id === cv.page)) cv.page = state.detail.canvas.pages[0].id;
   cv.menu = null;
-  el.querySelectorAll('[data-tool]').forEach((b) => (b.onclick = () => setTool(b.dataset.tool)));
-  el.querySelectorAll('[data-menu]').forEach((b) => (b.onclick = () => { cv.menu = cv.menu === b.dataset.menu ? null : b.dataset.menu; paintMenus(); }));
-  el.querySelector('[data-back]').onclick = (e) => { e.preventDefault(); select(null); };
   el.addEventListener('wheel', onWheel, { passive: false });
   el.addEventListener('pointerdown', onDown);
   el.addEventListener('pointermove', onMove);
@@ -601,6 +1070,14 @@ function mountCanvas() {
 }
 
 function paintMenus() {
+  const vm = $('#versionsmenu');
+  if (vm && state.detail) {
+    vm.innerHTML = cv.menu === 'versions' ? versionsMenu() : '';
+    vm.querySelectorAll('[data-ver]').forEach((b) => (b.onclick = () => { cv.menu = null; viewVersion(b.dataset.ver); }));
+    vm.querySelectorAll('[data-history]').forEach((b) => (b.onclick = () => { cv.menu = null; go(state.tab === 'history' ? 'preview' : 'history'); }));
+    vm.querySelectorAll('[data-openext]').forEach((a) => (a.onclick = () => { cv.menu = null; paintMenus(); }));
+  }
+  document.querySelectorAll('[data-menu]').forEach((b) => b.setAttribute('aria-expanded', String(cv.menu === b.dataset.menu)));
   if (!$('#cv')) return;
   const pages = state.detail.canvas.pages;
   const pn = $('#pagename');
@@ -706,7 +1183,7 @@ function popTarget() {
 function placePop(node, at) {
   const r = $('#cv').getBoundingClientRect();
   node.style.left = Math.max(8, Math.min(r.width - 272, at.x + 22)) + 'px';
-  node.style.top = Math.max(64, Math.min(r.height - node.offsetHeight - 8, at.y - 34)) + 'px';
+  node.style.top = Math.max(8, Math.min(r.height - node.offsetHeight - 8, at.y - 34)) + 'px';
 }
 function paintPop() {
   const host = $('#pop');
@@ -723,9 +1200,9 @@ function paintPop() {
     const resolveBtn = readOnly() ? '' : t.status === 'resolved'
       ? '<button class="ib" data-status="open" data-t="' + t.id + '" aria-label="Reopen" title="Reopen">' + I.undo + '</button>'
       : '<button class="ib" data-status="resolved" data-t="' + t.id + '" aria-label="Resolve" title="Resolve">' + I.check + '</button>';
-    inner = '<div class="top"><b>' + esc(t.messages[0].author.name) + '</b><span class="meta">' + ago(t.messages[0].at) + (t.status === 'addressed' ? ' · addressed' : '') + '</span>' + resolveBtn + '</div>' + targetHtml(t.anchor && t.anchor.element) + '<p>' + esc(t.messages[0].body) + '</p>' + msgsHtml(t, 1) + progressHtml(t) + (readOnly() ? '' : sayHtml(t.id, 'Reply'));
+    inner = '<div class="top"><b>' + esc(t.messages[0].author.name) + '</b><span class="meta">' + ago(t.messages[0].at) + (t.status === 'addressed' ? ' · addressed' : '') + '</span>' + resolveBtn + '</div><p>' + esc(t.messages[0].body) + '</p>' + msgsHtml(t, 1) + progressHtml(t) + (readOnly() ? '' : sayHtml(t.id, 'Reply'));
   } else {
-    inner = targetHtml(cv.pop.anchor && cv.pop.anchor.element) + sayHtml('new', 'Add a comment');
+    inner = sayHtml('new', 'Add a comment');
   }
   host.innerHTML = '<div class="cv-pop cv-ui" role="dialog" aria-label="Comment">' + inner + '</div>';
   placePop(host.firstChild, target.at);
@@ -763,7 +1240,7 @@ function fit() {
   if (!page.artboards.length) { cv.z = 1; cv.tx = r.width / 2; cv.ty = r.height / 2; return applyTransform(); }
   const minX = Math.min(...page.artboards.map((b) => b.x)), minY = Math.min(...page.artboards.map((b) => b.y));
   const maxX = Math.max(...page.artboards.map((b) => b.x + b.width)), maxY = Math.max(...page.artboards.map((b) => b.y + b.height));
-  const padX = 64, top = 96, bottom = 48;
+  const padX = 64, top = 56, bottom = 48;
   cv.z = Math.max(0.05, Math.min(1, Math.min((r.width - padX * 2) / (maxX - minX), (r.height - top - bottom) / (maxY - minY))));
   cv.tx = (r.width - (maxX - minX) * cv.z) / 2 - minX * cv.z;
   cv.ty = top + (r.height - top - bottom - (maxY - minY) * cv.z) / 2 - minY * cv.z;
@@ -785,7 +1262,7 @@ function setTool(t) {
   const el = $('#cv');
   if (!el) return;
   el.className = 'cv tool-' + t + (cv.space ? ' space' : '');
-  el.querySelectorAll('[data-tool]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.tool === t)));
+  document.querySelectorAll('[data-tool]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.tool === t)));
   syncInspect();
   if (cv.pop && !cv.pop.thread) closePop();
   paintCanvas();
@@ -808,7 +1285,6 @@ function boardAt(target) {
 function onDown(e) {
   const el = $('#cv');
   if (e.target.closest('.cv-ui, .fb')) return;
-  if (cv.menu) { cv.menu = null; paintMenus(); }
   el.focus({ preventScroll: true });
   const pin = e.target.closest('button.pin');
   if (pin) { openThread(pin.dataset.thread); return; }
@@ -896,19 +1372,18 @@ async function refresh(ids) {
     state.detail = detail;
     if (!state.detail.canvas.pages.some((p) => p.id === cv.page)) cv.page = state.detail.canvas.pages[0].id;
     paintCanvas();
-    paintMenus();
-    const count = $('#count');
-    if (count) count.textContent = String(openCount());
+    repaintBar();
     if (state.tab === 'comments') paintFeedback();
     paintPop();
     return;
   }
   state.detail = detail;
+  // While editing, leave the editor alone; a newer version shows up as a conflict on save.
+  if (state.edit) return repaintBar();
   // Same version: only comments changed, so repaint them and leave the exhibit frame alone.
   if (sameVersion && (state.tab !== 'comments' || $('#fb'))) {
     paintFeedback();
-    const tab = document.querySelector('[data-tab="comments"]');
-    if (tab) tab.textContent = 'Comments' + (openCount() ? ' ' + openCount() : '');
+    repaintBar();
     return;
   }
   render();
@@ -939,14 +1414,28 @@ function connect() {
 }
 
 // ---- keys -----------------------------------------------------------------------
+// WebKit (the macOS app) treats Backspace outside a text field as "go back", which would
+// step through previously opened tabs.
+const editable = (t) => t && t.closest && !!t.closest('input, textarea, select, [contenteditable=""], [contenteditable="true"]');
 document.addEventListener('keydown', (e) => {
+  if (e.key === 'Backspace' && !editable(e.target)) e.preventDefault();
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); return togglePicker(); }
+  if (e.key === 'Escape' && $('#modal').firstChild) return closeSettings();
+  if (state.edit) {
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') { e.preventDefault(); return saveEdit(false); }
+    if (e.key === 'Escape') { const c = document.querySelector('[data-edcancel]'); if (c) c.click(); }
+    return;
+  }
   if (e.target.closest('textarea, input, select')) return;
+  if (e.key === 'Escape' && cv.menu) { cv.menu = null; return paintMenus(); }
   const k = e.key.toLowerCase();
+  if (k === '/' && horizontal()) { e.preventDefault(); togglePicker(true); return; }
   if (k === '/' && !$('#cv')) { e.preventDefault(); $('#search').classList.add('on'); $('#q').focus(); return; }
   if (!$('#cv')) {
     if (!$('#frame') || readOnly() || e.metaKey || e.ctrlKey || e.altKey) return;
     if (k === 'escape' && state.picking) { if (state.pick) closePick(); else setPicking(false); return; }
     if (k === 'c') setPicking(!state.picking);
+    if (k === 'e' && document.querySelector('[data-edit]')) { e.preventDefault(); startEdit(); }
     return;
   }
   if (k === ' ') { if (!cv.space) { cv.space = true; $('#cv').classList.add('space'); } e.preventDefault(); return; }
@@ -966,7 +1455,14 @@ document.addEventListener('keydown', (e) => {
   if (k === 'c') setTool('comment');
 });
 document.addEventListener('keyup', (e) => { if (e.key === ' ' && $('#cv')) { cv.space = false; $('#cv').classList.remove('space'); } });
-document.addEventListener('pointerdown', (e) => { if (cv.menu && !e.target.closest('.menuwrap')) { cv.menu = null; paintMenus(); } });
+document.addEventListener('pointerdown', (e) => {
+  if (cv.menu && !e.target.closest('.menuwrap')) { cv.menu = null; paintMenus(); }
+});
+$('#addTab').onclick = () => togglePicker(true);
+$('#addTab').title = 'Open an exhibit (' + MOD + 'K)';
+document.querySelectorAll('[data-find]').forEach((b) => (b.title = 'Search exhibits (' + MOD + 'K)'));
+document.querySelectorAll('[data-find]').forEach((b) => (b.onclick = () => togglePicker(true)));
+document.querySelectorAll('[data-settings]').forEach((b) => (b.onclick = () => openSettings()));
 
 $('#searchBtn').onclick = () => { const s = $('#search'); s.classList.toggle('on'); if (s.classList.contains('on')) $('#q').focus(); else { $('#q').value = ''; state.q = ''; renderList(); } };
 $('#q').oninput = (e) => { state.q = e.target.value; renderList(); };
@@ -982,6 +1478,27 @@ function inspectMode(frame) {
 function frames() {
   return Array.from(document.querySelectorAll('#frame, #world iframe'));
 }
+/** A comment's place on a 3D model, as the CAD frame sent it. */
+function cleanModel(o) {
+  if (!o || typeof o !== 'object') return null;
+  const v = (a) => Array.isArray(a) && a.length === 3 && a.every((n) => typeof n === 'number' && isFinite(n)) ? a.slice() : null;
+  const point = v(o.point);
+  if (!point) return null;
+  const edge = Array.isArray(o.edge) && o.edge.length === 2 && v(o.edge[0]) && v(o.edge[1]) ? [v(o.edge[0]), v(o.edge[1])] : undefined;
+  return { part: String(o.part || 'part').slice(0, 200), face: Number.isInteger(o.face) && o.face > 0 ? o.face : undefined, point, normal: v(o.normal) || undefined, edge, file: state.detail.manifest.entry };
+}
+function modelPlace(md) {
+  return (md.edge ? 'Edge' : md.face ? 'Face ' + md.face : 'Point') + ' of ' + md.part;
+}
+/** Shows comments pinned to a 3D model as pins in its frame. */
+function sendPins() {
+  const f = $('#frame');
+  if (!f || !f.contentWindow || !state.detail || state.detail.manifest.type !== 'cad') return;
+  const pins = (state.detail.comments || [])
+    .filter((t) => t.anchor && t.anchor.model && (state.fbShow === 'all' || t.status !== 'resolved'))
+    .map((t) => ({ id: t.id, point: t.anchor.model.point, label: (t.messages[0].author.name || '?').charAt(0).toUpperCase(), title: modelPlace(t.anchor.model) + ': ' + t.messages[0].body.slice(0, 80), on: state.openThread === t.id, done: t.status !== 'open' }));
+  f.contentWindow.postMessage({ arteffect: 1, type: 'pins', pins }, '*');
+}
 function syncInspect() {
   for (const f of frames()) if (f.contentWindow) f.contentWindow.postMessage(Object.assign({ arteffect: 1, type: 'mode' }, inspectMode(f)), '*');
 }
@@ -992,8 +1509,15 @@ window.addEventListener('message', (e) => {
   const frame = frames().find((f) => f.contentWindow === e.source);
   if (!frame) return;
   const m = e.data;
-  if (m.type === 'ready') return frame.contentWindow.postMessage(Object.assign({ arteffect: 1, type: 'mode' }, inspectMode(frame)), '*');
+  if (m.type === 'ready') { frame.contentWindow.postMessage(Object.assign({ arteffect: 1, type: 'mode' }, inspectMode(frame)), '*'); return sendPins(); }
+  if (m.type === 'thread' && frame.id === 'frame') {
+    const id = String(m.id || '');
+    state.openThread = id;
+    if (state.tab !== 'comments') { state.tab = 'comments'; return render(); }
+    return paintFeedback();
+  }
   if (m.type === 'key') {
+    if (m.key === 'find') return togglePicker();
     if (m.key === 'escape') { if (frame.id === 'frame') return state.pick ? closePick() : setPicking(false); return cv.pop ? closePop() : setTool('select'); }
     if (frame.id === 'frame') return m.key === 'c' ? setPicking(!state.picking) : setPicking(false);
     return setTool(m.key === 'c' ? 'comment' : 'select');
@@ -1010,7 +1534,8 @@ window.addEventListener('message', (e) => {
   if (frame.id === 'frame') {
     if (!state.picking) return;
     if (element) element.file = state.detail.manifest.entry;
-    state.pick = { anchor: { x: fx, y: fy, element } };
+    const model = cleanModel(m.model);
+    state.pick = { anchor: model ? { x: fx, y: fy, model } : { x: fx, y: fy, element } };
     return paintPick();
   }
   if (cv.tool !== 'comment') return;
@@ -1024,10 +1549,13 @@ window.addEventListener('message', (e) => {
 });
 
 (async () => {
+  applyLayout();
   await loadList();
   try { state.agents = (await api('/api/presence')).agents; } catch {}
   const h = readHash();
-  await select(h.id || (state.exhibits[0] && state.exhibits[0].id) || null, h.version, h.tab);
+  // With tabs along the top, come back to the last open tab.
+  const last = horizontal() && prefs.open.find((id) => state.exhibits.some((a) => a.id === id));
+  await select(h.id || last || (state.exhibits[0] && state.exhibits[0].id) || null, h.version, h.tab);
   connect();
 })();
 </script>

@@ -5,11 +5,13 @@ import type { AddressInfo } from 'node:net';
 import { marked } from 'marked';
 import { userInfo } from 'node:os';
 import { addComment, updateThread } from '../comments.js';
-import { parseCanvas, type Manifest } from '../manifest.js';
-import { NotFoundError, type ElementAnchor } from '../store.js';
+import { parseCanvas, textOf, type Manifest } from '../manifest.js';
+import { CAD_PAGE, vendorFile } from './cad.js';
+import { NotFoundError, VersionConflictError, type ElementAnchor, type ModelAnchor, type Vec3 } from '../store.js';
 import { livePresence } from '../presence.js';
 import { isFresh, readActivity } from '../activity.js';
 import { deliveries } from '../delivery.js';
+import { readSettings, updateSettings } from '../settings.js';
 import type { CommentThread, HistoryEntry } from '../store.js';
 import type { Workspace } from '../workspace.js';
 import { APP_HTML } from './app.js';
@@ -44,6 +46,24 @@ const MIME: Record<string, string> = {
   md: 'text/markdown; charset=utf-8',
   csv: 'text/csv; charset=utf-8',
   txt: 'text/plain; charset=utf-8',
+  mmd: 'text/plain; charset=utf-8',
+  png: 'image/png',
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  gif: 'image/gif',
+  webp: 'image/webp',
+  glb: 'model/gltf-binary',
+  gltf: 'model/gltf+json',
+  bin: 'application/octet-stream',
+  stl: 'model/stl',
+  obj: 'model/obj',
+  '3mf': 'model/3mf',
+  ply: 'application/octet-stream',
+  step: 'model/step',
+  stp: 'model/step',
+  iges: 'model/iges',
+  igs: 'model/iges',
+  brep: 'application/octet-stream',
 };
 
 function mimeFor(path: string): string {
@@ -54,9 +74,11 @@ function mimeFor(path: string): string {
  * The content security policy for one exhibit: nothing outside the exhibit
  * loads unless its manifest lists the host under permissions.network.
  */
-export function contentSecurityPolicy(manifest: Manifest): string {
+export function contentSecurityPolicy(manifest: Manifest, origin?: string): string {
   const hosts = (manifest.permissions?.network ?? []).filter((h) => /^[a-z0-9.-]+(:\d+)?$/i.test(h)).map((h) => `https://${h}`);
-  const src = ["'self'", ...hosts].join(' ');
+  // Exhibit frames are sandboxed with an opaque origin, and WebKit (Safari, the macOS app)
+  // does not match 'self' there, so the content origin is also named outright.
+  const src = ["'self'", ...(origin ? [origin] : []), ...hosts].join(' ');
   return [
     "default-src 'none'",
     `script-src ${src} 'unsafe-inline'`,
@@ -71,6 +93,161 @@ export function contentSecurityPolicy(manifest: Manifest): string {
   ].join('; ');
 }
 
+/**
+ * The CAD viewer reads STEP, IGES and BREP with OpenCascade compiled to WebAssembly, whose
+ * bindings build functions at runtime. The page is arteffect's own (the exhibit supplies only
+ * the model file), so it alone may run wasm and eval.
+ */
+function cadPolicy(csp: string): string {
+  return csp.replace(/script-src ([^;]*)/, "script-src $1 'wasm-unsafe-eval' 'unsafe-eval'");
+}
+
+/** Mermaid draws in the page from text, using the vendored build on the content origin. */
+const mermaidScript = (theme: 'auto' | 'light' | 'dark') => {
+  const t = theme === 'auto' ? "matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'default'" : theme === 'dark' ? "'dark'" : "'default'";
+  return `<script src="/__arteffect/vendor/mermaid/mermaid.min.js"></script><script>mermaid.initialize({ startOnLoad: true, securityLevel: 'strict', theme: ${t} });</script>`;
+};
+
+/**
+ * A standalone diagram fills the frame and pans and zooms: scroll or pinch to zoom
+ * toward the pointer, drag to pan, double-click (or the bar's Fit) to fit it again.
+ */
+const PANZOOM = String.raw`
+mermaid.initialize({ startOnLoad: false, securityLevel: 'strict', theme: THEME });
+const stage = document.getElementById('stage');
+const pre = stage.querySelector('pre.mermaid');
+let x = 0, y = 0, k = 1, w = 0, h = 0;
+const apply = () => { pre.style.transform = 'translate(' + x + 'px,' + y + 'px) scale(' + k + ')'; };
+function fit() {
+  const pad = 32, W = stage.clientWidth - pad * 2, H = stage.clientHeight - pad * 2;
+  k = Math.min(W / w, H / h, 4);
+  x = (stage.clientWidth - w * k) / 2;
+  y = (stage.clientHeight - h * k) / 2;
+  apply();
+}
+function zoomAt(f, cx, cy) {
+  const nk = Math.min(Math.max(k * f, 0.05), 40);
+  x = cx - (cx - x) * (nk / k);
+  y = cy - (cy - y) * (nk / k);
+  k = nk;
+  apply();
+}
+function size(refit) {
+  const svg = pre.querySelector('svg');
+  if (!svg) return;
+  const vb = svg.viewBox.baseVal;
+  w = vb && vb.width ? vb.width : svg.getBoundingClientRect().width;
+  h = vb && vb.height ? vb.height : svg.getBoundingClientRect().height;
+  svg.style.maxWidth = 'none';
+  svg.setAttribute('width', w);
+  svg.setAttribute('height', h);
+  if (refit) fit();
+  pre.style.visibility = 'visible';
+}
+mermaid.run({ nodes: [pre] }).then(() => size(true));
+// While a person edits the source, the viewer sends drafts to redraw. A draft that doesn't
+// parse keeps the last good drawing and shows the error.
+let drafts = 0;
+const err = document.createElement('div');
+err.style.cssText = 'position:fixed;left:12px;right:12px;bottom:12px;padding:8px 10px;border-radius:6px;background:#fdecea;color:#8a1c12;font:12px/1.4 ui-monospace,Menlo,monospace;white-space:pre-wrap;display:none';
+document.body.append(err);
+window.addEventListener('message', async (e) => {
+  const m = e.data;
+  if (!m || m.arteffect !== 1 || m.type !== 'draft' || typeof m.text !== 'string') return;
+  const n = ++drafts;
+  try {
+    const out = await mermaid.render('draft' + n, m.text);
+    if (n !== drafts) return;
+    pre.innerHTML = out.svg;
+    err.style.display = 'none';
+    // Keep the person's zoom while the drawing keeps its size; refit when it grows or shrinks.
+    const ow = w, oh = h;
+    size(false);
+    if (Math.abs(w - ow) > 1 || Math.abs(h - oh) > 1) fit();
+  } catch (ex) {
+    if (n !== drafts) return;
+    err.textContent = String(ex && ex.message || ex).split('\n').slice(0, 4).join('\n');
+    err.style.display = 'block';
+    document.querySelectorAll('body > [id^="ddraft"]').forEach((el) => el.remove());
+  }
+});
+stage.addEventListener('wheel', (e) => {
+  e.preventDefault();
+  const r = stage.getBoundingClientRect();
+  // Pinch and ctrl-wheel zoom faster; a plain wheel or two-finger scroll zooms gently.
+  zoomAt(Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0025)), e.clientX - r.left, e.clientY - r.top);
+}, { passive: false });
+let drag = null;
+stage.addEventListener('pointerdown', (e) => {
+  if (e.button !== 0) return;
+  drag = { px: e.clientX, py: e.clientY, x, y };
+  stage.setPointerCapture(e.pointerId);
+  stage.classList.add('dragging');
+});
+stage.addEventListener('pointermove', (e) => {
+  if (!drag) return;
+  x = drag.x + e.clientX - drag.px;
+  y = drag.y + e.clientY - drag.py;
+  apply();
+});
+const end = () => { drag = null; stage.classList.remove('dragging'); };
+stage.addEventListener('pointerup', end);
+stage.addEventListener('pointercancel', end);
+stage.addEventListener('dblclick', fit);
+window.addEventListener('resize', () => { if (w) fit(); });
+const center = (f) => zoomAt(f, stage.clientWidth / 2, stage.clientHeight / 2);
+window.addEventListener('keydown', (e) => {
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  if (e.key === '+' || e.key === '=') center(1.25);
+  else if (e.key === '-') center(0.8);
+  else if (e.key === '0' || e.key === 'f') fit();
+});
+window.addEventListener('message', (e) => {
+  const m = e.data;
+  if (!m || m.type !== 'view') return;
+  if (m.fit) fit();
+  if (m.zoom) center(m.zoom > 0 ? 1.25 : 0.8);
+});
+`;
+
+function mermaidBlock(source: string, dark: boolean): string {
+  return `<div id="stage"><pre class="mermaid">${escapeHtml(source)}</pre></div><script src="/__arteffect/vendor/mermaid/mermaid.min.js"></script><script>${PANZOOM.replace('THEME', dark ? "'dark'" : "'default'")}</script>`;
+}
+
+/** In edit mode, a Markdown page re-renders drafts the viewer sends while a person types. */
+const MARKDOWN_DRAFTS = `<script src="/__arteffect/vendor/marked/marked.umd.js"></script><script src="/__arteffect/vendor/mermaid/mermaid.min.js"></script><script>
+mermaid.initialize({ startOnLoad: false, securityLevel: 'strict', theme: matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'default' });
+let drafts = 0;
+window.addEventListener('message', async (e) => {
+  const m = e.data;
+  if (!m || m.arteffect !== 1 || m.type !== 'draft' || typeof m.text !== 'string') return;
+  const n = ++drafts;
+  const html = await marked.parse(m.text, { async: true });
+  if (n !== drafts) return;
+  let main = document.getElementById('draft');
+  if (!main) {
+    main = document.createElement('main');
+    main.id = 'draft';
+    Array.from(document.body.childNodes).forEach((c) => { if (!(c.nodeType === 1 && (c.tagName === 'SCRIPT' || c.hasAttribute('data-arteffect-ui')))) c.remove(); });
+    document.body.prepend(main);
+  }
+  main.innerHTML = html;
+  main.querySelectorAll('pre > code.language-mermaid').forEach((c) => { const p = c.parentNode; p.className = 'mermaid'; p.textContent = c.textContent; });
+  const nodes = main.querySelectorAll('pre.mermaid');
+  if (nodes.length) { try { await mermaid.run({ nodes }); } catch {} }
+});
+</script>`;
+
+/** Turns mermaid code fences in rendered Markdown into diagrams. */
+export function withMermaid(html: string): string {
+  let found = false;
+  const out = html.replace(/<pre><code class="language-mermaid">([\s\S]*?)<\/code><\/pre>/g, (_, code: string) => {
+    found = true;
+    return `<pre class="mermaid">${code}</pre>`;
+  });
+  return found ? out + mermaidScript('auto') : out;
+}
+
 const MARKDOWN_STYLE = `
   :root { color-scheme: light dark; --fg:#1f2328; --bg:#ffffff; --muted:#59636e; --line:#d1d9e0; --code:#f6f8fa; }
   @media (prefers-color-scheme: dark) { :root { --fg:#e6edf3; --bg:#0d1117; --muted:#9198a1; --line:#3d444d; --code:#151b23; } }
@@ -78,9 +255,82 @@ const MARKDOWN_STYLE = `
   h1, h2, h3 { line-height: 1.25; } h1, h2 { border-bottom: 1px solid var(--line); padding-bottom: .3em; }
   code, pre { font: 13px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; background: var(--code); border-radius: 6px; }
   code { padding: .15em .35em; } pre { padding: 14px 16px; overflow: auto; } pre code { padding: 0; background: none; }
+  pre.mermaid { background: none; text-align: center; }
   table { border-collapse: collapse; } th, td { border: 1px solid var(--line); padding: 6px 12px; }
   blockquote { margin: 0; padding: 0 1em; color: var(--muted); border-left: 4px solid var(--line); }
   img { max-width: 100%; } a { color: #4493f8; }`;
+
+const SOURCE_STYLE = `
+  :root { color-scheme: light dark; --fg:#1f2328; --bg:#ffffff; --muted:#59636e; --line:#d1d9e0; --head:#f6f8fa; }
+  @media (prefers-color-scheme: dark) { :root { --fg:#e6edf3; --bg:#0d1117; --muted:#9198a1; --line:#3d444d; --head:#151b23; } }
+  body { margin: 0; color: var(--fg); background: var(--bg); font: 13px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  pre { margin: 0; padding: 20px 24px; font: 13px/1.6 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; word-break: break-word; }
+  table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+  th, td { padding: 7px 14px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; white-space: nowrap; }
+  th { position: sticky; top: 0; background: var(--head); font-weight: 600; }
+  td.n, th.n { text-align: right; }`;
+
+/** Splits one CSV or TSV line, honouring double quotes. */
+function splitRow(line: string, sep: string): string[] {
+  const out: string[] = [];
+  let cur = '';
+  let quoted = false;
+  for (let i = 0; i < line.length; i++) {
+    const c = line[i];
+    if (quoted) {
+      if (c === '"' && line[i + 1] === '"') { cur += '"'; i++; }
+      else if (c === '"') quoted = false;
+      else cur += c;
+    } else if (c === '"') quoted = true;
+    else if (c === sep) { out.push(cur); cur = ''; }
+    else cur += c;
+  }
+  out.push(cur);
+  return out;
+}
+
+/** Rows for a data exhibit shown as a table: a JSON array, or CSV/TSV. Null when it isn't tabular. */
+export function tableRows(file: string, text: string): { head: string[]; rows: string[][] } | null {
+  const ext = file.split('.').pop()?.toLowerCase();
+  const cell = (v: unknown) => (v === null || v === undefined ? '' : typeof v === 'object' ? JSON.stringify(v) : String(v));
+  if (ext === 'csv' || ext === 'tsv') {
+    const lines = text.split(/\r?\n/).filter((l) => l.trim() !== '');
+    if (!lines.length) return null;
+    const sep = ext === 'tsv' ? '\t' : ',';
+    const [head, ...rest] = lines.map((l) => splitRow(l, sep));
+    return { head, rows: rest };
+  }
+  let data: unknown;
+  try { data = JSON.parse(text); } catch { return null; }
+  if (data && typeof data === 'object' && !Array.isArray(data)) {
+    // { "rows": [...] } and similar: use the first array value.
+    const inner = Object.values(data as Record<string, unknown>).find(Array.isArray);
+    if (!inner) return null;
+    data = inner;
+  }
+  if (!Array.isArray(data) || !data.length) return null;
+  if (data.every((r) => Array.isArray(r))) {
+    const [head, ...rest] = data as unknown[][];
+    return { head: head.map(cell), rows: rest.map((r) => r.map(cell)) };
+  }
+  if (!data.every((r) => r && typeof r === 'object')) return { head: ['value'], rows: data.map((r) => [cell(r)]) };
+  const head = [...new Set(data.flatMap((r) => Object.keys(r as object)))];
+  return { head, rows: data.map((r) => head.map((k) => cell((r as Record<string, unknown>)[k]))) };
+}
+
+function tableHtml(t: { head: string[]; rows: string[][] }): string {
+  const num = (v: string) => v !== '' && !Number.isNaN(Number(v));
+  const numeric = t.head.map((_, i) => t.rows.length > 0 && t.rows.every((r) => (r[i] ?? '') === '' || num(r[i])));
+  return `<table><thead><tr>${t.head.map((h, i) => `<th${numeric[i] ? ' class="n"' : ''}>${escapeHtml(h)}</th>`).join('')}</tr></thead><tbody>${t.rows
+    .map((r) => `<tr>${t.head.map((_, i) => `<td${num(r[i] ?? '') ? ' class="n"' : ''}>${escapeHtml(r[i] ?? '')}</td>`).join('')}</tr>`)
+    .join('')}</tbody></table>`;
+}
+
+const SVG_BG: Record<string, string> = {
+  checker: 'background-color:#fff;background-image:linear-gradient(45deg,#eee 25%,transparent 25%,transparent 75%,#eee 75%),linear-gradient(45deg,#eee 25%,transparent 25%,transparent 75%,#eee 75%);background-size:20px 20px;background-position:0 0,10px 10px',
+  light: 'background:#fff',
+  dark: 'background:#1b1b1a',
+};
 
 function escapeHtml(s: string): string {
   return s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
@@ -116,6 +366,49 @@ function cleanElement(e: unknown): ElementAnchor | undefined {
   return { selector, tag: str(o.tag, 120) ?? 'element', text: str(o.text, 300), html: str(o.html, 2000), file: str(o.file, 300) };
 }
 
+/**
+ * An SVG file made ready to sit inline in a page: no XML prolog or doctype, the root marked
+ * so comment selectors start at it, and a viewBox so it can scale to fit.
+ */
+export function inlineSvg(text: string, actual = false): string {
+  const body = text.replace(/^\uFEFF?\s*(<\?xml[\s\S]*?\?>\s*)?(<!DOCTYPE[^>]*>\s*)?/i, '');
+  return body.replace(/<svg\b([^>]*)>/i, (_m, attrs: string) => {
+    const get = (n: string) => attrs.match(new RegExp(`\\s${n}\\s*=\\s*["']([^"']*)["']`, 'i'))?.[1];
+    const w = parseFloat(get('width') ?? ''), h = parseFloat(get('height') ?? '');
+    let out = attrs;
+    let vb = get('viewBox');
+    if (!vb && w > 0 && h > 0) {
+      vb = `0 0 ${w} ${h}`;
+      out += ` viewBox="${vb}"`;
+    }
+    if (actual && !(w > 0) && vb) {
+      const [, , vw, vh] = vb.split(/[\s,]+/).map(Number);
+      if (vw > 0 && vh > 0) out = out.replace(/\s(width|height)\s*=\s*["'][^"']*["']/gi, '') + ` width="${vw}" height="${vh}"`;
+    }
+    return `<svg data-arteffect-root${out}>`;
+  });
+}
+
+/** Types a person can edit in the viewer: their entry file is the whole exhibit, as text. */
+const EDITABLE: string[] = ['markdown', 'mermaid'];
+const TYPE_NAMES: Record<string, string> = { html: 'HTML', svg: 'SVG', data: 'Data', canvas: 'Canvas', cad: 'CAD' };
+
+function vec3(v: unknown): Vec3 | undefined {
+  if (!Array.isArray(v) || v.length !== 3 || !v.every((n) => typeof n === 'number' && Number.isFinite(n))) return undefined;
+  return [v[0], v[1], v[2]].map((n) => Math.round(n * 1000) / 1000) as Vec3;
+}
+
+function cleanModel(m: unknown): ModelAnchor | undefined {
+  if (!m || typeof m !== 'object') return undefined;
+  const o = m as Record<string, unknown>;
+  const point = vec3(o.point);
+  if (!point) return undefined;
+  const face = Number.isInteger(o.face) && (o.face as number) > 0 ? (o.face as number) : undefined;
+  const ends = Array.isArray(o.edge) ? o.edge.map(vec3) : [];
+  const edge = ends.length === 2 && ends[0] && ends[1] ? ([ends[0], ends[1]] as [Vec3, Vec3]) : undefined;
+  return { part: str(o.part, 200) ?? 'part', face, point, normal: vec3(o.normal), edge, file: str(o.file, 300) };
+}
+
 function userName(): string {
   try {
     return userInfo().username || 'you';
@@ -124,7 +417,7 @@ function userName(): string {
   }
 }
 
-function send(res: ServerResponse, status: number, body: string, headers: Record<string, string> = {}) {
+function send(res: ServerResponse, status: number, body: string | Uint8Array, headers: Record<string, string> = {}) {
   res.writeHead(status, { 'cache-control': 'no-store', ...headers });
   res.end(body);
 }
@@ -175,6 +468,11 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
     try {
       await drainBody(req);
       const url = new URL(req.url ?? '/', 'http://x');
+      if (url.pathname.startsWith('/__arteffect/vendor/')) {
+        const file = await vendorFile(url.pathname.slice('/__arteffect/vendor/'.length));
+        if (!file) return send(res, 404, 'Not found');
+        return send(res, 200, file.body, { 'content-type': file.type, 'x-content-type-options': 'nosniff', 'access-control-allow-origin': '*', 'cross-origin-resource-policy': 'cross-origin', 'cache-control': 'max-age=86400' });
+      }
       if (url.pathname === '/__arteffect/inspect.js') {
         return send(res, 200, INSPECT_JS, { 'content-type': MIME.js, 'x-content-type-options': 'nosniff', 'cross-origin-resource-policy': 'cross-origin' });
       }
@@ -182,7 +480,7 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
       if (!match) return send(res, 404, 'Not found');
       const [, id, versionParam, rawPath] = match;
       const snap = await workspace.read(id, versionParam === 'latest' ? undefined : versionParam);
-      const csp = contentSecurityPolicy(snap.manifest);
+      const csp = contentSecurityPolicy(snap.manifest, contentOrigin);
       const headers = {
         'content-security-policy': csp,
         'x-content-type-options': 'nosniff',
@@ -195,22 +493,50 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
       const html = (body: string) => (inspect ? body + INSPECT_TAG : body);
       const path = rawPath ? decodeURIComponent(rawPath) : '';
       const isEntry = path === '' || path === snap.manifest.entry;
+      // The viewer's exhibit bar picks how the entry is shown: ?view= for Markdown and data,
+      // ?zoom= and ?bg= for SVG.
+      const view = url.searchParams.get('view');
+      const source = textOf(snap.files[snap.manifest.entry]);
       if (isEntry && snap.manifest.type === 'markdown') {
-        const md = await marked.parse(snap.files[snap.manifest.entry], { async: true });
-        return send(res, 200, html(page(snap.manifest.name, md)), { ...headers, 'content-type': MIME.html });
+        if (view === 'source') return send(res, 200, html(page(snap.manifest.name, `<pre>${escapeHtml(source)}</pre>`, SOURCE_STYLE)), { ...headers, 'content-type': MIME.html });
+        const md = withMermaid(await marked.parse(source, { async: true }));
+        const drafts = url.searchParams.has('edit') ? MARKDOWN_DRAFTS : '';
+        return send(res, 200, html(page(snap.manifest.name, md + drafts)), { ...headers, 'content-type': MIME.html });
+      }
+      if (isEntry && snap.manifest.type === 'mermaid') {
+        if (view === 'source') return send(res, 200, html(page(snap.manifest.name, `<pre>${escapeHtml(source)}</pre>`, SOURCE_STYLE)), { ...headers, 'content-type': MIME.html });
+        const dark = url.searchParams.get('bg') === 'dark';
+        const style = `html,body{margin:0;height:100%;overflow:hidden}body{background:${dark ? '#1b1b1a' : '#fff'}}#stage{position:fixed;inset:0;overflow:hidden;cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none}#stage.dragging{cursor:grabbing}pre.mermaid{position:absolute;left:0;top:0;margin:0;transform-origin:0 0;visibility:hidden}pre.mermaid svg{display:block}`;
+        return send(res, 200, html(page(snap.manifest.name, mermaidBlock(source, dark), style)), { ...headers, 'content-type': MIME.html });
       }
       if (isEntry && snap.manifest.type === 'data') {
-        const body = `<pre>${escapeHtml(snap.files[snap.manifest.entry])}</pre>`;
-        return send(res, 200, html(page(snap.manifest.name, body)), { ...headers, 'content-type': MIME.html });
+        const table = view === 'raw' ? null : tableRows(snap.manifest.entry, source);
+        const body = table ? tableHtml(table) : `<pre>${escapeHtml(source)}</pre>`;
+        return send(res, 200, html(page(snap.manifest.name, body, SOURCE_STYLE)), { ...headers, 'content-type': MIME.html });
       }
-      if (isEntry && snap.manifest.type === 'svg') {
-        const style = 'html,body{margin:0;height:100%}body{display:grid;place-items:center;background:#fff}img{max-width:100%;max-height:100%}';
-        return send(res, 200, html(page(snap.manifest.name, `<img src="${escapeHtml(snap.manifest.entry)}" alt="">`, style)), { ...headers, 'content-type': MIME.html });
+      // The SVG is placed inline, so each shape, group and label can be picked for a comment.
+      // (Its file is still served as is below.)
+      if (path === '' && snap.manifest.type === 'svg') {
+        const actual = url.searchParams.get('zoom') === 'actual';
+        const bg = SVG_BG[url.searchParams.get('bg') ?? ''] ?? SVG_BG.checker;
+        const style = `html,body{margin:0;height:100%}body{display:grid;place-items:center;padding:16px;box-sizing:border-box;${bg};overflow:auto}svg[data-arteffect-root]{display:block;${actual ? 'max-width:none' : 'width:100%;height:100%'}}`;
+        return send(res, 200, html(page(snap.manifest.name, inlineSvg(source, actual), style)), { ...headers, 'content-type': MIME.html });
+      }
+      // A 3D model: a viewer page that fetches the model file from next to it. It does its
+      // own picking (faces and edges), so inspect.js isn't added.
+      // A model made from code shows its script with ?view=source.
+      if (path === '' && snap.manifest.type === 'cad' && view === 'source' && snap.manifest.source) {
+        const code = textOf(snap.files[snap.manifest.source]);
+        return send(res, 200, html(page(snap.manifest.name, `<pre>${escapeHtml(code)}</pre>`, SOURCE_STYLE)), { ...headers, 'content-type': MIME.html });
+      }
+      if (path === '' && snap.manifest.type === 'cad') {
+        return send(res, 200, CAD_PAGE(snap.manifest.name, snap.manifest.entry), { ...headers, 'content-security-policy': cadPolicy(csp), 'content-type': MIME.html });
       }
       const file = isEntry ? snap.manifest.entry : path;
       if (!(file in snap.files)) return send(res, 404, 'Not found', headers);
       const type = mimeFor(file);
-      return send(res, 200, type === MIME.html ? html(snap.files[file]) : snap.files[file], { ...headers, 'content-type': type });
+      const body = snap.files[file];
+      return send(res, 200, type === MIME.html ? html(textOf(body)) : body, { ...headers, 'content-type': type });
     } catch (err) {
       return send(res, err instanceof NotFoundError ? 404 : 500, err instanceof Error ? err.message : 'Error');
     }
@@ -240,8 +566,14 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
         return;
       }
       if (p === '/api/presence') return json(res, 200, { agents: agents() });
+      if (p === '/api/settings') return json(res, 200, await readSettings(workspace.home.root));
       if (p === '/api/exhibits') {
         return json(res, 200, { contentOrigin, repo: workspace.repo ? workspace.repoPath : null, exhibits: await workspace.list() });
+      }
+      const src = p.match(/^\/api\/exhibits\/([a-z0-9-]+)\/source$/);
+      if (src) {
+        const snap = await workspace.storeFor(src[1]).read(src[1]);
+        return json(res, 200, { path: snap.manifest.entry, version: snap.version, content: textOf(snap.files[snap.manifest.entry]) });
       }
       const one = p.match(/^\/api\/exhibits\/([a-z0-9-]+)$/);
       if (one) {
@@ -251,7 +583,7 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
         const version = url.searchParams.get('version');
         const snap = version ? await store.read(id, version) : latest;
         const history = await store.history(id, 200);
-        const canvas = snap.manifest.type === 'canvas' ? parseCanvas(snap.files[snap.manifest.entry], snap.files) : undefined;
+        const canvas = snap.manifest.type === 'canvas' ? parseCanvas(textOf(snap.files[snap.manifest.entry]), snap.files) : undefined;
         return json(res, 200, {
           manifest: snap.manifest,
           version: latest.version,
@@ -296,13 +628,39 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
     }
     const person = { kind: 'person' as const, name: typeof body.name === 'string' && body.name.trim() ? body.name.trim().slice(0, 100) : userName() };
 
+    if (p === '/api/settings') return json(res, 200, await updateSettings(workspace.home.root, body));
+
+    // A person editing an exhibit's source in the viewer. Saved like an agent's patch: a new
+    // version credited to them, refused if someone saved since the version they started from.
+    const edit = p.match(/^\/api\/exhibits\/([a-z0-9-]+)\/source$/);
+    if (edit) {
+      const id = edit[1];
+      const store = workspace.storeFor(id);
+      const snap = await store.read(id);
+      if (!EDITABLE.includes(snap.manifest.type)) return json(res, 400, { error: `${TYPE_NAMES[snap.manifest.type] ?? snap.manifest.type} exhibits can't be edited here yet` });
+      if (typeof body.content !== 'string' || typeof body.baseVersion !== 'string') return json(res, 400, { error: 'content and baseVersion are required' });
+      const path = snap.manifest.entry;
+      try {
+        const next = await store.patch(id, {
+          baseVersion: body.baseVersion,
+          writes: [{ path, content: body.content }],
+          summary: typeof body.summary === 'string' && body.summary.trim() ? body.summary.trim().slice(0, 200) : `Edit ${path} by hand`,
+          provenance: { agent: `person:${person.name}`, task: 'Edited in the arteffect viewer' },
+        });
+        return json(res, 200, { version: next.version, changed: next.version !== snap.version });
+      } catch (err) {
+        if (err instanceof VersionConflictError) return json(res, 409, { error: 'conflict', latest: err.current.version, content: textOf(err.current.files[path]) });
+        throw err;
+      }
+    }
+
     const layout = p.match(/^\/api\/exhibits\/([a-z0-9-]+)\/layout$/);
     if (layout) {
       const id = layout[1];
       const store = workspace.storeFor(id);
       const snap = await store.read(id);
       if (snap.manifest.type !== 'canvas') return json(res, 400, { error: `${id} is not a canvas` });
-      const canvas = parseCanvas(snap.files[snap.manifest.entry], snap.files);
+      const canvas = parseCanvas(textOf(snap.files[snap.manifest.entry]), snap.files);
       const moves: { artboard: string; x: number; y: number }[] = Array.isArray(body.moves) ? body.moves : [];
       const moved: string[] = [];
       for (const m of moves) {
@@ -330,6 +688,7 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
         x: Number.isFinite(a.x) ? Math.min(1, Math.max(0, a.x)) : undefined,
         y: Number.isFinite(a.y) ? Math.min(1, Math.max(0, a.y)) : undefined,
         element: cleanElement(a.element),
+        model: cleanModel(a.model),
       };
       const thread = await addComment(workspace, add[1], { body: String(body.body ?? ''), author: person, anchor });
       return json(res, 200, { thread });

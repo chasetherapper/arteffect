@@ -3,7 +3,8 @@
 A native app for reviewing exhibits and talking to agents through comments. It is a small Rust ([Tauri 2](https://tauri.app)) shell around the same viewer `arteffect dev` serves, so the library, previews, history, element comments and agent presence all look and behave the same as in the browser. What the app adds:
 
 - **It runs the viewer for you.** On launch it uses a viewer already running on `:4400` (say, an `arteffect dev` you started in a repo, which also shows that repo's store), or starts `arteffect dev` itself and stops it when you quit.
-- **Notifications when an agent answers.** When an agent replies to a comment or makes a new exhibit while the window is in the background, you get a native notification and a dock badge. Coming back to the window opens that exhibit.
+- **Tabs in the title bar.** Exhibits open as tabs along the top, and the exhibit's actions (agent status, comment, Preview/History/Comments) sit in the same row. On macOS that row is the window's title bar. Prefer the sidebar? Settings (the gear) switches between horizontal and vertical tabs; the choice is kept per browser or app.
+- **Notifications when an agent answers.** When an agent replies to a comment or makes a new exhibit while the window is in the background, you get a native notification and a dock badge. Coming back to the window opens that exhibit. Each of these can be turned off in Settings.
 - **Agents in the menu bar.** The tray menu lists which agents are connected right now (from each `arteffect mcp`'s presence file), so you know whether a comment will be picked up live.
 - **Links open in your browser.** "Open in a new tab" and links out of an exhibit go to your default browser; the window only ever shows the local viewer.
 - **One window.** Launching again, or `arteffect-desktop <exhibit-id>`, focuses the open window and jumps to that exhibit. On macOS, closing the window keeps the app in the menu bar; quit with Cmd+Q.

@@ -29,10 +29,17 @@
         "markdown",
         "svg",
         "data",
-        "canvas"
+        "canvas",
+        "cad",
+        "mermaid"
       ]
     },
     "entry": {
+      "type": "string",
+      "minLength": 1
+    },
+    "source": {
+      "description": "For a model built from code: the script the entry is generated from, e.g. \"model.py\" (CadQuery) or \"model.scad\" (OpenSCAD). `arteffect build` runs it and saves the result.",
       "type": "string",
       "minLength": 1
     },

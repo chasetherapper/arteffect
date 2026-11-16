@@ -8,7 +8,7 @@
 export const INSPECT_JS = String.raw`(() => {
   if (window.top === window || window.__arteffectInspect) return;
   window.__arteffectInspect = true;
-  let on = false, wheel = false, box = null, label = null, style = null, last = null;
+  let on = false, wheel = false, box = null, style = null, last = null;
   const post = (m) => window.parent.postMessage(Object.assign({ arteffect: 1 }, m), '*');
   const clip = (s, n) => { s = String(s || '').replace(/\s+/g, ' ').trim(); return s.length > n ? s.slice(0, n - 1) + '…' : s; };
   const ours = (el) => el && el.closest && el.closest('[data-arteffect-ui]');
@@ -18,9 +18,6 @@ export const INSPECT_JS = String.raw`(() => {
     box = document.createElement('div');
     box.setAttribute('data-arteffect-ui', '');
     box.style.cssText = 'position:fixed;pointer-events:none;z-index:2147483647;border:2px solid #4f5bd5;background:rgba(79,91,213,.08);border-radius:3px;display:none;box-sizing:border-box';
-    label = document.createElement('div');
-    label.style.cssText = 'position:absolute;left:-2px;bottom:100%;margin-bottom:2px;padding:1px 6px;border-radius:4px;background:#4f5bd5;color:#fff;font:600 11px/16px system-ui,sans-serif;white-space:nowrap;max-width:280px;overflow:hidden;text-overflow:ellipsis';
-    box.appendChild(label);
     style = document.createElement('style');
     style.setAttribute('data-arteffect-ui', '');
     style.textContent = '*{cursor:crosshair!important}';
@@ -40,6 +37,8 @@ export const INSPECT_JS = String.raw`(() => {
     let cur = el;
     while (cur && cur.nodeType === 1 && cur !== document.body && parts.length < 8) {
       if (cur.id && document.querySelectorAll('#' + CSS.escape(cur.id)).length === 1) { parts.unshift('#' + CSS.escape(cur.id)); break; }
+      // An SVG exhibit sits inline in the page: selectors start at its root svg element.
+      if (cur.hasAttribute('data-arteffect-root')) { parts.unshift(cur.tagName.toLowerCase()); cur = null; break; }
       let part = cur.tagName.toLowerCase();
       const sibs = cur.parentElement ? Array.from(cur.parentElement.children).filter((c) => c.tagName === cur.tagName) : [];
       if (sibs.length > 1) part += ':nth-of-type(' + (sibs.indexOf(cur) + 1) + ')';
@@ -52,31 +51,65 @@ export const INSPECT_JS = String.raw`(() => {
 
   function snippet(el) {
     if (el === document.body || el === document.documentElement) return '';
-    const html = el.outerHTML || '';
+    // WebKit can leave an empty style attribute after the stroke test; it isn't in the file.
+    const html = (el.outerHTML || '').replace(/ style=""/g, '');
     if (html.length <= 600) return html;
     const open = html.slice(0, html.indexOf('>') + 1);
     return clip(open, 300) + clip(el.innerText || el.textContent, 200) + '…';
   }
 
+  // SVG: shapes inside <defs>, markers, clip paths, masks and patterns are drawn where they
+  // are used, so the hit test can return them with the wrong box. Skip them.
+  const HIDDEN = ['defs', 'marker', 'clippath', 'mask', 'pattern', 'symbol'];
+  function hidden(el) {
+    for (let n = el; n && n.nodeType === 1; n = n.parentNode) if (HIDDEN.includes(n.tagName.toLowerCase())) return true;
+    return false;
+  }
+  const THIN = ['path', 'line', 'polyline'];
+  const area = (el) => { const r = el.getBoundingClientRect(); return r.width * r.height; };
   function at(e) {
-    const el = document.elementFromPoint(e.clientX, e.clientY);
-    return !el || ours(el) ? null : el;
+    let el = document.elementFromPoint(e.clientX, e.clientY);
+    if (!el || ours(el)) return null;
+    const root = el.closest && el.closest('[data-arteffect-root]');
+    if (!root) return el;
+    if (hidden(el)) el = root;
+    // Thin lines are hard to hit. When the pointer is on the background (the root or a
+    // shape nearly as big as it), take the topmost line or outline within 6px instead,
+    // testing each against a widened stroke.
+    if (el === root || area(el) > area(root) * 0.5) {
+      let best = null;
+      for (const c of root.querySelectorAll('path, line, polyline, polygon')) {
+        if (hidden(c) || typeof c.isPointInStroke !== 'function' || area(c) > area(root) * 0.5) continue;
+        const m = c.getScreenCTM();
+        if (!m) continue;
+        const pt = new DOMPoint(e.clientX, e.clientY).matrixTransform(m.inverse());
+        const scale = Math.hypot(m.a, m.b) || 1;
+        const had = c.getAttribute('style');
+        c.style.strokeWidth = String(12 / scale);
+        const hit = c.isPointInStroke(pt);
+        // Put the style back exactly, so the picked element's HTML stays as written.
+        if (had === null) { c.removeAttribute('style'); if (c.hasAttribute('style')) c.removeAttribute('style'); }
+        else c.setAttribute('style', had);
+        if (hit) best = c;
+      }
+      if (best) return best;
+    }
+    return el;
   }
 
   function show(el) {
     last = el;
     if (!el) { box.style.display = 'none'; return; }
     const whole = el === document.body || el === document.documentElement;
-    const r = whole ? { left: 0, top: 0, width: innerWidth, height: innerHeight } : el.getBoundingClientRect();
+    let r = whole ? { left: 0, top: 0, width: innerWidth, height: innerHeight } : el.getBoundingClientRect();
+    // A straight line has no width or height; pad it so the outline shows.
+    const padX = r.width < 6 ? (6 - r.width) / 2 : 0, padY = r.height < 6 ? (6 - r.height) / 2 : 0;
+    r = { left: r.left - padX, top: r.top - padY, width: r.width + padX * 2, height: r.height + padY * 2 };
     box.style.display = 'block';
     box.style.left = r.left + 'px';
     box.style.top = r.top + 'px';
     box.style.width = r.width + 'px';
     box.style.height = r.height + 'px';
-    label.textContent = name(el);
-    label.style.bottom = r.top < 20 ? 'auto' : '100%';
-    label.style.top = r.top < 20 ? '2px' : 'auto';
-    label.style.left = r.top < 20 ? '2px' : '-2px';
   }
 
   function setMode(next, fwd) {
@@ -114,10 +147,16 @@ export const INSPECT_JS = String.raw`(() => {
     e.preventDefault();
     post({ type: 'wheel', dx: e.deltaX, dy: e.deltaY, zoom: e.ctrlKey || e.metaKey, x: e.clientX / innerWidth, y: e.clientY / innerHeight });
   }, { capture: true, passive: false });
+  // Backspace outside a text field would go back in the viewer's history (WebKit), changing tabs.
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'Backspace' && !(e.target.closest && e.target.closest('input, textarea, select, [contenteditable=""], [contenteditable="true"]'))) e.preventDefault();
+  }, true);
   window.addEventListener('keydown', (e) => {
     if (!on) return;
     const k = e.key.toLowerCase();
     if (k === 'escape' || ((k === 'v' || k === 'c') && !e.metaKey && !e.ctrlKey && !e.altKey)) { e.preventDefault(); post({ type: 'key', key: k }); }
+    // ⌘K / Ctrl+K opens the viewer's exhibit search even while focus is inside the exhibit.
+    else if (k === 'k' && (e.metaKey || e.ctrlKey) && !e.altKey) { e.preventDefault(); post({ type: 'key', key: 'find' }); }
   }, true);
   post({ type: 'ready' });
 })();`;

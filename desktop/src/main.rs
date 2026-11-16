@@ -43,10 +43,18 @@ fn main() {
             let handle = app.handle().clone();
             stop_server_on_signals(&handle);
             *app.state::<State>().pending.lock().unwrap() = exhibit_arg(&std::env::args().collect::<Vec<_>>());
-            let win = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
+            let builder = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
                 .title("arteffect")
                 .inner_size(1280.0, 820.0)
-                .min_inner_size(640.0, 420.0)
+                .min_inner_size(640.0, 420.0);
+            // On macOS the viewer draws its own top bar under the window buttons,
+            // so tabs and actions share one row (see VIEWER_QUERY).
+            #[cfg(target_os = "macos")]
+            let builder = builder
+                .title_bar_style(tauri::TitleBarStyle::Overlay)
+                .hidden_title(true)
+                .traffic_light_position(tauri::LogicalPosition::new(16.0, 22.0));
+            let win = builder
                 .on_navigation(|url| {
                     if is_local(url) {
                         return true;
@@ -74,7 +82,7 @@ fn main() {
                     *state.server.lock().unwrap() = Some(s);
                     *state.url.lock().unwrap() = Some(url.clone());
                     let hash = state.pending.lock().unwrap().take().map(|id| format!("#/{id}")).unwrap_or_default();
-                    if let Ok(u) = Url::parse(&format!("{url}/{hash}")) {
+                    if let Ok(u) = Url::parse(&format!("{url}/{VIEWER_QUERY}{hash}")) {
                         let _ = win.navigate(u);
                     }
                     let h = handle.clone();
@@ -144,6 +152,37 @@ fn stop_server_on_signals(app: &AppHandle) {
 fn stop_server_on_signals(_app: &AppHandle) {}
 
 /// Pages the window may load itself: its own bundled page and the local viewer.
+/// Tells the viewer it runs inside the app: it then opens exhibits as tabs by
+/// default, and on macOS leaves room for the window buttons in its top bar.
+#[cfg(target_os = "macos")]
+const VIEWER_QUERY: &str = "?app=desktop&chrome=overlay";
+#[cfg(not(target_os = "macos"))]
+const VIEWER_QUERY: &str = "?app=desktop";
+
+/// Which notifications the person turned on in the viewer's settings. Missing or
+/// unreadable settings mean everything stays on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Notify {
+    replies: bool,
+    exhibits: bool,
+    badge: bool,
+}
+
+impl Notify {
+    fn from_json(v: &serde_json::Value) -> Notify {
+        let on = |k: &str| v.pointer(&format!("/notify/{k}")).and_then(|b| b.as_bool()).unwrap_or(true);
+        Notify { replies: on("replies"), exhibits: on("exhibits"), badge: on("badge") }
+    }
+
+    fn fetch(base: Option<String>) -> Notify {
+        let json = base.and_then(|b| {
+            let agent = ureq::Agent::config_builder().timeout_global(Some(std::time::Duration::from_secs(2))).build().new_agent();
+            agent.get(&format!("{b}/api/settings")).call().ok()?.body_mut().read_json::<serde_json::Value>().ok()
+        });
+        Notify::from_json(&json.unwrap_or(serde_json::Value::Null))
+    }
+}
+
 fn is_local(url: &Url) -> bool {
     match url.scheme() {
         "tauri" | "about" | "data" | "blob" => true,
@@ -195,6 +234,14 @@ fn on_event(app: &AppHandle, ev: watch::Event) {
             if focused {
                 return; // The viewer already shows it live.
             }
+            let notify = Notify::fetch(state.url.lock().unwrap().clone());
+            let wanted = match &alert {
+                watch::Alert::Reply { .. } => notify.replies,
+                watch::Alert::NewExhibit { .. } => notify.exhibits,
+            };
+            if !wanted {
+                return;
+            }
             let (exhibit, title, body) = match alert {
                 watch::Alert::Reply { exhibit, exhibit_name, agent, body } => (exhibit, format!("{agent} replied on {exhibit_name}"), body),
                 watch::Alert::NewExhibit { exhibit, exhibit_name } => (exhibit, "New exhibit".to_string(), exhibit_name),
@@ -205,7 +252,7 @@ fn on_event(app: &AppHandle, ev: watch::Event) {
             let mut unread = state.unread.lock().unwrap();
             *unread += 1;
             if let Some(w) = app.get_webview_window("main") {
-                let _ = w.set_badge_count(Some(*unread));
+                let _ = w.set_badge_count(if notify.badge { Some(*unread) } else { None });
             }
         }
     }
@@ -285,6 +332,14 @@ mod tests {
         for no in ["https://github.com/chasetherapper/arteffect", "http://127.0.0.1.evil.com/", "file:///etc/passwd"] {
             assert!(!is_local(&Url::parse(no).unwrap()), "{no}");
         }
+    }
+
+    #[test]
+    fn notify_settings() {
+        let all = Notify { replies: true, exhibits: true, badge: true };
+        assert_eq!(Notify::from_json(&serde_json::Value::Null), all);
+        assert_eq!(Notify::from_json(&serde_json::json!({ "notify": { "replies": false } })), Notify { replies: false, ..all });
+        assert_eq!(Notify::from_json(&serde_json::json!({ "notify": { "badge": "no" } })), all);
     }
 
     #[test]
