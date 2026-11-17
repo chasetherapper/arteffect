@@ -74,7 +74,6 @@ export const APP_HTML = /* html */ `<!doctype html>
   .gh .gt[aria-expanded="false"] svg { transform: rotate(-90deg); }
   .gh .gn { flex: 1; min-width: 0; gap: 6px; font-size: 12px; }
   .gh .gn .name { font-weight: 600; }
-  .gh .br { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
   .gh .cnt { flex: none; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
   .gfilter button, .rescan button { all: unset; box-sizing: border-box; cursor: pointer; display: flex; align-items: center; gap: 6px; width: 100%; padding: 6px 10px; border-radius: 8px; color: var(--muted); font-size: 12px; }
   .gfilter button:hover, .rescan button:hover { background: var(--hover); color: var(--soft); }
@@ -554,7 +553,7 @@ function paintList() {
     const name = g.repo ? g.repo.name : 'Loose';
     const tip = g.repo ? g.repo.display + (g.repo.branch ? ' · ' + g.repo.branch : '') : 'Home-store exhibits not made from a repo';
     return '<li class="grp"><div class="gh"><button class="gt" data-collapse="' + esc(g.key) + '" aria-expanded="' + !!open + '" aria-label="' + (open ? 'Collapse ' : 'Expand ') + esc(name) + '">' + I.down + '</button>' +
-      '<button class="gn" ' + (g.repo ? 'data-filter="' + esc(g.key) + '"' : 'data-collapse="' + esc(g.key) + '"') + ' title="' + esc(tip) + '"><span class="name">' + esc(name) + '</span>' + (g.repo && g.repo.branch ? '<span class="br">' + esc(g.repo.branch) + '</span>' : '') + '</button>' +
+      '<button class="gn" ' + (g.repo ? 'data-filter="' + esc(g.key) + '"' : 'data-collapse="' + esc(g.key) + '"') + ' title="' + esc(tip) + '"><span class="name">' + esc(name) + '</span></button>' +
       '<span class="cnt">' + g.items.length + '</span></div>' +
       (open ? '<ul>' + (g.items.length ? g.items.map(row).join('') : '<li class="side-empty">No exhibits yet</li>') + '</ul>' : '') + '</li>';
   }).join('') + '<li class="rescan"><button data-rescan title="Look for repos with exhibits in your code folders again">Rescan code folders</button></li>';
