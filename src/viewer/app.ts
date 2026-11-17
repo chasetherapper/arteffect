@@ -276,6 +276,7 @@ export const APP_HTML = /* html */ `<!doctype html>
   body.cmdnum .xtab .num, body.cmdnum ul.list .num { display: inline-block; flex: none; }
   body.cmdnum .xtab:has(.num) .ti, body.cmdnum ul.list a:has(.num) .ti { display: none; }
   #top > .menuwrap, #top > .ib { align-self: center; }
+  #top .topmark { flex: none; margin: 0 10px 0 4px; color: var(--fg); }
   #top .grow { flex: 1; align-self: stretch; min-width: 12px; }
   #top > .ib, #top > .menuwrap > .ib { width: 30px; height: 30px; }
   /* ⌘K: find an exhibit, open it in a new tab or switch to its tab */
@@ -350,6 +351,7 @@ ${ONBOARDING_CSS}
 <body>
 <div class="dragstrip" data-tauri-drag-region></div>
 <header id="top" data-tauri-drag-region>
+  <svg class="mark topmark" width="16" height="16" viewBox="10 10 100 100" fill="currentColor" role="img" aria-label="arteffect" data-tauri-drag-region><rect x="12" y="12" width="18" height="18" rx="3"/><rect x="38" y="12" width="18" height="18" rx="3"/><rect x="64" y="12" width="18" height="18" rx="3"/><rect x="90" y="12" width="18" height="18" rx="3"/><rect x="12" y="38" width="18" height="18" rx="3"/><rect x="38" y="38" width="18" height="18" rx="3"/><rect x="64" y="38" width="18" height="18" rx="3"/><rect x="90" y="38" width="18" height="18" rx="3"/><rect x="12" y="64" width="18" height="18" rx="3"/><rect x="38" y="64" width="18" height="18" rx="3"/><rect x="90" y="64" width="18" height="18" rx="3"/><rect x="12" y="90" width="18" height="18" rx="3"/><rect x="38" y="90" width="18" height="18" rx="3"/><rect x="64" y="90" width="18" height="18" rx="3"/><rect x="90" y="90" width="18" height="18" rx="3"/></svg>
   <nav class="xtabs" id="xtabs" aria-label="Open exhibits"></nav>
   <button class="ib" id="addTab" aria-label="Open an exhibit" title="Open an exhibit" aria-haspopup="dialog"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
   <span class="grow" data-tauri-drag-region></span>
