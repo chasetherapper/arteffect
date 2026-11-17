@@ -236,7 +236,8 @@ export const APP_HTML = /* html */ `<!doctype html>
   body.h .card { border-radius: 0; box-shadow: none; }
   body.h .card > .head { display: none; }
   .xtabs { display: flex; align-items: center; gap: 4px; min-width: 0; overflow: hidden; padding: 2px; }
-  .xtab { display: flex; align-items: center; gap: 4px; flex: 0 1 176px; min-width: 72px; height: 28px; padding: 0 3px 0 12px; border-radius: 8px; color: var(--soft); text-decoration: none; }
+  /* Tabs fit their names up to 176px. Not a flex-basis: the bar sizes itself from its tabs, so a long name can't leave a gap before +. */
+  .xtab { position: relative; display: flex; align-items: center; gap: 4px; flex: 0 1 auto; max-width: 176px; min-width: 72px; height: 28px; padding: 0 3px 0 12px; border-radius: 8px; color: var(--soft); text-decoration: none; }
   .xtab:hover { background: color-mix(in srgb, var(--panel) 45%, transparent); }
   .xtab[aria-current="true"] { background: var(--panel); color: var(--fg); font-weight: 500; box-shadow: 0 1px 2px rgb(0 0 0 / 8%), var(--ring); }
   .xtab .ti { flex: none; display: flex; color: var(--muted); }
@@ -244,6 +245,10 @@ export const APP_HTML = /* html */ `<!doctype html>
   .xtab .x { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--muted); opacity: 0; }
   .xtab:hover .x, .xtab[aria-current="true"] .x, .xtab .x:focus-visible { opacity: 1; }
   .xtab .x:hover { background: var(--sel); color: var(--fg); }
+  /* Holding ⌘ shows each tab's ⌘-number in place of its type icon. */
+  .xtab .num { display: none; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 4px; background: var(--fg); color: var(--panel); font-size: 11px; font-weight: 600; line-height: 16px; text-align: center; box-sizing: border-box; }
+  body.cmdnum .xtab .num { display: inline-block; }
+  body.cmdnum .xtab:has(.num) .ti { display: none; }
   #top > .menuwrap, #top > .ib { align-self: center; }
   #top .grow { flex: 1; align-self: stretch; min-width: 12px; }
   #top > .ib, #top > .menuwrap > .ib { width: 30px; height: 30px; }
@@ -308,10 +313,10 @@ export const APP_HTML = /* html */ `<!doctype html>
     .float .title, .float .agent { display: none; }
     body.h #top { flex-wrap: wrap; height: auto; row-gap: 6px; padding-top: 6px; }
     body.h #top .grow { display: none; }
-    .xtabs { flex: 1 1 calc(100% - 80px); }
+    .xtabs { flex: 0 1 auto; max-width: calc(100% - 44px); }
     .xbar { overflow-x: auto; }
     .vbtn span { display: none; }
-    .xtab { flex-basis: 120px; }
+    .xtab { max-width: 120px; }
   }
 ${ONBOARDING_CSS}
 </style>
@@ -481,13 +486,33 @@ function paintTabs() {
   if (!horizontal()) return;
   const known = new Map(state.exhibits.map((a) => [a.id, a]));
   if (state.exhibits.length) prefs.open = prefs.open.filter((id) => known.has(id));
-  $('#xtabs').innerHTML = prefs.open.map((id) => {
+  $('#xtabs').innerHTML = prefs.open.map((id, i) => {
     const a = known.get(id);
+    // ⌘1–⌘8 are the first eight tabs and ⌘9 the last, as in browsers.
+    const last = prefs.open.length - 1;
+    const n = i < 8 ? i + 1 : i === last ? 9 : 0;
     const name = a ? a.name : id;
-    return '<a class="xtab" href="#/' + esc(id) + '" aria-current="' + (id === state.current) + '" title="' + esc(name) + '"><span class="ti" aria-hidden="true">' + (a ? TYPE_ICON[a.type] || '' : '') + '</span><span class="n">' + esc(name) + '</span><button class="x" data-close="' + esc(id) + '" aria-label="Close ' + esc(name) + '" title="Close">' + I.close + '</button></a>';
+    return '<a class="xtab" href="#/' + esc(id) + '" aria-current="' + (id === state.current) + '" title="' + esc(name) + '">' + (n ? '<span class="num" aria-hidden="true">' + n + '</span>' : '') + '<span class="ti" aria-hidden="true">' + (a ? TYPE_ICON[a.type] || '' : '') + '</span><span class="n">' + esc(name) + '</span><button class="x" data-close="' + esc(id) + '" aria-label="Close ' + esc(name) + '" title="Close">' + I.close + '</button></a>';
   }).join('');
   $('#xtabs').querySelectorAll('[data-close]').forEach((b) => (b.onclick = (e) => { e.preventDefault(); e.stopPropagation(); closeTab(b.dataset.close); }));
 }
+/** ⌘1–⌘8 go to that tab, ⌘9 to the last one. */
+function goTab(n) {
+  if (!horizontal() || !prefs.open.length) return false;
+  const id = n === 9 ? prefs.open[prefs.open.length - 1] : prefs.open[n - 1];
+  if (!id) return false;
+  if (id !== state.current) location.hash = '#/' + id;
+  return true;
+}
+// Show the numbers only once ⌘ has been held a moment, so quick shortcuts don't flash them.
+let cmdTimer = null;
+function cmdHeld(on) {
+  clearTimeout(cmdTimer);
+  if (!on) return document.body.classList.remove('cmdnum');
+  if (horizontal()) cmdTimer = setTimeout(() => document.body.classList.add('cmdnum'), 350);
+}
+window.addEventListener('blur', () => cmdHeld(false));
+document.addEventListener('keyup', (e) => { if (e.key === 'Meta' || e.key === 'Control' || !(e.metaKey || e.ctrlKey)) cmdHeld(false); });
 function closeTab(id) {
   const i = prefs.open.indexOf(id);
   if (i < 0) return;
@@ -1466,6 +1491,9 @@ const editable = (t) => t && t.closest && !!t.closest('input, textarea, select, 
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Backspace' && !editable(e.target)) e.preventDefault();
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); return togglePicker(); }
+  if (e.key === 'Meta' || (e.key === 'Control' && !/Mac/.test(navigator.platform))) cmdHeld(true);
+  else if (e.metaKey || e.ctrlKey) cmdHeld(false);
+  if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && /^[1-9]$/.test(e.key) && goTab(Number(e.key))) { e.preventDefault(); cmdHeld(false); return; }
   if (e.key === 'Escape' && $('#modal').firstChild) return closeSettings();
   if (state.edit) {
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') { e.preventDefault(); return saveEdit(false); }
@@ -1582,6 +1610,7 @@ window.addEventListener('message', (e) => {
   }
   if (m.type === 'key') {
     if (m.key === 'find') return togglePicker();
+    if (/^tab[1-9]$/.test(m.key)) return goTab(Number(m.key.slice(3)));
     if (m.key === 'escape') { if (frame.id === 'frame') return state.pick ? closePick() : setPicking(false); return cv.pop ? closePop() : setTool('select'); }
     if (frame.id === 'frame') return m.key === 'c' ? setPicking(!state.picking) : setPicking(false);
     return setTool(m.key === 'c' ? 'comment' : 'select');

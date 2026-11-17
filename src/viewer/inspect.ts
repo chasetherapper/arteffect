@@ -181,6 +181,10 @@ export const INSPECT_JS = String.raw`(() => {
   window.addEventListener('keydown', (e) => {
     if (e.key === 'Backspace' && !(e.target.closest && e.target.closest('input, textarea, select, [contenteditable=""], [contenteditable="true"]'))) e.preventDefault();
   }, true);
+  // ⌘1–⌘9 switch the viewer's tabs even while focus is inside the exhibit.
+  window.addEventListener('keydown', (e) => {
+    if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && /^[1-9]$/.test(e.key)) { e.preventDefault(); post({ type: 'key', key: 'tab' + e.key }); }
+  }, true);
   window.addEventListener('keydown', (e) => {
     if (!on) return;
     const k = e.key.toLowerCase();
