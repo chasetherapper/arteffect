@@ -4,6 +4,7 @@ import { copyFile, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { basename, delimiter, dirname, join } from 'node:path';
 import { cliArgv, installHooks, shellJoin, type HookAgent } from './hooks.js';
+import { repoHasExhibits } from './repos.js';
 
 /**
  * First-run setup: find the coding agents on this machine and connect them to arteffect.
@@ -336,7 +337,7 @@ export async function doctor(agents = detectAgents()): Promise<Check[]> {
 export interface CodeRoot {
   path: string;
   repos: number;
-  /** Repos that already have exhibits (an .arteffect or .exhibits folder). */
+  /** Repos that already have exhibits (an exhibits/ folder, or a pre-standard .arteffect/ store). */
   withExhibits: number;
   /** Names of those repos, a few at most. */
   exhibitRepos: string[];
@@ -381,7 +382,7 @@ export function scanRoot(root: string, depth = 3, budget = 4000): CodeRoot {
     if (entries.includes('.git')) {
       res.repos++;
       if (res.repoNames.length < 12) res.repoNames.push(basename(dir));
-      if (entries.includes('.arteffect') || entries.includes('.exhibits')) {
+      if (repoHasExhibits(dir)) {
         res.withExhibits++;
         if (res.exhibitRepos.length < 6) res.exhibitRepos.push(basename(dir));
       }

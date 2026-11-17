@@ -63,6 +63,23 @@ export const APP_HTML = /* html */ `<!doctype html>
   .name { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .meta { color: var(--muted); font-size: 12px; }
   .side-empty { color: var(--muted); padding: 8px 10px; }
+  ul.list ul { list-style: none; margin: 0 0 6px; padding: 0; }
+  ul.list a.away .name, ul.list a.away .ti { opacity: .62; }
+  .grp + .grp { margin-top: 2px; }
+  .gh { display: flex; align-items: center; gap: 2px; height: 30px; padding-right: 8px; border-radius: 8px; color: var(--soft); }
+  .gh:hover { background: var(--hover); }
+  .gh button { all: unset; box-sizing: border-box; cursor: pointer; display: flex; align-items: center; height: 30px; border-radius: 6px; }
+  .gh button:focus-visible { box-shadow: var(--ring); }
+  .gh .gt { width: 22px; justify-content: center; color: var(--muted); }
+  .gh .gt[aria-expanded="false"] svg { transform: rotate(-90deg); }
+  .gh .gn { flex: 1; min-width: 0; gap: 6px; font-size: 12px; }
+  .gh .gn .name { font-weight: 600; }
+  .gh .br { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+  .gh .cnt { flex: none; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+  .gfilter button, .rescan button { all: unset; box-sizing: border-box; cursor: pointer; display: flex; align-items: center; gap: 6px; width: 100%; padding: 6px 10px; border-radius: 8px; color: var(--muted); font-size: 12px; }
+  .gfilter button:hover, .rescan button:hover { background: var(--hover); color: var(--soft); }
+  .rescan { margin-top: 8px; }
+  .fi .rs { color: var(--muted); font-weight: 400; }
 
   /* card */
   #main { min-width: 0; min-height: 0; padding: 12px 12px 12px 0; display: flex; }
@@ -387,7 +404,7 @@ const TYPE_ICON = {
   mermaid: ti('<rect x="3" y="3" width="7" height="5" rx="1"/><rect x="14" y="16" width="7" height="5" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/><path d="M6.5 8v8M6.5 12h11v4"/>'),
   cad: ti('<path d="M12 2l9 5v10l-9 5-9-5V7z"/><path d="M3 7l9 5 9-5M12 12v10"/>'),
 };
-const state = { exhibits: [], agents: [], contentOrigin: '', q: '', current: null, detail: null, version: null, tab: 'preview', diffFor: null, fbShow: 'open', openThread: null, picking: false, pick: null,
+const state = { exhibits: [], repos: [], repoFilter: null, agents: [], contentOrigin: '', q: '', current: null, detail: null, version: null, tab: 'preview', diffFor: null, fbShow: 'open', openThread: null, picking: false, pick: null,
   // How each type is shown, set from the exhibit bar.
   view: { width: 'desktop', md: 'rendered', zoom: 'fit', bg: 'checker', data: 'table', cad: 'model', cad: 'model', shade: 'solid', cbg: 'light' } };
 const $ = (s) => document.querySelector(s);
@@ -400,6 +417,7 @@ const OVERLAY = APP && QS.get('chrome') === 'overlay';
 const prefs = { tabs: APP ? 'horizontal' : 'vertical', open: [] };
 try { Object.assign(prefs, JSON.parse(localStorage.getItem('arteffect.prefs') || '{}')); } catch {}
 if (!Array.isArray(prefs.open)) prefs.open = [];
+if (!Array.isArray(prefs.collapsed)) prefs.collapsed = [];
 function savePrefs() { try { localStorage.setItem('arteffect.prefs', JSON.stringify(prefs)); } catch {} }
 const horizontal = () => prefs.tabs === 'horizontal';
 function applyLayout() {
@@ -476,19 +494,89 @@ function paintAgent() {
 async function loadList() {
   const data = await api('/api/exhibits');
   state.exhibits = data.exhibits;
+  state.repos = data.repos || [];
   state.contentOrigin = data.contentOrigin;
+  if (state.repoFilter && !state.repos.some((r) => r.path === state.repoFilter)) state.repoFilter = null;
   renderList();
   paintTabs();
 }
+function repoOf(a) { return a.repo || a.madeIn || null; }
+function repoName(path) { const r = state.repos.find((x) => x.path === path); return r ? r.name : ''; }
 function visible() {
   const q = state.q.toLowerCase();
-  return state.exhibits.filter((a) => !q || [a.id, a.name, a.description, a.type, a.store, ...(a.tags || [])].join(' ').toLowerCase().includes(q));
+  return state.exhibits.filter((a) => !q || [a.id, a.name, a.description, a.type, a.store, repoName(repoOf(a)), ...(a.tags || [])].join(' ').toLowerCase().includes(q));
+}
+/**
+ * The library, grouped by repo: one group per repo (most recent activity first), then
+ * Loose for home-store exhibits made outside any repo. With no repos, a flat list.
+ */
+function groups(items) {
+  const by = new Map(state.repos.map((r) => [r.path, { key: r.path, repo: r, items: [] }]));
+  const loose = { key: '', repo: null, items: [] };
+  for (const a of items) (by.get(repoOf(a)) || loose).items.push(a);
+  const latest = (g) => g.items.reduce((m, a) => (a.updatedAt > m ? a.updatedAt : m), '');
+  const out = [...by.values()].filter((g) => g.items.length || (!state.q && g.repo && g.key === state.repoFilter)).sort((x, y) => latest(y).localeCompare(latest(x)));
+  if (loose.items.length) out.push(loose);
+  return out;
+}
+function row(a) {
+  const away = !a.repo && a.madeIn;
+  const title = (TYPE[a.type] || a.type) + (away ? ' · in your home folder, not in ' + repoName(a.madeIn) : '');
+  return '<li><a href="#/' + esc(a.id) + '" aria-current="' + (a.id === state.current) + '" title="' + esc(title) + '"' + (away ? ' class="away"' : '') + '><span class="ti">' + (TYPE_ICON[a.type] || '') + '</span><span class="name">' + esc(a.name) + '</span></a></li>';
 }
 function renderList() {
+  paintList();
+  numberList();
+}
+/** Puts ⌘1–⌘9 badges on the sidebar rows in the order they show (groups, search and collapsing included). */
+function numberList() {
+  const rows = sideRows();
+  rows.forEach((a, i) => { const old = a.querySelector('.num'); if (old) old.remove(); a.insertAdjacentHTML('afterbegin', numBadge(i, rows.length)); });
+}
+function sideRows() {
+  return Array.from(document.querySelectorAll('#list a[href^="#/"]'));
+}
+function paintList() {
   const items = visible();
-  $('#list').innerHTML = items.length
-    ? items.map((a, i) => '<li><a href="#/' + esc(a.id) + '" aria-current="' + (a.id === state.current) + '" title="' + esc(TYPE[a.type] || a.type) + '">' + numBadge(i, items.length) + '<span class="ti">' + (TYPE_ICON[a.type] || '') + '</span><span class="name">' + esc(a.name) + '</span></a></li>').join('')
-    : '<li class="side-empty">' + (state.exhibits.length ? 'No exhibits match.' : 'No exhibits yet.') + '</li>';
+  const list = $('#list');
+  if (!items.length) {
+    list.innerHTML = '<li class="side-empty">' + (state.exhibits.length ? 'No exhibits match.' : 'No exhibits yet.') + '</li>';
+    return;
+  }
+  const gs = groups(items);
+  // Nothing to group by: keep the plain list.
+  if (!state.repos.length) { list.innerHTML = items.map(row).join(''); return; }
+  const shown = state.repoFilter ? gs.filter((g) => g.key === state.repoFilter) : gs;
+  list.innerHTML = (state.repoFilter ? '<li class="gfilter"><button data-allrepos>' + I.back + '<span>All repos</span></button></li>' : '') + shown.map((g) => {
+    const open = state.q || state.repoFilter || !prefs.collapsed.includes(g.key);
+    const name = g.repo ? g.repo.name : 'Loose';
+    const tip = g.repo ? g.repo.display + (g.repo.branch ? ' · ' + g.repo.branch : '') : 'Home-store exhibits not made from a repo';
+    return '<li class="grp"><div class="gh"><button class="gt" data-collapse="' + esc(g.key) + '" aria-expanded="' + !!open + '" aria-label="' + (open ? 'Collapse ' : 'Expand ') + esc(name) + '">' + I.down + '</button>' +
+      '<button class="gn" ' + (g.repo ? 'data-filter="' + esc(g.key) + '"' : 'data-collapse="' + esc(g.key) + '"') + ' title="' + esc(tip) + '"><span class="name">' + esc(name) + '</span>' + (g.repo && g.repo.branch ? '<span class="br">' + esc(g.repo.branch) + '</span>' : '') + '</button>' +
+      '<span class="cnt">' + g.items.length + '</span></div>' +
+      (open ? '<ul>' + (g.items.length ? g.items.map(row).join('') : '<li class="side-empty">No exhibits yet</li>') + '</ul>' : '') + '</li>';
+  }).join('') + '<li class="rescan"><button data-rescan title="Look for repos with exhibits in your code folders again">Rescan code folders</button></li>';
+  list.querySelectorAll('[data-collapse]').forEach((b) => (b.onclick = () => {
+    const k = b.dataset.collapse;
+    const i = prefs.collapsed.indexOf(k);
+    if (i < 0) prefs.collapsed.push(k); else prefs.collapsed.splice(i, 1);
+    savePrefs();
+    renderList();
+  }));
+  list.querySelectorAll('[data-filter]').forEach((b) => (b.onclick = () => { state.repoFilter = state.repoFilter === b.dataset.filter ? null : b.dataset.filter; renderList(); }));
+  const all = list.querySelector('[data-allrepos]');
+  if (all) all.onclick = () => { state.repoFilter = null; renderList(); };
+  const rs = list.querySelector('[data-rescan]');
+  if (rs) rs.onclick = async () => {
+    rs.disabled = true;
+    rs.textContent = 'Looking…';
+    try {
+      const out = await post('/api/repos/rescan', {});
+      state.exhibits = out.exhibits; state.repos = out.repos || [];
+      toast(out.added ? 'Found ' + out.added + ' more repo' + (out.added === 1 ? '' : 's') + ' with exhibits' : 'No new repos with exhibits');
+    } catch (e) { toast('Could not rescan: ' + e.message); }
+    renderList();
+  };
 }
 
 // ---- horizontal tabs -------------------------------------------------------------
@@ -509,7 +597,7 @@ function numBadge(i, count) {
   return n ? '<span class="num" aria-hidden="true">' + n + '</span>' : '';
 }
 function goTab(n) {
-  const ids = horizontal() ? prefs.open : visible().map((a) => a.id);
+  const ids = horizontal() ? prefs.open : sideRows().map((a) => decodeURIComponent(a.getAttribute('href').slice(2)));
   if (!ids.length) return false;
   const id = n === 9 ? ids[ids.length - 1] : ids[n - 1];
   if (!id) return false;
@@ -556,7 +644,7 @@ function togglePicker(on) {
     const s = q.value.toLowerCase().trim();
     const words = s.split(/ +/).filter(Boolean);
     finder.items = state.exhibits.filter((a) => {
-      const hay = [a.id, a.name, a.description, a.type, TYPE[a.type], a.store, ...(a.tags || [])].join(' ').toLowerCase();
+      const hay = [a.id, a.name, a.description, a.type, TYPE[a.type], a.store, repoName(repoOf(a)), ...(a.tags || [])].join(' ').toLowerCase();
       return words.every((w) => hay.includes(w));
     });
     // Best name matches first: exact, then prefix, then every word in the name.
@@ -839,7 +927,23 @@ function versionsMenu() {
   const shown = state.version || d.version;
   return '<div class="menu l wide" role="menu">' + d.history.slice(0, 8).map((h, i) => '<button role="menuitemradio" aria-checked="' + (h.version === shown) + '" data-ver="' + h.version + '"><span>v' + (d.history.length - i) + ' · ' + esc(h.summary) + '</span><span class="k">' + esc([ago(h.date), whoMade(h)].filter(Boolean).join(' · ')) + '</span></button>').join('') +
     '<div class="msep"></div><button role="menuitem" data-history><span>' + (state.tab === 'history' ? 'Back to the exhibit' : 'Compare and restore versions') + '</span></button>' +
-    '<a role="menuitem" href="' + frameSrc() + '" target="_blank" rel="noopener" data-openext><span>' + (APP ? 'Open in your browser' : 'Open in a new tab') + '</span></a></div>';
+    '<a role="menuitem" href="' + frameSrc() + '" target="_blank" rel="noopener" data-openext><span>' + (APP ? 'Open in your browser' : 'Open in a new tab') + '</span></a>' +
+    (madeIn() ? '<div class="msep"></div><button role="menuitem" data-moverepo><span>Move into ' + esc(repoName(madeIn())) + '</span><span class="k">exhibits/</span></button>' : '') + '</div>';
+}
+/** For a home-store exhibit made from a repo in the library: that repo. */
+function madeIn() {
+  const a = state.exhibits.find((x) => x.id === state.current);
+  return a && !a.repo && a.madeIn ? a.madeIn : null;
+}
+async function moveIntoRepo() {
+  const repo = madeIn();
+  if (!repo) return;
+  try {
+    await post('/api/exhibits/' + encodeURIComponent(state.current) + '/move', { repo });
+    toast('Moved into ' + repoName(repo) + '/exhibits. Commit it with your code.');
+    await loadList();
+    await select(state.current);
+  } catch (e) { toast('Could not move it: ' + e.message); }
 }
 function wireBar() {
   const bar = $('.xbar');
@@ -1133,6 +1237,7 @@ function paintMenus() {
     vm.querySelectorAll('[data-ver]').forEach((b) => (b.onclick = () => { cv.menu = null; viewVersion(b.dataset.ver); }));
     vm.querySelectorAll('[data-history]').forEach((b) => (b.onclick = () => { cv.menu = null; go(state.tab === 'history' ? 'preview' : 'history'); }));
     vm.querySelectorAll('[data-openext]').forEach((a) => (a.onclick = () => { cv.menu = null; paintMenus(); }));
+    vm.querySelectorAll('[data-moverepo]').forEach((b) => (b.onclick = () => { cv.menu = null; paintMenus(); moveIntoRepo(); }));
   }
   document.querySelectorAll('[data-menu]').forEach((b) => b.setAttribute('aria-expanded', String(cv.menu === b.dataset.menu)));
   if (!$('#cv')) return;

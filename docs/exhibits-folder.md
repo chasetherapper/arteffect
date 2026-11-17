@@ -1,0 +1,117 @@
+# The `exhibits/` folder
+
+Version 0.1 · status: draft
+
+An open convention for keeping agent-made exhibits (pages, dashboards, documents,
+diagrams, data, 3D models) in a code repository, so people review and version them with
+the code, and so any agent or tool can read and write them without arteffect. It plays
+the same role for exhibits that `AGENTS.md` plays for agent instructions.
+
+## Layout
+
+A repo keeps its exhibits in one folder named `exhibits/` at its root, next to `docs/`:
+
+```
+my-repo/
+  exhibits/
+    README.md              # optional: what this folder is, for people and agents
+    launch-dashboard/
+      exhibit.json         # the manifest
+      index.html
+      data/weekly.json
+    system-diagram/
+      exhibit.json
+      diagram.mmd
+```
+
+The folder is visible on purpose. Exhibits are things people review in pull requests,
+not hidden agent scratch work, and the name names no tool.
+
+## Rules
+
+1. **One folder per exhibit.** A direct child of `exhibits/` is an exhibit when it holds
+   an `exhibit.json`. Other files and folders are ignored, so `README.md` can sit beside
+   them. The folder name is a readable slug; tools choose it from the exhibit's name and
+   add `-2`, `-3` if it's taken.
+2. **The manifest identifies the exhibit.** `exhibit.json` holds a stable `id`. Renaming
+   or moving the folder doesn't change which exhibit it is. Tools must not change an id.
+3. **Only content is committed.** The folder holds the exhibit's files and manifest. Review
+   state (comments, per-save history) is kept outside the working tree (see below), so it
+   never shows in `git status`.
+4. **Exhibits are edited in place.** Any tool, or a person, may change the files. Tools
+   that keep history record such changes as a new version the next time they read it.
+5. **Monorepos:** `exhibits/` lives at the repo root. A tool may also find an `exhibits/`
+   folder inside a package, but should only create one there when asked.
+
+## `exhibit.json`
+
+JSON, validated by [`schema/exhibit.schema.json`](../schema/exhibit.schema.json). Unknown
+fields are ignored, so tools can add their own.
+
+| Field | Required | Meaning |
+| --- | --- | --- |
+| `specVersion` | yes | `"0.1"` |
+| `id` | yes | Lowercase letters, digits and dashes, starting with a letter or digit, at most 64 characters. Unique in the repo (arteffect also keeps it unique across a person's repos, so it adds a short random suffix: `launch-dashboard-3f2a1c`) |
+| `name` | yes | Display name |
+| `type` | yes | `html`, `markdown`, `svg`, `data`, `canvas`, `cad` or `mermaid` |
+| `entry` | yes | The file to show, relative to the exhibit folder (default per type: `index.html`, `index.md`, `index.svg`, `data.json`, `canvas.json`, `model.step`, `diagram.mmd`) |
+| `description` | no | One or two sentences |
+| `source` | no | For a model built from code, the script the entry is generated from (`model.py`, `model.scad`) |
+| `data` | no | Named data files the page reads: `{"sales": "data/sales.json"}` |
+| `permissions.network` | no | Hosts the rendered page may load from. Empty or missing means none |
+| `tags` | no | Strings for search and grouping |
+| `provenance` | no | `{"createdBy": {...}, "updatedBy": {...}}`, each `{agent, model, task}` |
+
+A minimal manifest:
+
+```json
+{ "specVersion": "0.1", "id": "launch-dashboard-3f2a1c", "name": "Launch dashboard", "type": "html", "entry": "index.html" }
+```
+
+File paths inside an exhibit are relative, use `/`, and never contain `..`. Viewers should
+render exhibits sandboxed, with no network access beyond `permissions.network`.
+
+## History and comments: `refs/exhibits/history`
+
+Committed files give the history you choose to keep. Tools may also record every save
+(including each agent edit between commits) on a side ref in the same repository:
+
+- **Ref:** `refs/exhibits/history`, a chain of commits that is never checked out.
+- **Tree:** `exhibits/<id>/…` holds each exhibit's files at that save (keyed by id, not
+  folder name, so renames don't break history) and `comments/<id>.json` holds its comment
+  threads (`{"threads": [...]}`).
+- **Commits** are built with git plumbing (`hash-object`, a private `GIT_INDEX_FILE`,
+  `write-tree`, `commit-tree`, `update-ref`), so the repo's own index, branches and working
+  tree are never touched. Each save's message is a one-line summary plus trailers:
+  `Arteffect-Exhibit`, `Arteffect-Agent`, `Arteffect-Model`, `Arteffect-Task`,
+  `Arteffect-Branch` (the branch checked out at the time).
+- A version id is the commit id of the save. An exhibit's history is
+  `git log --full-history --no-merges refs/exhibits/history -- exhibits/<id>`.
+
+**Local by default.** The ref isn't pushed unless someone opts in, since it holds every
+agent save and comment. `arteffect history share` adds two refspecs to the remote:
+fetch `+refs/exhibits/*:refs/exhibits-remote/<remote>/*` (a fetch never overwrites local
+history) and push `refs/exhibits/history:refs/exhibits/history`. Because git pushes only
+configured refspecs once a remote has any, `HEAD` is added first when the remote had none,
+so a plain `git push` still pushes the current branch. `arteffect history unshare` removes
+exactly what share added.
+
+**Two clones.** When fetched history has diverged from local history, arteffect records a
+merge commit. Comment threads from both sides are combined. File contents are never merged:
+for each exhibit, the merged tree keeps whichever side matches the files in `exhibits/` now
+(they arrive with the branch), and both sides' saves stay in History to compare or restore.
+
+## Where new exhibits go (arteffect)
+
+When an agent works inside a git repo, arteffect saves new exhibits to that repo's
+`exhibits/` folder by default. Outside a repo they go to the person's home store
+(`~/.arteffect`). `"defaultStore": "home"` in `~/.config/arteffect/config.json` keeps them
+home unless an agent asks for the repo. `arteffect move <id> --to home|repo` moves one
+either way.
+
+## Migrating from `.arteffect/`
+
+Repos that used arteffect's earlier repo store (`<repo>/.arteffect/`) keep working as
+before until migrated. `arteffect migrate` copies the exhibits to `exhibits/` and moves
+their history and comments onto `refs/exhibits/history` (the same commits, so every
+version id stays valid). It leaves `.arteffect/` in place; delete it after checking.

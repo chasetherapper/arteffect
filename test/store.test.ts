@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { readFile, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { execFileSync } from 'node:child_process';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { updateConfig } from '../src/config.js';
 import { Store, VersionConflictError, applyEdit } from '../src/store.js';
 import { Workspace } from '../src/workspace.js';
 import { tempHome, tempRepo } from './helpers.js';
@@ -112,9 +114,9 @@ describe('Workspace', () => {
   });
 
   it('lists both stores and moves exhibits between them', async () => {
-    const ws = await Workspace.open({ repoPath: repo.dir, createRepoStore: true });
-    const a = await ws.create({ name: 'Plan', type: 'markdown', files: { 'index.md': '# Plan' } });
-    const b = await ws.create({ name: 'Docs', type: 'markdown', files: { 'index.md': '# Docs' }, store: 'repo' });
+    const ws = await Workspace.open({ repoPath: repo.dir });
+    const a = await ws.create({ name: 'Plan', type: 'markdown', files: { 'index.md': '# Plan' }, store: 'home' });
+    const b = await ws.create({ name: 'Docs', type: 'markdown', files: { 'index.md': '# Docs' } });
     expect((await ws.list()).map((x) => [x.id, x.store]).sort()).toEqual([[a.manifest.id, 'home'], [b.manifest.id, 'repo']].sort());
 
     const moved = await ws.move(a.manifest.id, 'repo');
@@ -123,19 +125,28 @@ describe('Workspace', () => {
     expect((await ws.read(a.manifest.id)).files['index.md']).toBe('# Plan');
   });
 
-  it('keeps the repo store out of the project\'s own git history', async () => {
-    const ws = await Workspace.open({ repoPath: repo.dir, createRepoStore: true });
-    await ws.create({ name: 'Docs', type: 'markdown', files: { 'index.md': '# Docs' }, store: 'repo' });
+  it('puts new exhibits in the repo\'s exhibits/ folder without touching its index or branches', async () => {
+    const ws = await Workspace.open({ repoPath: repo.dir });
+    await ws.create({ name: 'Docs', type: 'markdown', files: { 'index.md': '# Docs' } });
     const status = execFileSync('git', ['status', '--porcelain', '--untracked-files=all'], { cwd: repo.dir, encoding: 'utf8' });
-    expect(status).toContain('.arteffect/exhibits/');
-    expect(status).toContain('.arteffect/.gitignore');
-    expect(status).not.toContain('.arteffect/history');
+    expect(status.split('\n').filter(Boolean).sort()).toEqual(['?? exhibits/README.md', '?? exhibits/docs/exhibit.json', '?? exhibits/docs/index.md']);
+    // Still no commit on the branch; the save went to the side ref.
     expect(() => execFileSync('git', ['log'], { cwd: repo.dir, stdio: 'pipe' })).toThrow();
+    expect(execFileSync('git', ['log', '--format=%s', 'refs/exhibits/history'], { cwd: repo.dir, encoding: 'utf8' }).trim()).toBe('Create Docs');
   });
 
-  it('only uses a repo store that exists unless asked to create one', async () => {
-    const ws = await Workspace.open({ repoPath: repo.dir });
-    expect(ws.repo).toBeUndefined();
-    await expect(ws.create({ name: 'x', type: 'markdown', files: { 'index.md': 'x' }, store: 'repo' })).rejects.toThrow(/init --repo/);
+  it('keeps exhibits home outside a git repo, or when the config says so', async () => {
+    const plain = await mkdtemp(join(tmpdir(), 'arteffect-plain-'));
+    try {
+      const ws = await Workspace.open({ repoPath: plain });
+      expect(ws.repo).toBeUndefined();
+      expect((await ws.create({ name: 'x', type: 'markdown', files: { 'index.md': 'x' } })).store).toBe('home');
+      await expect(ws.create({ name: 'y', type: 'markdown', files: { 'index.md': 'y' }, store: 'repo' })).rejects.toThrow(/not in a git repository/);
+      updateConfig({ defaultStore: 'home' });
+      const inRepo = await Workspace.open({ repoPath: repo.dir });
+      expect((await inRepo.create({ name: 'z', type: 'markdown', files: { 'index.md': 'z' } })).store).toBe('home');
+    } finally {
+      await rm(plain, { recursive: true, force: true });
+    }
   });
 });

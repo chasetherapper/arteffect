@@ -9,7 +9,9 @@ import { watchFeedback } from './channel.js';
 import { findRepoRoot } from './git.js';
 import { homeStorePath, STORE_DIR, Workspace } from './workspace.js';
 import { announce } from './presence.js';
-import { Store } from './store.js';
+import { HISTORY_REF, REPO_README } from './store.js';
+import { migrateRepo, share, shareStatus, unshare } from './repo-history.js';
+import { existsSync } from 'node:fs';
 import { startViewer } from './viewer/server.js';
 import { listFeedback, updateThread } from './comments.js';
 import { claimFeedback, noteRepo, releaseFeedback } from './delivery.js';
@@ -42,13 +44,13 @@ Start here:
   arteffect doctor                   Check every connected agent
 
 Usage:
-  arteffect init [--repo]            Set up the home store (and this repo's store with --repo)
+  arteffect init [--repo]            Set up the home store (and this repo's exhibits/ folder with --repo)
   arteffect mcp [--repo <path>]      Start the MCP server over stdio
   arteffect dev [--port 4400]        Open the viewer: browse, preview and diff exhibits live
   arteffect ls [query]               List exhibits
   arteffect show <id> [--version v] [--out dir]
                                      Print an exhibit's manifest and files, or write its files to a folder
-  arteffect create --name <n> --type <t> <file|dir>... [--entry f] [--source f] [--store repo] [--summary s]
+  arteffect create --name <n> --type <t> <file|dir>... [--entry f] [--source f] [--store home|repo] [--summary s]
                                      Make an exhibit from local files (a folder adds its files). --source names
                                      the script a CAD model is built from; the model is built if it's missing
   arteffect build <id> [--source f] [--python p] [--summary s]
@@ -63,7 +65,16 @@ Usage:
   arteffect log <id>                 Show an exhibit's versions
   arteffect diff <id> <from> [to]    Diff two versions
   arteffect revert <id> <version>    Restore an earlier version as a new one
-  arteffect move <id> --to home|repo Move an exhibit between stores
+  arteffect move <id> --to home|repo Move an exhibit between the home store and this repo's exhibits/ folder
+
+Repo history (every save and comment, on refs/exhibits/history in the repo):
+  arteffect history status [--remote origin]
+                                     Show whether this repo's exhibit history is shared, and how far apart
+  arteffect history share [--remote origin]
+                                     Push and fetch it with the repo (local until you do this)
+  arteffect history unshare [--remote origin]
+                                     Stop pushing and fetching it
+  arteffect migrate                  Move this repo's old .arteffect/ store to exhibits/ (history kept)
 
 Feedback (comments people leave in the viewer):
   arteffect feedback [list] [--status open|addressed|resolved|all] [--id <exhibit>]
@@ -83,7 +94,8 @@ Agent hooks (comments reach the agent on their own):
   arteffect hook stop|check|wake --agent <agent>
                                      Run as a hook: reads the agent's hook input on stdin
 
-The repo store is picked up from the current directory's git repo when it has a ${STORE_DIR}/ folder.
+Inside a git repo, new exhibits go to its exhibits/ folder (docs/exhibits-folder.md); elsewhere, to the home store.
+Set "defaultStore": "home" in ~/.config/arteffect/config.json to keep them home unless --store repo is passed.
 The home store is ~/${STORE_DIR}, or what setup saved in ~/.config/arteffect/config.json; ARTEFFECT_HOME overrides both.
 Add --agent <name> to create, write and reply to credit the change to your agent.`;
 
@@ -121,6 +133,7 @@ async function main(argv: string[]) {
       page: { type: 'string' },
       board: { type: 'string' },
       scale: { type: 'string' },
+      remote: { type: 'string' },
     },
     strict: false,
   });
@@ -185,9 +198,16 @@ async function main(argv: string[]) {
       const withRepo = argv.includes('--repo');
       const root = withRepo ? await findRepoRoot(process.cwd()) : undefined;
       if (withRepo && !root) throw new Error('Not inside a git repository');
-      const ws = await Workspace.open({ repoPath: root, createRepoStore: withRepo });
+      const ws = await Workspace.open({ repoPath: root });
       console.log(`Home store: ${ws.home.root}`);
-      if (ws.repo) console.log(`Repo store: ${ws.repo.root} (commit it with your code; its history/ folder is ignored)`);
+      if (ws.repo?.layout === 'repo') {
+        await mkdir(ws.repo.exhibitsDir, { recursive: true });
+        const readme = join(ws.repo.exhibitsDir, 'README.md');
+        if (!existsSync(readme)) await writeFile(readme, REPO_README);
+        console.log(`Repo exhibits: ${ws.repo.exhibitsDir} (commit it with your code; per-save history goes on ${HISTORY_REF})`);
+      } else if (ws.repo) {
+        console.log(`Repo store: ${ws.repo.root} (made before the exhibits/ folder standard; run "arteffect migrate" to move it)`);
+      }
       console.log(`\nAdd the MCP server to your agent, for example in .mcp.json:\n`);
       console.log(JSON.stringify({ mcpServers: { arteffect: { command: 'npx', args: ['-y', 'arteffect', 'mcp'] } } }, null, 2));
       console.log(`\nClaude Code: claude mcp add arteffect -- npx -y arteffect mcp`);
@@ -381,12 +401,39 @@ async function main(argv: string[]) {
       need(1, 'move <id> --to home|repo');
       const to = values.to;
       if (to !== 'home' && to !== 'repo') throw new Error('Usage: arteffect move <id> --to home|repo');
-      if (to === 'repo' && !ws.repo && ws.repoPath) {
-        await Store.open(join(ws.repoPath, STORE_DIR), 'repo');
-        return main(argv);
-      }
       await ws.move(rest[0], to, { agent: 'arteffect-cli' });
       return console.log(`Moved ${rest[0]} to the ${to} store`);
+    }
+    case 'history': {
+      const root = ws.repo?.repoRoot;
+      if (!root) throw new Error('Not inside a git repository');
+      const remote = str('remote') ?? 'origin';
+      const sub = rest[0] ?? 'status';
+      if (sub === 'share') {
+        const r = await share(root, remote);
+        console.log(r.changed ? `Exhibit history in ${root} now goes to and from ${remote} with git push and fetch.` : `Already shared with ${remote}.`);
+        if (r.addedHead) console.log(`(${remote} had no push refspecs, so HEAD was added too: plain "git push" still pushes your current branch.)`);
+        return;
+      }
+      if (sub === 'unshare') {
+        const r = await unshare(root, remote);
+        return console.log(r.changed ? `Stopped sharing exhibit history with ${remote}. What was already pushed stays there.` : `Not shared with ${remote}.`);
+      }
+      if (sub === 'status') {
+        const s = await shareStatus(root, remote);
+        console.log(`${s.saves} saves on ${HISTORY_REF}; ${s.shared ? `shared with ${remote}` : 'local only (arteffect history share to push it)'}`);
+        if (s.fetched && s.ahead !== undefined) console.log(`${s.ahead} not on ${remote} yet, ${s.behind} from ${remote} not folded in yet`);
+        return;
+      }
+      throw new Error('Usage: arteffect history status|share|unshare [--remote origin]');
+    }
+    case 'migrate': {
+      const root = ws.repoPath && (await findRepoRoot(ws.repoPath));
+      if (!root) throw new Error('Not inside a git repository');
+      const r = await migrateRepo(root);
+      console.log(`Moved ${r.moved.length} exhibit${r.moved.length === 1 ? '' : 's'} to ${join(root, 'exhibits')}${r.skipped.length ? ` (skipped, already there: ${r.skipped.join(', ')})` : ''}.`);
+      console.log(`Their history and comments are on ${HISTORY_REF}. Check them in "arteffect dev", then delete ${STORE_DIR}/ and commit exhibits/.`);
+      return;
     }
     default:
       throw new Error(`Unknown command "${cmd}"\n\n${HELP}`);

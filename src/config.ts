@@ -14,6 +14,11 @@ export interface Config {
   scanRoots?: string[];
   /** When first-run setup finished (ISO time). Unset: the viewer shows onboarding. */
   onboarded?: string;
+  /**
+   * Where new exhibits go when an agent doesn't say. "repo" (the default): the exhibits/
+   * folder of the git repo the agent works in, or home outside a repo. "home": always home.
+   */
+  defaultStore?: 'repo' | 'home';
 }
 
 /** `$ARTEFFECT_CONFIG`, else `$XDG_CONFIG_HOME/arteffect/config.json` (~/.config by default). */
@@ -44,6 +49,8 @@ export function readConfig(): Config {
     if (typeof v.home === 'string' && v.home.trim()) out.home = v.home.trim();
     if (Array.isArray(v.scanRoots)) out.scanRoots = v.scanRoots.filter((r: unknown): r is string => typeof r === 'string' && !!r.trim());
     if (typeof v.onboarded === 'string') out.onboarded = v.onboarded;
+    if (v.defaultStore === 'repo' || v.defaultStore === 'home') out.defaultStore = v.defaultStore;
+    else delete v.defaultStore;
     return { ...v, ...out };
   } catch {
     return {};

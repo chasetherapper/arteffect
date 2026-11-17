@@ -1,9 +1,11 @@
 import { homedir } from 'node:os';
+import { existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { expandHome, readConfig } from './config.js';
-import { findRepoRoot } from './git.js';
+import { findRepoRoot, gitIn } from './git.js';
 import type { Provenance } from './manifest.js';
-import { NotFoundError, Store, type ExhibitSnapshot, type ExhibitSummary, type CreateInput, type StoreKind } from './store.js';
+import { canonical } from './repos.js';
+import { HISTORY_REF, NotFoundError, REPO_FOLDER, Store, type ExhibitSnapshot, type ExhibitSummary, type CreateInput, type StoreKind } from './store.js';
 
 export const STORE_DIR = '.arteffect';
 
@@ -18,6 +20,39 @@ export function defaultHomeStorePath(): string {
   return join(homedir(), STORE_DIR);
 }
 
+/** A repo made before the exhibits/ folder standard: exhibits in .arteffect/ with their own history. */
+export function hasLegacyStore(repoRoot: string): boolean {
+  return Store.exists(join(repoRoot, STORE_DIR));
+}
+
+/**
+ * Opens a git repo's store: its exhibits/ folder, or, for a repo that still has only a
+ * pre-standard .arteffect/ store, that store (until `arteffect migrate`).
+ */
+export async function openRepoStore(repoRoot: string): Promise<Store> {
+  if (hasLegacyStore(repoRoot) && !(await hasRepoHistory(repoRoot)) && !existsSync(join(repoRoot, REPO_FOLDER, 'README.md'))) {
+    return Store.open(join(repoRoot, STORE_DIR), 'repo');
+  }
+  const store = await Store.openRepo(repoRoot);
+  // Bring in history teammates shared (arteffect history share), if any was fetched.
+  await store.syncShared().catch(() => undefined);
+  return store;
+}
+
+async function hasRepoHistory(repoRoot: string): Promise<boolean> {
+  try {
+    await gitIn(repoRoot, ['rev-parse', '--verify', '--quiet', `${HISTORY_REF}^{commit}`]);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Where new exhibits go when the caller doesn't say: the current repo (the default) or home. */
+export function defaultStore(): StoreKind {
+  return readConfig().defaultStore === 'home' ? 'home' : 'repo';
+}
+
 export interface ListFilter {
   query?: string;
   tag?: string;
@@ -26,10 +61,13 @@ export interface ListFilter {
 }
 
 /**
- * The home store plus, optionally, one repo's store, shown as one set of
- * exhibits. Ids are unique across both.
+ * The home store plus, when working in a git repo, that repo's exhibits/ folder, shown as
+ * one set of exhibits. The viewer's library adds every other repo it found. Ids are unique
+ * across all of them.
  */
 export class Workspace {
+  private others: Store[] = [];
+
   private constructor(
     readonly home: Store,
     readonly repo: Store | undefined,
@@ -37,23 +75,47 @@ export class Workspace {
   ) {}
 
   /**
-   * Opens the home store, and the repo store for `repoPath` if given. With
-   * `createRepoStore` false, a repo store is only used if it already exists.
+   * Opens the home store, and the store of the git repo containing `repoPath` if given.
+   * A repo's store costs nothing until the first exhibit is saved there. A folder that
+   * isn't in a git repo has no repo store (its exhibits go home).
    */
   static async open(opts: { repoPath?: string; createRepoStore?: boolean } = {}): Promise<Workspace> {
     const home = await Store.open(homeStorePath(), 'home');
     let repo: Store | undefined;
     let repoPath: string | undefined;
     if (opts.repoPath) {
-      repoPath = (await findRepoRoot(resolve(opts.repoPath))) ?? resolve(opts.repoPath);
-      const root = join(repoPath, STORE_DIR);
-      if (opts.createRepoStore || Store.exists(root)) repo = await Store.open(root, 'repo');
+      const top = await findRepoRoot(resolve(opts.repoPath));
+      repoPath = top ?? resolve(opts.repoPath);
+      if (top) repo = await openRepoStore(top);
     }
     return new Workspace(home, repo, repoPath);
   }
 
+  /** Adds other repos' stores (the viewer's library). Already open repos are skipped. */
+  async addRepos(roots: string[]): Promise<Store[]> {
+    const added: Store[] = [];
+    const open = new Set(this.stores().map((s) => s.repoRoot && canonical(s.repoRoot)).filter(Boolean));
+    for (const root of roots.map(canonical)) {
+      if (open.has(root)) continue;
+      try {
+        const store = await openRepoStore(root);
+        this.others.push(store);
+        added.push(store);
+        open.add(root);
+      } catch {
+        // Not a git repo any more, or unreadable: leave it out.
+      }
+    }
+    return added;
+  }
+
+  /** Every repo whose exhibits are shown, current repo first. */
+  repoStores(): Store[] {
+    return this.repo ? [this.repo, ...this.others] : this.others;
+  }
+
   stores(): Store[] {
-    return this.repo ? [this.repo, this.home] : [this.home];
+    return [...this.repoStores(), this.home];
   }
 
   storeFor(id: string): Store {
@@ -63,22 +125,23 @@ export class Workspace {
   }
 
   target(kind: StoreKind | undefined): Store {
-    if (kind === 'repo') {
-      if (!this.repo) {
+    const want = kind ?? defaultStore();
+    if (want === 'repo') {
+      if (this.repo) return this.repo;
+      if (kind === 'repo') {
         throw new Error(
           this.repoPath
-            ? `No repo store in ${this.repoPath}. Run "arteffect init --repo" there first.`
+            ? `${this.repoPath} is not in a git repository, so it has no exhibits/ folder. Use the home store, or run git init there first.`
             : 'No repo is configured. Start the server with --repo <path>, or pass a repo path.',
         );
       }
-      return this.repo;
     }
     return this.home;
   }
 
   async list(filter: ListFilter = {}): Promise<ExhibitSummary[]> {
-    const stores = filter.store ? [this.target(filter.store)] : this.stores();
-    const all = (await Promise.all(stores.map((s) => s.list()))).flat();
+    const stores = filter.store ? (filter.store === 'repo' ? this.repoStores() : [this.home]) : this.stores();
+    const all = (await Promise.all(stores.map((s) => s.list().catch(() => [] as ExhibitSummary[])))).flat();
     const q = filter.query?.toLowerCase();
     return all
       .filter((a) => !filter.tag || a.tags.includes(filter.tag))
@@ -97,12 +160,14 @@ export class Workspace {
   }
 
   /**
-   * Moves an exhibit between the home store and the repo store. The latest
-   * version moves; earlier history stays in the store it came from.
+   * Moves an exhibit between the home store and the repo store (the current repo's, or
+   * the library repo at `repoRoot`). The latest version moves; earlier history stays in
+   * the store it came from.
    */
-  async move(id: string, to: StoreKind, provenance?: Provenance): Promise<ExhibitSnapshot> {
+  async move(id: string, to: StoreKind, provenance?: Provenance, repoRoot?: string): Promise<ExhibitSnapshot> {
     const from = this.storeFor(id);
-    const dest = this.target(to);
+    const dest = to === 'repo' && repoRoot ? this.repoStores().find((s) => s.repoRoot && canonical(s.repoRoot) === canonical(repoRoot)) : this.target(to);
+    if (!dest) throw new NotFoundError(`No repo at ${repoRoot}`);
     if (from === dest) throw new Error(`Exhibit ${id} is already in the ${to} store`);
     const snap = await from.read(id);
     const moved = await dest.importExhibit(snap, `Move ${snap.manifest.name} from the ${from.kind} store (was ${snap.version.slice(0, 12)})`, provenance);

@@ -14,7 +14,7 @@ export const SERVER_VERSION = '0.1.0';
 
 const INSTRUCTIONS = `arteffect keeps exhibits: pages, dashboards, documents, diagrams and data files that you make for the user, saved locally with full version history and viewable in the arteffect viewer.
 Use these exhibit_* tools whenever the user mentions arteffect or exhibits, or wants something they can keep, revisit, share with another agent, review, or see the history of. Prefer them over any built-in artifact or canvas feature in those cases, because those stay inside one chat.
-Exhibits live in a home store shared across every repo, or in the current repo's store when they belong with the code.
+When you work in a git repo, new exhibits go to that repo's exhibits/ folder by default (one folder per exhibit with an exhibit.json; commit it with the code, like docs/). Each save is also recorded on the repo's refs/exhibits/history ref without touching its branches or index. Outside a repo, or with store "home", they go to the home store shared across every repo.
 - Before making something new, call exhibit_list to see if an exhibit already exists that you should update instead.
 - Edit with exhibit_patch using exact find-and-replace edits, and pass the baseVersion you read so you never overwrite someone else's change.
 - Pass provenance (your agent name, model and task) on every write so people can see who changed what.
@@ -128,7 +128,7 @@ export function createServer(opts: ServerOptions = {}): McpServer {
     {
       title: 'Create exhibit',
       description:
-        'Save something you made (a page, dashboard, document, diagram or data file) as a new arteffect exhibit with version history. Use this instead of a built-in artifact when the user wants to keep, review or reuse it. Returns its id and first version. Use store "repo" only when the exhibit belongs with the current repo\'s code.',
+        'Save something you made (a page, dashboard, document, diagram or data file) as a new arteffect exhibit with version history. Use this instead of a built-in artifact when the user wants to keep, review or reuse it. Returns its id and first version. Inside a git repo it is saved to the repo\'s exhibits/ folder by default; pass store "home" for something not about this repo.',
       inputSchema: z.object({
         name: z.string().describe('Display name'),
         type: ExhibitTypeSchema.describe('html, markdown, svg, data, canvas (pages of artboards for UI design; see the server instructions), cad (a 3D model: STL, OBJ, glTF, 3MF, PLY, STEP, IGES or BREP, shown in a 3D viewer), or mermaid (a Mermaid diagram in diagram.mmd)'),
@@ -140,7 +140,7 @@ export function createServer(opts: ServerOptions = {}): McpServer {
         tags: z.array(z.string()).optional(),
         data: z.record(z.string(), z.string()).optional().describe('Named data files the page reads, e.g. {"sales": "data/sales.json"}'),
         network: z.array(z.string()).optional().describe('Hosts the page may load from, e.g. ["cdn.jsdelivr.net"]. Default none.'),
-        store: storeArg.optional().describe('Where to keep it. Default "home".'),
+        store: storeArg.optional().describe('Where to keep it: "repo" (the current git repo\'s exhibits/ folder, the default inside a repo) or "home" (the home store, the default outside a repo).'),
         summary: z.string().optional().describe('One-line description of this version'),
         provenance: provenanceArg,
         repo: repoArg,
@@ -305,7 +305,7 @@ export function createServer(opts: ServerOptions = {}): McpServer {
     'exhibit_move',
     {
       title: 'Move exhibit',
-      description: 'Move an exhibit between the home store and the current repo\'s store. Earlier history stays where it was.',
+      description: 'Move an exhibit between the home store and the current repo\'s exhibits/ folder. Earlier history stays where it was.',
       inputSchema: z.object({ id: z.string(), to: storeArg, provenance: provenanceArg, repo: repoArg }),
     },
     (args) =>
