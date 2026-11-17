@@ -8,7 +8,7 @@
 export const INSPECT_JS = String.raw`(() => {
   if (window.top === window || window.__arteffectInspect) return;
   window.__arteffectInspect = true;
-  let on = false, wheel = false, box = null, style = null, last = null;
+  let on = false, wheel = false, overlay = false, box = null, style = null, last = null, sent = '';
   const post = (m) => window.parent.postMessage(Object.assign({ arteffect: 1 }, m), '*');
   const clip = (s, n) => { s = String(s || '').replace(/\s+/g, ' ').trim(); return s.length > n ? s.slice(0, n - 1) + '…' : s; };
   const ours = (el) => el && el.closest && el.closest('[data-arteffect-ui]');
@@ -20,7 +20,8 @@ export const INSPECT_JS = String.raw`(() => {
     // Not position:fixed. WebKit gives a fixed element in a frame its own compositing
     // layer, and the frame then stops re-rendering at the canvas zoom, so boards went
     // blurry in comment mode. An absolute box is painted with the page instead.
-    box.style.cssText = 'position:absolute;left:0;top:0;pointer-events:none;z-index:2147483647;border:2px solid #4f5bd5;background:rgba(79,91,213,.08);border-radius:3px;display:none;box-sizing:border-box';
+    // (On the canvas the viewer draws the outline itself, at a constant width; see overlay.)
+    box.style.cssText = 'position:absolute;left:0;top:0;pointer-events:none;z-index:2147483647;border:1.5px solid #4f5bd5;background:rgba(79,91,213,.06);border-radius:4px;display:none;box-sizing:border-box;transition:left 90ms ease-out,top 90ms ease-out,width 90ms ease-out,height 90ms ease-out';
     style = document.createElement('style');
     style.setAttribute('data-arteffect-ui', '');
     style.textContent = '*{cursor:crosshair!important}';
@@ -102,12 +103,16 @@ export const INSPECT_JS = String.raw`(() => {
 
   function show(el) {
     last = el;
+    if (overlay) return hover(el);
     if (!el) { box.style.display = 'none'; return; }
     const whole = el === document.body || el === document.documentElement;
     let r = whole ? { left: 0, top: 0, width: innerWidth, height: innerHeight } : el.getBoundingClientRect();
-    // A straight line has no width or height; pad it so the outline shows.
-    const padX = r.width < 6 ? (6 - r.width) / 2 : 0, padY = r.height < 6 ? (6 - r.height) / 2 : 0;
+    // A straight line has no width or height; pad it so the outline shows. Otherwise sit
+    // just outside the element so the line doesn't cover its edges.
+    const padX = r.width < 6 ? (6 - r.width) / 2 : 2, padY = r.height < 6 ? (6 - r.height) / 2 : 2;
     r = { left: r.left - padX, top: r.top - padY, width: r.width + padX * 2, height: r.height + padY * 2 };
+    // Slide between elements, but appear in place.
+    box.style.transitionDuration = box.style.display === 'none' ? '0s' : '';
     box.style.display = 'block';
     // Absolute boxes are placed from the page's origin, wherever it is now scrolled to.
     box.style.left = '0px';
@@ -119,17 +124,35 @@ export const INSPECT_JS = String.raw`(() => {
     box.style.height = r.height + 'px';
   }
 
-  function setMode(next, fwd) {
+  // On the canvas the viewer draws the outline above the board, in screen pixels, so it
+  // stays thin at any zoom. Tell it where the element is (page pixels = board pixels).
+  function hover(el) {
+    let r = null;
+    // The page itself gets no outline: a tint over the whole board is just noise.
+    if (el && el !== document.body && el !== document.documentElement) {
+      const b = el.getBoundingClientRect();
+      r = { x: b.left, y: b.top, w: b.width, h: b.height };
+    }
+    const key = JSON.stringify(r);
+    if (key === sent) return;
+    sent = key;
+    post({ type: 'hover', r });
+  }
+
+  function setMode(next, fwd, over) {
     on = !!next;
     wheel = !!fwd;
+    if (overlay && !over) hover(null);
+    overlay = !!over;
     ensure();
-    if (on) { document.documentElement.appendChild(box); document.head ? document.head.appendChild(style) : document.documentElement.appendChild(style); }
+    if (!on && overlay) hover(null);
+    if (on) { if (!overlay) document.documentElement.appendChild(box); else box.remove(); document.head ? document.head.appendChild(style) : document.documentElement.appendChild(style); }
     else { box.remove(); style.remove(); last = null; }
   }
 
   window.addEventListener('message', (e) => {
     if (e.source !== window.parent || !e.data || e.data.arteffect !== 1) return;
-    if (e.data.type === 'mode') setMode(e.data.comment, e.data.wheel);
+    if (e.data.type === 'mode') setMode(e.data.comment, e.data.wheel, e.data.overlay);
   });
 
   const block = (e) => { if (!on || ours(e.target)) return; e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation(); };

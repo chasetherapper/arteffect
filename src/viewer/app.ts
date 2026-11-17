@@ -189,6 +189,10 @@ export const APP_HTML = /* html */ `<!doctype html>
   /* Pins are UI, not board content: they sit outside .ab-body so its overflow clip can't cut them, and above every board. */
   .pins { position: absolute; inset: 0; z-index: 3; pointer-events: none; }
   .pins .pin { pointer-events: auto; }
+  /* Comment mode's hover outline. The frame reports the element's box; it is drawn here so the line stays 1.5px on screen at any zoom. */
+  .hl { position: absolute; box-sizing: border-box; pointer-events: none; z-index: 2; border: calc(1.5px * var(--inv, 1)) solid var(--accent); border-radius: calc(4px * var(--inv, 1)); background: rgb(79 91 213 / 6%); opacity: 0; transition: opacity 120ms, left 90ms ease-out, top 90ms ease-out, width 90ms ease-out, height 90ms ease-out; }
+  .hl.on { opacity: 1; }
+  .hl.snap { transition: opacity 120ms; }
   .ab.live .ab-hit { display: none; }
   .cv.panning iframe, .cv.dragging iframe { pointer-events: none; }
   .pin { position: absolute; width: 28px; height: 28px; margin: -28px 0 0 0; padding: 0; border: 2px solid #fff; border-radius: 50% 50% 50% 0; background: var(--accent); color: #fff; font-size: 12px; font-weight: 600; line-height: 24px; text-align: center; transform: scale(var(--inv, 1)); transform-origin: 0 100%; box-shadow: 0 2px 6px rgb(0 0 0 / 18%); z-index: 2; }
@@ -1129,7 +1133,7 @@ function paintCanvas() {
       node = document.createElement('div');
       node.className = 'ab';
       node.dataset.board = b.id;
-      node.innerHTML = '<div class="ab-label"></div><div class="ab-body"><iframe sandbox="allow-scripts allow-popups allow-forms"></iframe><div class="ab-hit"></div></div><div class="pins"></div>';
+      node.innerHTML = '<div class="ab-label"></div><div class="ab-body"><iframe sandbox="allow-scripts allow-popups allow-forms"></iframe><div class="ab-hit"></div></div><div class="hl"></div><div class="pins"></div>';
       world.appendChild(node);
     }
     const src = base + b.file.split('/').map(encodeURIComponent).join('/') + '?inspect=1';
@@ -1484,7 +1488,7 @@ window.addEventListener('resize', () => { if ($('#cv')) applyTransform(); if (st
 // ---- element picking inside exhibit frames ------------------------------------------
 function inspectMode(frame) {
   if (frame.id === 'frame') return { comment: state.picking && !readOnly(), wheel: false };
-  return { comment: cv.tool === 'comment' && !readOnly(), wheel: true };
+  return { comment: cv.tool === 'comment' && !readOnly(), wheel: true, overlay: true };
 }
 function frames() {
   return Array.from(document.querySelectorAll('#frame, #world iframe'));
@@ -1510,7 +1514,23 @@ function sendPins() {
     .map((t) => ({ id: t.id, point: t.anchor.model.point, label: (t.messages[0].author.name || '?').charAt(0).toUpperCase(), title: modelPlace(t.anchor.model) + ': ' + t.messages[0].body.slice(0, 80), on: state.openThread === t.id, done: t.status !== 'open' }));
   f.contentWindow.postMessage({ arteffect: 1, type: 'pins', pins }, '*');
 }
+/** Draws comment mode's hover outline over a board, a little outside the element. */
+function showHover(frame, r) {
+  const hl = frame.closest('.ab') && frame.closest('.ab').querySelector('.hl');
+  if (!hl) return;
+  const ok = r && [r.x, r.y, r.w, r.h].every((n) => typeof n === 'number' && isFinite(n));
+  if (!ok || cv.tool !== 'comment') { hl.classList.remove('on'); return; }
+  const pad = 3 / cv.z;
+  // Slide from element to element, but appear in place.
+  hl.classList.toggle('snap', !hl.classList.contains('on'));
+  hl.style.left = (r.x - pad) + 'px';
+  hl.style.top = (r.y - pad) + 'px';
+  hl.style.width = (Math.max(r.w, 0) + pad * 2) + 'px';
+  hl.style.height = (Math.max(r.h, 0) + pad * 2) + 'px';
+  hl.classList.add('on');
+}
 function syncInspect() {
+  if (cv.tool !== 'comment') document.querySelectorAll('#world .hl').forEach((h) => h.classList.remove('on'));
   for (const f of frames()) if (f.contentWindow) f.contentWindow.postMessage(Object.assign({ arteffect: 1, type: 'mode' }, inspectMode(f)), '*');
 }
 window.addEventListener('message', (e) => {
@@ -1534,6 +1554,7 @@ window.addEventListener('message', (e) => {
     return setTool(m.key === 'c' ? 'comment' : 'select');
   }
   const fx = Math.max(0, Math.min(1, Number(m.x) || 0)), fy = Math.max(0, Math.min(1, Number(m.y) || 0));
+  if (m.type === 'hover' && frame.id !== 'frame') return showHover(frame, m.r);
   if (m.type === 'wheel' && frame.id !== 'frame') {
     const r = frame.getBoundingClientRect();
     onWheel({ target: frame, preventDefault() {}, ctrlKey: !!m.zoom, metaKey: false, deltaX: Number(m.dx) || 0, deltaY: Number(m.dy) || 0, clientX: r.left + fx * r.width, clientY: r.top + fy * r.height });
