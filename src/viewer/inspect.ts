@@ -17,7 +17,10 @@ export const INSPECT_JS = String.raw`(() => {
     if (box) return;
     box = document.createElement('div');
     box.setAttribute('data-arteffect-ui', '');
-    box.style.cssText = 'position:fixed;pointer-events:none;z-index:2147483647;border:2px solid #4f5bd5;background:rgba(79,91,213,.08);border-radius:3px;display:none;box-sizing:border-box';
+    // Not position:fixed. WebKit gives a fixed element in a frame its own compositing
+    // layer, and the frame then stops re-rendering at the canvas zoom, so boards went
+    // blurry in comment mode. An absolute box is painted with the page instead.
+    box.style.cssText = 'position:absolute;left:0;top:0;pointer-events:none;z-index:2147483647;border:2px solid #4f5bd5;background:rgba(79,91,213,.08);border-radius:3px;display:none;box-sizing:border-box';
     style = document.createElement('style');
     style.setAttribute('data-arteffect-ui', '');
     style.textContent = '*{cursor:crosshair!important}';
@@ -106,8 +109,12 @@ export const INSPECT_JS = String.raw`(() => {
     const padX = r.width < 6 ? (6 - r.width) / 2 : 0, padY = r.height < 6 ? (6 - r.height) / 2 : 0;
     r = { left: r.left - padX, top: r.top - padY, width: r.width + padX * 2, height: r.height + padY * 2 };
     box.style.display = 'block';
-    box.style.left = r.left + 'px';
-    box.style.top = r.top + 'px';
+    // Absolute boxes are placed from the page's origin, wherever it is now scrolled to.
+    box.style.left = '0px';
+    box.style.top = '0px';
+    const o = box.getBoundingClientRect();
+    box.style.left = (r.left - o.left) + 'px';
+    box.style.top = (r.top - o.top) + 'px';
     box.style.width = r.width + 'px';
     box.style.height = r.height + 'px';
   }
