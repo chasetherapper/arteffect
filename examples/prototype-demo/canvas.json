@@ -1,0 +1,14 @@
+{
+  "pages": [
+    {
+      "id": "order",
+      "name": "Order flow",
+      "artboards": [
+        { "id": "menu", "name": "1 Menu", "file": "boards/menu.html", "x": 0, "y": 0, "width": 390, "height": 844 },
+        { "id": "drink", "name": "2 Drink", "file": "boards/drink.html", "x": 470, "y": 0, "width": 390, "height": 844 },
+        { "id": "cart", "name": "3 Cart", "file": "boards/cart.html", "x": 940, "y": 0, "width": 390, "height": 844 },
+        { "id": "done", "name": "4 Ordered", "file": "boards/done.html", "x": 1410, "y": 0, "width": 390, "height": 844 }
+      ]
+    }
+  ]
+}
