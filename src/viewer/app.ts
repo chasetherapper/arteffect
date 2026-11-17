@@ -172,7 +172,7 @@ export const APP_HTML = /* html */ `<!doctype html>
   .stage.w-phone iframe.page { flex: 0 1 390px; box-shadow: var(--ring); }
 
   /* canvas */
-  .cv { position: relative; flex: 1; min-width: 0; overflow: hidden; background: var(--bg); touch-action: none; user-select: none; outline: none; }
+  .cv { position: relative; flex: 1; min-width: 0; overflow: hidden; background: var(--bg); touch-action: none; -webkit-user-select: none; user-select: none; outline: none; }
   .cv.space, .cv.panning { cursor: grabbing; }
   .cv.tool-comment .ab-hit, .cv.tool-play .ab-hit { display: none; }
   .cv.tool-play .ab-label { cursor: default; }
@@ -1434,6 +1434,10 @@ function onDown(e) {
   closePop();
   if (cv.sel !== board.id || cv.live) { cv.sel = board.id; if (cv.live !== board.id) cv.live = null; paintCanvas(); }
   if (readOnly() || cv.tool === 'comment') return;
+  // No text selection while dragging (WebKit would tint every board label in the accent color).
+  e.preventDefault();
+  const selection = window.getSelection();
+  if (selection) selection.removeAllRanges();
   cv.act = { kind: 'drag', board: board.id, sx: e.clientX, sy: e.clientY, bx: board.x, by: board.y, moved: false };
   el.classList.add('dragging');
   el.setPointerCapture(e.pointerId);
