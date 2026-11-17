@@ -186,6 +186,9 @@ export const APP_HTML = /* html */ `<!doctype html>
   .ab.live .ab-body { outline: calc(2px * var(--inv, 1)) dashed var(--accent); }
   .ab iframe { border: 0; width: 100%; height: 100%; display: block; }
   .ab-hit { position: absolute; inset: 0; }
+  /* Pins are UI, not board content: they sit outside .ab-body so its overflow clip can't cut them, and above every board. */
+  .pins { position: absolute; inset: 0; z-index: 3; pointer-events: none; }
+  .pins .pin { pointer-events: auto; }
   .ab.live .ab-hit { display: none; }
   .cv.panning iframe, .cv.dragging iframe { pointer-events: none; }
   .pin { position: absolute; width: 28px; height: 28px; margin: -28px 0 0 0; padding: 0; border: 2px solid #fff; border-radius: 50% 50% 50% 0; background: var(--accent); color: #fff; font-size: 12px; font-weight: 600; line-height: 24px; text-align: center; transform: scale(var(--inv, 1)); transform-origin: 0 100%; box-shadow: 0 2px 6px rgb(0 0 0 / 18%); z-index: 2; }
@@ -1126,7 +1129,7 @@ function paintCanvas() {
       node = document.createElement('div');
       node.className = 'ab';
       node.dataset.board = b.id;
-      node.innerHTML = '<div class="ab-label"></div><div class="ab-body"><iframe sandbox="allow-scripts allow-popups allow-forms"></iframe><div class="ab-hit"></div><div class="pins"></div></div>';
+      node.innerHTML = '<div class="ab-label"></div><div class="ab-body"><iframe sandbox="allow-scripts allow-popups allow-forms"></iframe><div class="ab-hit"></div></div><div class="pins"></div>';
       world.appendChild(node);
     }
     const src = base + b.file.split('/').map(encodeURIComponent).join('/') + '?inspect=1';
