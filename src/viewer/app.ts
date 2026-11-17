@@ -189,9 +189,13 @@ export const APP_HTML = /* html */ `<!doctype html>
   .stage.w-phone iframe.page { flex: 0 1 390px; box-shadow: var(--ring); }
 
   /* canvas */
-  .cv { position: relative; flex: 1; min-width: 0; overflow: hidden; background: var(--bg); touch-action: none; user-select: none; outline: none; }
+  .cv { position: relative; flex: 1; min-width: 0; overflow: hidden; background: var(--bg); touch-action: none; -webkit-user-select: none; user-select: none; outline: none; }
   .cv.space, .cv.panning { cursor: grabbing; }
-  .cv.tool-comment .ab-hit { display: none; }
+  .cv.tool-comment .ab-hit, .cv.tool-play .ab-hit { display: none; }
+  .cv.tool-play .ab-label { cursor: default; }
+  /* A board that a prototype link just jumped to. */
+  .ab.arrive .ab-body { animation: ab-arrive 900ms ease-out; }
+  @keyframes ab-arrive { 0% { box-shadow: 0 0 0 calc(3px * var(--inv, 1)) var(--accent); } 100% { box-shadow: 0 1px 3px rgb(0 0 0 / 8%); } }
   .pv-pop { position: absolute; z-index: 6; }
   .cv-world { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
   .ab { position: absolute; }
@@ -203,6 +207,13 @@ export const APP_HTML = /* html */ `<!doctype html>
   .ab.live .ab-body { outline: calc(2px * var(--inv, 1)) dashed var(--accent); }
   .ab iframe { border: 0; width: 100%; height: 100%; display: block; }
   .ab-hit { position: absolute; inset: 0; }
+  /* Pins are UI, not board content: they sit outside .ab-body so its overflow clip can't cut them, and above every board. */
+  .pins { position: absolute; inset: 0; z-index: 3; pointer-events: none; }
+  .pins .pin { pointer-events: auto; }
+  /* Comment mode's hover outline. The frame reports the element's box; it is drawn here so the line stays 1.5px on screen at any zoom. */
+  .hl { position: absolute; box-sizing: border-box; pointer-events: none; z-index: 2; border: calc(1.5px * var(--inv, 1)) solid var(--accent); border-radius: calc(4px * var(--inv, 1)); background: rgb(79 91 213 / 6%); opacity: 0; transition: opacity 120ms, left 90ms ease-out, top 90ms ease-out, width 90ms ease-out, height 90ms ease-out; }
+  .hl.on { opacity: 1; }
+  .hl.snap { transition: opacity 120ms; }
   .ab.live .ab-hit { display: none; }
   .cv.panning iframe, .cv.dragging iframe { pointer-events: none; }
   .pin { position: absolute; width: 28px; height: 28px; margin: -28px 0 0 0; padding: 0; border: 2px solid #fff; border-radius: 50% 50% 50% 0; background: var(--accent); color: #fff; font-size: 12px; font-weight: 600; line-height: 24px; text-align: center; transform: scale(var(--inv, 1)); transform-origin: 0 100%; box-shadow: 0 2px 6px rgb(0 0 0 / 18%); z-index: 2; }
@@ -226,6 +237,8 @@ export const APP_HTML = /* html */ `<!doctype html>
   .menu.wide { width: 340px; }
   .menu .msep { height: 1px; margin: 4px 6px; background: var(--line); }
   .menu .k { color: var(--muted); font-size: 12px; }
+  .menu.exp { max-height: 60vh; overflow-y: auto; min-width: 240px; }
+  .menu .mhead { padding: 6px 10px 4px; color: var(--muted); font-size: 12px; }
   .cv-pop { position: absolute; width: 264px; padding: 12px; background: var(--panel); border-radius: 12px; box-shadow: var(--pop); display: flex; flex-direction: column; gap: 10px; z-index: 6; }
   .cv-pop .top { display: flex; align-items: center; gap: 6px; }
   .cv-pop .top .ib { margin-left: auto; width: 28px; height: 28px; }
@@ -244,14 +257,24 @@ export const APP_HTML = /* html */ `<!doctype html>
   body.h .card { border-radius: 0; box-shadow: none; }
   body.h .card > .head { display: none; }
   .xtabs { display: flex; align-items: center; gap: 4px; min-width: 0; overflow: hidden; padding: 2px; }
-  .xtab { display: flex; align-items: center; gap: 4px; flex: 0 1 176px; min-width: 72px; height: 28px; padding: 0 3px 0 12px; border-radius: 8px; color: var(--soft); text-decoration: none; }
+  /* Tabs fit their names up to 176px. Not a flex-basis: the bar sizes itself from its tabs, so a long name can't leave a gap before +. */
+  .xtab { position: relative; display: flex; align-items: center; gap: 4px; flex: 0 1 auto; max-width: 176px; min-width: 72px; height: 28px; padding: 0 3px 0 12px; border-radius: 8px; color: var(--soft); text-decoration: none; }
   .xtab:hover { background: color-mix(in srgb, var(--panel) 45%, transparent); }
   .xtab[aria-current="true"] { background: var(--panel); color: var(--fg); font-weight: 500; box-shadow: 0 1px 2px rgb(0 0 0 / 8%), var(--ring); }
   .xtab .ti { flex: none; display: flex; color: var(--muted); }
   .xtab .n { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .xtab .x { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--muted); opacity: 0; }
   .xtab:hover .x, .xtab[aria-current="true"] .x, .xtab .x:focus-visible { opacity: 1; }
+  /* On other tabs the close button sits over the end of the name when hovered, so it adds no width (no gap before +). */
+  .xtab:not([aria-current="true"]) { padding-right: 10px; }
+  .xtab:not([aria-current="true"]) .x { position: absolute; right: 3px; top: 3px; background: var(--bar); }
+  .xtab:not([aria-current="true"]):hover .x { background: color-mix(in srgb, var(--panel) 45%, var(--bar)); }
+  .xtab:not([aria-current="true"]) .x:hover { background: var(--sel); }
   .xtab .x:hover { background: var(--sel); color: var(--fg); }
+  /* Holding ⌘ shows each tab's ⌘-number in place of its type icon. */
+  .xtab .num, ul.list .num { display: none; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 4px; background: var(--fg); color: var(--panel); font-size: 11px; font-weight: 600; line-height: 16px; text-align: center; box-sizing: border-box; }
+  body.cmdnum .xtab .num, body.cmdnum ul.list .num { display: inline-block; flex: none; }
+  body.cmdnum .xtab:has(.num) .ti, body.cmdnum ul.list a:has(.num) .ti { display: none; }
   #top > .menuwrap, #top > .ib { align-self: center; }
   #top .grow { flex: 1; align-self: stretch; min-width: 12px; }
   #top > .ib, #top > .menuwrap > .ib { width: 30px; height: 30px; }
@@ -316,10 +339,10 @@ export const APP_HTML = /* html */ `<!doctype html>
     .float .title, .float .agent { display: none; }
     body.h #top { flex-wrap: wrap; height: auto; row-gap: 6px; padding-top: 6px; }
     body.h #top .grow { display: none; }
-    .xtabs { flex: 1 1 calc(100% - 80px); }
+    .xtabs { flex: 0 1 auto; max-width: calc(100% - 44px); }
     .xbar { overflow-x: auto; }
     .vbtn span { display: none; }
-    .xtab { flex-basis: 120px; }
+    .xtab { max-width: 120px; }
   }
 ${ONBOARDING_CSS}
 </style>
@@ -365,6 +388,8 @@ const I = {
   desktop: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>',
   tablet: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M11 18h2"/></svg>',
   phone: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="7" y="3" width="10" height="18" rx="2"/><path d="M11 18h2"/></svg>',
+  hand: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 11V5a1.5 1.5 0 0 1 3 0v5"/><path d="M12 10V4a1.5 1.5 0 0 1 3 0v6"/><path d="M15 10V6a1.5 1.5 0 0 1 3 0v8a6 6 0 0 1-6 6h-1a6 6 0 0 1-4.6-2.2L4 15a1.6 1.6 0 0 1 2.4-2l2.6 2.4V11"/></svg>',
+  download: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>',
   close: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>',
 };
 const TYPE = { html: 'HTML', markdown: 'Markdown', svg: 'SVG', data: 'Data', canvas: 'Canvas', cad: 'CAD', mermaid: 'Mermaid' };
@@ -500,6 +525,18 @@ function row(a) {
   return '<li><a href="#/' + esc(a.id) + '" aria-current="' + (a.id === state.current) + '" title="' + esc(title) + '"' + (away ? ' class="away"' : '') + '><span class="ti">' + (TYPE_ICON[a.type] || '') + '</span><span class="name">' + esc(a.name) + '</span></a></li>';
 }
 function renderList() {
+  paintList();
+  numberList();
+}
+/** Puts ⌘1–⌘9 badges on the sidebar rows in the order they show (groups, search and collapsing included). */
+function numberList() {
+  const rows = sideRows();
+  rows.forEach((a, i) => { const old = a.querySelector('.num'); if (old) old.remove(); a.insertAdjacentHTML('afterbegin', numBadge(i, rows.length)); });
+}
+function sideRows() {
+  return Array.from(document.querySelectorAll('#list a[href^="#/"]'));
+}
+function paintList() {
   const items = visible();
   const list = $('#list');
   if (!items.length) {
@@ -547,13 +584,35 @@ function paintTabs() {
   if (!horizontal()) return;
   const known = new Map(state.exhibits.map((a) => [a.id, a]));
   if (state.exhibits.length) prefs.open = prefs.open.filter((id) => known.has(id));
-  $('#xtabs').innerHTML = prefs.open.map((id) => {
+  $('#xtabs').innerHTML = prefs.open.map((id, i) => {
     const a = known.get(id);
     const name = a ? a.name : id;
-    return '<a class="xtab" href="#/' + esc(id) + '" aria-current="' + (id === state.current) + '" title="' + esc(name) + '"><span class="ti" aria-hidden="true">' + (a ? TYPE_ICON[a.type] || '' : '') + '</span><span class="n">' + esc(name) + '</span><button class="x" data-close="' + esc(id) + '" aria-label="Close ' + esc(name) + '" title="Close">' + I.close + '</button></a>';
+    return '<a class="xtab" href="#/' + esc(id) + '" aria-current="' + (id === state.current) + '" title="' + esc(name) + '">' + numBadge(i, prefs.open.length) + '<span class="ti" aria-hidden="true">' + (a ? TYPE_ICON[a.type] || '' : '') + '</span><span class="n">' + esc(name) + '</span><button class="x" data-close="' + esc(id) + '" aria-label="Close ' + esc(name) + '" title="Close">' + I.close + '</button></a>';
   }).join('');
   $('#xtabs').querySelectorAll('[data-close]').forEach((b) => (b.onclick = (e) => { e.preventDefault(); e.stopPropagation(); closeTab(b.dataset.close); }));
 }
+/** ⌘1–⌘8 are the first eight tabs (or sidebar exhibits) and ⌘9 the last, as in browsers. */
+function numBadge(i, count) {
+  const n = i < 8 ? i + 1 : i === count - 1 ? 9 : 0;
+  return n ? '<span class="num" aria-hidden="true">' + n + '</span>' : '';
+}
+function goTab(n) {
+  const ids = horizontal() ? prefs.open : sideRows().map((a) => decodeURIComponent(a.getAttribute('href').slice(2)));
+  if (!ids.length) return false;
+  const id = n === 9 ? ids[ids.length - 1] : ids[n - 1];
+  if (!id) return false;
+  if (id !== state.current) location.hash = '#/' + id;
+  return true;
+}
+// Show the numbers only once ⌘ has been held a moment, so quick shortcuts don't flash them.
+let cmdTimer = null;
+function cmdHeld(on) {
+  clearTimeout(cmdTimer);
+  if (!on) return document.body.classList.remove('cmdnum');
+  cmdTimer = setTimeout(() => document.body.classList.add('cmdnum'), 350);
+}
+window.addEventListener('blur', () => cmdHeld(false));
+document.addEventListener('keyup', (e) => { if (e.key === 'Meta' || e.key === 'Control' || !(e.metaKey || e.ctrlKey)) cmdHeld(false); });
 function closeTab(id) {
   const i = prefs.open.indexOf(id);
   if (i < 0) return;
@@ -752,8 +811,10 @@ function toolsHtml() {
     const pages = state.detail.canvas.pages;
     return (pages.length > 1 ? '<div class="menuwrap"><button class="tb" data-menu="pages" aria-haspopup="menu" aria-expanded="false"><span id="pagename"></span>' + I.down + '</button><div id="pagesmenu"></div></div>' : '') +
       '<div class="seg" role="group" aria-label="Tool"><button class="i" data-tool="select" aria-label="Select and move (V)" title="Select and move (V)" aria-pressed="' + (cv.tool === 'select') + '">' + I.select + '</button>' +
-      '<button class="i" data-tool="comment" aria-label="Comment (C)" title="Comment (C)" aria-pressed="' + (cv.tool === 'comment') + '">' + I.comment + '</button></div>' +
-      '<div class="menuwrap"><button class="tb zoom" data-menu="zoom" aria-haspopup="menu" aria-expanded="false"><span id="zoom"></span>' + I.down + '</button><div id="zoommenu"></div></div>';
+      '<button class="i" data-tool="comment" aria-label="Comment (C)" title="Comment (C)" aria-pressed="' + (cv.tool === 'comment') + '">' + I.comment + '</button>' +
+      '<button class="i" data-tool="play" aria-label="Interact (P)" title="Interact (P): click through the boards like a prototype" aria-pressed="' + (cv.tool === 'play') + '">' + I.hand + '</button></div>' +
+      '<div class="menuwrap"><button class="tb zoom" data-menu="zoom" aria-haspopup="menu" aria-expanded="false"><span id="zoom"></span>' + I.down + '</button><div id="zoommenu"></div></div>' +
+      '<div class="menuwrap"><button class="ib" data-menu="export" aria-haspopup="menu" aria-expanded="false" aria-label="Export as image (⇧⌘E)" title="Export as image (⇧⌘E)">' + I.download + '</button><div id="exportmenu"></div></div>';
   }
   const pick = readOnly() ? '' : '<button class="tb" data-pick aria-pressed="' + state.picking + '" title="Comment on an element (C)">' + I.comment + 'Comment</button>';
   if (type === 'html') return segHtml('width', 'Width', [['desktop', I.desktop, 'Desktop width'], ['tablet', I.tablet, 'Tablet width'], ['phone', I.phone, 'Phone width']]) + '<button class="tb" data-reload title="Reload the page">' + I.reload + 'Reload</button>' + pick;
@@ -1194,7 +1255,34 @@ function paintMenus() {
     zm.innerHTML = cv.menu === 'zoom' ? '<div class="menu r" role="menu">' + items.map((i) => '<button role="menuitem" data-z="' + i[0] + '"><span>' + i[1] + '</span><span class="k">' + i[2] + '</span></button>').join('') + '</div>' : '';
     zm.querySelectorAll('[data-z]').forEach((b) => (b.onclick = () => { cv.menu = null; zoomCmd(b.dataset.z); paintMenus(); }));
   }
+  const em = $('#exportmenu');
+  if (em) {
+    const boards = currentPage().artboards;
+    // The whole page first, then each board, the selected one marked.
+    em.innerHTML = cv.menu === 'export' ? '<div class="menu r exp" role="menu"><div class="mhead">Export PNG</div>' +
+      '<button role="menuitem" data-export=""><span>All boards on this page</span><span class="k">' + boards.length + '</span></button>' +
+      (boards.length ? '<div class="msep"></div>' : '') +
+      boards.map((b) => '<button role="menuitem" data-export="' + esc(b.id) + '"' + (cv.sel === b.id ? ' aria-checked="true"' : '') + '><span>' + esc(b.name) + '</span><span class="k">' + b.width + '×' + b.height + '</span></button>').join('') + '</div>' : '';
+    em.querySelectorAll('[data-export]').forEach((b) => (b.onclick = () => { cv.menu = null; paintMenus(); exportPng(b.dataset.export || undefined); }));
+  }
   document.querySelectorAll('[data-menu]').forEach((b) => b.setAttribute('aria-expanded', String(cv.menu === b.dataset.menu)));
+}
+let exporting = false;
+/** Saves one board, or every board on the current page, as a PNG in Downloads. */
+async function exportPng(board) {
+  if (exporting) return toast('Already exporting');
+  exporting = true;
+  const page = currentPage();
+  const name = board ? (page.artboards.find((b) => b.id === board) || {}).name : page.name;
+  toast('Exporting ' + name + '…');
+  try {
+    const out = await post('/api/exhibits/' + encodeURIComponent(state.current) + '/export', { version: state.detail.shownVersion || state.detail.version, page: page.id, board });
+    toast('Saved to ' + out.file);
+  } catch (e) {
+    toast('Could not export: ' + e.message);
+  } finally {
+    exporting = false;
+  }
 }
 function zoomCmd(k) {
   const el = $('#cv');
@@ -1219,12 +1307,18 @@ function paintCanvas() {
       node = document.createElement('div');
       node.className = 'ab';
       node.dataset.board = b.id;
-      node.innerHTML = '<div class="ab-label"></div><div class="ab-body"><iframe sandbox="allow-scripts allow-popups allow-forms"></iframe><div class="ab-hit"></div><div class="pins"></div></div>';
+      node.innerHTML = '<div class="ab-label"></div><div class="ab-body"><iframe sandbox="allow-scripts allow-popups allow-forms"></iframe><div class="ab-hit"></div></div><div class="hl"></div><div class="pins"></div>';
       world.appendChild(node);
     }
     const src = base + b.file.split('/').map(encodeURIComponent).join('/') + '?inspect=1';
     const frame = node.querySelector('iframe');
-    if (frame.dataset.src !== src) { frame.dataset.src = src; frame.src = src; frame.title = b.name; }
+    // Keep a board's page when only the layout changed (a move saves a new version, but the
+    // board's files are the same), so moving one board doesn't reload every other one.
+    const same = frame.dataset.file === b.file && frame.dataset.key && frame.dataset.key === state.detail.boardsKey;
+    if (frame.dataset.src !== src && !same) { frame.dataset.src = src; frame.src = src; }
+    frame.dataset.file = b.file;
+    frame.dataset.key = state.detail.boardsKey || '';
+    frame.title = b.name;
     if (!(cv.act && cv.act.kind === 'drag' && cv.act.board === b.id)) { node.style.left = b.x + 'px'; node.style.top = b.y + 'px'; }
     node.style.width = b.width + 'px';
     node.style.height = b.height + 'px';
@@ -1377,6 +1471,38 @@ function onWheel(e) {
   else { cv.tx -= e.deltaX; cv.ty -= e.deltaY; applyTransform(); }
 }
 
+/** Follows a prototype link: shows the target board (switching page if needed) and frames it. */
+function gotoBoard(id) {
+  const page = state.detail.canvas.pages.find((p) => p.artboards.some((b) => b.id === id));
+  if (!page) return;
+  if (page.id !== cv.page) { cv.page = page.id; cv.sel = null; closePop(); paintCanvas(); paintMenus(); }
+  const b = page.artboards.find((x) => x.id === id);
+  const el = $('#cv');
+  const r = el.getBoundingClientRect();
+  const top = 56, pad = 48;
+  // Keep the zoom when the board fits; otherwise zoom out just enough.
+  const z = Math.max(0.05, Math.min(cv.z, (r.width - pad * 2) / b.width, (r.height - top - pad) / b.height));
+  const to = { z, tx: (r.width - b.width * z) / 2 - b.x * z, ty: top + (r.height - top - pad - b.height * z) / 2 - b.y * z };
+  animateView(to);
+  const node = $('#world').querySelector('[data-board="' + CSS.escape(id) + '"]');
+  if (node) { node.classList.remove('arrive'); void node.offsetWidth; node.classList.add('arrive'); }
+}
+let viewAnim = 0;
+function animateView(to) {
+  const from = { z: cv.z, tx: cv.tx, ty: cv.ty };
+  const start = performance.now(), dur = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 420;
+  const id = ++viewAnim;
+  const step = (now) => {
+    if (id !== viewAnim) return;
+    const t = dur ? Math.min(1, (now - start) / dur) : 1;
+    const k = 1 - Math.pow(1 - t, 3);
+    cv.z = from.z + (to.z - from.z) * k; cv.tx = from.tx + (to.tx - from.tx) * k; cv.ty = from.ty + (to.ty - from.ty) * k;
+    applyTransform();
+    if (t < 1) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+}
+
 function boardAt(target) {
   const node = target.closest('.ab');
   if (!node) return null;
@@ -1398,6 +1524,7 @@ function onDown(e) {
     el.setPointerCapture(e.pointerId);
     return;
   }
+  if (cv.tool === 'play') { closePop(); return; }
   if (cv.tool === 'comment' && !e.target.closest('.ab-label')) {
     if (readOnly()) return toast('Old versions are read only');
     const rect = e.target.closest('.ab').querySelector('.ab-body').getBoundingClientRect();
@@ -1412,6 +1539,10 @@ function onDown(e) {
   closePop();
   if (cv.sel !== board.id || cv.live) { cv.sel = board.id; if (cv.live !== board.id) cv.live = null; paintCanvas(); }
   if (readOnly() || cv.tool === 'comment') return;
+  // No text selection while dragging (WebKit would tint every board label in the accent color).
+  e.preventDefault();
+  const selection = window.getSelection();
+  if (selection) selection.removeAllRanges();
   cv.act = { kind: 'drag', board: board.id, sx: e.clientX, sy: e.clientY, bx: board.x, by: board.y, moved: false };
   el.classList.add('dragging');
   el.setPointerCapture(e.pointerId);
@@ -1521,6 +1652,9 @@ const editable = (t) => t && t.closest && !!t.closest('input, textarea, select, 
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Backspace' && !editable(e.target)) e.preventDefault();
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); return togglePicker(); }
+  if (e.key === 'Meta' || (e.key === 'Control' && !/Mac/.test(navigator.platform))) cmdHeld(true);
+  else if (e.metaKey || e.ctrlKey) cmdHeld(false);
+  if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && /^[1-9]$/.test(e.key) && goTab(Number(e.key))) { e.preventDefault(); cmdHeld(false); return; }
   if (e.key === 'Escape' && $('#modal').firstChild) return closeSettings();
   if (state.edit) {
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') { e.preventDefault(); return saveEdit(false); }
@@ -1539,6 +1673,8 @@ document.addEventListener('keydown', (e) => {
     if (k === 'e' && document.querySelector('[data-edit]')) { e.preventDefault(); startEdit(); }
     return;
   }
+  // ⇧⌘E: export the selected board, or the whole page when none is selected.
+  if (k === 'e' && e.shiftKey && (e.metaKey || e.ctrlKey)) { e.preventDefault(); return exportPng(cv.sel || undefined); }
   if (k === ' ') { if (!cv.space) { cv.space = true; $('#cv').classList.add('space'); } e.preventDefault(); return; }
   if (e.shiftKey && (k === '!' || k === '1')) return fit();
   if (e.shiftKey && (k === ')' || k === '0')) return zoomCmd('100');
@@ -1554,6 +1690,7 @@ document.addEventListener('keydown', (e) => {
   if (e.metaKey || e.ctrlKey || e.altKey) return;
   if (k === 'v') setTool('select');
   if (k === 'c') setTool('comment');
+  if (k === 'p') setTool('play');
 });
 document.addEventListener('keyup', (e) => { if (e.key === ' ' && $('#cv')) { cv.space = false; $('#cv').classList.remove('space'); } });
 document.addEventListener('pointerdown', (e) => {
@@ -1574,7 +1711,17 @@ window.addEventListener('resize', () => { if ($('#cv')) applyTransform(); if (st
 // ---- element picking inside exhibit frames ------------------------------------------
 function inspectMode(frame) {
   if (frame.id === 'frame') return { comment: state.picking && !readOnly(), wheel: false };
-  return { comment: cv.tool === 'comment' && !readOnly(), wheel: true };
+  return { comment: cv.tool === 'comment' && !readOnly(), wheel: true, overlay: true, play: cv.tool === 'play', boards: boardLinks() };
+}
+/** Board files (paths inside the exhibit) and #board:<id> names, for prototype links between boards. */
+function boardLinks() {
+  if (!state.detail || !state.detail.canvas) return {};
+  const out = {};
+  for (const p of state.detail.canvas.pages) for (const b of p.artboards) {
+    out[b.file] = b.id;
+    out['#board:' + b.id] = b.id;
+  }
+  return out;
 }
 function frames() {
   return Array.from(document.querySelectorAll('#frame, #world iframe'));
@@ -1600,7 +1747,23 @@ function sendPins() {
     .map((t) => ({ id: t.id, point: t.anchor.model.point, label: (t.messages[0].author.name || '?').charAt(0).toUpperCase(), title: modelPlace(t.anchor.model) + ': ' + t.messages[0].body.slice(0, 80), on: state.openThread === t.id, done: t.status !== 'open' }));
   f.contentWindow.postMessage({ arteffect: 1, type: 'pins', pins }, '*');
 }
+/** Draws comment mode's hover outline over a board, a little outside the element. */
+function showHover(frame, r) {
+  const hl = frame.closest('.ab') && frame.closest('.ab').querySelector('.hl');
+  if (!hl) return;
+  const ok = r && [r.x, r.y, r.w, r.h].every((n) => typeof n === 'number' && isFinite(n));
+  if (!ok || cv.tool !== 'comment') { hl.classList.remove('on'); return; }
+  const pad = 3 / cv.z;
+  // Slide from element to element, but appear in place.
+  hl.classList.toggle('snap', !hl.classList.contains('on'));
+  hl.style.left = (r.x - pad) + 'px';
+  hl.style.top = (r.y - pad) + 'px';
+  hl.style.width = (Math.max(r.w, 0) + pad * 2) + 'px';
+  hl.style.height = (Math.max(r.h, 0) + pad * 2) + 'px';
+  hl.classList.add('on');
+}
 function syncInspect() {
+  if (cv.tool !== 'comment') document.querySelectorAll('#world .hl').forEach((h) => h.classList.remove('on'));
   for (const f of frames()) if (f.contentWindow) f.contentWindow.postMessage(Object.assign({ arteffect: 1, type: 'mode' }, inspectMode(f)), '*');
 }
 window.addEventListener('message', (e) => {
@@ -1619,11 +1782,14 @@ window.addEventListener('message', (e) => {
   }
   if (m.type === 'key') {
     if (m.key === 'find') return togglePicker();
+    if (/^tab[1-9]$/.test(m.key)) return goTab(Number(m.key.slice(3)));
     if (m.key === 'escape') { if (frame.id === 'frame') return state.pick ? closePick() : setPicking(false); return cv.pop ? closePop() : setTool('select'); }
     if (frame.id === 'frame') return m.key === 'c' ? setPicking(!state.picking) : setPicking(false);
-    return setTool(m.key === 'c' ? 'comment' : 'select');
+    return setTool(m.key === 'c' ? 'comment' : m.key === 'p' ? 'play' : 'select');
   }
   const fx = Math.max(0, Math.min(1, Number(m.x) || 0)), fy = Math.max(0, Math.min(1, Number(m.y) || 0));
+  if (m.type === 'hover' && frame.id !== 'frame') return showHover(frame, m.r);
+  if (m.type === 'goto' && frame.id !== 'frame' && cv.tool === 'play') return gotoBoard(String(m.board || ''));
   if (m.type === 'wheel' && frame.id !== 'frame') {
     const r = frame.getBoundingClientRect();
     onWheel({ target: frame, preventDefault() {}, ctrlKey: !!m.zoom, metaKey: false, deltaX: Number(m.dx) || 0, deltaY: Number(m.dy) || 0, clientX: r.left + fx * r.width, clientY: r.top + fy * r.height });

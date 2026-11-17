@@ -19,6 +19,7 @@ import { formatThread } from './mcp.js';
 import { matchExisting } from './paths.js';
 import { markWorking } from './activity.js';
 import { buildModel } from './build.js';
+import { exportCanvas } from './export.js';
 import { DEFAULT_ENTRY, ExhibitTypeSchema, decodeFile, describeFiles, type FileContent } from './manifest.js';
 import {
   cliCommand,
@@ -58,6 +59,9 @@ Usage:
   arteffect write <id> <file|dir>... [--delete path] [--summary s]
                                      Save local files into an exhibit as a new version (a CAD model's
                                      changed source script is rebuilt into the same version)
+  arteffect export <id> [--board b | --page p] [--scale 2] [--out file.png]
+                                     Save a canvas exhibit's artboard, or a whole page of them, as a PNG
+                                     (uses Chrome, Chromium, Edge or Brave on this machine; or $ARTEFFECT_BROWSER)
   arteffect log <id>                 Show an exhibit's versions
   arteffect diff <id> <from> [to]    Diff two versions
   arteffect revert <id> <version>    Restore an earlier version as a new one
@@ -126,6 +130,9 @@ async function main(argv: string[]) {
       yes: { type: 'boolean', short: 'y' },
       json: { type: 'boolean' },
       home: { type: 'string' },
+      page: { type: 'string' },
+      board: { type: 'string' },
+      scale: { type: 'string' },
       remote: { type: 'string' },
     },
     strict: false,
@@ -361,6 +368,17 @@ async function main(argv: string[]) {
     }
     case 'feedback':
       return feedback(ws, rest, { str, provenance, all: !!values.all });
+    case 'export': {
+      need(1, 'export <id> [--board b | --page p] [--scale 2] [--out file.png]');
+      const snap = await ws.read(rest[0], str('version'));
+      const scale = str('scale') ? Number(str('scale')) : undefined;
+      if (scale !== undefined && !(scale > 0)) throw new Error('--scale must be a positive number');
+      const img = await exportCanvas(snap, { board: str('board'), page: str('page'), scale });
+      const out = resolve(str('out') ?? img.name);
+      await mkdir(dirname(out), { recursive: true });
+      await writeFile(out, img.png);
+      return console.log(`Wrote ${out} (${img.width}x${img.height}, ${img.boards} artboard${img.boards === 1 ? '' : 's'}).`);
+    }
     case 'log': {
       need(1, 'log <id>');
       for (const v of await ws.storeFor(rest[0]).history(rest[0])) {

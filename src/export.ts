@@ -1,0 +1,169 @@
+import { spawn } from 'node:child_process';
+import { existsSync } from 'node:fs';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { homedir, platform, tmpdir } from 'node:os';
+import { dirname, extname, join, relative, resolve } from 'node:path';
+import { parseCanvas, textOf, type Artboard } from './manifest.js';
+import type { ExhibitSnapshot } from './store.js';
+
+/**
+ * Exports canvas artboards as PNG images. Boards are real web pages, so they are drawn by
+ * a headless Chrome-family browser already on this machine (Chrome, Chromium, Edge or
+ * Brave; or $ARTEFFECT_BROWSER). Nothing is downloaded. The exhibit's files are served
+ * from a throwaway localhost server, so board scripts never get file:// access.
+ */
+
+export interface ExportOptions {
+  /** Canvas page id (default: the first page). */
+  page?: string;
+  /** One artboard id; without it, every board on the page goes into one image. */
+  board?: string;
+  /** Pixels per CSS pixel (default 2). Lowered when the image would be too big. */
+  scale?: number;
+  /** Browser binary (default: $ARTEFFECT_BROWSER, then a Chrome-family browser found on this machine). */
+  browser?: string;
+}
+
+export interface ExportResult {
+  png: Buffer;
+  width: number;
+  height: number;
+  scale: number;
+  boards: number;
+  /** Suggested file name, e.g. "Onboarding - Upload.png". */
+  name: string;
+}
+
+const MAC_APPS = ['Google Chrome', 'Chromium', 'Microsoft Edge', 'Brave Browser', 'Google Chrome Canary'];
+const LINUX_BINS = ['google-chrome', 'google-chrome-stable', 'chromium', 'chromium-browser', 'microsoft-edge', 'brave-browser'];
+
+/** The browser used for exports, or null when none is installed. */
+export function findBrowser(): string | null {
+  const env = process.env.ARTEFFECT_BROWSER;
+  if (env) return existsSync(env) ? env : null;
+  const candidates: string[] = [];
+  if (platform() === 'darwin') {
+    for (const app of MAC_APPS) for (const root of ['/Applications', join(homedir(), 'Applications')]) candidates.push(join(root, app + '.app', 'Contents', 'MacOS', app));
+  } else if (platform() === 'win32') {
+    const roots = [process.env.PROGRAMFILES, process.env['PROGRAMFILES(X86)'], process.env.LOCALAPPDATA].filter(Boolean) as string[];
+    for (const r of roots) candidates.push(join(r, 'Google', 'Chrome', 'Application', 'chrome.exe'), join(r, 'Microsoft', 'Edge', 'Application', 'msedge.exe'), join(r, 'BraveSoftware', 'Brave-Browser', 'Application', 'brave.exe'));
+  } else {
+    for (const dir of (process.env.PATH ?? '').split(':').filter(Boolean)) for (const b of LINUX_BINS) candidates.push(join(dir, b));
+  }
+  return candidates.find((c) => existsSync(c)) ?? null;
+}
+
+const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
+// Largest side we ask the browser for; bigger bitmaps fail or come back blank.
+const MAX_SIDE = 16000;
+
+/** Renders one artboard, or every artboard on a page, of a canvas exhibit to PNG. */
+export async function exportCanvas(snap: ExhibitSnapshot, opts: ExportOptions = {}): Promise<ExportResult> {
+  if (snap.manifest.type !== 'canvas') throw new Error('Only canvas exhibits can be exported as images');
+  const canvas = parseCanvas(textOf(snap.files[snap.manifest.entry]), snap.files);
+  const page = opts.page ? canvas.pages.find((p) => p.id === opts.page) : opts.board ? canvas.pages.find((p) => p.artboards.some((b) => b.id === opts.board)) : canvas.pages[0];
+  if (!page) throw new Error(opts.page ? `No page "${opts.page}" in this canvas` : `No artboard "${opts.board}" in this canvas`);
+  let boards: Artboard[] = page.artboards;
+  if (opts.board) {
+    boards = page.artboards.filter((b) => b.id === opts.board);
+    if (!boards.length) throw new Error(`No artboard "${opts.board}" on page "${page.id}"`);
+  }
+  if (!boards.length) throw new Error(`Page "${page.name}" has no artboards`);
+  const browser = opts.browser ?? findBrowser();
+  if (!browser) throw new Error('Exporting images needs Chrome, Chromium, Edge or Brave installed (or set ARTEFFECT_BROWSER to a Chrome-family browser)');
+
+  // One board: exactly its size. A page: the boards where they sit on the canvas, with
+  // their names above them, on the canvas background.
+  const single = boards.length === 1 && !!opts.board;
+  const pad = single ? 0 : 64, label = single ? 0 : 28;
+  const minX = Math.min(...boards.map((b) => b.x)), minY = Math.min(...boards.map((b) => b.y));
+  const width = Math.ceil(Math.max(...boards.map((b) => b.x + b.width)) - minX + pad * 2);
+  const height = Math.ceil(Math.max(...boards.map((b) => b.y + b.height)) - minY + pad * 2 + label);
+  const scale = Math.max(0.25, Math.min(opts.scale ?? 2, MAX_SIDE / width, MAX_SIDE / height));
+  const items = boards.map((b) => {
+    const left = b.x - minX + pad, top = b.y - minY + pad + label;
+    const src = b.file.split('/').map(encodeURIComponent).join('/');
+    return (single ? '' : `<div class="l" style="left:${left}px;top:${top - 24}px;max-width:${b.width}px">${esc(b.name)}</div>`) +
+      `<iframe sandbox="allow-scripts" src="/${src}" style="left:${left}px;top:${top}px;width:${b.width}px;height:${b.height}px"></iframe>`;
+  }).join('');
+  const html = `<!doctype html><meta charset="utf-8"><style>
+html,body{margin:0;width:${width}px;height:${height}px;overflow:hidden;background:${single ? '#fff' : '#f3f2ef'}}
+iframe{position:absolute;border:0;background:#fff;${single ? '' : 'border-radius:4px;box-shadow:0 1px 3px rgb(0 0 0 / 8%)'}}
+.l{position:absolute;font:12px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#6b6b66;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+</style>${items}`;
+
+  const dir = await mkdtemp(join(tmpdir(), 'arteffect-export-'));
+  const site = join(dir, 'site');
+  const entry = '__arteffect_export.html';
+  try {
+    for (const [path, content] of Object.entries(snap.files)) {
+      const dest = resolve(site, path);
+      if (relative(site, dest).startsWith('..')) continue;
+      await mkdir(dirname(dest), { recursive: true });
+      await writeFile(dest, content);
+    }
+    await writeFile(join(site, entry), html);
+    const server = await serve(site);
+    try {
+      const out = join(dir, 'out.png');
+      const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/${entry}`;
+      await runBrowser(browser, [
+        '--headless=new', '--disable-gpu', '--hide-scrollbars', '--mute-audio', '--no-first-run', '--no-default-browser-check',
+        '--disable-extensions', '--disable-background-networking', '--disable-sync',
+        `--user-data-dir=${join(dir, 'profile')}`,
+        `--force-device-scale-factor=${scale}`, `--window-size=${width},${height}`,
+        '--virtual-time-budget=4000', '--run-all-compositor-stages-before-draw',
+        `--screenshot=${out}`,
+        ...(platform() === 'linux' && process.getuid?.() === 0 ? ['--no-sandbox'] : []),
+        url,
+      ]);
+      const png = await readFile(out).catch(() => null);
+      if (!png || png.length < 8) throw new Error('The browser did not write an image');
+      const base = snap.manifest.name + (single ? ' - ' + boards[0].name : canvas.pages.length > 1 ? ' - ' + page.name : '');
+      return { png, width: Math.round(width * scale), height: Math.round(height * scale), scale, boards: boards.length, name: safeName(base) + '.png' };
+    } finally {
+      server.close();
+    }
+  } finally {
+    await rm(dir, { recursive: true, force: true }).catch(() => {});
+  }
+}
+
+function safeName(s: string): string {
+  return s.replace(/[\\/:*?"<>|\u0000-\u001f]+/g, '-').replace(/\s+/g, ' ').trim().slice(0, 120) || 'export';
+}
+
+const TYPES: Record<string, string> = {
+  '.html': 'text/html; charset=utf-8', '.htm': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8',
+  '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp', '.avif': 'image/avif',
+  '.woff': 'font/woff', '.woff2': 'font/woff2', '.ttf': 'font/ttf', '.otf': 'font/otf', '.txt': 'text/plain; charset=utf-8', '.md': 'text/plain; charset=utf-8',
+};
+
+function serve(root: string) {
+  const server = createServer(async (req, res) => {
+    try {
+      const path = decodeURIComponent(new URL(req.url ?? '/', 'http://x').pathname);
+      const file = resolve(root, '.' + path);
+      if (relative(root, file).startsWith('..')) throw new Error('outside');
+      const body = await readFile(file);
+      res.writeHead(200, { 'content-type': TYPES[extname(file).toLowerCase()] ?? 'application/octet-stream', 'cache-control': 'no-store' });
+      res.end(body);
+    } catch {
+      res.writeHead(404).end();
+    }
+  });
+  return new Promise<typeof server>((ok, fail) => { server.once('error', fail); server.listen(0, '127.0.0.1', () => ok(server)); });
+}
+
+function runBrowser(bin: string, args: string[]) {
+  return new Promise<void>((ok, fail) => {
+    const child = spawn(bin, args, { stdio: ['ignore', 'ignore', 'pipe'] });
+    let err = '';
+    child.stderr.on('data', (d) => { err = (err + d).slice(-2000); });
+    const timer = setTimeout(() => { child.kill('SIGKILL'); fail(new Error('The browser took too long to draw the boards')); }, 60_000);
+    child.on('error', (e) => { clearTimeout(timer); fail(e); });
+    child.on('exit', (code) => { clearTimeout(timer); code === 0 ? ok() : fail(new Error(`The browser failed (exit ${code}): ${err.trim().split('\n').slice(-3).join(' ')}`)); });
+  });
+}
