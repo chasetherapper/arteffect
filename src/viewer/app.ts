@@ -244,11 +244,16 @@ export const APP_HTML = /* html */ `<!doctype html>
   .xtab .n { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .xtab .x { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--muted); opacity: 0; }
   .xtab:hover .x, .xtab[aria-current="true"] .x, .xtab .x:focus-visible { opacity: 1; }
+  /* On other tabs the close button sits over the end of the name when hovered, so it adds no width (no gap before +). */
+  .xtab:not([aria-current="true"]) { padding-right: 10px; }
+  .xtab:not([aria-current="true"]) .x { position: absolute; right: 3px; top: 3px; background: var(--bar); }
+  .xtab:not([aria-current="true"]):hover .x { background: color-mix(in srgb, var(--panel) 45%, var(--bar)); }
+  .xtab:not([aria-current="true"]) .x:hover { background: var(--sel); }
   .xtab .x:hover { background: var(--sel); color: var(--fg); }
   /* Holding ⌘ shows each tab's ⌘-number in place of its type icon. */
-  .xtab .num { display: none; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 4px; background: var(--fg); color: var(--panel); font-size: 11px; font-weight: 600; line-height: 16px; text-align: center; box-sizing: border-box; }
-  body.cmdnum .xtab .num { display: inline-block; }
-  body.cmdnum .xtab:has(.num) .ti { display: none; }
+  .xtab .num, ul.list .num { display: none; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 4px; background: var(--fg); color: var(--panel); font-size: 11px; font-weight: 600; line-height: 16px; text-align: center; box-sizing: border-box; }
+  body.cmdnum .xtab .num, body.cmdnum ul.list .num { display: inline-block; flex: none; }
+  body.cmdnum .xtab:has(.num) .ti, body.cmdnum ul.list a:has(.num) .ti { display: none; }
   #top > .menuwrap, #top > .ib { align-self: center; }
   #top .grow { flex: 1; align-self: stretch; min-width: 12px; }
   #top > .ib, #top > .menuwrap > .ib { width: 30px; height: 30px; }
@@ -477,7 +482,7 @@ function visible() {
 function renderList() {
   const items = visible();
   $('#list').innerHTML = items.length
-    ? items.map((a) => '<li><a href="#/' + esc(a.id) + '" aria-current="' + (a.id === state.current) + '" title="' + esc(TYPE[a.type] || a.type) + '"><span class="ti">' + (TYPE_ICON[a.type] || '') + '</span><span class="name">' + esc(a.name) + '</span></a></li>').join('')
+    ? items.map((a, i) => '<li><a href="#/' + esc(a.id) + '" aria-current="' + (a.id === state.current) + '" title="' + esc(TYPE[a.type] || a.type) + '">' + numBadge(i, items.length) + '<span class="ti">' + (TYPE_ICON[a.type] || '') + '</span><span class="name">' + esc(a.name) + '</span></a></li>').join('')
     : '<li class="side-empty">' + (state.exhibits.length ? 'No exhibits match.' : 'No exhibits yet.') + '</li>';
 }
 
@@ -488,18 +493,20 @@ function paintTabs() {
   if (state.exhibits.length) prefs.open = prefs.open.filter((id) => known.has(id));
   $('#xtabs').innerHTML = prefs.open.map((id, i) => {
     const a = known.get(id);
-    // ⌘1–⌘8 are the first eight tabs and ⌘9 the last, as in browsers.
-    const last = prefs.open.length - 1;
-    const n = i < 8 ? i + 1 : i === last ? 9 : 0;
     const name = a ? a.name : id;
-    return '<a class="xtab" href="#/' + esc(id) + '" aria-current="' + (id === state.current) + '" title="' + esc(name) + '">' + (n ? '<span class="num" aria-hidden="true">' + n + '</span>' : '') + '<span class="ti" aria-hidden="true">' + (a ? TYPE_ICON[a.type] || '' : '') + '</span><span class="n">' + esc(name) + '</span><button class="x" data-close="' + esc(id) + '" aria-label="Close ' + esc(name) + '" title="Close">' + I.close + '</button></a>';
+    return '<a class="xtab" href="#/' + esc(id) + '" aria-current="' + (id === state.current) + '" title="' + esc(name) + '">' + numBadge(i, prefs.open.length) + '<span class="ti" aria-hidden="true">' + (a ? TYPE_ICON[a.type] || '' : '') + '</span><span class="n">' + esc(name) + '</span><button class="x" data-close="' + esc(id) + '" aria-label="Close ' + esc(name) + '" title="Close">' + I.close + '</button></a>';
   }).join('');
   $('#xtabs').querySelectorAll('[data-close]').forEach((b) => (b.onclick = (e) => { e.preventDefault(); e.stopPropagation(); closeTab(b.dataset.close); }));
 }
-/** ⌘1–⌘8 go to that tab, ⌘9 to the last one. */
+/** ⌘1–⌘8 are the first eight tabs (or sidebar exhibits) and ⌘9 the last, as in browsers. */
+function numBadge(i, count) {
+  const n = i < 8 ? i + 1 : i === count - 1 ? 9 : 0;
+  return n ? '<span class="num" aria-hidden="true">' + n + '</span>' : '';
+}
 function goTab(n) {
-  if (!horizontal() || !prefs.open.length) return false;
-  const id = n === 9 ? prefs.open[prefs.open.length - 1] : prefs.open[n - 1];
+  const ids = horizontal() ? prefs.open : visible().map((a) => a.id);
+  if (!ids.length) return false;
+  const id = n === 9 ? ids[ids.length - 1] : ids[n - 1];
   if (!id) return false;
   if (id !== state.current) location.hash = '#/' + id;
   return true;
@@ -509,7 +516,7 @@ let cmdTimer = null;
 function cmdHeld(on) {
   clearTimeout(cmdTimer);
   if (!on) return document.body.classList.remove('cmdnum');
-  if (horizontal()) cmdTimer = setTimeout(() => document.body.classList.add('cmdnum'), 350);
+  cmdTimer = setTimeout(() => document.body.classList.add('cmdnum'), 350);
 }
 window.addEventListener('blur', () => cmdHeld(false));
 document.addEventListener('keyup', (e) => { if (e.key === 'Meta' || e.key === 'Control' || !(e.metaKey || e.ctrlKey)) cmdHeld(false); });
