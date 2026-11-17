@@ -21,6 +21,9 @@ import { expandHome, readConfig, tildify, updateConfig } from '../config.js';
 import { canPickFolder, connectAgent, detectAgents, doctor, isConnected, pickFolder, scanRoot, suggestRoots } from '../setup.js';
 import { defaultHomeStorePath, homeStorePath } from '../workspace.js';
 import { existsSync, statSync } from 'node:fs';
+import { writeFile } from 'node:fs/promises';
+import { homedir } from 'node:os';
+import { exportCanvas } from '../export.js';
 
 const INSPECT_TAG = '<script src="/__arteffect/inspect.js"></script>';
 
@@ -759,6 +762,24 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
       return json(res, 200, { thread });
     }
 
+    // Saves a canvas artboard (or a whole page of them) as a PNG in the person's Downloads.
+    const exp = p.match(/^\/api\/exhibits\/([a-z0-9-]+)\/export$/);
+    if (exp) {
+      const version = typeof body.version === 'string' && /^[0-9a-f]{4,64}$/.test(body.version) ? body.version : undefined;
+      const snap = await workspace.read(exp[1], version);
+      try {
+        const img = await exportCanvas(snap, {
+          page: typeof body.page === 'string' ? body.page : undefined,
+          board: typeof body.board === 'string' ? body.board : undefined,
+        });
+        const path = await freePath(img.name);
+        await writeFile(path, img.png);
+        return json(res, 200, { path, file: tildify(path), width: img.width, height: img.height, boards: img.boards });
+      } catch (e) {
+        return json(res, 422, { error: (e as Error).message });
+      }
+    }
+
     const upd = p.match(/^\/api\/exhibits\/([a-z0-9-]+)\/comments\/([0-9a-f]+)$/);
     if (upd) {
       const status = ['open', 'addressed', 'resolved'].includes(body.status) ? body.status : undefined;
@@ -843,4 +864,16 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
       await Promise.all([app, content].map((s) => new Promise((r) => s.close(r))));
     },
   };
+}
+
+/** A path in ~/Downloads (or home) for this file name that doesn't overwrite anything. */
+async function freePath(name: string): Promise<string> {
+  const dl = join(homedir(), 'Downloads');
+  const dir = existsSync(dl) ? dl : homedir();
+  const dot = name.lastIndexOf('.');
+  const stem = dot > 0 ? name.slice(0, dot) : name, ext = dot > 0 ? name.slice(dot) : '';
+  for (let n = 1; ; n++) {
+    const path = join(dir, n === 1 ? name : `${stem} ${n}${ext}`);
+    if (!existsSync(path)) return path;
+  }
 }

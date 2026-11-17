@@ -216,6 +216,8 @@ export const APP_HTML = /* html */ `<!doctype html>
   .menu.wide { width: 340px; }
   .menu .msep { height: 1px; margin: 4px 6px; background: var(--line); }
   .menu .k { color: var(--muted); font-size: 12px; }
+  .menu.exp { max-height: 60vh; overflow-y: auto; min-width: 240px; }
+  .menu .mhead { padding: 6px 10px 4px; color: var(--muted); font-size: 12px; }
   .cv-pop { position: absolute; width: 264px; padding: 12px; background: var(--panel); border-radius: 12px; box-shadow: var(--pop); display: flex; flex-direction: column; gap: 10px; z-index: 6; }
   .cv-pop .top { display: flex; align-items: center; gap: 6px; }
   .cv-pop .top .ib { margin-left: auto; width: 28px; height: 28px; }
@@ -355,6 +357,7 @@ const I = {
   desktop: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>',
   tablet: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M11 18h2"/></svg>',
   phone: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="7" y="3" width="10" height="18" rx="2"/><path d="M11 18h2"/></svg>',
+  download: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>',
   close: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>',
 };
 const TYPE = { html: 'HTML', markdown: 'Markdown', svg: 'SVG', data: 'Data', canvas: 'Canvas', cad: 'CAD', mermaid: 'Mermaid' };
@@ -684,7 +687,8 @@ function toolsHtml() {
     return (pages.length > 1 ? '<div class="menuwrap"><button class="tb" data-menu="pages" aria-haspopup="menu" aria-expanded="false"><span id="pagename"></span>' + I.down + '</button><div id="pagesmenu"></div></div>' : '') +
       '<div class="seg" role="group" aria-label="Tool"><button class="i" data-tool="select" aria-label="Select and move (V)" title="Select and move (V)" aria-pressed="' + (cv.tool === 'select') + '">' + I.select + '</button>' +
       '<button class="i" data-tool="comment" aria-label="Comment (C)" title="Comment (C)" aria-pressed="' + (cv.tool === 'comment') + '">' + I.comment + '</button></div>' +
-      '<div class="menuwrap"><button class="tb zoom" data-menu="zoom" aria-haspopup="menu" aria-expanded="false"><span id="zoom"></span>' + I.down + '</button><div id="zoommenu"></div></div>';
+      '<div class="menuwrap"><button class="tb zoom" data-menu="zoom" aria-haspopup="menu" aria-expanded="false"><span id="zoom"></span>' + I.down + '</button><div id="zoommenu"></div></div>' +
+      '<div class="menuwrap"><button class="ib" data-menu="export" aria-haspopup="menu" aria-expanded="false" aria-label="Export as image (⇧⌘E)" title="Export as image (⇧⌘E)">' + I.download + '</button><div id="exportmenu"></div></div>';
   }
   const pick = readOnly() ? '' : '<button class="tb" data-pick aria-pressed="' + state.picking + '" title="Comment on an element (C)">' + I.comment + 'Comment</button>';
   if (type === 'html') return segHtml('width', 'Width', [['desktop', I.desktop, 'Desktop width'], ['tablet', I.tablet, 'Tablet width'], ['phone', I.phone, 'Phone width']]) + '<button class="tb" data-reload title="Reload the page">' + I.reload + 'Reload</button>' + pick;
@@ -1108,7 +1112,34 @@ function paintMenus() {
     zm.innerHTML = cv.menu === 'zoom' ? '<div class="menu r" role="menu">' + items.map((i) => '<button role="menuitem" data-z="' + i[0] + '"><span>' + i[1] + '</span><span class="k">' + i[2] + '</span></button>').join('') + '</div>' : '';
     zm.querySelectorAll('[data-z]').forEach((b) => (b.onclick = () => { cv.menu = null; zoomCmd(b.dataset.z); paintMenus(); }));
   }
+  const em = $('#exportmenu');
+  if (em) {
+    const boards = currentPage().artboards;
+    // The whole page first, then each board, the selected one marked.
+    em.innerHTML = cv.menu === 'export' ? '<div class="menu r exp" role="menu"><div class="mhead">Export PNG</div>' +
+      '<button role="menuitem" data-export=""><span>All boards on this page</span><span class="k">' + boards.length + '</span></button>' +
+      (boards.length ? '<div class="msep"></div>' : '') +
+      boards.map((b) => '<button role="menuitem" data-export="' + esc(b.id) + '"' + (cv.sel === b.id ? ' aria-checked="true"' : '') + '><span>' + esc(b.name) + '</span><span class="k">' + b.width + '×' + b.height + '</span></button>').join('') + '</div>' : '';
+    em.querySelectorAll('[data-export]').forEach((b) => (b.onclick = () => { cv.menu = null; paintMenus(); exportPng(b.dataset.export || undefined); }));
+  }
   document.querySelectorAll('[data-menu]').forEach((b) => b.setAttribute('aria-expanded', String(cv.menu === b.dataset.menu)));
+}
+let exporting = false;
+/** Saves one board, or every board on the current page, as a PNG in Downloads. */
+async function exportPng(board) {
+  if (exporting) return toast('Already exporting');
+  exporting = true;
+  const page = currentPage();
+  const name = board ? (page.artboards.find((b) => b.id === board) || {}).name : page.name;
+  toast('Exporting ' + name + '…');
+  try {
+    const out = await post('/api/exhibits/' + encodeURIComponent(state.current) + '/export', { version: state.detail.shownVersion || state.detail.version, page: page.id, board });
+    toast('Saved to ' + out.file);
+  } catch (e) {
+    toast('Could not export: ' + e.message);
+  } finally {
+    exporting = false;
+  }
 }
 function zoomCmd(k) {
   const el = $('#cv');
@@ -1453,6 +1484,8 @@ document.addEventListener('keydown', (e) => {
     if (k === 'e' && document.querySelector('[data-edit]')) { e.preventDefault(); startEdit(); }
     return;
   }
+  // ⇧⌘E: export the selected board, or the whole page when none is selected.
+  if (k === 'e' && e.shiftKey && (e.metaKey || e.ctrlKey)) { e.preventDefault(); return exportPng(cv.sel || undefined); }
   if (k === ' ') { if (!cv.space) { cv.space = true; $('#cv').classList.add('space'); } e.preventDefault(); return; }
   if (e.shiftKey && (k === '!' || k === '1')) return fit();
   if (e.shiftKey && (k === ')' || k === '0')) return zoomCmd('100');
