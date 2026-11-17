@@ -51,3 +51,7 @@ arteffect dev (Node): app on :4400, sandboxed exhibit content on :4401
         ▼
 home store (~/.arteffect): exhibits, comments, presence, delivered.json
 ```
+
+## App icon
+
+The icon is the arteffect Gallery mark: a 4x4 grid of tiles on violet with one yellow tile. Its sources are the SVGs in `icons/src/` (`icon.svg`, plus simpler 3x3 and 2x2 grids that are used at 64 px and below so the tiles stay readable). To regenerate the PNGs, `icon.icns` and `icon.ico` after changing them, run `node desktop/icons/src/render.mjs`. It needs Playwright (Chromium) and Python 3 with Pillow.
