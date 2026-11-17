@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { unwatchFile, watch, watchFile, type FSWatcher } from 'node:fs';
 import { join } from 'node:path';
@@ -624,6 +625,8 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
           files: Object.keys(snap.files),
           history,
           canvas,
+          // Changes when anything but canvas.json changes, so moving a board doesn't reload the others.
+          boardsKey: canvas ? boardsKey(snap.files, snap.manifest.entry) : undefined,
           comments: await withProgress(workspace.home.root, await store.comments(id), history),
         });
       }
@@ -876,4 +879,16 @@ async function freePath(name: string): Promise<string> {
     const path = join(dir, n === 1 ? name : `${stem} ${n}${ext}`);
     if (!existsSync(path)) return path;
   }
+}
+
+/** A hash of every file except the canvas layout. */
+function boardsKey(files: Record<string, string | Uint8Array>, entry: string): string {
+  const h = createHash('sha1');
+  for (const path of Object.keys(files).sort()) {
+    if (path === entry) continue;
+    h.update(path + '\0');
+    h.update(files[path]);
+    h.update('\0');
+  }
+  return h.digest('hex').slice(0, 16);
 }

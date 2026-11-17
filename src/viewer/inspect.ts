@@ -8,7 +8,7 @@
 export const INSPECT_JS = String.raw`(() => {
   if (window.top === window || window.__arteffectInspect) return;
   window.__arteffectInspect = true;
-  let on = false, wheel = false, overlay = false, box = null, style = null, last = null, sent = '';
+  let on = false, wheel = false, overlay = false, play = false, boards = {}, box = null, style = null, last = null, sent = '';
   const post = (m) => window.parent.postMessage(Object.assign({ arteffect: 1 }, m), '*');
   const clip = (s, n) => { s = String(s || '').replace(/\s+/g, ' ').trim(); return s.length > n ? s.slice(0, n - 1) + '…' : s; };
   const ours = (el) => el && el.closest && el.closest('[data-arteffect-ui]');
@@ -152,7 +152,7 @@ export const INSPECT_JS = String.raw`(() => {
 
   window.addEventListener('message', (e) => {
     if (e.source !== window.parent || !e.data || e.data.arteffect !== 1) return;
-    if (e.data.type === 'mode') setMode(e.data.comment, e.data.wheel, e.data.overlay);
+    if (e.data.type === 'mode') { play = !!e.data.play; boards = e.data.boards && typeof e.data.boards === 'object' ? e.data.boards : {}; setMode(e.data.comment, e.data.wheel, e.data.overlay); }
   });
 
   const block = (e) => { if (!on || ours(e.target)) return; e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation(); };
@@ -172,8 +172,28 @@ export const INSPECT_JS = String.raw`(() => {
       element: { selector: selector(el), tag: name(el), text: clip(el === document.body ? '' : el.innerText || el.textContent || el.getAttribute('alt') || el.getAttribute('aria-label'), 200), html: snippet(el) },
     });
   }, true);
+  // Prototype links: in the canvas's Interact tool, a link to another board's file (or to
+  // #board:<id>) moves the canvas to that board instead of loading it inside this one.
+  window.addEventListener('click', (e) => {
+    if (!play || on || e.defaultPrevented || e.button !== 0) return;
+    const a = e.target.closest && e.target.closest('a[href]');
+    if (!a) return;
+    const raw = a.getAttribute('href') || '';
+    let key = raw.startsWith('#board:') ? raw : '';
+    if (!key) {
+      // The exhibit's files are served under /a/<id>/<version>/; compare paths inside it.
+      const root = location.pathname.split('/').slice(0, 4).join('/') + '/';
+      try { const u = new URL(a.href); if (u.origin === location.origin && u.pathname.startsWith(root)) key = decodeURIComponent(u.pathname.slice(root.length)); } catch {}
+    }
+    const id = boards[key];
+    if (!id) return;
+    e.preventDefault();
+    post({ type: 'goto', board: id });
+  });
   window.addEventListener('wheel', (e) => {
-    if (!on || !wheel) return;
+    // Comment mode hands every wheel to the canvas; otherwise only pinch/⌘-scroll zooms the
+    // canvas, and plain scrolling scrolls the board's own page.
+    if (!wheel || (!on && !(e.ctrlKey || e.metaKey))) return;
     e.preventDefault();
     post({ type: 'wheel', dx: e.deltaX, dy: e.deltaY, zoom: e.ctrlKey || e.metaKey, x: e.clientX / innerWidth, y: e.clientY / innerHeight });
   }, { capture: true, passive: false });

@@ -174,7 +174,11 @@ export const APP_HTML = /* html */ `<!doctype html>
   /* canvas */
   .cv { position: relative; flex: 1; min-width: 0; overflow: hidden; background: var(--bg); touch-action: none; user-select: none; outline: none; }
   .cv.space, .cv.panning { cursor: grabbing; }
-  .cv.tool-comment .ab-hit { display: none; }
+  .cv.tool-comment .ab-hit, .cv.tool-play .ab-hit { display: none; }
+  .cv.tool-play .ab-label { cursor: default; }
+  /* A board that a prototype link just jumped to. */
+  .ab.arrive .ab-body { animation: ab-arrive 900ms ease-out; }
+  @keyframes ab-arrive { 0% { box-shadow: 0 0 0 calc(3px * var(--inv, 1)) var(--accent); } 100% { box-shadow: 0 1px 3px rgb(0 0 0 / 8%); } }
   .pv-pop { position: absolute; z-index: 6; }
   .cv-world { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
   .ab { position: absolute; }
@@ -367,6 +371,7 @@ const I = {
   desktop: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>',
   tablet: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M11 18h2"/></svg>',
   phone: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="7" y="3" width="10" height="18" rx="2"/><path d="M11 18h2"/></svg>',
+  hand: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 11V5a1.5 1.5 0 0 1 3 0v5"/><path d="M12 10V4a1.5 1.5 0 0 1 3 0v6"/><path d="M15 10V6a1.5 1.5 0 0 1 3 0v8a6 6 0 0 1-6 6h-1a6 6 0 0 1-4.6-2.2L4 15a1.6 1.6 0 0 1 2.4-2l2.6 2.4V11"/></svg>',
   download: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>',
   close: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>',
 };
@@ -718,7 +723,8 @@ function toolsHtml() {
     const pages = state.detail.canvas.pages;
     return (pages.length > 1 ? '<div class="menuwrap"><button class="tb" data-menu="pages" aria-haspopup="menu" aria-expanded="false"><span id="pagename"></span>' + I.down + '</button><div id="pagesmenu"></div></div>' : '') +
       '<div class="seg" role="group" aria-label="Tool"><button class="i" data-tool="select" aria-label="Select and move (V)" title="Select and move (V)" aria-pressed="' + (cv.tool === 'select') + '">' + I.select + '</button>' +
-      '<button class="i" data-tool="comment" aria-label="Comment (C)" title="Comment (C)" aria-pressed="' + (cv.tool === 'comment') + '">' + I.comment + '</button></div>' +
+      '<button class="i" data-tool="comment" aria-label="Comment (C)" title="Comment (C)" aria-pressed="' + (cv.tool === 'comment') + '">' + I.comment + '</button>' +
+      '<button class="i" data-tool="play" aria-label="Interact (P)" title="Interact (P): click through the boards like a prototype" aria-pressed="' + (cv.tool === 'play') + '">' + I.hand + '</button></div>' +
       '<div class="menuwrap"><button class="tb zoom" data-menu="zoom" aria-haspopup="menu" aria-expanded="false"><span id="zoom"></span>' + I.down + '</button><div id="zoommenu"></div></div>' +
       '<div class="menuwrap"><button class="ib" data-menu="export" aria-haspopup="menu" aria-expanded="false" aria-label="Export as image (⇧⌘E)" title="Export as image (⇧⌘E)">' + I.download + '</button><div id="exportmenu"></div></div>';
   }
@@ -1201,7 +1207,13 @@ function paintCanvas() {
     }
     const src = base + b.file.split('/').map(encodeURIComponent).join('/') + '?inspect=1';
     const frame = node.querySelector('iframe');
-    if (frame.dataset.src !== src) { frame.dataset.src = src; frame.src = src; frame.title = b.name; }
+    // Keep a board's page when only the layout changed (a move saves a new version, but the
+    // board's files are the same), so moving one board doesn't reload every other one.
+    const same = frame.dataset.file === b.file && frame.dataset.key && frame.dataset.key === state.detail.boardsKey;
+    if (frame.dataset.src !== src && !same) { frame.dataset.src = src; frame.src = src; }
+    frame.dataset.file = b.file;
+    frame.dataset.key = state.detail.boardsKey || '';
+    frame.title = b.name;
     if (!(cv.act && cv.act.kind === 'drag' && cv.act.board === b.id)) { node.style.left = b.x + 'px'; node.style.top = b.y + 'px'; }
     node.style.width = b.width + 'px';
     node.style.height = b.height + 'px';
@@ -1354,6 +1366,38 @@ function onWheel(e) {
   else { cv.tx -= e.deltaX; cv.ty -= e.deltaY; applyTransform(); }
 }
 
+/** Follows a prototype link: shows the target board (switching page if needed) and frames it. */
+function gotoBoard(id) {
+  const page = state.detail.canvas.pages.find((p) => p.artboards.some((b) => b.id === id));
+  if (!page) return;
+  if (page.id !== cv.page) { cv.page = page.id; cv.sel = null; closePop(); paintCanvas(); paintMenus(); }
+  const b = page.artboards.find((x) => x.id === id);
+  const el = $('#cv');
+  const r = el.getBoundingClientRect();
+  const top = 56, pad = 48;
+  // Keep the zoom when the board fits; otherwise zoom out just enough.
+  const z = Math.max(0.05, Math.min(cv.z, (r.width - pad * 2) / b.width, (r.height - top - pad) / b.height));
+  const to = { z, tx: (r.width - b.width * z) / 2 - b.x * z, ty: top + (r.height - top - pad - b.height * z) / 2 - b.y * z };
+  animateView(to);
+  const node = $('#world').querySelector('[data-board="' + CSS.escape(id) + '"]');
+  if (node) { node.classList.remove('arrive'); void node.offsetWidth; node.classList.add('arrive'); }
+}
+let viewAnim = 0;
+function animateView(to) {
+  const from = { z: cv.z, tx: cv.tx, ty: cv.ty };
+  const start = performance.now(), dur = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 420;
+  const id = ++viewAnim;
+  const step = (now) => {
+    if (id !== viewAnim) return;
+    const t = dur ? Math.min(1, (now - start) / dur) : 1;
+    const k = 1 - Math.pow(1 - t, 3);
+    cv.z = from.z + (to.z - from.z) * k; cv.tx = from.tx + (to.tx - from.tx) * k; cv.ty = from.ty + (to.ty - from.ty) * k;
+    applyTransform();
+    if (t < 1) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+}
+
 function boardAt(target) {
   const node = target.closest('.ab');
   if (!node) return null;
@@ -1375,6 +1419,7 @@ function onDown(e) {
     el.setPointerCapture(e.pointerId);
     return;
   }
+  if (cv.tool === 'play') { closePop(); return; }
   if (cv.tool === 'comment' && !e.target.closest('.ab-label')) {
     if (readOnly()) return toast('Old versions are read only');
     const rect = e.target.closest('.ab').querySelector('.ab-body').getBoundingClientRect();
@@ -1536,6 +1581,7 @@ document.addEventListener('keydown', (e) => {
   if (e.metaKey || e.ctrlKey || e.altKey) return;
   if (k === 'v') setTool('select');
   if (k === 'c') setTool('comment');
+  if (k === 'p') setTool('play');
 });
 document.addEventListener('keyup', (e) => { if (e.key === ' ' && $('#cv')) { cv.space = false; $('#cv').classList.remove('space'); } });
 document.addEventListener('pointerdown', (e) => {
@@ -1556,7 +1602,17 @@ window.addEventListener('resize', () => { if ($('#cv')) applyTransform(); if (st
 // ---- element picking inside exhibit frames ------------------------------------------
 function inspectMode(frame) {
   if (frame.id === 'frame') return { comment: state.picking && !readOnly(), wheel: false };
-  return { comment: cv.tool === 'comment' && !readOnly(), wheel: true, overlay: true };
+  return { comment: cv.tool === 'comment' && !readOnly(), wheel: true, overlay: true, play: cv.tool === 'play', boards: boardLinks() };
+}
+/** Board files (paths inside the exhibit) and #board:<id> names, for prototype links between boards. */
+function boardLinks() {
+  if (!state.detail || !state.detail.canvas) return {};
+  const out = {};
+  for (const p of state.detail.canvas.pages) for (const b of p.artboards) {
+    out[b.file] = b.id;
+    out['#board:' + b.id] = b.id;
+  }
+  return out;
 }
 function frames() {
   return Array.from(document.querySelectorAll('#frame, #world iframe'));
@@ -1620,10 +1676,11 @@ window.addEventListener('message', (e) => {
     if (/^tab[1-9]$/.test(m.key)) return goTab(Number(m.key.slice(3)));
     if (m.key === 'escape') { if (frame.id === 'frame') return state.pick ? closePick() : setPicking(false); return cv.pop ? closePop() : setTool('select'); }
     if (frame.id === 'frame') return m.key === 'c' ? setPicking(!state.picking) : setPicking(false);
-    return setTool(m.key === 'c' ? 'comment' : 'select');
+    return setTool(m.key === 'c' ? 'comment' : m.key === 'p' ? 'play' : 'select');
   }
   const fx = Math.max(0, Math.min(1, Number(m.x) || 0)), fy = Math.max(0, Math.min(1, Number(m.y) || 0));
   if (m.type === 'hover' && frame.id !== 'frame') return showHover(frame, m.r);
+  if (m.type === 'goto' && frame.id !== 'frame' && cv.tool === 'play') return gotoBoard(String(m.board || ''));
   if (m.type === 'wheel' && frame.id !== 'frame') {
     const r = frame.getBoundingClientRect();
     onWheel({ target: frame, preventDefault() {}, ctrlKey: !!m.zoom, metaKey: false, deltaX: Number(m.dx) || 0, deltaY: Number(m.dy) || 0, clientX: r.left + fx * r.width, clientY: r.top + fy * r.height });
