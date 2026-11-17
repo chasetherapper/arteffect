@@ -41,7 +41,7 @@ A `canvas` exhibit is a set of pages, each holding artboards laid out on an infi
 ] }] }
 ```
 
-A canvas opens full screen with three tools: select (V) to drag artboards, comment (C) to point at an element and leave a comment on it, and interact (P) to click through the boards like a prototype. In interact mode a link to another board's file (`href="next.html"`) or to `#board:<id>` moves the canvas to that board. Pan by scrolling or dragging the empty board, zoom with ctrl/cmd-scroll or the zoom menu (Shift+1 fits, Shift+0 is 100%), and double-click an artboard to use just that one. Moving an artboard saves a new version, credited to you; the other boards keep their state. The download button (⇧⌘E) saves a board or a whole page as a PNG, as does `arteffect export <id>`.
+A canvas opens full screen with three tools: select (V) to drag artboards, comment (C) to point at an element and leave a comment on it, and interact (P) to click through the boards like a prototype. For a click-through prototype, one page that switches screens itself (an `html` exhibit, or that page on one board) feels most like the real app; separate boards suit side-by-side review, and in interact mode a link to another board's file (`href="next.html"`) or to `#board:<id>` moves the canvas to that board. Pan by scrolling or dragging the empty board, zoom with ctrl/cmd-scroll or the zoom menu (Shift+1 fits, Shift+0 is 100%), and double-click an artboard to use just that one. Moving an artboard saves a new version, credited to you; the other boards keep their state. The download button (⇧⌘E) saves a board or a whole page as a PNG, as does `arteffect export <id>`.
 
 ### Comments and feedback
 
