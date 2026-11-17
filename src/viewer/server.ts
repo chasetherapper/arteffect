@@ -1,6 +1,6 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { unwatchFile, watch, watchFile, type FSWatcher } from 'node:fs';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import type { AddressInfo } from 'node:net';
 import { marked } from 'marked';
 import { userInfo } from 'node:os';
@@ -10,7 +10,10 @@ import { CAD_PAGE, vendorFile } from './cad.js';
 import { NotFoundError, VersionConflictError, type ElementAnchor, type ModelAnchor, type Vec3 } from '../store.js';
 import { livePresence } from '../presence.js';
 import { isFresh, readActivity } from '../activity.js';
-import { deliveries } from '../delivery.js';
+import { deliveries, exhibitRepos } from '../delivery.js';
+import { canonical, libraryRepos } from '../repos.js';
+import { gitIn } from '../git.js';
+import type { Store } from '../store.js';
 import { readSettings, updateSettings } from '../settings.js';
 import type { CommentThread, HistoryEntry } from '../store.js';
 import type { Workspace } from '../workspace.js';
@@ -568,6 +571,40 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
     };
   }
 
+  /**
+   * The library: every exhibit, each repo shown (with its branch), and for home-store
+   * exhibits made from one of those repos, which one (`madeIn`), so the app can group them.
+   */
+  async function library() {
+    const [exhibits, noted] = await Promise.all([workspace.list(), exhibitRepos()]);
+    const stores = workspace.repoStores().filter((s) => s.repoRoot);
+    const known = new Map(stores.map((s) => [canonical(s.repoRoot!), s.repoRoot!]));
+    const out = exhibits.map((a) => {
+      if (a.repo) return a;
+      const made = (noted[a.id] ?? []).map(canonical).find((r) => known.has(r));
+      return made ? { ...a, madeIn: known.get(made) } : a;
+    });
+    const repos = await Promise.all(
+      stores.map(async (s) => ({
+        path: s.repoRoot!,
+        name: basename(s.repoRoot!),
+        display: tildify(s.repoRoot!),
+        branch: (await gitIn(s.repoRoot!, ['symbolic-ref', '--short', '-q', 'HEAD']).catch(() => '')).trim() || null,
+        legacy: s.layout !== 'repo',
+      })),
+    );
+    return { repos, exhibits: out };
+  }
+
+  /** Finds repos with exhibits under the scan roots (and ones agents worked in) and adds them. */
+  async function refreshRepos(): Promise<number> {
+    const found = await libraryRepos(workspace.home.root);
+    const added = await workspace.addRepos(found.map((r) => r.path));
+    for (const s of added) watchStore(s);
+    if (added.length) schedule();
+    return added.length;
+  }
+
   // ---- app origin ---------------------------------------------------------
   let contentOrigin = '';
   let appOrigins: string[] = [];
@@ -596,9 +633,7 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
       if (p === '/api/setup') return json(res, 200, setupState());
       const logo = p.match(/^\/__arteffect\/logos\/([a-z-]+)\.svg$/);
       if (logo && AGENT_LOGOS[logo[1]]) return send(res, 200, AGENT_LOGOS[logo[1]], { 'content-type': 'image/svg+xml', 'cache-control': 'max-age=86400' });
-      if (p === '/api/exhibits') {
-        return json(res, 200, { contentOrigin, repo: workspace.repo ? workspace.repoPath : null, exhibits: await workspace.list() });
-      }
+      if (p === '/api/exhibits') return json(res, 200, { contentOrigin, repo: workspace.repo ? workspace.repoPath : null, ...(await library()) });
       const src = p.match(/^\/api\/exhibits\/([a-z0-9-]+)\/source$/);
       if (src) {
         const snap = await workspace.storeFor(src[1]).read(src[1]);
@@ -618,6 +653,7 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
           version: latest.version,
           shownVersion: snap.version,
           store: snap.store,
+          repo: store.repoRoot ?? null,
           files: Object.keys(snap.files),
           history,
           canvas,
@@ -658,6 +694,20 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
     const person = { kind: 'person' as const, name: typeof body.name === 'string' && body.name.trim() ? body.name.trim().slice(0, 100) : userName() };
 
     if (p === '/api/settings') return json(res, 200, await updateSettings(workspace.home.root, body));
+    if (p === '/api/repos/rescan') {
+      const added = await refreshRepos();
+      return json(res, 200, { added, ...(await library()) });
+    }
+    const mv = p.match(/^\/api\/exhibits\/([a-z0-9-]+)\/move$/);
+    if (mv) {
+      if (typeof body.repo !== 'string') return json(res, 400, { error: 'repo is required' });
+      try {
+        const snap = await workspace.move(mv[1], 'repo', { agent: `person:${person.name}`, task: 'Moved in the arteffect viewer' }, body.repo);
+        return json(res, 200, { version: snap.version, store: snap.store });
+      } catch (err) {
+        return json(res, err instanceof NotFoundError ? 404 : 400, { error: err instanceof Error ? err.message : String(err) });
+      }
+    }
 
     // First-run setup (the onboarding screens): connect agents, pick folders, finish.
     if (p === '/api/setup/agent') {
@@ -788,19 +838,33 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
   // Fast path: file events from the exhibit folders. Recursive watching is
   // unreliable on some platforms, so each store's history ref is also polled:
   // every write through arteffect moves it, and an empty id list means "refresh".
-  const watchers: FSWatcher[] = workspace.stores().map((s) =>
-    watch(s.exhibitsDir, { recursive: true }, (_event, filename) => {
-      const id = filename?.toString().split(/[\\/]/)[0];
-      if (id) pending.add(id);
-      schedule();
-    }),
-  );
-  const refs = workspace.stores().map((s) => join(s.gitDir, 'refs', 'heads', 'main'));
-  for (const ref of refs) {
-    watchFile(ref, { interval: 1000 }, (cur, prev) => {
+  const watchers: FSWatcher[] = [];
+  const refs: string[] = [];
+  function watchStore(s: Store) {
+    try {
+      // A repo's exhibits/ folder may not exist until its first exhibit; the ref poll covers that.
+      if (existsSync(s.exhibitsDir)) {
+        watchers.push(
+          watch(s.exhibitsDir, { recursive: true }, (_event, filename) => {
+            const folder = filename?.toString().split(/[\\/]/)[0];
+            const id = folder && s.idForFolder(folder);
+            if (id) pending.add(id);
+            schedule();
+          }),
+        );
+      }
+    } catch {
+      // Watching is a fast path only.
+    }
+    refs.push(s.refFile);
+    watchFile(s.refFile, { interval: 1000 }, (cur, prev) => {
       if (cur.mtimeMs !== prev.mtimeMs) schedule();
     });
   }
+  for (const s of workspace.stores()) watchStore(s);
+  await refreshRepos().catch(() => 0);
+  // Repos gain exhibits (and new repos appear) while the viewer runs.
+  const rescan = setInterval(() => void refreshRepos().catch(() => 0), 5 * 60_000);
   // Hand-overs and "working" heartbeats live outside the exhibits; a change refreshes the open one.
   const signals = ['delivered.json', 'activity.json'].map((f) => join(workspace.home.root, f));
   for (const f of signals) {
@@ -836,6 +900,7 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
     async close() {
       clearInterval(heartbeat);
       clearInterval(presencePoll);
+      clearInterval(rescan);
       clearTimeout(timer);
       for (const w of watchers) w.close();
       for (const f of [...refs, ...signals]) unwatchFile(f);

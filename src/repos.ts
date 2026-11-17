@@ -1,0 +1,105 @@
+import { readdirSync, existsSync, realpathSync, statSync } from 'node:fs';
+import { mkdir, rename, writeFile } from 'node:fs/promises';
+import { basename, join } from 'node:path';
+import { expandHome, readConfig } from './config.js';
+import { notedRepos } from './delivery.js';
+import { MANIFEST_FILE } from './manifest.js';
+import { REPO_FOLDER } from './store.js';
+
+/** Folders never worth walking into when looking for repos. */
+const SKIP = new Set(['node_modules', 'Library', 'vendor', 'target', 'dist', 'build', 'Pods', 'venv']);
+
+/** A path with symlinks resolved, so one repo reached two ways is listed once. */
+export function canonical(p: string): string {
+  try {
+    return realpathSync(p);
+  } catch {
+    return p;
+  }
+}
+
+function isDir(p: string): boolean {
+  try {
+    return statSync(p).isDirectory();
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Whether a repo holds exhibits: an exhibits/ folder with at least one exhibit.json one
+ * level down (a folder merely named "exhibits" isn't enough), or a pre-standard
+ * .arteffect/ store.
+ */
+export function repoHasExhibits(repo: string): boolean {
+  if (existsSync(join(repo, '.arteffect', 'history', 'HEAD'))) return true;
+  const dir = join(repo, REPO_FOLDER);
+  let names: string[];
+  try {
+    names = readdirSync(dir);
+  } catch {
+    return false;
+  }
+  return names.some((n) => !n.startsWith('.') && existsSync(join(dir, n, MANIFEST_FILE)));
+}
+
+/**
+ * Git repos with exhibits under `roots`, walking `depth` folders down and skipping hidden
+ * folders and dependency folders. Stops at the first repo on each path (repos inside
+ * repos are rare and expensive to look for). `budget` caps the folders read.
+ */
+export function findExhibitRepos(roots: string[], depth = 4, budget = 20_000): string[] {
+  const found: string[] = [];
+  let left = budget;
+  const walk = (dir: string, d: number) => {
+    if (left-- <= 0) return;
+    let entries: string[];
+    try {
+      entries = readdirSync(dir);
+    } catch {
+      return;
+    }
+    if (entries.includes('.git')) {
+      if (repoHasExhibits(dir)) found.push(dir);
+      return;
+    }
+    if (d >= depth) return;
+    for (const e of entries.sort()) {
+      if (e.startsWith('.') || SKIP.has(e)) continue;
+      const p = join(dir, e);
+      if (isDir(p)) walk(p, d + 1);
+    }
+  };
+  for (const r of roots) walk(r, 0);
+  return found;
+}
+
+export interface LibraryRepo {
+  path: string;
+  name: string;
+}
+
+/**
+ * Every repo the library shows: repos with exhibits under the configured scan roots, plus
+ * repos an agent made or edited an exhibit from (exhibit-repos.json), wherever they are.
+ * The list is cached in `<home>/repos.json` for other tools.
+ */
+export async function libraryRepos(home: string): Promise<LibraryRepo[]> {
+  const roots = (readConfig().scanRoots ?? []).map(expandHome).filter(isDir);
+  const scanned = findExhibitRepos(roots);
+  // A repo an agent made an exhibit from is shown even if all its exhibits are in the home
+  // store, so they can be found there (and moved into it).
+  const noted = (await notedRepos()).filter((r) => existsSync(join(r, '.git')));
+  const all = [...new Set([...scanned, ...noted].map(canonical))];
+  const repos = all.map((path) => ({ path, name: basename(path) }));
+  try {
+    await mkdir(home, { recursive: true });
+    const file = join(home, 'repos.json');
+    const tmp = `${file}.${process.pid}.tmp`;
+    await writeFile(tmp, JSON.stringify({ scannedAt: new Date().toISOString(), roots, repos: all }, null, 2) + '\n');
+    await rename(tmp, file);
+  } catch {
+    // The cache is a convenience.
+  }
+  return repos;
+}

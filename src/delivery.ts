@@ -80,6 +80,16 @@ async function readRepos(): Promise<Record<string, string[]>> {
   }
 }
 
+/** Every project folder an exhibit was made or edited from. */
+export async function notedRepos(): Promise<string[]> {
+  return [...new Set(Object.values(await readRepos()).flat())];
+}
+
+/** For each home-store exhibit, the project folders it was made or edited from. */
+export function exhibitRepos(): Promise<Record<string, string[]>> {
+  return readRepos();
+}
+
 /**
  * Keeps the threads an agent working in `repoPath` should get: exhibits in that repo's
  * own store, and home-store exhibits made or edited from that folder. Exhibits with no
