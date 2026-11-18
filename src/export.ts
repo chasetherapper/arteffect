@@ -107,25 +107,49 @@ iframe{position:absolute;border:0;background:#fff;${single ? '' : 'border-radius
     await writeFile(join(site, entry), html);
     const server = await serve(site);
     try {
-      const out = join(dir, 'out.png');
       const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/${entry}`;
-      await runBrowser(browser, [
-        '--headless=new', '--disable-gpu', '--hide-scrollbars', '--mute-audio', '--no-first-run', '--no-default-browser-check',
-        '--disable-extensions', '--disable-background-networking', '--disable-sync',
-        `--user-data-dir=${join(dir, 'profile')}`,
-        `--force-device-scale-factor=${scale}`, `--window-size=${width},${height}`,
-        '--virtual-time-budget=4000', '--run-all-compositor-stages-before-draw',
-        `--screenshot=${out}`,
-        ...(platform() === 'linux' && process.getuid?.() === 0 ? ['--no-sandbox'] : []),
-        url,
-      ]);
-      const png = await readFile(out).catch(() => null);
-      if (!png || png.length < 8) throw new Error('The browser did not write an image');
+      const png = await screenshot(url, { width, height, scale, browser });
       const base = snap.manifest.name + (single ? ' - ' + boards[0].name : canvas.pages.length > 1 ? ' - ' + page.name : '');
       return { png, width: Math.round(width * scale), height: Math.round(height * scale), scale, boards: boards.length, name: safeName(base) + '.png' };
     } finally {
       server.close();
     }
+  } finally {
+    await rm(dir, { recursive: true, force: true }).catch(() => {});
+  }
+}
+
+export interface ScreenshotOptions {
+  width: number;
+  height: number;
+  /** Pixels per CSS pixel (default 1). */
+  scale?: number;
+  /** Browser binary (default: $ARTEFFECT_BROWSER, then a Chrome-family browser found on this machine). */
+  browser?: string;
+  /** Milliseconds of page time to let scripts run before drawing (default 4000). */
+  settle?: number;
+}
+
+/** Draws one URL at a fixed window size in a headless Chrome-family browser and returns the PNG. */
+export async function screenshot(url: string, opts: ScreenshotOptions): Promise<Buffer> {
+  const browser = opts.browser ?? findBrowser();
+  if (!browser) throw new Error('Drawing images needs Chrome, Chromium, Edge or Brave installed (or set ARTEFFECT_BROWSER to a Chrome-family browser)');
+  const dir = await mkdtemp(join(tmpdir(), 'arteffect-shot-'));
+  try {
+    const out = join(dir, 'out.png');
+    await runBrowser(browser, [
+      '--headless=new', '--disable-gpu', '--hide-scrollbars', '--mute-audio', '--no-first-run', '--no-default-browser-check',
+      '--disable-extensions', '--disable-background-networking', '--disable-sync',
+      `--user-data-dir=${join(dir, 'profile')}`,
+      `--force-device-scale-factor=${opts.scale ?? 1}`, `--window-size=${opts.width},${opts.height}`,
+      `--virtual-time-budget=${opts.settle ?? 4000}`, '--run-all-compositor-stages-before-draw',
+      `--screenshot=${out}`,
+      ...(platform() === 'linux' && process.getuid?.() === 0 ? ['--no-sandbox'] : []),
+      url,
+    ]);
+    const png = await readFile(out).catch(() => null);
+    if (!png || png.length < 8) throw new Error('The browser did not write an image');
+    return png;
   } finally {
     await rm(dir, { recursive: true, force: true }).catch(() => {});
   }

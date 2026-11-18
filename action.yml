@@ -1,0 +1,41 @@
+name: arteffect PR preview
+description: Draws each exhibit a pull request changes, before and after, with a visual diff, in one PR comment that updates on every push.
+author: arteffect
+branding:
+  icon: image
+  color: purple
+inputs:
+  github-token:
+    description: Token used to push preview images and post the comment. Needs contents:write and pull-requests:write.
+    default: ${{ github.token }}
+  preview-branch:
+    description: Branch the preview images are committed to (never checked out; created on first use).
+    default: arteffect-previews
+  width:
+    description: Viewport width for page exhibits, in CSS pixels.
+    default: '1280'
+  height:
+    description: Viewport height for page exhibits, in CSS pixels.
+    default: '800'
+  browser:
+    description: Path to a Chrome-family browser. Defaults to the one on the runner (google-chrome on GitHub-hosted Ubuntu).
+    default: ''
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v4
+      with:
+        node-version: 22
+    - name: Build arteffect
+      shell: bash
+      working-directory: ${{ github.action_path }}
+      run: npm ci --no-audit --no-fund
+    - name: Preview changed exhibits
+      shell: bash
+      env:
+        INPUT_TOKEN: ${{ inputs.github-token }}
+        INPUT_PREVIEW_BRANCH: ${{ inputs.preview-branch }}
+        INPUT_WIDTH: ${{ inputs.width }}
+        INPUT_HEIGHT: ${{ inputs.height }}
+        INPUT_BROWSER: ${{ inputs.browser }}
+      run: node "$GITHUB_ACTION_PATH/dist/pr-preview-action.js"
