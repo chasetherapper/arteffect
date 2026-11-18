@@ -439,7 +439,7 @@ async function main(argv: string[]) {
       need(1, 'log <id>');
       for (const v of await ws.storeFor(rest[0]).history(rest[0])) {
         const who = [agentDisplayName(v.agent), v.model].filter(Boolean).join(', ');
-        console.log(`${v.version.slice(0, 12)}  ${v.date}  ${v.summary}${who ? `  (${who})` : ''}`);
+        console.log(`${v.version.slice(0, 12)}  ${v.date}  ${v.summary}${who ? `  (${who})` : ''}${v.handEdit ? '  [hand edit]' : ''}`);
       }
       return;
     }
