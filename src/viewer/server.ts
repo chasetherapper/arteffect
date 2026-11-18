@@ -22,6 +22,7 @@ import type { Workspace } from '../workspace.js';
 import { APP_HTML } from './app.js';
 import { INSPECT_JS } from './inspect.js';
 import { AGENT_LOGOS } from './logos.js';
+import { editTable, tableRows } from './table.js';
 import { expandHome, readConfig, tildify, updateConfig } from '../config.js';
 import { canPickFolder, connectAgent, detectAgents, doctor, isConnected, pickFolder, scanRoot, suggestRoots } from '../setup.js';
 import { defaultHomeStorePath, homeStorePath } from '../workspace.js';
@@ -415,54 +416,6 @@ const SOURCE_STYLE = `
   th { position: sticky; top: 0; background: var(--head); font-weight: 600; }
   td.n, th.n { text-align: right; }`;
 
-/** Splits one CSV or TSV line, honouring double quotes. */
-function splitRow(line: string, sep: string): string[] {
-  const out: string[] = [];
-  let cur = '';
-  let quoted = false;
-  for (let i = 0; i < line.length; i++) {
-    const c = line[i];
-    if (quoted) {
-      if (c === '"' && line[i + 1] === '"') { cur += '"'; i++; }
-      else if (c === '"') quoted = false;
-      else cur += c;
-    } else if (c === '"') quoted = true;
-    else if (c === sep) { out.push(cur); cur = ''; }
-    else cur += c;
-  }
-  out.push(cur);
-  return out;
-}
-
-/** Rows for a data exhibit shown as a table: a JSON array, or CSV/TSV. Null when it isn't tabular. */
-export function tableRows(file: string, text: string): { head: string[]; rows: string[][] } | null {
-  const ext = file.split('.').pop()?.toLowerCase();
-  const cell = (v: unknown) => (v === null || v === undefined ? '' : typeof v === 'object' ? JSON.stringify(v) : String(v));
-  if (ext === 'csv' || ext === 'tsv') {
-    const lines = text.split(/\r?\n/).filter((l) => l.trim() !== '');
-    if (!lines.length) return null;
-    const sep = ext === 'tsv' ? '\t' : ',';
-    const [head, ...rest] = lines.map((l) => splitRow(l, sep));
-    return { head, rows: rest };
-  }
-  let data: unknown;
-  try { data = JSON.parse(text); } catch { return null; }
-  if (data && typeof data === 'object' && !Array.isArray(data)) {
-    // { "rows": [...] } and similar: use the first array value.
-    const inner = Object.values(data as Record<string, unknown>).find(Array.isArray);
-    if (!inner) return null;
-    data = inner;
-  }
-  if (!Array.isArray(data) || !data.length) return null;
-  if (data.every((r) => Array.isArray(r))) {
-    const [head, ...rest] = data as unknown[][];
-    return { head: head.map(cell), rows: rest.map((r) => r.map(cell)) };
-  }
-  if (!data.every((r) => r && typeof r === 'object')) return { head: ['value'], rows: data.map((r) => [cell(r)]) };
-  const head = [...new Set(data.flatMap((r) => Object.keys(r as object)))];
-  return { head, rows: data.map((r) => head.map((k) => cell((r as Record<string, unknown>)[k]))) };
-}
-
 function tableHtml(t: { head: string[]; rows: string[][] }): string {
   const num = (v: string) => v !== '' && !Number.isNaN(Number(v));
   const numeric = t.head.map((_, i) => t.rows.length > 0 && t.rows.every((r) => (r[i] ?? '') === '' || num(r[i])));
@@ -597,6 +550,8 @@ export async function withProgress(home: string, threads: CommentThread[], histo
     return { ...t, progress: { state: 'picked', agent: rec.to, at: rec.at } };
   });
 }
+
+export { editTable, tableRows };
 
 /** Starts the local viewer: the app on one origin and exhibit content on another. */
 export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}): Promise<Viewer> {
@@ -767,7 +722,10 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
       const src = p.match(/^\/api\/exhibits\/([a-z0-9-]+)\/source$/);
       if (src) {
         const snap = await workspace.storeFor(src[1]).read(src[1]);
-        return json(res, 200, { path: snap.manifest.entry, version: snap.version, content: textOf(snap.files[snap.manifest.entry]) });
+        const content = textOf(snap.files[snap.manifest.entry]);
+        // A data exhibit that reads as a table is edited cell by cell; anything else as text.
+        const table = snap.manifest.type === 'data' ? tableRows(snap.manifest.entry, content) : null;
+        return json(res, 200, { path: snap.manifest.entry, version: snap.version, content, ...(table ? { table } : {}) });
       }
       const one = p.match(/^\/api\/exhibits\/([a-z0-9-]+)$/);
       if (one) {
@@ -899,6 +857,37 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
         return json(res, 200, { version: next.version, changed: next.version !== snap.version });
       } catch (err) {
         if (err instanceof VersionConflictError) return json(res, 409, { error: 'conflict', latest: err.current.version, content: textOf(err.current.files[path]) });
+        throw err;
+      }
+    }
+
+    // A person editing a data exhibit's table: cells changed, rows added or removed. Written
+    // back into the same file (CSV quoting and JSON key order kept) and saved like a source edit.
+    const tbl = p.match(/^\/api\/exhibits\/([a-z0-9-]+)\/table$/);
+    if (tbl) {
+      const id = tbl[1];
+      const store = workspace.storeFor(id);
+      const snap = await store.read(id);
+      if (snap.manifest.type !== 'data') return json(res, 400, { error: `${id} is not a table` });
+      const rows = body.rows;
+      const valid = Array.isArray(rows) && rows.every((r: any) => r && typeof r === 'object' && Array.isArray(r.cells) && r.cells.every((c: unknown) => typeof c === 'string') && (r.from === undefined || Number.isInteger(r.from)));
+      if (!valid || typeof body.baseVersion !== 'string') return json(res, 400, { error: 'rows ([{ from?, cells }]) and baseVersion are required' });
+      const path = snap.manifest.entry;
+      let content: string;
+      try { content = editTable(path, textOf(snap.files[path]), rows); } catch (err) { return json(res, 400, { error: (err as Error).message }); }
+      try {
+        const next = await store.patch(id, {
+          baseVersion: body.baseVersion,
+          writes: [{ path, content }],
+          summary: typeof body.summary === 'string' && body.summary.trim() ? body.summary.trim().slice(0, 200) : `Edit ${path} by hand`,
+          provenance: { agent: `person:${person.name}`, task: 'Edited in the arteffect viewer' },
+        });
+        return json(res, 200, { version: next.version, changed: next.version !== snap.version });
+      } catch (err) {
+        if (err instanceof VersionConflictError) {
+          const latest = textOf(err.current.files[path]);
+          return json(res, 409, { error: 'conflict', latest: err.current.version, content: latest, table: tableRows(path, latest) });
+        }
         throw err;
       }
     }
