@@ -362,6 +362,7 @@ When the user asks for an exhibit, or for a page, dashboard, document, diagram o
 - \`${cli} ls\` to find an existing exhibit before making a new one.
 - \`${cli} create --name "Name" --type html index.html\` to make one from local files (types: html, markdown, svg, data, canvas).
 - \`${cli} show <id> --out <dir>\` to copy its files into a folder, edit them there, then \`${cli} write <id> <dir> --summary "what changed"\` to save a new version.
+- \`${cli} check <id>\` after every create or write, before you tell the user it's ready: it renders the exhibit in a headless browser the way the viewer shows it, lists script errors, missing files, blocked loads, blank pages and sideways overflow, and saves a screenshot of each view for you to look at. Fix what it finds.
 
 The user leaves comments on exhibits in the viewer. Before you finish a task, run \`${cli} feedback check\`: it prints comments no agent has picked up yet. Treat each like a request from the user: run \`${cli} feedback working <exhibit> <thread> "what you're doing"\` so they see you're on it, make the change, then run \`${cli} feedback reply <exhibit> <thread> "what you changed" --status addressed\`. When the user asks you to wait for their review, run \`${cli} feedback wait\`, which returns as soon as they comment.
 ${MD_END}`;

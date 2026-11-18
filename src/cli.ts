@@ -13,6 +13,7 @@ import { announce } from './presence.js';
 import { HISTORY_REF, REPO_README } from './store.js';
 import { migrateRepo, share, shareStatus, unshare } from './repo-history.js';
 import { existsSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { startViewer } from './viewer/server.js';
 import { listFeedback, updateThread } from './comments.js';
 import { claimFeedback, noteRepo, releaseFeedback } from './delivery.js';
@@ -21,9 +22,10 @@ import { matchExisting } from './paths.js';
 import { markWorking } from './activity.js';
 import { buildModel } from './build.js';
 import { exportCanvas } from './export.js';
+import { checkExhibit, formatReport } from './check.js';
 import { FORMATS, KIND_INFO, resolveFormat } from './kinds.js';
 import { GUIDES, KIND_ENTRIES, catalogOverview, formatEntry, formatSearch, lookupEntry, searchCatalog } from './catalog.js';
-import { ExhibitTypeSchema, decodeFile, describeFiles, type FileContent } from './manifest.js';
+import { DEFAULT_ENTRY, ExhibitTypeSchema, decodeFile, describeFiles, type FileContent } from './manifest.js';
 import {
   cliCommand,
   handoverText,
@@ -70,6 +72,11 @@ Usage:
   arteffect export <id> [--board b | --page p] [--scale 2] [--out file.png]
                                      Save a canvas exhibit's artboard, or a whole page of them, as a PNG
                                      (uses Chrome, Chromium, Edge or Brave on this machine; or $ARTEFFECT_BROWSER)
+  arteffect check <id> [--width 1280,390] [--board b | --page p] [--version v] [--out dir] [--json]
+                                     Render an exhibit in a headless browser the way the viewer shows it and
+                                     report script errors, missing files, blocked loads, blank pages and
+                                     sideways overflow, with a screenshot of each view. Run it before showing
+                                     the exhibit to anyone. Exits 1 when there are problems to fix
   arteffect log <id>                 Show an exhibit's versions
   arteffect diff <id> <from> [to]    Diff two versions
   arteffect revert <id> <version>    Restore an earlier version as a new one
@@ -141,6 +148,7 @@ async function main(argv: string[]) {
       page: { type: 'string' },
       board: { type: 'string' },
       scale: { type: 'string' },
+      width: { type: 'string' },
       remote: { type: 'string' },
     },
     strict: false,
@@ -404,6 +412,28 @@ async function main(argv: string[]) {
       await mkdir(dirname(out), { recursive: true });
       await writeFile(out, img.png);
       return console.log(`Wrote ${out} (${img.width}x${img.height}, ${img.boards} artboard${img.boards === 1 ? '' : 's'}).`);
+    }
+    case 'check': {
+      need(1, 'check <id> [--width 1280,390] [--board b | --page p] [--version v] [--out dir] [--json]');
+      const widths = str('width')?.split(',').map((w) => Number(w.trim()));
+      if (widths?.some((w) => !Number.isFinite(w))) throw new Error('--width takes pixel widths, e.g. --width 1280,390');
+      const scale = str('scale') ? Number(str('scale')) : undefined;
+      if (scale !== undefined && !(scale > 0 && scale <= 4)) throw new Error('--scale must be a number from 0 to 4');
+      const report = await checkExhibit(ws, rest[0], { version: str('version'), widths, board: str('board'), page: str('page'), scale });
+      // Screenshots go to files so an agent can open them with its image reader.
+      const out = resolve(str('out') ?? join(tmpdir(), `arteffect-check-${report.id}`));
+      const shots: string[] = [];
+      if (report.views.some((v) => v.png)) await mkdir(out, { recursive: true });
+      for (const [i, v] of report.views.entries()) {
+        if (!v.png) continue;
+        const file = join(out, `${String(i + 1).padStart(2, '0')}-${v.file.replace(/[^a-z0-9.-]+/gi, '_')}-${v.width}x${v.height}.png`);
+        await writeFile(file, v.png);
+        shots[i] = file;
+      }
+      if (values.json) console.log(JSON.stringify({ ...report, views: report.views.map(({ png: _, ...v }, i) => ({ ...v, screenshot: shots[i] })) }, null, 2));
+      else console.log(formatReport(report, shots));
+      if (!report.ok) process.exitCode = 1;
+      return;
     }
     case 'log': {
       need(1, 'log <id>');
