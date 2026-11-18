@@ -186,6 +186,29 @@ export const APP_HTML = /* html */ `<!doctype html>
   .msg .mh b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .msg .mh time { flex: none; color: var(--faint); font-size: 12px; }
   .msg .mt { white-space: pre-wrap; word-break: break-word; color: var(--fg); }
+  /* Follow-ups from the same author sit under one name. */
+  .msg.cont { margin-top: -8px; }
+  .msg.cont .av { visibility: hidden; height: 0; }
+  .msg.cont .mh { display: none; }
+  .msg.arrive { animation: msg-in 260ms var(--move); }
+  @keyframes msg-in { from { opacity: 0; transform: translateY(4px); } }
+  /* Long agent replies fold at six lines. */
+  .msg .mt.fold { display: -webkit-box; -webkit-line-clamp: 6; -webkit-box-orient: vertical; overflow: hidden; -webkit-mask-image: linear-gradient(180deg, #000 calc(100% - 20px), transparent); mask-image: linear-gradient(180deg, #000 calc(100% - 20px), transparent); }
+  .msg .more { margin: 1px 0 0 -5px; padding: 1px 5px; border: 0; border-radius: 5px; background: none; color: var(--soft); font-size: 12px; font-weight: 500; transition: background-color 180ms var(--fade), color 180ms var(--fade); }
+  .msg .more:hover { background: var(--hover); color: var(--fg); transition-duration: 70ms; }
+  .msg .more:focus-visible { outline: none; box-shadow: 0 0 0 1.5px var(--accent); }
+  /* Where the agent is, as a row in the thread: its mark, one word, and its note. */
+  .pg { display: flex; gap: 8px; min-width: 0; padding: 0 4px 6px; animation: msg-in 260ms var(--move); }
+  .pg .av.av-wait { width: 20px; height: 20px; background: none; box-sizing: border-box; border: 1.5px dashed var(--faint); }
+  .pg .pb { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .pg .st { font-size: 12.5px; line-height: 20px; color: var(--soft); }
+  .pg.waiting .st { color: var(--muted); }
+  .pg .pg-note { font-size: 12px; line-height: 1.45; color: var(--muted); word-break: break-word; }
+  .pg.working .st { background: linear-gradient(90deg, var(--muted) 0%, var(--muted) 38%, var(--fg) 50%, var(--muted) 62%, var(--muted) 100%); background-size: 260% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: pg-shine 1.9s linear infinite; }
+  .pg.working .av-agent { animation: pg-beat 1.6s var(--fade) infinite; }
+  @keyframes pg-shine { from { background-position: 100% 0; } to { background-position: 0% 0; } }
+  @keyframes pg-beat { 0%, 100% { box-shadow: 0 0 0 0.5px var(--hair), 0 0 0 0 color-mix(in srgb, var(--accent) 35%, transparent); } 60% { box-shadow: 0 0 0 0.5px var(--hair), 0 0 0 5px transparent; } }
+  @media (prefers-reduced-motion: reduce) { .pg, .msg.arrive, .pg .st, .pg .av-agent { animation: none !important; } .pg.working .st { color: var(--soft); background: none; } }
   .prog { display: inline-flex; align-items: baseline; gap: 6px; font-size: 12px; color: var(--soft); min-width: 0; }
   .cv-pop > .prog { padding: 2px 4px 6px 32px; }
   .prog i { width: 7px; height: 7px; transform: translateY(-1px); border-radius: 50%; flex: none; background: var(--done); }
@@ -196,14 +219,16 @@ export const APP_HTML = /* html */ `<!doctype html>
   .prog span { word-break: break-word; }
   @keyframes beat { 0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 45%, transparent); } 50% { box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 0%, transparent); } }
   @media (prefers-reduced-motion: reduce) { .prog.working i { animation: none; } }
-  .say { display: flex; align-items: center; gap: 6px; padding: 4px 4px 4px 10px; border-radius: 8px; background: var(--hover); }
-  .say input { flex: 1; min-width: 0; border: 0; background: none; outline: none; height: 28px; }
+  .say { position: relative; display: flex; align-items: flex-end; gap: 6px; padding: 3px 3px 3px 10px; border-radius: 10px; background: var(--hover); }
+  .say textarea { flex: 1; min-width: 0; box-sizing: border-box; margin: 0; padding: 4px 0; border: 0; background: none; outline: none; resize: none; font: inherit; color: var(--fg); line-height: 20px; height: 28px; max-height: 128px; overflow-y: auto; scrollbar-width: thin; }
   .say { transition: box-shadow 140ms var(--fade), background-color 140ms var(--fade); }
   .say:focus-within { background: var(--panel); box-shadow: 0 0 0 1px var(--line), 0 0 0 3px var(--accent-soft); }
-  .say input::placeholder { color: var(--faint); }
-  .say .send { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border: 0; border-radius: 6px; background: none; color: var(--faint); transition: background-color 140ms var(--fade), color 140ms var(--fade), transform 140ms var(--move); }
-  .say .send.ready { background: var(--fg); color: var(--panel); }
-  .say .send.ready:active { transform: scale(0.92); }
+  .say textarea::placeholder { color: var(--faint); }
+  /* Send shows up only once there is something to send. */
+  .say .send { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border: 0; border-radius: 50%; background: var(--fg); color: var(--panel); opacity: 0; transform: scale(0.6); pointer-events: none; transition: opacity 140ms var(--fade), transform 220ms var(--move); }
+  .say .send.ready { opacity: 1; transform: none; pointer-events: auto; }
+  .say .send.ready:active { transform: scale(0.9); }
+  .say .send:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--panel), 0 0 0 3.5px var(--accent); }
 
   /* exhibit bar: version on the left, this type's tools in the middle, comments on the right */
   .xbar { position: relative; z-index: 8; flex: none; display: flex; align-items: center; gap: 10px; height: 48px; padding: 0 10px 0 10px; border-bottom: 1px solid var(--bg); min-width: 0; }
@@ -302,10 +327,18 @@ export const APP_HTML = /* html */ `<!doctype html>
   .cv-pop .thread > * { flex: none; }
   .cv-pop .thread .msg:first-child .mh { padding-right: 52px; }
   .cv-pop .say { margin-top: 2px; }
+  /* Switching pins moves the open popover instead of closing and reopening it. */
+  .cv-pop.glide { transition: left 320ms var(--move), top 320ms var(--move); }
+  .cv-pop.glide .thread, .cv-pop.glide > .pg { animation: msg-in 260ms var(--move); }
+  @media (prefers-reduced-motion: reduce) { .cv-pop.glide { transition: none; } }
   .cv-pop > .say:only-child { margin: 0; }
   .banner { position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 5; box-shadow: var(--float); background: var(--panel); }
   .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); padding: 8px 14px; border-radius: 999px; background: var(--fg); color: var(--panel); font-size: 12px; box-shadow: 0 4px 16px rgb(0 0 0 / 18%); z-index: 20; opacity: 0; transition: opacity 160ms; pointer-events: none; }
   .toast.on { opacity: 1; }
+  .toast.act { display: flex; align-items: center; gap: 4px; padding: 4px 4px 4px 14px; border-radius: 10px; }
+  .toast.act.on { pointer-events: auto; }
+  .toast button { padding: 4px 10px; border: 0; border-radius: 7px; background: none; color: inherit; font: inherit; font-weight: 600; opacity: .8; transition: background-color 180ms var(--fade), opacity 180ms var(--fade); }
+  .toast button:hover { background: color-mix(in srgb, var(--panel) 18%, transparent); opacity: 1; transition-duration: 70ms; }
 
   /* horizontal tabs: one top bar holds the open exhibits and the exhibit's actions */
   #top { display: none; }
@@ -537,12 +570,19 @@ async function post(path, body) {
   return out;
 }
 let toastTimer = null;
-function toast(text) {
+function toast(text, action) {
   const t = $('#toast');
   t.textContent = text;
+  t.classList.toggle('act', !!action);
+  if (action) {
+    const b = document.createElement('button');
+    b.textContent = action.label;
+    b.onclick = () => { clearTimeout(toastTimer); t.classList.remove('on'); action.run(); };
+    t.appendChild(b);
+  }
   t.classList.add('on');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => t.classList.remove('on'), 2400);
+  toastTimer = setTimeout(() => t.classList.remove('on'), action ? 4000 : 2400);
 }
 
 // ---- routing ------------------------------------------------------------------
@@ -1251,7 +1291,7 @@ function paintPick() {
   pop.style.left = Math.max(8, Math.min(body.width - 272, x + 12)) + 'px';
   pop.style.top = Math.max(8, Math.min(body.height - pop.offsetHeight - 8, y + 12)) + 'px';
   wireSay(host);
-  host.querySelector('input').focus({ preventScroll: true });
+  host.querySelector('[data-say]').focus({ preventScroll: true });
 }
 function go(tab) {
   state.tab = tab;
@@ -1334,19 +1374,44 @@ function progressHtml(t) {
   const last = t.messages[t.messages.length - 1];
   if (p.state === 'changed' && last.author.kind === 'agent' && p.at && last.at >= p.at) return '';
   const who = agentLabel(p.agent);
-  const text = p.state === 'waiting' ? 'Waiting for an agent'
-    : p.state === 'picked' ? who + ' picked this up'
-    : p.state === 'working' ? (p.note || who + ' is working')
-    : who + ' changed it';
+  const word = progressWord(p.state);
+  const text = p.state === 'waiting' ? word : who + ' · ' + word + (p.state === 'working' && p.note ? ': ' + p.note : '');
   return '<span class="prog ' + p.state + '" title="' + esc(text) + '"><i></i><span>' + esc(text) + '</span></span>';
 }
-function msgsHtml(t, from) {
-  return t.messages.slice(from).map((m) => '<div class="msg by-' + m.author.kind + '">' + avatarHtml(m.author) +
-    '<div class="mb"><div class="mh"><b>' + esc(authorName(m.author)) + '</b><time datetime="' + esc(m.at) + '" title="' + esc(new Date(m.at).toLocaleString()) + '">' + ago(m.at) + '</time></div>' +
-    '<div class="mt">' + esc(m.body) + '</div></div></div>').join('');
+function progressWord(state) {
+  return state === 'waiting' ? 'Waiting for an agent' : state === 'picked' ? 'Picked up' : state === 'working' ? 'Working' : 'Replying';
+}
+/** The popover's progress row: the agent's mark, one word, and the agent's note under it. */
+function progressRow(t) {
+  if (!progressHtml(t)) return '';
+  const p = t.progress;
+  const av = p.state === 'waiting' ? '<span class="av av-wait" aria-hidden="true"></span>' : avatarHtml({ kind: 'agent', name: p.agent || '' });
+  const note = p.state === 'working' && p.note ? '<span class="pg-note">' + esc(p.note) + '</span>' : '';
+  return '<div class="pg ' + p.state + '" role="status">' + av + '<div class="pb"><span class="st">' + progressWord(p.state) + '</span>' + note + '</div></div>';
+}
+/** Agent replies the person unfolded, by thread id + message index. */
+const unfolded = new Set();
+function isLong(m) { return m.author.kind === 'agent' && (m.body.length > 280 || m.body.split('\\n').length > 6); }
+function msgsHtml(t, from, arriveFrom) {
+  return t.messages.slice(from).map((m, j) => {
+    const i = from + j, prev = t.messages[i - 1];
+    const cont = prev && prev.author.kind === m.author.kind && prev.author.name === m.author.name;
+    const key = t.id + ':' + i, long = isLong(m), open = unfolded.has(key);
+    return '<div class="msg by-' + m.author.kind + (cont ? ' cont' : '') + (arriveFrom != null && i >= arriveFrom ? ' arrive' : '') + '">' + avatarHtml(m.author) +
+      '<div class="mb"><div class="mh"><b>' + esc(authorName(m.author)) + '</b><time datetime="' + esc(m.at) + '" title="' + esc(new Date(m.at).toLocaleString()) + '">' + ago(m.at) + '</time></div>' +
+      '<div class="mt' + (long && !open ? ' fold' : '') + '">' + esc(m.body) + '</div>' +
+      (long ? '<button class="more" data-more="' + esc(key) + '" aria-expanded="' + open + '">' + (open ? 'Show less' : 'Show more') + '</button>' : '') + '</div></div>';
+  }).join('');
+}
+function wireMore(root, repaint) {
+  root.querySelectorAll('[data-more]').forEach((b) => (b.onclick = () => {
+    const k = b.dataset.more;
+    if (unfolded.has(k)) unfolded.delete(k); else unfolded.add(k);
+    repaint();
+  }));
 }
 function sayHtml(id, placeholder) {
-  return '<label class="say"><span class="sr">' + placeholder + '</span><input data-say="' + id + '" placeholder="' + placeholder + '" autocomplete="off"><button class="send" data-send="' + id + '" aria-label="Send" title="Send (Enter)" disabled>' + I.up + '</button></label>';
+  return '<label class="say"><span class="sr">' + placeholder + '</span><textarea rows="1" data-say="' + id + '" placeholder="' + placeholder + '" autocomplete="off"></textarea><button class="send" data-send="' + id + '" aria-label="Send" title="Send (Enter)" disabled>' + I.up + '</button></label>';
 }
 function fbHtml() {
   return '<aside class="fb" id="fb" aria-label="Comments"><header><h2>Comments</h2><div class="seg sm" role="group"><button data-show="open" aria-pressed="' + (state.fbShow === 'open') + '">Open</button><button data-show="done" aria-pressed="' + (state.fbShow === 'done') + '">Done</button></div>' +
@@ -1372,6 +1437,7 @@ function paintFeedback() {
   fb.querySelectorAll('[data-show]').forEach((b) => (b.onclick = () => { state.fbShow = b.dataset.show; fb.querySelectorAll('[data-show]').forEach((x) => x.setAttribute('aria-pressed', String(x === b))); paintFeedback(); if (isCanvas()) paintPins(); }));
   fb.querySelectorAll('[data-closefb]').forEach((b) => (b.onclick = () => go('preview')));
   wireSay(fb);
+  wireMore(fb, paintFeedback);
   fb.querySelectorAll('[data-status]').forEach((b) => (b.onclick = () => setStatus(b.dataset.t, b.dataset.status)));
 }
 function openThread(id) {
@@ -1388,8 +1454,22 @@ function openThread(id) {
 function wireSay(root) {
   root.querySelectorAll('[data-say]').forEach((inp) => {
     const btn = root.querySelector('[data-send="' + inp.dataset.say + '"]');
-    inp.oninput = () => { const ok = !!inp.value.trim(); btn.classList.toggle('ready', ok); btn.disabled = !ok; };
-    inp.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); say(inp.dataset.say, inp.value); } if (e.key === 'Escape') { inp.blur(); if (isCanvas()) closePop(); } };
+    inp.oninput = () => {
+      const ok = !!inp.value.trim(); btn.classList.toggle('ready', ok); btn.disabled = !ok;
+      // Grow with the text up to six lines, then scroll.
+      inp.style.height = 'auto';
+      inp.style.height = Math.min(inp.scrollHeight, 128) + 'px';
+    };
+    inp.onkeydown = (e) => {
+      if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
+        e.preventDefault();
+        const t = cv.pop && cv.pop.thread && inp.closest('#pop') ? state.detail.comments.find((x) => x.id === cv.pop.thread) : null;
+        if (t && !readOnly()) setStatus(t.id, t.status === 'resolved' ? 'open' : 'resolved');
+        return;
+      }
+      if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); say(inp.dataset.say, inp.value); }
+      if (e.key === 'Escape') { inp.blur(); if (isCanvas()) closePop(); }
+    };
     btn.onclick = () => say(inp.dataset.say, inp.value);
   });
 }
@@ -1410,18 +1490,28 @@ async function say(id, text) {
       state.openThread = out.thread.id;
       if (anchor) cv.pop = { thread: out.thread.id };
       const box = document.querySelector('[data-say="new"]');
-      if (box && !anchor) box.value = '';
+      if (box && !anchor) { box.value = ''; box.oninput && box.oninput(); }
     } else {
       await post(base + '/' + id, { body });
       const box = document.querySelector('[data-say="' + id + '"]');
-      if (box) box.value = '';
+      if (box) { box.value = ''; box.oninput && box.oninput(); }
     }
   } catch (e) { toast('Could not save: ' + e.message); }
   refresh([]);
 }
 async function setStatus(id, status) {
+  const t = (state.detail.comments || []).find((x) => x.id === id);
+  const was = t ? t.status : 'open';
   try { await post('/api/exhibits/' + encodeURIComponent(state.current) + '/comments/' + id, { status }); } catch (e) { return toast('Could not save: ' + e.message); }
   if (status === 'resolved' && cv.pop && cv.pop.thread === id) closePop();
+  if (status === 'resolved') {
+    const exhibit = state.current;
+    toast('Resolved', { label: 'Undo', run: async () => {
+      if (state.current !== exhibit) return;
+      await setStatus(id, was === 'resolved' ? 'open' : was);
+      if (isCanvas()) openThread(id);
+    } });
+  }
   refresh([]);
 }
 
@@ -1602,7 +1692,13 @@ function popTarget() {
 }
 function placePop(node, at) {
   const r = $('#cv').getBoundingClientRect();
-  node.style.left = Math.max(8, Math.min(r.width - 272, at.x + 22)) + 'px';
+  // Sit right of the pin; flip to its left when that would run under the comments panel or off the canvas.
+  const fb = $('#cv > .fb');
+  const right = fb ? fb.getBoundingClientRect().left - r.left - 8 : r.width - 8;
+  const w = node.offsetWidth;
+  let x = at.x + 22;
+  if (x + w > right) x = at.x - w - 10;
+  node.style.left = Math.max(8, Math.min(right - w, x)) + 'px';
   node.style.top = Math.max(8, Math.min(r.height - node.offsetHeight - 8, at.y - 34)) + 'px';
 }
 function paintPop() {
@@ -1612,37 +1708,56 @@ function paintPop() {
   if (!target) { host.innerHTML = ''; return; }
   const t = target.t;
   const key = t ? t.id : 'new';
-  const old = host.querySelector('input');
+  const old = host.querySelector('[data-say]');
   const draft = old && old.dataset.say === key ? old.value : '';
   const hadFocus = old && document.activeElement === old;
+  const prevKey = host.dataset.key, prevNode = host.firstChild;
+  // Messages that came in since the last paint of this thread rise in.
+  const seen = t && prevKey === key ? Number(host.dataset.count || t.messages.length) : null;
   let inner;
   if (t) {
     const resolveBtn = readOnly() ? '' : t.status === 'resolved'
       ? '<button class="ib" data-status="open" data-t="' + t.id + '" aria-label="Reopen" title="Reopen">' + I.undo + '</button>'
       : '<button class="ib" data-status="resolved" data-t="' + t.id + '" aria-label="Resolve" title="Resolve">' + I.check + '</button>';
     inner = '<div class="acts">' + resolveBtn + '<button class="ib" data-closepop aria-label="Close" title="Close (Esc)">' + I.close + '</button></div>' +
-      '<div class="thread">' + msgsHtml(t, 0) + '</div>' + progressHtml(t) + (readOnly() || t.status === 'resolved' ? '' : sayHtml(t.id, 'Reply'));
+      '<div class="thread">' + msgsHtml(t, 0, seen) + '</div>' + progressRow(t) + (readOnly() || t.status === 'resolved' ? '' : sayHtml(t.id, 'Reply'));
   } else {
     inner = sayHtml('new', 'Add a comment');
   }
   // Animate only when a different thread opens, not on every live repaint of the same one.
-  const fresh = host.dataset.key !== key || !host.firstChild;
+  const fresh = prevKey !== key || !prevNode;
+  // Another thread was open: glide from where that popover sat.
+  const glide = fresh && prevNode && prevKey && prevKey !== 'new' && key !== 'new';
   host.dataset.key = key;
-  const scroll = !fresh && host.querySelector('.thread') ? host.querySelector('.thread').scrollTop : 0;
-  host.innerHTML = '<div class="cv-pop cv-ui' + (fresh ? ' enter' : '') + '" role="dialog" aria-label="Comment">' + inner + '</div>';
-  placePop(host.firstChild, target.at);
+  if (t) host.dataset.count = String(t.messages.length);
+  const prevTh = !fresh && host.querySelector('.thread');
+  const scroll = prevTh ? prevTh.scrollTop : 0;
+  const pinned = prevTh ? prevTh.scrollHeight - prevTh.scrollTop - prevTh.clientHeight < 4 : true;
+  const from = glide ? { left: prevNode.style.left, top: prevNode.style.top } : null;
+  host.innerHTML = '<div class="cv-pop cv-ui' + (fresh && !glide ? ' enter' : '') + '" role="dialog" aria-label="Comment">' + inner + '</div>';
+  const node = host.firstChild;
+  if (glide) {
+    node.style.left = from.left; node.style.top = from.top;
+    void node.offsetWidth;
+    node.classList.add('glide');
+    clearTimeout(paintPop.glideTimer);
+    paintPop.glideTimer = setTimeout(() => node.classList.remove('glide'), 360);
+  }
+  placePop(node, target.at);
   const th = host.querySelector('.thread');
-  if (th && scroll) th.scrollTop = scroll;
+  // Keep the reader's place on live repaints; follow new messages when they were at the bottom.
+  if (th) th.scrollTop = fresh ? 0 : pinned && seen != null && t.messages.length > seen ? th.scrollHeight : scroll;
+  wireMore(host, paintPop);
   wireSay(host);
   host.querySelectorAll('[data-status]').forEach((b) => (b.onclick = () => setStatus(b.dataset.t, b.dataset.status)));
   host.querySelectorAll('[data-closepop]').forEach((b) => (b.onclick = () => closePop()));
-  const inp = host.querySelector('input');
+  const inp = host.querySelector('[data-say]');
   if (inp) { inp.value = draft; inp.oninput(); if (!t || hadFocus) inp.focus({ preventScroll: true }); }
 }
 function closePop() {
   cv.pop = null;
   const host = $('#pop');
-  if (host) { host.innerHTML = ''; delete host.dataset.key; }
+  if (host) { host.innerHTML = ''; delete host.dataset.key; delete host.dataset.count; }
   paintPins();
 }
 
