@@ -23,20 +23,24 @@
       "maxLength": 2000
     },
     "type": {
+      "description": "The entry file's format. Optional: when left out it is worked out from the entry file name (.html, .md, .csv, .svg, .mmd, .png, .pdf, .step, canvas.json, ...).",
       "type": "string",
       "enum": [
         "html",
         "markdown",
-        "svg",
         "data",
-        "canvas",
+        "svg",
+        "mermaid",
+        "image",
+        "pdf",
         "cad",
-        "mermaid"
+        "canvas"
       ]
     },
     "entry": {
       "type": "string",
-      "minLength": 1
+      "minLength": 1,
+      "description": "The file the viewer shows"
     },
     "source": {
       "description": "For a model built from code: the script the entry is generated from, e.g. \"model.py\" (CadQuery) or \"model.scad\" (OpenSCAD). `arteffect build` runs it and saves the result.",
@@ -128,7 +132,6 @@
     "specVersion",
     "id",
     "name",
-    "type",
     "entry"
   ]
 }

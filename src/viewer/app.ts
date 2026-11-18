@@ -617,11 +617,19 @@ const J = {
   phone: sv('<rect x="7.5" y="3.5" width="9" height="17" rx="2"/><path d="M11 17.5h2"/>', 15),
   reload: sv('<path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3"/><path d="M19.5 4.5v4h-4"/>'),
   minus: sv('<path d="M7 12h10"/>'),
+  prev: sv('<path d="M14 7l-5 5 5 5"/>'),
+  next: sv('<path d="M10 7l5 5-5 5"/>'),
   plus: sv('<path d="M12 7v10M7 12h10"/>'),
   fit: sv('<path d="M4.5 9V4.5H9M19.5 9V4.5H15M4.5 15v4.5H9M19.5 15v4.5H15"/>'),
   reset: sv('<path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3"/><path d="M4.5 4.5v4h4"/>'),
 };
-const TYPE = { html: 'HTML', markdown: 'Markdown', svg: 'SVG', data: 'Data', canvas: 'Canvas', cad: 'CAD', mermaid: 'Mermaid' };
+const TYPE = { html: 'HTML', markdown: 'Markdown', svg: 'SVG', data: 'Table', canvas: 'Board', cad: 'CAD', mermaid: 'Diagram', image: 'Image', pdf: 'PDF' };
+/** What people can do with an exhibit, by kind (see src/kinds.ts). */
+const KIND = { page: 'Page', picture: 'Picture', '3d': '3D', board: 'Board' };
+const KIND_OF = { html: 'page', markdown: 'page', data: 'page', svg: 'picture', mermaid: 'picture', image: 'picture', pdf: 'picture', cad: '3d', canvas: 'board' };
+const kindOf = (a) => a.kind || KIND_OF[a.type] || 'page';
+/** "Picture · PDF": the kind first, then the file format. */
+const typeLabel = (a) => (KIND[kindOf(a)] || '') + (TYPE[a.type] && TYPE[a.type] !== KIND[kindOf(a)] ? ' · ' + TYPE[a.type] : '');
 const ti = (d) => '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + '</svg>';
 /** Small type icons for the tabs. */
 const TYPE_ICON = {
@@ -632,10 +640,14 @@ const TYPE_ICON = {
   canvas: ti('<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>'),
   mermaid: ti('<rect x="3" y="3" width="7" height="5" rx="1"/><rect x="14" y="16" width="7" height="5" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/><path d="M6.5 8v8M6.5 12h11v4"/>'),
   cad: ti('<path d="M12 2l9 5v10l-9 5-9-5V7z"/><path d="M3 7l9 5 9-5M12 12v10"/>'),
+  image: ti('<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 17l-5-5-9 8"/>'),
+  pdf: ti('<path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5"/><path d="M9 13h1.5a1.5 1.5 0 0 1 0 3H9v-3zM9 16v2"/>'),
 };
 const state = { exhibits: [], repos: [], repoFilter: null, agents: [], contentOrigin: '', q: '', current: null, detail: null, version: null, tab: 'preview', diffFor: null, fbShow: 'open', openThread: null, picking: false, pick: null,
   // How each type is shown, set from the exhibit bar.
-  view: { width: 'desktop', md: 'rendered', zoom: 'fit', bg: 'checker', data: 'table', cad: 'model', cad: 'model', shade: 'solid', cbg: 'light' } };
+  view: { width: 'desktop', md: 'rendered', bg: 'checker', data: 'table', cad: 'model', shade: 'solid', cbg: 'light' },
+  // A PDF's page count and the page in view, as its frame reports them.
+  pdf: null };
 const $ = (s) => document.querySelector(s);
 // The desktop app loads the viewer with ?app=desktop, plus chrome=overlay on macOS,
 // where the page draws under the window's title bar.
@@ -740,7 +752,7 @@ function repoOf(a) { return a.repo || a.madeIn || null; }
 function repoName(path) { const r = state.repos.find((x) => x.path === path); return r ? r.name : ''; }
 function visible() {
   const q = state.q.toLowerCase();
-  return state.exhibits.filter((a) => !q || [a.id, a.name, a.description, a.type, a.store, repoName(repoOf(a)), ...(a.tags || [])].join(' ').toLowerCase().includes(q));
+  return state.exhibits.filter((a) => !q || [a.id, a.name, a.description, a.type, TYPE[a.type], KIND[kindOf(a)], a.store, repoName(repoOf(a)), ...(a.tags || [])].join(' ').toLowerCase().includes(q));
 }
 /**
  * The library, grouped by repo: one group per repo (most recent activity first), then
@@ -757,7 +769,7 @@ function groups(items) {
 }
 function row(a) {
   const away = !a.repo && a.madeIn;
-  const title = (TYPE[a.type] || a.type) + (away ? ' · in your home folder, not in ' + repoName(a.madeIn) : '');
+  const title = typeLabel(a) + (away ? ' · in your home folder, not in ' + repoName(a.madeIn) : '');
   return '<li><a href="#/' + esc(a.id) + '" aria-current="' + (a.id === state.current) + '" title="' + esc(title) + '"' + (away ? ' class="away"' : '') + '><span class="ti">' + (TYPE_ICON[a.type] || '') + '</span><span class="name">' + esc(a.name) + '</span></a></li>';
 }
 function renderList() {
@@ -1002,7 +1014,7 @@ function togglePicker(on) {
   finder.sel = 0;
   const tip = (a) => !horizontal() ? 'Open' : a.id === state.current ? 'Current tab' : prefs.open.includes(a.id) ? 'Switch to tab' : 'Open in a new tab';
   const row = (a, i, words, dot) => '<li role="option" id="fo' + i + '" aria-selected="' + (i === finder.sel) + '"><button class="fi' + (i === finder.sel ? ' on' : '') + '" data-i="' + i + '" tabindex="-1" title="' + esc(tip(a)) + '">' +
-    '<span class="ti" aria-label="' + esc(TYPE[a.type] || a.type) + '">' + (TYPE_ICON[a.type] || '') + '</span><span class="name">' + markMatch(a.name, words) + '</span>' +
+    '<span class="ti" aria-label="' + esc(typeLabel(a)) + '">' + (TYPE_ICON[a.type] || '') + '</span><span class="name">' + markMatch(a.name, words) + '</span>' +
     (dot ? '<span class="dot" aria-hidden="true"></span>' : '') + '<span class="ret">' + RET + '</span></button></li>';
   const pick = (still) => {
     const el = list.querySelector('.fi.on'), hl = list.querySelector('.fpick');
@@ -1018,7 +1030,7 @@ function togglePicker(on) {
     const words = s.split(/ +/).filter(Boolean);
     box.classList.toggle('q', !!s);
     let items = state.exhibits.filter((a) => {
-      const hay = [a.id, a.name, a.description, a.type, TYPE[a.type], a.store, repoName(repoOf(a)), ...(a.tags || [])].join(' ').toLowerCase();
+      const hay = [a.id, a.name, a.description, a.type, TYPE[a.type], KIND[kindOf(a)], a.store, repoName(repoOf(a)), ...(a.tags || [])].join(' ').toLowerCase();
       return words.every((w) => hay.includes(w));
     });
     // Best name matches first: exact, then prefix, then every word in the name.
@@ -1125,7 +1137,7 @@ function readOnly() { return !!state.version && state.version !== state.detail.v
 
 async function select(id, version, tab) {
   const from = state.current;
-  if (id !== state.current) { state.openThread = null; cv.pop = null; state.edit = null; }
+  if (id !== state.current) { state.openThread = null; cv.pop = null; state.edit = null; state.pdf = null; }
   state.current = id;
   if (id && !prefs.open.includes(id)) {
     const at = prefs.open.indexOf(from);
@@ -1191,8 +1203,8 @@ function frameQuery() {
   const q = new URLSearchParams({ inspect: '1' });
   if (t === 'markdown' && v.md === 'source') q.set('view', 'source');
   if (t === 'data' && v.data === 'raw') q.set('view', 'raw');
-  if (t === 'svg') { q.set('zoom', v.zoom); q.set('bg', v.bg); }
-  if (t === 'mermaid') { if (v.md === 'source') q.set('view', 'source'); q.set('bg', v.cbg); }
+  if (t === 'mermaid' && v.md === 'source') q.set('view', 'source');
+  if (isPicture()) q.set('bg', pictureBg());
   if (t === 'cad') { if (codeShown()) q.set('view', 'source'); q.set('shade', v.shade); q.set('bg', v.cbg); }
   return '?' + q;
 }
@@ -1208,10 +1220,23 @@ const SEP = '<span class="sep" aria-hidden="true"></span>';
 function codeShown() {
   return state.detail.manifest.type === 'cad' && !!state.detail.manifest.source && state.view.cad === 'code';
 }
-/** Documents (and any source view) sit on a sheet that scrolls; diagrams and models fill the card. */
+/** What this format lets people do, from the server (src/kinds.ts). */
+function caps() { return state.detail.capabilities || {}; }
+/**
+ * A Picture's background: checkerboard for SVGs and images (so transparency shows), light
+ * for diagrams and PDFs, until a person picks one.
+ */
+function pictureBg() {
+  if (!state.bgChosen) state.view.bg = ['svg', 'image'].includes(state.detail.manifest.type) ? 'checker' : 'light';
+  return state.view.bg;
+}
+/** Is a Mermaid diagram showing its text instead of the drawing? */
+function mermaidSource() { return state.detail.manifest.type === 'mermaid' && state.view.md === 'source'; }
+/** A Picture on its zoomable stage (not its source). */
+function isPicture() { return kindOf(state.detail.manifest) === 'picture' && !mermaidSource(); }
+/** Pages (and any source view) sit on a sheet that scrolls; pictures, 3D and boards fill the card. */
 function onSheet() {
-  const t = state.detail.manifest.type;
-  return t === 'html' || t === 'markdown' || t === 'data' || (t === 'mermaid' && state.view.md === 'source') || codeShown();
+  return kindOf(state.detail.manifest) === 'page' || mermaidSource() || codeShown();
 }
 // 1, top left: which version (and which page of a canvas).
 function whereHtml() {
@@ -1219,8 +1244,23 @@ function whereHtml() {
   if (state.edit) return '<span class="tb" style="cursor:default">' + J.clock + '<b>' + esc(v.label) + '</b></span><span class="lbl">Editing ' + esc(state.detail.manifest.entry) + '</span>';
   const when = v.h ? agoLong(v.h.date) + (whoMade(v.h) ? ' by ' + whoMade(v.h) : '') : '';
   let out = '<div class="menuwrap"><button class="vm" data-menu="versions" aria-haspopup="menu" aria-expanded="false" aria-label="' + esc(v.label + (when ? ', ' + when : '') + '. Versions and history') + '">' + J.clock + '<b>' + esc(v.label) + '</b>' + (readOnly() ? '<span class="old">Old</span>' : '') + '<span class="chev">' + J.chev + '</span></button><div id="versionsmenu"></div></div>';
+  if (state.detail.manifest.type === 'pdf' && state.tab !== 'history') out += SEP + '<span id="pdfpages" class="pdfp">' + pdfPagesHtml() + '</span>';
   if (isCanvas() && state.tab !== 'history' && state.detail.canvas.pages.length > 1) out += SEP + '<div class="menuwrap"><button class="vm" data-menu="pages" aria-haspopup="menu" aria-expanded="false"><span id="pagename"></span><span class="chev">' + J.chev + '</span></button><div id="pagesmenu"></div></div>';
   return out;
+}
+/** A PDF's page arrows and "3 of 12", once the frame has counted its pages. */
+function pdfPagesHtml() {
+  const p = state.pdf;
+  if (!p || p.count < 2) return '';
+  return ibtn(J.prev, 'Previous page', '', 'data-pg="-1"' + (p.current <= 1 ? ' disabled' : '')) +
+    '<span class="lbl" style="font-variant-numeric:tabular-nums">' + p.current + ' of ' + p.count + '</span>' +
+    ibtn(J.next, 'Next page', '', 'data-pg="1"' + (p.current >= p.count ? ' disabled' : ''));
+}
+function paintPdfPages() {
+  const el = $('#pdfpages');
+  if (!el) return;
+  el.innerHTML = pdfPagesHtml();
+  el.querySelectorAll('[data-pg]').forEach((b) => (b.onclick = () => { const p = state.pdf; if (p) toFrame({ type: 'view', page: p.current + Number(b.dataset.pg) }); }));
 }
 // 2, top center: which form of the exhibit is shown.
 function showHtml() {
@@ -1249,9 +1289,10 @@ function viewHtml() {
     '<div class="menuwrap"><button class="ib zr tip-up" data-menu="zoom" aria-haspopup="menu" aria-expanded="false" aria-label="Zoom" data-tip="Zoom"><span id="zoom"></span></button><div id="zoommenu"></div></div>' +
     ibtn(J.plus, 'Zoom in', '+', 'data-zc="in"', 'tip-up') + ibtn(J.fit, 'Fit', '⇧1', 'data-zc="fit"', 'tip-up tip-end');
   if (t === 'html') return ibtn(J.reload, 'Reload', '', 'data-reload', 'tip-up tip-end');
-  if (t === 'svg') return segHtml('bg', 'Background', [['checker', '<span class="swatch"></span>', 'Checkerboard background'], ['light', 'Light'], ['dark', 'Dark']], true) + SEP + segHtml('zoom', 'Zoom', [['fit', 'Fit'], ['actual', '100%']], true);
-  if (t === 'mermaid' && v.md !== 'source') return segHtml('cbg', 'Background', [['light', 'Light'], ['dark', 'Dark']], true) + SEP +
-    ibtn(J.minus, 'Zoom out', '−', 'data-zoom="-1"', 'tip-up') + ibtn(J.plus, 'Zoom in', '+', 'data-zoom="1"', 'tip-up') + ibtn(J.fit, 'Fit', '⇧1', 'data-fitview', 'tip-up tip-end');
+  // Every Picture (SVG, diagram, image, PDF) has the same view tools.
+  if (isPicture() && pictureBg()) return segHtml('bg', 'Background', [['checker', '<span class="swatch"></span>', 'Checkerboard background'], ['light', 'Light'], ['dark', 'Dark']], true) + SEP +
+    ibtn(J.minus, 'Zoom out', '−', 'data-zoom="-1"', 'tip-up') + ibtn(J.plus, 'Zoom in', '+', 'data-zoom="1"', 'tip-up') +
+    '<button class="tb tip-up" data-actual aria-label="Actual size" data-tip="Actual size   ⇧0">100%</button>' + ibtn(J.fit, 'Fit', '⇧1', 'data-fitview', 'tip-up tip-end');
   if (t === 'cad' && !codeShown()) return segHtml('shade', 'Shading', [['solid', 'Solid'], ['edges', 'Edges'], ['wire', 'Wire']], true) + SEP + segHtml('cbg', 'Background', [['light', 'Light'], ['dark', 'Dark']], true) + ibtn(J.reset, 'Reset view', '⇧1', 'data-fit', 'tip-up tip-end');
   return '';
 }
@@ -1260,9 +1301,9 @@ function modes() {
   const t = state.detail.manifest.type;
   if (t === 'canvas') return [['select', J.pointer, 'Select and move', 'V'], ['play', J.hand, 'Interact: click through like a prototype', 'P'], ['comment', J.comment, 'Comment', 'C']];
   const model = t === 'cad' && !codeShown();
-  const p = t === 'mermaid' && state.view.md !== 'source' ? [J.hand, 'Pan'] : model ? [J.orbit, 'Orbit'] : [J.pointer, 'Pointer'];
+  const p = isPicture() ? [J.hand, 'Pan'] : model ? [J.orbit, 'Orbit'] : [J.pointer, 'Pointer'];
   const out = [['pointer', p[0], p[1], 'V'], ['comment', J.comment, model ? 'Comment on a face or edge' : codeShown() ? 'Comment on a line' : 'Comment', 'C']];
-  if (t === 'markdown' || t === 'mermaid') out.push(['edit', J.pencil, 'Edit source', 'E']);
+  if (caps().handEdit) out.push(['edit', J.pencil, 'Edit source', 'E']);
   return out;
 }
 function activeMode() { return isCanvas() ? cv.tool : state.picking ? 'comment' : 'pointer'; }
@@ -1328,7 +1369,7 @@ function newCount() {
   return (state.detail.comments || []).filter((t) => t.status !== 'resolved' && (s[t.id] || '') < (t.updatedAt || '') && t.messages.length && t.messages[t.messages.length - 1].author.kind === 'agent').length;
 }
 async function startEdit() {
-  if (readOnly() || !['markdown', 'mermaid'].includes(state.detail.manifest.type)) return;
+  if (readOnly() || !caps().handEdit) return;
   let src;
   try { src = await api('/api/exhibits/' + encodeURIComponent(state.current) + '/source'); } catch (err) { return toast('Could not open the source: ' + err.message); }
   setPicking(false);
@@ -1421,6 +1462,8 @@ function wireBar() {
     stopEdit();
   }));
   bar.querySelectorAll('[data-fitview]').forEach((b) => (b.onclick = () => toFrame({ type: 'view', fit: true })));
+  bar.querySelectorAll('[data-actual]').forEach((b) => (b.onclick = () => toFrame({ type: 'view', actual: true })));
+  paintPdfPages();
   bar.querySelectorAll('[data-zoom]').forEach((b) => (b.onclick = () => toFrame({ type: 'view', zoom: Number(b.dataset.zoom) })));
 }
 function toFrame(msg) {
@@ -1428,6 +1471,7 @@ function toFrame(msg) {
   if (f && f.contentWindow) f.contentWindow.postMessage(msg, '*');
 }
 function setView(key, val) {
+  if (key === 'bg') state.bgChosen = true;
   if (state.view[key] === val) return;
   state.view[key] = val;
   if ((key === 'shade' || key === 'cbg') && state.detail.manifest.type === 'cad' && !codeShown()) {
@@ -2250,9 +2294,8 @@ function connect() {
 /** ⇧1 fits and ⇧0 shows 100% on every type that zooms. */
 function fitView(actual) {
   const t = state.detail.manifest.type;
-  if (t === 'svg') return setView('zoom', actual ? 'actual' : 'fit');
+  if (isPicture()) return toFrame(actual ? { type: 'view', actual: true } : { type: 'view', fit: true });
   if (actual) return;
-  if (t === 'mermaid' && state.view.md !== 'source') return toFrame({ type: 'view', fit: true });
   if (t === 'cad' && !codeShown()) return toFrame({ type: 'cad', fit: true });
 }
 // WebKit (the macOS app) treats Backspace outside a text field as "go back", which would
@@ -2279,7 +2322,7 @@ document.addEventListener('keydown', (e) => {
     if (!$('#frame') || e.metaKey || e.ctrlKey || e.altKey) return;
     if (e.shiftKey && (k === '!' || k === '1')) return fitView(false);
     if (e.shiftKey && (k === ')' || k === '0')) return fitView(true);
-    if (state.detail.manifest.type === 'mermaid' && state.view.md !== 'source' && (k === '=' || k === '+' || k === '-')) return toFrame({ type: 'view', zoom: k === '-' ? -1 : 1 });
+    if (isPicture() && (k === '=' || k === '+' || k === '-')) return toFrame({ type: 'view', zoom: k === '-' ? -1 : 1 });
     if (readOnly()) return;
     if (k === 'escape' && state.picking) { if (state.pick) closePick(); else setPicking(false); return; }
     if (k === 'v') setPicking(false);
@@ -2387,6 +2430,10 @@ window.addEventListener('message', (e) => {
   const frame = frames().find((f) => f.contentWindow === e.source);
   if (!frame) return;
   const m = e.data;
+  if (m.type === 'pages' && frame.id === 'frame') {
+    state.pdf = { count: Math.max(0, Number(m.count) || 0), current: Math.max(1, Number(m.current) || 1) };
+    return paintPdfPages();
+  }
   if (m.type === 'ready') { frame.contentWindow.postMessage(Object.assign({ arteffect: 1, type: 'mode' }, inspectMode(frame)), '*'); return sendPins(); }
   if (m.type === 'thread' && frame.id === 'frame') {
     const id = String(m.id || '');
