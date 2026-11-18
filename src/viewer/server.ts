@@ -8,6 +8,7 @@ import { userInfo } from 'node:os';
 import { addComment, updateThread } from '../comments.js';
 import { parseCanvas, textOf, type Manifest } from '../manifest.js';
 import { CAD_PAGE, vendorFile } from './cad.js';
+import { renderReact } from '../react.js';
 import { FORMAT_INFO, capabilitiesOf, kindOf } from '../kinds.js';
 import { NotFoundError, VersionConflictError, type ElementAnchor, type ModelAnchor, type Vec3 } from '../store.js';
 import { livePresence } from '../presence.js';
@@ -598,6 +599,20 @@ export async function withProgress(home: string, threads: CommentThread[], histo
   });
 }
 
+/** Built React pages, keyed by a hash of the exhibit's files, so each version bundles once. */
+const reactCache = new Map<string, string>();
+async function reactHtml(title: string, files: Record<string, string | Uint8Array>, entry: string): Promise<string> {
+  const h = createHash('sha256').update(title).update('\0').update(entry);
+  for (const [path, body] of Object.entries(files).sort(([a], [b]) => (a < b ? -1 : 1))) h.update('\0' + path + '\0').update(body);
+  const key = h.digest('hex');
+  const hit = reactCache.get(key);
+  if (hit) return hit;
+  const { html } = await renderReact(title, files, entry);
+  reactCache.set(key, html);
+  if (reactCache.size > 32) reactCache.delete(reactCache.keys().next().value!);
+  return html;
+}
+
 /** Starts the local viewer: the app on one origin and exhibit content on another. */
 export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}): Promise<Viewer> {
   const host = opts.host ?? '127.0.0.1';
@@ -646,6 +661,11 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
         const md = withMermaid(await marked.parse(source, { async: true }));
         const drafts = url.searchParams.has('edit') ? MARKDOWN_DRAFTS : '';
         return send(res, 200, html(page(snap.manifest.name, md + drafts)), { ...headers, 'content-type': MIME.html });
+      }
+      // A React component: its source, or the page it bundles into (React inline, no network).
+      if (isEntry && snap.manifest.type === 'react') {
+        if (view === 'source') return send(res, 200, html(page(snap.manifest.name, `<pre>${escapeHtml(source)}</pre>`, SOURCE_STYLE)), { ...headers, 'content-type': MIME.html });
+        return send(res, 200, html(await reactHtml(snap.manifest.name, snap.files, snap.manifest.entry)), { ...headers, 'content-type': MIME.html });
       }
       if (isEntry && snap.manifest.type === 'data') {
         const table = view === 'raw' ? null : tableRows(snap.manifest.entry, source);

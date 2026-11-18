@@ -27,6 +27,7 @@
       "type": "string",
       "enum": [
         "html",
+        "react",
         "markdown",
         "data",
         "svg",

@@ -58,7 +58,7 @@ const CAN: Record<keyof Capabilities, string> = {
 const KIND_TEXT: Record<ExhibitKind, Pick<KindEntry, 'intents' | 'useWhen' | 'avoidWhen'>> = {
   page: {
     intents: ['read', 'scroll', 'document', 'doc', 'report', 'page', 'website', 'dashboard', 'table', 'app'],
-    useWhen: ['People read it top to bottom', 'It is a document, a web page, a dashboard, a small app or a table'],
+    useWhen: ['People read it top to bottom', 'It is a document, a web page, a React component, a dashboard, a small app or a table'],
     avoidWhen: ['People need to zoom in on a drawing (Picture)', 'People compare several screens side by side (Board)'],
   },
   picture: {
@@ -123,6 +123,33 @@ export const GUIDES: Guide[] = [
     rules: ['The page runs sandboxed with no network unless hosts are listed.', 'Put named data in data files (data: {"sales": "data/sales.json"}) so updates are small diffs.', 'People can comment on any element; comments carry its selector and HTML.'],
     example: { files: { 'index.html': '<!doctype html>\n<html><head><meta charset="utf-8"><title>Signups</title>\n<style>body{font:16px system-ui;margin:2rem}.n{font-size:3rem;font-weight:700}</style></head>\n<body><h1>Signups this week</h1><p class="n" id="n">0</p>\n<script>document.getElementById("n").textContent = (1234).toLocaleString()</script>\n</body></html>\n' } },
     related: ['prototype', 'document', 'table'],
+  },
+  {
+    id: 'react',
+    title: 'React component',
+    kind: 'page',
+    format: 'react',
+    summary: 'A React component in App.jsx or App.tsx, bundled with React into one page that runs offline.',
+    intents: ['react', 'react component', 'component', 'jsx', 'tsx', 'hooks', 'usestate', 'react app', 'ui component', 'stateful ui'],
+    useWhen: ['The UI has state that is easier to write as components and hooks', 'You are prototyping a component that will live in a React codebase'],
+    avoidWhen: ['Static content or a little script is enough (web-page)', 'It needs npm packages other than react and react-dom', 'People compare several screens side by side (mockups)'],
+    steps: [
+      'Write App.jsx (or App.tsx) with `export default function App()`; it is mounted into #root for you.',
+      'Split it into more .jsx/.tsx/.js/.ts files and import them with relative paths; import .css files for styles.',
+      'Create it with exhibit_create. If it doesn\'t compile, the result says where; fix it with exhibit_patch.',
+    ],
+    rules: [
+      'Only react and react-dom can be imported from outside the exhibit (React 19). No other npm packages, CDNs, Tailwind or frameworks.',
+      'The viewer bundles it locally with React inline, so it needs no network; it runs sandboxed like an HTML page.',
+      'People can switch to the source, and comment on any element.',
+    ],
+    example: {
+      files: {
+        'App.jsx': "import { useState } from 'react';\nimport './App.css';\n\nexport default function App() {\n  const [count, setCount] = useState(0);\n  return (\n    <main>\n      <h1>Counter</h1>\n      <button onClick={() => setCount(count + 1)}>Clicked {count} times</button>\n    </main>\n  );\n}\n",
+        'App.css': 'main { font: 16px system-ui; padding: 2rem; }\nbutton { font: inherit; padding: 0.5rem 1rem; }\n',
+      },
+    },
+    related: ['web-page', 'prototype'],
   },
   {
     id: 'table',

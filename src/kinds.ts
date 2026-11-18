@@ -4,7 +4,7 @@
  * People care about what an exhibit lets them do, not which file is inside it. So the
  * viewer groups every file format into a few kinds, each named for how you move around it:
  *
- * - Page: it scrolls. HTML, Markdown and tables.
+ * - Page: it scrolls. HTML, React components, Markdown and tables.
  * - Picture: it's flat and you zoom and pan. SVG, Mermaid diagrams, images and PDFs.
  * - 3D: you orbit it. CAD parts and meshes.
  * - Board: several screens laid out side by side to compare (a canvas of artboards).
@@ -17,7 +17,7 @@
  * Kinds are open: a later "play" kind (video, audio, replays of agent runs) slots in here.
  */
 
-export const FORMATS = ['html', 'markdown', 'data', 'svg', 'mermaid', 'image', 'pdf', 'cad', 'canvas'] as const;
+export const FORMATS = ['html', 'react', 'markdown', 'data', 'svg', 'mermaid', 'image', 'pdf', 'cad', 'canvas'] as const;
 export type ExhibitFormat = (typeof FORMATS)[number];
 
 export const KINDS = ['page', 'picture', '3d', 'board'] as const;
@@ -70,6 +70,7 @@ export const CAD_FORMATS = ['stl', 'obj', 'gltf', 'glb', '3mf', 'ply', 'step', '
 
 export const FORMAT_INFO: Record<ExhibitFormat, FormatInfo> = {
   html: { kind: 'page', label: 'HTML', extensions: ['html', 'htm'], defaultEntry: 'index.html', capabilities: caps({ interactive: true, elementComments: true }) },
+  react: { kind: 'page', label: 'React', extensions: ['jsx', 'tsx'], defaultEntry: 'App.jsx', capabilities: caps({ source: true, interactive: true, elementComments: true }) },
   markdown: { kind: 'page', label: 'Markdown', extensions: ['md', 'markdown'], defaultEntry: 'index.md', capabilities: caps({ source: true, handEdit: true, elementComments: true }) },
   data: { kind: 'page', label: 'Table', extensions: ['json', 'csv', 'tsv'], defaultEntry: 'data.json', capabilities: caps({ source: true, elementComments: true }) },
   svg: { kind: 'picture', label: 'SVG', extensions: ['svg'], defaultEntry: 'index.svg', capabilities: caps({ elementComments: true }) },

@@ -25,7 +25,7 @@ Settings live in `~/.config/arteffect/config.json` (`home`: where exhibits outsi
 
 `arteffect dev` opens a local canvas that lists every exhibit in both stores, previews it, and updates live as agents edit it. The Changes tab shows each version with the agent, model and task behind it, and a diff against the version before.
 
-Exhibits run in a sandboxed iframe on a separate origin (the next port up) with a strict content security policy: nothing outside the exhibit loads unless its manifest lists the host under `permissions.network`. Markdown is rendered, and SVGs are shown as images so their scripts never run.
+Exhibits run in a sandboxed iframe on a separate origin (the next port up) with a strict content security policy: nothing outside the exhibit loads unless its manifest lists the host under `permissions.network`. Markdown is rendered, and SVGs are shown as images so their scripts never run. A React exhibit (an `App.jsx` or `App.tsx` whose default export is the component) is bundled locally with esbuild into one page with React and React DOM inline, so it needs no network; it can import only `react`, `react-dom` and its own files, and a compile error is shown in place of the page and in the agent's tool result.
 
 ### Desktop app
 
@@ -95,7 +95,7 @@ Pages are checked at 1280px and at 390px (a phone); SVG, data and Mermaid exhibi
 
 | Kind | You | Formats |
 | --- | --- | --- |
-| Page | scroll | HTML (`.html`), Markdown (`.md`), tables (`.json`, `.csv`, `.tsv`) |
+| Page | scroll | HTML (`.html`), React components (`.jsx`, `.tsx`), Markdown (`.md`), tables (`.json`, `.csv`, `.tsv`) |
 | Picture | zoom, pan and pin comments | SVG, Mermaid (`.mmd`), images (`.png`, `.jpg`, `.gif`, `.webp`, `.avif`), PDF |
 | 3D | orbit | STEP, STL, OBJ, glTF/GLB, 3MF, PLY, IGES, BREP, optionally built from a CadQuery or OpenSCAD script |
 | Board | arrange and compare | `canvas.json`: pages of artboards, each an HTML file, static (to compare) or interactive (to click through) |
@@ -116,7 +116,7 @@ launch-dashboard-3fa91c/
 | Field | Purpose |
 | --- | --- |
 | `id`, `name`, `description` | Identity and display |
-| `type` | Optional: the entry's format (`html`, `markdown`, `data`, `svg`, `mermaid`, `image`, `pdf`, `cad` or `canvas`). Left out, it is worked out from the entry file's name. arteffect always writes it |
+| `type` | Optional: the entry's format (`html`, `react`, `markdown`, `data`, `svg`, `mermaid`, `image`, `pdf`, `cad` or `canvas`). Left out, it is worked out from the entry file's name. arteffect always writes it |
 | `source` | For a CAD model made from code: the script (`model.py` for CadQuery or build123d, `model.scad` for OpenSCAD) that exports the entry. `arteffect build <id>` reruns it and saves the new model; `arteffect write` of a changed script rebuilds in the same version |
 | `entry` | The file to render |
 | `data` | Named static data files the page reads |

@@ -84,7 +84,7 @@ interface Target {
 const MAX_BOARDS = 24;
 /** The sandbox on the viewer's exhibit frames (src/viewer/app.ts). */
 const SANDBOX = 'allow-scripts allow-popups allow-forms';
-const PAGE_TYPES = new Set(['html', 'markdown']);
+const PAGE_TYPES = new Set(['html', 'react', 'markdown']);
 
 /** Opens an exhibit in a headless browser and reports what is broken in it. */
 export async function checkExhibit(ws: Workspace, id: string, opts: CheckOptions = {}): Promise<CheckReport> {

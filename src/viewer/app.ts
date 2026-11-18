@@ -1205,7 +1205,7 @@ function frameQuery() {
   const q = new URLSearchParams({ inspect: '1' });
   if (t === 'markdown' && v.md === 'source') q.set('view', 'source');
   if (t === 'data' && v.data === 'raw') q.set('view', 'raw');
-  if (t === 'mermaid' && v.md === 'source') q.set('view', 'source');
+  if ((t === 'mermaid' || t === 'react') && v.md === 'source') q.set('view', 'source');
   if (isPicture()) q.set('bg', pictureBg());
   if (t === 'cad') { if (codeShown()) q.set('view', 'source'); q.set('shade', v.shade); q.set('bg', v.cbg); }
   return '?' + q;
@@ -1270,6 +1270,7 @@ function showHtml() {
   if (state.edit) return '';
   const t = state.detail.manifest.type;
   if (t === 'html') return segHtml('width', 'Width', [['desktop', J.desktop, 'Desktop width'], ['tablet', J.tablet, 'Tablet width'], ['phone', J.phone, 'Phone width']]);
+  if (t === 'react') return (state.view.md === 'source' ? '' : segHtml('width', 'Width', [['desktop', J.desktop, 'Desktop width'], ['tablet', J.tablet, 'Tablet width'], ['phone', J.phone, 'Phone width']]) + SEP) + segHtml('md', 'Show', [['rendered', 'Preview'], ['source', 'Source']]);
   if (t === 'markdown') return segHtml('md', 'Show', [['rendered', 'Rendered'], ['source', 'Source']]);
   if (t === 'data') return segHtml('data', 'Show', [['table', 'Table'], ['raw', 'Raw']]);
   if (t === 'mermaid') return segHtml('md', 'Show', [['rendered', 'Diagram'], ['source', 'Source']]);
@@ -1290,7 +1291,7 @@ function viewHtml() {
   if (t === 'canvas') return ibtn(J.minus, 'Zoom out', '−', 'data-zc="out"', 'tip-up') +
     '<div class="menuwrap"><button class="ib zr tip-up" data-menu="zoom" aria-haspopup="menu" aria-expanded="false" aria-label="Zoom" data-tip="Zoom"><span id="zoom"></span></button><div id="zoommenu"></div></div>' +
     ibtn(J.plus, 'Zoom in', '+', 'data-zc="in"', 'tip-up') + ibtn(J.fit, 'Fit', '⇧1', 'data-zc="fit"', 'tip-up tip-end');
-  if (t === 'html') return ibtn(J.reload, 'Reload', '', 'data-reload', 'tip-up tip-end');
+  if (t === 'html' || (t === 'react' && v.md !== 'source')) return ibtn(J.reload, 'Reload', '', 'data-reload', 'tip-up tip-end');
   // Every Picture (SVG, diagram, image, PDF) has the same view tools.
   if (isPicture() && pictureBg()) return segHtml('bg', 'Background', [['checker', '<span class="swatch"></span>', 'Checkerboard background'], ['light', 'Light'], ['dark', 'Dark']], true) + SEP +
     ibtn(J.minus, 'Zoom out', '−', 'data-zoom="-1"', 'tip-up') + ibtn(J.plus, 'Zoom in', '+', 'data-zoom="1"', 'tip-up') +
@@ -1511,7 +1512,7 @@ function render() {
         ? '<ul class="versions" id="versions"></ul><div class="diffpane" id="diffpane"></div>'
         : state.edit
         ? '<div class="editor"><textarea id="src" spellcheck="false" aria-label="' + esc(m.entry) + ' source"></textarea><div class="stage w-desktop"><iframe class="page" id="frame" title="Preview" sandbox="allow-scripts allow-popups allow-forms" src="' + frameSrc() + frameQuery() + '&edit=1"></iframe></div></div>'
-        : '<div class="stage' + (onSheet() ? ' sheet' : '') + ' w-' + (m.type === 'html' ? state.view.width : 'desktop') + '"><iframe class="page" id="frame" title="' + esc(m.name) + '" sandbox="allow-scripts allow-popups allow-forms" src="' + frameSrc() + frameQuery() + '"></iframe></div><div id="ppop"></div>' + (state.tab === 'comments' ? fbHtml() : '')) +
+        : '<div class="stage' + (onSheet() ? ' sheet' : '') + ' w-' + (m.type === 'html' || (m.type === 'react' && state.view.md !== 'source') ? state.view.width : 'desktop') + '"><iframe class="page" id="frame" title="' + esc(m.name) + '" sandbox="allow-scripts allow-popups allow-forms" src="' + frameSrc() + frameQuery() + '"></iframe></div><div id="ppop"></div>' + (state.tab === 'comments' ? fbHtml() : '')) +
       barHtml() + '</div></div>';
     wireEditor();
     if (state.tab === 'history') renderHistory();
