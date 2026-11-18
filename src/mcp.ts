@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { agentDisplayName } from './agent-names.js';
 import { ExhibitTypeSchema, ProvenanceSchema, describeFiles } from './manifest.js';
 import { KINDS, KIND_INFO, kindOf } from './kinds.js';
+import { GUIDES, KIND_ENTRIES, catalogOverview, formatEntry, formatSearch, lookupEntry, searchCatalog } from './catalog.js';
 import { VersionConflictError, type ExhibitSnapshot } from './store.js';
 import { Workspace } from './workspace.js';
 import { listFeedback, updateThread, type FeedbackItem } from './comments.js';
@@ -21,14 +22,8 @@ When you work in a git repo, new exhibits go to that repo's exhibits/ folder by 
 - Edit with exhibit_patch using exact find-and-replace edits, and pass the baseVersion you read so you never overwrite someone else's change.
 - Pass provenance (your agent name, model and task) on every write so people can see who changed what.
 - After creating or changing one, tell the user its id and that they can view it with "arteffect dev".
-- Pick what to make by what the person will do with it. You don't pick a type: write the file, and arteffect works out its format from the entry file's name. There are four kinds:
-  - Page, which scrolls: a document in index.md, a web page, dashboard or small app in index.html, a table in data.json, .csv or .tsv.
-  - Picture, which people zoom, pan and comment on a spot of: a drawing in index.svg, a flowchart, sequence, state or ER diagram in Mermaid (diagram.mmd), an image (.png, .jpg, .gif, .webp) or a PDF. Markdown pages also draw \`\`\`mermaid code blocks as diagrams.
-  - 3D, which people orbit: a CAD part or mesh (STEP, STL, OBJ, glTF, 3MF, PLY, IGES or BREP), best made from code (see below).
-  - Board: several screens side by side on a canvas, for UI design and comparing versions (canvas.json, see below).
+- Before making something new, look up what to make: call exhibit_kinds with a short description of it (e.g. "compare three pricing page options"). It returns the best fit (a document, web page, table, drawing, diagram, image, PDF, CAD model, mockups to compare or a click-through prototype) with when to use it, the files to write, the rules and a working example. You don't pick a type: arteffect works out the format from the entry file's name. There are four kinds: Page (scrolls), Picture (zoom and pan), 3D (orbit) and Board (several screens side by side, static to compare or interactive to click through).
 - Text files go through these tools. Binary files (images, PDFs, binary meshes) or files already on disk go through the CLI: "arteffect create --name <n> <file>".
-- For a Board, canvas.json holds pages of artboards, and each artboard shows its own HTML file at a position and size on the canvas, e.g. {"pages":[{"id":"main","name":"Main","artboards":[{"id":"home","name":"Home","file":"boards/home.html","x":0,"y":0,"width":1280,"height":800}]}]}. To iterate, add a new artboard and file next to the old one (x + width + 80) instead of overwriting it, so people can compare. For a click-through prototype, build one self-contained page that switches screens with state (like a small app) in index.html, or put that page on a single board when people should compare it with other versions. Use one board per screen only to review screens side by side; such boards can link to each other (a link to another board's file, href=\"b.html\", or to #board:<id> moves the canvas there in the Interact tool).
-- Make CAD models in code whenever you can, so every change is a reviewable script edit: write a CadQuery (or build123d) model.py that exports a STEP file to the path in the ARTEFFECT_OUTPUT environment variable (e.g. cq.exporters.export(part, os.environ["ARTEFFECT_OUTPUT"])), or an OpenSCAD model.scad. Put the dimensions as named parameters at the top, and name the part (e.g. export cq.Assembly().add(part, name="bracket")) so comments on a face say which part they're on. Create it with "arteffect create --name <n> model.py --source model.py", which runs the script and saves model.step next to it. To change the model (including for a comment on a face or edge), edit model.py: either "arteffect show <id> --out dir", edit dir/model.py, then "arteffect write <id> dir/model.py", which rebuilds model.step into the same version; or exhibit_patch then "arteffect build <id>". Pass --python <path> (or set ARTEFFECT_PYTHON) when CadQuery lives in its own environment. An existing CAD exhibit gets a script with "arteffect write <id> model.py" then "arteffect build <id> --source model.py".
 - People leave comments in the viewer. Call exhibit_feedback_list to see open feedback, make the change, then exhibit_feedback_reply with status "addressed" and a short note on what you changed. A comment pinned to an element includes its selector and HTML: change that element.`;
 
 const storeArg = z.enum(['home', 'repo']);
@@ -420,6 +415,48 @@ export function createServer(opts: ServerOptions = {}): McpServer {
     subscriptions.delete(req.params.uri);
     return {};
   });
+
+  server.registerTool(
+    'exhibit_kinds',
+    {
+      title: 'Look up exhibit kinds',
+      description:
+        'Find out what to make and how before you create an exhibit. Pass query (what you are making, in plain words) to get the best-fitting guide in full: when to use it, the files to write, rules and a working example. Pass id (a guide like "mockups" or "diagram", or a kind: page, picture, 3d, board) to read one entry. Pass neither for the whole catalog.',
+      inputSchema: z.object({
+        query: z.string().optional().describe('What you are making, e.g. "a flowchart of the signup process" or "three options for the pricing page"'),
+        id: z.string().optional().describe('An entry to read in full, e.g. "prototype", "document", "board"'),
+      }),
+      annotations: { readOnlyHint: true },
+    },
+    async (args) =>
+      run(async () => {
+        if (args.id) {
+          const entry = lookupEntry(args.id);
+          if (!entry) throw new Error(`No catalog entry "${args.id}".\n\n${catalogOverview()}`);
+          return { content: [text(formatEntry(entry))] };
+        }
+        if (args.query) {
+          const hits = searchCatalog(args.query);
+          return { content: [text(formatSearch(args.query, hits))], structuredContent: { hits } };
+        }
+        return { content: [text(catalogOverview())] };
+      }),
+  );
+
+  server.registerResource(
+    'kind',
+    new ResourceTemplate('arteffect://kinds/{id}', {
+      list: async () => ({
+        resources: [...KIND_ENTRIES, ...GUIDES].map((e) => ({ uri: `arteffect://kinds/${e.id}`, name: e.id, title: e.title, description: e.summary, mimeType: 'text/markdown' })),
+      }),
+    }),
+    { title: 'Exhibit kind', description: 'How to make one kind of exhibit: when to use it, its files, rules and an example', mimeType: 'text/markdown' },
+    async (uri, vars) => {
+      const entry = lookupEntry(String(vars.id));
+      if (!entry) throw new Error(`No catalog entry "${vars.id}"`);
+      return { contents: [{ uri: uri.href, mimeType: 'text/markdown', text: formatEntry(entry) }] };
+    },
+  );
 
   server.registerResource(
     'exhibit',
