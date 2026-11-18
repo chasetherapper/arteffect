@@ -175,10 +175,19 @@ export const APP_HTML = /* html */ `<!doctype html>
   .av { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: 50%; background: var(--accent); color: #fff; font-size: 11px; font-weight: 600; }
   .av.addressed { background: var(--live); }
   .av.resolved { background: var(--done); }
-  .msg { display: flex; flex-direction: column; gap: 2px; padding-left: 10px; border-left: 2px solid var(--line); }
-  .msg b { font-size: 12px; font-weight: 600; }
-  .msg span { white-space: pre-wrap; word-break: break-word; }
+  .av.av-person { width: 20px; height: 20px; background: var(--sel); color: var(--soft); font-size: 10px; }
+  .av.av-agent { width: 20px; height: 20px; border-radius: 6px; background: #fff; color: #1f1f1e; box-shadow: 0 0 0 0.5px var(--hair), 0 1px 1px rgb(0 0 0 / 5%); }
+  .av.av-agent img { width: 13px; height: 13px; display: block; }
+  .av.av-agent svg { width: 12px; height: 12px; }
+  .msg { display: flex; gap: 8px; min-width: 0; }
+  .msg .av { margin-top: 1px; }
+  .msg .mb { flex: 1; min-width: 0; }
+  .msg .mh { display: flex; align-items: baseline; gap: 6px; height: 20px; line-height: 20px; }
+  .msg .mh b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .msg .mh time { flex: none; color: var(--faint); font-size: 12px; }
+  .msg .mt { white-space: pre-wrap; word-break: break-word; color: var(--fg); }
   .prog { display: inline-flex; align-items: baseline; gap: 6px; font-size: 12px; color: var(--soft); min-width: 0; }
+  .cv-pop > .prog { padding: 2px 4px 6px 32px; }
   .prog i { width: 7px; height: 7px; transform: translateY(-1px); border-radius: 50%; flex: none; background: var(--done); }
   .prog.waiting i { background: none; box-shadow: inset 0 0 0 1.5px var(--done); }
   .prog.picked i { background: #d29922; }
@@ -189,8 +198,12 @@ export const APP_HTML = /* html */ `<!doctype html>
   @media (prefers-reduced-motion: reduce) { .prog.working i { animation: none; } }
   .say { display: flex; align-items: center; gap: 6px; padding: 4px 4px 4px 10px; border-radius: 8px; background: var(--hover); }
   .say input { flex: 1; min-width: 0; border: 0; background: none; outline: none; height: 28px; }
-  .say .send { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border: 0; border-radius: 6px; background: var(--done); color: #fff; }
+  .say { transition: box-shadow 140ms var(--fade), background-color 140ms var(--fade); }
+  .say:focus-within { background: var(--panel); box-shadow: 0 0 0 1px var(--line), 0 0 0 3px var(--accent-soft); }
+  .say input::placeholder { color: var(--faint); }
+  .say .send { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border: 0; border-radius: 6px; background: none; color: var(--faint); transition: background-color 140ms var(--fade), color 140ms var(--fade), transform 140ms var(--move); }
   .say .send.ready { background: var(--fg); color: var(--panel); }
+  .say .send.ready:active { transform: scale(0.92); }
 
   /* exhibit bar: version on the left, this type's tools in the middle, comments on the right */
   .xbar { position: relative; z-index: 8; flex: none; display: flex; align-items: center; gap: 10px; height: 48px; padding: 0 10px 0 10px; border-bottom: 1px solid var(--bg); min-width: 0; }
@@ -277,10 +290,19 @@ export const APP_HTML = /* html */ `<!doctype html>
   .menu .k { color: var(--muted); font-size: 12px; }
   .menu.exp { max-height: 60vh; overflow-y: auto; min-width: 240px; }
   .menu .mhead { padding: 6px 10px 4px; color: var(--muted); font-size: 12px; }
-  .cv-pop { position: absolute; width: 264px; padding: 12px; background: var(--panel); border-radius: 12px; box-shadow: var(--pop); display: flex; flex-direction: column; gap: 10px; z-index: 6; }
-  .cv-pop .top { display: flex; align-items: center; gap: 6px; }
-  .cv-pop .top .ib { margin-left: auto; width: 28px; height: 28px; }
-  .cv-pop p { margin: 0; white-space: pre-wrap; word-break: break-word; }
+  .cv-pop { position: absolute; width: 288px; padding: 8px; background: var(--panel); border-radius: 12px; box-shadow: var(--pop); display: flex; flex-direction: column; gap: 4px; z-index: 6; transform-origin: 0 24px; }
+  .cv-pop.enter { animation: pop-in 160ms var(--move); }
+  @keyframes pop-in { from { opacity: 0; transform: scale(0.97) translateY(2px); } }
+  @media (prefers-reduced-motion: reduce) { .cv-pop { animation: none; } }
+  .cv-pop .acts { position: absolute; top: 6px; right: 6px; z-index: 1; display: flex; gap: 0; background: var(--panel); border-radius: 8px; opacity: 0.55; transition: opacity 140ms var(--fade); }
+  .cv-pop:hover .acts, .cv-pop:focus-within .acts { opacity: 1; }
+  .cv-pop .acts .ib { width: 26px; height: 26px; border-radius: 6px; }
+  .cv-pop .acts .ib svg { width: 14px; height: 14px; }
+  .cv-pop .thread { display: flex; flex-direction: column; gap: 12px; padding: 6px 4px 8px; max-height: 320px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+  .cv-pop .thread > * { flex: none; }
+  .cv-pop .thread .msg:first-child .mh { padding-right: 52px; }
+  .cv-pop .say { margin-top: 2px; }
+  .cv-pop > .say:only-child { margin: 0; }
   .banner { position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 5; box-shadow: var(--float); background: var(--panel); }
   .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); padding: 8px 14px; border-radius: 999px; background: var(--fg); color: var(--panel); font-size: 12px; box-shadow: 0 4px 16px rgb(0 0 0 / 18%); z-index: 20; opacity: 0; transition: opacity 160ms; pointer-events: none; }
   .toast.on { opacity: 1; }
@@ -450,6 +472,7 @@ const I = {
   phone: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="7" y="3" width="10" height="18" rx="2"/><path d="M11 18h2"/></svg>',
   hand: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 11V5a1.5 1.5 0 0 1 3 0v5"/><path d="M12 10V4a1.5 1.5 0 0 1 3 0v6"/><path d="M15 10V6a1.5 1.5 0 0 1 3 0v8a6 6 0 0 1-6 6h-1a6 6 0 0 1-4.6-2.2L4 15a1.6 1.6 0 0 1 2.4-2l2.6 2.4V11"/></svg>',
   download: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>',
+  spark: '<svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg>',
   close: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>',
   x: '<svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" aria-hidden="true"><path d="M2 2l6 6M8 2l-6 6"/></svg>',
   chev: '<svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 4l2.5 2.5L7.5 4"/></svg>',
@@ -1274,6 +1297,24 @@ function threads(which) {
   return which === 'done' ? all.filter((t) => t.status === 'resolved') : all.filter((t) => t.status !== 'resolved');
 }
 function initial(t) { return esc((t.messages[0].author.name || '?').charAt(0).toUpperCase()); }
+/** Which agent wrote this, from its provenance name ("claude-code", "Claude Code 2.1", "codex-cli"...). */
+const AGENTS = [
+  { kind: 'claude-code', name: 'Claude Code', re: /claude|anthropic/i },
+  { kind: 'codex', name: 'Codex', re: /codex|openai|gpt/i },
+  { kind: 'cursor', name: 'Cursor', re: /cursor/i },
+  { kind: 'opencode', name: 'OpenCode', re: /opencode/i },
+];
+function agentOf(name) { return AGENTS.find((a) => a.re.test(name || '')) || null; }
+function agentLabel(n) { const a = agentOf(n); return a ? a.name : !n || n === 'cli' || n === 'mcp' || n === 'agent' ? 'Agent' : n; }
+function authorName(au) { return au.kind === 'agent' ? agentLabel(au.name) : au.name; }
+/** A person gets their initial; an agent gets its own mark, or a generic one when it is unknown. */
+function avatarHtml(au) {
+  if (au.kind === 'agent') {
+    const a = agentOf(au.name);
+    return '<span class="av av-agent" title="' + esc(au.name) + '">' + (a ? '<img src="' + LOGO(a.kind) + '" alt="">' : I.spark) + '</span>';
+  }
+  return '<span class="av av-person">' + esc((au.name || '?').charAt(0).toUpperCase()) + '</span>';
+}
 function boardName(id) {
   for (const p of (state.detail.canvas || { pages: [] }).pages) for (const b of p.artboards) if (b.id === id) return b.name;
   return id;
@@ -1281,26 +1322,31 @@ function boardName(id) {
 function threadMeta(t) {
   const last = t.messages[t.messages.length - 1];
   const where = t.anchor && t.anchor.artboard ? boardName(t.anchor.artboard) : t.anchor && t.anchor.model ? modelPlace(t.anchor.model) : '';
-  const who = t.messages.length > 1 && last.author.kind === 'agent' ? last.author.name + ' replied' : t.messages[0].author.name + ' · ' + ago(t.messages[0].at);
-  return [where, who, t.status === 'addressed' ? 'addressed' : ''].filter(Boolean).map(esc).join(' · ');
+  const replies = t.messages.length - 1;
+  const who = replies ? replies + (replies === 1 ? ' reply' : ' replies') + ' · ' + ago(last.at) : ago(t.messages[0].at);
+  return [where, who].filter(Boolean).map(esc).join(' · ');
 }
-function agentLabel(n) { return !n || n === 'cli' || n === 'mcp' ? 'An agent' : n; }
 /** Where an agent is with this comment: waiting, picked up, working (a live heartbeat), or changed. */
 function progressHtml(t) {
   const p = t.progress;
   if (!p) return '';
+  // The latest agent reply already says what changed, so a stale "changed" line adds nothing.
+  const last = t.messages[t.messages.length - 1];
+  if (p.state === 'changed' && last.author.kind === 'agent' && p.at && last.at >= p.at) return '';
   const who = agentLabel(p.agent);
-  const text = p.state === 'waiting' ? 'Waiting for an agent to pick this up'
-    : p.state === 'picked' ? who + ' picked this up · ' + ago(p.at)
-    : p.state === 'working' ? who + ' is working on it' + (p.note ? ': ' + p.note : '')
-    : who + ' saved a change · reply coming';
+  const text = p.state === 'waiting' ? 'Waiting for an agent'
+    : p.state === 'picked' ? who + ' picked this up'
+    : p.state === 'working' ? (p.note || who + ' is working')
+    : who + ' changed it';
   return '<span class="prog ' + p.state + '" title="' + esc(text) + '"><i></i><span>' + esc(text) + '</span></span>';
 }
 function msgsHtml(t, from) {
-  return t.messages.slice(from).map((m) => '<div class="msg"><b>' + esc(m.author.name) + '</b><span>' + esc(m.body) + '</span></div>').join('');
+  return t.messages.slice(from).map((m) => '<div class="msg by-' + m.author.kind + '">' + avatarHtml(m.author) +
+    '<div class="mb"><div class="mh"><b>' + esc(authorName(m.author)) + '</b><time datetime="' + esc(m.at) + '" title="' + esc(new Date(m.at).toLocaleString()) + '">' + ago(m.at) + '</time></div>' +
+    '<div class="mt">' + esc(m.body) + '</div></div></div>').join('');
 }
 function sayHtml(id, placeholder) {
-  return '<label class="say"><span class="sr">' + placeholder + '</span><input data-say="' + id + '" placeholder="' + placeholder + '" autocomplete="off"><button class="send" data-send="' + id + '" aria-label="Send">' + I.up + '</button></label>';
+  return '<label class="say"><span class="sr">' + placeholder + '</span><input data-say="' + id + '" placeholder="' + placeholder + '" autocomplete="off"><button class="send" data-send="' + id + '" aria-label="Send" title="Send (Enter)" disabled>' + I.up + '</button></label>';
 }
 function fbHtml() {
   return '<aside class="fb" id="fb" aria-label="Comments"><header><h2>Comments</h2><div class="seg sm" role="group"><button data-show="open" aria-pressed="' + (state.fbShow === 'open') + '">Open</button><button data-show="done" aria-pressed="' + (state.fbShow === 'done') + '">Done</button></div>' +
@@ -1342,7 +1388,7 @@ function openThread(id) {
 function wireSay(root) {
   root.querySelectorAll('[data-say]').forEach((inp) => {
     const btn = root.querySelector('[data-send="' + inp.dataset.say + '"]');
-    inp.oninput = () => btn.classList.toggle('ready', !!inp.value.trim());
+    inp.oninput = () => { const ok = !!inp.value.trim(); btn.classList.toggle('ready', ok); btn.disabled = !ok; };
     inp.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); say(inp.dataset.say, inp.value); } if (e.key === 'Escape') { inp.blur(); if (isCanvas()) closePop(); } };
     btn.onclick = () => say(inp.dataset.say, inp.value);
   });
@@ -1574,21 +1620,29 @@ function paintPop() {
     const resolveBtn = readOnly() ? '' : t.status === 'resolved'
       ? '<button class="ib" data-status="open" data-t="' + t.id + '" aria-label="Reopen" title="Reopen">' + I.undo + '</button>'
       : '<button class="ib" data-status="resolved" data-t="' + t.id + '" aria-label="Resolve" title="Resolve">' + I.check + '</button>';
-    inner = '<div class="top"><b>' + esc(t.messages[0].author.name) + '</b><span class="meta">' + ago(t.messages[0].at) + (t.status === 'addressed' ? ' · addressed' : '') + '</span>' + resolveBtn + '</div><p>' + esc(t.messages[0].body) + '</p>' + msgsHtml(t, 1) + progressHtml(t) + (readOnly() ? '' : sayHtml(t.id, 'Reply'));
+    inner = '<div class="acts">' + resolveBtn + '<button class="ib" data-closepop aria-label="Close" title="Close (Esc)">' + I.close + '</button></div>' +
+      '<div class="thread">' + msgsHtml(t, 0) + '</div>' + progressHtml(t) + (readOnly() || t.status === 'resolved' ? '' : sayHtml(t.id, 'Reply'));
   } else {
     inner = sayHtml('new', 'Add a comment');
   }
-  host.innerHTML = '<div class="cv-pop cv-ui" role="dialog" aria-label="Comment">' + inner + '</div>';
+  // Animate only when a different thread opens, not on every live repaint of the same one.
+  const fresh = host.dataset.key !== key || !host.firstChild;
+  host.dataset.key = key;
+  const scroll = !fresh && host.querySelector('.thread') ? host.querySelector('.thread').scrollTop : 0;
+  host.innerHTML = '<div class="cv-pop cv-ui' + (fresh ? ' enter' : '') + '" role="dialog" aria-label="Comment">' + inner + '</div>';
   placePop(host.firstChild, target.at);
+  const th = host.querySelector('.thread');
+  if (th && scroll) th.scrollTop = scroll;
   wireSay(host);
   host.querySelectorAll('[data-status]').forEach((b) => (b.onclick = () => setStatus(b.dataset.t, b.dataset.status)));
+  host.querySelectorAll('[data-closepop]').forEach((b) => (b.onclick = () => closePop()));
   const inp = host.querySelector('input');
   if (inp) { inp.value = draft; inp.oninput(); if (!t || hadFocus) inp.focus({ preventScroll: true }); }
 }
 function closePop() {
   cv.pop = null;
   const host = $('#pop');
-  if (host) host.innerHTML = '';
+  if (host) { host.innerHTML = ''; delete host.dataset.key; }
   paintPins();
 }
 
