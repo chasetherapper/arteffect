@@ -45,9 +45,10 @@ describe('viewer', () => {
     expect(svgPage).toContain('linear-gradient');
     // Inline, so each shape can be picked for a comment.
     expect(svgPage).toContain('<svg data-arteffect-root xmlns="http://www.w3.org/2000/svg"/>');
-    const dark = await (await fetch(svgUrl + '?zoom=actual&bg=dark')).text();
+    // Every Picture shares one zoomable stage.
+    expect(svgPage).toContain('id="stage"');
+    const dark = await (await fetch(svgUrl + '?bg=dark')).text();
     expect(dark).toContain('background:#1b1b1a');
-    expect(dark).toContain('max-width:none');
     const file = await fetch(svgUrl + 'index.svg');
     expect(file.headers.get('content-type')).toContain('image/svg+xml');
   });

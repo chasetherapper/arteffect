@@ -2,9 +2,9 @@ import { mkdir, open, readFile, readdir, rm, stat, unlink, writeFile } from 'nod
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
+import { kindOf, resolveFormat, type ExhibitKind } from './kinds.js';
 import { git, gitBytes, gitIn, gitInBytes, type GitInOptions } from './git.js';
 import {
-  DEFAULT_ENTRY,
   ID_PATTERN,
   MANIFEST_FILE,
   SPEC_VERSION,
@@ -12,6 +12,7 @@ import {
   makeId,
   slugify,
   validateManifest,
+  withFormat,
   type ExhibitType,
   type Manifest,
   type Provenance,
@@ -27,7 +28,10 @@ export interface ExhibitSummary {
   id: string;
   name: string;
   description?: string;
+  /** The file format (exhibit.json `type`). */
   type: ExhibitType;
+  /** What people can do with it: page, picture, 3d or board. */
+  kind: ExhibitKind;
   tags: string[];
   version: string;
   updatedAt: string;
@@ -111,7 +115,8 @@ export interface HistoryEntry {
 
 export interface CreateInput {
   name: string;
-  type: ExhibitType;
+  /** The format. Optional: worked out from the entry, or from the files. */
+  type?: ExhibitType;
   files: Record<string, FileContent>;
   id?: string;
   entry?: string;
@@ -334,7 +339,7 @@ export class Store {
     for (const id of await this.ids()) {
       let manifest: Manifest;
       try {
-        manifest = JSON.parse(await readFile(join(this.dir(id), MANIFEST_FILE), 'utf8')) as Manifest;
+        manifest = withFormat(JSON.parse(await readFile(join(this.dir(id), MANIFEST_FILE), 'utf8')));
       } catch {
         continue;
       }
@@ -346,6 +351,7 @@ export class Store {
         name: manifest.name ?? id,
         description: manifest.description,
         type: manifest.type,
+        kind: kindOf(manifest.type),
         tags: manifest.tags ?? [],
         version,
         updatedAt: updatedAt || (await this.mtime(id)),
@@ -382,7 +388,7 @@ export class Store {
     for (const p of paths) {
       const bytes = await this.gitBytes(['show', `${ref}:${p}`]);
       const name = p.slice(prefix.length);
-      if (name === MANIFEST_FILE) manifest = JSON.parse(bytes.toString('utf8'));
+      if (name === MANIFEST_FILE) manifest = withFormat(JSON.parse(bytes.toString('utf8')));
       else files[name] = decodeFile(bytes);
     }
     if (!manifest) throw new Error(`Exhibit ${id} has no ${MANIFEST_FILE} at ${ref}`);
@@ -423,14 +429,15 @@ export class Store {
       if (!ID_PATTERN.test(id)) throw new Error(`Invalid id "${id}"`);
       if (this.has(id)) throw new Error(`Exhibit ${id} already exists`);
       const files = normalizeFiles(input.files);
+      const { type, entry } = resolveFormat({ type: input.type, entry: input.entry, source: input.source, files });
       const manifest = validateManifest(
         {
           specVersion: SPEC_VERSION,
           id,
           name: input.name,
           description: input.description,
-          type: input.type,
-          entry: input.entry ?? DEFAULT_ENTRY[input.type],
+          type,
+          entry,
           source: input.source,
           data: input.data,
           permissions: input.permissions,

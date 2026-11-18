@@ -23,6 +23,8 @@ import { markWorking } from './activity.js';
 import { buildModel } from './build.js';
 import { exportCanvas } from './export.js';
 import { checkExhibit, formatReport } from './check.js';
+import { FORMATS, KIND_INFO, resolveFormat } from './kinds.js';
+import { GUIDES, KIND_ENTRIES, catalogOverview, formatEntry, formatSearch, lookupEntry, searchCatalog } from './catalog.js';
 import { DEFAULT_ENTRY, ExhibitTypeSchema, decodeFile, describeFiles, type FileContent } from './manifest.js';
 import {
   cliCommand,
@@ -46,6 +48,11 @@ Start here:
                                      (MCP server + hooks), and check that they work
   arteffect doctor                   Check every connected agent
 
+What to make:
+  arteffect kinds ["what you're making"] [--json]
+                                     List exhibit kinds and guides, or find the best fit for a description
+  arteffect kinds show <id> [--json] Print one guide or kind in full: when to use it, files, rules, example
+
 Usage:
   arteffect init [--repo]            Set up the home store (and this repo's exhibits/ folder with --repo)
   arteffect mcp [--repo <path>]      Start the MCP server over stdio
@@ -53,7 +60,7 @@ Usage:
   arteffect ls [query]               List exhibits
   arteffect show <id> [--version v] [--out dir]
                                      Print an exhibit's manifest and files, or write its files to a folder
-  arteffect create --name <n> --type <t> <file|dir>... [--entry f] [--source f] [--store home|repo] [--summary s]
+  arteffect create --name <n> <file|dir>... [--type t] [--entry f] [--source f] [--store home|repo] [--summary s]
                                      Make an exhibit from local files (a folder adds its files). --source names
                                      the script a CAD model is built from; the model is built if it's missing
   arteffect build <id> [--source f] [--python p] [--summary s]
@@ -184,6 +191,21 @@ async function main(argv: string[]) {
     return;
   }
   if (cmd === 'version' || cmd === '--version') return console.log(SERVER_VERSION);
+  if (cmd === 'kinds') {
+    // The catalog needs no store: agents look things up before anything exists.
+    if (rest[0] === 'show') {
+      if (!rest[1]) throw new Error('Usage: arteffect kinds show <id>');
+      const entry = lookupEntry(rest[1]);
+      if (!entry) throw new Error(`No catalog entry "${rest[1]}". Run arteffect kinds to see them all.`);
+      return console.log(values.json ? JSON.stringify(entry, null, 2) : formatEntry(entry));
+    }
+    if (rest.length) {
+      const query = rest.join(' ');
+      const hits = searchCatalog(query);
+      return console.log(values.json ? JSON.stringify({ query, hits }, null, 2) : formatSearch(query, hits));
+    }
+    return console.log(values.json ? JSON.stringify({ kinds: KIND_ENTRIES, guides: GUIDES }, null, 2) : catalogOverview());
+  }
 
   if (cmd === 'hooks') {
     if (rest[0] !== 'install') throw new Error('Usage: arteffect hooks install [--agent claude-code|codex|cursor|opencode|agents-md|all] [--user] [--remove]');
@@ -262,7 +284,7 @@ async function main(argv: string[]) {
     case 'ls': {
       const items = await ws.list({ query: rest[0] });
       if (!items.length) return console.log('No exhibits yet.');
-      for (const a of items) console.log(`${a.id.padEnd(40)} ${a.type.padEnd(8)} ${a.store.padEnd(4)} ${a.version.slice(0, 12)}  ${a.name}`);
+      for (const a of items) console.log(`${a.id.padEnd(40)} ${KIND_INFO[a.kind].label.padEnd(8)} ${a.store.padEnd(4)} ${a.version.slice(0, 12)}  ${a.name}`);
       return;
     }
     case 'show': {
@@ -281,27 +303,30 @@ async function main(argv: string[]) {
     }
     case 'create': {
       const name = str('name');
-      const type = ExhibitTypeSchema.safeParse(str('type'));
-      if (!name || !type.success || !rest.length) throw new Error('Usage: arteffect create --name <name> --type html|markdown|svg|data|canvas|cad|mermaid <file|dir>...');
+      const typeArg = str('type');
+      const type = typeArg === undefined ? undefined : ExhibitTypeSchema.safeParse(typeArg);
+      if (type && !type.success) throw new Error(`--type must be one of: ${FORMATS.join(', ')} (or leave it out: it's worked out from the file)`);
+      if (!name || !rest.length) throw new Error('Usage: arteffect create --name <name> <file|dir>... [--entry f] [--source f]');
       const store = str('store');
       if (store && store !== 'home' && store !== 'repo') throw new Error('--store must be home or repo');
       const files = await readLocalFiles(rest);
-      // One file named anything (notes.md, not just index.md) is the entry.
       const only = Object.keys(files);
       const source = str('source');
       if (source && !(source in files)) throw new Error(`--source ${source} isn't one of the files: ${only.join(', ')}`);
-      const entry = str('entry') ?? (!source && only.length === 1 && only[0] !== DEFAULT_ENTRY[type.data] ? only[0] : undefined);
+      // One file named anything (notes.md, not just index.md) is the entry.
+      const given = str('entry') ?? (!source && only.length === 1 ? only[0] : undefined);
+      const resolved = resolveFormat({ type: type?.data, entry: given, source, files });
+      const entry = resolved.entry;
       if (source) {
-        const target = entry ?? DEFAULT_ENTRY[type.data];
-        if (!(target in files)) {
-          console.log(`Building ${target} from ${source}...`);
-          files[target] = (await buildModel(files, source, target, { python: str('python') })).content;
+        if (!(entry in files)) {
+          console.log(`Building ${entry} from ${source}...`);
+          files[entry] = (await buildModel(files, source, entry, { python: str('python') })).content;
         }
       }
       const snap = await ws.create({
         source,
         name,
-        type: type.data,
+        type: resolved.type,
         entry,
         description: str('description'),
         files,
