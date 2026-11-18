@@ -2,7 +2,7 @@ import { McpServer, ResourceTemplate, type CallToolResult } from '@modelcontextp
 import { z } from 'zod';
 import { agentDisplayName } from './agent-names.js';
 import { ExhibitTypeSchema, ProvenanceSchema, describeFiles } from './manifest.js';
-import { VersionConflictError, type ExhibitSnapshot } from './store.js';
+import { VersionConflictError, type ExhibitSnapshot, type HandEditNotice } from './store.js';
 import { Workspace } from './workspace.js';
 import { listFeedback, updateThread, type FeedbackItem } from './comments.js';
 import { claimFeedback, noteRepo } from './delivery.js';
@@ -187,7 +187,9 @@ export function createServer(opts: ServerOptions = {}): McpServer {
       run(async () => {
         const ws = await workspace(args.repo);
         const store = ws.storeFor(args.id);
-        const snap = await store.patch(args.id, {
+        // Checked before the patch: once it lands, the agent's save is the latest again.
+        const hand = await store.handEdits(args.id);
+        const snap = await withNotice(hand, () => store.patch(args.id, {
           baseVersion: args.baseVersion,
           edits: args.edits,
           writes: args.writes,
@@ -203,13 +205,16 @@ export function createServer(opts: ServerOptions = {}): McpServer {
           },
           summary: args.summary,
           provenance: args.provenance,
-        });
+        }));
         await noteRepo(args.id, ws.repoPath);
         // A model script changed without its model: the agent needs to rebuild.
         const { source, entry } = snap.manifest;
         const touched = new Set([...(args.edits ?? []), ...(args.writes ?? [])].map((c) => c.path));
         const stale = source && touched.has(source) && !touched.has(entry) ? ` ${entry} is now older than ${source}: run "arteffect build ${args.id}" to rebuild it.` : '';
-        return { content: [text(`${args.id} is now at version ${short(snap.version)}.${stale}`)], structuredContent: brief(snap) };
+        return {
+          content: [text(`${args.id} is now at version ${short(snap.version)}.${stale}`), ...noticeContent(args.id, hand)],
+          structuredContent: { ...brief(snap), ...(hand ? { handEdits: hand } : {}) },
+        };
       }),
   );
 
@@ -223,8 +228,13 @@ export function createServer(opts: ServerOptions = {}): McpServer {
     },
     (args) =>
       run(async () => {
-        const snap = await (await workspace(args.repo)).read(args.id, args.version);
-        return { content: [text(JSON.stringify(full(snap), null, 2))], structuredContent: full(snap) };
+        const ws = await workspace(args.repo);
+        const snap = await ws.read(args.id, args.version);
+        const hand = await ws.storeFor(args.id).handEdits(args.id);
+        return {
+          content: [text(JSON.stringify(full(snap), null, 2)), ...noticeContent(args.id, hand)],
+          structuredContent: { ...full(snap), ...(hand ? { handEdits: hand } : {}) },
+        };
       }),
   );
 
@@ -265,7 +275,9 @@ export function createServer(opts: ServerOptions = {}): McpServer {
       run(async () => {
         const ws = await workspace(args.repo);
         const versions = await ws.storeFor(args.id).history(args.id, args.limit);
-        const lines = versions.map((v) => `${short(v.version)}  ${v.date}  ${v.summary}${v.agent ? `  (${[agentDisplayName(v.agent), v.model].filter(Boolean).join(', ')})` : ''}`);
+        const lines = versions.map(
+          (v) => `${short(v.version)}  ${v.date}  ${v.summary}${v.agent ? `  (${[agentDisplayName(v.agent), v.model].filter(Boolean).join(', ')})` : ''}${v.handEdit ? '  [hand edit]' : ''}`,
+        );
         return { content: [text(lines.join('\n'))], structuredContent: { id: args.id, versions } };
       }),
   );
@@ -456,6 +468,33 @@ function brief(s: ExhibitSnapshot) {
 
 function full(s: ExhibitSnapshot) {
   return { version: s.version, store: s.store, manifest: s.manifest, files: describeFiles(s.files) };
+}
+
+/**
+ * Tells the agent that people changed an exhibit by hand since its last save: who, which
+ * files, and how to see the change. Empty when there were no hand edits.
+ */
+export function formatHandEdits(id: string, notice: HandEditNotice | undefined): string {
+  if (!notice) return '';
+  const lines = notice.edits.map((e) => `- ${short(e.version)} by ${e.by}: ${e.files.length ? e.files.join(', ') : 'no file changes'} ("${e.summary}")`);
+  return (
+    `Edited by hand: since your last save (${short(notice.since)}), ${notice.edits.length === 1 ? 'a person changed' : 'people changed'} exhibit ${id}:\n${lines.join('\n')}\n` +
+    `Call exhibit_diff with id "${id}" and from "${notice.since}" to see what they changed, and keep their changes when you edit.`
+  );
+}
+
+function noticeContent(id: string, notice: HandEditNotice | undefined) {
+  return notice ? [text(formatHandEdits(id, notice))] : [];
+}
+
+/** Runs a write, adding the hand edit notice to a version conflict so the agent sees why it lost the race. */
+async function withNotice<T>(notice: HandEditNotice | undefined, fn: () => Promise<T>): Promise<T> {
+  try {
+    return await fn();
+  } catch (err) {
+    if (notice && err instanceof VersionConflictError) err.message += `\n\n${formatHandEdits(err.id, notice)}`;
+    throw err;
+  }
 }
 
 /** Runs a tool body, turning failures into tool errors the agent can read and act on. */

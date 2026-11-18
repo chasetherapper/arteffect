@@ -107,6 +107,38 @@ export interface HistoryEntry {
   task?: string;
   /** The branch checked out when it was saved (repo stores). */
   branch?: string;
+  /** True when a person made this version by hand: in the viewer, or by editing the files outside arteffect. */
+  handEdit?: boolean;
+}
+
+/** One version a person made by hand. */
+export interface HandEdit {
+  version: string;
+  date: string;
+  summary: string;
+  /** Who: the person's name, or "someone outside arteffect" for files edited on disk. */
+  by: string;
+  /** Exhibit files the version changed. */
+  files: string[];
+}
+
+/** Hand edits made since the last save by an agent, newest first. */
+export interface HandEditNotice {
+  /** The agent's last save: diff from here to see what people changed. */
+  since: string;
+  edits: HandEdit[];
+}
+
+/** Whether a history entry is a person's edit, not an agent's save or a checkout bringing back old files. */
+export function isHandEdit(agent: string | undefined, summary: string): boolean {
+  if (!agent) return false;
+  if (agent.startsWith('person:')) return true;
+  return agent === 'external' && !summary.startsWith('Files match ') && !summary.endsWith('(made outside arteffect)');
+}
+
+/** Saves recorded by arteffect itself on noticing files, rather than by an agent. */
+function isBookkeeping(agent: string | undefined, summary: string): boolean {
+  return agent === 'external' && !isHandEdit(agent, summary);
 }
 
 export interface CreateInput {
@@ -403,8 +435,46 @@ export class Store {
       .filter(Boolean)
       .map((r) => {
         const [version, date, summary, agent, model, task, branch] = r.split(FIELD).map((s) => s.trim());
-        return { version, date, summary, agent: agent || undefined, model: model || undefined, task: task || undefined, ...(branch ? { branch } : {}) };
+        return {
+          version,
+          date,
+          summary,
+          agent: agent || undefined,
+          model: model || undefined,
+          task: task || undefined,
+          ...(branch ? { branch } : {}),
+          ...(isHandEdit(agent || undefined, summary) ? { handEdit: true } : {}),
+        };
       });
+  }
+
+  /**
+   * The versions people made by hand (in the viewer, or by editing the files outside
+   * arteffect) since an agent last saved the exhibit, newest first. Undefined when there
+   * are none, or when no agent has saved it yet. Records any edits on disk first.
+   */
+  handEdits(id: string): Promise<HandEditNotice | undefined> {
+    return this.locked(async () => {
+      this.mustHave(id);
+      await this.commitExternalEdits(id);
+      const edits: HandEdit[] = [];
+      for (const v of await this.history(id, 100)) {
+        if (v.handEdit) {
+          const changed = await this.git(['diff-tree', '-r', '--no-commit-id', '--name-only', '--root', v.version, '--', `${this.rel(id)}/`]);
+          const prefix = `${this.rel(id)}/`;
+          const all = changed.split('\n').filter(Boolean).map((f) => (f.startsWith(prefix) ? f.slice(prefix.length) : f));
+          // A viewer save rewrites the manifest's provenance too; name it only when it is all that changed.
+          const content = all.filter((f) => f !== MANIFEST_FILE);
+          const files = content.length ? content : all;
+          const by = v.agent === 'external' ? 'someone outside arteffect' : v.agent!.slice('person:'.length);
+          edits.push({ version: v.version, date: v.date, summary: v.summary, by, files });
+          continue;
+        }
+        if (isBookkeeping(v.agent, v.summary)) continue;
+        return edits.length ? { since: v.version, edits } : undefined;
+      }
+      return undefined;
+    });
   }
 
   /** Unified diff of an exhibit between two versions (`to` defaults to the latest). */
