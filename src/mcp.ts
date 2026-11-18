@@ -1,5 +1,6 @@
 import { McpServer, ResourceTemplate, type CallToolResult } from '@modelcontextprotocol/server';
 import { z } from 'zod';
+import { agentDisplayName } from './agent-names.js';
 import { ExhibitTypeSchema, ProvenanceSchema, describeFiles } from './manifest.js';
 import { VersionConflictError, type ExhibitSnapshot } from './store.js';
 import { Workspace } from './workspace.js';
@@ -264,7 +265,7 @@ export function createServer(opts: ServerOptions = {}): McpServer {
       run(async () => {
         const ws = await workspace(args.repo);
         const versions = await ws.storeFor(args.id).history(args.id, args.limit);
-        const lines = versions.map((v) => `${short(v.version)}  ${v.date}  ${v.summary}${v.agent ? `  (${[v.agent, v.model].filter(Boolean).join(', ')})` : ''}`);
+        const lines = versions.map((v) => `${short(v.version)}  ${v.date}  ${v.summary}${v.agent ? `  (${[agentDisplayName(v.agent), v.model].filter(Boolean).join(', ')})` : ''}`);
         return { content: [text(lines.join('\n'))], structuredContent: { id: args.id, versions } };
       }),
   );
