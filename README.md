@@ -173,9 +173,12 @@ Agent hooks (comments reach the agent on their own):
 ```sh
 npm install
 npm test          # vitest
-npm run build     # tsc -> dist/
+npm run build     # tsc -> dist/, then copies the viewer's browser libraries into dist/vendor/
 UPDATE_SCHEMA=1 npx vitest run test/schema.test.ts   # regenerate the JSON Schema
+npm pack && npm run smoke:pack -- arteffect-*.tgz    # install the tarball in an empty folder and check it
 ```
+
+The npm package carries the viewer's three.js, OpenCascade (occt-import-js), mermaid and marked files, with their licenses, in `dist/vendor/`, so those libraries are build-time dependencies only. Publishing runs from the "Publish to npm" workflow (manual, dry run by default).
 
 ## License
 

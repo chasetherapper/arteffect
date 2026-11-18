@@ -1,6 +1,3 @@
-import { readFile } from 'node:fs/promises';
-import { createRequire } from 'node:module';
-import { dirname, join, normalize } from 'node:path';
 
 /**
  * The 3D viewer for cad exhibits. It runs in the exhibit's sandboxed frame and
@@ -8,34 +5,7 @@ import { dirname, join, normalize } from 'node:path';
  * build) from the content origin, so it works offline and under the exhibit CSP.
  */
 
-const require = createRequire(import.meta.url);
-const ROOTS: Record<string, string> = {
-  three: dirname(dirname(require.resolve('three'))), // .../three/build/three.cjs
-  occt: dirname(require.resolve('occt-import-js')), // .../occt-import-js/dist/occt-import-js.js
-  mermaid: dirname(require.resolve('mermaid')), // .../mermaid/dist/mermaid.core.mjs
-  marked: dirname(require.resolve('marked')), // .../marked/lib/marked.esm.js
-};
-/** Only these parts of each package are served. */
-const ALLOWED: Record<string, RegExp> = {
-  three: /^(build\/three\.(module|core)\.js|examples\/jsm\/(controls|loaders|libs|utils)\/[A-Za-z0-9_./-]+\.js)$/,
-  occt: /^occt-import-js\.(js|wasm)$/,
-  mermaid: /^mermaid\.min\.js$/,
-  marked: /^marked\.umd\.js$/,
-};
-const TYPES: Record<string, string> = { js: 'text/javascript; charset=utf-8', wasm: 'application/wasm' };
-
-/** Reads a vendored viewer file, e.g. "three/build/three.module.js", or undefined if it isn't one. */
-export async function vendorFile(path: string): Promise<{ body: Buffer; type: string } | undefined> {
-  const slash = path.indexOf('/');
-  const pkg = path.slice(0, slash);
-  const rest = normalize(path.slice(slash + 1));
-  if (!(pkg in ROOTS) || rest.includes('..') || !ALLOWED[pkg].test(rest)) return undefined;
-  try {
-    return { body: await readFile(join(ROOTS[pkg], rest)), type: TYPES[rest.split('.').pop() ?? ''] ?? 'application/octet-stream' };
-  } catch {
-    return undefined;
-  }
-}
+export { vendorFile } from './vendor.js';
 
 const STYLE = `html,body{margin:0;height:100%;overflow:hidden;font:12px/1.4 ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif}
 body{background:#f4f4f2;color:#2b2b29}body.dark{background:#1b1b1a;color:#e8e8e4}

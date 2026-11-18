@@ -6,3 +6,4 @@ coverage/
 !desktop/dist/
 desktop/target/
 desktop/gen/
+*.tgz

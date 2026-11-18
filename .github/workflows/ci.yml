@@ -18,6 +18,23 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
+  package:
+    # Packs the npm tarball and installs it into an empty folder: setup, create, the viewer's
+    # vendored assets and `npx ./arteffect-*.tgz doctor` must all work without a checkout.
+    runs-on: ${{ matrix.os }}
+    strategy:
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm pack
+      - run: ls -l arteffect-*.tgz
+      - run: node scripts/smoke-pack.mjs arteffect-*.tgz
   desktop:
     runs-on: ${{ matrix.os }}
     strategy:

@@ -1,0 +1,49 @@
+name: Publish to npm
+# Ready but not yet used: publishing is a manual decision. Run it from the Actions tab
+# (Run workflow), type the version from package.json to confirm, and it packs, smoke tests
+# and publishes that exact tarball. Needs an NPM_TOKEN repository secret (an npm
+# automation token with publish rights to the "arteffect" package).
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version to publish; must equal package.json's "version"
+        required: true
+      tag:
+        description: npm dist-tag
+        required: true
+        default: latest
+      dry_run:
+        description: Pack and check everything, but don't publish
+        type: boolean
+        default: true
+permissions:
+  contents: read
+  id-token: write # npm provenance
+concurrency: publish
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment: npm
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          registry-url: https://registry.npmjs.org
+      - name: Version matches package.json
+        run: |
+          want='${{ inputs.version }}'
+          have=$(node -p "require('./package.json').version")
+          [ "$want" = "$have" ] || { echo "Asked to publish $want but package.json is $have"; exit 1; }
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm pack
+      - run: node scripts/smoke-pack.mjs arteffect-${{ inputs.version }}.tgz
+      - name: Publish
+        if: ${{ !inputs.dry_run }}
+        run: npm publish arteffect-${{ inputs.version }}.tgz --provenance --access public --tag '${{ inputs.tag }}'
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
