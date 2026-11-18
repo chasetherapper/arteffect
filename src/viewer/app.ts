@@ -74,7 +74,6 @@ export const APP_HTML = /* html */ `<!doctype html>
   .gh .gt[aria-expanded="false"] svg { transform: rotate(-90deg); }
   .gh .gn { flex: 1; min-width: 0; gap: 6px; font-size: 12px; }
   .gh .gn .name { font-weight: 600; }
-  .gh .br { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
   .gh .cnt { flex: none; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
   .gfilter button, .rescan button { all: unset; box-sizing: border-box; cursor: pointer; display: flex; align-items: center; gap: 6px; width: 100%; padding: 6px 10px; border-radius: 8px; color: var(--muted); font-size: 12px; }
   .gfilter button:hover, .rescan button:hover { background: var(--hover); color: var(--soft); }
@@ -276,6 +275,7 @@ export const APP_HTML = /* html */ `<!doctype html>
   body.cmdnum .xtab .num, body.cmdnum ul.list .num { display: inline-block; flex: none; }
   body.cmdnum .xtab:has(.num) .ti, body.cmdnum ul.list a:has(.num) .ti { display: none; }
   #top > .menuwrap, #top > .ib { align-self: center; }
+  #top .topmark { flex: none; margin: 0 10px 0 4px; color: var(--fg); }
   #top .grow { flex: 1; align-self: stretch; min-width: 12px; }
   #top > .ib, #top > .menuwrap > .ib { width: 30px; height: 30px; }
   /* ⌘K: find an exhibit, open it in a new tab or switch to its tab */
@@ -350,6 +350,7 @@ ${ONBOARDING_CSS}
 <body>
 <div class="dragstrip" data-tauri-drag-region></div>
 <header id="top" data-tauri-drag-region>
+  <svg class="mark topmark" width="16" height="16" viewBox="10 10 100 100" fill="currentColor" role="img" aria-label="arteffect" data-tauri-drag-region><rect x="12" y="12" width="18" height="18" rx="3"/><rect x="38" y="12" width="18" height="18" rx="3"/><rect x="64" y="12" width="18" height="18" rx="3"/><rect x="90" y="12" width="18" height="18" rx="3"/><rect x="12" y="38" width="18" height="18" rx="3"/><rect x="38" y="38" width="18" height="18" rx="3"/><rect x="64" y="38" width="18" height="18" rx="3"/><rect x="90" y="38" width="18" height="18" rx="3"/><rect x="12" y="64" width="18" height="18" rx="3"/><rect x="38" y="64" width="18" height="18" rx="3"/><rect x="90" y="64" width="18" height="18" rx="3"/><rect x="12" y="90" width="18" height="18" rx="3"/><rect x="38" y="90" width="18" height="18" rx="3"/><rect x="64" y="90" width="18" height="18" rx="3"/><rect x="90" y="90" width="18" height="18" rx="3"/></svg>
   <nav class="xtabs" id="xtabs" aria-label="Open exhibits"></nav>
   <button class="ib" id="addTab" aria-label="Open an exhibit" title="Open an exhibit" aria-haspopup="dialog"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
   <span class="grow" data-tauri-drag-region></span>
@@ -358,7 +359,7 @@ ${ONBOARDING_CSS}
 </header>
 <nav id="side" aria-label="Exhibits">
   <div class="brand">
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>
+    <svg class="mark" width="18" height="18" viewBox="10 10 100 100" fill="currentColor" aria-hidden="true"><rect x="12" y="12" width="18" height="18" rx="3"/><rect x="38" y="12" width="18" height="18" rx="3"/><rect x="64" y="12" width="18" height="18" rx="3"/><rect x="90" y="12" width="18" height="18" rx="3"/><rect x="12" y="38" width="18" height="18" rx="3"/><rect x="38" y="38" width="18" height="18" rx="3"/><rect x="64" y="38" width="18" height="18" rx="3"/><rect x="90" y="38" width="18" height="18" rx="3"/><rect x="12" y="64" width="18" height="18" rx="3"/><rect x="38" y="64" width="18" height="18" rx="3"/><rect x="90" y="64" width="18" height="18" rx="3"/><rect x="12" y="90" width="18" height="18" rx="3"/><rect x="38" y="90" width="18" height="18" rx="3"/><rect x="64" y="90" width="18" height="18" rx="3"/><rect x="90" y="90" width="18" height="18" rx="3"/></svg>
     <span>arteffect</span>
     <span class="conn" id="conn" title="Connecting"></span>
     <button class="ib" data-settings aria-label="Settings" title="Settings"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
@@ -552,7 +553,7 @@ function paintList() {
     const name = g.repo ? g.repo.name : 'Loose';
     const tip = g.repo ? g.repo.display + (g.repo.branch ? ' · ' + g.repo.branch : '') : 'Home-store exhibits not made from a repo';
     return '<li class="grp"><div class="gh"><button class="gt" data-collapse="' + esc(g.key) + '" aria-expanded="' + !!open + '" aria-label="' + (open ? 'Collapse ' : 'Expand ') + esc(name) + '">' + I.down + '</button>' +
-      '<button class="gn" ' + (g.repo ? 'data-filter="' + esc(g.key) + '"' : 'data-collapse="' + esc(g.key) + '"') + ' title="' + esc(tip) + '"><span class="name">' + esc(name) + '</span>' + (g.repo && g.repo.branch ? '<span class="br">' + esc(g.repo.branch) + '</span>' : '') + '</button>' +
+      '<button class="gn" ' + (g.repo ? 'data-filter="' + esc(g.key) + '"' : 'data-collapse="' + esc(g.key) + '"') + ' title="' + esc(tip) + '"><span class="name">' + esc(name) + '</span></button>' +
       '<span class="cnt">' + g.items.length + '</span></div>' +
       (open ? '<ul>' + (g.items.length ? g.items.map(row).join('') : '<li class="side-empty">No exhibits yet</li>') + '</ul>' : '') + '</li>';
   }).join('') + '<li class="rescan"><button data-rescan title="Look for repos with exhibits in your code folders again">Rescan code folders</button></li>';
