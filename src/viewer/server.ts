@@ -5,7 +5,7 @@ import { basename, join } from 'node:path';
 import type { AddressInfo } from 'node:net';
 import { marked } from 'marked';
 import { userInfo } from 'node:os';
-import { addComment, updateThread } from '../comments.js';
+import { addComment, requestRefresh, updateThread } from '../comments.js';
 import { parseCanvas, textOf, type Manifest } from '../manifest.js';
 import { CAD_PAGE, vendorFile } from './cad.js';
 import { FORMAT_INFO, capabilitiesOf, kindOf } from '../kinds.js';
@@ -568,6 +568,23 @@ function json(res: ServerResponse, status: number, value: unknown) {
   send(res, status, JSON.stringify(value), { 'content-type': 'application/json; charset=utf-8' });
 }
 
+/** An exhibit's live data as the viewer shows it: each source and when its file last changed. */
+export interface LiveData {
+  sources: { file: string; server: string; tool: string; updatedAt?: string; version?: string; agent?: string }[];
+  /** The oldest of the files' update times: how fresh the page's data is as a whole. */
+  updatedAt?: string;
+}
+
+/** Undefined for an exhibit with no data sources, so those look exactly as before. */
+export async function liveData(store: Store, id: string, manifest: Manifest): Promise<LiveData | undefined> {
+  const sources = manifest.dataSources ?? [];
+  if (!sources.length) return undefined;
+  const updates = await store.fileUpdates(id, sources.map((s) => s.file));
+  const rows = sources.map((s) => ({ file: s.file, server: s.server, tool: s.tool, ...(updates[s.file] ? { updatedAt: updates[s.file].date, version: updates[s.file].version, agent: updates[s.file].agent } : {}) }));
+  const dates = rows.map((r) => r.updatedAt).filter((d): d is string => !!d).sort();
+  return { sources: rows, ...(dates.length ? { updatedAt: dates[0] } : {}) };
+}
+
 /** Where an agent is with a thread whose last word is the person's, as the comments panel shows it. */
 export type Progress =
   | { state: 'waiting' }
@@ -792,6 +809,7 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
           // Changes when anything but canvas.json changes, so moving a board doesn't reload the others.
           boardsKey: canvas ? boardsKey(snap.files, snap.manifest.entry) : undefined,
           comments: await withProgress(workspace.home.root, await store.comments(id), history),
+          liveData: await liveData(store, id, snap.manifest),
         });
       }
       const diff = p.match(/^\/api\/exhibits\/([a-z0-9-]+)\/diff$/);
@@ -926,6 +944,18 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
         provenance: { agent: `person:${person.name}`, task: 'Moved in the arteffect viewer' },
       });
       return json(res, 200, { version: next.version });
+    }
+
+    // The Refresh button: asks an agent for fresh live data, the way a comment does.
+    const refresh = p.match(/^\/api\/exhibits\/([a-z0-9-]+)\/refresh$/);
+    if (refresh) {
+      const files = Array.isArray(body.files) ? body.files.filter((f: unknown): f is string => typeof f === 'string') : undefined;
+      try {
+        return json(res, 200, await requestRefresh(workspace, refresh[1], person, files));
+      } catch (e) {
+        if (e instanceof NotFoundError) throw e;
+        return json(res, 400, { error: (e as Error).message });
+      }
     }
 
     const add = p.match(/^\/api\/exhibits\/([a-z0-9-]+)\/comments$/);

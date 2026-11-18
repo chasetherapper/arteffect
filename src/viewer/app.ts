@@ -254,6 +254,8 @@ export const APP_HTML = /* html */ `<!doctype html>
   .isl.dim { opacity: .45; }
   .isl .sep { flex: none; width: 1px; height: 16px; margin: 0 4px; background: var(--hair2); }
   .isl .lbl { padding: 0 8px 0 4px; color: var(--muted); font-size: 12.5px; }
+  .isl .live { display: inline-flex; align-items: center; gap: 6px; padding-left: 6px; font-variant-numeric: tabular-nums; }
+  .isl .live .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--live); }
   .isles .ib, .isles .tb, .isles .vm { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 28px; border: 0; border-radius: 8px; background: transparent; color: var(--soft); font-size: 13px; font-weight: 500; letter-spacing: -0.005em; white-space: nowrap; cursor: default; transition: background-color 180ms var(--fade), color 180ms var(--fade), transform 90ms var(--fade), opacity 160ms var(--fade); }
   .isles .ib { width: 28px; padding: 0; }
   .isles .tb, .isles .vm { padding: 0 10px; color: var(--fg); }
@@ -542,6 +544,8 @@ export const APP_HTML = /* html */ `<!doctype html>
     .isl.tc { top: 54px; }
     .stage.sheet, .editor, .body.hist { padding-top: 98px; }
     .cbtn .lbl { display: none; }
+    .isl .rs, .isl .rf span { display: none; }
+    .isles .tb.rf { padding: 0 6px; }
     .float .title, .float .agent { display: none; }
     body.h #top { flex-wrap: wrap; height: auto; row-gap: 6px; padding-top: 6px; }
     body.h #top .grow { display: none; }
@@ -1246,9 +1250,40 @@ function whereHtml() {
   if (state.edit) return '<span class="tb" style="cursor:default">' + J.clock + '<b>' + esc(v.label) + '</b></span><span class="lbl">Editing ' + esc(state.detail.manifest.entry) + '</span>';
   const when = v.h ? agoLong(v.h.date) + (whoMade(v.h) ? ' by ' + whoMade(v.h) : '') : '';
   let out = '<div class="menuwrap"><button class="vm" data-menu="versions" aria-haspopup="menu" aria-expanded="false" aria-label="' + esc(v.label + (when ? ', ' + when : '') + '. Versions and history') + '">' + J.clock + '<b>' + esc(v.label) + '</b>' + (readOnly() ? '<span class="old">Old</span>' : '') + '<span class="chev">' + J.chev + '</span></button><div id="versionsmenu"></div></div>';
+  if (state.tab !== 'history') out += liveHtml();
   if (state.detail.manifest.type === 'pdf' && state.tab !== 'history') out += SEP + '<span id="pdfpages" class="pdfp">' + pdfPagesHtml() + '</span>';
   if (isCanvas() && state.tab !== 'history' && state.detail.canvas.pages.length > 1) out += SEP + '<div class="menuwrap"><button class="vm" data-menu="pages" aria-haspopup="menu" aria-expanded="false"><span id="pagename"></span><span class="chev">' + J.chev + '</span></button><div id="pagesmenu"></div></div>';
   return out;
+}
+/** An open refresh request (the Refresh button's comment thread), if there is one. */
+function openRefresh() {
+  return (state.detail.comments || []).find((t) => t.status === 'open' && t.anchor && t.anchor.refresh) || null;
+}
+/** Live data: when the numbers were last saved, and a Refresh button that asks an agent for new ones. */
+function liveHtml() {
+  const live = state.detail.liveData;
+  if (!live) return '';
+  const files = live.sources.map((s) => s.file + ' from ' + s.server + ' ' + s.tool + (s.updatedAt ? ', ' + new Date(s.updatedAt).toLocaleString() : '')).join('; ');
+  const when = live.updatedAt ? 'Data ' + agoLong(live.updatedAt) : 'Data never refreshed';
+  const req = openRefresh();
+  const p = req && req.progress;
+  const status = !req ? '' : p && p.state === 'working' ? agentLabel(p.agent) + ' is refreshing' : p && p.state === 'picked' ? agentLabel(p.agent) + ' picked it up' : p && p.state === 'changed' ? 'Saved new data' : 'Refresh requested';
+  return SEP + '<span class="lbl live" id="livedata" data-tip="' + esc(files) + '"><i class="dot" aria-hidden="true"></i>' + esc(when) + '</span>' +
+    (readOnly() ? '' : req
+      ? '<span class="lbl rs" role="status">' + esc(status) + '</span>'
+      : '<button class="tb rf" data-refresh aria-label="Ask an agent to refresh the data">' + J.reload + '<span>Refresh</span></button>');
+}
+async function requestRefresh(b) {
+  if (b) b.disabled = true;
+  try {
+    const out = await post('/api/exhibits/' + encodeURIComponent(state.current) + '/refresh', {});
+    toast(out.existing ? 'A refresh is already waiting for an agent' : 'Asked an agent to refresh the data');
+    if (!state.detail.comments.some((t) => t.id === out.thread.id)) state.detail.comments.push(out.thread);
+    repaintBar();
+  } catch (e) {
+    toast('Could not ask for a refresh: ' + e.message);
+    if (b) b.disabled = false;
+  }
 }
 /** A PDF's page arrows and "3 of 12", once the frame has counted its pages. */
 function pdfPagesHtml() {
@@ -1452,6 +1487,7 @@ function wireBar() {
   bar.querySelectorAll('[data-menu]').forEach((b) => (b.onclick = () => { cv.menu = cv.menu === b.dataset.menu ? null : b.dataset.menu; paintMenus(); }));
   bar.querySelectorAll('[data-tool]').forEach((b) => (b.onclick = () => setTool(b.dataset.tool)));
   bar.querySelectorAll('[data-opt]').forEach((b) => (b.onclick = () => setView(b.dataset.opt, b.dataset.val)));
+  bar.querySelectorAll('[data-refresh]').forEach((b) => (b.onclick = () => requestRefresh(b)));
   bar.querySelectorAll('[data-reload]').forEach((b) => (b.onclick = () => { const f = $('#frame'); if (f) f.src = f.src; }));
   bar.querySelectorAll('[data-fit]').forEach((b) => (b.onclick = () => toFrame({ type: 'cad', fit: true })));
   bar.querySelectorAll('[data-edit]').forEach((b) => (b.onclick = startEdit));
