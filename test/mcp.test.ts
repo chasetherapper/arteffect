@@ -26,7 +26,7 @@ describe('MCP server', () => {
   it('lists the tools', async () => {
     const { tools } = await client.listTools();
     expect(tools.map((t) => t.name).sort()).toEqual([
-      'exhibit_create', 'exhibit_diff', 'exhibit_feedback_list', 'exhibit_feedback_reply', 'exhibit_feedback_working', 'exhibit_history', 'exhibit_list', 'exhibit_move', 'exhibit_patch', 'exhibit_read', 'exhibit_revert',
+      'exhibit_check', 'exhibit_create', 'exhibit_diff', 'exhibit_feedback_list', 'exhibit_feedback_reply', 'exhibit_feedback_working', 'exhibit_history', 'exhibit_kinds', 'exhibit_list', 'exhibit_move', 'exhibit_patch', 'exhibit_read', 'exhibit_revert',
     ]);
   });
 

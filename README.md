@@ -4,7 +4,7 @@ Open source, agent-agnostic tools for creating, versioning and reviewing the exh
 
 Any agent that speaks [MCP](https://modelcontextprotocol.io) (Claude Code, Cursor, Codex and others) can create an exhibit, edit it, see its history and roll it back. Every edit is a version you can diff, with a record of which agent made it and why.
 
-> Status: early. This has the exhibit format, the stores, the MCP server, the CLI, a live local viewer with comments, and hooks that bring comments to agents. The render check and PR previews come next.
+> Status: early. This has the exhibit format, the stores, the MCP server, the CLI, a live local viewer with comments, hooks that bring comments to agents, and a render check agents run before they show you an exhibit. PR previews come next.
 
 ## Quick start
 
@@ -41,7 +41,7 @@ A `canvas` exhibit is a set of pages, each holding artboards laid out on an infi
 ] }] }
 ```
 
-A canvas opens full screen with three tools: select (V) to drag artboards, comment (C) to point at an element and leave a comment on it, and interact (P) to click through the boards like a prototype. For a click-through prototype, one page that switches screens itself (an `html` exhibit, or that page on one board) feels most like the real app; separate boards suit side-by-side review, and in interact mode a link to another board's file (`href="next.html"`) or to `#board:<id>` moves the canvas to that board. Pan by scrolling or dragging the empty board, zoom with ctrl/cmd-scroll or the zoom menu (Shift+1 fits, Shift+0 is 100%), and double-click an artboard to use just that one. Moving an artboard saves a new version, credited to you; the other boards keep their state. The download button (⇧⌘E) saves a board or a whole page as a PNG, as does `arteffect export <id>`.
+A canvas opens full screen with three tools: select (V) to drag artboards, comment (C) to point at an element and leave a comment on it, and interact (P) to click through the boards like a prototype. For a click-through prototype, one page that switches screens itself (an `html` exhibit, or that page on one board) feels most like the real app; separate boards suit side-by-side review, and in interact mode a link to another board's file (`href="next.html"`) or to `#board:<id>` moves the canvas to that board. Pan by scrolling or dragging the empty board, zoom with ctrl/cmd-scroll or the zoom menu (Shift+1 fits, Shift+0 is 100%), and double-click an artboard to use just that one. An artboard with `"mode": "static"` is a picture of a screen: its own scripts don't run and it never takes clicks, even in interact mode, so it suits comparing options; comments still point at elements. Artboards are interactive by default. Moving an artboard saves a new version, credited to you; the other boards keep their state. The download button (⇧⌘E) saves a board or a whole page as a PNG, as does `arteffect export <id>`.
 
 ### Comments and feedback
 
@@ -77,7 +77,32 @@ Hooks see the environment the agent gives them. Codex runs hooks from its backgr
 - **Standard MCP.** Open feedback is the resource `arteffect://feedback` (and each exhibit is `arteffect://exhibit/{id}`). A client that subscribes gets `notifications/resources/updated` when someone comments. MCP leaves it to the client what to do next, and today clients don't start a new turn on their own.
 - **Claude Code channels** (research preview). The server declares the `claude/channel` capability and sends each new comment as a channel event when Claude was started with `claude --dangerously-load-development-channels server:arteffect`. The hooks above do the same job without the flag.
 
+## Render check
+
+Agents look at their own exhibit before they show it to you. `exhibit_check` (or `arteffect check <id>`) opens the exhibit in a headless browser exactly as the viewer shows it, through the same content server, sandbox and content security policy, and reports:
+
+- uncaught script errors and `console.error` / `console.warn` output, with the file and line
+- files the page asks for that aren't in the exhibit (404s)
+- loads the content security policy blocked, with the host to add to `permissions.network`
+- a blank page: no text, images, SVG or canvas drawn
+- content wider than the viewport (it scrolls sideways), naming the elements that stick out, and for artboards, content taller than the board
+
+Pages are checked at 1280px and at 390px (a phone); SVG, data and Mermaid exhibits at 1280px; each canvas artboard at its own size. The MCP tool returns a screenshot of each view as an image, so the agent sees what you'll see; the CLI saves them as PNGs and prints their paths (`--out dir` picks the folder, `--json` prints the report as JSON, and it exits 1 when there are errors). The server instructions and AGENTS.md ask agents to run it after every change. It uses the same Chrome, Chromium, Edge or Brave as `arteffect export` (or `$ARTEFFECT_BROWSER`); 3D models are not checked yet.
+
 ## How it works
+
+**Four kinds, named for what you do with them.** You never pick a file type: the format comes from the entry file's name, and the viewer gives each kind the same tools.
+
+| Kind | You | Formats |
+| --- | --- | --- |
+| Page | scroll | HTML (`.html`), Markdown (`.md`), tables (`.json`, `.csv`, `.tsv`) |
+| Picture | zoom, pan and pin comments | SVG, Mermaid (`.mmd`), images (`.png`, `.jpg`, `.gif`, `.webp`, `.avif`), PDF |
+| 3D | orbit | STEP, STL, OBJ, glTF/GLB, 3MF, PLY, IGES, BREP, optionally built from a CadQuery or OpenSCAD script |
+| Board | arrange and compare | `canvas.json`: pages of artboards, each an HTML file, static (to compare) or interactive (to click through) |
+
+What a format adds on top (a Source view, editing by hand, clicking through, pages) is listed once in [`src/kinds.ts`](src/kinds.ts).
+
+**Agents look up what to make.** Instead of memorizing every kind, an agent asks: `arteffect kinds "compare three pricing page options"` (or the `exhibit_kinds` tool) returns the best-fitting guide, such as a document, web page, table, drawing, diagram, image, PDF, CAD model, mockups to compare or a click-through prototype. Each guide says when to use it, when to pick something else, the files to write, the rules and a working example. `arteffect kinds` lists them all and `arteffect kinds show <id>` prints one. The catalog lives in [`src/catalog.ts`](src/catalog.ts) and reads formats and capabilities from `src/kinds.ts`.
 
 **An exhibit is a folder.** It holds an `exhibit.json` manifest and its files. Any tool can read or write one; see [`schema/exhibit.schema.json`](schema/exhibit.schema.json) and [`examples/`](examples).
 
@@ -91,7 +116,7 @@ launch-dashboard-3fa91c/
 | Field | Purpose |
 | --- | --- |
 | `id`, `name`, `description` | Identity and display |
-| `type` | `html`, `markdown`, `svg`, `data`, `canvas`, `cad` (a 3D model: STL, OBJ, glTF/GLB, 3MF, PLY, STEP, IGES or BREP) or `mermaid` (a Mermaid diagram; Markdown also draws `mermaid` code blocks) |
+| `type` | Optional: the entry's format (`html`, `markdown`, `data`, `svg`, `mermaid`, `image`, `pdf`, `cad` or `canvas`). Left out, it is worked out from the entry file's name. arteffect always writes it |
 | `source` | For a CAD model made from code: the script (`model.py` for CadQuery or build123d, `model.scad` for OpenSCAD) that exports the entry. `arteffect build <id>` reruns it and saves the new model; `arteffect write` of a changed script rebuilds in the same version |
 | `entry` | The file to render |
 | `data` | Named static data files the page reads |
@@ -111,9 +136,11 @@ The MCP server and the CLI show the current repo's exhibits and the home store t
 
 | Tool | What it does |
 | --- | --- |
-| `exhibit_create` | Make an exhibit from a name, a type and its files |
+| `exhibit_kinds` | Look up what to make: search guides by a plain description, or read one kind or guide in full with an example |
+| `exhibit_create` | Make an exhibit from a name and its files (the format comes from the file names) |
 | `exhibit_patch` | Exact find-and-replace edits, whole-file writes, deletes and manifest changes, as one new version. Pass `baseVersion` and a stale patch fails with the latest version attached. |
 | `exhibit_read` | Manifest and files, at the latest or any version |
+| `exhibit_check` | Render it in a headless browser as the viewer would, and get back errors, missing files, blocked loads, blank pages and overflow, with screenshots |
 | `exhibit_list` | Search across both stores |
 | `exhibit_history` | Versions, with agent, model and task |
 | `exhibit_diff` | Unified diff between versions |
@@ -123,23 +150,29 @@ The MCP server and the CLI show the current repo's exhibits and the home store t
 | `exhibit_feedback_working` | Show the person you're working on a thread, with a short note (a heartbeat) |
 | `exhibit_feedback_reply` | Reply to a thread, or mark it addressed or resolved |
 
-Each exhibit is also an MCP resource at `arteffect://exhibit/{id}`. The server targets the 2026-07-28 MCP spec through the v2 TypeScript SDK and still serves 2025-era clients.
+Each exhibit is also an MCP resource at `arteffect://exhibit/{id}`, and each catalog entry at `arteffect://kinds/{id}`. The server targets the 2026-07-28 MCP spec through the v2 TypeScript SDK and still serves 2025-era clients.
 
 ## CLI
 
 The CLI covers what the MCP tools do, so any agent that can run a shell can make exhibits and answer comments.
 
 ```
+  arteffect kinds ["what you're making"] [--json]
+                                     List exhibit kinds and guides, or find the best fit for a description
+  arteffect kinds show <id> [--json] Print one guide or kind in full: when to use it, files, rules, example
   arteffect init [--repo]            Set up the home store (and this repo's exhibits/ folder with --repo)
   arteffect mcp [--repo <path>]      Start the MCP server over stdio
   arteffect dev [--port 4400]        Open the viewer: browse, preview and diff exhibits live
   arteffect ls [query]               List exhibits
   arteffect show <id> [--version v] [--out dir]
                                      Print an exhibit's manifest and files, or write its files to a folder
-  arteffect create --name <n> --type <t> <file|dir>... [--entry f] [--store home|repo] [--summary s]
+  arteffect create --name <n> <file|dir>... [--type t] [--entry f] [--store home|repo] [--summary s]
                                      Make an exhibit from local files (a folder adds its files)
   arteffect write <id> <file|dir>... [--delete path] [--summary s]
                                      Save local files into an exhibit as a new version
+  arteffect check <id> [--width 1280,390] [--board b | --page p] [--out dir] [--json]
+                                     Render an exhibit headlessly as the viewer shows it, report what's broken,
+                                     and save a screenshot of each view
   arteffect log <id>                 Show an exhibit's versions
   arteffect diff <id> <from> [to]    Diff two versions
   arteffect revert <id> <version>    Restore an earlier version as a new one
