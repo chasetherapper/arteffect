@@ -215,7 +215,7 @@ function fit() {
   const dist = r / Math.sin(THREE.MathUtils.degToRad(camera.fov / 2));
   camera.near = r / 100;
   camera.far = r * 100;
-  camera.position.set(1, 0.75, 1.1).normalize().multiplyScalar(dist * 1.05);
+  camera.position.set(1, 0.75, 1.1).normalize().multiplyScalar(dist * 1.2);
   camera.updateProjectionMatrix();
   controls.target.set(0, 0, 0);
   controls.update();
@@ -246,7 +246,7 @@ window.addEventListener('message', (e) => {
   if (m.bg && m.bg !== state.bg) { state.bg = m.bg; applyBg(); applyShade(); }
 });
 window.addEventListener('keydown', (e) => {
-  if (e.key === 'f' && !e.metaKey && !e.ctrlKey && !e.altKey) fit();
+  if ((e.key === 'f' || e.key === '!') && !e.metaKey && !e.ctrlKey && !e.altKey) fit();
 });
 
 // ---- comments on the model ------------------------------------------------------------
