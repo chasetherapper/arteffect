@@ -60,11 +60,9 @@ export const APP_HTML = /* html */ `<!doctype html>
   /* sidebar */
   #side { display: flex; flex-direction: column; min-height: 0; padding: 0 8px 10px; }
   .brand { flex: none; display: flex; align-items: center; gap: 2px; height: 44px; padding: 0 0 0 10px; user-select: none; -webkit-user-select: none; }
-  .brand .bm { position: relative; display: flex; color: var(--fg); }
   .brand .grow { flex: 1; align-self: stretch; }
   .brand .ib { width: 28px; height: 28px; border-radius: 7px; }
-  .conn { position: absolute; right: -1.5px; bottom: -1.5px; width: 6px; height: 6px; border-radius: 50%; background: var(--done); box-shadow: 0 0 0 1.5px var(--bg); transition: background-color 300ms var(--fade); }
-  .conn.on { background: var(--live); }
+  .conn { display: none; }
   #search { display: grid; grid-template-rows: 0fr; visibility: hidden; transition: grid-template-rows 260ms var(--move), visibility 0s 260ms; }
   #search.on { grid-template-rows: 1fr; visibility: visible; transition: grid-template-rows 260ms var(--move); }
   #search .sin { position: relative; min-height: 0; overflow: hidden; }
@@ -75,7 +73,7 @@ export const APP_HTML = /* html */ `<!doctype html>
   ul.list { list-style: none; margin: 0; padding: 2px 0 0; overflow: auto; flex: 1; display: flex; flex-direction: column; gap: 1px; }
   ul.list a { display: flex; align-items: center; gap: 9px; height: 30px; padding: 0 0 0 10px; border-radius: 7px; color: var(--soft); text-decoration: none; letter-spacing: -0.003em; transition: background-color 180ms var(--fade), box-shadow 220ms var(--fade), color 180ms var(--fade); }
   ul.list a .ti { flex: none; display: flex; color: var(--faint); transition: color 180ms var(--fade); }
-  ul.list a .name { flex: 0 1 auto; min-width: 0; padding-right: 14px; font-weight: 400; overflow: hidden; text-overflow: clip; white-space: nowrap; -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 14px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 14px), transparent); }
+  ul.list a .name { flex: 0 1 auto; min-width: 0; margin-right: 10px; font-weight: 400; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   ul.list a:hover { background: var(--row-hover); color: var(--fg); transition-duration: 70ms; }
   ul.list a:hover .ti { color: var(--soft); }
   ul.list a[aria-current="true"] { background: var(--panel); color: var(--fg); box-shadow: var(--lift); }
@@ -361,7 +359,7 @@ export const APP_HTML = /* html */ `<!doctype html>
   .xind.still { transition: none; }
   .xtabs { display: flex; align-items: center; gap: 3px; min-width: 0; overflow: hidden; }
   /* Tabs fit their names up to 196px. Not a flex-basis: the bar sizes itself from its tabs, so a long name can't leave a gap before +. */
-  .xtab { position: relative; display: flex; align-items: center; gap: 7px; flex: 0 1 auto; max-width: 196px; min-width: 72px; height: 30px; padding: 0 14px 0 10px; border-radius: 8px; color: var(--soft); text-decoration: none; letter-spacing: -0.003em; -webkit-user-drag: none; transition: background-color 180ms var(--fade), color 180ms var(--fade), transform 320ms var(--move); }
+  .xtab { position: relative; display: flex; align-items: center; gap: 7px; flex: 0 1 auto; max-width: 196px; min-width: 72px; height: 30px; padding: 0 32px 0 10px; border-radius: 8px; color: var(--soft); text-decoration: none; letter-spacing: -0.003em; -webkit-user-drag: none; transition: background-color 180ms var(--fade), color 180ms var(--fade), transform 320ms var(--move); }
   .xtab:hover { background: var(--tab-hover); transition-duration: 70ms, 70ms, 320ms; }
   .xtab[aria-current="true"] { color: var(--fg); }
   .xtab[aria-current="true"]:hover { background: transparent; }
@@ -371,7 +369,8 @@ export const APP_HTML = /* html */ `<!doctype html>
   .xtab .ti { flex: none; display: flex; color: var(--faint); transition: color 180ms var(--fade); }
   .xtab:hover .ti { color: var(--soft); }
   .xtab[aria-current="true"] .ti { color: var(--fg); }
-  .xtab .n { flex: 0 1 auto; min-width: 0; padding-right: 14px; overflow: hidden; white-space: nowrap; -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 14px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 14px), transparent); }
+  /* Long names end in an ellipsis with a clear gap before the close button (a mask fade clipped mid-letter in WKWebView). */
+  .xtab .n { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .xtab .x { position: absolute; right: 5px; top: 5px; display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 5px; background: none; color: var(--muted); opacity: 0; transform: scale(.8); transition: opacity 140ms var(--fade), transform 200ms var(--move), background-color 120ms var(--fade), color 120ms var(--fade); }
   .xtab:hover .x, .xtab .x:focus-visible { opacity: 1; transform: none; }
   .xtab[aria-current="true"] .x { opacity: .5; transform: none; }
@@ -390,7 +389,6 @@ export const APP_HTML = /* html */ `<!doctype html>
   body.cmdnum .xtab .num, body.cmdnum ul.list .num { display: inline-block; flex: none; }
   body.cmdnum .xtab:has(.num) .ti, body.cmdnum ul.list a:has(.num) .ti { display: none; }
   #top > .menuwrap, #top > .ib { align-self: center; }
-  #top .topmark { flex: none; margin: 0 14px 0 0; color: var(--fg); }
   #top .grow { flex: 1; align-self: stretch; min-width: 12px; }
   #top > .ib, #top > .menuwrap > .ib { width: 30px; height: 30px; }
   #top > .ib:hover { background: var(--tab-hover); }
@@ -471,7 +469,6 @@ ${ONBOARDING_CSS}
 <body>
 <div class="dragstrip" data-tauri-drag-region></div>
 <header id="top" data-tauri-drag-region>
-  <svg class="mark topmark" width="16" height="16" viewBox="10 10 100 100" fill="currentColor" role="img" aria-label="arteffect" data-tauri-drag-region><rect x="12" y="12" width="18" height="18" rx="3"/><rect x="38" y="12" width="18" height="18" rx="3"/><rect x="64" y="12" width="18" height="18" rx="3"/><rect x="90" y="12" width="18" height="18" rx="3"/><rect x="12" y="38" width="18" height="18" rx="3"/><rect x="38" y="38" width="18" height="18" rx="3"/><rect x="64" y="38" width="18" height="18" rx="3"/><rect x="90" y="38" width="18" height="18" rx="3"/><rect x="12" y="64" width="18" height="18" rx="3"/><rect x="38" y="64" width="18" height="18" rx="3"/><rect x="90" y="64" width="18" height="18" rx="3"/><rect x="12" y="90" width="18" height="18" rx="3"/><rect x="38" y="90" width="18" height="18" rx="3"/><rect x="64" y="90" width="18" height="18" rx="3"/><rect x="90" y="90" width="18" height="18" rx="3"/></svg>
   <div class="xstrip"><span class="xind" id="xind" aria-hidden="true"></span><nav class="xtabs" id="xtabs" aria-label="Open exhibits"></nav></div>
   <button class="ib" id="addTab" aria-label="Open an exhibit" data-tip="Open an exhibit" aria-haspopup="dialog"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
   <span class="grow" data-tauri-drag-region></span>
@@ -480,7 +477,7 @@ ${ONBOARDING_CSS}
 </header>
 <nav id="side" aria-label="Exhibits">
   <div class="brand" data-tauri-drag-region>
-    <span class="bm"><svg class="mark" width="15" height="15" viewBox="10 10 100 100" fill="currentColor" role="img" aria-label="arteffect"><rect x="12" y="12" width="18" height="18" rx="3"/><rect x="38" y="12" width="18" height="18" rx="3"/><rect x="64" y="12" width="18" height="18" rx="3"/><rect x="90" y="12" width="18" height="18" rx="3"/><rect x="12" y="38" width="18" height="18" rx="3"/><rect x="38" y="38" width="18" height="18" rx="3"/><rect x="64" y="38" width="18" height="18" rx="3"/><rect x="90" y="38" width="18" height="18" rx="3"/><rect x="12" y="64" width="18" height="18" rx="3"/><rect x="38" y="64" width="18" height="18" rx="3"/><rect x="90" y="64" width="18" height="18" rx="3"/><rect x="12" y="90" width="18" height="18" rx="3"/><rect x="38" y="90" width="18" height="18" rx="3"/><rect x="64" y="90" width="18" height="18" rx="3"/><rect x="90" y="90" width="18" height="18" rx="3"/></svg><span class="conn" id="conn" title="Connecting"></span></span>
+    <span class="conn" id="conn" hidden></span>
     <span class="grow" data-tauri-drag-region></span>
     <button class="ib tip-end" id="searchBtn" aria-label="Search exhibits" aria-expanded="false" aria-controls="search" data-tip="Search (/)"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></svg></button>
     <button class="ib tip-end" data-settings aria-label="Settings" data-tip="Settings"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg></button>
