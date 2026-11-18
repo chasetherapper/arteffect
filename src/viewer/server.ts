@@ -8,6 +8,7 @@ import { userInfo } from 'node:os';
 import { addComment, updateThread } from '../comments.js';
 import { parseCanvas, textOf, type Manifest } from '../manifest.js';
 import { CAD_PAGE, vendorFile } from './cad.js';
+import { FORMAT_INFO, capabilitiesOf, kindOf } from '../kinds.js';
 import { NotFoundError, VersionConflictError, type ElementAnchor, type ModelAnchor, type Vec3 } from '../store.js';
 import { livePresence } from '../presence.js';
 import { isFresh, readActivity } from '../activity.js';
@@ -36,6 +37,11 @@ export interface ViewerOptions {
   port?: number;
   contentPort?: number;
   host?: string;
+  /**
+   * Watch the stores and rescan repos so open tabs update live (default true). Off for
+   * one-shot use, like a render check, that only needs the content server.
+   */
+  live?: boolean;
 }
 
 export interface Viewer {
@@ -64,6 +70,8 @@ const MIME: Record<string, string> = {
   jpeg: 'image/jpeg',
   gif: 'image/gif',
   webp: 'image/webp',
+  avif: 'image/avif',
+  pdf: 'application/pdf',
   glb: 'model/gltf-binary',
   gltf: 'model/gltf+json',
   bin: 'application/octet-stream',
@@ -114,6 +122,11 @@ function cadPolicy(csp: string): string {
   return csp.replace(/script-src ([^;]*)/, "script-src $1 'wasm-unsafe-eval' 'unsafe-eval'");
 }
 
+/** Only inspect.js runs: named by its full URL, since WebKit doesn't match 'self' in opaque-origin frames. */
+export function staticPolicy(csp: string, origin?: string): string {
+  return csp.replace(/script-src [^;]*/, `script-src ${origin ? origin + '/__arteffect/inspect.js' : "'none'"}`);
+}
+
 /** Mermaid draws in the page from text, using the vendored build on the content origin. */
 const mermaidScript = (theme: 'auto' | 'light' | 'dark') => {
   const t = theme === 'auto' ? "matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'default'" : theme === 'dark' ? "'dark'" : "'default'";
@@ -121,21 +134,32 @@ const mermaidScript = (theme: 'auto' | 'light' | 'dark') => {
 };
 
 /**
- * A standalone diagram fills the frame and pans and zooms: scroll or pinch to zoom
- * toward the pointer, drag to pan, double-click (or the bar's Fit) to fit it again.
+ * Every Picture (SVG, Mermaid, image, PDF) sits on the same stage: it fills the frame,
+ * scroll or pinch zooms toward the pointer, drag pans, double-click (or the toolbar's Fit)
+ * fits it again, and the toolbar's 100% shows it at its own size. Only how the picture is
+ * drawn and measured differs, in the script before this one, which calls ready().
  */
-const PANZOOM = String.raw`
-mermaid.initialize({ startOnLoad: false, securityLevel: 'strict', theme: THEME });
+const STAGE = String.raw`
 const stage = document.getElementById('stage');
-const pre = stage.querySelector('pre.mermaid');
+const pic = stage.querySelector('.pic');
 let x = 0, y = 0, k = 1, w = 0, h = 0;
-const apply = () => { pre.style.transform = 'translate(' + x + 'px,' + y + 'px) scale(' + k + ')'; };
+const listeners = [];
+const apply = () => { pic.style.transform = 'translate(' + x + 'px,' + y + 'px) scale(' + k + ')'; listeners.forEach((f) => f(k)); };
 function fit() {
+  if (!w) return;
+  if (window.fitPicture) return window.fitPicture();
   // Leave room for the viewer's floating toolbars above and below.
   const padX = 32, top = 64, bottom = 80, W = stage.clientWidth - padX * 2, H = stage.clientHeight - top - bottom;
   k = Math.min(W / w, H / h, 4);
   x = (stage.clientWidth - w * k) / 2;
   y = top + (H - h * k) / 2;
+  apply();
+}
+function actual() {
+  if (!w) return;
+  k = 1;
+  x = (stage.clientWidth - w) / 2;
+  y = Math.max(64, (stage.clientHeight - h) / 2);
   apply();
 }
 function zoomAt(f, cx, cy) {
@@ -145,45 +169,21 @@ function zoomAt(f, cx, cy) {
   k = nk;
   apply();
 }
-function size(refit) {
-  const svg = pre.querySelector('svg');
-  if (!svg) return;
-  const vb = svg.viewBox.baseVal;
-  w = vb && vb.width ? vb.width : svg.getBoundingClientRect().width;
-  h = vb && vb.height ? vb.height : svg.getBoundingClientRect().height;
-  svg.style.maxWidth = 'none';
-  svg.setAttribute('width', w);
-  svg.setAttribute('height', h);
-  if (refit) fit();
-  pre.style.visibility = 'visible';
+/** The drawing reports its size; the first time (or when asked) it is fitted. */
+function ready(width, height, refit) {
+  const grew = Math.abs(width - w) > 1 || Math.abs(height - h) > 1;
+  w = width; h = height;
+  if (refit || grew) fit();
+  pic.style.visibility = 'visible';
 }
-mermaid.run({ nodes: [pre] }).then(() => size(true));
-// While a person edits the source, the viewer sends drafts to redraw. A draft that doesn't
-// parse keeps the last good drawing and shows the error.
-let drafts = 0;
-const err = document.createElement('div');
-err.style.cssText = 'position:fixed;left:12px;right:12px;bottom:12px;padding:8px 10px;border-radius:6px;background:#fdecea;color:#8a1c12;font:12px/1.4 ui-monospace,Menlo,monospace;white-space:pre-wrap;display:none';
-document.body.append(err);
-window.addEventListener('message', async (e) => {
-  const m = e.data;
-  if (!m || m.arteffect !== 1 || m.type !== 'draft' || typeof m.text !== 'string') return;
-  const n = ++drafts;
-  try {
-    const out = await mermaid.render('draft' + n, m.text);
-    if (n !== drafts) return;
-    pre.innerHTML = out.svg;
-    err.style.display = 'none';
-    // Keep the person's zoom while the drawing keeps its size; refit when it grows or shrinks.
-    const ow = w, oh = h;
-    size(false);
-    if (Math.abs(w - ow) > 1 || Math.abs(h - oh) > 1) fit();
-  } catch (ex) {
-    if (n !== drafts) return;
-    err.textContent = String(ex && ex.message || ex).split('\n').slice(0, 4).join('\n');
-    err.style.display = 'block';
-    document.querySelectorAll('body > [id^="ddraft"]').forEach((el) => el.remove());
-  }
-});
+/** Fits one part of the picture (a PDF page) between the toolbars, keeping its column centered. */
+function show(el) {
+  const W = stage.clientWidth - 64, H = stage.clientHeight - 144;
+  k = Math.min(W / el.offsetWidth, H / el.offsetHeight, 4);
+  x = (stage.clientWidth - w * k) / 2;
+  y = 64 - el.offsetTop * k;
+  apply();
+}
 stage.addEventListener('wheel', (e) => {
   e.preventDefault();
   const r = stage.getBoundingClientRect();
@@ -207,24 +207,156 @@ const end = () => { drag = null; stage.classList.remove('dragging'); };
 stage.addEventListener('pointerup', end);
 stage.addEventListener('pointercancel', end);
 stage.addEventListener('dblclick', fit);
-window.addEventListener('resize', () => { if (w) fit(); });
+window.addEventListener('resize', fit);
 const center = (f) => zoomAt(f, stage.clientWidth / 2, stage.clientHeight / 2);
 window.addEventListener('keydown', (e) => {
   if (e.metaKey || e.ctrlKey || e.altKey) return;
   if (e.key === '+' || e.key === '=') center(1.25);
   else if (e.key === '-') center(0.8);
   else if (e.key === '0' || e.key === 'f' || e.key === '!') fit();
+  else if (e.key === ')') actual();
 });
 window.addEventListener('message', (e) => {
   const m = e.data;
   if (!m || m.type !== 'view') return;
   if (m.fit) fit();
+  if (m.actual) actual();
   if (m.zoom) center(m.zoom > 0 ? 1.25 : 0.8);
+  if (m.page && window.showPage) window.showPage(m.page);
 });
 `;
 
-function mermaidBlock(source: string, dark: boolean): string {
-  return `<div id="stage"><pre class="mermaid">${escapeHtml(source)}</pre></div><script src="/__arteffect/vendor/mermaid/mermaid.min.js"></script><script>${PANZOOM.replace('THEME', dark ? "'dark'" : "'default'")}</script>`;
+const STAGE_STYLE = `html,body{margin:0;height:100%;overflow:hidden}#stage{position:fixed;inset:0;overflow:hidden;cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none}#stage.dragging{cursor:grabbing}.pic{position:absolute;left:0;top:0;margin:0;transform-origin:0 0;visibility:hidden}.pic svg,.pic img{display:block}`;
+
+/** The stage page for a Picture: its body inside the stage, then the script that draws it. */
+function picturePage(title: string, body: string, script: string, bg: string, extra = '', head = ''): string {
+  const style = STAGE_STYLE + `body{${PICTURE_BG[bg] ?? PICTURE_BG.checker}}` + extra;
+  return page(title, `<div id="stage"><div class="pic">${body}</div></div>${head}<script>${STAGE}</script><script${script.trimStart().startsWith('import') ? ' type="module"' : ''}>${script}</script>`, style);
+}
+
+/** An SVG drawn inline, so each shape, group and label can be picked for a comment. */
+function svgPicture(title: string, source: string, bg: string): string {
+  return picturePage(title, inlineSvg(source), String.raw`
+const svg = pic.querySelector('svg');
+const vb = svg.viewBox && svg.viewBox.baseVal;
+const r = svg.getBoundingClientRect();
+const W = vb && vb.width ? vb.width : r.width || 300, H = vb && vb.height ? vb.height : r.height || 150;
+svg.setAttribute('width', W); svg.setAttribute('height', H); svg.style.maxWidth = 'none';
+ready(W, H, true);`, bg);
+}
+
+function imagePicture(title: string, entry: string, bg: string): string {
+  return picturePage(title, `<img alt="${escapeHtml(title)}" src="${escapeHtml(entry.split('/').map(encodeURIComponent).join('/'))}" draggable="false">`, String.raw`
+const img = pic.querySelector('img');
+const go = () => ready(img.naturalWidth || 300, img.naturalHeight || 150, true);
+img.complete ? go() : img.addEventListener('load', go);`, bg);
+}
+
+/** A Mermaid diagram: drawn from its text, redrawn from drafts while a person edits it. */
+function mermaidPicture(title: string, source: string, bg: string): string {
+  const theme = bg === 'dark' ? "'dark'" : "'default'";
+  return picturePage(title, `<pre class="mermaid">${escapeHtml(source)}</pre>`, String.raw`
+mermaid.initialize({ startOnLoad: false, securityLevel: 'strict', theme: ${theme} });
+const pre = pic.querySelector('pre.mermaid');
+function measure(refit) {
+  const svg = pre.querySelector('svg');
+  if (!svg) return;
+  const vb = svg.viewBox.baseVal;
+  const W = vb && vb.width ? vb.width : svg.getBoundingClientRect().width;
+  const H = vb && vb.height ? vb.height : svg.getBoundingClientRect().height;
+  svg.style.maxWidth = 'none';
+  svg.setAttribute('width', W);
+  svg.setAttribute('height', H);
+  ready(W, H, refit);
+}
+mermaid.run({ nodes: [pre] }).then(() => measure(true));
+// While a person edits the source, the viewer sends drafts to redraw. A draft that doesn't
+// parse keeps the last good drawing and shows the error.
+let drafts = 0;
+const err = document.createElement('div');
+err.style.cssText = 'position:fixed;left:12px;right:12px;bottom:12px;padding:8px 10px;border-radius:6px;background:#fdecea;color:#8a1c12;font:12px/1.4 ui-monospace,Menlo,monospace;white-space:pre-wrap;display:none';
+document.body.append(err);
+window.addEventListener('message', async (e) => {
+  const m = e.data;
+  if (!m || m.arteffect !== 1 || m.type !== 'draft' || typeof m.text !== 'string') return;
+  const n = ++drafts;
+  try {
+    const out = await mermaid.render('draft' + n, m.text);
+    if (n !== drafts) return;
+    pre.innerHTML = out.svg;
+    err.style.display = 'none';
+    // Keep the person's zoom while the drawing keeps its size; refit when it grows or shrinks.
+    measure(false);
+  } catch (ex) {
+    if (n !== drafts) return;
+    err.textContent = String(ex && ex.message || ex).split('\n').slice(0, 4).join('\n');
+    err.style.display = 'block';
+    document.querySelectorAll('body > [id^="ddraft"]').forEach((el) => el.remove());
+  }
+});`, bg, 'pre.mermaid{background:none}', '<script src="/__arteffect/vendor/mermaid/mermaid.min.js"></script>');
+}
+
+/**
+ * A PDF: each page drawn by pdf.js onto its own canvas, stacked with a gap, so a comment
+ * can point at a page. Pages redraw sharper as people zoom in. The page count and the page
+ * in view go to the viewer for its page menu.
+ */
+function pdfPicture(title: string, entry: string, bg: string): string {
+  const src = JSON.stringify(entry.split('/').map(encodeURIComponent).join('/'));
+  return picturePage(title, '', String.raw`
+import * as pdfjs from '/__arteffect/vendor/pdfjs/build/pdf.min.mjs';
+pdfjs.GlobalWorkerOptions.workerSrc = new URL('/__arteffect/vendor/pdfjs/build/pdf.worker.min.mjs', location.href).href;
+const GAP = 24;
+const say = (m) => parent.postMessage(Object.assign({ arteffect: 1 }, m), '*');
+const doc = await pdfjs.getDocument({ url: ${src}, isEvalSupported: false, disableFontFace: false }).promise;
+const pages = [];
+let top = 0, width = 0;
+for (let n = 1; n <= doc.numPages; n++) {
+  const page = await doc.getPage(n);
+  const vp = page.getViewport({ scale: 1 });
+  const c = document.createElement('canvas');
+  c.dataset.page = String(n);
+  c.setAttribute('aria-label', 'Page ' + n);
+  c.style.cssText = 'position:absolute;left:0;top:' + top + 'px;width:' + vp.width + 'px;height:' + vp.height + 'px;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.18)';
+  pic.append(c);
+  pages.push({ page, c, vp, scale: 0, top });
+  top += vp.height + GAP;
+  width = Math.max(width, vp.width);
+}
+for (const p of pages) p.c.style.left = (width - p.vp.width) / 2 + 'px';
+pic.style.width = width + 'px';
+pic.style.height = top - GAP + 'px';
+// Fit shows the page in view whole; the first view is page 1.
+let current = 1;
+window.fitPicture = () => show(pages[current - 1].c);
+ready(width, top - GAP, true);
+// Draw the pages in view at the zoom shown, a little ahead, and again when zoom settles.
+let busy = false, again = false, timer = 0;
+async function draw() {
+  if (busy) { again = true; return; }
+  busy = true;
+  const dpr = window.devicePixelRatio || 1;
+  const want = Math.min(Math.max(k, 0.25) * dpr, 6);
+  const view = stage.getBoundingClientRect();
+  current = 1;
+  for (const p of pages) {
+    const r = p.c.getBoundingClientRect();
+    if (r.top < view.height / 2) current = Number(p.c.dataset.page);
+    const near = r.bottom > -view.height && r.top < view.height * 2;
+    if (!near || Math.abs(p.scale - want) < want * 0.15) continue;
+    const vp = p.page.getViewport({ scale: want });
+    const c = p.c;
+    c.width = Math.ceil(vp.width); c.height = Math.ceil(vp.height);
+    await p.page.render({ canvas: c, canvasContext: c.getContext('2d'), viewport: vp }).promise.catch(() => {});
+    p.scale = want;
+  }
+  say({ type: 'pages', count: pages.length, current });
+  busy = false;
+  if (again) { again = false; draw(); }
+}
+listeners.push(() => { clearTimeout(timer); timer = setTimeout(draw, 120); });
+window.showPage = (n) => { const p = pages[Math.min(Math.max(n, 1), pages.length) - 1]; if (p) show(p.c); };
+draw();`, bg);
 }
 
 /** In edit mode, a Markdown page re-renders drafts the viewer sends while a person types. */
@@ -339,7 +471,7 @@ function tableHtml(t: { head: string[]; rows: string[][] }): string {
     .join('')}</tbody></table>`;
 }
 
-const SVG_BG: Record<string, string> = {
+const PICTURE_BG: Record<string, string> = {
   checker: 'background-color:#fff;background-image:linear-gradient(45deg,#eee 25%,transparent 25%,transparent 75%,#eee 75%),linear-gradient(45deg,#eee 25%,transparent 25%,transparent 75%,#eee 75%);background-size:20px 20px;background-position:0 0,10px 10px',
   light: 'background:#fff',
   dark: 'background:#1b1b1a',
@@ -402,9 +534,6 @@ export function inlineSvg(text: string, actual = false): string {
   });
 }
 
-/** Types a person can edit in the viewer: their entry file is the whole exhibit, as text. */
-const EDITABLE: string[] = ['markdown', 'mermaid'];
-const TYPE_NAMES: Record<string, string> = { html: 'HTML', svg: 'SVG', data: 'Data', canvas: 'Canvas', cad: 'CAD' };
 
 function vec3(v: unknown): Vec3 | undefined {
   if (!Array.isArray(v) || v.length !== 3 || !v.every((n) => typeof n === 'number' && Number.isFinite(n))) return undefined;
@@ -493,7 +622,9 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
       if (!match) return send(res, 404, 'Not found');
       const [, id, versionParam, rawPath] = match;
       const snap = await workspace.read(id, versionParam === 'latest' ? undefined : versionParam);
-      const csp = contentSecurityPolicy(snap.manifest, contentOrigin);
+      // A static artboard (?static=1) is a picture of a screen: only arteffect's own inspect.js
+      // may run in it, so the page's scripts don't, and people comment instead of clicking.
+      const csp = url.searchParams.has('static') ? staticPolicy(contentSecurityPolicy(snap.manifest, contentOrigin), contentOrigin) : contentSecurityPolicy(snap.manifest, contentOrigin);
       const headers = {
         'content-security-policy': csp,
         'x-content-type-options': 'nosniff',
@@ -516,25 +647,19 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
         const drafts = url.searchParams.has('edit') ? MARKDOWN_DRAFTS : '';
         return send(res, 200, html(page(snap.manifest.name, md + drafts)), { ...headers, 'content-type': MIME.html });
       }
-      if (isEntry && snap.manifest.type === 'mermaid') {
-        if (view === 'source') return send(res, 200, html(page(snap.manifest.name, `<pre>${escapeHtml(source)}</pre>`, SOURCE_STYLE)), { ...headers, 'content-type': MIME.html });
-        const dark = url.searchParams.get('bg') === 'dark';
-        const style = `html,body{margin:0;height:100%;overflow:hidden}body{background:${dark ? '#1b1b1a' : '#fff'}}#stage{position:fixed;inset:0;overflow:hidden;cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none}#stage.dragging{cursor:grabbing}pre.mermaid{position:absolute;left:0;top:0;margin:0;transform-origin:0 0;visibility:hidden}pre.mermaid svg{display:block}`;
-        return send(res, 200, html(page(snap.manifest.name, mermaidBlock(source, dark), style)), { ...headers, 'content-type': MIME.html });
-      }
       if (isEntry && snap.manifest.type === 'data') {
         const table = view === 'raw' ? null : tableRows(snap.manifest.entry, source);
         const body = table ? tableHtml(table) : `<pre>${escapeHtml(source)}</pre>`;
         return send(res, 200, html(page(snap.manifest.name, body, SOURCE_STYLE)), { ...headers, 'content-type': MIME.html });
       }
-      // The SVG is placed inline, so each shape, group and label can be picked for a comment.
-      // (Its file is still served as is below.)
-      if (path === '' && snap.manifest.type === 'svg') {
-        const actual = url.searchParams.get('zoom') === 'actual';
-        const bg = SVG_BG[url.searchParams.get('bg') ?? ''] ?? SVG_BG.checker;
-        const style = `html,body{margin:0;height:100%}body{display:grid;place-items:center;padding:16px;box-sizing:border-box;${bg};overflow:auto}svg[data-arteffect-root]{display:block;${actual ? 'max-width:none' : 'width:100%;height:100%'}}`;
-        return send(res, 200, html(page(snap.manifest.name, inlineSvg(source, actual), style)), { ...headers, 'content-type': MIME.html });
-      }
+      // Pictures share one stage (see STAGE). A Mermaid diagram also has its source to show.
+      // (Each entry file is still served as is at its own path below.)
+      const bg = url.searchParams.get('bg') ?? 'checker';
+      if (path === '' && snap.manifest.type === 'mermaid' && view === 'source') return send(res, 200, html(page(snap.manifest.name, `<pre>${escapeHtml(source)}</pre>`, SOURCE_STYLE)), { ...headers, 'content-type': MIME.html });
+      if (path === '' && snap.manifest.type === 'mermaid') return send(res, 200, html(mermaidPicture(snap.manifest.name, source, bg)), { ...headers, 'content-type': MIME.html });
+      if (path === '' && snap.manifest.type === 'svg') return send(res, 200, html(svgPicture(snap.manifest.name, source, bg)), { ...headers, 'content-type': MIME.html });
+      if (path === '' && snap.manifest.type === 'image') return send(res, 200, html(imagePicture(snap.manifest.name, snap.manifest.entry, bg)), { ...headers, 'content-type': MIME.html });
+      if (path === '' && snap.manifest.type === 'pdf') return send(res, 200, html(pdfPicture(snap.manifest.name, snap.manifest.entry, bg)), { ...headers, 'content-type': MIME.html });
       // A 3D model: a viewer page that fetches the model file from next to it. It does its
       // own picking (faces and edges), so inspect.js isn't added.
       // A model made from code shows its script with ?view=source.
@@ -655,6 +780,8 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
         const canvas = snap.manifest.type === 'canvas' ? parseCanvas(textOf(snap.files[snap.manifest.entry]), snap.files) : undefined;
         return json(res, 200, {
           manifest: snap.manifest,
+          kind: kindOf(snap.manifest.type),
+          capabilities: capabilitiesOf(snap.manifest),
           version: latest.version,
           shownVersion: snap.version,
           store: snap.store,
@@ -759,7 +886,7 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
       const id = edit[1];
       const store = workspace.storeFor(id);
       const snap = await store.read(id);
-      if (!EDITABLE.includes(snap.manifest.type)) return json(res, 400, { error: `${TYPE_NAMES[snap.manifest.type] ?? snap.manifest.type} exhibits can't be edited here yet` });
+      if (!FORMAT_INFO[snap.manifest.type].capabilities.handEdit) return json(res, 400, { error: `${FORMAT_INFO[snap.manifest.type].label} exhibits can't be edited here yet` });
       if (typeof body.content !== 'string' || typeof body.baseVersion !== 'string') return json(res, 400, { error: 'content and baseVersion are required' });
       const path = snap.manifest.entry;
       try {
@@ -886,12 +1013,13 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
       if (cur.mtimeMs !== prev.mtimeMs) schedule();
     });
   }
-  for (const s of workspace.stores()) watchStore(s);
-  await refreshRepos().catch(() => 0);
+  const live = opts.live !== false;
+  if (live) for (const s of workspace.stores()) watchStore(s);
+  if (live) await refreshRepos().catch(() => 0);
   // Repos gain exhibits (and new repos appear) while the viewer runs.
-  const rescan = setInterval(() => void refreshRepos().catch(() => 0), 5 * 60_000);
+  const rescan = live ? setInterval(() => void refreshRepos().catch(() => 0), 5 * 60_000) : undefined;
   // Hand-overs and "working" heartbeats live outside the exhibits; a change refreshes the open one.
-  const signals = ['delivered.json', 'activity.json'].map((f) => join(workspace.home.root, f));
+  const signals = live ? ['delivered.json', 'activity.json'].map((f) => join(workspace.home.root, f)) : [];
   for (const f of signals) {
     watchFile(f, { interval: 1000 }, (cur, prev) => {
       if (cur.mtimeMs !== prev.mtimeMs) schedule();

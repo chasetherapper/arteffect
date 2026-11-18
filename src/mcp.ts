@@ -2,11 +2,14 @@ import { McpServer, ResourceTemplate, type CallToolResult } from '@modelcontextp
 import { z } from 'zod';
 import { agentDisplayName } from './agent-names.js';
 import { ExhibitTypeSchema, ProvenanceSchema, describeFiles } from './manifest.js';
+import { KINDS, KIND_INFO, kindOf } from './kinds.js';
+import { GUIDES, KIND_ENTRIES, catalogOverview, formatEntry, formatSearch, lookupEntry, searchCatalog } from './catalog.js';
 import { VersionConflictError, type ExhibitSnapshot, type HandEditNotice } from './store.js';
 import { Workspace } from './workspace.js';
 import { listFeedback, updateThread, type FeedbackItem } from './comments.js';
 import { claimFeedback, noteRepo } from './delivery.js';
 import { markWorking } from './activity.js';
+import { checkExhibit, formatReport } from './check.js';
 import { SUPPORTED_PROTOCOL_VERSIONS } from '@modelcontextprotocol/server';
 import type { FeedbackEvent } from './channel.js';
 
@@ -19,11 +22,10 @@ When you work in a git repo, new exhibits go to that repo's exhibits/ folder by 
 - Before making something new, call exhibit_list to see if an exhibit already exists that you should update instead.
 - Edit with exhibit_patch using exact find-and-replace edits, and pass the baseVersion you read so you never overwrite someone else's change.
 - Pass provenance (your agent name, model and task) on every write so people can see who changed what.
-- After creating or changing one, tell the user its id and that they can view it with "arteffect dev".
-- For UI design and iteration, use type "canvas": canvas.json holds pages of artboards, and each artboard shows its own HTML file at a position and size on the canvas, e.g. {"pages":[{"id":"main","name":"Main","artboards":[{"id":"home","name":"Home","file":"boards/home.html","x":0,"y":0,"width":1280,"height":800}]}]}. To iterate, add a new artboard and file next to the old one (x + width + 80) instead of overwriting it, so people can compare. For a click-through prototype, build one self-contained page that switches screens with state (like a small app): use type "html", or put that page on a single canvas board when people should compare it with other versions. Use one board per screen only to review screens side by side; such boards can link to each other (a link to another board's file, href=\"b.html\", or to #board:<id> moves the canvas there in the Interact tool).
-- For flowcharts, sequence, state, ER and other diagrams, use type "mermaid" with the Mermaid source in diagram.mmd. Markdown exhibits also draw \`\`\`mermaid code blocks as diagrams.
-- For 3D models and CAD parts, use type "cad" with the model file as the entry (STL, OBJ, glTF, 3MF, PLY, STEP, IGES or BREP). The viewer shows it in 3D with solid, edges and wireframe shading. Text formats (ASCII STL, OBJ, glTF, STEP) can be written with these tools; binary files go through the CLI: "arteffect create --name <n> --type cad part.glb".
-- Make CAD models in code whenever you can, so every change is a reviewable script edit: write a CadQuery (or build123d) model.py that exports a STEP file to the path in the ARTEFFECT_OUTPUT environment variable (e.g. cq.exporters.export(part, os.environ["ARTEFFECT_OUTPUT"])), or an OpenSCAD model.scad. Put the dimensions as named parameters at the top, and name the part (e.g. export cq.Assembly().add(part, name="bracket")) so comments on a face say which part they're on. Create it with "arteffect create --name <n> --type cad model.py --source model.py", which runs the script and saves model.step next to it. To change the model (including for a comment on a face or edge), edit model.py: either "arteffect show <id> --out dir", edit dir/model.py, then "arteffect write <id> dir/model.py", which rebuilds model.step into the same version; or exhibit_patch then "arteffect build <id>". Pass --python <path> (or set ARTEFFECT_PYTHON) when CadQuery lives in its own environment. An existing CAD exhibit gets a script with "arteffect write <id> model.py" then "arteffect build <id> --source model.py".
+- After creating or changing one, call exhibit_check before you tell the user it's ready. It opens the exhibit in a headless browser the way the viewer shows it and returns script errors, missing files, blocked loads, blank pages and sideways overflow, with a screenshot of each view. Fix what it finds and check again.
+- Then tell the user its id and that they can view it with "arteffect dev".
+- Before making something new, look up what to make: call exhibit_kinds with a short description of it (e.g. "compare three pricing page options"). It returns the best fit (a document, web page, table, drawing, diagram, image, PDF, CAD model, mockups to compare or a click-through prototype) with when to use it, the files to write, the rules and a working example. You don't pick a type: arteffect works out the format from the entry file's name. There are four kinds: Page (scrolls), Picture (zoom and pan), 3D (orbit) and Board (several screens side by side, static to compare or interactive to click through).
+- Text files go through these tools. Binary files (images, PDFs, binary meshes) or files already on disk go through the CLI: "arteffect create --name <n> <file>".
 - People leave comments in the viewer. Call exhibit_feedback_list to see open feedback, make the change, then exhibit_feedback_reply with status "addressed" and a short note on what you changed. A comment pinned to an element includes its selector and HTML: change that element.`;
 
 const storeArg = z.enum(['home', 'repo']);
@@ -132,11 +134,11 @@ export function createServer(opts: ServerOptions = {}): McpServer {
         'Save something you made (a page, dashboard, document, diagram or data file) as a new arteffect exhibit with version history. Use this instead of a built-in artifact when the user wants to keep, review or reuse it. Returns its id and first version. Inside a git repo it is saved to the repo\'s exhibits/ folder by default; pass store "home" for something not about this repo.',
       inputSchema: z.object({
         name: z.string().describe('Display name'),
-        type: ExhibitTypeSchema.describe('html, markdown, svg, data, canvas (pages of artboards for UI design; see the server instructions), cad (a 3D model: STL, OBJ, glTF, 3MF, PLY, STEP, IGES or BREP, shown in a 3D viewer), or mermaid (a Mermaid diagram in diagram.mmd)'),
         files: z
           .record(z.string(), z.string())
-          .describe('Map of relative file path to text content. Must include the entry file (index.html, index.md, index.svg, data.json, canvas.json, model.step or diagram.mmd by default) and, for a canvas, every artboard file. Text only: for a binary model (binary STL, GLB, 3MF) or a file already on disk, run `arteffect create --type cad <file>` instead.'),
-        entry: z.string().optional().describe('File to render, if not the default for the type'),
+          .describe('Map of relative file path to text content, including the file to show (e.g. index.md, index.html, data.csv, index.svg, diagram.mmd, model.step, canvas.json) and, for a board, every artboard file. Text only: for an image, a PDF, a binary mesh or a file already on disk, run `arteffect create --name <n> <file>` instead.'),
+        entry: z.string().optional().describe('The file to show, when there are several files and none has a default name like index.html or index.md. Its name sets the format.'),
+        type: ExhibitTypeSchema.optional().describe('Rarely needed: the format, when the entry file name doesn\'t say it.'),
         description: z.string().optional(),
         tags: z.array(z.string()).optional(),
         data: z.record(z.string(), z.string()).optional().describe('Named data files the page reads, e.g. {"sales": "data/sales.json"}'),
@@ -155,7 +157,7 @@ export function createServer(opts: ServerOptions = {}): McpServer {
           permissions: args.network ? { network: args.network } : undefined,
         });
         await noteRepo(snap.manifest.id, ws.repoPath);
-        return { content: [text(`Created ${snap.manifest.id} at version ${short(snap.version)} in the ${snap.store} store.`)], structuredContent: brief(snap) };
+        return { content: [text(`Created ${snap.manifest.id} at version ${short(snap.version)} in the ${snap.store} store. Call exhibit_check to see it rendered before you show it to the user.`)], structuredContent: brief(snap) };
       }),
   );
 
@@ -212,8 +214,38 @@ export function createServer(opts: ServerOptions = {}): McpServer {
         const touched = new Set([...(args.edits ?? []), ...(args.writes ?? [])].map((c) => c.path));
         const stale = source && touched.has(source) && !touched.has(entry) ? ` ${entry} is now older than ${source}: run "arteffect build ${args.id}" to rebuild it.` : '';
         return {
-          content: [text(`${args.id} is now at version ${short(snap.version)}.${stale}`), ...noticeContent(args.id, hand)],
+          content: [text(`${args.id} is now at version ${short(snap.version)}.${stale} Call exhibit_check to see it rendered.`), ...noticeContent(args.id, hand)],
           structuredContent: { ...brief(snap), ...(hand ? { handEdits: hand } : {}) },
+        };
+      }),
+  );
+
+  server.registerTool(
+    'exhibit_check',
+    {
+      title: 'Check exhibit',
+      description:
+        'Render an exhibit in a headless browser exactly as the viewer shows it (same sandbox and content security policy) and report what is broken: uncaught script errors, console errors, missing files (404), requests blocked because a host is not in permissions.network, a blank page, and content wider than the viewport. Returns a screenshot of each view so you can see it. Call it after every create or patch, before telling the user the exhibit is ready. Pages are checked at 1280px and 390px wide; canvas artboards at their own size. Needs Chrome, Chromium, Edge or Brave on the machine.',
+      inputSchema: z.object({
+        id: z.string(),
+        version: z.string().optional().describe('Version to check (default: the latest)'),
+        widths: z.array(z.number().int().min(100).max(4000)).max(4).optional().describe('Viewport widths for page exhibits, e.g. [1280, 390]'),
+        page: z.string().optional().describe('Canvas only: check just this page'),
+        board: z.string().optional().describe('Canvas only: check just this artboard'),
+        screenshots: z.boolean().optional().describe('Return screenshots (default true)'),
+        repo: repoArg,
+      }),
+      annotations: { readOnlyHint: true },
+    },
+    (args) =>
+      run(async () => {
+        const report = await checkExhibit(await workspace(args.repo), args.id, { version: args.version, widths: args.widths, page: args.page, board: args.board, screenshot: args.screenshots !== false });
+        const images = report.views.filter((v) => v.png).slice(0, MAX_CHECK_IMAGES).map((v) => ({ type: 'image' as const, data: v.png!.toString('base64'), mimeType: 'image/png' }));
+        const more = report.views.filter((v) => v.png).length - images.length;
+        const summary = formatReport(report) + (more > 0 ? `\n\n(${more} more screenshot${more === 1 ? '' : 's'} not attached; pass board or page to see them.)` : '');
+        return {
+          content: [text(summary), ...images],
+          structuredContent: { ...report, views: report.views.map(({ png: _, ...v }) => v) },
         };
       }),
   );
@@ -242,11 +274,12 @@ export function createServer(opts: ServerOptions = {}): McpServer {
     'exhibit_list',
     {
       title: 'List exhibits',
-      description: 'List exhibits across the home store and the repo store, newest first. Filter by text, tag, type or store.',
+      description: 'List exhibits across the home store and the repo store, newest first. Filter by text, tag, kind (page, picture, 3d, board) or store.',
       inputSchema: z.object({
         query: z.string().optional().describe('Matches id, name, description and tags'),
         tag: z.string().optional(),
-        type: ExhibitTypeSchema.optional(),
+        kind: z.enum(KINDS).optional().describe('page (scrolls: documents, web pages, tables), picture (zooms: SVG, diagrams, images, PDFs), 3d (CAD models) or board (canvases of screens)'),
+        type: ExhibitTypeSchema.optional().describe('A file format, e.g. markdown or pdf'),
         store: storeArg.optional(),
         repo: repoArg,
       }),
@@ -255,7 +288,7 @@ export function createServer(opts: ServerOptions = {}): McpServer {
     (args) =>
       run(async () => {
         const items = await (await workspace(args.repo)).list(args);
-        const lines = items.map((a) => `${a.id}  ${a.type}  ${a.store}  ${short(a.version)}  ${a.name}`);
+        const lines = items.map((a) => `${a.id}  ${KIND_INFO[a.kind].label}  ${a.store}  ${short(a.version)}  ${a.name}`);
         return {
           content: [text(lines.length ? lines.join('\n') : 'No exhibits yet.')],
           structuredContent: { exhibits: items },
@@ -427,6 +460,48 @@ export function createServer(opts: ServerOptions = {}): McpServer {
     return {};
   });
 
+  server.registerTool(
+    'exhibit_kinds',
+    {
+      title: 'Look up exhibit kinds',
+      description:
+        'Find out what to make and how before you create an exhibit. Pass query (what you are making, in plain words) to get the best-fitting guide in full: when to use it, the files to write, rules and a working example. Pass id (a guide like "mockups" or "diagram", or a kind: page, picture, 3d, board) to read one entry. Pass neither for the whole catalog.',
+      inputSchema: z.object({
+        query: z.string().optional().describe('What you are making, e.g. "a flowchart of the signup process" or "three options for the pricing page"'),
+        id: z.string().optional().describe('An entry to read in full, e.g. "prototype", "document", "board"'),
+      }),
+      annotations: { readOnlyHint: true },
+    },
+    async (args) =>
+      run(async () => {
+        if (args.id) {
+          const entry = lookupEntry(args.id);
+          if (!entry) throw new Error(`No catalog entry "${args.id}".\n\n${catalogOverview()}`);
+          return { content: [text(formatEntry(entry))] };
+        }
+        if (args.query) {
+          const hits = searchCatalog(args.query);
+          return { content: [text(formatSearch(args.query, hits))], structuredContent: { hits } };
+        }
+        return { content: [text(catalogOverview())] };
+      }),
+  );
+
+  server.registerResource(
+    'kind',
+    new ResourceTemplate('arteffect://kinds/{id}', {
+      list: async () => ({
+        resources: [...KIND_ENTRIES, ...GUIDES].map((e) => ({ uri: `arteffect://kinds/${e.id}`, name: e.id, title: e.title, description: e.summary, mimeType: 'text/markdown' })),
+      }),
+    }),
+    { title: 'Exhibit kind', description: 'How to make one kind of exhibit: when to use it, its files, rules and an example', mimeType: 'text/markdown' },
+    async (uri, vars) => {
+      const entry = lookupEntry(String(vars.id));
+      if (!entry) throw new Error(`No catalog entry "${vars.id}"`);
+      return { contents: [{ uri: uri.href, mimeType: 'text/markdown', text: formatEntry(entry) }] };
+    },
+  );
+
   server.registerResource(
     'exhibit',
     new ResourceTemplate('arteffect://exhibit/{id}', {
@@ -454,6 +529,9 @@ export function createServer(opts: ServerOptions = {}): McpServer {
   return server;
 }
 
+/** Screenshots attached to one exhibit_check result, to keep it a reasonable size. */
+const MAX_CHECK_IMAGES = 6;
+
 function text(t: string) {
   return { type: 'text' as const, text: t };
 }
@@ -463,7 +541,7 @@ function short(v: string) {
 }
 
 function brief(s: ExhibitSnapshot) {
-  return { id: s.manifest.id, name: s.manifest.name, type: s.manifest.type, version: s.version, store: s.store, files: Object.keys(s.files) };
+  return { id: s.manifest.id, name: s.manifest.name, kind: kindOf(s.manifest.type), type: s.manifest.type, version: s.version, store: s.store, files: Object.keys(s.files) };
 }
 
 function full(s: ExhibitSnapshot) {
