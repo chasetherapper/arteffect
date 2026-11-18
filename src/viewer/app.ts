@@ -361,6 +361,8 @@ export const APP_HTML = /* html */ `<!doctype html>
   .hl.on { opacity: 1; }
   .hl.snap { transition: opacity 120ms; }
   .ab.live .ab-hit { display: none; }
+  /* A static artboard is a picture of a screen: it never takes clicks, even in Play. */
+  .cv.tool-play .ab.static .ab-hit { display: block; cursor: default; }
   .cv.panning iframe, .cv.dragging iframe { pointer-events: none; }
   .pin { position: absolute; width: 28px; height: 28px; margin: -28px 0 0 0; padding: 0; border: 2px solid #fff; border-radius: 50% 50% 50% 0; background: var(--accent); color: #fff; font-size: 12px; font-weight: 600; line-height: 24px; text-align: center; transform: scale(var(--inv, 1)); transform-origin: 0 100%; box-shadow: 0 2px 6px rgb(0 0 0 / 18%); z-index: 2; }
   .pin.addressed { background: var(--live); }
@@ -1906,7 +1908,7 @@ function paintCanvas() {
       node.innerHTML = '<div class="ab-label"></div><div class="ab-body"><iframe sandbox="allow-scripts allow-popups allow-forms"></iframe><div class="ab-hit"></div></div><div class="hl"></div><div class="pins"></div>';
       world.appendChild(node);
     }
-    const src = base + b.file.split('/').map(encodeURIComponent).join('/') + '?inspect=1';
+    const src = base + b.file.split('/').map(encodeURIComponent).join('/') + '?inspect=1' + (b.mode === 'static' ? '&static=1' : '');
     const frame = node.querySelector('iframe');
     // Keep a board's page when only the layout changed (a move saves a new version, but the
     // board's files are the same), so moving one board doesn't reload every other one.
@@ -1921,6 +1923,7 @@ function paintCanvas() {
     node.querySelector('.ab-label').textContent = b.name;
     node.classList.toggle('sel', cv.sel === b.id && cv.live !== b.id);
     node.classList.toggle('live', cv.live === b.id);
+    node.classList.toggle('static', b.mode === 'static');
   }
   world.querySelectorAll('.ab').forEach((n) => { if (!keep.has(n.dataset.board)) n.remove(); });
   paintPins();
@@ -2223,7 +2226,7 @@ async function onUp() {
 function onDouble(e) {
   if (cv.tool !== 'select' || e.target.closest('.cv-ui, .fb, .pin, .ab-label')) return;
   const board = boardAt(e.target);
-  if (!board) return;
+  if (!board || board.mode === 'static') return;
   cv.live = board.id;
   cv.sel = board.id;
   paintCanvas();

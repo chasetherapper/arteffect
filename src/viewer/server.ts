@@ -117,6 +117,11 @@ function cadPolicy(csp: string): string {
   return csp.replace(/script-src ([^;]*)/, "script-src $1 'wasm-unsafe-eval' 'unsafe-eval'");
 }
 
+/** Only inspect.js runs: named by its full URL, since WebKit doesn't match 'self' in opaque-origin frames. */
+export function staticPolicy(csp: string, origin?: string): string {
+  return csp.replace(/script-src [^;]*/, `script-src ${origin ? origin + '/__arteffect/inspect.js' : "'none'"}`);
+}
+
 /** Mermaid draws in the page from text, using the vendored build on the content origin. */
 const mermaidScript = (theme: 'auto' | 'light' | 'dark') => {
   const t = theme === 'auto' ? "matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'default'" : theme === 'dark' ? "'dark'" : "'default'";
@@ -612,7 +617,9 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
       if (!match) return send(res, 404, 'Not found');
       const [, id, versionParam, rawPath] = match;
       const snap = await workspace.read(id, versionParam === 'latest' ? undefined : versionParam);
-      const csp = contentSecurityPolicy(snap.manifest, contentOrigin);
+      // A static artboard (?static=1) is a picture of a screen: only arteffect's own inspect.js
+      // may run in it, so the page's scripts don't, and people comment instead of clicking.
+      const csp = url.searchParams.has('static') ? staticPolicy(contentSecurityPolicy(snap.manifest, contentOrigin), contentOrigin) : contentSecurityPolicy(snap.manifest, contentOrigin);
       const headers = {
         'content-security-policy': csp,
         'x-content-type-options': 'nosniff',
