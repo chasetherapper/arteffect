@@ -22,6 +22,7 @@ import { markWorking } from './activity.js';
 import { buildModel } from './build.js';
 import { exportCanvas } from './export.js';
 import { FORMATS, KIND_INFO, resolveFormat } from './kinds.js';
+import { GUIDES, KIND_ENTRIES, catalogOverview, formatEntry, formatSearch, lookupEntry, searchCatalog } from './catalog.js';
 import { ExhibitTypeSchema, decodeFile, describeFiles, type FileContent } from './manifest.js';
 import {
   cliCommand,
@@ -44,6 +45,11 @@ Start here:
                                      Pick where exhibits live, connect the agents on this machine
                                      (MCP server + hooks), and check that they work
   arteffect doctor                   Check every connected agent
+
+What to make:
+  arteffect kinds ["what you're making"] [--json]
+                                     List exhibit kinds and guides, or find the best fit for a description
+  arteffect kinds show <id> [--json] Print one guide or kind in full: when to use it, files, rules, example
 
 Usage:
   arteffect init [--repo]            Set up the home store (and this repo's exhibits/ folder with --repo)
@@ -177,6 +183,21 @@ async function main(argv: string[]) {
     return;
   }
   if (cmd === 'version' || cmd === '--version') return console.log(SERVER_VERSION);
+  if (cmd === 'kinds') {
+    // The catalog needs no store: agents look things up before anything exists.
+    if (rest[0] === 'show') {
+      if (!rest[1]) throw new Error('Usage: arteffect kinds show <id>');
+      const entry = lookupEntry(rest[1]);
+      if (!entry) throw new Error(`No catalog entry "${rest[1]}". Run arteffect kinds to see them all.`);
+      return console.log(values.json ? JSON.stringify(entry, null, 2) : formatEntry(entry));
+    }
+    if (rest.length) {
+      const query = rest.join(' ');
+      const hits = searchCatalog(query);
+      return console.log(values.json ? JSON.stringify({ query, hits }, null, 2) : formatSearch(query, hits));
+    }
+    return console.log(values.json ? JSON.stringify({ kinds: KIND_ENTRIES, guides: GUIDES }, null, 2) : catalogOverview());
+  }
 
   if (cmd === 'hooks') {
     if (rest[0] !== 'install') throw new Error('Usage: arteffect hooks install [--agent claude-code|codex|cursor|opencode|agents-md|all] [--user] [--remove]');

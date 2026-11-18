@@ -145,6 +145,10 @@ export const ArtboardSchema = z.object({
   y: z.number().finite().default(0),
   width: z.number().finite().min(40).max(10000).default(1280),
   height: z.number().finite().min(40).max(10000).default(800),
+  mode: z
+    .enum(['static', 'interactive'])
+    .optional()
+    .describe('"static": a picture of a screen to compare and comment on; its own scripts don\'t run. "interactive" (the default): a live screen people click through.'),
 });
 export type Artboard = z.infer<typeof ArtboardSchema>;
 
