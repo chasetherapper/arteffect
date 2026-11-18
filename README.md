@@ -168,6 +168,37 @@ Agent hooks (comments reach the agent on their own):
                                      Run as a hook: reads the agent's hook input on stdin
 ```
 
+## PR previews
+
+A GitHub Action in this repo draws every exhibit a pull request changes, as it was on the
+base and as it is on the PR, with a visual diff (changed pixels in magenta), in one comment
+that is updated on every push. A PR that changes no exhibit gets no comment.
+
+```yaml
+# .github/workflows/exhibit-preview.yml
+name: Exhibit preview
+on: pull_request
+permissions:
+  contents: write       # preview images are committed to the arteffect-previews branch
+  pull-requests: write  # to post the comment
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: chasetherapper/arteffect@main
+```
+
+Exhibits are drawn the way the viewer shows them (same content server, sandbox and content
+security policy) by the Chrome on the runner. The images live on a branch that is never
+checked out (`preview-branch`, default `arteffect-previews`), so the comment can show them.
+Inputs: `github-token`, `preview-branch`, `width` and `height` (viewport for pages, default
+1280x800), `browser`. PRs from forks get no preview, since their token can't push or
+comment. To preview locally: `npm run build && node dist/pr-preview-action.js --base main
+--head HEAD --out previews/`.
+
 ## Development
 
 ```sh
