@@ -109,7 +109,6 @@ export const APP_HTML = /* html */ `<!doctype html>
   .gfilter button:focus-visible, .rescan button:focus-visible { box-shadow: 0 0 0 1.5px var(--accent); }
   .gfilter { margin-bottom: 6px; }
   .rescan { margin-top: auto; padding-top: 14px; }
-  .fi .rs { color: var(--muted); font-weight: 400; }
   /* Quiet tooltips with the shortcut; the label stays the accessible name. */
   [data-tip] { position: relative; }
   [data-tip]::after { content: attr(data-tip); position: absolute; top: calc(100% + 8px); left: 50%; transform: translate(-50%, -3px); padding: 5px 8px; border-radius: 7px; background: var(--tip); color: var(--tip-fg); font-size: 11.5px; font-weight: 500; line-height: 1.3; white-space: nowrap; opacity: 0; pointer-events: none; z-index: 60; transition: opacity 120ms var(--fade), transform 200ms var(--move); }
@@ -391,24 +390,38 @@ export const APP_HTML = /* html */ `<!doctype html>
   #top > .ib:hover { background: var(--tab-hover); }
   #top > #addTab { margin-left: 4px; }
   #top > .ib + .ib { margin-left: 2px; }
-  /* ⌘K: find an exhibit, open it in a new tab or switch to its tab */
-  .finder-bg { align-items: flex-start; padding-top: 14vh; }
-  .finder { width: 560px; max-width: 100%; max-height: 64vh; display: flex; flex-direction: column; background: var(--panel); border-radius: 14px; box-shadow: var(--pop); overflow: hidden; }
-  .fq { display: flex; align-items: center; gap: 10px; padding: 0 14px; height: 52px; border-bottom: 1px solid var(--bg); color: var(--muted); }
-  .fq input { flex: 1; min-width: 0; height: 100%; border: 0; background: none; outline: none; font-size: 15px; color: var(--fg); }
-  .finder kbd { display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 20px; padding: 0 5px; border-radius: 5px; background: var(--hover); color: var(--soft); font: 11px ui-sans-serif, system-ui, sans-serif; }
-  .finder ul { list-style: none; margin: 0; padding: 6px; overflow: auto; flex: 1; }
-  .fi { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 10px; width: 100%; height: 36px; padding: 0 10px; border-radius: 8px; cursor: pointer; }
-  .fi.on { background: var(--hover); }
-  .fi .ti { flex: none; display: flex; color: var(--muted); }
-  .fi .t { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-  .fi .t .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .fi .go { flex: none; color: var(--muted); font-size: 12px; visibility: hidden; }
-  .fi.on .go { visibility: visible; }
-  .fi .tabdot { flex: none; font-size: 11px; color: var(--soft); padding: 1px 6px; border-radius: 5px; background: var(--hover); }
-  .fi.on .tabdot { display: none; }
-  .fhint { display: flex; gap: 14px; padding: 8px 14px; border-top: 1px solid var(--bg); color: var(--muted); font-size: 12px; }
-  .fhint span { display: inline-flex; align-items: center; gap: 4px; }
+  /* ⌘K: find an exhibit, open it in a new tab or switch to its tab. Quiet: no chips, no footer, no copy. */
+  .modal-bg.finder-bg { align-items: flex-start; padding-top: 16vh; background: rgb(0 0 0 / 16%); animation: fbg-in 160ms var(--fade); }
+  .finder { --pick: rgb(0 0 0 / 5.5%); width: 580px; max-width: 100%; display: flex; flex-direction: column; background: var(--panel); border-radius: 14px; overflow: hidden;
+    box-shadow: 0 0 0 0.5px rgb(0 0 0 / 12%), 0 2px 4px rgb(0 0 0 / 4%), 0 16px 40px -8px rgb(0 0 0 / 22%); animation: finder-in 200ms var(--move); transform-origin: 50% 0; }
+  @keyframes finder-in { from { opacity: 0; transform: translateY(-4px) scale(.985); } }
+  @keyframes fbg-in { from { background: transparent; } }
+  .fq { display: flex; align-items: center; gap: 11px; padding: 0 18px; height: 52px; color: var(--faint); }
+  .fq input { flex: 1; min-width: 0; height: 100%; border: 0; background: none; outline: none; font-size: 15px; letter-spacing: -0.005em; color: var(--fg); }
+  .fq input::placeholder { color: var(--faint); }
+  .fq input::-webkit-search-cancel-button { display: none; }
+  .flist { position: relative; overflow: auto; max-height: min(372px, 56vh); padding: 6px; border-top: 0.5px solid var(--sep); scrollbar-width: thin; }
+  .flist:empty, .finder.blank .flist { display: none; }
+  .flist ul { list-style: none; margin: 0; padding: 0; }
+  .flist .fh { padding: 10px 10px 4px; color: var(--faint); font-size: 11.5px; font-weight: 500; }
+  .flist .fh:first-child { padding-top: 4px; }
+  .fpick { position: absolute; left: 6px; right: 6px; top: 0; height: 34px; border-radius: 8px; background: var(--pick); pointer-events: none; transition: transform 140ms var(--move); }
+  .fpick.still { transition: none; }
+  .fi { all: unset; position: relative; box-sizing: border-box; display: flex; align-items: center; gap: 11px; width: 100%; height: 34px; padding: 0 10px; border-radius: 8px; cursor: default; color: var(--fg); }
+  .fi .ti { flex: none; display: flex; color: var(--faint); transition: color 120ms var(--fade); }
+  .fi.on .ti { color: var(--soft); }
+  .fi .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13.5px; }
+  .finder.q .fi .name { color: var(--soft); }
+  .fi .name b { font-weight: 500; color: var(--fg); }
+  .fi .dot { flex: none; width: 5px; height: 5px; border-radius: 50%; background: var(--faint); opacity: .7; }
+  .fi .ret { flex: none; display: flex; color: var(--faint); opacity: 0; transition: opacity 120ms var(--fade); }
+  .fi.on .ret { opacity: 1; }
+  .fi.on .dot { display: none; }
+  .fnone { padding: 22px 10px 24px; text-align: center; color: var(--faint); font-size: 13px; }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .finder { --pick: rgb(255 255 255 / 6.5%); background: #222220; box-shadow: 0 0 0 0.5px rgb(255 255 255 / 12%), 0 16px 48px -8px rgb(0 0 0 / 70%); } :root:not([data-theme="light"]) .finder-bg { background: rgb(0 0 0 / 36%); } }
+  :root[data-theme="dark"] .finder { --pick: rgb(255 255 255 / 6.5%); background: #222220; box-shadow: 0 0 0 0.5px rgb(255 255 255 / 12%), 0 16px 48px -8px rgb(0 0 0 / 70%); }
+  :root[data-theme="dark"] .finder-bg { background: rgb(0 0 0 / 36%); }
+  @media (prefers-reduced-motion: reduce) { .finder, .finder-bg { animation: none; } .fpick { transition: none; } }
   /* desktop app on macOS: the page draws under the window's title bar, next to its buttons */
   .dragstrip { display: none; }
   body.overlay:not(.h) .brand { padding-left: 76px; }
@@ -867,49 +880,79 @@ function openNext(i) {
 }
 const MOD = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl+';
 const finder = { sel: 0, items: [] };
+/** Wraps each place a search word matches in <b>, on the escaped name. */
+function markMatch(name, words) {
+  if (!words.length) return esc(name);
+  const lower = name.toLowerCase(), hit = new Array(name.length).fill(false);
+  for (const w of words) { let i = lower.indexOf(w); while (i >= 0) { for (let j = i; j < i + w.length; j++) hit[j] = true; i = lower.indexOf(w, i + w.length); } }
+  let out = '', on = false;
+  for (let i = 0; i < name.length; i++) { if (hit[i] !== on) { out += on ? '</b>' : '<b>'; on = hit[i]; } out += esc(name[i]); }
+  return out + (on ? '</b>' : '');
+}
+const RET = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 6v5a3 3 0 0 1-3 3H6"/><path d="M9.5 10.5L6 14l3.5 3.5"/></svg>';
 /** ⌘K: search every exhibit; Enter opens it in a new tab, or switches to its tab if it's open. */
 function togglePicker(on) {
   const open = !!$('#finder');
   if (on === false || (on === undefined && open)) { if (open) closeSettings(); return; }
   if (open) return $('#fq').focus();
   $('#modal').innerHTML = '<div class="modal-bg finder-bg" id="modalbg"><div class="finder" id="finder" role="dialog" aria-modal="true" aria-label="Open an exhibit">' +
-    '<div class="fq"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>' +
-    '<input id="fq" type="search" placeholder="Search exhibits by name, type or tag" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="true" aria-controls="flist" aria-autocomplete="list"><kbd>esc</kbd></div>' +
-    '<ul id="flist" role="listbox" aria-label="Exhibits"></ul>' +
-    '<div class="fhint"><span><kbd>↑</kbd><kbd>↓</kbd> move</span><span><kbd>↵</kbd> ' + (horizontal() ? 'open or switch to tab' : 'open') + '</span><span><kbd>' + MOD + 'K</kbd> close</span></div></div></div>';
+    '<div class="fq"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></svg>' +
+    '<input id="fq" type="search" placeholder="Search exhibits" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="true" aria-controls="flist" aria-autocomplete="list"></div>' +
+    '<div class="flist" id="flist" role="listbox" aria-label="Exhibits"></div></div></div>';
   const bg = $('#modalbg');
   bg.onclick = (e) => { if (e.target === bg) closeSettings(); };
-  const q = $('#fq');
+  const q = $('#fq'), box = $('#finder'), list = $('#flist');
   finder.sel = 0;
-  const label = (a) => !horizontal() ? 'Open' : a.id === state.current ? 'Current tab' : prefs.open.includes(a.id) ? 'Switch to tab' : 'Open in new tab';
+  const tip = (a) => !horizontal() ? 'Open' : a.id === state.current ? 'Current tab' : prefs.open.includes(a.id) ? 'Switch to tab' : 'Open in a new tab';
+  const row = (a, i, words, dot) => '<li role="option" id="fo' + i + '" aria-selected="' + (i === finder.sel) + '"><button class="fi' + (i === finder.sel ? ' on' : '') + '" data-i="' + i + '" tabindex="-1" title="' + esc(tip(a)) + '">' +
+    '<span class="ti" aria-label="' + esc(TYPE[a.type] || a.type) + '">' + (TYPE_ICON[a.type] || '') + '</span><span class="name">' + markMatch(a.name, words) + '</span>' +
+    (dot ? '<span class="dot" aria-hidden="true"></span>' : '') + '<span class="ret">' + RET + '</span></button></li>';
+  const pick = (still) => {
+    const el = list.querySelector('.fi.on'), hl = list.querySelector('.fpick');
+    if (!hl) return;
+    hl.style.display = el ? '' : 'none';
+    if (!el) return;
+    hl.classList.toggle('still', !!still);
+    hl.style.transform = 'translateY(' + el.offsetTop + 'px)';
+    q.setAttribute('aria-activedescendant', el.parentNode.id);
+  };
   const paint = () => {
     const s = q.value.toLowerCase().trim();
     const words = s.split(/ +/).filter(Boolean);
-    finder.items = state.exhibits.filter((a) => {
+    box.classList.toggle('q', !!s);
+    let items = state.exhibits.filter((a) => {
       const hay = [a.id, a.name, a.description, a.type, TYPE[a.type], a.store, repoName(repoOf(a)), ...(a.tags || [])].join(' ').toLowerCase();
       return words.every((w) => hay.includes(w));
     });
     // Best name matches first: exact, then prefix, then every word in the name.
     const rank = (a) => { const n = a.name.toLowerCase(); return n === s ? 0 : n.startsWith(s) ? 1 : words.every((w) => n.includes(w)) ? 2 : 3; };
-    if (s) finder.items.sort((x, y) => rank(x) - rank(y));
-    // With nothing typed, open tabs come first, in tab order.
-    if (!s && horizontal()) finder.items.sort((x, y) => (prefs.open.includes(x.id) ? prefs.open.indexOf(x.id) : 1e9) - (prefs.open.includes(y.id) ? prefs.open.indexOf(y.id) : 1e9));
-    finder.sel = Math.min(finder.sel, Math.max(0, finder.items.length - 1));
-    $('#flist').innerHTML = finder.items.length
-      ? finder.items.map((a, i) => '<li role="option" aria-selected="' + (i === finder.sel) + '"><button class="fi' + (i === finder.sel ? ' on' : '') + '" data-i="' + i + '" tabindex="-1"><span class="ti">' + (TYPE_ICON[a.type] || '') + '</span><span class="t" title="' + esc(TYPE[a.type] || a.type) + '"><span class="name">' + esc(a.name) + '</span></span>' +
-        (horizontal() && prefs.open.includes(a.id) ? '<span class="tabdot">' + (a.id === state.current ? 'Current' : 'Open') + '</span>' : '') + '<span class="go">' + label(a) + ' ↵</span></button></li>').join('')
-      : '<li class="side-empty">' + (state.exhibits.length ? 'No exhibits match.' : 'No exhibits yet.') + '</li>';
-    $('#flist').querySelectorAll('[data-i]').forEach((b) => {
-      b.onclick = () => choose(Number(b.dataset.i));
-      b.onmousemove = () => { if (finder.sel !== Number(b.dataset.i)) move(Number(b.dataset.i) - finder.sel); };
-    });
+    if (s) items.sort((x, y) => rank(x) - rank(y));
+    // With nothing typed, open tabs come first in tab order, under their own heading.
+    const tabs = !s && horizontal() ? prefs.open.map((id) => items.find((a) => a.id === id)).filter(Boolean) : [];
+    if (tabs.length) items = tabs.concat(items.filter((a) => !tabs.includes(a)));
+    finder.items = items;
+    finder.sel = Math.min(finder.sel, Math.max(0, items.length - 1));
+    const rows = (from, to, dots) => '<ul role="presentation">' + items.slice(from, to).map((a, k) => row(a, from + k, words, dots && horizontal() && prefs.open.includes(a.id))).join('') + '</ul>';
+    list.innerHTML = !items.length
+      ? '<div class="fnone">' + (state.exhibits.length ? 'No matches' : 'No exhibits yet') + '</div>'
+      : '<div class="fpick still" aria-hidden="true"></div>' + (tabs.length && tabs.length < items.length
+        ? '<div class="fh" role="presentation">Tabs</div>' + rows(0, tabs.length) + '<div class="fh" role="presentation">Library</div>' + rows(tabs.length, items.length)
+        : rows(0, items.length, true));
+    list.scrollTop = 0;
+    pick(true);
   };
-  const move = (by) => {
+  const move = (by, wrap = true) => {
     if (!finder.items.length) return;
-    finder.sel = (finder.sel + by + finder.items.length) % finder.items.length;
-    $('#flist').querySelectorAll('.fi').forEach((b, i) => { b.classList.toggle('on', i === finder.sel); b.parentNode.setAttribute('aria-selected', String(i === finder.sel)); });
-    const on = $('#flist .fi.on');
-    if (on) on.scrollIntoView({ block: 'nearest' });
+    const n = finder.items.length, to = finder.sel + by;
+    finder.sel = wrap ? (to + n) % n : Math.max(0, Math.min(n - 1, to));
+    list.querySelectorAll('.fi').forEach((b, i) => { b.classList.toggle('on', i === finder.sel); b.parentNode.setAttribute('aria-selected', String(i === finder.sel)); });
+    pick(Math.abs(by) > 1 && wrap);
+    const on = list.querySelector('.fi.on');
+    if (!on) return;
+    // Keep the selected row in view, with its heading when it is the first under one.
+    const top = on.offsetTop - (on.parentNode.previousElementSibling ? 0 : 30), bottom = on.offsetTop + on.offsetHeight + 6;
+    if (top < list.scrollTop + 6) list.scrollTop = Math.max(0, top - 6);
+    else if (bottom > list.scrollTop + list.clientHeight) list.scrollTop = bottom - list.clientHeight;
   };
   const choose = (i) => {
     const a = finder.items[i];
@@ -917,6 +960,16 @@ function togglePicker(on) {
     closeSettings();
     if (a.id !== state.current) location.hash = '#/' + a.id;
   };
+  // Hover selects only when the pointer really moves, not when rows scroll under a still pointer.
+  let last = '';
+  list.onmousemove = (e) => {
+    const at = e.clientX + ',' + e.clientY;
+    if (at === last) return;
+    last = at;
+    const b = e.target.closest('.fi');
+    if (b && Number(b.dataset.i) !== finder.sel) move(Number(b.dataset.i) - finder.sel, false);
+  };
+  list.onclick = (e) => { const b = e.target.closest('.fi'); if (b) choose(Number(b.dataset.i)); };
   q.oninput = () => { finder.sel = 0; paint(); };
   q.onkeydown = (e) => {
     if (e.key === 'ArrowDown' || (e.ctrlKey && e.key === 'n')) { e.preventDefault(); move(1); }
