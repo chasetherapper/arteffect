@@ -79,6 +79,17 @@ Hooks see the environment the agent gives them. Codex runs hooks from its backgr
 
 ## How it works
 
+**Four kinds, named for what you do with them.** You never pick a file type: the format comes from the entry file's name, and the viewer gives each kind the same tools.
+
+| Kind | You | Formats |
+| --- | --- | --- |
+| Page | scroll | HTML (`.html`), Markdown (`.md`), tables (`.json`, `.csv`, `.tsv`) |
+| Picture | zoom, pan and pin comments | SVG, Mermaid (`.mmd`), images (`.png`, `.jpg`, `.gif`, `.webp`, `.avif`), PDF |
+| 3D | orbit | STEP, STL, OBJ, glTF/GLB, 3MF, PLY, IGES, BREP, optionally built from a CadQuery or OpenSCAD script |
+| Board | arrange and compare | `canvas.json`: pages of artboards, each an HTML file |
+
+What a format adds on top (a Source view, editing by hand, clicking through, pages) is listed once in [`src/kinds.ts`](src/kinds.ts).
+
 **An exhibit is a folder.** It holds an `exhibit.json` manifest and its files. Any tool can read or write one; see [`schema/exhibit.schema.json`](schema/exhibit.schema.json) and [`examples/`](examples).
 
 ```
@@ -91,7 +102,7 @@ launch-dashboard-3fa91c/
 | Field | Purpose |
 | --- | --- |
 | `id`, `name`, `description` | Identity and display |
-| `type` | `html`, `markdown`, `svg`, `data`, `canvas`, `cad` (a 3D model: STL, OBJ, glTF/GLB, 3MF, PLY, STEP, IGES or BREP) or `mermaid` (a Mermaid diagram; Markdown also draws `mermaid` code blocks) |
+| `type` | Optional: the entry's format (`html`, `markdown`, `data`, `svg`, `mermaid`, `image`, `pdf`, `cad` or `canvas`). Left out, it is worked out from the entry file's name. arteffect always writes it |
 | `source` | For a CAD model made from code: the script (`model.py` for CadQuery or build123d, `model.scad` for OpenSCAD) that exports the entry. `arteffect build <id>` reruns it and saves the new model; `arteffect write` of a changed script rebuilds in the same version |
 | `entry` | The file to render |
 | `data` | Named static data files the page reads |
@@ -111,7 +122,7 @@ The MCP server and the CLI show the current repo's exhibits and the home store t
 
 | Tool | What it does |
 | --- | --- |
-| `exhibit_create` | Make an exhibit from a name, a type and its files |
+| `exhibit_create` | Make an exhibit from a name and its files (the format comes from the file names) |
 | `exhibit_patch` | Exact find-and-replace edits, whole-file writes, deletes and manifest changes, as one new version. Pass `baseVersion` and a stale patch fails with the latest version attached. |
 | `exhibit_read` | Manifest and files, at the latest or any version |
 | `exhibit_list` | Search across both stores |
@@ -136,7 +147,7 @@ The CLI covers what the MCP tools do, so any agent that can run a shell can make
   arteffect ls [query]               List exhibits
   arteffect show <id> [--version v] [--out dir]
                                      Print an exhibit's manifest and files, or write its files to a folder
-  arteffect create --name <n> --type <t> <file|dir>... [--entry f] [--store home|repo] [--summary s]
+  arteffect create --name <n> <file|dir>... [--type t] [--entry f] [--store home|repo] [--summary s]
                                      Make an exhibit from local files (a folder adds its files)
   arteffect write <id> <file|dir>... [--delete path] [--summary s]
                                      Save local files into an exhibit as a new version

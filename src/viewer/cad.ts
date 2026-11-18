@@ -14,6 +14,7 @@ const ROOTS: Record<string, string> = {
   occt: dirname(require.resolve('occt-import-js')), // .../occt-import-js/dist/occt-import-js.js
   mermaid: dirname(require.resolve('mermaid')), // .../mermaid/dist/mermaid.core.mjs
   marked: dirname(require.resolve('marked')), // .../marked/lib/marked.esm.js
+  pdfjs: dirname(dirname(require.resolve('pdfjs-dist'))), // .../pdfjs-dist/build/pdf.mjs
 };
 /** Only these parts of each package are served. */
 const ALLOWED: Record<string, RegExp> = {
@@ -21,8 +22,9 @@ const ALLOWED: Record<string, RegExp> = {
   occt: /^occt-import-js\.(js|wasm)$/,
   mermaid: /^mermaid\.min\.js$/,
   marked: /^marked\.umd\.js$/,
+  pdfjs: /^build\/pdf(\.worker)?\.min\.mjs$/,
 };
-const TYPES: Record<string, string> = { js: 'text/javascript; charset=utf-8', wasm: 'application/wasm' };
+const TYPES: Record<string, string> = { js: 'text/javascript; charset=utf-8', mjs: 'text/javascript; charset=utf-8', wasm: 'application/wasm' };
 
 /** Reads a vendored viewer file, e.g. "three/build/three.module.js", or undefined if it isn't one. */
 export async function vendorFile(path: string): Promise<{ body: Buffer; type: string } | undefined> {
