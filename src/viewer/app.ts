@@ -10,33 +10,46 @@ export const APP_HTML = /* html */ `<!doctype html>
 <style>
   :root {
     color-scheme: light;
-    --bg: #efefed; --panel: #ffffff; --fg: #1f1f1e; --soft: #5c5c58; --muted: #74746f; --line: #e6e6e3;
+    --bg: #efefed; --panel: #ffffff; --fg: #1f1f1e; --soft: #5c5c58; --muted: #64645f; --faint: #8c8c86; --line: #e6e6e3;
     --hover: #f4f4f2; --sel: #e4e4e1; --ghost: #fafaf9; --bar: #e6e6e3;
     --accent: #4f5bd5; --accent-soft: #eef0fd; --live: #1f9d55; --done: #b9b9b4;
     --add: #e7f5ea; --add-fg: #145c2c; --del: #fdecec; --del-fg: #a40e26;
     --ring: 0 0 0 1px rgb(0 0 0 / 6%); --float: 0 0 0 1px rgb(0 0 0 / 6%), 0 2px 8px rgb(0 0 0 / 6%); --pop: 0 0 0 1px rgb(0 0 0 / 6%), 0 8px 24px rgb(0 0 0 / 12%);
+    /* nav: one raised surface means selected, a tint means hover */
+    --tab-hover: rgb(255 255 255 / 55%); --row-hover: rgb(0 0 0 / 4.5%); --press: rgb(0 0 0 / 6%); --sep: rgb(0 0 0 / 10%); --hair: rgb(0 0 0 / 8%);
+    --lift: 0 0 0 0.5px rgb(0 0 0 / 10%), 0 1px 1px rgb(0 0 0 / 4%), 0 2px 6px -1px rgb(0 0 0 / 8%);
+    --drag: 0 0 0 0.5px rgb(0 0 0 / 10%), 0 8px 20px -6px rgb(0 0 0 / 25%);
+    --tip: #1f1f1e; --tip-fg: #ffffff;
+    --move: cubic-bezier(.32, .72, 0, 1); --fade: cubic-bezier(.2, 0, 0, 1);
   }
   @media (prefers-color-scheme: dark) {
     :root:not([data-theme="light"]) {
       color-scheme: dark;
-      --bg: #141413; --panel: #1c1c1b; --fg: #ececea; --soft: #b4b4ae; --muted: #9a9a94; --line: #2c2c2a;
+      --bg: #141413; --panel: #1c1c1b; --fg: #ececea; --soft: #b4b4ae; --muted: #9a9a94; --faint: #76766f; --line: #2c2c2a;
       --hover: #262624; --sel: #2e2e2b; --ghost: #20201f; --bar: #0e0e0d;
       --accent: #8d96f0; --accent-soft: #262a4a; --live: #3fbf75; --done: #5a5a56;
       --add: #12261a; --add-fg: #6fdd8b; --del: #2d1517; --del-fg: #ff8a8a;
       --ring: 0 0 0 1px rgb(255 255 255 / 7%); --float: 0 0 0 1px rgb(255 255 255 / 8%), 0 2px 8px rgb(0 0 0 / 40%); --pop: 0 0 0 1px rgb(255 255 255 / 8%), 0 8px 24px rgb(0 0 0 / 50%);
+      --tab-hover: rgb(255 255 255 / 5%); --row-hover: rgb(255 255 255 / 5%); --press: rgb(255 255 255 / 9%); --sep: rgb(255 255 255 / 9%); --hair: rgb(255 255 255 / 7%);
+      --lift: 0 0 0 0.5px rgb(255 255 255 / 10%), 0 1px 2px rgb(0 0 0 / 50%), 0 4px 10px -4px rgb(0 0 0 / 60%);
+      --drag: 0 0 0 0.5px rgb(255 255 255 / 12%), 0 10px 24px -6px rgb(0 0 0 / 70%);
+      --tip: #ececea; --tip-fg: #141413;
     }
   }
   * { box-sizing: border-box; }
   html, body { height: 100%; margin: 0; }
-  body { font: 13px/1.45 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--fg); background: var(--bg); display: grid; grid-template-columns: 260px minmax(0, 1fr); }
+  body { font: 13px/1.45 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--fg); background: var(--bg); display: grid; grid-template-columns: 252px minmax(0, 1fr); -webkit-font-smoothing: antialiased; }
   body.focus { grid-template-columns: minmax(0, 1fr); }
   body.focus #side { display: none; }
   button, input, textarea { font: inherit; color: inherit; }
   button { cursor: pointer; }
   svg { display: block; flex: none; }
   .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-  .ib { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border: 0; border-radius: 8px; background: none; color: var(--soft); text-decoration: none; }
-  .ib:hover { background: var(--hover); }
+  .ib { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border: 0; border-radius: 8px; background: none; color: var(--soft); text-decoration: none; transition: background-color 180ms var(--fade), color 180ms var(--fade); }
+  .ib:hover { background: var(--hover); color: var(--fg); transition-duration: 70ms; }
+  .ib:active { background: var(--press); }
+  .ib:focus-visible { outline: none; box-shadow: 0 0 0 1.5px var(--accent); }
+  #side .ib:hover { background: var(--row-hover); }
   .ib[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); }
   .tb { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 9px; border: 0; border-radius: 8px; background: none; color: var(--soft); white-space: nowrap; }
   .tb:hover { background: var(--hover); }
@@ -45,45 +58,71 @@ export const APP_HTML = /* html */ `<!doctype html>
   .dot.on { background: var(--live); box-shadow: 0 0 0 3px color-mix(in srgb, var(--live) 20%, transparent); }
 
   /* sidebar */
-  #side { display: flex; flex-direction: column; min-height: 0; padding: 14px 10px; gap: 2px; }
-  .brand { display: flex; align-items: center; gap: 8px; padding: 0 4px 12px 8px; font-weight: 600; font-size: 14px; }
-  .brand .ib { width: 28px; height: 28px; }
-  .brand .ib[data-settings] { margin-left: auto; }
-  .conn { width: 6px; height: 6px; border-radius: 50%; background: var(--done); }
+  #side { display: flex; flex-direction: column; min-height: 0; padding: 0 8px 10px; }
+  .brand { flex: none; display: flex; align-items: center; gap: 2px; height: 44px; padding: 0 0 0 10px; user-select: none; -webkit-user-select: none; }
+  .brand .bm { position: relative; display: flex; color: var(--fg); }
+  .brand .grow { flex: 1; align-self: stretch; }
+  .brand .ib { width: 28px; height: 28px; border-radius: 7px; }
+  .conn { position: absolute; right: -1.5px; bottom: -1.5px; width: 6px; height: 6px; border-radius: 50%; background: var(--done); box-shadow: 0 0 0 1.5px var(--bg); transition: background-color 300ms var(--fade); }
   .conn.on { background: var(--live); }
-  #search { display: none; margin: 0 2px 8px; }
-  #search.on { display: block; }
-  #search input { width: 100%; height: 32px; padding: 0 10px; border: 0; border-radius: 8px; background: var(--panel); box-shadow: var(--ring); outline: none; }
-  ul.list { list-style: none; margin: 0; padding: 0; overflow: auto; flex: 1; }
-  ul.list a { display: flex; align-items: center; gap: 8px; padding: 7px 10px; border-radius: 8px; color: inherit; text-decoration: none; }
-  ul.list a .ti { flex: none; display: flex; color: var(--muted); }
-  ul.list a .name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  ul.list a:hover { background: var(--hover); }
-  ul.list a[aria-current="true"] { background: var(--sel); }
+  #search { display: grid; grid-template-rows: 0fr; visibility: hidden; transition: grid-template-rows 260ms var(--move), visibility 0s 260ms; }
+  #search.on { grid-template-rows: 1fr; visibility: visible; transition: grid-template-rows 260ms var(--move); }
+  #search .sin { position: relative; min-height: 0; overflow: hidden; }
+  #search .sin > svg { position: absolute; left: 10px; top: 10px; color: var(--muted); pointer-events: none; }
+  #search input { display: block; width: 100%; height: 30px; margin: 2px 0 10px; padding: 0 10px 0 30px; border: 0; border-radius: 7px; background: var(--panel); box-shadow: var(--lift); outline: none; font-size: 13px; }
+  #search input:focus-visible { box-shadow: var(--lift), 0 0 0 1.5px var(--accent); }
+  #search input::placeholder { color: var(--muted); }
+  ul.list { list-style: none; margin: 0; padding: 2px 0 0; overflow: auto; flex: 1; display: flex; flex-direction: column; gap: 1px; }
+  ul.list a { display: flex; align-items: center; gap: 9px; height: 30px; padding: 0 0 0 10px; border-radius: 7px; color: var(--soft); text-decoration: none; letter-spacing: -0.003em; transition: background-color 180ms var(--fade), box-shadow 220ms var(--fade), color 180ms var(--fade); }
+  ul.list a .ti { flex: none; display: flex; color: var(--faint); transition: color 180ms var(--fade); }
+  ul.list a .name { flex: 0 1 auto; min-width: 0; padding-right: 14px; font-weight: 400; overflow: hidden; text-overflow: clip; white-space: nowrap; -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 14px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 14px), transparent); }
+  ul.list a:hover { background: var(--row-hover); color: var(--fg); transition-duration: 70ms; }
+  ul.list a:hover .ti { color: var(--soft); }
+  ul.list a[aria-current="true"] { background: var(--panel); color: var(--fg); box-shadow: var(--lift); }
+  ul.list a[aria-current="true"] .ti { color: var(--fg); }
+  ul.list a:focus-visible { outline: none; box-shadow: 0 0 0 1.5px var(--accent); }
   .name { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .meta { color: var(--muted); font-size: 12px; }
-  .side-empty { color: var(--muted); padding: 8px 10px; }
-  ul.list ul { list-style: none; margin: 0 0 6px; padding: 0; }
-  ul.list a.away .name, ul.list a.away .ti { opacity: .62; }
-  .grp + .grp { margin-top: 2px; }
-  .gh { display: flex; align-items: center; gap: 2px; height: 30px; padding-right: 8px; border-radius: 8px; color: var(--soft); }
-  .gh:hover { background: var(--hover); }
-  .gh button { all: unset; box-sizing: border-box; cursor: pointer; display: flex; align-items: center; height: 30px; border-radius: 6px; }
-  .gh button:focus-visible { box-shadow: var(--ring); }
-  .gh .gt { width: 22px; justify-content: center; color: var(--muted); }
-  .gh .gt[aria-expanded="false"] svg { transform: rotate(-90deg); }
-  .gh .gn { flex: 1; min-width: 0; gap: 6px; font-size: 12px; }
+  .side-empty { color: var(--muted); padding: 6px 10px; font-size: 12px; }
+  ul.list ul { list-style: none; margin: 0; padding: 2px 0 0; display: flex; flex-direction: column; gap: 1px; }
+  ul.list a.away { opacity: .55; }
+  .grp + .grp { margin-top: 13px; }
+  .gh { display: flex; align-items: center; gap: 2px; height: 28px; padding: 0 8px 0 0; border-radius: 7px; color: var(--soft); transition: background-color 180ms var(--fade); }
+  .gh:hover { background: var(--row-hover); transition-duration: 70ms; }
+  .gh button { all: unset; box-sizing: border-box; cursor: default; display: flex; align-items: center; height: 28px; border-radius: 7px; }
+  .gh button:focus-visible { box-shadow: 0 0 0 1.5px var(--accent); }
+  .gh .gn { flex: 0 1 auto; min-width: 0; padding-left: 10px; font-size: 12px; letter-spacing: 0.005em; }
   .gh .gn .name { font-weight: 600; }
-  .gh .cnt { flex: none; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
-  .gfilter button, .rescan button { all: unset; box-sizing: border-box; cursor: pointer; display: flex; align-items: center; gap: 6px; width: 100%; padding: 6px 10px; border-radius: 8px; color: var(--muted); font-size: 12px; }
-  .gfilter button:hover, .rescan button:hover { background: var(--hover); color: var(--soft); }
-  .rescan { margin-top: 8px; }
+  .gh .gt { flex: none; width: 18px; justify-content: center; color: var(--muted); opacity: 0; transition: opacity 160ms var(--fade); }
+  .gh .gt svg { transition: transform 280ms var(--move); }
+  .gh:hover .gt, .gh .gt:focus-visible, .gh .gt[aria-expanded="false"] { opacity: 1; }
+  .gh .gt[aria-expanded="false"] svg { transform: rotate(-90deg); }
+  .gh .gm { position: relative; flex: 1; min-width: 24px; display: flex; justify-content: flex-end; align-items: center; height: 28px; overflow: hidden; color: var(--muted); font-size: 11.5px; font-variant-numeric: tabular-nums; }
+  .gh .cnt { flex: none; transition: opacity 160ms var(--fade), transform 220ms var(--move); }
+  .gh .br { position: absolute; right: 0; display: flex; align-items: center; gap: 4px; max-width: 100%; white-space: nowrap; opacity: 0; transform: translateX(4px); transition: opacity 160ms var(--fade), transform 220ms var(--move); }
+  .gh .br span { overflow: hidden; text-overflow: ellipsis; }
+  .gh:hover .gm:has(.br) .cnt { opacity: 0; transform: translateX(-4px); }
+  .gh:hover .br { opacity: 1; transform: none; transition-delay: 120ms; }
+  .gb { display: grid; grid-template-rows: 1fr; transition: grid-template-rows 280ms var(--move), opacity 200ms var(--fade); }
+  .gb > ul { min-height: 0; overflow: hidden; }
+  .grp.shut .gb { grid-template-rows: 0fr; opacity: 0; }
+  .gfilter button, .rescan button { all: unset; box-sizing: border-box; cursor: default; display: flex; align-items: center; gap: 8px; width: 100%; height: 28px; padding: 0 10px; border-radius: 7px; color: var(--muted); font-size: 12px; transition: background-color 180ms var(--fade), color 180ms var(--fade); }
+  .gfilter button:hover, .rescan button:hover { background: var(--row-hover); color: var(--soft); transition-duration: 70ms; }
+  .gfilter button:focus-visible, .rescan button:focus-visible { box-shadow: 0 0 0 1.5px var(--accent); }
+  .gfilter { margin-bottom: 6px; }
+  .rescan { margin-top: auto; padding-top: 14px; }
   .fi .rs { color: var(--muted); font-weight: 400; }
+  /* Quiet tooltips with the shortcut; the label stays the accessible name. */
+  [data-tip] { position: relative; }
+  [data-tip]::after { content: attr(data-tip); position: absolute; top: calc(100% + 8px); left: 50%; transform: translate(-50%, -3px); padding: 5px 8px; border-radius: 7px; background: var(--tip); color: var(--tip-fg); font-size: 11.5px; font-weight: 500; line-height: 1.3; white-space: nowrap; opacity: 0; pointer-events: none; z-index: 60; transition: opacity 120ms var(--fade), transform 200ms var(--move); }
+  [data-tip].tip-end::after { left: auto; right: 0; transform: translate(0, -3px); }
+  [data-tip]:hover::after { opacity: 1; transform: translate(-50%, 0); transition-delay: 450ms; }
+  [data-tip].tip-end:hover::after { transform: none; }
 
   /* card */
-  #main { min-width: 0; min-height: 0; padding: 12px 12px 12px 0; display: flex; }
+  #main { min-width: 0; min-height: 0; padding: 8px 8px 8px 0; display: flex; }
   body.focus #main { padding: 0; }
-  .card { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; background: var(--panel); border-radius: 12px; box-shadow: var(--ring); overflow: hidden; }
+  .card { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; background: var(--panel); border-radius: 10px; box-shadow: 0 0 0 0.5px var(--hair), 0 1px 2px rgb(0 0 0 / 4%); overflow: hidden; }
   .head { display: flex; align-items: center; gap: 8px; padding: 10px 12px 10px 20px; flex-wrap: wrap; }
   .head h1 { margin: 0; font-size: 14px; font-weight: 600; }
   .head .spacer { flex: 1; }
@@ -136,10 +175,19 @@ export const APP_HTML = /* html */ `<!doctype html>
   .av { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: 50%; background: var(--accent); color: #fff; font-size: 11px; font-weight: 600; }
   .av.addressed { background: var(--live); }
   .av.resolved { background: var(--done); }
-  .msg { display: flex; flex-direction: column; gap: 2px; padding-left: 10px; border-left: 2px solid var(--line); }
-  .msg b { font-size: 12px; font-weight: 600; }
-  .msg span { white-space: pre-wrap; word-break: break-word; }
+  .av.av-person { width: 20px; height: 20px; background: var(--sel); color: var(--soft); font-size: 10px; }
+  .av.av-agent { width: 20px; height: 20px; border-radius: 6px; background: #fff; color: #1f1f1e; box-shadow: 0 0 0 0.5px var(--hair), 0 1px 1px rgb(0 0 0 / 5%); }
+  .av.av-agent img { width: 13px; height: 13px; display: block; }
+  .av.av-agent svg { width: 12px; height: 12px; }
+  .msg { display: flex; gap: 8px; min-width: 0; }
+  .msg .av { margin-top: 1px; }
+  .msg .mb { flex: 1; min-width: 0; }
+  .msg .mh { display: flex; align-items: baseline; gap: 6px; height: 20px; line-height: 20px; }
+  .msg .mh b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .msg .mh time { flex: none; color: var(--faint); font-size: 12px; }
+  .msg .mt { white-space: pre-wrap; word-break: break-word; color: var(--fg); }
   .prog { display: inline-flex; align-items: baseline; gap: 6px; font-size: 12px; color: var(--soft); min-width: 0; }
+  .cv-pop > .prog { padding: 2px 4px 6px 32px; }
   .prog i { width: 7px; height: 7px; transform: translateY(-1px); border-radius: 50%; flex: none; background: var(--done); }
   .prog.waiting i { background: none; box-shadow: inset 0 0 0 1.5px var(--done); }
   .prog.picked i { background: #d29922; }
@@ -150,8 +198,12 @@ export const APP_HTML = /* html */ `<!doctype html>
   @media (prefers-reduced-motion: reduce) { .prog.working i { animation: none; } }
   .say { display: flex; align-items: center; gap: 6px; padding: 4px 4px 4px 10px; border-radius: 8px; background: var(--hover); }
   .say input { flex: 1; min-width: 0; border: 0; background: none; outline: none; height: 28px; }
-  .say .send { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border: 0; border-radius: 6px; background: var(--done); color: #fff; }
+  .say { transition: box-shadow 140ms var(--fade), background-color 140ms var(--fade); }
+  .say:focus-within { background: var(--panel); box-shadow: 0 0 0 1px var(--line), 0 0 0 3px var(--accent-soft); }
+  .say input::placeholder { color: var(--faint); }
+  .say .send { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border: 0; border-radius: 6px; background: none; color: var(--faint); transition: background-color 140ms var(--fade), color 140ms var(--fade), transform 140ms var(--move); }
   .say .send.ready { background: var(--fg); color: var(--panel); }
+  .say .send.ready:active { transform: scale(0.92); }
 
   /* exhibit bar: version on the left, this type's tools in the middle, comments on the right */
   .xbar { position: relative; z-index: 8; flex: none; display: flex; align-items: center; gap: 10px; height: 48px; padding: 0 10px 0 10px; border-bottom: 1px solid var(--bg); min-width: 0; }
@@ -238,10 +290,19 @@ export const APP_HTML = /* html */ `<!doctype html>
   .menu .k { color: var(--muted); font-size: 12px; }
   .menu.exp { max-height: 60vh; overflow-y: auto; min-width: 240px; }
   .menu .mhead { padding: 6px 10px 4px; color: var(--muted); font-size: 12px; }
-  .cv-pop { position: absolute; width: 264px; padding: 12px; background: var(--panel); border-radius: 12px; box-shadow: var(--pop); display: flex; flex-direction: column; gap: 10px; z-index: 6; }
-  .cv-pop .top { display: flex; align-items: center; gap: 6px; }
-  .cv-pop .top .ib { margin-left: auto; width: 28px; height: 28px; }
-  .cv-pop p { margin: 0; white-space: pre-wrap; word-break: break-word; }
+  .cv-pop { position: absolute; width: 288px; padding: 8px; background: var(--panel); border-radius: 12px; box-shadow: var(--pop); display: flex; flex-direction: column; gap: 4px; z-index: 6; transform-origin: 0 24px; }
+  .cv-pop.enter { animation: pop-in 160ms var(--move); }
+  @keyframes pop-in { from { opacity: 0; transform: scale(0.97) translateY(2px); } }
+  @media (prefers-reduced-motion: reduce) { .cv-pop { animation: none; } }
+  .cv-pop .acts { position: absolute; top: 6px; right: 6px; z-index: 1; display: flex; gap: 0; background: var(--panel); border-radius: 8px; opacity: 0.55; transition: opacity 140ms var(--fade); }
+  .cv-pop:hover .acts, .cv-pop:focus-within .acts { opacity: 1; }
+  .cv-pop .acts .ib { width: 26px; height: 26px; border-radius: 6px; }
+  .cv-pop .acts .ib svg { width: 14px; height: 14px; }
+  .cv-pop .thread { display: flex; flex-direction: column; gap: 12px; padding: 6px 4px 8px; max-height: 320px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+  .cv-pop .thread > * { flex: none; }
+  .cv-pop .thread .msg:first-child .mh { padding-right: 52px; }
+  .cv-pop .say { margin-top: 2px; }
+  .cv-pop > .say:only-child { margin: 0; }
   .banner { position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 5; box-shadow: var(--float); background: var(--panel); }
   .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); padding: 8px 14px; border-radius: 999px; background: var(--fg); color: var(--panel); font-size: 12px; box-shadow: 0 4px 16px rgb(0 0 0 / 18%); z-index: 20; opacity: 0; transition: opacity 160ms; pointer-events: none; }
   .toast.on { opacity: 1; }
@@ -251,33 +312,51 @@ export const APP_HTML = /* html */ `<!doctype html>
   #modal { display: contents; }
   body.h { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
   body.h #side { display: none; }
-  body.h #top { display: flex; align-items: center; gap: 4px; height: 44px; padding: 0 10px 0 12px; background: var(--bar); min-width: 0; user-select: none; -webkit-user-select: none; cursor: default; }
+  body.h #top { display: flex; align-items: center; gap: 0; height: 44px; padding: 0 8px 0 14px; background: var(--bar); min-width: 0; user-select: none; -webkit-user-select: none; cursor: default; }
   body.h #main { padding: 0; }
-  body.h .card { border-radius: 0; box-shadow: none; }
+  body.h .card { border-radius: 0; box-shadow: 0 -0.5px 0 var(--hair); }
   body.h .card > .head { display: none; }
-  .xtabs { display: flex; align-items: center; gap: 4px; min-width: 0; overflow: hidden; padding: 2px; }
-  /* Tabs fit their names up to 176px. Not a flex-basis: the bar sizes itself from its tabs, so a long name can't leave a gap before +. */
-  .xtab { position: relative; display: flex; align-items: center; gap: 4px; flex: 0 1 auto; max-width: 176px; min-width: 72px; height: 28px; padding: 0 3px 0 12px; border-radius: 8px; color: var(--soft); text-decoration: none; }
-  .xtab:hover { background: color-mix(in srgb, var(--panel) 45%, transparent); }
-  .xtab[aria-current="true"] { background: var(--panel); color: var(--fg); font-weight: 500; box-shadow: 0 1px 2px rgb(0 0 0 / 8%), var(--ring); }
-  .xtab .ti { flex: none; display: flex; color: var(--muted); }
-  .xtab .n { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .xtab .x { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--muted); opacity: 0; }
-  .xtab:hover .x, .xtab[aria-current="true"] .x, .xtab .x:focus-visible { opacity: 1; }
-  /* On other tabs the close button sits over the end of the name when hovered, so it adds no width (no gap before +). */
-  .xtab:not([aria-current="true"]) { padding-right: 10px; }
-  .xtab:not([aria-current="true"]) .x { position: absolute; right: 3px; top: 3px; background: var(--bar); }
-  .xtab:not([aria-current="true"]):hover .x { background: color-mix(in srgb, var(--panel) 45%, var(--bar)); }
-  .xtab:not([aria-current="true"]) .x:hover { background: var(--sel); }
-  .xtab .x:hover { background: var(--sel); color: var(--fg); }
+  /* One surface slides between tabs; the tabs themselves only change color. */
+  .xstrip { position: relative; display: flex; min-width: 0; }
+  .xind { position: absolute; left: 0; top: 0; width: 0; height: 30px; border-radius: 8px; background: var(--panel); box-shadow: var(--lift); opacity: 0; pointer-events: none; transition: transform 320ms var(--move), width 320ms var(--move), opacity 200ms var(--fade); }
+  .xind.still { transition: none; }
+  .xtabs { display: flex; align-items: center; gap: 3px; min-width: 0; overflow: hidden; }
+  /* Tabs fit their names up to 196px. Not a flex-basis: the bar sizes itself from its tabs, so a long name can't leave a gap before +. */
+  .xtab { position: relative; display: flex; align-items: center; gap: 7px; flex: 0 1 auto; max-width: 196px; min-width: 72px; height: 30px; padding: 0 14px 0 10px; border-radius: 8px; color: var(--soft); text-decoration: none; letter-spacing: -0.003em; -webkit-user-drag: none; transition: background-color 180ms var(--fade), color 180ms var(--fade), transform 320ms var(--move); }
+  .xtab:hover { background: var(--tab-hover); transition-duration: 70ms, 70ms, 320ms; }
+  .xtab[aria-current="true"] { color: var(--fg); }
+  .xtab[aria-current="true"]:hover { background: transparent; }
+  .xtab:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--bar), 0 0 0 3.5px var(--accent); }
+  .xtab::before { content: ""; position: absolute; left: -2px; top: 8px; width: 1px; height: 14px; background: var(--sep); transition: opacity 180ms var(--fade); }
+  .xtab:first-child::before, .xtab[aria-current="true"]::before, .xtab[aria-current="true"] + .xtab::before, .xtab:hover::before, .xtab:hover + .xtab::before, .xtab.lifted::before, .xtab.lifted + .xtab::before { opacity: 0; }
+  .xtab .ti { flex: none; display: flex; color: var(--faint); transition: color 180ms var(--fade); }
+  .xtab:hover .ti { color: var(--soft); }
+  .xtab[aria-current="true"] .ti { color: var(--fg); }
+  .xtab .n { flex: 0 1 auto; min-width: 0; padding-right: 14px; overflow: hidden; white-space: nowrap; -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 14px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 14px), transparent); }
+  .xtab .x { position: absolute; right: 5px; top: 5px; display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 5px; background: none; color: var(--muted); opacity: 0; transform: scale(.8); transition: opacity 140ms var(--fade), transform 200ms var(--move), background-color 120ms var(--fade), color 120ms var(--fade); }
+  .xtab:hover .x, .xtab .x:focus-visible { opacity: 1; transform: none; }
+  .xtab[aria-current="true"] .x { opacity: .5; transform: none; }
+  .xtab[aria-current="true"]:hover .x { opacity: 1; }
+  .xtab .x:hover { background: var(--press); color: var(--fg); }
+  .xtab .x:active { transform: scale(.9); }
+  .xtab .x:focus-visible { outline: none; box-shadow: 0 0 0 1.5px var(--accent); }
+  .xtab.new { animation: tabin 260ms var(--move); }
+  .xtab.closing { min-width: 0; max-width: 0; padding: 0; margin-right: -3px; opacity: 0; overflow: hidden; transition: max-width 320ms var(--move) 60ms, padding 320ms var(--move) 60ms, margin 320ms var(--move) 60ms, opacity 140ms var(--fade); }
+  .xtab.lifted { z-index: 2; background: var(--panel); color: var(--fg); box-shadow: var(--drag); transition: background-color 180ms var(--fade), box-shadow 180ms var(--fade); }
+  .xtab.lifted .x { opacity: 0; }
+  .xtabs.dragging .xtab:not(.lifted) { pointer-events: none; }
+  @keyframes tabin { from { opacity: 0; transform: translateY(3px) scale(.97); } to { opacity: 1; transform: none; } }
   /* Holding ⌘ shows each tab's ⌘-number in place of its type icon. */
   .xtab .num, ul.list .num { display: none; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 4px; background: var(--fg); color: var(--panel); font-size: 11px; font-weight: 600; line-height: 16px; text-align: center; box-sizing: border-box; }
   body.cmdnum .xtab .num, body.cmdnum ul.list .num { display: inline-block; flex: none; }
   body.cmdnum .xtab:has(.num) .ti, body.cmdnum ul.list a:has(.num) .ti { display: none; }
   #top > .menuwrap, #top > .ib { align-self: center; }
-  #top .topmark { flex: none; margin: 0 10px 0 4px; color: var(--fg); }
+  #top .topmark { flex: none; margin: 0 14px 0 0; color: var(--fg); }
   #top .grow { flex: 1; align-self: stretch; min-width: 12px; }
   #top > .ib, #top > .menuwrap > .ib { width: 30px; height: 30px; }
+  #top > .ib:hover { background: var(--tab-hover); }
+  #top > #addTab { margin-left: 4px; }
+  #top > .ib + .ib { margin-left: 2px; }
   /* ⌘K: find an exhibit, open it in a new tab or switch to its tab */
   .finder-bg { align-items: flex-start; padding-top: 14vh; }
   .finder { width: 560px; max-width: 100%; max-height: 64vh; display: flex; flex-direction: column; background: var(--panel); border-radius: 14px; box-shadow: var(--pop); overflow: hidden; }
@@ -298,8 +377,8 @@ export const APP_HTML = /* html */ `<!doctype html>
   .fhint span { display: inline-flex; align-items: center; gap: 4px; }
   /* desktop app on macOS: the page draws under the window's title bar, next to its buttons */
   .dragstrip { display: none; }
-  body.overlay:not(.h) { padding-top: 28px; }
-  body.overlay:not(.h) .dragstrip { display: block; position: fixed; left: 0; right: 0; top: 0; height: 28px; z-index: 40; }
+  body.overlay:not(.h) .brand { padding-left: 76px; }
+  body.overlay:not(.h) .dragstrip { display: block; position: fixed; left: 252px; right: 0; top: 0; height: 8px; z-index: 40; }
   body.overlay.h #top { padding-left: 84px; }
 
   /* settings */
@@ -344,6 +423,9 @@ export const APP_HTML = /* html */ `<!doctype html>
     .vbtn span { display: none; }
     .xtab { max-width: 120px; }
   }
+  @media (prefers-reduced-motion: reduce) {
+    .xind, .xtab, .xtab .x, .xtab .ti, ul.list a, .gh, .gh .gt svg, .gh .cnt, .gh .br, .gb, #search, .conn, [data-tip]::after { transition: none !important; animation: none !important; }
+  }
 ${ONBOARDING_CSS}
 </style>
 </head>
@@ -351,21 +433,20 @@ ${ONBOARDING_CSS}
 <div class="dragstrip" data-tauri-drag-region></div>
 <header id="top" data-tauri-drag-region>
   <svg class="mark topmark" width="16" height="16" viewBox="10 10 100 100" fill="currentColor" role="img" aria-label="arteffect" data-tauri-drag-region><rect x="12" y="12" width="18" height="18" rx="3"/><rect x="38" y="12" width="18" height="18" rx="3"/><rect x="64" y="12" width="18" height="18" rx="3"/><rect x="90" y="12" width="18" height="18" rx="3"/><rect x="12" y="38" width="18" height="18" rx="3"/><rect x="38" y="38" width="18" height="18" rx="3"/><rect x="64" y="38" width="18" height="18" rx="3"/><rect x="90" y="38" width="18" height="18" rx="3"/><rect x="12" y="64" width="18" height="18" rx="3"/><rect x="38" y="64" width="18" height="18" rx="3"/><rect x="90" y="64" width="18" height="18" rx="3"/><rect x="12" y="90" width="18" height="18" rx="3"/><rect x="38" y="90" width="18" height="18" rx="3"/><rect x="64" y="90" width="18" height="18" rx="3"/><rect x="90" y="90" width="18" height="18" rx="3"/></svg>
-  <nav class="xtabs" id="xtabs" aria-label="Open exhibits"></nav>
-  <button class="ib" id="addTab" aria-label="Open an exhibit" title="Open an exhibit" aria-haspopup="dialog"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+  <div class="xstrip"><span class="xind" id="xind" aria-hidden="true"></span><nav class="xtabs" id="xtabs" aria-label="Open exhibits"></nav></div>
+  <button class="ib" id="addTab" aria-label="Open an exhibit" data-tip="Open an exhibit" aria-haspopup="dialog"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
   <span class="grow" data-tauri-drag-region></span>
-  <button class="ib" data-find aria-label="Search exhibits (/)" title="Search exhibits (/)"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg></button>
-  <button class="ib" data-settings aria-label="Settings" title="Settings"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
+  <button class="ib" data-find aria-label="Search exhibits" data-tip="Search"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></svg></button>
+  <button class="ib tip-end" data-settings aria-label="Settings" data-tip="Settings"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg></button>
 </header>
 <nav id="side" aria-label="Exhibits">
-  <div class="brand">
-    <svg class="mark" width="18" height="18" viewBox="10 10 100 100" fill="currentColor" aria-hidden="true"><rect x="12" y="12" width="18" height="18" rx="3"/><rect x="38" y="12" width="18" height="18" rx="3"/><rect x="64" y="12" width="18" height="18" rx="3"/><rect x="90" y="12" width="18" height="18" rx="3"/><rect x="12" y="38" width="18" height="18" rx="3"/><rect x="38" y="38" width="18" height="18" rx="3"/><rect x="64" y="38" width="18" height="18" rx="3"/><rect x="90" y="38" width="18" height="18" rx="3"/><rect x="12" y="64" width="18" height="18" rx="3"/><rect x="38" y="64" width="18" height="18" rx="3"/><rect x="90" y="64" width="18" height="18" rx="3"/><rect x="12" y="90" width="18" height="18" rx="3"/><rect x="38" y="90" width="18" height="18" rx="3"/><rect x="64" y="90" width="18" height="18" rx="3"/><rect x="90" y="90" width="18" height="18" rx="3"/></svg>
-    <span>arteffect</span>
-    <span class="conn" id="conn" title="Connecting"></span>
-    <button class="ib" data-settings aria-label="Settings" title="Settings"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
-    <button class="ib" id="searchBtn" aria-label="Search (/)" title="Search (/)"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg></button>
+  <div class="brand" data-tauri-drag-region>
+    <span class="bm"><svg class="mark" width="15" height="15" viewBox="10 10 100 100" fill="currentColor" role="img" aria-label="arteffect"><rect x="12" y="12" width="18" height="18" rx="3"/><rect x="38" y="12" width="18" height="18" rx="3"/><rect x="64" y="12" width="18" height="18" rx="3"/><rect x="90" y="12" width="18" height="18" rx="3"/><rect x="12" y="38" width="18" height="18" rx="3"/><rect x="38" y="38" width="18" height="18" rx="3"/><rect x="64" y="38" width="18" height="18" rx="3"/><rect x="90" y="38" width="18" height="18" rx="3"/><rect x="12" y="64" width="18" height="18" rx="3"/><rect x="38" y="64" width="18" height="18" rx="3"/><rect x="90" y="64" width="18" height="18" rx="3"/><rect x="12" y="90" width="18" height="18" rx="3"/><rect x="38" y="90" width="18" height="18" rx="3"/><rect x="64" y="90" width="18" height="18" rx="3"/><rect x="90" y="90" width="18" height="18" rx="3"/></svg><span class="conn" id="conn" title="Connecting"></span></span>
+    <span class="grow" data-tauri-drag-region></span>
+    <button class="ib tip-end" id="searchBtn" aria-label="Search exhibits" aria-expanded="false" aria-controls="search" data-tip="Search (/)"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></svg></button>
+    <button class="ib tip-end" data-settings aria-label="Settings" data-tip="Settings"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg></button>
   </div>
-  <div id="search"><label class="sr" for="q">Search exhibits</label><input id="q" type="search" placeholder="Search name, tag or store"></div>
+  <div id="search"><div class="sin"><label class="sr" for="q">Search exhibits</label><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></svg><input id="q" type="search" placeholder="Find an exhibit" autocomplete="off" spellcheck="false"></div></div>
   <ul class="list" id="list"></ul>
 </nav>
 <main id="main"></main>
@@ -391,10 +472,14 @@ const I = {
   phone: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="7" y="3" width="10" height="18" rx="2"/><path d="M11 18h2"/></svg>',
   hand: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 11V5a1.5 1.5 0 0 1 3 0v5"/><path d="M12 10V4a1.5 1.5 0 0 1 3 0v6"/><path d="M15 10V6a1.5 1.5 0 0 1 3 0v8a6 6 0 0 1-6 6h-1a6 6 0 0 1-4.6-2.2L4 15a1.6 1.6 0 0 1 2.4-2l2.6 2.4V11"/></svg>',
   download: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>',
+  spark: '<svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg>',
   close: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>',
+  x: '<svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" aria-hidden="true"><path d="M2 2l6 6M8 2l-6 6"/></svg>',
+  chev: '<svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 4l2.5 2.5L7.5 4"/></svg>',
+  branch: '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="8" r="2"/><path d="M6 7v10M18 10c0 4-5 4-11 7"/></svg>',
 };
 const TYPE = { html: 'HTML', markdown: 'Markdown', svg: 'SVG', data: 'Data', canvas: 'Canvas', cad: 'CAD', mermaid: 'Mermaid' };
-const ti = (d) => '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + '</svg>';
+const ti = (d) => '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + '</svg>';
 /** Small type icons for the tabs. */
 const TYPE_ICON = {
   html: ti('<path d="M8 8l-4 4 4 4M16 8l4 4-4 4"/>'),
@@ -535,7 +620,7 @@ function numberList() {
   rows.forEach((a, i) => { const old = a.querySelector('.num'); if (old) old.remove(); a.insertAdjacentHTML('afterbegin', numBadge(i, rows.length)); });
 }
 function sideRows() {
-  return Array.from(document.querySelectorAll('#list a[href^="#/"]'));
+  return Array.from(document.querySelectorAll('#list a[href^="#/"]')).filter((a) => !a.closest('.grp.shut'));
 }
 function paintList() {
   const items = visible();
@@ -552,17 +637,28 @@ function paintList() {
     const open = state.q || state.repoFilter || !prefs.collapsed.includes(g.key);
     const name = g.repo ? g.repo.name : 'Loose';
     const tip = g.repo ? g.repo.display + (g.repo.branch ? ' · ' + g.repo.branch : '') : 'Home-store exhibits not made from a repo';
-    return '<li class="grp"><div class="gh"><button class="gt" data-collapse="' + esc(g.key) + '" aria-expanded="' + !!open + '" aria-label="' + (open ? 'Collapse ' : 'Expand ') + esc(name) + '">' + I.down + '</button>' +
+    // Folder name and count; the branch slides in over the count on hover.
+    return '<li class="grp' + (open ? '' : ' shut') + '"><div class="gh">' +
       '<button class="gn" ' + (g.repo ? 'data-filter="' + esc(g.key) + '"' : 'data-collapse="' + esc(g.key) + '"') + ' title="' + esc(tip) + '"><span class="name">' + esc(name) + '</span></button>' +
-      '<span class="cnt">' + g.items.length + '</span></div>' +
-      (open ? '<ul>' + (g.items.length ? g.items.map(row).join('') : '<li class="side-empty">No exhibits yet</li>') + '</ul>' : '') + '</li>';
-  }).join('') + '<li class="rescan"><button data-rescan title="Look for repos with exhibits in your code folders again">Rescan code folders</button></li>';
+      '<button class="gt" data-collapse="' + esc(g.key) + '" aria-expanded="' + !!open + '" aria-label="' + (open ? 'Collapse ' : 'Expand ') + esc(name) + '">' + I.chev + '</button>' +
+      '<span class="gm"><span class="cnt">' + g.items.length + '</span>' + (g.repo && g.repo.branch ? '<span class="br" aria-hidden="true">' + I.branch + '<span>' + esc(g.repo.branch) + '</span></span>' : '') + '</span></div>' +
+      '<div class="gb"' + (open ? '' : ' inert') + '><ul>' + (g.items.length ? g.items.map(row).join('') : '<li class="side-empty">No exhibits yet</li>') + '</ul></div></li>';
+  }).join('') + '<li class="rescan"><button data-rescan title="Look for repos with exhibits in your code folders again">' + I.reload + '<span>Rescan code folders</span></button></li>';
+  // Fold in place so the height can animate; a full repaint would jump.
   list.querySelectorAll('[data-collapse]').forEach((b) => (b.onclick = () => {
     const k = b.dataset.collapse;
     const i = prefs.collapsed.indexOf(k);
-    if (i < 0) prefs.collapsed.push(k); else prefs.collapsed.splice(i, 1);
+    const shut = i < 0;
+    if (shut) prefs.collapsed.push(k); else prefs.collapsed.splice(i, 1);
     savePrefs();
-    renderList();
+    const grp = b.closest('.grp');
+    const name = grp.querySelector('.gn .name').textContent;
+    grp.classList.toggle('shut', shut);
+    grp.querySelector('.gb').inert = shut;
+    const gt = grp.querySelector('.gt');
+    gt.setAttribute('aria-expanded', String(!shut));
+    gt.setAttribute('aria-label', (shut ? 'Expand ' : 'Collapse ') + name);
+    numberList();
   }));
   list.querySelectorAll('[data-filter]').forEach((b) => (b.onclick = () => { state.repoFilter = state.repoFilter === b.dataset.filter ? null : b.dataset.filter; renderList(); }));
   const all = list.querySelector('[data-allrepos]');
@@ -570,7 +666,7 @@ function paintList() {
   const rs = list.querySelector('[data-rescan]');
   if (rs) rs.onclick = async () => {
     rs.disabled = true;
-    rs.textContent = 'Looking…';
+    rs.lastChild.textContent = 'Looking…';
     try {
       const out = await post('/api/repos/rescan', {});
       state.exhibits = out.exhibits; state.repos = out.repos || [];
@@ -581,16 +677,110 @@ function paintList() {
 }
 
 // ---- horizontal tabs -------------------------------------------------------------
+let paintedTabs = null;
 function paintTabs() {
   if (!horizontal()) return;
   const known = new Map(state.exhibits.map((a) => [a.id, a]));
   if (state.exhibits.length) prefs.open = prefs.open.filter((id) => known.has(id));
+  // Tabs that weren't there last time rise in; nothing animates on first paint.
+  const fresh = paintedTabs ? (id) => !paintedTabs.has(id) : () => false;
   $('#xtabs').innerHTML = prefs.open.map((id, i) => {
     const a = known.get(id);
     const name = a ? a.name : id;
-    return '<a class="xtab" href="#/' + esc(id) + '" aria-current="' + (id === state.current) + '" title="' + esc(name) + '">' + numBadge(i, prefs.open.length) + '<span class="ti" aria-hidden="true">' + (a ? TYPE_ICON[a.type] || '' : '') + '</span><span class="n">' + esc(name) + '</span><button class="x" data-close="' + esc(id) + '" aria-label="Close ' + esc(name) + '" title="Close">' + I.close + '</button></a>';
+    return '<a class="xtab' + (fresh(id) ? ' new' : '') + '" href="#/' + esc(id) + '" data-id="' + esc(id) + '" draggable="false" aria-current="' + (id === state.current) + '" title="' + esc(name) + '">' + numBadge(i, prefs.open.length) + '<span class="ti" aria-hidden="true">' + (a ? TYPE_ICON[a.type] || '' : '') + '</span><span class="n">' + esc(name) + '</span><button class="x" data-close="' + esc(id) + '" aria-label="Close ' + esc(name) + '" title="Close">' + I.x + '</button></a>';
   }).join('');
+  if (state.exhibits.length) paintedTabs = new Set(prefs.open);
   $('#xtabs').querySelectorAll('[data-close]').forEach((b) => (b.onclick = (e) => { e.preventDefault(); e.stopPropagation(); closeTab(b.dataset.close); }));
+  $('#xtabs').querySelectorAll('.xtab').forEach((t) => (t.onpointerdown = (e) => tabDown(e, t)));
+  placeInd(!indPlaced);
+}
+/** Moves the shared active-tab surface under the current tab (its layout spot plus any drag shift). */
+let indPlaced = false;
+function placeInd(still) {
+  const ind = $('#xind');
+  const tabs = $('#xtabs');
+  const t = tabs.querySelector('.xtab[aria-current="true"]:not(.closing)');
+  if (!t || !horizontal()) { ind.style.opacity = '0'; return; }
+  ind.classList.toggle('still', !!still);
+  const x = tabs.offsetLeft + t.offsetLeft - tabs.scrollLeft + (t._shift || 0);
+  ind.style.transform = 'translateX(' + x + 'px)';
+  ind.style.width = t.offsetWidth + 'px';
+  ind.style.opacity = t.classList.contains('lifted') ? '0' : '1';
+  if (still) { void ind.offsetWidth; ind.classList.remove('still'); }
+  indPlaced = true;
+}
+/** Follows the tabs while their widths animate (a tab closing, the window resizing). */
+function trackInd(ms) {
+  const end = performance.now() + ms;
+  const step = () => { placeInd(true); if (performance.now() < end) requestAnimationFrame(step); };
+  requestAnimationFrame(step);
+}
+window.addEventListener('resize', () => placeInd(true));
+// ---- drag a tab to reorder: it lifts, the others make room, and it settles where you drop it
+let tabDrag = null;
+function tabDown(e, t) {
+  if (e.button !== 0 || e.target.closest('.x')) return;
+  const tabs = [...$('#xtabs').querySelectorAll('.xtab')];
+  tabDrag = { t, x0: e.clientX, dx: 0, on: false, from: tabs.indexOf(t), to: tabs.indexOf(t), tabs, id: e.pointerId };
+  document.addEventListener('pointermove', tabMove);
+  document.addEventListener('pointerup', tabUp);
+  document.addEventListener('pointercancel', tabUp);
+}
+function tabMove(e) {
+  const d = tabDrag;
+  if (!d) return;
+  d.dx = e.clientX - d.x0;
+  if (!d.on) {
+    if (Math.abs(d.dx) < 4) return;
+    d.on = true;
+    d.t.classList.add('lifted');
+    $('#xtabs').classList.add('dragging');
+    d.mids = d.tabs.map((x) => x.offsetLeft + x.offsetWidth / 2);
+  }
+  const w = d.t.offsetWidth + 3;
+  const first = d.tabs[0].offsetLeft, last = d.tabs[d.tabs.length - 1];
+  const dx = Math.max(first - d.t.offsetLeft, Math.min(last.offsetLeft + last.offsetWidth - d.t.offsetLeft - d.t.offsetWidth, d.dx));
+  const mid = d.t.offsetLeft + d.t.offsetWidth / 2 + dx;
+  let to = d.from;
+  d.mids.forEach((m, i) => { if (i < d.from && mid < m) to = Math.min(to, i); if (i > d.from && mid > m) to = i; });
+  d.to = to;
+  d.t.style.transition = 'background-color 180ms var(--fade), box-shadow 180ms var(--fade)';
+  d.t.style.transform = 'translateX(' + dx + 'px) translateY(-1px) scale(1.03)';
+  d.tabs.forEach((x, i) => {
+    if (x === d.t) return;
+    x._shift = i > d.from && i <= to ? -w : i < d.from && i >= to ? w : 0;
+    x.style.transform = x._shift ? 'translateX(' + x._shift + 'px)' : '';
+  });
+  placeInd(false);
+}
+function tabUp() {
+  const d = tabDrag;
+  tabDrag = null;
+  document.removeEventListener('pointermove', tabMove);
+  document.removeEventListener('pointerup', tabUp);
+  document.removeEventListener('pointercancel', tabUp);
+  if (!d || !d.on) return;
+  // Swallow the click that ends a drag so it doesn't switch tabs.
+  const stop = (e) => { e.preventDefault(); e.stopPropagation(); };
+  d.t.addEventListener('click', stop, { capture: true, once: true });
+  setTimeout(() => d.t.removeEventListener('click', stop, { capture: true }), 0);
+  // Settle into the slot it was dropped in, then commit the new order.
+  const slot = d.tabs.slice(Math.min(d.from, d.to), Math.max(d.from, d.to) + 1).filter((x) => x !== d.t).reduce((sum, x) => sum + x.offsetWidth + 3, 0) * (d.to > d.from ? 1 : -1);
+  d.t.style.transition = 'transform 180ms var(--move), background-color 180ms var(--fade), box-shadow 180ms var(--fade)';
+  d.t.style.transform = 'translateX(' + slot + 'px)';
+  d.t.classList.remove('lifted');
+  if (d.t.getAttribute('aria-current') === 'true') d.t._shift = slot;
+  placeInd(false);
+  setTimeout(() => {
+    $('#xtabs').classList.remove('dragging');
+    if (d.to !== d.from) {
+      const [id] = prefs.open.splice(d.from, 1);
+      prefs.open.splice(d.to, 0, id);
+      savePrefs();
+    }
+    paintTabs();
+    placeInd(true);
+  }, 190);
 }
 /** ⌘1–⌘8 are the first eight tabs (or sidebar exhibits) and ⌘9 the last, as in browsers. */
 function numBadge(i, count) {
@@ -619,7 +809,18 @@ function closeTab(id) {
   if (i < 0) return;
   prefs.open.splice(i, 1);
   savePrefs();
+  // The tab fades, then its neighbours close the gap; the active surface follows.
+  const el = [...$('#xtabs').querySelectorAll('.xtab')].find((t) => t.dataset.id === id);
+  if (el && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    el.classList.add('closing');
+    trackInd(400);
+    if (id !== state.current) return setTimeout(() => { if (el.isConnected) paintTabs(); }, 380);
+    return setTimeout(() => openNext(i), 160);
+  }
   if (id !== state.current) return paintTabs();
+  openNext(i);
+}
+function openNext(i) {
   const next = prefs.open[Math.min(i, prefs.open.length - 1)];
   if (next) location.hash = '#/' + next;
   else select(null);
@@ -1096,6 +1297,24 @@ function threads(which) {
   return which === 'done' ? all.filter((t) => t.status === 'resolved') : all.filter((t) => t.status !== 'resolved');
 }
 function initial(t) { return esc((t.messages[0].author.name || '?').charAt(0).toUpperCase()); }
+/** Which agent wrote this, from its provenance name ("claude-code", "Claude Code 2.1", "codex-cli"...). */
+const AGENTS = [
+  { kind: 'claude-code', name: 'Claude Code', re: /claude|anthropic/i },
+  { kind: 'codex', name: 'Codex', re: /codex|openai|gpt/i },
+  { kind: 'cursor', name: 'Cursor', re: /cursor/i },
+  { kind: 'opencode', name: 'OpenCode', re: /opencode/i },
+];
+function agentOf(name) { return AGENTS.find((a) => a.re.test(name || '')) || null; }
+function agentLabel(n) { const a = agentOf(n); return a ? a.name : !n || n === 'cli' || n === 'mcp' || n === 'agent' ? 'Agent' : n; }
+function authorName(au) { return au.kind === 'agent' ? agentLabel(au.name) : au.name; }
+/** A person gets their initial; an agent gets its own mark, or a generic one when it is unknown. */
+function avatarHtml(au) {
+  if (au.kind === 'agent') {
+    const a = agentOf(au.name);
+    return '<span class="av av-agent" title="' + esc(au.name) + '">' + (a ? '<img src="' + LOGO(a.kind) + '" alt="">' : I.spark) + '</span>';
+  }
+  return '<span class="av av-person">' + esc((au.name || '?').charAt(0).toUpperCase()) + '</span>';
+}
 function boardName(id) {
   for (const p of (state.detail.canvas || { pages: [] }).pages) for (const b of p.artboards) if (b.id === id) return b.name;
   return id;
@@ -1103,26 +1322,31 @@ function boardName(id) {
 function threadMeta(t) {
   const last = t.messages[t.messages.length - 1];
   const where = t.anchor && t.anchor.artboard ? boardName(t.anchor.artboard) : t.anchor && t.anchor.model ? modelPlace(t.anchor.model) : '';
-  const who = t.messages.length > 1 && last.author.kind === 'agent' ? last.author.name + ' replied' : t.messages[0].author.name + ' · ' + ago(t.messages[0].at);
-  return [where, who, t.status === 'addressed' ? 'addressed' : ''].filter(Boolean).map(esc).join(' · ');
+  const replies = t.messages.length - 1;
+  const who = replies ? replies + (replies === 1 ? ' reply' : ' replies') + ' · ' + ago(last.at) : ago(t.messages[0].at);
+  return [where, who].filter(Boolean).map(esc).join(' · ');
 }
-function agentLabel(n) { return !n || n === 'cli' || n === 'mcp' ? 'An agent' : n; }
 /** Where an agent is with this comment: waiting, picked up, working (a live heartbeat), or changed. */
 function progressHtml(t) {
   const p = t.progress;
   if (!p) return '';
+  // The latest agent reply already says what changed, so a stale "changed" line adds nothing.
+  const last = t.messages[t.messages.length - 1];
+  if (p.state === 'changed' && last.author.kind === 'agent' && p.at && last.at >= p.at) return '';
   const who = agentLabel(p.agent);
-  const text = p.state === 'waiting' ? 'Waiting for an agent to pick this up'
-    : p.state === 'picked' ? who + ' picked this up · ' + ago(p.at)
-    : p.state === 'working' ? who + ' is working on it' + (p.note ? ': ' + p.note : '')
-    : who + ' saved a change · reply coming';
+  const text = p.state === 'waiting' ? 'Waiting for an agent'
+    : p.state === 'picked' ? who + ' picked this up'
+    : p.state === 'working' ? (p.note || who + ' is working')
+    : who + ' changed it';
   return '<span class="prog ' + p.state + '" title="' + esc(text) + '"><i></i><span>' + esc(text) + '</span></span>';
 }
 function msgsHtml(t, from) {
-  return t.messages.slice(from).map((m) => '<div class="msg"><b>' + esc(m.author.name) + '</b><span>' + esc(m.body) + '</span></div>').join('');
+  return t.messages.slice(from).map((m) => '<div class="msg by-' + m.author.kind + '">' + avatarHtml(m.author) +
+    '<div class="mb"><div class="mh"><b>' + esc(authorName(m.author)) + '</b><time datetime="' + esc(m.at) + '" title="' + esc(new Date(m.at).toLocaleString()) + '">' + ago(m.at) + '</time></div>' +
+    '<div class="mt">' + esc(m.body) + '</div></div></div>').join('');
 }
 function sayHtml(id, placeholder) {
-  return '<label class="say"><span class="sr">' + placeholder + '</span><input data-say="' + id + '" placeholder="' + placeholder + '" autocomplete="off"><button class="send" data-send="' + id + '" aria-label="Send">' + I.up + '</button></label>';
+  return '<label class="say"><span class="sr">' + placeholder + '</span><input data-say="' + id + '" placeholder="' + placeholder + '" autocomplete="off"><button class="send" data-send="' + id + '" aria-label="Send" title="Send (Enter)" disabled>' + I.up + '</button></label>';
 }
 function fbHtml() {
   return '<aside class="fb" id="fb" aria-label="Comments"><header><h2>Comments</h2><div class="seg sm" role="group"><button data-show="open" aria-pressed="' + (state.fbShow === 'open') + '">Open</button><button data-show="done" aria-pressed="' + (state.fbShow === 'done') + '">Done</button></div>' +
@@ -1164,7 +1388,7 @@ function openThread(id) {
 function wireSay(root) {
   root.querySelectorAll('[data-say]').forEach((inp) => {
     const btn = root.querySelector('[data-send="' + inp.dataset.say + '"]');
-    inp.oninput = () => btn.classList.toggle('ready', !!inp.value.trim());
+    inp.oninput = () => { const ok = !!inp.value.trim(); btn.classList.toggle('ready', ok); btn.disabled = !ok; };
     inp.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); say(inp.dataset.say, inp.value); } if (e.key === 'Escape') { inp.blur(); if (isCanvas()) closePop(); } };
     btn.onclick = () => say(inp.dataset.say, inp.value);
   });
@@ -1396,21 +1620,29 @@ function paintPop() {
     const resolveBtn = readOnly() ? '' : t.status === 'resolved'
       ? '<button class="ib" data-status="open" data-t="' + t.id + '" aria-label="Reopen" title="Reopen">' + I.undo + '</button>'
       : '<button class="ib" data-status="resolved" data-t="' + t.id + '" aria-label="Resolve" title="Resolve">' + I.check + '</button>';
-    inner = '<div class="top"><b>' + esc(t.messages[0].author.name) + '</b><span class="meta">' + ago(t.messages[0].at) + (t.status === 'addressed' ? ' · addressed' : '') + '</span>' + resolveBtn + '</div><p>' + esc(t.messages[0].body) + '</p>' + msgsHtml(t, 1) + progressHtml(t) + (readOnly() ? '' : sayHtml(t.id, 'Reply'));
+    inner = '<div class="acts">' + resolveBtn + '<button class="ib" data-closepop aria-label="Close" title="Close (Esc)">' + I.close + '</button></div>' +
+      '<div class="thread">' + msgsHtml(t, 0) + '</div>' + progressHtml(t) + (readOnly() || t.status === 'resolved' ? '' : sayHtml(t.id, 'Reply'));
   } else {
     inner = sayHtml('new', 'Add a comment');
   }
-  host.innerHTML = '<div class="cv-pop cv-ui" role="dialog" aria-label="Comment">' + inner + '</div>';
+  // Animate only when a different thread opens, not on every live repaint of the same one.
+  const fresh = host.dataset.key !== key || !host.firstChild;
+  host.dataset.key = key;
+  const scroll = !fresh && host.querySelector('.thread') ? host.querySelector('.thread').scrollTop : 0;
+  host.innerHTML = '<div class="cv-pop cv-ui' + (fresh ? ' enter' : '') + '" role="dialog" aria-label="Comment">' + inner + '</div>';
   placePop(host.firstChild, target.at);
+  const th = host.querySelector('.thread');
+  if (th && scroll) th.scrollTop = scroll;
   wireSay(host);
   host.querySelectorAll('[data-status]').forEach((b) => (b.onclick = () => setStatus(b.dataset.t, b.dataset.status)));
+  host.querySelectorAll('[data-closepop]').forEach((b) => (b.onclick = () => closePop()));
   const inp = host.querySelector('input');
   if (inp) { inp.value = draft; inp.oninput(); if (!t || hadFocus) inp.focus({ preventScroll: true }); }
 }
 function closePop() {
   cv.pop = null;
   const host = $('#pop');
-  if (host) host.innerHTML = '';
+  if (host) { host.innerHTML = ''; delete host.dataset.key; }
   paintPins();
 }
 
@@ -1666,7 +1898,7 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && cv.menu) { cv.menu = null; return paintMenus(); }
   const k = e.key.toLowerCase();
   if (k === '/' && horizontal()) { e.preventDefault(); togglePicker(true); return; }
-  if (k === '/' && !$('#cv')) { e.preventDefault(); $('#search').classList.add('on'); $('#q').focus(); return; }
+  if (k === '/' && !$('#cv')) { e.preventDefault(); $('#search').classList.add('on'); $('#searchBtn').setAttribute('aria-expanded', 'true'); $('#q').focus(); return; }
   if (!$('#cv')) {
     if (!$('#frame') || readOnly() || e.metaKey || e.ctrlKey || e.altKey) return;
     if (k === 'escape' && state.picking) { if (state.pick) closePick(); else setPicking(false); return; }
@@ -1698,12 +1930,12 @@ document.addEventListener('pointerdown', (e) => {
   if (cv.menu && !e.target.closest('.menuwrap')) { cv.menu = null; paintMenus(); }
 });
 $('#addTab').onclick = () => togglePicker(true);
-$('#addTab').title = 'Open an exhibit (' + MOD + 'K)';
-document.querySelectorAll('[data-find]').forEach((b) => (b.title = 'Search exhibits (' + MOD + 'K)'));
+$('#addTab').dataset.tip = 'Open an exhibit   ' + MOD + 'K';
+document.querySelectorAll('[data-find]').forEach((b) => (b.dataset.tip = 'Search   ' + MOD + 'K'));
 document.querySelectorAll('[data-find]').forEach((b) => (b.onclick = () => togglePicker(true)));
 document.querySelectorAll('[data-settings]').forEach((b) => (b.onclick = () => openSettings()));
 
-$('#searchBtn').onclick = () => { const s = $('#search'); s.classList.toggle('on'); if (s.classList.contains('on')) $('#q').focus(); else { $('#q').value = ''; state.q = ''; renderList(); } };
+$('#searchBtn').onclick = () => { const s = $('#search'); const on = s.classList.toggle('on'); $('#searchBtn').setAttribute('aria-expanded', String(on)); if (on) $('#q').focus(); else { $('#q').value = ''; state.q = ''; renderList(); } };
 $('#q').oninput = (e) => { state.q = e.target.value; renderList(); };
 $('#q').onkeydown = (e) => { if (e.key === 'Escape') $('#searchBtn').onclick(); };
 window.addEventListener('hashchange', () => { const h = readHash(); if (h.id !== state.current || h.version !== state.version || h.tab !== state.tab) select(h.id, h.version, h.tab); });
