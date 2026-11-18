@@ -367,6 +367,9 @@ export const APP_HTML = /* html */ `<!doctype html>
   .pin.addressed { background: var(--live); }
   .pin.resolved { background: var(--done); }
   .pin.on { transform: scale(calc(var(--inv, 1) * 1.15)); }
+  /* A done comment whose thread is open in the sidebar: shown faintly so you can see where it was. */
+  .pin.ghost { opacity: 0.5; pointer-events: none; box-shadow: none; animation: pin-ghost 220ms var(--fade); }
+  @keyframes pin-ghost { from { opacity: 0; } }
   .float { position: absolute; top: 16px; display: flex; align-items: center; gap: 2px; padding: 4px; background: var(--panel); border-radius: 12px; box-shadow: var(--float); z-index: 5; }
   .float.left { left: 16px; }
   .float.right { right: 16px; }
@@ -1582,14 +1585,15 @@ function paintFeedback() {
   if (!list) return;
   markSeen();
   const ts = threads(state.fbShow);
-  const inline = !isCanvas();
+  // Done threads open right in the list on every type; open canvas threads open in the popover by their pin.
+  const inline = !isCanvas() || state.fbShow === 'done';
   list.innerHTML = ts.length ? ts.map((t) => {
     const on = state.openThread === t.id;
     const extra = inline && on
-      ? '<div class="open-thread">' + msgsHtml(t, 1) + (readOnly() ? '' : sayHtml(t.id, 'Reply')) +
+      ? '<div class="open-thread">' + msgsHtml(t, 1) + (readOnly() || t.status === 'resolved' ? '' : sayHtml(t.id, 'Reply')) +
         '<div style="display:flex;gap:6px">' + (t.status === 'resolved' ? '<button class="btn" data-status="open" data-t="' + t.id + '">Reopen</button>' : '<button class="btn" data-status="resolved" data-t="' + t.id + '">Resolve</button>') + '</div></div>'
       : '';
-    return '<li class="' + (on ? 'on' : '') + '"><button class="row" data-thread="' + t.id + '"><span class="av ' + t.status + '">' + initial(t) + '</span><span class="txt"><span>' + esc(t.messages[0].body) + '</span><span class="meta">' + threadMeta(t) + '</span>' + progressHtml(t) + '</span></button>' + extra + '</li>';
+    return '<li class="' + (on ? 'on' : '') + '"><button class="row" data-thread="' + t.id + '"' + (inline ? ' aria-expanded="' + on + '"' : '') + '><span class="av ' + t.status + '">' + initial(t) + '</span><span class="txt"><span>' + esc(t.messages[0].body) + '</span><span class="meta">' + threadMeta(t) + '</span>' + progressHtml(t) + '</span></button>' + extra + '</li>';
   }).join('') : '<li class="nothing">' + (state.fbShow === 'open' ? 'Nothing open' : 'Nothing resolved yet') + '</li>';
   list.querySelectorAll('[data-thread]').forEach((b) => (b.onclick = () => openThread(b.dataset.thread)));
   const fb = $('#fb');
@@ -1597,12 +1601,32 @@ function paintFeedback() {
   fb.querySelectorAll('[data-closefb]').forEach((b) => (b.onclick = () => go('preview')));
   wireSay(fb);
   wireMore(fb, paintFeedback);
-  fb.querySelectorAll('[data-status]').forEach((b) => (b.onclick = () => setStatus(b.dataset.t, b.dataset.status)));
+  fb.querySelectorAll('[data-status]').forEach((b) => (b.onclick = async () => {
+    const id = b.dataset.t, reopen = b.dataset.status === 'open';
+    await setStatus(id, b.dataset.status);
+    // Reopening moves the thread back to Open and shows it where it lives.
+    if (reopen && state.fbShow === 'done') {
+      state.fbShow = 'open';
+      fb.querySelectorAll('[data-show]').forEach((x) => x.setAttribute('aria-pressed', String(x.dataset.show === 'open')));
+      state.openThread = null;
+      openThread(id);
+    }
+  }));
 }
 function openThread(id) {
   const t = state.detail.comments.find((x) => x.id === id);
   if (!t) return;
   if (!isCanvas()) { state.openThread = state.openThread === id ? null : id; return paintFeedback(); }
+  if (state.fbShow === 'done') {
+    // Expand in the list; its pin shows faintly on the page while it is open.
+    state.openThread = state.openThread === id ? null : id;
+    if (cv.pop) closePop();
+    if (state.openThread && t.anchor && t.anchor.page && t.anchor.page !== cv.page) { cv.page = t.anchor.page; paintCanvas(); paintMenus(); }
+    paintFeedback();
+    paintPins();
+    if (state.openThread) revealPin(t);
+    return;
+  }
   state.openThread = id;
   if (t.anchor && t.anchor.page && t.anchor.page !== cv.page) { cv.page = t.anchor.page; paintCanvas(); paintMenus(); }
   cv.pop = { thread: id };
@@ -1662,6 +1686,7 @@ async function setStatus(id, status) {
   const t = (state.detail.comments || []).find((x) => x.id === id);
   const was = t ? t.status : 'open';
   try { await post('/api/exhibits/' + encodeURIComponent(state.current) + '/comments/' + id, { status }); } catch (e) { return toast('Could not save: ' + e.message); }
+  if (t) t.status = status;
   if (status === 'resolved' && cv.pop && cv.pop.thread === id) closePop();
   if (status === 'resolved') {
     const exhibit = state.current;
@@ -1809,14 +1834,16 @@ function paintPins() {
   const world = $('#world');
   if (!world || !state.detail.canvas) return;
   world.querySelectorAll('.pins').forEach((p) => (p.innerHTML = ''));
-  const shown = state.tab === 'comments' && state.fbShow === 'done' ? threads('done') : threads('open');
+  const shown = threads('open');
+  const ghost = state.tab === 'comments' && state.fbShow === 'done' && state.openThread ? threads('done').find((t) => t.id === state.openThread) : null;
+  if (ghost) shown.push(ghost);
   for (const t of shown) {
     const a = t.anchor || {};
     if (!a.artboard || (a.page && a.page !== cv.page)) continue;
     const node = world.querySelector('[data-board="' + CSS.escape(a.artboard) + '"] .pins');
     if (!node) continue;
     const pin = document.createElement('button');
-    pin.className = 'pin ' + t.status + (cv.pop && cv.pop.thread === t.id ? ' on' : '');
+    pin.className = 'pin ' + t.status + (t === ghost ? ' ghost' : '') + (cv.pop && cv.pop.thread === t.id ? ' on' : '');
     pin.style.left = ((a.x || 0) * 100) + '%';
     pin.style.top = ((a.y || 0) * 100) + '%';
     pin.textContent = t.messages[0].author.name.charAt(0).toUpperCase();
@@ -1838,6 +1865,20 @@ function paintPins() {
   }
 }
 
+/** Pans the canvas, keeping the zoom, when a thread's pin is out of view. */
+function revealPin(t) {
+  const a = t.anchor || {};
+  const b = a.artboard && currentPage().artboards.find((x) => x.id === a.artboard);
+  const el = $('#cv');
+  if (!b || !el) return;
+  const r = el.getBoundingClientRect();
+  const fb = $('#cv > .fb');
+  const right = fb ? fb.getBoundingClientRect().left - r.left : r.width;
+  const wx = b.x + (a.x || 0) * b.width, wy = b.y + (a.y || 0) * b.height;
+  const x = cv.tx + wx * cv.z, y = cv.ty + wy * cv.z;
+  if (x > 48 && x < right - 48 && y > 72 && y < r.height - 48) return;
+  animateView({ z: cv.z, tx: right / 2 - wx * cv.z, ty: r.height / 2 - wy * cv.z });
+}
 function popTarget() {
   const p = cv.pop;
   if (!p) return null;
