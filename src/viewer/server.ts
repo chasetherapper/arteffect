@@ -36,6 +36,11 @@ export interface ViewerOptions {
   port?: number;
   contentPort?: number;
   host?: string;
+  /**
+   * Watch the stores and rescan repos so open tabs update live (default true). Off for
+   * one-shot use, like a render check, that only needs the content server.
+   */
+  live?: boolean;
 }
 
 export interface Viewer {
@@ -886,12 +891,13 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
       if (cur.mtimeMs !== prev.mtimeMs) schedule();
     });
   }
-  for (const s of workspace.stores()) watchStore(s);
-  await refreshRepos().catch(() => 0);
+  const live = opts.live !== false;
+  if (live) for (const s of workspace.stores()) watchStore(s);
+  if (live) await refreshRepos().catch(() => 0);
   // Repos gain exhibits (and new repos appear) while the viewer runs.
-  const rescan = setInterval(() => void refreshRepos().catch(() => 0), 5 * 60_000);
+  const rescan = live ? setInterval(() => void refreshRepos().catch(() => 0), 5 * 60_000) : undefined;
   // Hand-overs and "working" heartbeats live outside the exhibits; a change refreshes the open one.
-  const signals = ['delivered.json', 'activity.json'].map((f) => join(workspace.home.root, f));
+  const signals = live ? ['delivered.json', 'activity.json'].map((f) => join(workspace.home.root, f)) : [];
   for (const f of signals) {
     watchFile(f, { interval: 1000 }, (cur, prev) => {
       if (cur.mtimeMs !== prev.mtimeMs) schedule();

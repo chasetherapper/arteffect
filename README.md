@@ -4,7 +4,7 @@ Open source, agent-agnostic tools for creating, versioning and reviewing the exh
 
 Any agent that speaks [MCP](https://modelcontextprotocol.io) (Claude Code, Cursor, Codex and others) can create an exhibit, edit it, see its history and roll it back. Every edit is a version you can diff, with a record of which agent made it and why.
 
-> Status: early. This has the exhibit format, the stores, the MCP server, the CLI, a live local viewer with comments, and hooks that bring comments to agents. The render check and PR previews come next.
+> Status: early. This has the exhibit format, the stores, the MCP server, the CLI, a live local viewer with comments, hooks that bring comments to agents, and a render check agents run before they show you an exhibit. PR previews come next.
 
 ## Quick start
 
@@ -77,6 +77,18 @@ Hooks see the environment the agent gives them. Codex runs hooks from its backgr
 - **Standard MCP.** Open feedback is the resource `arteffect://feedback` (and each exhibit is `arteffect://exhibit/{id}`). A client that subscribes gets `notifications/resources/updated` when someone comments. MCP leaves it to the client what to do next, and today clients don't start a new turn on their own.
 - **Claude Code channels** (research preview). The server declares the `claude/channel` capability and sends each new comment as a channel event when Claude was started with `claude --dangerously-load-development-channels server:arteffect`. The hooks above do the same job without the flag.
 
+## Render check
+
+Agents look at their own exhibit before they show it to you. `exhibit_check` (or `arteffect check <id>`) opens the exhibit in a headless browser exactly as the viewer shows it, through the same content server, sandbox and content security policy, and reports:
+
+- uncaught script errors and `console.error` / `console.warn` output, with the file and line
+- files the page asks for that aren't in the exhibit (404s)
+- loads the content security policy blocked, with the host to add to `permissions.network`
+- a blank page: no text, images, SVG or canvas drawn
+- content wider than the viewport (it scrolls sideways), naming the elements that stick out, and for artboards, content taller than the board
+
+Pages are checked at 1280px and at 390px (a phone); SVG, data and Mermaid exhibits at 1280px; each canvas artboard at its own size. The MCP tool returns a screenshot of each view as an image, so the agent sees what you'll see; the CLI saves them as PNGs and prints their paths (`--out dir` picks the folder, `--json` prints the report as JSON, and it exits 1 when there are errors). The server instructions and AGENTS.md ask agents to run it after every change. It uses the same Chrome, Chromium, Edge or Brave as `arteffect export` (or `$ARTEFFECT_BROWSER`); 3D models are not checked yet.
+
 ## How it works
 
 **An exhibit is a folder.** It holds an `exhibit.json` manifest and its files. Any tool can read or write one; see [`schema/exhibit.schema.json`](schema/exhibit.schema.json) and [`examples/`](examples).
@@ -114,6 +126,7 @@ The MCP server and the CLI show the current repo's exhibits and the home store t
 | `exhibit_create` | Make an exhibit from a name, a type and its files |
 | `exhibit_patch` | Exact find-and-replace edits, whole-file writes, deletes and manifest changes, as one new version. Pass `baseVersion` and a stale patch fails with the latest version attached. |
 | `exhibit_read` | Manifest and files, at the latest or any version |
+| `exhibit_check` | Render it in a headless browser as the viewer would, and get back errors, missing files, blocked loads, blank pages and overflow, with screenshots |
 | `exhibit_list` | Search across both stores |
 | `exhibit_history` | Versions, with agent, model and task |
 | `exhibit_diff` | Unified diff between versions |
@@ -140,6 +153,9 @@ The CLI covers what the MCP tools do, so any agent that can run a shell can make
                                      Make an exhibit from local files (a folder adds its files)
   arteffect write <id> <file|dir>... [--delete path] [--summary s]
                                      Save local files into an exhibit as a new version
+  arteffect check <id> [--width 1280,390] [--board b | --page p] [--out dir] [--json]
+                                     Render an exhibit headlessly as the viewer shows it, report what's broken,
+                                     and save a screenshot of each view
   arteffect log <id>                 Show an exhibit's versions
   arteffect diff <id> <from> [to]    Diff two versions
   arteffect revert <id> <version>    Restore an earlier version as a new one

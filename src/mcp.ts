@@ -7,6 +7,7 @@ import { Workspace } from './workspace.js';
 import { listFeedback, updateThread, type FeedbackItem } from './comments.js';
 import { claimFeedback, noteRepo } from './delivery.js';
 import { markWorking } from './activity.js';
+import { checkExhibit, formatReport } from './check.js';
 import { SUPPORTED_PROTOCOL_VERSIONS } from '@modelcontextprotocol/server';
 import type { FeedbackEvent } from './channel.js';
 
@@ -19,7 +20,7 @@ When you work in a git repo, new exhibits go to that repo's exhibits/ folder by 
 - Before making something new, call exhibit_list to see if an exhibit already exists that you should update instead.
 - Edit with exhibit_patch using exact find-and-replace edits, and pass the baseVersion you read so you never overwrite someone else's change.
 - Pass provenance (your agent name, model and task) on every write so people can see who changed what.
-- After creating or changing one, tell the user its id and that they can view it with "arteffect dev".
+- After creating or changing one, call exhibit_check before you tell the user it's ready. It opens the exhibit in a headless browser the way the viewer shows it and returns script errors, missing files, blocked loads, blank pages and sideways overflow, with a screenshot of each view. Fix what it finds and check again. Then tell the user its id and that they can view it with "arteffect dev".
 - For UI design and iteration, use type "canvas": canvas.json holds pages of artboards, and each artboard shows its own HTML file at a position and size on the canvas, e.g. {"pages":[{"id":"main","name":"Main","artboards":[{"id":"home","name":"Home","file":"boards/home.html","x":0,"y":0,"width":1280,"height":800}]}]}. To iterate, add a new artboard and file next to the old one (x + width + 80) instead of overwriting it, so people can compare. For a click-through prototype, build one self-contained page that switches screens with state (like a small app): use type "html", or put that page on a single canvas board when people should compare it with other versions. Use one board per screen only to review screens side by side; such boards can link to each other (a link to another board's file, href=\"b.html\", or to #board:<id> moves the canvas there in the Interact tool).
 - For flowcharts, sequence, state, ER and other diagrams, use type "mermaid" with the Mermaid source in diagram.mmd. Markdown exhibits also draw \`\`\`mermaid code blocks as diagrams.
 - For 3D models and CAD parts, use type "cad" with the model file as the entry (STL, OBJ, glTF, 3MF, PLY, STEP, IGES or BREP). The viewer shows it in 3D with solid, edges and wireframe shading. Text formats (ASCII STL, OBJ, glTF, STEP) can be written with these tools; binary files go through the CLI: "arteffect create --name <n> --type cad part.glb".
@@ -155,7 +156,7 @@ export function createServer(opts: ServerOptions = {}): McpServer {
           permissions: args.network ? { network: args.network } : undefined,
         });
         await noteRepo(snap.manifest.id, ws.repoPath);
-        return { content: [text(`Created ${snap.manifest.id} at version ${short(snap.version)} in the ${snap.store} store.`)], structuredContent: brief(snap) };
+        return { content: [text(`Created ${snap.manifest.id} at version ${short(snap.version)} in the ${snap.store} store. Call exhibit_check to see it rendered before you show it to the user.`)], structuredContent: brief(snap) };
       }),
   );
 
@@ -209,7 +210,37 @@ export function createServer(opts: ServerOptions = {}): McpServer {
         const { source, entry } = snap.manifest;
         const touched = new Set([...(args.edits ?? []), ...(args.writes ?? [])].map((c) => c.path));
         const stale = source && touched.has(source) && !touched.has(entry) ? ` ${entry} is now older than ${source}: run "arteffect build ${args.id}" to rebuild it.` : '';
-        return { content: [text(`${args.id} is now at version ${short(snap.version)}.${stale}`)], structuredContent: brief(snap) };
+        return { content: [text(`${args.id} is now at version ${short(snap.version)}.${stale} Call exhibit_check to see it rendered.`)], structuredContent: brief(snap) };
+      }),
+  );
+
+  server.registerTool(
+    'exhibit_check',
+    {
+      title: 'Check exhibit',
+      description:
+        'Render an exhibit in a headless browser exactly as the viewer shows it (same sandbox and content security policy) and report what is broken: uncaught script errors, console errors, missing files (404), requests blocked because a host is not in permissions.network, a blank page, and content wider than the viewport. Returns a screenshot of each view so you can see it. Call it after every create or patch, before telling the user the exhibit is ready. Pages are checked at 1280px and 390px wide; canvas artboards at their own size. Needs Chrome, Chromium, Edge or Brave on the machine.',
+      inputSchema: z.object({
+        id: z.string(),
+        version: z.string().optional().describe('Version to check (default: the latest)'),
+        widths: z.array(z.number().int().min(100).max(4000)).max(4).optional().describe('Viewport widths for page exhibits, e.g. [1280, 390]'),
+        page: z.string().optional().describe('Canvas only: check just this page'),
+        board: z.string().optional().describe('Canvas only: check just this artboard'),
+        screenshots: z.boolean().optional().describe('Return screenshots (default true)'),
+        repo: repoArg,
+      }),
+      annotations: { readOnlyHint: true },
+    },
+    (args) =>
+      run(async () => {
+        const report = await checkExhibit(await workspace(args.repo), args.id, { version: args.version, widths: args.widths, page: args.page, board: args.board, screenshot: args.screenshots !== false });
+        const images = report.views.filter((v) => v.png).slice(0, MAX_CHECK_IMAGES).map((v) => ({ type: 'image' as const, data: v.png!.toString('base64'), mimeType: 'image/png' }));
+        const more = report.views.filter((v) => v.png).length - images.length;
+        const summary = formatReport(report) + (more > 0 ? `\n\n(${more} more screenshot${more === 1 ? '' : 's'} not attached; pass board or page to see them.)` : '');
+        return {
+          content: [text(summary), ...images],
+          structuredContent: { ...report, views: report.views.map(({ png: _, ...v }) => v) },
+        };
       }),
   );
 
@@ -441,6 +472,9 @@ export function createServer(opts: ServerOptions = {}): McpServer {
 
   return server;
 }
+
+/** Screenshots attached to one exhibit_check result, to keep it a reasonable size. */
+const MAX_CHECK_IMAGES = 6;
 
 function text(t: string) {
   return { type: 'text' as const, text: t };
