@@ -131,10 +131,11 @@ const pre = stage.querySelector('pre.mermaid');
 let x = 0, y = 0, k = 1, w = 0, h = 0;
 const apply = () => { pre.style.transform = 'translate(' + x + 'px,' + y + 'px) scale(' + k + ')'; };
 function fit() {
-  const pad = 32, W = stage.clientWidth - pad * 2, H = stage.clientHeight - pad * 2;
+  // Leave room for the viewer's floating toolbars above and below.
+  const padX = 32, top = 64, bottom = 80, W = stage.clientWidth - padX * 2, H = stage.clientHeight - top - bottom;
   k = Math.min(W / w, H / h, 4);
   x = (stage.clientWidth - w * k) / 2;
-  y = (stage.clientHeight - h * k) / 2;
+  y = top + (H - h * k) / 2;
   apply();
 }
 function zoomAt(f, cx, cy) {
@@ -212,7 +213,7 @@ window.addEventListener('keydown', (e) => {
   if (e.metaKey || e.ctrlKey || e.altKey) return;
   if (e.key === '+' || e.key === '=') center(1.25);
   else if (e.key === '-') center(0.8);
-  else if (e.key === '0' || e.key === 'f') fit();
+  else if (e.key === '0' || e.key === 'f' || e.key === '!') fit();
 });
 window.addEventListener('message', (e) => {
   const m = e.data;

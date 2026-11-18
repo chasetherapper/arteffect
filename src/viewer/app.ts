@@ -20,6 +20,11 @@ export const APP_HTML = /* html */ `<!doctype html>
     --lift: 0 0 0 0.5px rgb(0 0 0 / 10%), 0 1px 1px rgb(0 0 0 / 4%), 0 2px 6px -1px rgb(0 0 0 / 8%);
     --drag: 0 0 0 0.5px rgb(0 0 0 / 10%), 0 8px 20px -6px rgb(0 0 0 / 25%);
     --tip: #1f1f1e; --tip-fg: #ffffff;
+    /* floating toolbars */
+    --isle-bg: #ffffff; --isle: 0 0 0 0.5px rgb(0 0 0 / 8%), 0 1px 2px rgb(0 0 0 / 4%), 0 6px 20px rgb(0 0 0 / 6%);
+    --tint: rgb(0 0 0 / 4.5%); --tint2: rgb(0 0 0 / 8.5%); --track: rgb(0 0 0 / 5%); --hair2: rgb(0 0 0 / 9%);
+    --thumb: #ffffff; --thumb-ring: 0 0 0 0.5px rgb(0 0 0 / 10%), 0 1px 2px rgb(0 0 0 / 8%);
+    --ink: #1f1f1e; --on-ink: #ffffff; --on-accent: #ffffff; --old: #9a3412; --old-bg: #fff1e6;
     --move: cubic-bezier(.32, .72, 0, 1); --fade: cubic-bezier(.2, 0, 0, 1);
   }
   @media (prefers-color-scheme: dark) {
@@ -34,6 +39,10 @@ export const APP_HTML = /* html */ `<!doctype html>
       --lift: 0 0 0 0.5px rgb(255 255 255 / 10%), 0 1px 2px rgb(0 0 0 / 50%), 0 4px 10px -4px rgb(0 0 0 / 60%);
       --drag: 0 0 0 0.5px rgb(255 255 255 / 12%), 0 10px 24px -6px rgb(0 0 0 / 70%);
       --tip: #ececea; --tip-fg: #141413;
+      --isle-bg: #232322; --isle: 0 0 0 0.5px rgb(255 255 255 / 9%), 0 8px 24px rgb(0 0 0 / 50%);
+      --tint: rgb(255 255 255 / 6%); --tint2: rgb(255 255 255 / 11%); --track: rgb(255 255 255 / 6%); --hair2: rgb(255 255 255 / 9%);
+      --thumb: #3b3b39; --thumb-ring: 0 0 0 0.5px rgb(255 255 255 / 10%), 0 1px 2px rgb(0 0 0 / 50%);
+      --ink: #ececea; --on-ink: #141413; --on-accent: #141413; --old: #fdba74; --old-bg: #3a2414;
     }
   }
   * { box-sizing: border-box; }
@@ -157,8 +166,9 @@ export const APP_HTML = /* html */ `<!doctype html>
 
   /* comments sidebar */
   .fb { width: 320px; flex: none; display: flex; flex-direction: column; min-height: 0; background: var(--panel); }
-  .body > .fb { border-left: 1px solid var(--bg); }
-  .cv > .fb { position: absolute; right: 16px; top: 16px; bottom: 16px; border-radius: 12px; box-shadow: var(--pop); overflow: hidden; z-index: 6; }
+  /* The comments panel floats on the right at full height, on every type. */
+  .body > .fb, .cv > .fb { position: absolute; right: 12px; top: 10px; bottom: 16px; border-radius: 14px; box-shadow: var(--pop); overflow: hidden; z-index: 9; animation: fb-in 260ms var(--move); }
+  @keyframes fb-in { from { opacity: 0; transform: translateX(8px); } }
   .fb header { display: flex; align-items: center; gap: 8px; padding: 12px 12px 8px 16px; }
   .fb h2 { margin: 0; font-size: 14px; font-weight: 600; }
   .fb header .seg { margin-left: auto; }
@@ -231,36 +241,96 @@ export const APP_HTML = /* html */ `<!doctype html>
   .say .send.ready:active { transform: scale(0.9); }
   .say .send:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--panel), 0 0 0 3.5px var(--accent); }
 
-  /* exhibit bar: version on the left, this type's tools in the middle, comments on the right */
-  .xbar { position: relative; z-index: 8; flex: none; display: flex; align-items: center; gap: 10px; height: 48px; padding: 0 10px 0 10px; border-bottom: 1px solid var(--bg); min-width: 0; }
-  .xbar + .body { border-top: 0; }
-  .xbar .vsep { flex: none; width: 1px; height: 20px; background: var(--line); }
-  .xbar .tools { display: flex; align-items: center; gap: 6px; min-width: 0; }
-  .xbar .grow { flex: 1; min-width: 8px; }
-  .xbar .seg { padding: 2px; border-radius: 9px; }
-  .xbar .seg button { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 9px; }
-  .xbar .seg button.i { width: 32px; padding: 0; justify-content: center; }
-  .vbtn { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 8px; border: 0; border-radius: 8px; background: none; color: var(--soft); white-space: nowrap; }
-  .vbtn:hover, .vbtn[aria-expanded="true"] { background: var(--hover); }
-  .vbtn[aria-pressed="true"] { background: var(--sel); color: var(--fg); }
-  .vbtn b { color: var(--fg); font-weight: 600; }
-  .cbtn { display: inline-flex; align-items: center; gap: 7px; flex: none; height: 32px; padding: 0 11px; border: 0; border-radius: 8px; background: none; color: var(--soft); font-weight: 500; white-space: nowrap; }
-  .cbtn:hover { background: var(--hover); }
-  .cbtn[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); }
-  .cbtn .n { min-width: 18px; height: 18px; box-sizing: border-box; padding: 0 5px; display: inline-flex; align-items: center; justify-content: center; border-radius: 9px; background: var(--sel); color: var(--fg); font-size: 11px; font-weight: 600; }
+  /* Floating toolbars. The exhibit fills the card and its tools float over it in fixed slots, chosen by the
+     question each answers: top left which version, top center which form, top right who is talking, bottom
+     center what the pointer does (the dock), bottom right how close. A slot with nothing for a type is not drawn. */
+  .isles { position: absolute; inset: 0; z-index: 8; pointer-events: none; transition: right 320ms var(--move); }
+  .isles.fbon { right: 344px; }
+  .isles > * { pointer-events: auto; }
+  .isl { position: absolute; display: flex; align-items: center; gap: 2px; height: 36px; padding: 0 4px; border-radius: 12px; background: var(--isle-bg); box-shadow: var(--isle); white-space: nowrap; transition: opacity 180ms var(--fade); }
+  .isl.tl { top: 10px; left: 12px; }
+  .isl.tc { top: 10px; left: 50%; transform: translateX(-50%); }
+  .isl.tr { top: 10px; right: 12px; }
+  .isl.br { bottom: 20px; right: 12px; }
+  .isl.dim { opacity: .45; }
+  .isl .sep { flex: none; width: 1px; height: 16px; margin: 0 4px; background: var(--hair2); }
+  .isl .lbl { padding: 0 8px 0 4px; color: var(--muted); font-size: 12.5px; }
+  .isles .ib, .isles .tb, .isles .vm { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 28px; border: 0; border-radius: 8px; background: transparent; color: var(--soft); font-size: 13px; font-weight: 500; letter-spacing: -0.005em; white-space: nowrap; cursor: default; transition: background-color 180ms var(--fade), color 180ms var(--fade), transform 90ms var(--fade), opacity 160ms var(--fade); }
+  .isles .ib { width: 28px; padding: 0; }
+  .isles .tb, .isles .vm { padding: 0 10px; color: var(--fg); }
+  .isles .vm { padding: 0 8px 0 9px; }
+  .isles .vm > svg { color: var(--soft); }
+  .isles .vm b { font-weight: 600; }
+  .isles .vm .chev { display: flex; color: var(--faint); transition: transform 200ms var(--move); }
+  .isles .vm[aria-expanded="true"] .chev { transform: rotate(180deg); }
+  .isles .ib:hover, .isles .tb:hover, .isles .vm:hover { background: var(--tint); color: var(--fg); transition-duration: 70ms; }
+  .isles .ib:active, .isles .tb:active, .isles .vm:active { background: var(--tint2); transform: scale(.96); }
+  .isles .ib[aria-expanded="true"], .isles .vm[aria-expanded="true"] { background: var(--tint2); color: var(--fg); }
+  .isles button:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--isle-bg), 0 0 0 3.5px var(--accent); }
+  .isles .ib:disabled, .isles .tb:disabled { opacity: .35; background: transparent; transform: none; }
+  .isles .segs { display: inline-flex; padding: 2px; border-radius: 9px; background: var(--track); }
+  .isles .segs button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 24px; padding: 0 10px; border: 0; border-radius: 7px; background: transparent; color: var(--muted); font-size: 12.5px; font-weight: 500; white-space: nowrap; cursor: default; transition: background-color 200ms var(--move), color 160ms var(--fade), box-shadow 200ms var(--move); }
+  .isles .segs button.i { width: 30px; padding: 0; }
+  .isles .segs button:hover { color: var(--fg); transition-duration: 70ms; }
+  .isles .segs button[aria-pressed="true"] { background: var(--thumb); color: var(--fg); box-shadow: var(--thumb-ring); }
+  .isles .segs button:focus-visible { box-shadow: var(--thumb-ring), 0 0 0 2px var(--isle-bg), 0 0 0 3.5px var(--accent); }
+  .isles .zr { min-width: 48px; padding: 0 6px; font-variant-numeric: tabular-nums; }
+  .isles .old { display: inline-flex; align-items: center; height: 18px; padding: 0 6px; border-radius: 5px; background: var(--old-bg); color: var(--old); font-size: 11px; font-weight: 600; }
+  /* Comments: the open count is quiet; an accent pill only for agent replies you have not seen. */
+  .cbtn { gap: 7px !important; }
+  .cbtn > svg { color: var(--soft); }
+  .cbtn .n { color: var(--muted); font-weight: 500; font-variant-numeric: tabular-nums; }
+  .cbtn .n.new { display: inline-flex; align-items: center; height: 18px; padding: 0 6px; border-radius: 9px; background: var(--accent); color: var(--on-accent); font-size: 11px; font-weight: 600; }
   .cbtn .n[hidden] { display: none; }
-  .cbtn[aria-pressed="true"] .n { background: var(--accent); color: #fff; }
-  .cbtn .dot { width: 7px; height: 7px; }
-  .swatch { width: 14px; height: 14px; border-radius: 3px; box-shadow: 0 0 0 1px var(--line); background-color: #fff; background-image: linear-gradient(45deg, #ddd 25%, transparent 25%, transparent 75%, #ddd 75%), linear-gradient(45deg, #ddd 25%, transparent 25%, transparent 75%, #ddd 75%); background-size: 6px 6px; background-position: 0 0, 3px 3px; }
-  .stage { flex: 1; min-width: 0; display: flex; justify-content: center; background: var(--bg); }
+  .cbtn .dot { display: none; position: relative; width: 6px; height: 6px; box-shadow: none; }
+  .cbtn .dot.on { display: block; background: var(--live); box-shadow: none; }
+  .cbtn .dot.on::after { content: ""; position: absolute; inset: -4px; border-radius: 50%; background: var(--live); opacity: 0; animation: live 2.4s ease-out infinite; }
+  @keyframes live { 0% { transform: scale(.4); opacity: .35; } 70% { transform: scale(1); opacity: 0; } 100% { opacity: 0; } }
+  /* The dock: what the pointer does, one mode at a time. One thumb glides to the active mode. */
+  .dock { position: absolute; bottom: 16px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 2px; height: 44px; padding: 4px; border-radius: 16px; background: var(--isle-bg); box-shadow: var(--isle); white-space: nowrap; }
+  .dock .m { position: relative; z-index: 1; display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 11px; background: transparent; color: var(--soft); cursor: default; transition: color 200ms var(--fade), background-color 180ms var(--fade), transform 90ms var(--fade); }
+  .dock .m:hover { background: var(--tint); color: var(--fg); transition-duration: 70ms; }
+  .dock .m:active { transform: scale(.94); }
+  .dock .m[aria-pressed="true"], .dock .m[aria-pressed="true"]:hover { color: var(--on-ink); background: transparent; }
+  .dock .m:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--isle-bg), 0 0 0 3.5px var(--accent); }
+  .dock .thumb { position: absolute; left: 4px; top: 4px; width: 36px; height: 36px; border-radius: 11px; background: var(--ink); box-shadow: 0 1px 2px rgb(0 0 0 / 12%); transition: transform 320ms var(--move), background-color 240ms var(--fade), opacity 160ms var(--fade); }
+  .dock .thumb.c { background: var(--accent); }
+  .dock.bar { gap: 4px; padding: 4px 4px 4px 14px; }
+  .dock .lbl { margin-right: 6px; color: var(--muted); font-size: 12.5px; }
+  .dock .lbl.warn { color: var(--del-fg); }
+  .dock .tb { display: inline-flex; align-items: center; height: 36px; padding: 0 12px; border: 0; border-radius: 11px; background: transparent; color: var(--fg); font-weight: 500; cursor: default; transition: background-color 180ms var(--fade), transform 90ms var(--fade); }
+  .dock .tb:hover { background: var(--tint); transition-duration: 70ms; }
+  .dock .tb:active { transform: scale(.96); }
+  .pb { display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 14px; border: 0; border-radius: 11px; background: var(--ink); color: var(--on-ink); font-weight: 600; white-space: nowrap; cursor: default; transition: opacity 160ms var(--fade), transform 90ms var(--fade); }
+  .pb:hover { opacity: .88; }
+  .pb:active { transform: scale(.97); }
+  .pb:disabled { opacity: .28; transform: none; }
+  .pb .k { opacity: .6; font-weight: 500; font-size: 12px; }
+  .dock button:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--isle-bg), 0 0 0 3.5px var(--accent); }
+  /* Comment mode says so once, above the dock. */
+  .hint { position: absolute; bottom: 72px; left: 50%; display: inline-flex; align-items: center; gap: 8px; height: 30px; padding: 0 10px 0 12px; border-radius: 10px; background: var(--isle-bg); box-shadow: var(--isle); font-size: 12.5px; white-space: nowrap; opacity: 0; transform: translate(-50%, 4px); pointer-events: none !important; transition: opacity 160ms var(--fade), transform 220ms var(--move); }
+  .isles.commenting .hint { opacity: 1; transform: translate(-50%, 0); }
+  .isles.commenting:has(.dock:hover) .hint { opacity: 0; }
+  .hint i { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
+  .hint kbd { font: inherit; font-size: 11px; color: var(--muted); padding: 1px 5px; border-radius: 5px; background: var(--track); box-shadow: inset 0 0 0 0.5px var(--hair2); }
+  /* Tooltips on the bottom islands open upward. */
+  [data-tip].tip-up::after { top: auto; bottom: calc(100% + 8px); transform: translate(-50%, 3px); }
+  [data-tip].tip-up:hover::after { transform: translate(-50%, 0); }
+  [data-tip].tip-up.tip-end::after { transform: translate(0, 3px); }
+  [data-tip].tip-up.tip-end:hover::after { transform: none; }
+  .isles .menu { top: 40px; }
+  .isles .menu.up { top: auto; bottom: 40px; }
+  /* Documents sit on a sheet under the top islands and scroll; diagrams and models run edge to edge. */
+  .stage { flex: 1; min-width: 0; display: flex; justify-content: center; background: var(--bg); transition: padding-right 320ms var(--move); }
+  .stage.sheet { padding: 56px 12px 0; }
+  .stage.sheet iframe.page { border-radius: 12px 12px 0 0; box-shadow: 0 0 0 0.5px var(--hair); }
+  .body.fbon > .stage { padding-right: 344px; }
+  .body.hist { padding-top: 56px; background: var(--panel); }
   /* editing an exhibit's source by hand */
-  .editor { flex: 1; min-width: 0; display: flex; }
-  .editor textarea { flex: 0 0 46%; min-width: 0; box-sizing: border-box; margin: 0; padding: 16px 18px; border: 0; border-right: 1px solid var(--line); resize: none; outline: none; background: var(--panel); color: var(--fg); font: 13px/1.6 ui-monospace, SFMono-Regular, Menlo, monospace; tab-size: 2; }
-  .tb.primary { background: var(--fg); color: var(--panel); font-weight: 500; }
-  .tb.primary:disabled { opacity: .45; }
-  .edlabel { color: var(--muted); font-size: 12px; padding: 0 4px; }
-  .ednote { display: inline-flex; align-items: center; gap: 6px; padding: 0 4px 0 10px; height: 30px; border-radius: 8px; background: var(--del); color: var(--del-fg); font-size: 12px; }
-  .ednote button { border: 0; border-radius: 6px; height: 24px; padding: 0 8px; background: var(--panel); color: var(--fg); font-size: 12px; }
+  .editor { flex: 1; min-width: 0; display: flex; gap: 12px; padding: 56px 12px 0; background: var(--bg); }
+  .editor textarea { flex: 0 0 46%; min-width: 0; box-sizing: border-box; margin: 0; padding: 16px 18px 88px; border: 0; border-radius: 12px 12px 0 0; box-shadow: 0 0 0 0.5px var(--hair); resize: none; outline: none; background: var(--panel); color: var(--fg); font: 13px/1.6 ui-monospace, SFMono-Regular, Menlo, monospace; tab-size: 2; }
+  .editor .stage { padding: 0; background: none; }
+  .editor .stage iframe.page { border-radius: 12px 12px 0 0; box-shadow: 0 0 0 0.5px var(--hair); }
   .stage iframe.page { flex: 1 1 auto; width: 100%; }
   .stage.w-tablet iframe.page { flex: 0 1 820px; box-shadow: var(--ring); }
   .stage.w-phone iframe.page { flex: 0 1 390px; box-shadow: var(--ring); }
@@ -337,8 +407,9 @@ export const APP_HTML = /* html */ `<!doctype html>
   @media (prefers-reduced-motion: reduce) { .cv-pop.glide { transition: none; } }
   .cv-pop > .say:only-child { margin: 0; }
   .banner { position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 5; box-shadow: var(--float); background: var(--panel); }
-  .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); padding: 8px 14px; border-radius: 999px; background: var(--fg); color: var(--panel); font-size: 12px; box-shadow: 0 4px 16px rgb(0 0 0 / 18%); z-index: 20; opacity: 0; transition: opacity 160ms; pointer-events: none; }
+  .toast { position: fixed; left: 20px; bottom: 24px; padding: 8px 14px; border-radius: 999px; background: var(--fg); color: var(--panel); font-size: 12px; box-shadow: 0 4px 16px rgb(0 0 0 / 18%); z-index: 20; opacity: 0; transition: opacity 160ms; pointer-events: none; }
   .toast.on { opacity: 1; }
+  body:not(.h):not(.focus) .toast { left: 272px; }
   .toast.act { display: flex; align-items: center; gap: 4px; padding: 4px 4px 4px 14px; border-radius: 10px; }
   .toast.act.on { pointer-events: auto; }
   .toast button { padding: 4px 10px; border: 0; border-radius: 7px; background: none; color: inherit; font: inherit; font-weight: 600; opacity: .8; transition: background-color 180ms var(--fade), opacity 180ms var(--fade); }
@@ -450,18 +521,20 @@ export const APP_HTML = /* html */ `<!doctype html>
     .body { flex-direction: column; }
     .versions { flex: none; max-height: 30vh; }
     .diffpane { border-left: 0; border-top: 1px solid var(--bg); }
-    .body > .fb { width: auto; max-height: 45vh; border-left: 0; border-top: 1px solid var(--bg); }
-    .cv > .fb { left: 8px; right: 8px; width: auto; top: auto; max-height: 55%; }
+    .body > .fb, .cv > .fb { left: 8px; right: 8px; width: auto; top: auto; max-height: 55%; }
+    .isles.fbon { right: 0; }
+    .body.fbon > .stage { padding-right: 12px; }
+    .isl.tc { top: 54px; }
+    .stage.sheet, .editor, .body.hist { padding-top: 98px; }
+    .cbtn .lbl { display: none; }
     .float .title, .float .agent { display: none; }
     body.h #top { flex-wrap: wrap; height: auto; row-gap: 6px; padding-top: 6px; }
     body.h #top .grow { display: none; }
     .xtabs { flex: 0 1 auto; max-width: calc(100% - 44px); }
-    .xbar { overflow-x: auto; }
-    .vbtn span { display: none; }
     .xtab { max-width: 120px; }
   }
   @media (prefers-reduced-motion: reduce) {
-    .xind, .xtab, .xtab .x, .xtab .ti, ul.list a, .gh, .gh .gt svg, .gh .cnt, .gh .br, .gb, #search, .conn, [data-tip]::after { transition: none !important; animation: none !important; }
+    .isles, .isl, .dock .thumb, .dock .m, .hint, .stage, .body > .fb, .cv > .fb, .cbtn .dot.on::after, .xind, .xtab, .xtab .x, .xtab .ti, ul.list a, .gh, .gh .gt svg, .gh .cnt, .gh .br, .gb, #search, .conn, [data-tip]::after { transition: none !important; animation: none !important; }
   }
 ${ONBOARDING_CSS}
 </style>
@@ -513,6 +586,27 @@ const I = {
   x: '<svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" aria-hidden="true"><path d="M2 2l6 6M8 2l-6 6"/></svg>',
   chev: '<svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 4l2.5 2.5L7.5 4"/></svg>',
   branch: '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="8" r="2"/><path d="M6 7v10M18 10c0 4-5 4-11 7"/></svg>',
+};
+/** Toolbar icons: 16px at a 1.5 stroke (the dock draws them at 18). */
+const sv = (d, n) => '<svg width="' + (n || 16) + '" height="' + (n || 16) + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + '</svg>';
+const J = {
+  clock: sv('<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>', 15),
+  chev: sv('<path d="M7 10l5 5 5-5"/>', 12),
+  pointer: sv('<path d="M6 4l13 6.5-5.6 1.9L11.5 18z"/>', 18),
+  comment: sv('<path d="M5 5.5h14a1 1 0 0 1 1 1V15a1 1 0 0 1-1 1H10l-4.5 3.5V16H5a1 1 0 0 1-1-1V6.5a1 1 0 0 1 1-1z"/>', 18),
+  commentSm: sv('<path d="M5 5.5h14a1 1 0 0 1 1 1V15a1 1 0 0 1-1 1H10l-4.5 3.5V16H5a1 1 0 0 1-1-1V6.5a1 1 0 0 1 1-1z"/>', 15),
+  pencil: sv('<path d="M5 19l1-4L16 5l3 3L9 18z"/><path d="M14 7l3 3"/>', 18),
+  hand: sv('<path d="M8.5 12.5V6a1.5 1.5 0 0 1 3 0v5"/><path d="M11.5 10.5V4.8a1.5 1.5 0 0 1 3 0v5.7"/><path d="M14.5 10.5V6.3a1.5 1.5 0 0 1 3 0v7.2a6.5 6.5 0 0 1-6.5 6.5h-.6a5 5 0 0 1-4.2-2.3l-2.4-3.8a1.4 1.4 0 0 1 2.2-1.7l2 2"/>', 18),
+  orbit: sv('<circle cx="12" cy="12" r="2.5"/><path d="M3.5 12c0-2.5 3.8-4.5 8.5-4.5s8.5 2 8.5 4.5-3.8 4.5-8.5 4.5"/><path d="M15 14.5l-3 2 3 2"/>', 18),
+  more: sv('<circle cx="6" cy="12" r="1.1" fill="currentColor"/><circle cx="12" cy="12" r="1.1" fill="currentColor"/><circle cx="18" cy="12" r="1.1" fill="currentColor"/>'),
+  desktop: sv('<rect x="3.5" y="4.5" width="17" height="11.5" rx="1.5"/><path d="M9 20h6M12 16v4"/>', 15),
+  tablet: sv('<rect x="5.5" y="3.5" width="13" height="17" rx="2"/><path d="M11 17.5h2"/>', 15),
+  phone: sv('<rect x="7.5" y="3.5" width="9" height="17" rx="2"/><path d="M11 17.5h2"/>', 15),
+  reload: sv('<path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3"/><path d="M19.5 4.5v4h-4"/>'),
+  minus: sv('<path d="M7 12h10"/>'),
+  plus: sv('<path d="M12 7v10M7 12h10"/>'),
+  fit: sv('<path d="M4.5 9V4.5H9M19.5 9V4.5H15M4.5 15v4.5H9M19.5 15v4.5H15"/>'),
+  reset: sv('<path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3"/><path d="M4.5 4.5v4h4"/>'),
 };
 const TYPE = { html: 'HTML', markdown: 'Markdown', svg: 'SVG', data: 'Data', canvas: 'Canvas', cad: 'CAD', mermaid: 'Mermaid' };
 const ti = (d) => '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + '</svg>';
@@ -615,7 +709,7 @@ function agentTitle() {
 function paintAgent() {
   const b = document.querySelector('.cbtn');
   if (!b) return;
-  b.title = agentTitle();
+  b.dataset.tip = agentTitle();
   b.querySelector('.dot').classList.toggle('on', !!agentName());
 }
 
@@ -1016,9 +1110,6 @@ function frameSrc() {
 }
 function openCount() { return (state.detail.comments || []).filter((t) => t.status !== 'resolved').length; }
 
-function oldNote() {
-  return readOnly() ? '<span class="note">Viewing an older version<button data-latest>Back to latest</button></span>' : '';
-}
 function whoMade(h) {
   return h.agent === 'external' ? 'by hand' : h.agent && h.agent.indexOf('person:') === 0 ? h.agent.slice(7) : h.agent ? agentLabel(h.agent) : '';
 }
@@ -1052,75 +1143,136 @@ function frameQuery() {
   if (t === 'cad') { if (codeShown()) q.set('view', 'source'); q.set('shade', v.shade); q.set('bg', v.cbg); }
   return '?' + q;
 }
-function segHtml(key, label, opts) {
-  return '<div class="seg" role="group" aria-label="' + label + '">' + opts.map((o) => '<button class="' + (o[2] ? 'i' : '') + '" data-opt="' + key + '" data-val="' + o[0] + '" aria-pressed="' + (state.view[key] === o[0]) + '"' + (o[2] ? ' aria-label="' + o[2] + '" title="' + o[2] + '"' : '') + '>' + o[1] + '</button>').join('') + '</div>';
+function segHtml(key, label, opts, up) {
+  return '<div class="segs" role="group" aria-label="' + label + '">' + opts.map((o) => '<button class="' + (o[2] ? 'i' : '') + (up && o[2] ? ' tip-up' : '') + '" data-opt="' + key + '" data-val="' + o[0] + '" aria-pressed="' + (state.view[key] === o[0]) + '"' + (o[2] ? ' aria-label="' + o[2] + '" data-tip="' + o[2] + '"' : '') + '>' + o[1] + '</button>').join('') + '</div>';
 }
-/** Tools that only make sense for this type of exhibit. */
-function toolsHtml() {
-  if (state.tab === 'history') return '';
-  const type = state.detail.manifest.type;
-  if (type === 'canvas') {
-    const pages = state.detail.canvas.pages;
-    return (pages.length > 1 ? '<div class="menuwrap"><button class="tb" data-menu="pages" aria-haspopup="menu" aria-expanded="false"><span id="pagename"></span>' + I.down + '</button><div id="pagesmenu"></div></div>' : '') +
-      '<div class="seg" role="group" aria-label="Tool"><button class="i" data-tool="select" aria-label="Select and move (V)" title="Select and move (V)" aria-pressed="' + (cv.tool === 'select') + '">' + I.select + '</button>' +
-      '<button class="i" data-tool="comment" aria-label="Comment (C)" title="Comment (C)" aria-pressed="' + (cv.tool === 'comment') + '">' + I.comment + '</button>' +
-      '<button class="i" data-tool="play" aria-label="Interact (P)" title="Interact (P): click through the boards like a prototype" aria-pressed="' + (cv.tool === 'play') + '">' + I.hand + '</button></div>' +
-      '<div class="menuwrap"><button class="tb zoom" data-menu="zoom" aria-haspopup="menu" aria-expanded="false"><span id="zoom"></span>' + I.down + '</button><div id="zoommenu"></div></div>' +
-      '<div class="menuwrap"><button class="ib" data-menu="export" aria-haspopup="menu" aria-expanded="false" aria-label="Export as image (⇧⌘E)" title="Export as image (⇧⌘E)">' + I.download + '</button><div id="exportmenu"></div></div>';
-  }
-  const pick = readOnly() ? '' : '<button class="tb" data-pick aria-pressed="' + state.picking + '" title="Comment on an element (C)">' + I.comment + 'Comment</button>';
-  if (type === 'html') return segHtml('width', 'Width', [['desktop', I.desktop, 'Desktop width'], ['tablet', I.tablet, 'Tablet width'], ['phone', I.phone, 'Phone width']]) + '<button class="tb" data-reload title="Reload the page">' + I.reload + 'Reload</button>' + pick;
-  if (type === 'markdown') return segHtml('md', 'Show', [['rendered', 'Rendered'], ['source', 'Source']]) + editBtn() + pick;
-  if (type === 'svg') return segHtml('zoom', 'Zoom', [['fit', 'Fit'], ['actual', '100%']]) + segHtml('bg', 'Background', [['checker', '<span class="swatch"></span>', 'Checkerboard background'], ['light', 'Light'], ['dark', 'Dark']]) + pick;
-  if (type === 'data') return segHtml('data', 'Show', [['table', 'Table'], ['raw', 'Raw']]) + pick;
-  if (type === 'mermaid') return segHtml('md', 'Show', [['rendered', 'Diagram'], ['source', 'Source']]) +
-    (state.view.md === 'source' ? '' : '<div class="seg" role="group" aria-label="Zoom"><button class="i" data-zoom="-1" aria-label="Zoom out (-)" title="Zoom out (-)">−</button><button data-fitview title="Fit the diagram (0)">Fit</button><button class="i" data-zoom="1" aria-label="Zoom in (+)" title="Zoom in (+)">+</button></div>') +
-    segHtml('cbg', 'Background', [['light', 'Light'], ['dark', 'Dark']]) + editBtn() + pick;
-  // A 3D model: shading and background change in the frame without reloading it, so the camera stays put.
-  if (type === 'cad' && state.detail.manifest.source) {
-    const show = segHtml('cad', 'Show', [['model', 'Model'], ['code', 'Code']]);
-    if (codeShown()) return show + pick.replace('an element', 'a line');
-    return show + cadTools(pick);
-  }
-  if (type === 'cad') return cadTools(pick);
-  return pick;
+/** An icon button in an island, its label and key in the tooltip. */
+function ibtn(icon, label, key, attrs, cls) {
+  return '<button class="ib' + (cls ? ' ' + cls : '') + '" ' + (attrs || '') + ' aria-label="' + label + '" data-tip="' + label + (key ? '   ' + key : '') + '">' + icon + '</button>';
 }
+const SEP = '<span class="sep" aria-hidden="true"></span>';
 /** Is a CAD exhibit showing the script it's built from instead of the model? */
 function codeShown() {
   return state.detail.manifest.type === 'cad' && !!state.detail.manifest.source && state.view.cad === 'code';
 }
-function cadTools(pick) {
-  return segHtml('shade', 'Shading', [['solid', 'Solid'], ['edges', 'Edges'], ['wire', 'Wireframe']]) + segHtml('cbg', 'Background', [['light', 'Light'], ['dark', 'Dark']]) +
-    '<button class="tb" data-fit title="Fit the model in view (F)">' + I.reload + 'Reset view</button>' + pick.replace('Comment on an element (C)', 'Comment on a face or edge (C)');
+/** Documents (and any source view) sit on a sheet that scrolls; diagrams and models fill the card. */
+function onSheet() {
+  const t = state.detail.manifest.type;
+  return t === 'html' || t === 'markdown' || t === 'data' || (t === 'mermaid' && state.view.md === 'source') || codeShown();
 }
-function commentsBtn() {
-  const n = openCount();
-  const on = state.tab === 'comments';
-  return '<button class="cbtn" data-tab="' + (on ? 'preview' : 'comments') + '" aria-pressed="' + on + '" title="' + esc(agentTitle()) + '">' + I.comment + 'Comments<span class="n"' + (n ? '' : ' hidden') + '>' + n + '</span><span class="dot' + (agentName() ? ' on' : '') + '" aria-hidden="true"></span></button>';
-}
-/** One bar for every type: version on the left, type tools in the middle, comments on the right. */
-function editBtn() {
-  return readOnly() ? '' : '<button class="tb" data-edit title="Edit the ' + esc(TYPE[state.detail.manifest.type]) + ' source (E)">' + I.pencil + 'Edit</button>';
-}
-function barHtml() {
-  if (state.edit) return editBarHtml();
+// 1, top left: which version (and which page of a canvas).
+function whereHtml() {
   const v = shownVersion();
+  if (state.edit) return '<span class="tb" style="cursor:default">' + J.clock + '<b>' + esc(v.label) + '</b></span><span class="lbl">Editing ' + esc(state.detail.manifest.entry) + '</span>';
   const when = v.h ? agoLong(v.h.date) + (whoMade(v.h) ? ' by ' + whoMade(v.h) : '') : '';
-  const tools = toolsHtml();
-  return '<div class="xbar" role="toolbar" aria-label="' + esc(TYPE[state.detail.manifest.type] || 'Exhibit') + ' exhibit">' +
-    '<div class="menuwrap"><button class="vbtn" data-menu="versions" aria-haspopup="menu" aria-expanded="false" aria-pressed="' + (state.tab === 'history') + '" title="' + esc(when ? v.label + ', ' + when : 'Versions and history') + '">' + I.clock + '<b>' + esc(v.label) + '</b>' + I.down + '</button><div id="versionsmenu"></div></div>' +
-    oldNote() + (tools ? '<span class="vsep" aria-hidden="true"></span><div class="tools">' + tools + '</div>' : '') +
-    '<span class="grow"></span>' + commentsBtn() + '</div>';
+  let out = '<div class="menuwrap"><button class="vm" data-menu="versions" aria-haspopup="menu" aria-expanded="false" aria-label="' + esc(v.label + (when ? ', ' + when : '') + '. Versions and history') + '">' + J.clock + '<b>' + esc(v.label) + '</b>' + (readOnly() ? '<span class="old">Old</span>' : '') + '<span class="chev">' + J.chev + '</span></button><div id="versionsmenu"></div></div>';
+  if (isCanvas() && state.tab !== 'history' && state.detail.canvas.pages.length > 1) out += SEP + '<div class="menuwrap"><button class="vm" data-menu="pages" aria-haspopup="menu" aria-expanded="false"><span id="pagename"></span><span class="chev">' + J.chev + '</span></button><div id="pagesmenu"></div></div>';
+  return out;
 }
-function editBarHtml() {
+// 2, top center: which form of the exhibit is shown.
+function showHtml() {
+  if (state.tab === 'history') return '<button class="tb" data-tab="preview">Back to the exhibit</button>';
+  if (state.edit) return '';
+  const t = state.detail.manifest.type;
+  if (t === 'html') return segHtml('width', 'Width', [['desktop', J.desktop, 'Desktop width'], ['tablet', J.tablet, 'Tablet width'], ['phone', J.phone, 'Phone width']]);
+  if (t === 'markdown') return segHtml('md', 'Show', [['rendered', 'Rendered'], ['source', 'Source']]);
+  if (t === 'data') return segHtml('data', 'Show', [['table', 'Table'], ['raw', 'Raw']]);
+  if (t === 'mermaid') return segHtml('md', 'Show', [['rendered', 'Diagram'], ['source', 'Source']]);
+  if (t === 'cad' && state.detail.manifest.source) return segHtml('cad', 'Show', [['model', 'Model'], ['code', 'Code']]);
+  return '';
+}
+// 3, top right: who is talking about it, plus everything else in the more menu.
+function talkHtml() {
+  const n = openCount(), fresh = newCount();
+  const cnt = fresh ? '<span class="n new">' + fresh + ' new</span>' : '<span class="n"' + (n ? '' : ' hidden') + '>' + n + '</span>';
+  return '<button class="tb cbtn tip-end" data-tab="comments" aria-label="Comments, ' + n + ' open" data-tip="' + esc(agentTitle()) + '">' + J.commentSm + '<span class="lbl">Comments</span>' + cnt + '<span class="dot' + (agentName() ? ' on' : '') + '" aria-hidden="true"></span></button>' + SEP +
+    '<div class="menuwrap"><button class="ib tip-end" data-menu="more" aria-haspopup="menu" aria-expanded="false" aria-label="More" data-tip="More">' + J.more + '</button><div id="moremenu"></div></div>';
+}
+// 5, bottom right: how close, on what background. Documents scroll instead.
+function viewHtml() {
+  if (state.tab === 'history' || state.edit) return '';
+  const t = state.detail.manifest.type, v = state.view;
+  if (t === 'canvas') return ibtn(J.minus, 'Zoom out', '−', 'data-zc="out"', 'tip-up') +
+    '<div class="menuwrap"><button class="ib zr tip-up" data-menu="zoom" aria-haspopup="menu" aria-expanded="false" aria-label="Zoom" data-tip="Zoom"><span id="zoom"></span></button><div id="zoommenu"></div></div>' +
+    ibtn(J.plus, 'Zoom in', '+', 'data-zc="in"', 'tip-up') + ibtn(J.fit, 'Fit', '⇧1', 'data-zc="fit"', 'tip-up tip-end');
+  if (t === 'html') return ibtn(J.reload, 'Reload', '', 'data-reload', 'tip-up tip-end');
+  if (t === 'svg') return segHtml('bg', 'Background', [['checker', '<span class="swatch"></span>', 'Checkerboard background'], ['light', 'Light'], ['dark', 'Dark']], true) + SEP + segHtml('zoom', 'Zoom', [['fit', 'Fit'], ['actual', '100%']], true);
+  if (t === 'mermaid' && v.md !== 'source') return segHtml('cbg', 'Background', [['light', 'Light'], ['dark', 'Dark']], true) + SEP +
+    ibtn(J.minus, 'Zoom out', '−', 'data-zoom="-1"', 'tip-up') + ibtn(J.plus, 'Zoom in', '+', 'data-zoom="1"', 'tip-up') + ibtn(J.fit, 'Fit', '⇧1', 'data-fitview', 'tip-up tip-end');
+  if (t === 'cad' && !codeShown()) return segHtml('shade', 'Shading', [['solid', 'Solid'], ['edges', 'Edges'], ['wire', 'Wire']], true) + SEP + segHtml('cbg', 'Background', [['light', 'Light'], ['dark', 'Dark']], true) + ibtn(J.reset, 'Reset view', '⇧1', 'data-fit', 'tip-up tip-end');
+  return '';
+}
+// 4, bottom center: the dock. The pointer modes this type has, in a fixed order.
+function modes() {
+  const t = state.detail.manifest.type;
+  if (t === 'canvas') return [['select', J.pointer, 'Select and move', 'V'], ['play', J.hand, 'Interact: click through like a prototype', 'P'], ['comment', J.comment, 'Comment', 'C']];
+  const model = t === 'cad' && !codeShown();
+  const p = t === 'mermaid' && state.view.md !== 'source' ? [J.hand, 'Pan'] : model ? [J.orbit, 'Orbit'] : [J.pointer, 'Pointer'];
+  const out = [['pointer', p[0], p[1], 'V'], ['comment', J.comment, model ? 'Comment on a face or edge' : codeShown() ? 'Comment on a line' : 'Comment', 'C']];
+  if (t === 'markdown' || t === 'mermaid') out.push(['edit', J.pencil, 'Edit source', 'E']);
+  return out;
+}
+function activeMode() { return isCanvas() ? cv.tool : state.picking ? 'comment' : 'pointer'; }
+function dockHtml() {
+  if (state.tab === 'history') return '';
+  if (state.edit) return editDockHtml();
+  if (readOnly()) return '<div class="dock bar" role="toolbar" aria-label="Old version"><span class="lbl">You are looking at ' + esc(shownVersion().label) + ' of ' + state.detail.history.length + '</span><button class="pb" data-latest>Back to latest</button></div>';
+  const ms = modes(), a = activeMode();
+  const i = ms.findIndex((m) => m[0] === a);
+  return '<div class="dock" role="toolbar" aria-label="Mode"><span class="thumb' + (a === 'comment' ? ' c' : '') + '" aria-hidden="true" style="transform:translateX(' + Math.max(i, 0) * 38 + 'px)' + (i < 0 ? ';opacity:0' : '') + '"></span>' +
+    ms.map((m) => '<button class="m tip-up" data-mode="' + m[0] + '" aria-pressed="' + (m[0] === a) + '" aria-label="' + m[2] + '" data-tip="' + m[2] + '   ' + m[3] + '">' + m[1] + '</button>').join('') + '</div>';
+}
+function editDockHtml() {
   const e = state.edit;
   const dirty = e.text !== e.orig;
-  const note = e.conflict
-    ? '<span class="ednote">Someone saved a newer version while you were editing.<button data-edkeep>Save mine over it</button><button data-edtheirs>Take theirs</button></span>'
-    : '<span class="edlabel">' + (e.saving ? 'Saving…' : dirty ? 'Unsaved changes' : 'Editing ' + esc(state.detail.manifest.entry)) + '</span>';
-  return '<div class="xbar" role="toolbar" aria-label="Editing">' + '<b style="padding:0 6px">' + esc(shownVersion().label) + '</b><span class="vsep" aria-hidden="true"></span><div class="tools">' + note + '</div><span class="grow"></span>' +
-    '<button class="tb" data-edcancel title="Stop editing (Esc)">' + (dirty ? (e.discard ? 'Discard changes?' : 'Cancel') : 'Done') + '</button>' +
-    '<button class="tb primary" data-edsave title="Save as a new version (' + MOD + 'S)"' + (dirty && !e.saving && !e.conflict ? '' : ' disabled') + '>Save</button></div>';
+  if (e.conflict) return '<div class="dock bar" role="toolbar" aria-label="Editing"><span class="lbl warn">Someone saved a newer version while you were editing.</span><button class="tb" data-edtheirs>Take theirs</button><button class="pb" data-edkeep>Save mine over it</button></div>';
+  return '<div class="dock bar" role="toolbar" aria-label="Editing"><span class="lbl">' + (e.saving ? 'Saving…' : dirty ? 'Unsaved changes' : 'No changes yet') + '</span>' +
+    '<button class="tb" data-edcancel>' + (dirty ? (e.discard ? 'Discard changes?' : 'Cancel') : 'Done') + '</button>' +
+    '<button class="pb" data-edsave' + (dirty && !e.saving ? '' : ' disabled') + '>Save<span class="k">' + MOD + 'S</span></button></div>';
+}
+/** Moves the dock's thumb to the active mode in place, so it glides. */
+function paintDock() {
+  const isles = $('#isles');
+  if (isles) isles.classList.toggle('commenting', activeMode() === 'comment' && !readOnly() && !state.edit && state.tab !== 'history');
+  const dock = document.querySelector('#isles .dock:not(.bar)');
+  if (!dock) return;
+  const a = activeMode();
+  const btns = Array.from(dock.querySelectorAll('[data-mode]'));
+  const i = btns.findIndex((b) => b.dataset.mode === a);
+  btns.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.mode === a)));
+  const th = dock.querySelector('.thumb');
+  th.style.transform = 'translateX(' + Math.max(i, 0) * 38 + 'px)';
+  th.style.opacity = i < 0 ? '0' : '';
+  th.classList.toggle('c', a === 'comment');
+}
+function setMode(m) {
+  if (isCanvas()) return setTool(m);
+  if (m === 'edit') return startEdit();
+  setPicking(m === 'comment');
+}
+/** The exhibit's tools, floating over it. */
+function barHtml() {
+  const isle = (cls, inner, label) => inner ? '<div class="isl ' + cls + '" role="toolbar" aria-label="' + label + '">' + inner + '</div>' : '';
+  const fb = state.tab === 'comments';
+  const commenting = activeMode() === 'comment' && !readOnly() && !state.edit && state.tab !== 'history';
+  return '<div class="isles cv-ui' + (fb ? ' fbon' : '') + (commenting ? ' commenting' : '') + '" id="isles">' +
+    isle('tl', whereHtml(), 'Version') + isle('tc', showHtml(), 'Show') + (fb ? '' : isle('tr' + (state.edit ? ' dim' : ''), talkHtml(), 'Comments')) + isle('br', viewHtml(), 'View') +
+    '<div class="hint" aria-hidden="true"><i></i>' + (isCanvas() ? 'Click a board to comment' : 'Click anything to comment') + '<kbd>Esc</kbd></div>' + dockHtml() + '</div>';
+}
+/** Agent replies in open threads that came in since you last had the comments open. */
+let seen = {};
+try { seen = JSON.parse(localStorage.getItem('arteffect.seen') || '{}') || {}; } catch {}
+function markSeen() {
+  if (!state.detail) return;
+  const m = {};
+  for (const t of state.detail.comments || []) m[t.id] = t.updatedAt || '';
+  seen[state.current] = m;
+  try { localStorage.setItem('arteffect.seen', JSON.stringify(seen)); } catch {}
+}
+function newCount() {
+  const s = seen[state.current];
+  if (!s) { markSeen(); return 0; }
+  return (state.detail.comments || []).filter((t) => t.status !== 'resolved' && (s[t.id] || '') < (t.updatedAt || '') && t.messages.length && t.messages[t.messages.length - 1].author.kind === 'agent').length;
 }
 async function startEdit() {
   if (readOnly() || !['markdown', 'mermaid'].includes(state.detail.manifest.type)) return;
@@ -1179,7 +1331,6 @@ function versionsMenu() {
   const shown = state.version || d.version;
   return '<div class="menu l wide" role="menu">' + d.history.slice(0, 8).map((h, i) => '<button role="menuitemradio" aria-checked="' + (h.version === shown) + '" data-ver="' + h.version + '"><span>v' + (d.history.length - i) + ' · ' + esc(h.summary) + '</span><span class="k">' + [esc(ago(h.date)), whoHtml(h)].filter(Boolean).join(' · ') + '</span></button>').join('') +
     '<div class="msep"></div><button role="menuitem" data-history><span>' + (state.tab === 'history' ? 'Back to the exhibit' : 'Compare and restore versions') + '</span></button>' +
-    '<a role="menuitem" href="' + frameSrc() + '" target="_blank" rel="noopener" data-openext><span>' + (APP ? 'Open in your browser' : 'Open in a new tab') + '</span></a>' +
     (madeIn() ? '<div class="msep"></div><button role="menuitem" data-moverepo><span>Move into ' + esc(repoName(madeIn())) + '</span><span class="k">exhibits/</span></button>' : '') + '</div>';
 }
 /** For a home-store exhibit made from a repo in the library: that repo. */
@@ -1198,8 +1349,10 @@ async function moveIntoRepo() {
   } catch (e) { toast('Could not move it: ' + e.message); }
 }
 function wireBar() {
-  const bar = $('.xbar');
+  const bar = $('#isles');
   if (!bar) return;
+  bar.querySelectorAll('[data-mode]').forEach((b) => (b.onclick = () => setMode(b.dataset.mode)));
+  bar.querySelectorAll('[data-zc]').forEach((b) => (b.onclick = () => zoomCmd(b.dataset.zc)));
   bar.querySelectorAll('[data-menu]').forEach((b) => (b.onclick = () => { cv.menu = cv.menu === b.dataset.menu ? null : b.dataset.menu; paintMenus(); }));
   bar.querySelectorAll('[data-tool]').forEach((b) => (b.onclick = () => setTool(b.dataset.tool)));
   bar.querySelectorAll('[data-opt]').forEach((b) => (b.onclick = () => setView(b.dataset.opt, b.dataset.val)));
@@ -1231,12 +1384,12 @@ function setView(key, val) {
   if (key !== 'width') return render();
   document.querySelectorAll('[data-opt="width"]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.val === val)));
   const stage = $('.stage');
-  if (stage) stage.className = 'stage w-' + val;
+  if (stage) stage.className = 'stage sheet w-' + val;
   if (state.pick) paintPick();
 }
 /** Repaints the bar in place, leaving the exhibit frame alone. */
 function repaintBar() {
-  const bar = $('.xbar');
+  const bar = $('#isles');
   if (!bar) return;
   bar.outerHTML = barHtml();
   wireBar();
@@ -1250,17 +1403,17 @@ function render() {
   const m = d.manifest;
   const canvas = isCanvas() && state.tab !== 'history';
   if (canvas) {
-    $('#main').innerHTML = '<div class="card">' + barHtml() + canvasHtml() + '</div>';
+    $('#main').innerHTML = '<div class="card">' + canvasHtml() + '</div>';
     mountCanvas();
   } else {
     if (state.tab === 'history') state.picking = false;
-    $('#main').innerHTML = '<div class="card">' + barHtml() +
-      '<div class="body" id="body">' + (state.tab === 'history'
+    $('#main').innerHTML = '<div class="card">' +
+      '<div class="body' + (state.tab === 'history' ? ' hist' : '') + (state.tab === 'comments' ? ' fbon' : '') + '" id="body">' + (state.tab === 'history'
         ? '<ul class="versions" id="versions"></ul><div class="diffpane" id="diffpane"></div>'
         : state.edit
         ? '<div class="editor"><textarea id="src" spellcheck="false" aria-label="' + esc(m.entry) + ' source"></textarea><div class="stage w-desktop"><iframe class="page" id="frame" title="Preview" sandbox="allow-scripts allow-popups allow-forms" src="' + frameSrc() + frameQuery() + '&edit=1"></iframe></div></div>'
-        : '<div class="stage w-' + (m.type === 'html' ? state.view.width : 'desktop') + '"><iframe class="page" id="frame" title="' + esc(m.name) + '" sandbox="allow-scripts allow-popups allow-forms" src="' + frameSrc() + frameQuery() + '"></iframe></div><div id="ppop"></div>' + (state.tab === 'comments' ? fbHtml() : '')) +
-      '</div></div>';
+        : '<div class="stage' + (onSheet() ? ' sheet' : '') + ' w-' + (m.type === 'html' ? state.view.width : 'desktop') + '"><iframe class="page" id="frame" title="' + esc(m.name) + '" sandbox="allow-scripts allow-popups allow-forms" src="' + frameSrc() + frameQuery() + '"></iframe></div><div id="ppop"></div>' + (state.tab === 'comments' ? fbHtml() : '')) +
+      barHtml() + '</div></div>';
     wireEditor();
     if (state.tab === 'history') renderHistory();
     if (state.tab === 'comments') paintFeedback();
@@ -1273,14 +1426,13 @@ function render() {
 }
 
 function wireCommon() {
-  document.querySelectorAll('[data-pick]').forEach((b) => (b.onclick = () => setPicking(!state.picking)));
   document.querySelectorAll('[data-tab]').forEach((b) => (b.onclick = () => go(b.dataset.tab)));
   document.querySelectorAll('[data-latest]').forEach((b) => (b.onclick = () => viewVersion(null)));
 }
 function setPicking(on) {
   state.picking = on;
   if (!on) closePick();
-  document.querySelectorAll('[data-pick]').forEach((b) => b.setAttribute('aria-pressed', String(on)));
+  paintDock();
   syncInspect();
 }
 function closePick() {
@@ -1424,13 +1576,14 @@ function sayHtml(id, placeholder) {
 }
 function fbHtml() {
   return '<aside class="fb" id="fb" aria-label="Comments"><header><h2>Comments</h2><div class="seg sm" role="group"><button data-show="open" aria-pressed="' + (state.fbShow === 'open') + '">Open</button><button data-show="done" aria-pressed="' + (state.fbShow === 'done') + '">Done</button></div>' +
-    (isCanvas() ? '<button class="ib" data-closefb aria-label="Close comments" title="Close" style="width:28px;height:28px">' + I.close + '</button>' : '') +
+    '<button class="ib" data-closefb aria-label="Close comments" title="Close" style="width:28px;height:28px">' + I.close + '</button>' +
     '</header><ul id="fblist"></ul>' + (isCanvas() || readOnly() ? '' : '<div class="compose">' + sayHtml('new', 'Comment for the agent') + '</div>') + '</aside>';
 }
 function paintFeedback() {
   sendPins();
   const list = $('#fblist');
   if (!list) return;
+  markSeen();
   const ts = threads(state.fbShow);
   // Done threads open right in the list on every type; open canvas threads open in the popover by their pin.
   const inline = !isCanvas() || state.fbShow === 'done';
@@ -1555,7 +1708,7 @@ function currentPage() {
 }
 function canvasHtml() {
   return '<div class="cv tool-' + cv.tool + '" id="cv" tabindex="0" aria-label="Canvas"><div class="cv-world" id="world"></div>' +
-    '<div id="pop"></div>' + (state.tab === 'comments' ? fbHtml() : '') + '</div>';
+    '<div id="pop"></div>' + barHtml() + (state.tab === 'comments' ? fbHtml() : '') + '</div>';
 }
 
 function mountCanvas() {
@@ -1585,6 +1738,16 @@ function paintMenus() {
     vm.querySelectorAll('[data-openext]').forEach((a) => (a.onclick = () => { cv.menu = null; paintMenus(); }));
     vm.querySelectorAll('[data-moverepo]').forEach((b) => (b.onclick = () => { cv.menu = null; paintMenus(); moveIntoRepo(); }));
   }
+  const mm = $('#moremenu');
+  if (mm && state.detail) {
+    const canvas = !!$('#cv') && isCanvas();
+    const boards = canvas ? currentPage().artboards : [];
+    mm.innerHTML = cv.menu === 'more' ? '<div class="menu r exp" role="menu"><a role="menuitem" href="' + frameSrc() + '" target="_blank" rel="noopener" data-openext><span>' + (APP ? 'Open in your browser' : 'Open in a new tab') + '</span></a>' +
+      (canvas ? '<div class="msep"></div><div class="mhead">Export PNG</div><button role="menuitem" data-export=""><span>All boards on this page</span><span class="k">⇧' + MOD + 'E</span></button>' +
+        boards.map((b) => '<button role="menuitem" data-export="' + esc(b.id) + '"' + (cv.sel === b.id ? ' aria-checked="true"' : '') + '><span>' + esc(b.name) + '</span><span class="k">' + b.width + '×' + b.height + '</span></button>').join('') : '') + '</div>' : '';
+    mm.querySelectorAll('[data-openext]').forEach((a) => (a.onclick = () => { cv.menu = null; paintMenus(); }));
+    mm.querySelectorAll('[data-export]').forEach((b) => (b.onclick = () => { cv.menu = null; paintMenus(); exportPng(b.dataset.export || undefined); }));
+  }
   document.querySelectorAll('[data-menu]').forEach((b) => b.setAttribute('aria-expanded', String(cv.menu === b.dataset.menu)));
   if (!$('#cv')) return;
   const pages = state.detail.canvas.pages;
@@ -1598,18 +1761,8 @@ function paintMenus() {
   const zm = $('#zoommenu');
   if (zm) {
     const items = [['in', 'Zoom in', '+'], ['out', 'Zoom out', '−'], ['100', 'Zoom to 100%', '⇧0'], ['fit', 'Zoom to fit', '⇧1']];
-    zm.innerHTML = cv.menu === 'zoom' ? '<div class="menu r" role="menu">' + items.map((i) => '<button role="menuitem" data-z="' + i[0] + '"><span>' + i[1] + '</span><span class="k">' + i[2] + '</span></button>').join('') + '</div>' : '';
+    zm.innerHTML = cv.menu === 'zoom' ? '<div class="menu up" role="menu" style="left:-40px">' + items.map((i) => '<button role="menuitem" data-z="' + i[0] + '"><span>' + i[1] + '</span><span class="k">' + i[2] + '</span></button>').join('') + '</div>' : '';
     zm.querySelectorAll('[data-z]').forEach((b) => (b.onclick = () => { cv.menu = null; zoomCmd(b.dataset.z); paintMenus(); }));
-  }
-  const em = $('#exportmenu');
-  if (em) {
-    const boards = currentPage().artboards;
-    // The whole page first, then each board, the selected one marked.
-    em.innerHTML = cv.menu === 'export' ? '<div class="menu r exp" role="menu"><div class="mhead">Export PNG</div>' +
-      '<button role="menuitem" data-export=""><span>All boards on this page</span><span class="k">' + boards.length + '</span></button>' +
-      (boards.length ? '<div class="msep"></div>' : '') +
-      boards.map((b) => '<button role="menuitem" data-export="' + esc(b.id) + '"' + (cv.sel === b.id ? ' aria-checked="true"' : '') + '><span>' + esc(b.name) + '</span><span class="k">' + b.width + '×' + b.height + '</span></button>').join('') + '</div>' : '';
-    em.querySelectorAll('[data-export]').forEach((b) => (b.onclick = () => { cv.menu = null; paintMenus(); exportPng(b.dataset.export || undefined); }));
   }
   document.querySelectorAll('[data-menu]').forEach((b) => b.setAttribute('aria-expanded', String(cv.menu === b.dataset.menu)));
 }
@@ -1830,7 +1983,7 @@ function fit() {
   if (!page.artboards.length) { cv.z = 1; cv.tx = r.width / 2; cv.ty = r.height / 2; return applyTransform(); }
   const minX = Math.min(...page.artboards.map((b) => b.x)), minY = Math.min(...page.artboards.map((b) => b.y));
   const maxX = Math.max(...page.artboards.map((b) => b.x + b.width)), maxY = Math.max(...page.artboards.map((b) => b.y + b.height));
-  const padX = 64, top = 56, bottom = 48;
+  const padX = 64, top = 64, bottom = 80;
   cv.z = Math.max(0.05, Math.min(1, Math.min((r.width - padX * 2) / (maxX - minX), (r.height - top - bottom) / (maxY - minY))));
   cv.tx = (r.width - (maxX - minX) * cv.z) / 2 - minX * cv.z;
   cv.ty = top + (r.height - top - bottom - (maxY - minY) * cv.z) / 2 - minY * cv.z;
@@ -1852,7 +2005,7 @@ function setTool(t) {
   const el = $('#cv');
   if (!el) return;
   el.className = 'cv tool-' + t + (cv.space ? ' space' : '');
-  document.querySelectorAll('[data-tool]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.tool === t)));
+  paintDock();
   syncInspect();
   if (cv.pop && !cv.pop.thread) closePop();
   paintCanvas();
@@ -2041,6 +2194,14 @@ function connect() {
 }
 
 // ---- keys -----------------------------------------------------------------------
+/** ⇧1 fits and ⇧0 shows 100% on every type that zooms. */
+function fitView(actual) {
+  const t = state.detail.manifest.type;
+  if (t === 'svg') return setView('zoom', actual ? 'actual' : 'fit');
+  if (actual) return;
+  if (t === 'mermaid' && state.view.md !== 'source') return toFrame({ type: 'view', fit: true });
+  if (t === 'cad' && !codeShown()) return toFrame({ type: 'cad', fit: true });
+}
 // WebKit (the macOS app) treats Backspace outside a text field as "go back", which would
 // step through previously opened tabs.
 const editable = (t) => t && t.closest && !!t.closest('input, textarea, select, [contenteditable=""], [contenteditable="true"]');
@@ -2062,10 +2223,15 @@ document.addEventListener('keydown', (e) => {
   if (k === '/' && horizontal()) { e.preventDefault(); togglePicker(true); return; }
   if (k === '/' && !$('#cv')) { e.preventDefault(); $('#search').classList.add('on'); $('#searchBtn').setAttribute('aria-expanded', 'true'); $('#q').focus(); return; }
   if (!$('#cv')) {
-    if (!$('#frame') || readOnly() || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (!$('#frame') || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.shiftKey && (k === '!' || k === '1')) return fitView(false);
+    if (e.shiftKey && (k === ')' || k === '0')) return fitView(true);
+    if (state.detail.manifest.type === 'mermaid' && state.view.md !== 'source' && (k === '=' || k === '+' || k === '-')) return toFrame({ type: 'view', zoom: k === '-' ? -1 : 1 });
+    if (readOnly()) return;
     if (k === 'escape' && state.picking) { if (state.pick) closePick(); else setPicking(false); return; }
+    if (k === 'v') setPicking(false);
     if (k === 'c') setPicking(!state.picking);
-    if (k === 'e' && document.querySelector('[data-edit]')) { e.preventDefault(); startEdit(); }
+    if (k === 'e' && document.querySelector('[data-mode="edit"]')) { e.preventDefault(); startEdit(); }
     return;
   }
   // ⇧⌘E: export the selected board, or the whole page when none is selected.
