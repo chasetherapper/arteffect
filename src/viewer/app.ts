@@ -179,6 +179,9 @@ export const APP_HTML = /* html */ `<!doctype html>
   .av.av-agent { width: 20px; height: 20px; border-radius: 6px; background: #fff; color: #1f1f1e; box-shadow: 0 0 0 0.5px var(--hair), 0 1px 1px rgb(0 0 0 / 5%); }
   .av.av-agent img { width: 13px; height: 13px; display: block; }
   .av.av-agent svg { width: 12px; height: 12px; }
+  .who { display: inline-flex; align-items: center; gap: 5px; vertical-align: bottom; }
+  .av.av-agent.av-sm { width: 16px; height: 16px; border-radius: 5px; }
+  .av.av-agent.av-sm img { width: 10px; height: 10px; }
   .msg { display: flex; gap: 8px; min-width: 0; }
   .msg .av { margin-top: 1px; }
   .msg .mb { flex: 1; min-width: 0; }
@@ -601,7 +604,7 @@ function writeHash() {
 
 // ---- agents -------------------------------------------------------------------
 function agentName() {
-  const names = [...new Set(state.agents.map((x) => x.agent))];
+  const names = [...new Set(state.agents.map((x) => agentLabel(x.agent)))];
   if (!names.length) return null;
   return names[0] + (names.length > 1 ? ' +' + (names.length - 1) : '');
 }
@@ -1017,7 +1020,14 @@ function oldNote() {
   return readOnly() ? '<span class="note">Viewing an older version<button data-latest>Back to latest</button></span>' : '';
 }
 function whoMade(h) {
-  return h.agent === 'external' ? 'by hand' : h.agent && h.agent.indexOf('person:') === 0 ? h.agent.slice(7) : h.agent;
+  return h.agent === 'external' ? 'by hand' : h.agent && h.agent.indexOf('person:') === 0 ? h.agent.slice(7) : h.agent ? agentLabel(h.agent) : '';
+}
+/** whoMade as HTML: an agent gets its logo before its name. */
+function whoHtml(h) {
+  const who = whoMade(h);
+  if (!who) return '';
+  const a = h.agent && h.agent !== 'external' && h.agent.indexOf('person:') !== 0 ? agentOf(h.agent) : null;
+  return '<span class="who">' + (a ? '<span class="av av-agent av-sm" aria-hidden="true"><img src="' + LOGO(a.kind) + '" alt=""></span>' : '') + esc(who) + '</span>';
 }
 function agoLong(iso) {
   const a = ago(iso);
@@ -1167,7 +1177,7 @@ function wireEditor() {
 function versionsMenu() {
   const d = state.detail;
   const shown = state.version || d.version;
-  return '<div class="menu l wide" role="menu">' + d.history.slice(0, 8).map((h, i) => '<button role="menuitemradio" aria-checked="' + (h.version === shown) + '" data-ver="' + h.version + '"><span>v' + (d.history.length - i) + ' · ' + esc(h.summary) + '</span><span class="k">' + esc([ago(h.date), whoMade(h)].filter(Boolean).join(' · ')) + '</span></button>').join('') +
+  return '<div class="menu l wide" role="menu">' + d.history.slice(0, 8).map((h, i) => '<button role="menuitemradio" aria-checked="' + (h.version === shown) + '" data-ver="' + h.version + '"><span>v' + (d.history.length - i) + ' · ' + esc(h.summary) + '</span><span class="k">' + [esc(ago(h.date)), whoHtml(h)].filter(Boolean).join(' · ') + '</span></button>').join('') +
     '<div class="msep"></div><button role="menuitem" data-history><span>' + (state.tab === 'history' ? 'Back to the exhibit' : 'Compare and restore versions') + '</span></button>' +
     '<a role="menuitem" href="' + frameSrc() + '" target="_blank" rel="noopener" data-openext><span>' + (APP ? 'Open in your browser' : 'Open in a new tab') + '</span></a>' +
     (madeIn() ? '<div class="msep"></div><button role="menuitem" data-moverepo><span>Move into ' + esc(repoName(madeIn())) + '</span><span class="k">exhibits/</span></button>' : '') + '</div>';
@@ -1308,8 +1318,7 @@ async function viewVersion(v) {
 async function renderHistory() {
   const d = state.detail;
   $('#versions').innerHTML = d.history.map((h, i) => {
-    const who = whoMade(h);
-    return '<li><button data-v="' + h.version + '" aria-current="' + (h.version === state.diffFor) + '"><span class="name">' + esc(h.summary) + '</span><span class="meta">' + [who, i === 0 ? 'latest' : '', ago(h.date)].filter(Boolean).map(esc).join(' · ') + '</span></button></li>';
+    return '<li><button data-v="' + h.version + '" aria-current="' + (h.version === state.diffFor) + '"><span class="name">' + esc(h.summary) + '</span><span class="meta">' + [whoHtml(h), i === 0 ? 'latest' : '', esc(ago(h.date))].filter(Boolean).join(' · ') + '</span></button></li>';
   }).join('');
   $('#versions').querySelectorAll('button').forEach((b) => (b.onclick = () => { state.diffFor = b.dataset.v; renderHistory(); }));
   const i = d.history.findIndex((h) => h.version === state.diffFor);

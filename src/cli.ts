@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { parseArgs } from 'node:util';
+import { agentDisplayName } from './agent-names.js';
 import { runDoctor, runSetup } from './setup-cli.js';
 import { mkdir, readFile, readdir, stat, writeFile } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
@@ -382,7 +383,7 @@ async function main(argv: string[]) {
     case 'log': {
       need(1, 'log <id>');
       for (const v of await ws.storeFor(rest[0]).history(rest[0])) {
-        const who = [v.agent, v.model].filter(Boolean).join(', ');
+        const who = [agentDisplayName(v.agent), v.model].filter(Boolean).join(', ');
         console.log(`${v.version.slice(0, 12)}  ${v.date}  ${v.summary}${who ? `  (${who})` : ''}`);
       }
       return;
