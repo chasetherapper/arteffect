@@ -57,6 +57,7 @@ export interface ListFilter {
   query?: string;
   tag?: string;
   type?: string;
+  kind?: string;
   store?: StoreKind;
 }
 
@@ -146,6 +147,7 @@ export class Workspace {
     return all
       .filter((a) => !filter.tag || a.tags.includes(filter.tag))
       .filter((a) => !filter.type || a.type === filter.type)
+      .filter((a) => !filter.kind || a.kind === filter.kind)
       .filter((a) => !q || [a.id, a.name, a.description ?? '', ...a.tags].some((s) => s.toLowerCase().includes(q)))
       .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
   }

@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 
 /**
  * The browser libraries the viewer serves on the content origin (three.js, the OpenCascade
- * WebAssembly build, mermaid, marked), so exhibits work offline and under the exhibit CSP.
+ * WebAssembly build, mermaid, marked, pdf.js), so exhibits work offline and under the exhibit CSP.
  *
  * `npm run build` copies the allowed files into dist/vendor/<name>/ (scripts/vendor.mjs), so
  * the published package carries them and doesn't need these packages installed. Running from
@@ -27,9 +27,10 @@ export const VENDOR: Record<string, VendorPackage> = {
   occt: { pkg: 'occt-import-js', up: 1, allowed: /^occt-import-js\.(js|wasm)$/ }, // .../occt-import-js/dist/occt-import-js.js
   mermaid: { pkg: 'mermaid', up: 1, allowed: /^mermaid\.min\.js$/ }, // .../mermaid/dist/mermaid.core.mjs
   marked: { pkg: 'marked', up: 1, allowed: /^marked\.umd\.js$/ }, // .../marked/lib/marked.esm.js
+  pdfjs: { pkg: 'pdfjs-dist', up: 2, allowed: /^build\/pdf(\.worker)?\.min\.mjs$/ }, // .../pdfjs-dist/build/pdf.mjs
 };
 
-const TYPES: Record<string, string> = { js: 'text/javascript; charset=utf-8', wasm: 'application/wasm' };
+const TYPES: Record<string, string> = { js: 'text/javascript; charset=utf-8', mjs: 'text/javascript; charset=utf-8', wasm: 'application/wasm' };
 
 /** dist/vendor, next to dist/viewer/ where this module is built to. */
 export const BUNDLED_VENDOR_DIR = join(dirname(fileURLToPath(import.meta.url)), '..', 'vendor');

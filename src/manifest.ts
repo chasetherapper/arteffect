@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { CAD_FORMATS, FORMATS, FORMAT_INFO, formatFromPath, type ExhibitFormat } from './kinds.js';
 
 /** Version of the exhibit.json format this package reads and writes. */
 export const SPEC_VERSION = '0.1';
@@ -6,22 +7,14 @@ export const SPEC_VERSION = '0.1';
 /** Exhibit ids are lowercase slugs, unique across every store. */
 export const ID_PATTERN = /^[a-z0-9][a-z0-9-]{0,63}$/;
 
-export const ExhibitTypeSchema = z.enum(['html', 'markdown', 'svg', 'data', 'canvas', 'cad', 'mermaid']);
-export type ExhibitType = z.infer<typeof ExhibitTypeSchema>;
+/** An exhibit's file format, stored as `type`. See kinds.ts for how formats group into kinds. */
+export const ExhibitTypeSchema = z.enum(FORMATS);
+export type ExhibitType = ExhibitFormat;
 
-/** Default entry file for each exhibit type. */
-export const DEFAULT_ENTRY: Record<ExhibitType, string> = {
-  html: 'index.html',
-  markdown: 'index.md',
-  svg: 'index.svg',
-  data: 'data.json',
-  canvas: 'canvas.json',
-  cad: 'model.step',
-  mermaid: 'diagram.mmd',
-};
+/** Default entry file for each format. */
+export const DEFAULT_ENTRY: Record<ExhibitType, string> = Object.fromEntries(FORMATS.map((f) => [f, FORMAT_INFO[f].defaultEntry])) as Record<ExhibitType, string>;
 
-/** File types a cad exhibit's entry can be: meshes and CAD solids the viewer can show in 3D. */
-export const CAD_FORMATS = ['stl', 'obj', 'gltf', 'glb', '3mf', 'ply', 'step', 'stp', 'iges', 'igs', 'brep'];
+export { CAD_FORMATS };
 
 export const ProvenanceSchema = z.object({
   agent: z.string().max(200).optional().describe('The agent or client that made the change, e.g. "claude-code"'),
@@ -43,8 +36,8 @@ export const ManifestSchema = z.object({
   id: z.string().regex(ID_PATTERN),
   name: z.string().min(1).max(200),
   description: z.string().max(2000).optional(),
-  type: ExhibitTypeSchema,
-  entry: z.string().min(1),
+  type: ExhibitTypeSchema.optional().describe('The entry file\'s format. Optional: when left out it is worked out from the entry file name (.html, .md, .csv, .svg, .mmd, .png, .pdf, .step, canvas.json, ...).'),
+  entry: z.string().min(1).describe('The file the viewer shows'),
   source: z
     .string()
     .min(1)
@@ -60,7 +53,19 @@ export const ManifestSchema = z.object({
     .object({ createdBy: ProvenanceSchema.optional(), updatedBy: ProvenanceSchema.optional() })
     .optional(),
 });
-export type Manifest = z.infer<typeof ManifestSchema>;
+/** A manifest as arteffect uses it: the format is always known (inferred when the file leaves it out). */
+export type Manifest = z.infer<typeof ManifestSchema> & { type: ExhibitType };
+
+/**
+ * Fills in a manifest's format from its entry when the file leaves it out, so readers can
+ * rely on `type`. Throws when the entry's format isn't one arteffect shows.
+ */
+export function withFormat<T extends { type?: ExhibitType; entry: string }>(m: T): T & { type: ExhibitType } {
+  if (m.type) return m as T & { type: ExhibitType };
+  const type = formatFromPath(m.entry);
+  if (!type) throw new Error(`Can't tell the format of "${m.entry}"; set type in exhibit.json`);
+  return { ...m, type };
+}
 
 export const MANIFEST_FILE = 'exhibit.json';
 
@@ -114,7 +119,7 @@ export function checkFilePath(path: string): string {
 
 /** Validates a manifest and its relationship to the files it ships with. */
 export function validateManifest(input: unknown, files: Record<string, FileContent>): Manifest {
-  const manifest = ManifestSchema.parse(input);
+  const manifest = withFormat(ManifestSchema.parse(input));
   if (!(manifest.entry in files)) throw new Error(`Entry file "${manifest.entry}" is missing`);
   if (manifest.source && !(manifest.source in files)) throw new Error(`Source file "${manifest.source}" is missing`);
   for (const [name, path] of Object.entries(manifest.data ?? {})) {
@@ -123,7 +128,7 @@ export function validateManifest(input: unknown, files: Record<string, FileConte
   if (manifest.type === 'canvas') parseCanvas(textOf(files[manifest.entry]), files);
   if (manifest.type === 'cad') {
     const ext = manifest.entry.split('.').pop()?.toLowerCase() ?? '';
-    if (!CAD_FORMATS.includes(ext)) throw new Error(`A cad exhibit's entry must be one of: ${CAD_FORMATS.map((f) => '.' + f).join(', ')}`);
+    if (!CAD_FORMATS.includes(ext)) throw new Error(`A 3D exhibit's entry must be one of: ${CAD_FORMATS.map((f) => '.' + f).join(', ')}`);
   }
   return manifest;
 }
@@ -140,6 +145,10 @@ export const ArtboardSchema = z.object({
   y: z.number().finite().default(0),
   width: z.number().finite().min(40).max(10000).default(1280),
   height: z.number().finite().min(40).max(10000).default(800),
+  mode: z
+    .enum(['static', 'interactive'])
+    .optional()
+    .describe('"static": a picture of a screen to compare and comment on; its own scripts don\'t run. "interactive" (the default): a live screen people click through.'),
 });
 export type Artboard = z.infer<typeof ArtboardSchema>;
 

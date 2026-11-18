@@ -57,11 +57,11 @@ const run = (cmd, args, opts = {}) => {
 step('npm i -g the tarball into an empty prefix');
 run(npm, ['i', '-g', '--prefix', prefix, '--no-audit', '--no-fund', tgz]);
 const pkgDir = process.platform === 'win32' ? join(prefix, 'node_modules', 'arteffect') : join(prefix, 'lib', 'node_modules', 'arteffect');
-for (const f of ['dist/cli.js', 'dist/vendor/three/build/three.module.js', 'dist/vendor/occt/occt-import-js.wasm', 'dist/vendor/mermaid/mermaid.min.js', 'dist/vendor/marked/marked.umd.js', 'schema']) {
+for (const f of ['dist/cli.js', 'dist/vendor/three/build/three.module.js', 'dist/vendor/occt/occt-import-js.wasm', 'dist/vendor/mermaid/mermaid.min.js', 'dist/vendor/marked/marked.umd.js', 'dist/vendor/pdfjs/build/pdf.min.mjs', 'schema']) {
   if (!existsSync(join(pkgDir, f))) fail(`installed package is missing ${f}`);
 }
 const deps = readdirSync(join(pkgDir, 'node_modules')).concat(existsSync(join(prefix, 'lib', 'node_modules')) ? readdirSync(join(prefix, 'lib', 'node_modules')) : []);
-for (const d of ['three', 'mermaid', 'occt-import-js', 'typescript', 'vitest']) if (deps.includes(d)) fail(`${d} was installed; it should only be a devDependency`);
+for (const d of ['three', 'mermaid', 'occt-import-js', 'pdfjs-dist', 'typescript', 'vitest']) if (deps.includes(d)) fail(`${d} was installed; it should only be a devDependency`);
 
 step('arteffect version / setup');
 const arteffect = process.platform === 'win32' ? join(bin, 'arteffect.cmd') : join(bin, 'arteffect');
