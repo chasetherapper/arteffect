@@ -1,0 +1,5 @@
+{
+  "errors": [
+    "data.secret: \"../secret.json\" must not contain \"..\""
+  ]
+}

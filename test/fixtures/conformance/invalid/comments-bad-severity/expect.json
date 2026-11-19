@@ -1,0 +1,5 @@
+{
+  "errors": [
+    "severity: must be one of low, medium, high"
+  ]
+}
