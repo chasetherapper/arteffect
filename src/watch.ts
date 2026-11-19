@@ -1,0 +1,373 @@
+import { execFile } from 'node:child_process';
+import { readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
+import { join, resolve } from 'node:path';
+import { listFeedback, reachesAgent, type FeedbackItem } from './comments.js';
+import { readConfig, updateConfig } from './config.js';
+import { deliveries, exhibitRepos, isHeld, type DeliveryRecord } from './delivery.js';
+import { cliCommand } from './hooks.js';
+import { livePresence, type Presence } from './presence.js';
+import { homeStorePath, type Workspace } from './workspace.js';
+
+/**
+ * `arteffect watch`: wakes a stopped agent when someone comments. Comment push, the MCP
+ * channel and the Stop/wake hooks only reach an agent that is running. When a person
+ * comments on an exhibit and no agent working on that exhibit's project is live, the
+ * watcher resumes the last session that took comments on that exhibit, with a resume
+ * command the person configured for that agent (e.g. `codex exec resume {session} {prompt}`).
+ *
+ * The resumed agent is woken with a pointer, never the comment: the prompt names the
+ * exhibit and thread and tells it to run `arteffect feedback check`, which hands the
+ * comment over the usual way (with a lease). Nothing in a comment ever reaches the
+ * command line: the command comes from the config file, the session id from the
+ * delivery ledger (written by the agent's own hook), and the prompt is fixed text plus
+ * ids checked against a strict pattern. Commands run without a shell.
+ *
+ * Off by default; `arteffect watch enable` (or `arteffect setup --watch`) turns it on.
+ */
+
+export interface WatchConfig {
+  enabled?: boolean;
+  /**
+   * Per agent (the name its hook records, e.g. "claude-code", "codex", "cursor"), the
+   * command that resumes a session, as an argv list. Placeholders: {session}, {prompt},
+   * {exhibit}, {thread}, {repo}. Run without a shell, in the session's project folder.
+   */
+  resume?: Record<string, string[]>;
+  /** How long a comment waits unclaimed (a live hook or agent may take it) before waking anyone. Default 15s. */
+  graceMs?: number;
+}
+
+/** Resume commands `watch enable` writes for agents that have a headless resume. */
+export const DEFAULT_RESUME: Record<string, string[]> = {
+  'claude-code': ['claude', '--resume', '{session}', '-p', '{prompt}'],
+  codex: ['codex', 'exec', 'resume', '{session}', '{prompt}'],
+};
+
+export const DEFAULT_GRACE_MS = 15_000;
+export const MAX_ATTEMPTS = 5;
+const RUN_TIMEOUT_MS = 30 * 60_000;
+
+/** Delay before retry `attempt` (1-based, the attempt that just failed): 1s doubling, at most 30s. */
+export function backoffMs(attempt: number): number {
+  return Math.min(1000 * 2 ** (attempt - 1), 30_000);
+}
+
+/** Ids and session ids that may go on a command line: no spaces, quotes, shell or option syntax. */
+const SAFE_ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,199}$/;
+
+export function readWatchConfig(): WatchConfig {
+  const v: unknown = readConfig().watch;
+  if (!v || typeof v !== 'object') return {};
+  const w = v as Record<string, unknown>;
+  const out: WatchConfig = {};
+  if (typeof w.enabled === 'boolean') out.enabled = w.enabled;
+  if (typeof w.graceMs === 'number' && w.graceMs >= 0) out.graceMs = w.graceMs;
+  if (w.resume && typeof w.resume === 'object') {
+    out.resume = {};
+    for (const [agent, cmd] of Object.entries(w.resume as Record<string, unknown>)) {
+      const argv = typeof cmd === 'string' ? cmd.trim().split(/\s+/) : cmd;
+      if (Array.isArray(argv) && argv.length && argv.every((a) => typeof a === 'string' && a)) out.resume[agent] = argv as string[];
+    }
+  }
+  return out;
+}
+
+/** Turns the watcher on (with the default resume commands unless some are set) or off. */
+export function setWatch(enabled: boolean, resume?: Record<string, string[]>): WatchConfig {
+  const cur = readWatchConfig();
+  const next: WatchConfig = { ...cur, enabled, resume: { ...(cur.resume ?? DEFAULT_RESUME), ...resume } };
+  updateConfig({ watch: next });
+  return next;
+}
+
+/** The fixed prompt a resumed agent gets: where to look, not what was said. */
+export function wakePrompt(exhibit: string, threads: string[], cli = cliCommand()): string {
+  const which = threads.length === 1 ? `thread ${threads[0]}` : `threads ${threads.join(', ')}`;
+  return `New feedback on arteffect exhibit ${exhibit} (${which}). Run \`${cli} feedback check\` to read it, then make the change and reply in the thread as it describes.`;
+}
+
+/** Fills a resume command's placeholders. Only values from `vars` go in; the template comes from config. */
+export function fillCommand(template: string[], vars: Record<'session' | 'prompt' | 'exhibit' | 'thread' | 'repo', string>): string[] {
+  return template.map((arg) => arg.replace(/\{(session|prompt|exhibit|thread|repo)\}/g, (_, k: keyof typeof vars) => vars[k]));
+}
+
+function canonical(p: string): string {
+  try {
+    return realpathSync(p);
+  } catch {
+    return resolve(p);
+  }
+}
+
+/** One resume to run: the exhibit, its waiting threads, and who to wake where. */
+export interface WakePlan {
+  exhibit: string;
+  threads: string[];
+  /** The person message ids waiting, so a retry can tell whether someone took them meanwhile. */
+  messageIds: string[];
+  agent: string;
+  session: string;
+  repo: string;
+  argv: string[];
+}
+
+export interface PlanInput {
+  /** Every comment thread (any status), with its exhibit. */
+  threads: FeedbackItem[];
+  ledger: Record<string, DeliveryRecord>;
+  presence: Presence[];
+  /** Project folders each home-store exhibit was made or edited from. */
+  repos: Record<string, string[]>;
+  /** The project folder of the watcher's workspace, for exhibits in a repo store. */
+  repoPath?: string;
+  resume: Record<string, string[]>;
+  now?: number;
+  graceMs?: number;
+  cli?: string;
+}
+
+/**
+ * Decides which stopped sessions to wake. An exhibit gets one wake when it has person
+ * comments no agent holds, older than the grace period, no live agent on its project,
+ * and an earlier session (with a configured resume command) that took comments on it.
+ */
+export function planWakes(input: PlanInput): WakePlan[] {
+  const now = input.now ?? Date.now();
+  const grace = input.graceMs ?? DEFAULT_GRACE_MS;
+  const live = new Set(input.presence.filter((p) => p.repo).map((p) => canonical(p.repo!)));
+  const byExhibit = new Map<string, FeedbackItem[]>();
+  for (const t of input.threads) byExhibit.set(t.exhibit.id, [...(byExhibit.get(t.exhibit.id) ?? []), t]);
+
+  const plans: WakePlan[] = [];
+  for (const [exhibit, threads] of byExhibit) {
+    if (!SAFE_ID.test(exhibit)) continue;
+    const waiting = threads
+      .filter(reachesAgent)
+      .map((t) => ({ t, msgs: t.messages.filter((m) => m.author.kind === 'person' && !isHeld(input.ledger[m.id], now)) }))
+      .filter((x) => x.msgs.length && x.msgs.every((m) => now - Date.parse(m.at) >= grace) && SAFE_ID.test(x.t.id));
+    if (!waiting.length) continue;
+
+    const store = threads[0].exhibit.store;
+    const repos = (store === 'repo' && input.repoPath ? [input.repoPath] : (input.repos[exhibit] ?? [])).map(canonical);
+    // A live agent on this project gets the comment itself (hook, channel or feedback check).
+    if (repos.some((r) => live.has(r))) continue;
+
+    // The last session that took comments on this exhibit, from an agent we know how to resume.
+    let last: DeliveryRecord | undefined;
+    for (const t of threads) {
+      for (const m of t.messages) {
+        const r = input.ledger[m.id];
+        if (!r?.session || !input.resume[r.to] || !SAFE_ID.test(r.session)) continue;
+        if (!last || r.at > last.at) last = r;
+      }
+    }
+    if (!last) continue;
+    const repo = last.repo ?? repos[0];
+    if (!repo) continue;
+    if (live.has(canonical(repo))) continue;
+
+    const ids = waiting.map((x) => x.t.id);
+    const prompt = wakePrompt(exhibit, ids, input.cli);
+    plans.push({
+      exhibit,
+      threads: ids,
+      messageIds: waiting.flatMap((x) => x.msgs.map((m) => m.id)),
+      agent: last.to,
+      session: last.session!,
+      repo,
+      argv: fillCommand(input.resume[last.to], { session: last.session!, prompt, exhibit, thread: ids[0], repo }),
+    });
+  }
+  return plans;
+}
+
+// ---- status, for the viewer ------------------------------------------------------------
+
+export interface WakeStatus {
+  exhibit: string;
+  threads: string[];
+  agent: string;
+  session: string;
+  state: 'running' | 'resumed' | 'failed';
+  attempts: number;
+  at: string;
+  error?: string;
+}
+
+const STATUS = 'watch.json';
+
+/** What the watcher last did per exhibit, newest first. */
+export async function watchStatus(home = homeStorePath()): Promise<WakeStatus[]> {
+  try {
+    const v = JSON.parse(await readFile(join(home, STATUS), 'utf8')).wakes ?? {};
+    return (Object.values(v) as WakeStatus[]).sort((a, b) => b.at.localeCompare(a.at));
+  } catch {
+    return [];
+  }
+}
+
+async function recordStatus(s: WakeStatus, home = homeStorePath()): Promise<void> {
+  const file = join(home, STATUS);
+  let wakes: Record<string, WakeStatus> = {};
+  try {
+    wakes = JSON.parse(await readFile(file, 'utf8')).wakes ?? {};
+  } catch {
+    // First one.
+  }
+  wakes[s.exhibit] = s;
+  await mkdir(home, { recursive: true });
+  const tmp = `${file}.${process.pid}.tmp`;
+  await writeFile(tmp, JSON.stringify({ wakes }, null, 2) + '\n');
+  await rename(tmp, file);
+}
+
+// ---- running ---------------------------------------------------------------------------
+
+export type Runner = (argv: string[], cwd: string) => Promise<{ ok: boolean; error?: string }>;
+
+/** Runs a resume command without a shell, so nothing in its arguments is interpreted. */
+export const runCommand: Runner = (argv, cwd) =>
+  new Promise((done) => {
+    execFile(argv[0], argv.slice(1), { cwd, timeout: RUN_TIMEOUT_MS, maxBuffer: 16 * 1024 * 1024 }, (err, _out, stderr) => {
+      if (!err) return done({ ok: true });
+      const tail = String(stderr ?? '').trim().split('\n').slice(-3).join(' ').slice(0, 500);
+      done({ ok: false, error: `${err.message.split('\n')[0]}${tail ? `: ${tail}` : ''}` });
+    });
+  });
+
+/**
+ * Runs one wake, retrying with backoff (1s doubling, at most 5 tries). Stops early if an
+ * agent takes the comments meanwhile. Records each step in watch.json.
+ */
+export async function runWake(
+  plan: WakePlan,
+  deps: { run?: Runner; sleep?: (ms: number) => Promise<void>; stillWaiting?: () => Promise<boolean> } = {},
+): Promise<WakeStatus> {
+  const run = deps.run ?? runCommand;
+  const sleep = deps.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms)));
+  const stillWaiting = deps.stillWaiting ?? (async () => {
+    const ledger = await deliveries();
+    return plan.messageIds.some((id) => !isHeld(ledger[id]));
+  });
+  const base = { exhibit: plan.exhibit, threads: plan.threads, agent: plan.agent, session: plan.session };
+  let error: string | undefined;
+  for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+    await recordStatus({ ...base, state: 'running', attempts: attempt, at: new Date().toISOString() }).catch(() => {});
+    const r = await run(plan.argv, plan.repo);
+    if (r.ok) {
+      const s: WakeStatus = { ...base, state: 'resumed', attempts: attempt, at: new Date().toISOString() };
+      await recordStatus(s).catch(() => {});
+      return s;
+    }
+    error = r.error ?? 'failed';
+    if (attempt === MAX_ATTEMPTS) break;
+    await sleep(backoffMs(attempt));
+    if (!(await stillWaiting())) {
+      const s: WakeStatus = { ...base, state: 'resumed', attempts: attempt, at: new Date().toISOString(), error: `${error} (an agent took the comment meanwhile)` };
+      await recordStatus(s).catch(() => {});
+      return s;
+    }
+  }
+  const s: WakeStatus = { ...base, state: 'failed', attempts: MAX_ATTEMPTS, at: new Date().toISOString(), error };
+  await recordStatus(s).catch(() => {});
+  return s;
+}
+
+export interface Watcher {
+  /** Looks once and starts any wakes due. Resolves when they have started, not finished. */
+  tick(): Promise<WakePlan[]>;
+  stop(): void;
+}
+
+/**
+ * Starts watching. One watcher per machine: a second one (another viewer, or `arteffect
+ * watch` beside the viewer) stays idle while the first lives. Each waiting message wakes
+ * a session at most once per watcher run, so an agent that resumes but doesn't take the
+ * comment isn't woken over and over.
+ */
+export function startWatcher(
+  ws: Workspace,
+  opts: { intervalMs?: number; run?: Runner; sleep?: (ms: number) => Promise<void>; config?: WatchConfig; autostart?: boolean } = {},
+): Watcher {
+  const home = homeStorePath();
+  const lock = join(home, 'watch.pid');
+  const tried = new Set<string>();
+  const busy = new Set<string>();
+  let owner = false;
+  let stopped = false;
+
+  const holdLock = (): boolean => {
+    if (owner) return true;
+    try {
+      const pid = Number(readFileSync(lock, 'utf8'));
+      if (pid && pid !== process.pid) {
+        try {
+          process.kill(pid, 0);
+          return false;
+        } catch (e) {
+          if ((e as NodeJS.ErrnoException).code === 'EPERM') return false;
+        }
+      }
+    } catch {
+      // No watcher yet.
+    }
+    try {
+      writeFileSync(lock, String(process.pid));
+      owner = true;
+    } catch {
+      return false;
+    }
+    return true;
+  };
+
+  const tick = async (): Promise<WakePlan[]> => {
+    if (stopped) return [];
+    const cfg = opts.config ?? readWatchConfig();
+    if (!cfg.enabled || !cfg.resume || !Object.keys(cfg.resume).length) return [];
+    await mkdir(home, { recursive: true }).catch(() => {});
+    if (!holdLock()) return [];
+    const plans = planWakes({
+      threads: await listFeedback(ws, { status: 'all' }),
+      ledger: await deliveries(),
+      presence: livePresence(home),
+      repos: await exhibitRepos(),
+      repoPath: ws.repoPath,
+      resume: cfg.resume,
+      graceMs: cfg.graceMs,
+    }).filter((p) => !busy.has(p.session) && p.messageIds.some((id) => !tried.has(id)));
+    for (const p of plans) {
+      for (const id of p.messageIds) tried.add(id);
+      busy.add(p.session);
+      void runWake(p, { run: opts.run, sleep: opts.sleep })
+        .catch(() => {})
+        .finally(() => busy.delete(p.session));
+    }
+    return plans;
+  };
+
+  let running = false;
+  const timer = opts.autostart === false
+    ? undefined
+    : setInterval(() => {
+        if (running) return;
+        running = true;
+        tick().catch(() => {}).finally(() => (running = false));
+      }, opts.intervalMs ?? 5000);
+  timer?.unref?.();
+
+  return {
+    tick,
+    stop() {
+      stopped = true;
+      if (timer) clearInterval(timer);
+      if (owner) {
+        try {
+          if (Number(readFileSync(lock, 'utf8')) === process.pid) rmSync(lock, { force: true });
+        } catch {
+          // Already gone.
+        }
+      }
+    },
+  };
+}

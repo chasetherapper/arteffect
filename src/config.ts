@@ -19,6 +19,8 @@ export interface Config {
    * folder of the git repo the agent works in, or home outside a repo. "home": always home.
    */
   defaultStore?: 'repo' | 'home';
+  /** `arteffect watch`: resume a stopped agent session when someone comments. Off unless enabled. See watch.ts. */
+  watch?: { enabled?: boolean; resume?: Record<string, string[]>; graceMs?: number };
 }
 
 /** `$ARTEFFECT_CONFIG`, else `$XDG_CONFIG_HOME/arteffect/config.json` (~/.config by default). */

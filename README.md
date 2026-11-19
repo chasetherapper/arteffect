@@ -74,6 +74,23 @@ Comments go to an agent working on the exhibit's project: exhibits in the repo's
 
 Hooks see the environment the agent gives them. Codex runs hooks from its background app-server, so set `ARTEFFECT_HOME` where that starts if you use a custom home store. `--user` writes to the user-level config (`$CLAUDE_CONFIG_DIR` or `~/.claude`, `$CODEX_HOME` or `~/.codex`, `~/.cursor`, `~/.config/opencode`); `--remove` takes arteffect's hooks out again and leaves your other hooks alone. Hooks run the arteffect you installed them with; pass `--command "npx -y arteffect"` for a config you share with your team.
 
+#### Waking an agent that has stopped (opt-in)
+
+Hooks only reach an agent that is still running. To have a stopped session pick up a comment, turn on the watcher:
+
+```sh
+npx arteffect watch enable     # or answer yes in arteffect setup, or pass --watch
+```
+
+While the viewer is open (or `arteffect watch` runs in a terminal), when someone comments on an exhibit and no agent on its project is connected, it resumes the last Claude Code or Codex session that took comments on that exhibit, in that session's project folder:
+
+| Agent | Default resume command |
+| --- | --- |
+| Claude Code | `claude --resume {session} -p {prompt}` |
+| Codex | `codex exec resume {session} {prompt}` |
+
+Set your own, for these or another agent whose hooks record a session, with `arteffect watch enable --agent <agent> --command "..."` (stored under `watch.resume` in `~/.config/arteffect/config.json`). The prompt only points the agent at the thread (`New feedback on arteffect exhibit X (thread Y). Run arteffect feedback check ...`); the agent reads the comment itself. No comment text ever reaches the command line: the command comes from your config, the session id from `delivered.json` (written by the agent's own hook, and checked against a strict pattern), and it runs without a shell. A comment waits 15 seconds first, so a live hook can take it. A failed resume is retried after 1, 2, 4 and 8 seconds, then given up; `arteffect watch status` (and the viewer's `/api/watch`) shows what happened. `arteffect watch disable` turns it off.
+
 `arteffect mcp` also watches for new comments and pushes them to the connected client:
 
 - **Standard MCP.** Open feedback is the resource `arteffect://feedback` (and each exhibit is `arteffect://exhibit/{id}`). A client that subscribes gets `notifications/resources/updated` when someone comments. MCP leaves it to the client what to do next, and today clients don't start a new turn on their own.
@@ -215,6 +232,11 @@ Agent hooks (comments reach the agent on their own):
                                      Add arteffect's hooks to an agent's config (default: all, in this repo)
   arteffect hook stop|check|wake --agent <agent>
                                      Run as a hook: reads the agent's hook input on stdin
+
+Waking stopped agents (off by default):
+  arteffect watch enable [--agent <agent> --command "<resume command>"]
+  arteffect watch disable | status [--json]
+  arteffect watch                    Watch in this terminal instead of the viewer
 ```
 
 ## PR previews

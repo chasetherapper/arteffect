@@ -12,6 +12,7 @@ import { renderReact } from '../react.js';
 import { FORMAT_INFO, capabilitiesOf, kindOf } from '../kinds.js';
 import { NotFoundError, VersionConflictError, type ElementAnchor, type ModelAnchor, type Vec3 } from '../store.js';
 import { livePresence } from '../presence.js';
+import { startWatcher, watchStatus } from '../watch.js';
 import { isFresh, readActivity } from '../activity.js';
 import { deliveries, exhibitRepos, isHeld } from '../delivery.js';
 import { canonical, libraryRepos } from '../repos.js';
@@ -44,6 +45,8 @@ export interface ViewerOptions {
    * one-shot use, like a render check, that only needs the content server.
    */
   live?: boolean;
+  /** Run the comment watcher here when the config turns it on (default: when live). See watch.ts. */
+  watch?: boolean;
 }
 
 export interface Viewer {
@@ -752,6 +755,7 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
         return;
       }
       if (p === '/api/presence') return json(res, 200, { agents: agents() });
+      if (p === '/api/watch') return json(res, 200, { enabled: !!readConfig().watch?.enabled, wakes: await watchStatus(workspace.home.root) });
       if (p === '/api/settings') return json(res, 200, await readSettings(workspace.home.root));
       if (p === '/api/setup') return json(res, 200, setupState());
       const logo = p.match(/^\/__arteffect\/logos\/([a-z-]+)\.svg$/);
@@ -1082,6 +1086,9 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
       if (cur.mtimeMs !== prev.mtimeMs) schedule();
     });
   }
+  // Resumes stopped agent sessions when someone comments, if the person turned it on
+  // (it checks the config on every tick, so enabling it later needs no restart).
+  const watcher = (opts.watch ?? opts.live !== false) === false ? undefined : startWatcher(workspace);
   // Agents come and go without touching any exhibit, so presence is polled.
   let lastPresence = JSON.stringify(agents());
   const presencePoll = setInterval(() => {
@@ -1110,6 +1117,7 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
     async close() {
       clearInterval(heartbeat);
       clearInterval(presencePoll);
+      watcher?.stop();
       clearInterval(rescan);
       clearTimeout(timer);
       for (const w of watchers) w.close();

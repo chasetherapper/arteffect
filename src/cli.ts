@@ -15,6 +15,7 @@ import { migrateRepo, share, shareStatus, unshare } from './repo-history.js';
 import { existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { startViewer } from './viewer/server.js';
+import { DEFAULT_RESUME, readWatchConfig, setWatch, startWatcher, watchStatus } from './watch.js';
 import { addComment, checkType, listFeedback, updateThread } from './comments.js';
 import { claimFeedback, noteRepo, personMessageIds, releaseFeedback, renewLease } from './delivery.js';
 import { formatThread, tagOf } from './mcp.js';
@@ -44,7 +45,7 @@ import {
 const HELP = `arteffect ${SERVER_VERSION}: version and review exhibits made by any agent
 
 Start here:
-  arteffect setup [--yes] [--agent <id>] [--remove] [--json]
+  arteffect setup [--yes] [--agent <id>] [--remove] [--json] [--watch]
                                      Pick where exhibits live, connect the agents on this machine
                                      (MCP server + hooks), and check that they work
   arteffect doctor                   Check every connected agent
@@ -119,6 +120,17 @@ Agent hooks (comments reach the agent on their own):
   arteffect hook stop|check|wake --agent <agent>
                                      Run as a hook: reads the agent's hook input on stdin
 
+Waking stopped agents (off by default):
+  arteffect watch enable [--agent <agent> --command "<resume command>"]
+                                     When someone comments and no agent on that project is running, resume the
+                                     last session that took comments on the exhibit. Defaults:
+                                       claude-code: claude --resume {session} -p {prompt}
+                                       codex:       codex exec resume {session} {prompt}
+                                     The viewer (arteffect dev, the desktop app) watches while it is open
+  arteffect watch disable            Turn it off
+  arteffect watch status [--json]    Show the resume commands and what the watcher last did
+  arteffect watch                    Watch in this terminal instead of the viewer
+
 Inside a git repo, new exhibits go to its exhibits/ folder (docs/exhibits-folder.md); elsewhere, to the home store.
 Set "defaultStore": "home" in ~/.config/arteffect/config.json to keep them home unless --store repo is passed.
 The home store is ~/${STORE_DIR}, or what setup saved in ~/.config/arteffect/config.json; ARTEFFECT_HOME overrides both.
@@ -169,6 +181,7 @@ async function main(argv: string[]) {
       'replace-all': { type: 'boolean' },
       'after-message': { type: 'string' },
       epoch: { type: 'string' },
+      watch: { type: 'boolean' },
     },
     strict: false,
   });
@@ -204,7 +217,8 @@ async function main(argv: string[]) {
     throw new Error('Usage: arteffect hook stop|check|wake --agent <agent>');
   }
 
-  if (cmd === 'setup') return runSetup({ yes: !!values.yes, agent: str('agent'), remove: !!values.remove, json: !!values.json, home: str('home') });
+  if (cmd === 'setup') return runSetup({ yes: !!values.yes, agent: str('agent'), remove: !!values.remove, json: !!values.json, home: str('home'), watch: !!values.watch });
+  if (cmd === 'watch' && rest[0]) return watchCommand(rest[0], { agent: str('agent'), command: str('command'), json: !!values.json });
   if (cmd === 'doctor') {
     if (!(await runDoctor())) process.exitCode = 1;
     return;
@@ -288,6 +302,16 @@ async function main(argv: string[]) {
     const viewer = await startViewer(ws, { port });
     console.log(`arteffect viewer running at ${viewer.url}`);
     console.log(`Exhibits are sandboxed on ${viewer.contentOrigin}. Press Ctrl+C to stop.`);
+    return;
+  }
+
+  if (cmd === 'watch') {
+    if (!readWatchConfig().enabled) throw new Error('The watcher is off. Turn it on with: arteffect watch enable');
+    const w = startWatcher(ws);
+    console.log('Watching for comments on exhibits with no running agent. Press Ctrl+C to stop.');
+    for (const sig of ['SIGINT', 'SIGTERM'] as const) process.once(sig, () => (w.stop(), process.exit(0)));
+    // The watcher's own timer doesn't hold the process open (it also runs inside the viewer).
+    setInterval(() => {}, 1 << 30);
     return;
   }
 
@@ -595,6 +619,35 @@ async function feedback(ws: Workspace, args: string[], f: Flags) {
     }
     default:
       throw new Error('Usage: arteffect feedback [list|check|wait|working|reply]');
+  }
+}
+
+async function watchCommand(sub: string, f: { agent?: string; command?: string; json?: boolean }) {
+  switch (sub) {
+    case 'enable': {
+      if (!!f.agent !== !!f.command) throw new Error('Pass --agent and --command together, e.g. --agent codex --command "codex exec resume {session} {prompt}"');
+      if (f.command && !f.command.includes('{session}')) throw new Error('The resume command needs {session} where the session id goes');
+      const agent = f.agent === 'claude' ? 'claude-code' : f.agent;
+      const w = setWatch(true, agent && f.command ? { [agent]: f.command.trim().split(/\s+/) } : undefined);
+      console.log('Watcher on. When someone comments and no agent on that project is running, the viewer resumes the last session:');
+      for (const [a, argv] of Object.entries(w.resume ?? {})) console.log(`  ${a.padEnd(12)} ${argv.join(' ')}`);
+      console.log('Keep the viewer open (arteffect dev or the desktop app), or run "arteffect watch" in a terminal.');
+      return;
+    }
+    case 'disable':
+      setWatch(false);
+      return console.log('Watcher off.');
+    case 'status': {
+      const cfg = readWatchConfig();
+      const wakes = await watchStatus();
+      if (f.json) return console.log(JSON.stringify({ ...cfg, wakes }, null, 2));
+      console.log(`Watcher ${cfg.enabled ? 'on' : 'off'}.`);
+      for (const [a, argv] of Object.entries(cfg.resume ?? (cfg.enabled ? {} : DEFAULT_RESUME))) console.log(`  ${a.padEnd(12)} ${argv.join(' ')}`);
+      for (const w of wakes) console.log(`${w.at}  ${w.exhibit} ${w.threads.join(',')}  ${w.agent} ${w.session}  ${w.state} (${w.attempts} tr${w.attempts === 1 ? 'y' : 'ies'})${w.error ? `: ${w.error}` : ''}`);
+      return;
+    }
+    default:
+      throw new Error('Usage: arteffect watch [enable|disable|status]');
   }
 }
 
