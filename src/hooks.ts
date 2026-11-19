@@ -61,13 +61,19 @@ export function handoverText(h: Handover, cli = cliCommand()): string {
       `  ${cli} show <exhibit> --out <dir>      copy the exhibit's files into <dir>, then edit them there`,
       `  ${cli} write <exhibit> <dir> --summary "what changed" --agent <your name>      save them as a new version`,
       `  ${cli} feedback working <exhibit> <thread> "what you're doing" --agent <your name>      show the person you're on it (first thing, then every minute or two)`,
-      `  ${cli} feedback reply <exhibit> <thread> "what you changed" --status addressed --agent <your name>`,
-      'Mark each thread addressed when its change is done.',
+      `  ${cli} feedback reply <exhibit> <thread> "what you changed" --status addressed --agent <your name> --after-message <last message id>`,
+      'Mark each thread addressed when its change is done. Each hand-over lasts 15 minutes; the working heartbeat or your reply keeps it yours, otherwise it goes to the next agent.',
+      ...retaken(h).map(([t, n]) => `Thread ${t} was handed to another agent before and that hand-over ran out; you now hold epoch ${n}. Pass --epoch ${n} (epoch: ${n} with the tools) when you send working or reply.`),
       ...(h.threads.some((t) => t.messages[0]?.author.kind === 'agent')
         ? ['Threads marked "started by an agent" are a person answering a comment an agent left (exhibit_comment or "arteffect comment add"): an approval, rejection or reply. Take it into account; reply only if there is something to say.']
         : []),
     ].join('\n'),
   ].join('\n\n');
+}
+
+/** Threads in a hand-over that an earlier agent had and let run out, with the epoch now held. */
+function retaken(h: Handover): [string, number][] {
+  return Object.entries(h.epochs ?? {}).filter(([, n]) => n > 1);
 }
 
 /** Answers a Stop hook: the agent-specific JSON that hands new comments over, or `{}` to let it stop. */

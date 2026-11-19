@@ -4,6 +4,7 @@ import { applyEdit, COMMENT_SCHEMA_VERSION, COMMENT_SEVERITIES, COMMENT_TYPES, c
 import type { CommentMessage, CommentSeverity, CommentStatus, CommentThread, CommentType, ProposedEdit } from './store.js';
 import type { Workspace } from './workspace.js';
 import { clearWorking } from './activity.js';
+import { checkLease, personMessageIds as personIds, settleLease, type LeaseHolder } from './delivery.js';
 import { agentDisplayName } from './agent-names.js';
 
 const newId = () => randomBytes(6).toString('hex');
@@ -148,13 +149,34 @@ export interface ThreadUpdate {
   status?: CommentStatus;
   /** With status "addressed": the version that addressed it. Defaults to the latest. */
   addressedIn?: string;
+  /**
+   * The id of the last message the replier read. If the thread has moved on since, the
+   * update is refused (StaleReplyError) so the reply doesn't miss what came after.
+   */
+  afterMessage?: string;
+  /**
+   * For an agent: the lease epoch it was handed the thread with (see delivery.ts). Lets an
+   * agent whose lease ran out and was taken over be told so instead of changing the status.
+   */
+  epoch?: number;
+  /** For an agent: the name it took the hand-over under, if not its author name. */
+  leaseAgent?: string;
 }
+
+/** Raised when a reply names an `afterMessage` and newer messages have arrived since. */
+export class StaleReplyError extends Error {}
 
 /** Replies to a thread and/or changes its status. */
 export async function updateThread(ws: Workspace, id: string, threadId: string, u: ThreadUpdate): Promise<CommentThread> {
+  if (u.author.kind !== 'agent') return writeThread(ws, id, threadId, u);
+  const who: LeaseHolder = { agent: u.leaseAgent ?? u.author.name, ...(u.epoch !== undefined ? { epoch: u.epoch } : {}) };
+  const before = (await ws.storeFor(id).comments(id)).find((t) => t.id === threadId);
+  // An agent that lost its hand-over to another agent may still add a message, not change the status.
+  if (u.status) await checkLease(personIds(before), who);
   const thread = await writeThread(ws, id, threadId, u);
-  // An agent's reply ends its "working on it" heartbeat.
-  if (u.author.kind === 'agent') await clearWorking(threadId);
+  // An agent's reply ends its "working on it" heartbeat and settles its hand-over.
+  await clearWorking(threadId);
+  await settleLease(personIds(thread), who);
   return thread;
 }
 
@@ -164,6 +186,7 @@ function writeThread(ws: Workspace, id: string, threadId: string, u: ThreadUpdat
     const thread = threads.find((t) => t.id === threadId);
     if (!thread) throw new Error(`No comment thread ${threadId} on ${id}`);
     if (u.body === undefined && !u.status) throw new Error('Give a reply body, a status, or both');
+    if (u.afterMessage !== undefined) checkAfter(thread, u.afterMessage);
     const at = now();
     if (u.body !== undefined) thread.messages.push({ id: newId(), author: u.author, body: clean(u.body), at });
     if (u.status) {
@@ -174,6 +197,20 @@ function writeThread(ws: Workspace, id: string, threadId: string, u: ThreadUpdat
     thread.updatedAt = at;
     return thread;
   });
+}
+
+function checkAfter(thread: CommentThread, after: string): void {
+  const i = thread.messages.findIndex((m) => m.id === after);
+  if (i < 0) throw new StaleReplyError(`Message ${after} is not on thread ${thread.id}`);
+  const newer = thread.messages.slice(i + 1);
+  if (!newer.length) return;
+  const last = newer[newer.length - 1];
+  const who = (m: CommentMessage) => (m.author.kind === 'agent' ? agentDisplayName(m.author.name) : m.author.name);
+  const snippet = (m: CommentMessage) => (m.body.length > 120 ? `${m.body.slice(0, 117)}...` : m.body);
+  const list = newer.map((m) => `message ${m.id} from ${who(m)}: "${snippet(m)}"`).join('; ');
+  throw new StaleReplyError(
+    `Thread ${thread.id} moved on after message ${after}: ${list}. Read ${newer.length === 1 ? 'it' : 'them'}, then reply again with afterMessage ${last.id}.`,
+  );
 }
 
 export interface Decision {
