@@ -13,6 +13,7 @@ import {
   slugify,
   validateManifest,
   withFormat,
+  type DataSource,
   type ExhibitType,
   type Manifest,
   type Provenance,
@@ -88,13 +89,18 @@ export interface ModelAnchor {
   file?: string;
 }
 
+/** A request for fresh live data (the viewer's Refresh button): the data files to refresh. */
+export interface RefreshAnchor {
+  files: string[];
+}
+
 export interface CommentThread {
   id: string;
   status: CommentStatus;
   /** Exhibit version the thread was started on. */
   version: string;
   /** Where it is pinned: a canvas page and artboard, a point as fractions of the artboard (or page) size, and the element there. */
-  anchor?: { page?: string; artboard?: string; x?: number; y?: number; element?: ElementAnchor; model?: ModelAnchor };
+  anchor?: { page?: string; artboard?: string; x?: number; y?: number; element?: ElementAnchor; model?: ModelAnchor; refresh?: RefreshAnchor };
   messages: CommentMessage[];
   /** Version that addressed it, when an agent marks it addressed. */
   addressedIn?: string;
@@ -157,6 +163,8 @@ export interface CreateInput {
   description?: string;
   tags?: string[];
   data?: Record<string, string>;
+  /** Live data: the MCP tool that refreshes each data file. */
+  dataSources?: DataSource[];
   permissions?: { network: string[] };
   provenance?: Provenance;
   summary?: string;
@@ -175,7 +183,7 @@ export interface PatchInput {
   edits?: Edit[];
   writes?: { path: string; content: FileContent }[];
   deletes?: string[];
-  manifest?: Partial<Pick<Manifest, 'name' | 'description' | 'entry' | 'source' | 'data' | 'permissions' | 'tags'>>;
+  manifest?: Partial<Pick<Manifest, 'name' | 'description' | 'entry' | 'source' | 'data' | 'dataSources' | 'permissions' | 'tags'>>;
   provenance?: Provenance;
   summary?: string;
 }
@@ -455,6 +463,23 @@ export class Store {
   }
 
   /**
+   * When each of an exhibit's files last changed: the newest version that touched it, with
+   * its date and who saved it. Files no version has touched yet are left out.
+   */
+  async fileUpdates(id: string, paths: string[]): Promise<Record<string, { version: string; date: string; agent?: string }>> {
+    this.mustHave(id);
+    const out: Record<string, { version: string; date: string; agent?: string }> = {};
+    if (!paths.length || !(await this.hasRef())) return out;
+    for (const path of paths) {
+      const raw = (await this.git(['log', '--full-history', '--no-merges', '-1', `--format=%H${FIELD}%aI${FIELD}%(trailers:key=Arteffect-Agent,valueonly,separator=%x20)`, this.ref, '--', `${this.rel(id)}/${checkFilePath(path)}`])).trim();
+      if (!raw) continue;
+      const [version, date, agent] = raw.split(FIELD).map((s) => s.trim());
+      out[path] = { version, date, ...(agent ? { agent } : {}) };
+    }
+    return out;
+  }
+
+  /**
    * The versions people made by hand (in the viewer, or by editing the files outside
    * arteffect) since an agent last saved the exhibit, newest first. Undefined when there
    * are none, or when no agent has saved it yet. Records any edits on disk first.
@@ -510,6 +535,7 @@ export class Store {
           entry,
           source: input.source,
           data: input.data,
+          dataSources: input.dataSources,
           permissions: input.permissions,
           tags: input.tags,
           provenance: input.provenance ? { createdBy: input.provenance, updatedBy: input.provenance } : undefined,
