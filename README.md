@@ -170,7 +170,7 @@ Each exhibit is also an MCP resource at `arteffect://exhibit/{id}`, and each cat
 
 ## CLI
 
-The CLI covers what the MCP tools do, so any agent that can run a shell can make exhibits and answer comments.
+The CLI covers what the MCP tools do, so any agent that can run a shell can make exhibits and answer comments. [docs/cli.md](docs/cli.md) maps each MCP tool to its command.
 
 ```
   arteffect kinds ["what you're making"] [--json]
@@ -179,17 +179,26 @@ The CLI covers what the MCP tools do, so any agent that can run a shell can make
   arteffect init [--repo]            Set up the home store (and this repo's exhibits/ folder with --repo)
   arteffect mcp [--repo <path>]      Start the MCP server over stdio
   arteffect dev [--port 4400]        Open the viewer: browse, preview and diff exhibits live
-  arteffect ls [query]               List exhibits
+  arteffect ls [query] [--tag t] [--kind page|picture|3d|board] [--type t] [--store home|repo]
+                                     List exhibits, newest first
   arteffect show <id> [--version v] [--out dir]
                                      Print an exhibit's manifest and files, or write its files to a folder
   arteffect create --name <n> <file|dir>... [--type t] [--entry f] [--store home|repo] [--summary s]
+                   [--description d] [--tag t]... [--network host]... [--data name=path]... [--data-sources f.json]
+                   [--idempotency-key k]
                                      Make an exhibit from local files (a folder adds its files)
-  arteffect write <id> <file|dir>... [--delete path] [--summary s]
+  arteffect write <id> <file|dir>... [--delete path] [--base v] [--summary s]
                                      Save local files into an exhibit as a new version
+  arteffect edit <id> --file <path> --find <old> --replace <new> [--replace-all] [--find .. --replace ..]...
+                 [--edits edits.json|-] [--base v] [--summary s]
+                                     Exact find-and-replace edits, all saved as one version
+  arteffect set <id> [--name n] [--description d] [--tag t]... [--entry f] [--source f] [--network host]...
+                [--data name=path]... [--data-sources f.json] [--base v] [--summary s]
+                                     Change an exhibit's manifest
   arteffect check <id> [--width 1280,390] [--board b | --page p] [--out dir] [--json]
                                      Render an exhibit headlessly as the viewer shows it, report what's broken,
                                      and save a screenshot of each view
-  arteffect log <id>                 Show an exhibit's versions
+  arteffect log <id> [--limit n]     Show an exhibit's versions
   arteffect diff <id> <from> [to]    Diff two versions
   arteffect revert <id> <version>    Restore an earlier version as a new one
   arteffect move <id> --to home|repo Move an exhibit between the home store and this repo's exhibits/ folder
