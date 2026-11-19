@@ -9,7 +9,7 @@ import { Workspace } from './workspace.js';
 import { addComment, checkType, decidable, listFeedback, ThreadNotFoundError, updateThread, type FeedbackItem } from './comments.js';
 import { describeError } from './errors.js';
 import { COMMENT_SEVERITIES, COMMENT_TYPES, commentType, type ElementAnchor } from './store.js';
-import { claimFeedback, noteRepo } from './delivery.js';
+import { claimFeedback, noteRepo, personMessageIds, renewLease } from './delivery.js';
 import { markWorking } from './activity.js';
 import { checkExhibit, formatReport } from './check.js';
 import { reactProblems } from './react.js';
@@ -91,7 +91,8 @@ export function formatThread(t: FeedbackItem): string {
   const d = t.decision;
   const decided = d ? `\n    ${d.outcome === 'approved' ? 'Approved' : 'Rejected'} by ${d.by.name}${d.version ? `, applied as ${short(d.version)}` : ''}` : '';
   const by = t.messages[0]?.author.kind === 'agent' ? ' · started by an agent' : '';
-  return `${t.exhibit.id} · thread ${t.id} · ${t.status}${kind}${sev}${by}${where ? ` · ${where}` : ''} · on ${short(t.version)}${about}${target}${on3d}${edit}${decided}\n${thread}`;
+  const last = t.messages.length ? ` · last message ${t.messages[t.messages.length - 1].id}` : '';
+  return `${t.exhibit.id} · thread ${t.id} · ${t.status}${kind}${sev}${by}${where ? ` · ${where}` : ''} · on ${short(t.version)}${last}${about}${target}${on3d}${edit}${decided}\n${thread}`;
 }
 
 export const FEEDBACK_URI = 'arteffect://feedback';
@@ -471,20 +472,24 @@ export function createServer(opts: ServerOptions = {}): McpServer {
     {
       title: 'Show you are working on feedback',
       description:
-        'Tell the person you have picked up a comment and are working on it; the viewer shows it on the comment live. Call it as soon as you start on a thread, and again every minute or two with a short note on what you are doing. Your exhibit_feedback_reply clears it.',
+        'Tell the person you have picked up a comment and are working on it; the viewer shows it on the comment live. Call it as soon as you start on a thread, and again every minute or two with a short note on what you are doing. It also keeps the comment yours: a hand-over runs out after 15 minutes without this or a reply, and then goes to the next agent. Your exhibit_feedback_reply clears it.',
       inputSchema: z.object({
         id: z.string().describe('Exhibit id'),
         thread: z.string().describe('Thread id from exhibit_feedback_list'),
         note: z.string().optional().describe('A few words on what you are doing now, e.g. "Switching the bars to a line chart"'),
         agent: z.string().optional().describe('Your agent name'),
+        epoch: z.number().int().positive().optional().describe('The lease epoch the thread was handed to you with, if the hand-over gave one'),
         repo: repoArg,
       }),
     },
     (args) =>
       run(async () => {
         const ws = await workspace(args.repo);
-        if (!(await ws.storeFor(args.id).comments(args.id)).some((t) => t.id === args.thread)) throw new ThreadNotFoundError(args.id, args.thread);
-        await markWorking(args.thread, args.agent ?? server.server.getClientVersion()?.name ?? 'agent', args.note);
+        const t = (await ws.storeFor(args.id).comments(args.id)).find((x) => x.id === args.thread);
+        if (!t) throw new ThreadNotFoundError(args.id, args.thread);
+        const agent = args.agent ?? server.server.getClientVersion()?.name ?? 'agent';
+        await renewLease(personMessageIds(t), { agent, epoch: args.epoch });
+        await markWorking(args.thread, agent, args.note);
         return { content: [text(`The person now sees you're working on thread ${args.thread}.`)] };
       }),
   );
@@ -501,6 +506,11 @@ export function createServer(opts: ServerOptions = {}): McpServer {
         body: z.string().optional().describe('Your reply'),
         status: z.enum(['open', 'addressed', 'resolved']).optional(),
         agent: z.string().optional().describe('Your agent name, shown as the reply author'),
+        afterMessage: z
+          .string()
+          .optional()
+          .describe('Id of the last message you read on the thread. If newer messages arrived since, the reply is refused and names them, so you can read them first.'),
+        epoch: z.number().int().positive().optional().describe('The lease epoch the thread was handed to you with, if the hand-over gave one'),
         repo: repoArg,
       }),
     },
@@ -510,6 +520,9 @@ export function createServer(opts: ServerOptions = {}): McpServer {
           author: { kind: 'agent', name: args.agent ?? 'agent' },
           body: args.body,
           status: args.status,
+          afterMessage: args.afterMessage,
+          epoch: args.epoch,
+          leaseAgent: args.agent ?? server.server.getClientVersion()?.name,
         });
         return { content: [text(`Thread ${t.id} on ${args.id} is ${t.status}.`)], structuredContent: { thread: t } };
       }),

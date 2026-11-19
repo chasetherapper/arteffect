@@ -17,7 +17,7 @@ import { tmpdir } from 'node:os';
 import { startViewer } from './viewer/server.js';
 import { addComment, checkType, listFeedback, ThreadNotFoundError, updateThread } from './comments.js';
 import { ArteffectError, closest, describeError, exitCodeFor, EXIT, formatError, step, usage } from './errors.js';
-import { claimFeedback, noteRepo, releaseFeedback } from './delivery.js';
+import { claimFeedback, noteRepo, personMessageIds, releaseFeedback, renewLease } from './delivery.js';
 import { formatThread, tagOf } from './mcp.js';
 import { matchExisting } from './paths.js';
 import { markWorking } from './activity.js';
@@ -101,9 +101,10 @@ Feedback (comments people leave in the viewer):
   arteffect feedback wait [--timeout 540] [--all]
                                      Wait until someone comments, then print it (seconds; 0 waits forever;
                                      exits 1 if no one does in time)
-  arteffect feedback working <id> <thread> ["what you are doing"] [--agent name]
-                                     Show the person you're on it (a heartbeat: repeat every minute or two)
-  arteffect feedback reply <id> <thread> [message] [--status addressed] [--agent name]
+  arteffect feedback working <id> <thread> ["what you are doing"] [--agent name] [--epoch n]
+                                     Show the person you're on it (a heartbeat: repeat every minute or two;
+                                     it also keeps the hand-over yours, which otherwise runs out in 15 minutes)
+  arteffect feedback reply <id> <thread> [message] [--status addressed] [--agent name] [--after-message <message id>] [--epoch n]
                                      Reply to a thread and/or change its status
 
 Agent comments (the person approves, rejects or replies in the viewer):
@@ -169,6 +170,8 @@ async function main(argv: string[]) {
       find: { type: 'string' },
       replace: { type: 'string' },
       'replace-all': { type: 'boolean' },
+      'after-message': { type: 'string' },
+      epoch: { type: 'string' },
     },
     strict: false,
   });
@@ -583,19 +586,31 @@ async function feedback(ws: Workspace, args: string[], f: Flags) {
         author: { kind: 'agent', name: f.provenance()?.agent ?? 'agent' },
         body,
         status: status as 'open' | 'addressed' | 'resolved' | undefined,
+        afterMessage: f.str('after-message'),
+        epoch: epochFlag(f.str('epoch')),
       });
       return console.log(`Thread ${t.id} on ${id} is ${t.status}.`);
     }
     case 'working': {
       const [id, thread, note] = rest;
-      if (!id || !thread) throw usage('Usage: arteffect feedback working <id> <thread> ["what you are doing"] [--agent name]');
-      if (!(await ws.storeFor(id).comments(id)).some((t) => t.id === thread)) throw new ThreadNotFoundError(id, thread);
-      await markWorking(thread, f.provenance()?.agent ?? 'agent', note);
+      if (!id || !thread) throw usage('Usage: arteffect feedback working <id> <thread> ["what you are doing"] [--agent name] [--epoch n]');
+      const t = (await ws.storeFor(id).comments(id)).find((x) => x.id === thread);
+      if (!t) throw new ThreadNotFoundError(id, thread);
+      const agent = f.provenance()?.agent ?? 'agent';
+      await renewLease(personMessageIds(t), { agent, epoch: epochFlag(f.str('epoch')) });
+      await markWorking(thread, agent, note);
       return console.log(`Showing that you're working on thread ${thread}. Run this again every minute or two while you work; your reply clears it.`);
     }
     default:
       throw usage('Usage: arteffect feedback [list|check|wait|working|reply]');
   }
+}
+
+function epochFlag(v: string | undefined): number | undefined {
+  if (v === undefined) return undefined;
+  const n = Number(v);
+  if (!Number.isInteger(n) || n < 1) throw usage('--epoch must be a whole number, 1 or more');
+  return n;
 }
 
 /** Reads local files for an exhibit. A file keeps its name; a folder adds its files, relative to it. */
