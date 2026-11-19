@@ -71,7 +71,7 @@ export const CAD_FORMATS = ['stl', 'obj', 'gltf', 'glb', '3mf', 'ply', 'step', '
 export const FORMAT_INFO: Record<ExhibitFormat, FormatInfo> = {
   html: { kind: 'page', label: 'HTML', extensions: ['html', 'htm'], defaultEntry: 'index.html', capabilities: caps({ interactive: true, elementComments: true }) },
   markdown: { kind: 'page', label: 'Markdown', extensions: ['md', 'markdown'], defaultEntry: 'index.md', capabilities: caps({ source: true, handEdit: true, elementComments: true }) },
-  data: { kind: 'page', label: 'Table', extensions: ['json', 'csv', 'tsv'], defaultEntry: 'data.json', capabilities: caps({ source: true, elementComments: true }) },
+  data: { kind: 'page', label: 'Table', extensions: ['json', 'csv', 'tsv'], defaultEntry: 'data.json', capabilities: caps({ source: true, handEdit: true, elementComments: true }) },
   svg: { kind: 'picture', label: 'SVG', extensions: ['svg'], defaultEntry: 'index.svg', capabilities: caps({ elementComments: true }) },
   mermaid: { kind: 'picture', label: 'Diagram', extensions: ['mmd', 'mermaid'], defaultEntry: 'diagram.mmd', capabilities: caps({ source: true, handEdit: true, elementComments: true }) },
   image: { kind: 'picture', label: 'Image', extensions: ['png', 'jpg', 'jpeg', 'gif', 'webp', 'avif'], defaultEntry: 'image.png', capabilities: caps({ text: false }) },
