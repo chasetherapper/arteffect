@@ -94,9 +94,59 @@ export interface RefreshAnchor {
   files: string[];
 }
 
+/**
+ * What a thread is for. Old threads have no type and read as a plain "comment".
+ * - comment: a note or request (the default)
+ * - question: asks something; the other side answers, or approves/rejects
+ * - fix: points at something wrong that should change
+ * - proposal: suggests a change, usually with an exact find-and-replace edit to approve
+ * - approve: asks for (or gives) a sign-off
+ * - data-change: suggests a change to the data a page reads
+ */
+export type CommentType = 'comment' | 'question' | 'fix' | 'proposal' | 'approve' | 'data-change';
+export const COMMENT_TYPES: readonly CommentType[] = ['comment', 'question', 'fix', 'proposal', 'approve', 'data-change'];
+/** The schema version written with each typed thread, as "<type>@<version>" (e.g. "proposal@1"). */
+export const COMMENT_SCHEMA_VERSION = 1;
+export type CommentSeverity = 'low' | 'medium' | 'high';
+export const COMMENT_SEVERITIES: readonly CommentSeverity[] = ['low', 'medium', 'high'];
+
+/** An exact find-and-replace edit a proposal suggests. Approving it saves the edit as a new version. */
+export interface ProposedEdit {
+  /** The exhibit file to change. */
+  path: string;
+  /** Text that must occur in the file exactly once (or more, with replaceAll). */
+  oldText: string;
+  newText: string;
+  replaceAll?: boolean;
+}
+
+/** A person's decision on a proposal, question or sign-off request. */
+export interface CommentDecision {
+  outcome: 'approved' | 'rejected';
+  by: CommentMessage['author'];
+  at: string;
+  /** For an approved edit: the version that applied it. */
+  version?: string;
+}
+
 export interface CommentThread {
   id: string;
   status: CommentStatus;
+  /** What the thread is for. Missing means "comment". */
+  type?: CommentType;
+  /**
+   * The versioned schema of `type` and its structured fields, e.g. "proposal@1". Written
+   * with every typed thread. A reader that doesn't know it treats the thread as a plain
+   * comment (its text is always in `messages`), so a type is never guessed.
+   */
+  schema?: string;
+  severity?: CommentSeverity;
+  /** What it is about, in a few words (e.g. "the revenue chart", "data/sales.json"). */
+  target?: string;
+  /** For a proposal: the exact edit to apply when a person approves it. */
+  proposal?: ProposedEdit;
+  /** Set once a person approves or rejects it. */
+  decision?: CommentDecision;
   /** Exhibit version the thread was started on. */
   version: string;
   /** Where it is pinned: a canvas page and artboard, a point as fractions of the artboard (or page) size, and the element there. */
@@ -1038,4 +1088,14 @@ async function acquireFileLock(path: string): Promise<() => Promise<void>> {
       await new Promise((r) => setTimeout(r, 25 + Math.random() * 50));
     }
   }
+}
+
+/**
+ * The type a reader may act on: the stored type only when it is known and carries a schema
+ * version this build understands. Anything else (no type, an unknown type, a missing or
+ * newer schema, or a thread imported from elsewhere) is a plain "comment".
+ */
+export function commentType(t: Pick<CommentThread, 'type' | 'schema'>): CommentType {
+  if (!t.type || !COMMENT_TYPES.includes(t.type)) return 'comment';
+  return t.schema === `${t.type}@${COMMENT_SCHEMA_VERSION}` ? t.type : 'comment';
 }

@@ -1,7 +1,7 @@
 import { mkdir, readFile, rename, rmdir, stat, writeFile } from 'node:fs/promises';
 import { realpathSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { listFeedback, type FeedbackItem } from './comments.js';
+import { agentInbox, type FeedbackItem } from './comments.js';
 import { homeStorePath, type Workspace } from './workspace.js';
 
 /**
@@ -151,7 +151,7 @@ export function deliveries(home = homeStorePath()): Promise<Record<string, Deliv
 
 /** Open threads with person comments no agent has been handed yet. Changes nothing. */
 export async function peekFeedback(ws: Workspace): Promise<Handover> {
-  const { threads, ids } = pendingIn(await listFeedback(ws), await readLedger(paths().ledger));
+  const { threads, ids } = pendingIn(await agentInbox(ws), await readLedger(paths().ledger));
   return { threads, count: ids.length, ids };
 }
 
@@ -171,7 +171,7 @@ export async function claimFeedback(
   const scope = opts.scoped !== false && ws.repoPath ? await forRepo(ws.repoPath) : undefined;
   return withLock(lock, async () => {
     const records = await readLedger(ledger);
-    const items = (await listFeedback(ws)).filter((t) => (!filter || filter(t)) && (!scope || scope(t)));
+    const items = (await agentInbox(ws)).filter((t) => (!filter || filter(t)) && (!scope || scope(t)));
     const { threads, ids } = pendingIn(items, records);
     if (!ids.length) return { threads, count: 0, ids };
     const at = new Date().toISOString();

@@ -210,6 +210,39 @@ export const APP_HTML = /* html */ `<!doctype html>
   .fb .open-thread { padding: 4px 8px 10px 40px; display: flex; flex-direction: column; gap: 8px; }
   .fb .nothing { color: var(--muted); padding: 24px 8px; text-align: center; }
   .fb .compose { padding: 10px 12px 12px; border-top: 1px solid var(--bg); }
+  /* Typed comments: a quiet tag per type, a type filter, a proposed edit, and Approve / Reject. */
+  .fb .seg button .n { margin-left: 4px; color: var(--muted); font-weight: 400; font-variant-numeric: tabular-nums; }
+  .fbf { display: flex; gap: 4px; padding: 0 16px 8px; overflow-x: auto; scrollbar-width: none; }
+  .fbf::-webkit-scrollbar { display: none; }
+  .fbf button { flex: none; height: 24px; padding: 0 8px; border: 0; border-radius: 12px; background: none; color: var(--soft); font-size: 12px; box-shadow: inset 0 0 0 1px var(--line); }
+  .fbf button:hover { background: var(--hover); }
+  .fbf button[aria-pressed="true"] { background: var(--fg); color: var(--panel); box-shadow: none; }
+  .fbf button .n { margin-left: 4px; opacity: 0.7; font-variant-numeric: tabular-nums; }
+  .tags { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+  .tag { display: inline-flex; align-items: center; gap: 4px; height: 18px; padding: 0 6px; border-radius: 5px; background: var(--hover); color: var(--soft); font-size: 11px; font-weight: 500; line-height: 18px; white-space: nowrap; }
+  .tag.sev::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--done); }
+  .tag.sev.medium::before { background: #d29922; }
+  .tag.sev.high::before { background: #d1453b; }
+  .tag.ask { background: color-mix(in srgb, var(--accent) 12%, transparent); color: var(--accent); }
+  .tag.ok { background: var(--add); color: var(--add-fg); }
+  .tag.no { background: var(--del); color: var(--del-fg); }
+  .prop { margin: 0; border-radius: 8px; background: var(--ghost); overflow: hidden; font: 12px/1.6 ui-monospace, SFMono-Regular, Menlo, monospace; }
+  .prop .pf { padding: 5px 10px; color: var(--soft); font-family: inherit; border-bottom: 1px solid var(--bg); }
+  .prop pre { margin: 0; padding: 2px 10px; white-space: pre-wrap; word-break: break-word; max-height: 140px; overflow: auto; font: inherit; }
+  .prop pre.d { background: var(--del); color: var(--del-fg); }
+  .prop pre.a { background: var(--add); color: var(--add-fg); }
+  .decide { display: flex; align-items: center; gap: 6px; }
+  .decide .sp { flex: 1; }
+  .dq { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.4; }
+  .cv-pop .dq { padding: 2px 4px 0; }
+  .btn.pri { background: var(--fg); color: var(--panel); font-weight: 500; }
+  .btn.pri:hover { background: var(--fg); opacity: 0.88; }
+  .btn:disabled { opacity: 0.5; pointer-events: none; }
+  .btn:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--panel), 0 0 0 3.5px var(--accent); }
+  .say .ty { flex: none; align-self: center; -webkit-appearance: none; appearance: none; height: 22px; margin: 0; padding: 0 18px 0 8px; border: 0; border-radius: 6px; background: transparent url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='5' viewBox='0 0 8 5'%3E%3Cpath d='M1 1l3 3 3-3' fill='none' stroke='%23888' stroke-width='1.3' stroke-linecap='round'/%3E%3C/svg%3E") no-repeat right 6px center; color: var(--muted); font: inherit; font-size: 12px; cursor: pointer; }
+  .say .ty:hover { background-color: var(--sel); color: var(--soft); }
+  .say .ty:focus-visible { outline: none; box-shadow: 0 0 0 1.5px var(--accent); }
+  .say .ty.set { color: var(--fg); }
   .av { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: 50%; background: var(--accent); color: #fff; font-size: 11px; font-weight: 600; }
   .av.addressed { background: var(--live); }
   .av.resolved { background: var(--done); }
@@ -698,7 +731,7 @@ const TYPE_ICON = {
   image: ti('<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 17l-5-5-9 8"/>'),
   pdf: ti('<path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5"/><path d="M9 13h1.5a1.5 1.5 0 0 1 0 3H9v-3zM9 16v2"/>'),
 };
-const state = { exhibits: [], repos: [], repoFilter: null, agents: [], contentOrigin: '', q: '', current: null, detail: null, version: null, tab: 'preview', diffFor: null, fbShow: 'open', openThread: null, picking: false, pick: null,
+const state = { exhibits: [], repos: [], repoFilter: null, agents: [], contentOrigin: '', q: '', current: null, detail: null, version: null, tab: 'preview', diffFor: null, fbShow: 'open', fbType: 'all', openThread: null, picking: false, pick: null,
   // How each type is shown, set from the exhibit bar.
   view: { width: 'desktop', md: 'rendered', bg: 'checker', data: 'table', cad: 'model', shade: 'solid', cbg: 'light' },
   // A PDF's page count and the page in view, as its frame reports them.
@@ -2002,7 +2035,53 @@ function threads(which) {
   const all = state.detail.comments || [];
   return which === 'done' ? all.filter((t) => t.status === 'resolved') : all.filter((t) => t.status !== 'resolved');
 }
-function initial(t) { return esc((t.messages[0].author.name || '?').charAt(0).toUpperCase()); }
+function initial(t) { return esc((authorName(t.messages[0].author) || '?').charAt(0).toUpperCase()); }
+/** Comment types: a plain comment (the default, and every older thread) shows no tag. */
+const CTYPES = [['comment', 'Comment'], ['question', 'Question'], ['fix', 'Fix'], ['proposal', 'Proposal'], ['approve', 'Approval'], ['data-change', 'Data change']];
+/** The thread's type when it is known and versioned ("proposal@1"); anything else is a plain comment, never a guess. */
+function ctype(t) { return t.type && t.schema === t.type + '@1' && CTYPES.some((x) => x[0] === t.type) ? t.type : 'comment'; }
+function ctypeLabel(t) { const x = CTYPES.find((y) => y[0] === ctype(t)); return x ? x[1] : 'Comment'; }
+function byAgent(t) { return t.messages[0].author.kind === 'agent'; }
+/** An agent's proposal, question or sign-off request that a person still has to approve or reject. */
+function askingYou(t) { const k = ctype(t); return byAgent(t) && !t.decision && t.status !== 'resolved' && (['proposal', 'question', 'approve', 'data-change'].includes(k) || (k === 'fix' && !!t.proposal)); }
+function tagsHtml(t) {
+  const out = [];
+  if (ctype(t) !== 'comment') out.push('<span class="tag">' + esc(ctypeLabel(t)) + '</span>');
+  if (t.severity) out.push('<span class="tag sev ' + esc(t.severity) + '">' + esc(t.severity.charAt(0).toUpperCase() + t.severity.slice(1)) + '</span>');
+  if (t.decision) out.push('<span class="tag ' + (t.decision.outcome === 'approved' ? 'ok' : 'no') + '">' + (t.decision.outcome === 'approved' ? 'Approved' : 'Rejected') + '</span>');
+  else if (askingYou(t)) out.push('<span class="tag ask">Needs you</span>');
+  return out.length ? '<span class="tags">' + out.join('') + '</span>' : '';
+}
+/** The exact edit a proposal would make: the file, the text it replaces and the new text. */
+function proposalHtml(t) {
+  const p = t.proposal;
+  if (!p || ctype(t) === 'comment') return '';
+  return '<div class="prop" aria-label="Proposed edit"><div class="pf">' + esc(p.path) + (p.replaceAll ? ' · every match' : '') + (t.target ? ' · ' + esc(t.target) : '') + '</div>' +
+    '<pre class="d" aria-label="Removes">' + esc(p.oldText) + '</pre><pre class="a" aria-label="Adds">' + esc(p.newText) + '</pre></div>';
+}
+function decideHtml(t, left) {
+  if (readOnly() || !askingYou(t)) return '';
+  const q = t.proposal ? 'Approving saves this edit as a new version.' : ctype(t) === 'question' ? 'Approve or reject, or reply with an answer.' : '';
+  return (q ? '<p class="dq">' + q + '</p>' : '') + '<div class="decide">' + (left || '') + '<span class="sp"></span>' +
+    '<button class="btn" data-decide="reject" data-t="' + t.id + '">Reject</button><button class="btn pri" data-decide="approve" data-t="' + t.id + '">Approve</button></div>';
+}
+function wireDecide(root) {
+  root.querySelectorAll('[data-decide]').forEach((b) => (b.onclick = () => decide(b.dataset.t, b.dataset.decide, b)));
+}
+async function decide(id, outcome, btn) {
+  const box = document.querySelector('[data-say="' + id + '"]');
+  const note = box && box.value.trim() ? box.value.trim() : undefined;
+  if (btn) btn.closest('.decide').querySelectorAll('button').forEach((x) => (x.disabled = true));
+  try {
+    const out = await post('/api/exhibits/' + encodeURIComponent(state.current) + '/comments/' + id + '/decide', note ? { outcome, body: note } : { outcome });
+    if (box) { box.value = ''; box.oninput && box.oninput(); }
+    toast(outcome === 'reject' ? 'Rejected. The agent has been told.' : out.version ? 'Approved and saved as a new version' : 'Approved. The agent has been told.');
+  } catch (e) {
+    if (btn) btn.closest('.decide').querySelectorAll('button').forEach((x) => (x.disabled = false));
+    return toast(e.message);
+  }
+  refresh([]);
+}
 /** Which agent wrote this, from its provenance name ("claude-code", "Claude Code 2.1", "codex-cli"...). */
 const AGENTS = [
   { kind: 'claude-code', name: 'Claude Code', re: /claude|anthropic/i },
@@ -2077,34 +2156,40 @@ function wireMore(root, repaint) {
   }));
 }
 function sayHtml(id, placeholder) {
-  return '<label class="say"><span class="sr">' + placeholder + '</span><textarea rows="1" data-say="' + id + '" placeholder="' + placeholder + '" autocomplete="off"></textarea><button class="send" data-send="' + id + '" aria-label="Send" title="Send (Enter)" disabled>' + I.up + '</button></label>';
+  // New comments can carry a type; it defaults to a plain comment and never has to be picked.
+  const typed = id === 'new' || id === 'pick';
+  const picker = typed ? '<select class="ty" data-ty="' + id + '" aria-label="Comment type">' + CTYPES.map((x) => '<option value="' + x[0] + '">' + x[1] + '</option>').join('') + '</select>' : '';
+  return '<div class="say"><label class="sr" for="say-' + id + '">' + placeholder + '</label><textarea id="say-' + id + '" rows="1" data-say="' + id + '" placeholder="' + placeholder + '" autocomplete="off"></textarea>' + picker + '<button class="send" data-send="' + id + '" aria-label="Send" title="Send (Enter)" disabled>' + I.up + '</button></div>';
 }
 function fbHtml() {
-  return '<aside class="fb" id="fb" aria-label="Comments"><header><h2>Comments</h2><div class="seg sm" role="group"><button data-show="open" aria-pressed="' + (state.fbShow === 'open') + '">Open</button><button data-show="done" aria-pressed="' + (state.fbShow === 'done') + '">Done</button></div>' +
+  return '<aside class="fb" id="fb" aria-label="Comments"><header><h2>Comments</h2><div class="seg sm" role="group"><button data-show="open" aria-pressed="' + (state.fbShow === 'open') + '">Open<span class="n"></span></button><button data-show="done" aria-pressed="' + (state.fbShow === 'done') + '">Done<span class="n"></span></button></div>' +
     '<button class="ib" data-closefb aria-label="Close comments" title="Close" style="width:28px;height:28px">' + I.close + '</button>' +
-    '</header><ul id="fblist"></ul>' + (isCanvas() || readOnly() ? '' : '<div class="compose">' + sayHtml('new', 'Comment for the agent') + '</div>') + '</aside>';
+    '</header><div class="fbf" id="fbf" role="group" aria-label="Filter by type" hidden></div><ul id="fblist"></ul>' + (isCanvas() || readOnly() ? '' : '<div class="compose">' + sayHtml('new', 'Comment for the agent') + '</div>') + '</aside>';
 }
 function paintFeedback() {
   sendPins();
   const list = $('#fblist');
   if (!list) return;
   markSeen();
-  const ts = threads(state.fbShow);
+  paintFilter();
+  const ts = threads(state.fbShow).filter((t) => state.fbType === 'all' || (state.fbType === 'ask' ? askingYou(t) : ctype(t) === state.fbType));
   // Done threads open right in the list on every type; open canvas threads open in the popover by their pin.
   const inline = !isCanvas() || state.fbShow === 'done';
   list.innerHTML = ts.length ? ts.map((t) => {
     const on = state.openThread === t.id;
     const extra = inline && on
-      ? '<div class="open-thread">' + msgsHtml(t, 1) + (readOnly() || t.status === 'resolved' ? '' : sayHtml(t.id, 'Reply')) +
-        '<div style="display:flex;gap:6px">' + (t.status === 'resolved' ? '<button class="btn" data-status="open" data-t="' + t.id + '">Reopen</button>' : '<button class="btn" data-status="resolved" data-t="' + t.id + '">Resolve</button>') + '</div></div>'
+      ? '<div class="open-thread">' + proposalHtml(t) + msgsHtml(t, 1) + (readOnly() || t.status === 'resolved' ? '' : sayHtml(t.id, 'Reply')) +
+        (askingYou(t) && !readOnly() ? decideHtml(t, '<button class="btn" data-status="resolved" data-t="' + t.id + '">Resolve</button>') + '</div>' :
+        '<div style="display:flex;gap:6px">' + (t.status === 'resolved' ? '<button class="btn" data-status="open" data-t="' + t.id + '">Reopen</button>' : '<button class="btn" data-status="resolved" data-t="' + t.id + '">Resolve</button>') + '</div></div>')
       : '';
-    return '<li class="' + (on ? 'on' : '') + '"><button class="row" data-thread="' + t.id + '"' + (inline ? ' aria-expanded="' + on + '"' : '') + '><span class="av ' + t.status + '">' + initial(t) + '</span><span class="txt"><span>' + esc(t.messages[0].body) + '</span><span class="meta">' + threadMeta(t) + '</span>' + progressHtml(t) + '</span></button>' + extra + '</li>';
-  }).join('') : '<li class="nothing">' + (state.fbShow === 'open' ? 'Nothing open' : 'Nothing resolved yet') + '</li>';
+    return '<li class="' + (on ? 'on' : '') + '"><button class="row" data-thread="' + t.id + '"' + (inline ? ' aria-expanded="' + on + '"' : '') + '>' + (byAgent(t) ? avatarHtml(t.messages[0].author) : '<span class="av ' + t.status + '">' + initial(t) + '</span>') + '<span class="txt"><span>' + esc(t.messages[0].body) + '</span>' + tagsHtml(t) + '<span class="meta">' + (byAgent(t) ? esc(authorName(t.messages[0].author)) + ' · ' : '') + threadMeta(t) + '</span>' + progressHtml(t) + '</span></button>' + extra + '</li>';
+  }).join('') : '<li class="nothing">' + (state.fbType !== 'all' ? 'None of this type' : state.fbShow === 'open' ? 'Nothing open' : 'Nothing resolved yet') + '</li>';
   list.querySelectorAll('[data-thread]').forEach((b) => (b.onclick = () => openThread(b.dataset.thread)));
   const fb = $('#fb');
   fb.querySelectorAll('[data-show]').forEach((b) => (b.onclick = () => { state.fbShow = b.dataset.show; fb.querySelectorAll('[data-show]').forEach((x) => x.setAttribute('aria-pressed', String(x === b))); paintFeedback(); if (isCanvas()) paintPins(); }));
   fb.querySelectorAll('[data-closefb]').forEach((b) => (b.onclick = () => go('preview')));
   wireSay(fb);
+  wireDecide(fb);
   wireMore(fb, paintFeedback);
   fb.querySelectorAll('[data-status]').forEach((b) => (b.onclick = async () => {
     const id = b.dataset.t, reopen = b.dataset.status === 'open';
@@ -2117,6 +2202,26 @@ function paintFeedback() {
       openThread(id);
     }
   }));
+}
+/** Counts on Open / Done, and type chips when the threads are of more than one type. */
+function paintFilter() {
+  const fb = $('#fb');
+  const bar = $('#fbf');
+  if (!fb || !bar) return;
+  const all = state.detail.comments || [];
+  fb.querySelectorAll('[data-show]').forEach((b) => { const n = threads(b.dataset.show).length; b.querySelector('.n').textContent = n ? String(n) : ''; });
+  const types = new Set(all.map(ctype));
+  const asks = all.some(askingYou);
+  if (types.size < 2 && !asks) { bar.hidden = true; state.fbType = 'all'; return; }
+  const here = threads(state.fbShow);
+  const chips = [['all', 'All', here.length]];
+  if (asks) chips.push(['ask', 'Needs you', here.filter(askingYou).length]);
+  for (const x of CTYPES) if (types.has(x[0])) chips.push([x[0], x[1], here.filter((t) => ctype(t) === x[0]).length]);
+  for (let i = chips.length - 1; i > 0; i--) if (!chips[i][2] && chips[i][0] !== state.fbType) chips.splice(i, 1);
+  if (!chips.some((c) => c[0] === state.fbType)) state.fbType = 'all';
+  bar.hidden = false;
+  bar.innerHTML = chips.map((c) => '<button type="button" data-ftype="' + c[0] + '" aria-pressed="' + (state.fbType === c[0]) + '">' + esc(c[1]) + '<span class="n">' + c[2] + '</span></button>').join('');
+  bar.querySelectorAll('[data-ftype]').forEach((b) => (b.onclick = () => { state.fbType = b.dataset.ftype; paintFeedback(); }));
 }
 function openThread(id) {
   const t = state.detail.comments.find((x) => x.id === id);
@@ -2140,6 +2245,8 @@ function openThread(id) {
   paintPop();
 }
 function wireSay(root) {
+  root.querySelectorAll('[data-ty]').forEach((sel) => (sel.onchange = () => sel.classList.toggle('set', sel.value !== 'comment')));
+  if (root.id !== 'fb') wireDecide(root);
   root.querySelectorAll('[data-say]').forEach((inp) => {
     const btn = root.querySelector('[data-send="' + inp.dataset.say + '"]');
     inp.oninput = () => {
@@ -2164,21 +2271,24 @@ function wireSay(root) {
 async function say(id, text) {
   const body = (text || '').trim();
   if (!body) return;
+  const pickType = document.querySelector('[data-ty="' + id + '"]');
+  const type = pickType && pickType.value !== 'comment' ? pickType.value : undefined;
   const base = '/api/exhibits/' + encodeURIComponent(state.current) + '/comments';
   try {
     if (id === 'pick') {
-      const out = await post(base, { body, anchor: state.pick.anchor });
+      const out = await post(base, type ? { body, anchor: state.pick.anchor, type } : { body, anchor: state.pick.anchor });
       state.openThread = out.thread.id;
       closePick();
       setPicking(false);
       if (state.tab !== 'comments') go('comments');
     } else if (id === 'new') {
       const anchor = isCanvas() && cv.pop && cv.pop.anchor ? cv.pop.anchor : null;
-      const out = await post(base, anchor ? { body, anchor } : { body });
+      const out = await post(base, Object.assign(anchor ? { body, anchor } : { body }, type ? { type } : {}));
       state.openThread = out.thread.id;
       if (anchor) cv.pop = { thread: out.thread.id };
       const box = document.querySelector('[data-say="new"]');
       if (box && !anchor) { box.value = ''; box.oninput && box.oninput(); }
+      if (pickType && !anchor) { pickType.value = 'comment'; pickType.classList.remove('set'); }
     } else {
       await post(base + '/' + id, { body });
       const box = document.querySelector('[data-say="' + id + '"]');
@@ -2352,9 +2462,11 @@ function paintPins() {
     pin.className = 'pin ' + t.status + (t === ghost ? ' ghost' : '') + (cv.pop && cv.pop.thread === t.id ? ' on' : '');
     pin.style.left = ((a.x || 0) * 100) + '%';
     pin.style.top = ((a.y || 0) * 100) + '%';
-    pin.textContent = t.messages[0].author.name.charAt(0).toUpperCase();
+    const au = t.messages[0].author, ag = au.kind === 'agent' ? agentOf(au.name) : null;
+    if (ag) pin.innerHTML = '<img src="' + LOGO(ag.kind) + '" alt="" style="width:13px;height:13px;vertical-align:-2px;filter:brightness(0) invert(1)">';
+    else pin.textContent = authorName(au).charAt(0).toUpperCase();
     pin.title = t.messages[0].body;
-    pin.setAttribute('aria-label', 'Comment from ' + t.messages[0].author.name);
+    pin.setAttribute('aria-label', ctypeLabel(t) + ' from ' + authorName(au));
     pin.dataset.thread = t.id;
     node.appendChild(pin);
   }
@@ -2426,7 +2538,8 @@ function paintPop() {
       ? '<button class="ib" data-status="open" data-t="' + t.id + '" aria-label="Reopen" title="Reopen">' + I.undo + '</button>'
       : '<button class="ib" data-status="resolved" data-t="' + t.id + '" aria-label="Resolve" title="Resolve">' + I.check + '</button>';
     inner = '<div class="acts">' + resolveBtn + '<button class="ib" data-closepop aria-label="Close" title="Close (Esc)">' + I.close + '</button></div>' +
-      '<div class="thread">' + msgsHtml(t, 0, seen) + '</div>' + progressRow(t) + (readOnly() || t.status === 'resolved' ? '' : sayHtml(t.id, 'Reply'));
+      (tagsHtml(t) ? '<div style="padding:4px 56px 0 4px">' + tagsHtml(t) + '</div>' : '') +
+      '<div class="thread">' + msgsHtml(t, 0, seen) + proposalHtml(t) + '</div>' + progressRow(t) + (readOnly() || t.status === 'resolved' ? '' : sayHtml(t.id, 'Reply')) + decideHtml(t);
   } else {
     inner = sayHtml('new', 'Add a comment');
   }
@@ -2810,7 +2923,7 @@ function sendPins() {
   if (!f || !f.contentWindow || !state.detail || state.detail.manifest.type !== 'cad') return;
   const pins = (state.detail.comments || [])
     .filter((t) => t.anchor && t.anchor.model && (state.fbShow === 'all' || t.status !== 'resolved'))
-    .map((t) => ({ id: t.id, point: t.anchor.model.point, label: (t.messages[0].author.name || '?').charAt(0).toUpperCase(), title: modelPlace(t.anchor.model) + ': ' + t.messages[0].body.slice(0, 80), on: state.openThread === t.id, done: t.status !== 'open' }));
+    .map((t) => ({ id: t.id, point: t.anchor.model.point, label: (authorName(t.messages[0].author) || '?').charAt(0).toUpperCase(), title: modelPlace(t.anchor.model) + ': ' + t.messages[0].body.slice(0, 80), on: state.openThread === t.id, done: t.status !== 'open' }));
   f.contentWindow.postMessage({ arteffect: 1, type: 'pins', pins }, '*');
 }
 /** Draws comment mode's hover outline over a board, a little outside the element. */

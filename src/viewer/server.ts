@@ -5,7 +5,7 @@ import { basename, join } from 'node:path';
 import type { AddressInfo } from 'node:net';
 import { marked } from 'marked';
 import { userInfo } from 'node:os';
-import { addComment, requestRefresh, updateThread } from '../comments.js';
+import { addComment, checkType, decideThread, ProposalConflictError, requestRefresh, updateThread } from '../comments.js';
 import { parseCanvas, textOf, type Manifest } from '../manifest.js';
 import { CAD_PAGE, vendorFile } from './cad.js';
 import { renderReact } from '../react.js';
@@ -978,7 +978,9 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
         element: cleanElement(a.element),
         model: cleanModel(a.model),
       };
-      const thread = await addComment(workspace, add[1], { body: String(body.body ?? ''), author: person, anchor });
+      let type;
+      try { type = checkType(body.type); } catch (e) { return json(res, 400, { error: (e as Error).message }); }
+      const thread = await addComment(workspace, add[1], { body: String(body.body ?? ''), author: person, anchor, type });
       return json(res, 200, { thread });
     }
 
@@ -997,6 +999,21 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
         return json(res, 200, { path, file: tildify(path), width: img.width, height: img.height, boards: img.boards });
       } catch (e) {
         return json(res, 422, { error: (e as Error).message });
+      }
+    }
+
+    // Approve or reject an agent's proposal, question or sign-off request. Approving an edit
+    // saves it as a new version; the outcome reaches the agent like any reply.
+    const decide = p.match(/^\/api\/exhibits\/([a-z0-9-]+)\/comments\/([0-9a-f]+)\/decide$/);
+    if (decide) {
+      if (body.outcome !== 'approve' && body.outcome !== 'reject') return json(res, 400, { error: 'outcome must be approve or reject' });
+      try {
+        const out = await decideThread(workspace, decide[1], decide[2], { outcome: body.outcome, author: person, body: typeof body.body === 'string' ? body.body : undefined });
+        return json(res, 200, out);
+      } catch (e) {
+        if (e instanceof NotFoundError) throw e;
+        if (e instanceof ProposalConflictError || e instanceof VersionConflictError) return json(res, 409, { error: (e as Error).message });
+        return json(res, 400, { error: (e as Error).message });
       }
     }
 

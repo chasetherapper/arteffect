@@ -63,6 +63,9 @@ export function handoverText(h: Handover, cli = cliCommand()): string {
       `  ${cli} feedback working <exhibit> <thread> "what you're doing" --agent <your name>      show the person you're on it (first thing, then every minute or two)`,
       `  ${cli} feedback reply <exhibit> <thread> "what you changed" --status addressed --agent <your name>`,
       'Mark each thread addressed when its change is done.',
+      ...(h.threads.some((t) => t.messages[0]?.author.kind === 'agent')
+        ? ['Threads marked "started by an agent" are a person answering a comment an agent left (exhibit_comment or "arteffect comment add"): an approval, rejection or reply. Take it into account; reply only if there is something to say.']
+        : []),
     ].join('\n'),
   ].join('\n\n');
 }

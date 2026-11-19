@@ -101,6 +101,64 @@ merge commit. Comment threads from both sides are combined. File contents are ne
 for each exhibit, the merged tree keeps whichever side matches the files in `exhibits/` now
 (they arrive with the branch), and both sides' saves stay in History to compare or restore.
 
+## Comment threads: `comments/<id>.json`
+
+`{"threads": [...]}`, oldest first. Every field below except `id`, `status`, `version`,
+`messages`, `createdAt` and `updatedAt` is optional, and readers must ignore fields they
+don't know. A thread with no `type` is a plain comment, so threads written before types
+existed read the same as before.
+
+| Field | Meaning |
+| --- | --- |
+| `id` | Hex id, unique within the exhibit |
+| `status` | `open`, `addressed` (an agent made the change) or `resolved` |
+| `version` | Exhibit version the thread was started on |
+| `type` | `comment` (the default), `question`, `fix`, `proposal`, `approve` (a sign-off request) or `data-change` |
+| `schema` | The versioned schema of `type` and its fields, `"<type>@<version>"`, e.g. `"proposal@1"`. Written with every typed thread |
+| `severity` | `low`, `medium` or `high` |
+| `target` | What it is about, in a few words |
+| `proposal` | An exact find-and-replace edit: `{"path", "oldText", "newText", "replaceAll"?}`. `oldText` must occur in the file once (or set `replaceAll`) |
+| `decision` | Once a person decides: `{"outcome": "approved" \| "rejected", "by": author, "at", "version"?}`; `version` is the save that applied an approved edit |
+| `anchor` | Where it is pinned: `page`, `artboard`, `x`/`y` (fractions), `element` (`selector`, `tag`, `text`, `html`, `file`), `model` (3D point), `refresh` |
+| `messages` | `[{"id", "author": {"kind": "person" \| "agent", "name"}, "body", "at"}]` |
+| `addressedIn` | The version that addressed it |
+| `createdAt`, `updatedAt` | ISO times |
+
+Rules for typed threads:
+
+- **Versioned.** Each typed thread carries `schema` (`"proposal@1"`). A reader acts on a type
+  (tags, Approve / Reject) only when it knows that type and version; anything else, including
+  a `type` without a `schema`, is shown as a plain comment.
+- **Always readable.** The first message's `body` says in words what the thread asks, so a
+  reader that ignores the structured fields loses nothing; decisions are also written as a
+  message.
+- **Checked when written.** Writers reject bad payloads instead of storing them: an unknown
+  type or version, an unknown severity, a proposed edit with missing or unknown fields, one
+  whose `oldText` isn't in the file (or matches more than once without `replaceAll`), or an
+  edit on a type that can't carry one (only `proposal`, `fix` and `data-change` can).
+- **Never guessed.** A type is only ever set from an explicit type field. It is never read
+  out of comment text, and threads imported from elsewhere keep only what they declare.
+
+Comments go both ways. People leave them in a viewer; agents leave them too (arteffect:
+the `exhibit_comment` MCP tool or `arteffect comment add`). A `proposal`, `question`,
+`approve` or `data-change` thread an agent started can be approved or rejected. Approving
+a proposal applies its edit as a new version credited to the person. The decision is also
+recorded as a message from the person and the thread is resolved; new person messages on
+a thread an agent started reach agents even after it is resolved, so the agent hears the
+outcome.
+
+An agent-authored proposal, as stored:
+
+```json
+{
+  "id": "38a79688dbd1", "status": "open", "type": "proposal", "schema": "proposal@1", "severity": "medium",
+  "target": "the lede", "version": "aa0a7a88662a…",
+  "proposal": { "path": "index.html", "oldText": "Revenue grew 4%", "newText": "Revenue grew 4.2%" },
+  "messages": [{ "id": "9c1f…", "author": { "kind": "agent", "name": "claude-code" }, "body": "Use the exact figure from the finance sheet.", "at": "2026-11-19T19:40:00.000Z" }],
+  "createdAt": "2026-11-19T19:40:00.000Z", "updatedAt": "2026-11-19T19:40:00.000Z"
+}
+```
+
 ## Where new exhibits go (arteffect)
 
 When an agent works inside a git repo, arteffect saves new exhibits to that repo's

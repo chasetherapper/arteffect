@@ -49,6 +49,8 @@ Every exhibit has a Comments panel. Comment threads are stored with the exhibit,
 
 Each open comment also shows where an agent is with it, live: **waiting** for an agent, **picked up** by one (from `delivered.json`), **working** on it, with the agent's own note, or **saved a change**, when a new version lands after the hand-over and the reply is still coming. "Working" is a heartbeat the agent sends with `exhibit_feedback_working` or `arteffect feedback working <id> <thread> "what I'm doing"`. It lasts three minutes unless renewed, and the agent's reply clears it. The hooks and channel messages ask agents to send it.
 
+Comments can carry a type: comment (the default), question, fix, proposal, approval or data change, picked from the small menu next to the comment box (never required). They go both ways: an agent leaves one with the `exhibit_comment` MCP tool or `arteffect comment add <id> "message"`, shown with the agent's logo and name. A proposal can carry an exact find-and-replace edit (`--file <path> --find <old> --replace <new>`); Approve saves it as a new version, Reject leaves the file alone, and either one, or a reply, reaches the agent the same way your comments do. The panel counts open and done threads and filters by type, or by what needs you. The format is in [docs/exhibits-folder.md](docs/exhibits-folder.md#comment-threads-commentsidjson).
+
 #### Getting comments to the agent while it works
 
 Hooks bring comments to the agent on their own, with no special flags. Install them once per repo:

@@ -6,7 +6,8 @@ import { KINDS, KIND_INFO, kindOf } from './kinds.js';
 import { GUIDES, KIND_ENTRIES, catalogOverview, formatEntry, formatSearch, lookupEntry, searchCatalog } from './catalog.js';
 import { VersionConflictError, type ExhibitSnapshot, type HandEditNotice } from './store.js';
 import { Workspace } from './workspace.js';
-import { listFeedback, updateThread, type FeedbackItem } from './comments.js';
+import { addComment, checkType, decidable, listFeedback, updateThread, type FeedbackItem } from './comments.js';
+import { COMMENT_SEVERITIES, COMMENT_TYPES, commentType, type ElementAnchor } from './store.js';
 import { claimFeedback, noteRepo } from './delivery.js';
 import { markWorking } from './activity.js';
 import { checkExhibit, formatReport } from './check.js';
@@ -28,7 +29,8 @@ When you work in a git repo, new exhibits go to that repo's exhibits/ folder by 
 - Before making something new, look up what to make: call exhibit_kinds with a short description of it (e.g. "compare three pricing page options"). It returns the best fit (a document, web page, table, drawing, diagram, image, PDF, CAD model, mockups to compare or a click-through prototype) with when to use it, the files to write, the rules and a working example. You don't pick a type: arteffect works out the format from the entry file's name. There are four kinds: Page (scrolls), Picture (zoom and pan), 3D (orbit) and Board (several screens side by side, static to compare or interactive to click through).
 - Text files go through these tools. Binary files (images, PDFs, binary meshes) or files already on disk go through the CLI: "arteffect create --name <n> <file>".
 - Live data: for a dashboard of numbers from another tool you reach through MCP (e.g. Linear issues), write the numbers into a data file and list it in dataSources with the server, tool and arguments that fill it. When the user asks to refresh it, or a "data refresh request" comment arrives (the viewer's Refresh button), call those tools, write the new numbers into the same files and save them with exhibit_patch, then reply "addressed".
-- People leave comments in the viewer. Call exhibit_feedback_list to see open feedback, make the change, then exhibit_feedback_reply with status "addressed" and a short note on what you changed. A comment pinned to an element includes its selector and HTML: change that element.`;
+- People leave comments in the viewer. Call exhibit_feedback_list to see open feedback, make the change, then exhibit_feedback_reply with status "addressed" and a short note on what you changed. A comment pinned to an element includes its selector and HTML: change that element.
+- You can leave comments too, with exhibit_comment: a question for the person, a fix you noticed, or a proposal with an exact find-and-replace edit they can approve in the viewer. Approving saves your edit as a new version; their approval, rejection or reply comes back to you as feedback on that thread. Don't use it for changes the person already asked for: make those directly.`;
 
 const storeArg = z.enum(['home', 'repo']);
 const repoArg = z
@@ -78,9 +80,17 @@ export function formatThread(t: FeedbackItem): string {
       `\n    Point: ${xyz(md.point)}${md.normal ? `, normal ${xyz(md.normal)}` : ''}${md.edge ? `\n    Edge: ${xyz(md.edge[0])} to ${xyz(md.edge[1])}` : ''}` +
       `\n    If the model is built from a script (its manifest has a "source"), change the script and run: arteffect build ${t.exhibit.id}`
     : '';
-  const thread = t.messages.map((m) => `    ${m.author.name}: ${m.body}`).join('\n');
-  const kind = t.anchor?.refresh ? ' · data refresh request' : '';
-  return `${t.exhibit.id} · thread ${t.id} · ${t.status}${kind}${where ? ` · ${where}` : ''} · on ${short(t.version)}${target}${on3d}\n${thread}`;
+  const thread = t.messages.map((m) => `    ${m.author.kind === 'agent' ? agentDisplayName(m.author.name) : m.author.name}: ${m.body}`).join('\n');
+  const type = commentType(t);
+  const kind = t.anchor?.refresh ? ' · data refresh request' : type !== 'comment' ? ` · ${type}` : '';
+  const sev = t.severity ? ` · ${t.severity} severity` : '';
+  const about = t.target ? `\n    About: ${t.target}` : '';
+  const p = t.proposal;
+  const edit = p ? `\n    Proposed edit to ${p.path}${p.replaceAll ? ' (every match)' : ''}:\n      find: ${JSON.stringify(p.oldText)}\n      replace with: ${JSON.stringify(p.newText)}` : '';
+  const d = t.decision;
+  const decided = d ? `\n    ${d.outcome === 'approved' ? 'Approved' : 'Rejected'} by ${d.by.name}${d.version ? `, applied as ${short(d.version)}` : ''}` : '';
+  const by = t.messages[0]?.author.kind === 'agent' ? ' · started by an agent' : '';
+  return `${t.exhibit.id} · thread ${t.id} · ${t.status}${kind}${sev}${by}${where ? ` · ${where}` : ''} · on ${short(t.version)}${about}${target}${on3d}${edit}${decided}\n${thread}`;
 }
 
 export const FEEDBACK_URI = 'arteffect://feedback';
@@ -101,12 +111,20 @@ export async function notifyFeedback(server: McpServer, e: FeedbackEvent): Promi
     if (state.subscriptions.has(uri)) await server.server.sendResourceUpdated({ uri }).catch(() => {});
   }
   if (!state.channel) return;
-  const lead = e.isNew ? `New comment on exhibit "${e.thread.exhibit.name}"` : `New reply on exhibit "${e.thread.exhibit.name}"`;
+  const yours = e.thread.messages[0]?.author.kind === 'agent';
+  const lead = yours
+    ? `A person answered your ${commentType(e.thread)} on exhibit "${e.thread.exhibit.name}"`
+    : e.isNew ? `New comment on exhibit "${e.thread.exhibit.name}"` : `New reply on exhibit "${e.thread.exhibit.name}"`;
+  const next = yours
+    ? e.thread.decision
+      ? `Take the outcome into account in what you do next. Reply with exhibit_feedback_reply (id "${e.thread.exhibit.id}", thread "${e.thread.id}") only if there is something to say.`
+      : `Answer with exhibit_feedback_reply (id "${e.thread.exhibit.id}", thread "${e.thread.id}"), and make any change they asked for.`
+    : `Call exhibit_feedback_working on it first so the person sees you're on it, make the change, then call exhibit_feedback_reply with id "${e.thread.exhibit.id}", thread "${e.thread.id}" and status "addressed".`;
   await server.server
     .notification({
       method: 'notifications/claude/channel',
       params: {
-        content: `${lead}:\n${formatThread(e.thread)}\n\nCall exhibit_feedback_working on it first so the person sees you're on it, make the change, then call exhibit_feedback_reply with id "${e.thread.exhibit.id}", thread "${e.thread.id}" and status "addressed".`,
+        content: `${lead}:\n${formatThread(e.thread)}\n\n${next}`,
         meta: { exhibit: e.thread.exhibit.id, thread: e.thread.id },
       },
     } as never)
@@ -379,6 +397,50 @@ export function createServer(opts: ServerOptions = {}): McpServer {
   );
 
   server.registerTool(
+    'exhibit_comment',
+    {
+      title: 'Leave a comment',
+      description:
+        'Leave a comment on an exhibit for the person, shown in the viewer with your name and logo. Use type "question" to ask something, "fix" for a problem you noticed, "proposal" to suggest a change, "approve" to ask for a sign-off, "data-change" for a change to the data. Give a proposal an exact find-and-replace edit (like exhibit_patch) and the person can approve it in one click, which saves the edit as a new version; it must apply to the latest version now. Their approval, rejection or reply comes back to you as feedback on the thread (exhibit_feedback_list, hooks, or a channel event).',
+      inputSchema: z.object({
+        id: z.string().describe('Exhibit id'),
+        body: z.string().describe('What you want to say, in a sentence or two'),
+        type: z.string().optional().describe(`One of ${COMMENT_TYPES.join(', ')} (or with its schema version, e.g. "proposal@1"). Default "comment", or "proposal" when you give an edit`),
+        severity: z.enum(COMMENT_SEVERITIES as [string, ...string[]]).optional(),
+        target: z.string().optional().describe('What it is about, in a few words, e.g. "the revenue chart"'),
+        selector: z.string().optional().describe('CSS selector of the element to pin it to (HTML exhibits)'),
+        file: z.string().optional().describe('The file the selector or comment is about'),
+        page: z.string().optional().describe('Canvas page id'),
+        artboard: z.string().optional().describe('Canvas artboard id'),
+        edit: z
+          .object({ path: z.string(), oldText: z.string(), newText: z.string(), replaceAll: z.boolean().optional() })
+          .optional()
+          .describe('For a proposal: the exact edit to apply when approved'),
+        agent: z.string().optional().describe('Your agent name, shown as the author'),
+        repo: repoArg,
+      }),
+    },
+    (args) =>
+      run(async () => {
+        const ws = await workspace(args.repo);
+        const element: ElementAnchor | undefined = args.selector ? { selector: args.selector, tag: tagOf(args.selector), ...(args.file ? { file: args.file } : {}) } : undefined;
+        const anchor = element || args.page || args.artboard ? { ...(args.page ? { page: args.page } : {}), ...(args.artboard ? { artboard: args.artboard } : {}), ...(element ? { element } : {}) } : undefined;
+        const t = await addComment(ws, args.id, {
+          author: { kind: 'agent', name: args.agent ?? server.server.getClientVersion()?.name ?? 'agent' },
+          body: args.body,
+          type: checkType(args.type),
+          severity: args.severity as never,
+          target: args.target ?? (!element && args.file ? args.file : undefined),
+          proposal: args.edit,
+          anchor,
+        });
+        await noteRepo(args.id, ws.repoPath);
+        const ask = decidable(t) ? ' The person can approve, reject or reply in the viewer;' : ' The person can reply in the viewer;';
+        return { content: [text(`Left ${t.schema ?? 'comment'} thread ${t.id} on ${args.id}.${ask} you get their answer as feedback on that thread.`)], structuredContent: { thread: t } };
+      }),
+  );
+
+  server.registerTool(
     'exhibit_feedback_list',
     {
       title: 'List feedback',
@@ -548,6 +610,12 @@ export function createServer(opts: ServerOptions = {}): McpServer {
 
 /** Screenshots attached to one exhibit_check result, to keep it a reasonable size. */
 const MAX_CHECK_IMAGES = 6;
+
+/** A short element name from a selector: "main > h1.title" -> "h1.title". */
+export function tagOf(selector: string): string {
+  const last = selector.trim().split(/\s*[>+~\s]\s*/).filter(Boolean).pop() ?? selector;
+  return last.slice(0, 60);
+}
 
 function text(t: string) {
   return { type: 'text' as const, text: t };
