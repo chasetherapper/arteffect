@@ -1,0 +1,27 @@
+{
+  "specVersion": "0.1",
+  "id": "linear-issues-8c21d0",
+  "name": "Linear issues",
+  "description": "Open issues by state and by assignee, refreshed from Linear's MCP server.",
+  "type": "html",
+  "entry": "index.html",
+  "data": {
+    "issues": "data/issues.json"
+  },
+  "dataSources": [
+    {
+      "file": "data/issues.json",
+      "server": "linear",
+      "tool": "list_issues",
+      "arguments": { "limit": 250 },
+      "instructions": "Keep the open issues only. Write {\"byState\": [{\"state\", \"count\"}], \"byAssignee\": [{\"assignee\", \"count\"}], \"total\"}, largest counts first."
+    }
+  ],
+  "permissions": {
+    "network": []
+  },
+  "tags": ["linear", "issues", "live-data"],
+  "provenance": {
+    "createdBy": { "agent": "claude-code", "task": "Make a dashboard of our open Linear issues" }
+  }
+}

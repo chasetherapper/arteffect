@@ -77,6 +77,19 @@ Hooks see the environment the agent gives them. Codex runs hooks from its backgr
 - **Standard MCP.** Open feedback is the resource `arteffect://feedback` (and each exhibit is `arteffect://exhibit/{id}`). A client that subscribes gets `notifications/resources/updated` when someone comments. MCP leaves it to the client what to do next, and today clients don't start a new turn on their own.
 - **Claude Code channels** (research preview). The server declares the `claude/channel` capability and sends each new comment as a channel event when Claude was started with `claude --dangerously-load-development-channels server:arteffect`. The hooks above do the same job without the flag.
 
+### Live data
+
+A dashboard can show fresh numbers from another tool your agent reaches through MCP, such as Linear's hosted MCP server. The exhibit keeps the numbers in an ordinary data file, and its manifest says which tool fills it:
+
+```json
+"dataSources": [
+  { "file": "data/issues.json", "server": "linear", "tool": "list_issues", "arguments": { "limit": 250 },
+    "instructions": "Keep the open issues only, counted by state and by assignee." }
+]
+```
+
+The agent does the fetching; the viewer never calls an MCP server or holds a token. Ask your agent to "refresh the dashboard" and it calls the tool, writes the new numbers into the file and saves it as a new version, so every refresh is in the history and can be diffed or rolled back. The viewer shows when the data was last saved and has a Refresh button, which sends the agent a refresh request the same way a comment reaches it (hooks, `arteffect feedback check`, the channel push). See [`examples/linear-issues`](examples/linear-issues). Exhibits without `dataSources` look and work as before. Scheduled refreshes aren't there yet.
+
 ## Render check
 
 Agents look at their own exhibit before they show it to you. `exhibit_check` (or `arteffect check <id>`) opens the exhibit in a headless browser exactly as the viewer shows it, through the same content server, sandbox and content security policy, and reports:
@@ -120,6 +133,7 @@ launch-dashboard-3fa91c/
 | `source` | For a CAD model made from code: the script (`model.py` for CadQuery or build123d, `model.scad` for OpenSCAD) that exports the entry. `arteffect build <id>` reruns it and saves the new model; `arteffect write` of a changed script rebuilds in the same version |
 | `entry` | The file to render |
 | `data` | Named static data files the page reads |
+| `dataSources` | Live data: for each data file, the MCP server, tool and arguments an agent calls to refresh it (see [Live data](#live-data)) |
 | `permissions.network` | Hosts the page may load from; empty by default |
 | `tags` | For search and grouping |
 | `provenance` | Which agent and model created and last updated it |
