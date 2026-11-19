@@ -53,6 +53,15 @@ describe('MCP server', () => {
     const stale = await call('exhibit_patch', { id, baseVersion: v1, edits: [{ path: 'index.md', oldText: '# v1', newText: '# v1.0' }] });
     expect(stale.isError).toBe(true);
     expect(stale.structuredContent.latest.version).toBe(v2);
+    // The same {status, reason, message, next} as the CLI's --json errors, likeliest fix first.
+    expect(stale.structuredContent).toMatchObject({ status: 'error', reason: 'version_conflict', conflict: true });
+    expect(stale.structuredContent.next[0].tool).toEqual({ name: 'exhibit_read', arguments: { id } });
+    expect(stale.content[0].text).toContain('Next:\n- exhibit_read');
+
+    const missing = await call('exhibit_read', { id: 'no-such-exhibit' });
+    expect(missing.isError).toBe(true);
+    expect(missing.structuredContent).toMatchObject({ status: 'error', reason: 'exhibit_not_found' });
+    expect(missing.structuredContent.next[0]).toMatchObject({ command: 'arteffect ls no-such-exhibit', tool: { name: 'exhibit_list' } });
 
     const read = await call('exhibit_read', { id });
     expect(read.structuredContent.files['index.md']).toContain('Faster startup');

@@ -210,9 +210,11 @@ Feedback (comments people leave in the viewer):
                                      List comment threads (default: open)
   arteffect feedback check           Print comments no agent has picked up yet, and mark them picked up
   arteffect feedback wait [--timeout 540]
-                                     Wait until someone comments, then print it (seconds; 0 waits forever)
+                                     Wait until someone comments, then print it (seconds; 0 waits forever;
+                                     exits 1 if no one does in time)
   arteffect feedback wait --after <cursor> [--id <exhibit>] [--by person|agent|any] [--type <event>] [--json]
                                      Print the first event after the cursor and the cursor to pass next time
+                                     (exits 1 with the cursor reached if nothing matches in time)
   arteffect tail [--id <exhibit>] [--by person|agent] [--type <event>] [--after <cursor>] [--json]
                                      Print events as they happen until Ctrl-C (--cursor: print "now" and exit)
   arteffect feedback working <id> <thread> ["what you're doing"] [--agent name] [--epoch n]
@@ -226,6 +228,8 @@ Agent hooks (comments reach the agent on their own):
   arteffect hook stop|check|wake --agent <agent>
                                      Run as a hook: reads the agent's hook input on stdin
 ```
+
+Errors say what went wrong and the commands that fix it. With `--json` they're one JSON line on stderr, `{status, reason, message, next}`; MCP tool errors carry the same object. Exit codes: 0 ok, 1 failed (including `feedback wait` timing out), 2 misuse, 130 Ctrl-C. The reason codes are in [docs/errors.md](docs/errors.md).
 
 ## PR previews
 

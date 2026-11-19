@@ -252,7 +252,16 @@ export class VersionConflictError extends Error {
   }
 }
 
-export class NotFoundError extends Error {}
+/** Raised when an exhibit, version or repo isn't there. `what` and `id` let callers suggest a way out. */
+export class NotFoundError extends Error {
+  constructor(
+    message: string,
+    readonly what: 'exhibit' | 'version' | 'repo' = 'exhibit',
+    readonly id?: string,
+  ) {
+    super(message);
+  }
+}
 
 const FIELD = '\x1f';
 const RECORD = '\x1e';
@@ -495,7 +504,7 @@ export class Store {
     const ref = version ? await this.resolveVersion(id, version) : latest;
     const prefix = `${this.rel(id)}/`;
     const paths = (await this.git(['ls-tree', '-r', '--name-only', ref, '--', prefix])).split('\n').filter(Boolean);
-    if (paths.length === 0) throw new NotFoundError(`Exhibit ${id} has no files at version ${version}`);
+    if (paths.length === 0) throw new NotFoundError(`Exhibit ${id} has no files at version ${version}`, 'version', id);
     const files: Record<string, FileContent> = {};
     let manifest: Manifest | undefined;
     for (const p of paths) {
@@ -827,12 +836,12 @@ export class Store {
   // ---- internals ---------------------------------------------------------
 
   private mustHave(id: string) {
-    if (!this.has(id)) throw new NotFoundError(`No exhibit with id ${id} in the ${this.kind} store`);
+    if (!this.has(id)) throw new NotFoundError(`No exhibit with id ${id} in the ${this.kind} store`, 'exhibit', id);
   }
 
   private async latestVersion(id: string): Promise<string> {
     const v = (await this.hasRef()) ? (await this.git(['log', '-1', '--format=%H', this.ref, '--', this.rel(id)])).trim() : '';
-    if (!v) throw new NotFoundError(`Exhibit ${id} has no history`);
+    if (!v) throw new NotFoundError(`Exhibit ${id} has no history`, 'exhibit', id);
     return v;
   }
 
@@ -843,10 +852,10 @@ export class Store {
     try {
       full = (await this.git(['rev-parse', '--verify', '--quiet', `${version}^{commit}`])).trim();
     } catch {
-      throw new NotFoundError(`Unknown version ${version}`);
+      throw new NotFoundError(`Unknown version ${version}`, 'version', id);
     }
     const touched = (await this.git(['log', '--full-history', '--format=%H', this.ref, '--', this.rel(id)])).split('\n');
-    if (!touched.includes(full)) throw new NotFoundError(`Version ${version} is not a version of ${id}`);
+    if (!touched.includes(full)) throw new NotFoundError(`Version ${version} is not a version of ${id}`, 'version', id);
     return full;
   }
 
