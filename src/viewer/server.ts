@@ -13,7 +13,7 @@ import { FORMAT_INFO, capabilitiesOf, kindOf } from '../kinds.js';
 import { NotFoundError, VersionConflictError, type ElementAnchor, type ModelAnchor, type Vec3 } from '../store.js';
 import { livePresence } from '../presence.js';
 import { isFresh, readActivity } from '../activity.js';
-import { deliveries, exhibitRepos } from '../delivery.js';
+import { deliveries, exhibitRepos, isHeld } from '../delivery.js';
 import { canonical, libraryRepos } from '../repos.js';
 import { gitIn } from '../git.js';
 import type { Store } from '../store.js';
@@ -560,7 +560,8 @@ export async function withProgress(home: string, threads: CommentThread[], histo
     const act = activity[t.id];
     if (isFresh(act, now)) return { ...t, progress: { state: 'working', agent: act.agent, ...(act.note ? { note: act.note } : {}), at: act.at } };
     const rec = ledger[last.id];
-    if (!rec) return { ...t, progress: { state: 'waiting' } };
+    // A hand-over that ran out is waiting for the next agent again.
+    if (!isHeld(rec, now)) return { ...t, progress: { state: 'waiting' } };
     // Git dates have one-second precision, so allow a second of slack.
     const since = Date.parse(rec.at) - 1000;
     const edit = history.find((h) => h.agent && !h.agent.startsWith('person:') && Date.parse(h.date) >= since);
