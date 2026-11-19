@@ -39,6 +39,9 @@ export interface ConnectResult {
   note?: string;
 }
 
+/** Installs skills/arteffect/SKILL.md (the CLI loop) into any agent that reads Agent Skills. */
+export const SKILL_INSTALL = 'npx skills add chasetherapper/arteffect --skill arteffect';
+
 const home = () => homedir();
 
 function onPath(cmd: string): boolean {

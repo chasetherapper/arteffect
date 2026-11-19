@@ -19,6 +19,16 @@ The first time you open the viewer (or the desktop app) it walks you through the
 
 Then ask your agent to make something, for example "make an exhibit that explains this repo".
 
+### Agent skill
+
+Any agent that reads [Agent Skills](https://agentskills.io) can learn the CLI loop (find, pick a kind, create, edit against a version, `arteffect check`, act on feedback) without the MCP server:
+
+```sh
+npx skills add chasetherapper/arteffect --skill arteffect
+```
+
+The skill is [`skills/arteffect/SKILL.md`](skills/arteffect/SKILL.md). It and this repo's `docs/` also ship in the npm package, so an agent can read them from `node_modules/arteffect/`. `test/skill.test.ts` keeps the skill and the MCP server's instructions teaching the same steps.
+
 Settings live in `~/.config/arteffect/config.json` (`home`: where exhibits outside a repo live; `scanRoots`: the folders that hold your code). `ARTEFFECT_HOME` still overrides the home folder.
 
 ## Viewer
