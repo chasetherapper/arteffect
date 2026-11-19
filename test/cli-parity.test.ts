@@ -140,6 +140,7 @@ describe('CLI parity with MCP (built CLI)', () => {
 
     const missing = cli(['edit', id, '--file', 'index.html', '--find', 'nope', '--replace', 'x']);
     expect(missing.code).toBe(1);
+    expect(cli(['edit', id, '--file', 'index.html', '--find', 'x']).code).toBe(2);
     expect(missing.err).toContain('oldText was not found');
 
     const ambiguous = cli(['edit', id, '--file', 'index.html', '--find', '2', '--replace', 'x']);
@@ -175,6 +176,10 @@ describe('CLI parity with MCP (built CLI)', () => {
       expect(r.err).toContain(`the latest is ${v2}`);
       expect(r.err).toContain(`--base ${v2}`);
     }
+    const json = cli(['edit', id, '--base', v1, '--file', 'index.html', '--find', 'two', '--replace', 'x', '--replace-all', '--json']);
+    const report = JSON.parse(json.err.trim().split('\n').pop()!);
+    expect(report).toMatchObject({ status: 'error', reason: 'version_conflict' });
+    expect(report.next[0].argv).toEqual(['arteffect', 'show', id]);
     expect(await fileOf(id, 'index.html')).toBe('<h1>ONE two two</h1>');
     ok(['write', id, 'index.html', '--base', v2]);
   });
@@ -205,7 +210,7 @@ describe('CLI parity with MCP (built CLI)', () => {
     expect(m.tags).toEqual([]);
     expect(await fileOf(id, 'index.html')).toBe('<h1>one two two</h1>');
     const none = cli(['set', id]);
-    expect(none.code).toBe(1);
+    expect(none.code).toBe(2);
     expect(none.err).toContain('Nothing to change');
   });
 
@@ -219,7 +224,9 @@ describe('CLI parity with MCP (built CLI)', () => {
     expect(ids(['--kind', 'page']).sort()).toEqual([page, notes].sort());
     expect(ids(['--store', 'home']).sort()).toEqual([page, notes].sort());
     expect(ok(['ls', '--kind', 'board'])).toContain('No exhibits match.');
-    expect(cli(['ls', '--kind', 'video']).err).toContain('--kind must be one of');
+    const bad = cli(['ls', '--kind', 'video']);
+    expect(bad.code).toBe(2);
+    expect(bad.err).toContain('--kind must be one of');
   });
 
   it('returns the same exhibit for a retried create with the same idempotency key', () => {

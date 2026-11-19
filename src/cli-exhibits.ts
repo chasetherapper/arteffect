@@ -6,6 +6,7 @@ import { FORMATS, KINDS } from './kinds.js';
 import { VersionConflictError, type Edit, type ExhibitSnapshot, type HandEditNotice, type PatchInput } from './store.js';
 import type { ListFilter, Workspace } from './workspace.js';
 import { formatHandEdits } from './mcp.js';
+import { usage } from './errors.js';
 
 /**
  * The CLI side of what the MCP tools do: find-and-replace edits, manifest changes, list
@@ -55,7 +56,7 @@ export function editsFromArgs(argv: string[], valueFlags: ReadonlySet<string> = 
     const tok = argv[i];
     const eq = tok.indexOf('=');
     if (eq > 0) return [tok.slice(eq + 1), i];
-    if (i + 1 >= argv.length) throw new Error(`${flag} needs a value`);
+    if (i + 1 >= argv.length) throw usage(`${flag} needs a value`);
     return [argv[i + 1], i + 1];
   };
   for (let i = 0; i < argv.length; i++) {
@@ -64,25 +65,25 @@ export function editsFromArgs(argv: string[], valueFlags: ReadonlySet<string> = 
     const flag = tok.split('=')[0];
     if (flag === '--file') [file, i] = value(i, '--file');
     else if (flag === '--find') {
-      if (find !== undefined) throw new Error('Each --find needs its --replace before the next --find');
+      if (find !== undefined) throw usage('Each --find needs its --replace before the next --find');
       [find, i] = value(i, '--find');
     } else if (flag === '--replace') {
-      if (find === undefined) throw new Error('Give --find before --replace');
-      if (!file) throw new Error('Give --file before --find and --replace: the file to edit');
+      if (find === undefined) throw usage('Give --find before --replace');
+      if (!file) throw usage('Give --file before --find and --replace: the file to edit');
       let newText: string;
       [newText, i] = value(i, '--replace');
       edits.push({ path: file, oldText: find, newText });
       find = undefined;
     } else if (tok === '--replace-all') {
       const last = edits[edits.length - 1];
-      if (!last || find !== undefined) throw new Error('Put --replace-all after the --find and --replace it applies to');
+      if (!last || find !== undefined) throw usage('Put --replace-all after the --find and --replace it applies to');
       last.replaceAll = true;
     } else if (flag.startsWith('--') && valueFlags.has(flag.slice(2))) {
       // Other flags' values (a --summary that says "--find") are skipped whole.
       if (!tok.includes('=')) i++;
     }
   }
-  if (find !== undefined) throw new Error('--find needs a --replace');
+  if (find !== undefined) throw usage('--find needs a --replace');
   return edits;
 }
 
@@ -92,10 +93,10 @@ export function parseEditsJson(text: string, from = '--edits'): Edit[] {
   try {
     raw = JSON.parse(text);
   } catch (err) {
-    throw new Error(`${from} is not valid JSON: ${(err as Error).message}`);
+    throw usage(`${from} is not valid JSON: ${(err as Error).message}`);
   }
   const parsed = EditsSchema.safeParse(raw);
-  if (!parsed.success) throw new Error(`${from} must be a JSON array of {path, oldText, newText, replaceAll}: ${z.prettifyError(parsed.error)}`);
+  if (!parsed.success) throw usage(`${from} must be a JSON array of {path, oldText, newText, replaceAll}: ${z.prettifyError(parsed.error)}`);
   return parsed.data;
 }
 
@@ -124,7 +125,7 @@ export async function manifestFrom(v: FlagValues, readText: (path: string) => Pr
     for (const d of data) {
       if (d === '') continue;
       const eq = d.indexOf('=');
-      if (eq <= 0 || eq === d.length - 1) throw new Error(`--data takes name=path, e.g. --data sales=data/sales.json (got "${d}")`);
+      if (eq <= 0 || eq === d.length - 1) throw usage(`--data takes name=path, e.g. --data sales=data/sales.json (got "${d}")`);
       dataMap[d.slice(0, eq)] = d.slice(eq + 1);
     }
   }
@@ -136,10 +137,10 @@ export async function manifestFrom(v: FlagValues, readText: (path: string) => Pr
     try {
       raw = JSON.parse(text);
     } catch (err) {
-      throw new Error(`--data-sources ${dsFile} is not valid JSON: ${(err as Error).message}`);
+      throw usage(`--data-sources ${dsFile} is not valid JSON: ${(err as Error).message}`);
     }
     const parsed = z.array(DataSourceSchema).safeParse(raw);
-    if (!parsed.success) throw new Error(`--data-sources ${dsFile} must be a JSON array of {file, server, tool, arguments, instructions}: ${z.prettifyError(parsed.error)}`);
+    if (!parsed.success) throw usage(`--data-sources ${dsFile} must be a JSON array of {file, server, tool, arguments, instructions}: ${z.prettifyError(parsed.error)}`);
     dataSources = parsed.data;
   }
   const network = clearable(v, 'network');
@@ -159,11 +160,11 @@ export async function manifestFrom(v: FlagValues, readText: (path: string) => Pr
 /** Filters for `arteffect ls` from --tag, --kind, --type and --store, checked. */
 export function listFilterFrom(v: FlagValues, query?: string): ListFilter {
   const kind = str(v, 'kind');
-  if (kind !== undefined && !(KINDS as readonly string[]).includes(kind)) throw new Error(`--kind must be one of: ${KINDS.join(', ')}`);
+  if (kind !== undefined && !(KINDS as readonly string[]).includes(kind)) throw usage(`--kind must be one of: ${KINDS.join(', ')}`);
   const type = str(v, 'type');
-  if (type !== undefined && !ExhibitTypeSchema.safeParse(type).success) throw new Error(`--type must be one of: ${FORMATS.join(', ')}`);
+  if (type !== undefined && !ExhibitTypeSchema.safeParse(type).success) throw usage(`--type must be one of: ${FORMATS.join(', ')}`);
   const store = str(v, 'store');
-  if (store !== undefined && store !== 'home' && store !== 'repo') throw new Error('--store must be home or repo');
+  if (store !== undefined && store !== 'home' && store !== 'repo') throw usage('--store must be home or repo');
   return { query, tag: str(v, 'tag'), kind, type, store: store as ListFilter['store'] };
 }
 
@@ -173,7 +174,7 @@ export function listFilterFrom(v: FlagValues, query?: string): ListFilter {
  * extra state. It is 10 hex digits, so it can't be mistaken for a random 6-digit suffix.
  */
 export function idempotencySuffix(key: string): string {
-  if (!key.trim()) throw new Error('--idempotency-key must not be empty');
+  if (!key.trim()) throw usage('--idempotency-key must not be empty');
   return createHash('sha256').update(key).digest('hex').slice(0, 10);
 }
 

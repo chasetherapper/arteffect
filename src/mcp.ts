@@ -6,7 +6,8 @@ import { KINDS, KIND_INFO, kindOf } from './kinds.js';
 import { GUIDES, KIND_ENTRIES, catalogOverview, formatEntry, formatSearch, lookupEntry, searchCatalog } from './catalog.js';
 import { VersionConflictError, type ExhibitSnapshot, type HandEditNotice } from './store.js';
 import { Workspace } from './workspace.js';
-import { addComment, checkType, decidable, listFeedback, updateThread, type FeedbackItem } from './comments.js';
+import { addComment, checkType, decidable, listFeedback, ThreadNotFoundError, updateThread, type FeedbackItem } from './comments.js';
+import { describeError } from './errors.js';
 import { COMMENT_SEVERITIES, COMMENT_TYPES, commentType, type ElementAnchor } from './store.js';
 import { claimFeedback, noteRepo, personMessageIds, renewLease } from './delivery.js';
 import { markWorking } from './activity.js';
@@ -485,7 +486,7 @@ export function createServer(opts: ServerOptions = {}): McpServer {
       run(async () => {
         const ws = await workspace(args.repo);
         const t = (await ws.storeFor(args.id).comments(args.id)).find((x) => x.id === args.thread);
-        if (!t) throw new Error(`No comment thread ${args.thread} on ${args.id}`);
+        if (!t) throw new ThreadNotFoundError(args.id, args.thread);
         const agent = args.agent ?? server.server.getClientVersion()?.name ?? 'agent';
         await renewLease(personMessageIds(t), { agent, epoch: args.epoch });
         await markWorking(args.thread, agent, args.note);
@@ -673,15 +674,18 @@ async function withNotice<T>(notice: HandEditNotice | undefined, fn: () => Promi
   }
 }
 
-/** Runs a tool body, turning failures into tool errors the agent can read and act on. */
+/**
+ * Runs a tool body, turning failures into tool errors the agent can read and act on.
+ * structuredContent carries the same {status, reason, message, next} as the CLI's --json errors.
+ */
 async function run(fn: () => Promise<CallToolResult>): Promise<CallToolResult> {
   try {
     return await fn();
   } catch (err) {
-    if (err instanceof VersionConflictError) {
-      return { isError: true, content: [text(err.message)], structuredContent: { conflict: true, latest: full(err.current) } };
-    }
-    const message = err instanceof z.ZodError ? z.prettifyError(err) : err instanceof Error ? err.message : String(err);
-    return { isError: true, content: [text(message)] };
+    const report = describeError(err);
+    const ways = report.next.map((n) => `- ${n.tool ? `${n.tool.name} ${JSON.stringify(n.tool.arguments)}` : n.command}: ${n.when}`);
+    const body = ways.length ? `${report.message}\n\nNext:\n${ways.join('\n')}` : report.message;
+    const conflict = err instanceof VersionConflictError ? { conflict: true, latest: full(err.current) } : {};
+    return { isError: true, content: [text(body)], structuredContent: { ...report, ...conflict } };
   }
 }
