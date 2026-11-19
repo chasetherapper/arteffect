@@ -162,7 +162,7 @@ function writeThread(ws: Workspace, id: string, threadId: string, u: ThreadUpdat
   const summary = u.status ? `Mark comment ${threadId} ${u.status}` : `Reply to comment ${threadId}`;
   return ws.storeFor(id).updateComments(id, summary, provenanceOf(u.author), (threads, version) => {
     const thread = threads.find((t) => t.id === threadId);
-    if (!thread) throw new Error(`No comment thread ${threadId} on ${id}`);
+    if (!thread) throw new ThreadNotFoundError(id, threadId);
     if (u.body === undefined && !u.status) throw new Error('Give a reply body, a status, or both');
     const at = now();
     if (u.body !== undefined) thread.messages.push({ id: newId(), author: u.author, body: clean(u.body), at });
@@ -183,6 +183,16 @@ export interface Decision {
   body?: string;
 }
 
+/** Raised when an exhibit has no comment thread with that id. */
+export class ThreadNotFoundError extends Error {
+  constructor(
+    readonly id: string,
+    readonly thread: string,
+  ) {
+    super(`No comment thread ${thread} on ${id}`);
+  }
+}
+
 /** Raised when an approved edit no longer applies to the latest version. */
 export class ProposalConflictError extends Error {}
 
@@ -195,7 +205,7 @@ export class ProposalConflictError extends Error {}
 export async function decideThread(ws: Workspace, id: string, threadId: string, d: Decision): Promise<{ thread: CommentThread; version?: string }> {
   const store = ws.storeFor(id);
   const t = (await store.comments(id)).find((x) => x.id === threadId);
-  if (!t) throw new Error(`No comment thread ${threadId} on ${id}`);
+  if (!t) throw new ThreadNotFoundError(id, threadId);
   if (t.decision) throw new Error(`Thread ${threadId} was already ${t.decision.outcome}`);
   if (!decidable(t)) throw new Error(`Thread ${threadId} has nothing to approve or reject; reply instead`);
   let version: string | undefined;
@@ -219,7 +229,7 @@ export async function decideThread(ws: Workspace, id: string, threadId: string, 
   const body = `${word}.${applied}${note ? `\n\n${note}` : ''}`;
   const thread = await store.updateComments(id, `${word} ${threadId}`, provenanceOf(d.author), (threads) => {
     const x = threads.find((y) => y.id === threadId);
-    if (!x) throw new Error(`No comment thread ${threadId} on ${id}`);
+    if (!x) throw new ThreadNotFoundError(id, threadId);
     const at = now();
     x.messages.push({ id: newId(), author: d.author, body, at });
     x.decision = { outcome: d.outcome === 'approve' ? 'approved' : 'rejected', by: d.author, at, ...(version ? { version } : {}) };

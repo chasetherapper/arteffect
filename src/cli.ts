@@ -15,7 +15,8 @@ import { migrateRepo, share, shareStatus, unshare } from './repo-history.js';
 import { existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { startViewer } from './viewer/server.js';
-import { addComment, checkType, listFeedback, updateThread } from './comments.js';
+import { addComment, checkType, listFeedback, ThreadNotFoundError, updateThread } from './comments.js';
+import { ArteffectError, closest, describeError, exitCodeFor, EXIT, formatError, step, usage } from './errors.js';
 import { claimFeedback, noteRepo, releaseFeedback } from './delivery.js';
 import { formatThread, tagOf } from './mcp.js';
 import { matchExisting } from './paths.js';
@@ -98,7 +99,8 @@ Feedback (comments people leave in the viewer):
   arteffect feedback check [--all]   Print this project's comments no agent has picked up yet, and mark them
                                      picked up (--all: every project's)
   arteffect feedback wait [--timeout 540] [--all]
-                                     Wait until someone comments, then print it (seconds; 0 waits forever)
+                                     Wait until someone comments, then print it (seconds; 0 waits forever;
+                                     exits 1 if no one does in time)
   arteffect feedback working <id> <thread> ["what you are doing"] [--agent name]
                                      Show the person you're on it (a heartbeat: repeat every minute or two)
   arteffect feedback reply <id> <thread> [message] [--status addressed] [--agent name]
@@ -121,7 +123,8 @@ Agent hooks (comments reach the agent on their own):
 Inside a git repo, new exhibits go to its exhibits/ folder (docs/exhibits-folder.md); elsewhere, to the home store.
 Set "defaultStore": "home" in ~/.config/arteffect/config.json to keep them home unless --store repo is passed.
 The home store is ~/${STORE_DIR}, or what setup saved in ~/.config/arteffect/config.json; ARTEFFECT_HOME overrides both.
-Add --agent <name> to create, write and reply to credit the change to your agent.`;
+Add --agent <name> to create, write and reply to credit the change to your agent.
+Errors: exit 1 failed, 2 misuse, 130 Ctrl-C. Add --json for one JSON line on stderr: {status, reason, message, next}.`;
 
 async function main(argv: string[]) {
   const { values, positionals } = parseArgs({
@@ -184,7 +187,7 @@ async function main(argv: string[]) {
     if (event === 'stop') return void process.stdout.write((await stopHook(agent, input)) + '\n');
     if (event === 'check') return void process.stdout.write(await checkHook(agent, input));
     if (event === 'wake') {
-      if (agent !== 'claude-code' && agent !== 'codex') throw new Error('hook wake is for Claude Code and Codex');
+      if (agent !== 'claude-code' && agent !== 'codex') throw usage('hook wake is for Claude Code and Codex');
       const h = await wakeHook(agent, input, { timeoutMs: seconds(str('timeout'), 86_340) * 1000 });
       if (!h) return;
       const text = handoverText(h);
@@ -198,7 +201,7 @@ async function main(argv: string[]) {
       process.stderr.write(text + '\n');
       process.exit(2);
     }
-    throw new Error('Usage: arteffect hook stop|check|wake --agent <agent>');
+    throw usage('Usage: arteffect hook stop|check|wake --agent <agent>');
   }
 
   if (cmd === 'setup') return runSetup({ yes: !!values.yes, agent: str('agent'), remove: !!values.remove, json: !!values.json, home: str('home') });
@@ -210,9 +213,9 @@ async function main(argv: string[]) {
   if (cmd === 'kinds') {
     // The catalog needs no store: agents look things up before anything exists.
     if (rest[0] === 'show') {
-      if (!rest[1]) throw new Error('Usage: arteffect kinds show <id>');
+      if (!rest[1]) throw usage('Usage: arteffect kinds show <id>');
       const entry = lookupEntry(rest[1]);
-      if (!entry) throw new Error(`No catalog entry "${rest[1]}". Run arteffect kinds to see them all.`);
+      if (!entry) throw usage(`No catalog entry "${rest[1]}"`, [step(['kinds'], 'to list every kind and guide'), step(['kinds', rest[1]], 'to search the catalog for it')]);
       return console.log(values.json ? JSON.stringify(entry, null, 2) : formatEntry(entry));
     }
     if (rest.length) {
@@ -224,11 +227,11 @@ async function main(argv: string[]) {
   }
 
   if (cmd === 'hooks') {
-    if (rest[0] !== 'install') throw new Error('Usage: arteffect hooks install [--agent claude-code|codex|cursor|opencode|agents-md|all] [--user] [--remove]');
+    if (rest[0] !== 'install') throw usage('Usage: arteffect hooks install [--agent claude-code|codex|cursor|opencode|agents-md|all] [--user] [--remove]');
     const which = str('agent') ?? 'all';
     const targets: InstallTarget[] =
       which === 'all' ? (values.user ? INSTALL_TARGETS.filter((t) => t !== 'agents-md') : INSTALL_TARGETS) : [which === 'claude' ? 'claude-code' : (which as InstallTarget)];
-    for (const t of targets) if (!INSTALL_TARGETS.includes(t)) throw new Error(`--agent must be one of ${INSTALL_TARGETS.join(', ')} or all`);
+    for (const t of targets) if (!INSTALL_TARGETS.includes(t)) throw usage(`--agent must be one of ${INSTALL_TARGETS.join(', ')} or all`);
     const project = repoPath ?? process.cwd();
     for (const t of targets) {
       const r = await installHooks(t, { project, user: !!values.user, command: str('command'), remove: !!values.remove });
@@ -292,8 +295,8 @@ async function main(argv: string[]) {
     const agent = str('agent');
     return agent ? { agent } : undefined;
   };
-  const need = (n: number, usage: string) => {
-    if (rest.length < n) throw new Error(`Usage: arteffect ${usage}`);
+  const need = (n: number, how: string) => {
+    if (rest.length < n) throw usage(`Usage: arteffect ${how}`);
   };
 
   switch (cmd) {
@@ -321,14 +324,14 @@ async function main(argv: string[]) {
       const name = str('name');
       const typeArg = str('type');
       const type = typeArg === undefined ? undefined : ExhibitTypeSchema.safeParse(typeArg);
-      if (type && !type.success) throw new Error(`--type must be one of: ${FORMATS.join(', ')} (or leave it out: it's worked out from the file)`);
-      if (!name || !rest.length) throw new Error('Usage: arteffect create --name <name> <file|dir>... [--entry f] [--source f]');
+      if (type && !type.success) throw usage(`--type must be one of: ${FORMATS.join(', ')} (or leave it out: it's worked out from the file)`);
+      if (!name || !rest.length) throw usage('Usage: arteffect create --name <name> <file|dir>... [--entry f] [--source f]');
       const store = str('store');
-      if (store && store !== 'home' && store !== 'repo') throw new Error('--store must be home or repo');
+      if (store && store !== 'home' && store !== 'repo') throw usage('--store must be home or repo');
       const files = await readLocalFiles(rest);
       const only = Object.keys(files);
       const source = str('source');
-      if (source && !(source in files)) throw new Error(`--source ${source} isn't one of the files: ${only.join(', ')}`);
+      if (source && !(source in files)) throw usage(`--source ${source} isn't one of the files: ${only.join(', ')}`);
       // One file named anything (notes.md, not just index.md) is the entry.
       const given = str('entry') ?? (!source && only.length === 1 ? only[0] : undefined);
       const resolved = resolveFormat({ type: type?.data, entry: given, source, files });
@@ -359,7 +362,7 @@ async function main(argv: string[]) {
       need(1, 'write <id> <file|dir>... [--delete path] [--summary s]');
       const [id, ...paths] = rest;
       const deletes = (values.delete as string[] | undefined) ?? [];
-      if (!paths.length && !deletes.length) throw new Error('Usage: arteffect write <id> <file|dir>... [--delete path] [--summary s]');
+      if (!paths.length && !deletes.length) throw usage('Usage: arteffect write <id> <file|dir>... [--delete path] [--summary s]');
       const current = await ws.storeFor(id).read(id);
       const existing = Object.keys(current.files);
       const files: Record<string, FileContent> = {};
@@ -422,10 +425,10 @@ async function main(argv: string[]) {
       return feedback(ws, rest, { str, provenance, all: !!values.all });
     case 'comment': {
       const [sub, id, body] = rest;
-      if (sub !== 'add' || !id || body === undefined) throw new Error('Usage: arteffect comment add <id> "message" [--type proposal --file <path> --find <old> --replace <new>]');
+      if (sub !== 'add' || !id || body === undefined) throw usage('Usage: arteffect comment add <id> "message" [--type proposal --file <path> --find <old> --replace <new>]');
       const find = str('find'), replace = str('replace'), file = str('file'), selector = str('selector');
-      if ((find === undefined) !== (replace === undefined)) throw new Error('Give --find and --replace together');
-      if (find !== undefined && !file) throw new Error('Give --file with --find and --replace: the file to edit');
+      if ((find === undefined) !== (replace === undefined)) throw usage('Give --find and --replace together');
+      if (find !== undefined && !file) throw usage('Give --file with --find and --replace: the file to edit');
       const proposal = find !== undefined ? { path: file!, oldText: find, newText: replace!, replaceAll: !!values['replace-all'] } : undefined;
       const page = str('page'), board = str('board');
       const element = selector ? { selector, tag: tagOf(selector), ...(file ? { file } : {}) } : undefined;
@@ -446,7 +449,7 @@ async function main(argv: string[]) {
       need(1, 'export <id> [--board b | --page p] [--scale 2] [--out file.png]');
       const snap = await ws.read(rest[0], str('version'));
       const scale = str('scale') ? Number(str('scale')) : undefined;
-      if (scale !== undefined && !(scale > 0)) throw new Error('--scale must be a positive number');
+      if (scale !== undefined && !(scale > 0)) throw usage('--scale must be a positive number');
       const img = await exportCanvas(snap, { board: str('board'), page: str('page'), scale });
       const out = resolve(str('out') ?? img.name);
       await mkdir(dirname(out), { recursive: true });
@@ -456,9 +459,9 @@ async function main(argv: string[]) {
     case 'check': {
       need(1, 'check <id> [--width 1280,390] [--board b | --page p] [--version v] [--out dir] [--json]');
       const widths = str('width')?.split(',').map((w) => Number(w.trim()));
-      if (widths?.some((w) => !Number.isFinite(w))) throw new Error('--width takes pixel widths, e.g. --width 1280,390');
+      if (widths?.some((w) => !Number.isFinite(w))) throw usage('--width takes pixel widths, e.g. --width 1280,390');
       const scale = str('scale') ? Number(str('scale')) : undefined;
-      if (scale !== undefined && !(scale > 0 && scale <= 4)) throw new Error('--scale must be a number from 0 to 4');
+      if (scale !== undefined && !(scale > 0 && scale <= 4)) throw usage('--scale must be a number from 0 to 4');
       const report = await checkExhibit(ws, rest[0], { version: str('version'), widths, board: str('board'), page: str('page'), scale });
       // Screenshots go to files so an agent can open them with its image reader.
       const out = resolve(str('out') ?? join(tmpdir(), `arteffect-check-${report.id}`));
@@ -496,7 +499,7 @@ async function main(argv: string[]) {
     case 'move': {
       need(1, 'move <id> --to home|repo');
       const to = values.to;
-      if (to !== 'home' && to !== 'repo') throw new Error('Usage: arteffect move <id> --to home|repo');
+      if (to !== 'home' && to !== 'repo') throw usage('Usage: arteffect move <id> --to home|repo');
       await ws.move(rest[0], to, { agent: 'arteffect-cli' });
       return console.log(`Moved ${rest[0]} to the ${to} store`);
     }
@@ -521,7 +524,7 @@ async function main(argv: string[]) {
         if (s.fetched && s.ahead !== undefined) console.log(`${s.ahead} not on ${remote} yet, ${s.behind} from ${remote} not folded in yet`);
         return;
       }
-      throw new Error('Usage: arteffect history status|share|unshare [--remote origin]');
+      throw usage('Usage: arteffect history status|share|unshare [--remote origin]');
     }
     case 'migrate': {
       const root = ws.repoPath && (await findRepoRoot(ws.repoPath));
@@ -532,7 +535,7 @@ async function main(argv: string[]) {
       return;
     }
     default:
-      throw new Error(`Unknown command "${cmd}"\n\n${HELP}`);
+      throw unknownCommand(cmd);
   }
 }
 
@@ -562,15 +565,20 @@ async function feedback(ws: Workspace, args: string[], f: Flags) {
       for (;;) {
         const h = await claimFeedback(ws, { agent: f.str('agent') ?? 'cli' }, undefined, { scoped: !f.all });
         if (h.count) return console.log(handoverText(h));
-        if (Date.now() >= until) return console.log(`No new feedback in ${limit}s. Run "arteffect feedback wait" again to keep waiting.`);
+        if (Date.now() >= until) {
+          throw new ArteffectError('timeout', `No new feedback in ${limit}s.`, [
+            step(['feedback', 'wait', ...(f.all ? ['--all'] : [])], 'to keep waiting for a comment'),
+            step(['feedback', 'list'], 'to see the open threads, including ones already picked up'),
+          ]);
+        }
         await new Promise((r) => setTimeout(r, 1000));
       }
     }
     case 'reply': {
       const [id, thread, body] = rest;
       const status = f.str('status');
-      if (!id || !thread || (body === undefined && !status)) throw new Error('Usage: arteffect feedback reply <id> <thread> [message] [--status open|addressed|resolved]');
-      if (status && !['open', 'addressed', 'resolved'].includes(status)) throw new Error('--status must be open, addressed or resolved');
+      if (!id || !thread || (body === undefined && !status)) throw usage('Usage: arteffect feedback reply <id> <thread> [message] [--status open|addressed|resolved]');
+      if (status && !['open', 'addressed', 'resolved'].includes(status)) throw usage('--status must be open, addressed or resolved');
       const t = await updateThread(ws, id, thread, {
         author: { kind: 'agent', name: f.provenance()?.agent ?? 'agent' },
         body,
@@ -580,13 +588,13 @@ async function feedback(ws: Workspace, args: string[], f: Flags) {
     }
     case 'working': {
       const [id, thread, note] = rest;
-      if (!id || !thread) throw new Error('Usage: arteffect feedback working <id> <thread> ["what you are doing"] [--agent name]');
-      if (!(await ws.storeFor(id).comments(id)).some((t) => t.id === thread)) throw new Error(`No comment thread ${thread} on ${id}`);
+      if (!id || !thread) throw usage('Usage: arteffect feedback working <id> <thread> ["what you are doing"] [--agent name]');
+      if (!(await ws.storeFor(id).comments(id)).some((t) => t.id === thread)) throw new ThreadNotFoundError(id, thread);
       await markWorking(thread, f.provenance()?.agent ?? 'agent', note);
       return console.log(`Showing that you're working on thread ${thread}. Run this again every minute or two while you work; your reply clears it.`);
     }
     default:
-      throw new Error('Usage: arteffect feedback [list|check|wait|working|reply]');
+      throw usage('Usage: arteffect feedback [list|check|wait|working|reply]');
   }
 }
 
@@ -615,7 +623,7 @@ async function readLocalFiles(paths: string[]): Promise<Record<string, FileConte
 function seconds(v: string | undefined, fallback: number): number {
   if (v === undefined) return fallback;
   const n = Number(v);
-  if (!Number.isFinite(n) || n < 0) throw new Error(`Not a number of seconds: ${v}`);
+  if (!Number.isFinite(n) || n < 0) throw usage(`Not a number of seconds: ${v}`);
   return n;
 }
 
@@ -626,8 +634,29 @@ async function readStdin(): Promise<string> {
   return s;
 }
 
-main(process.argv.slice(2)).catch((err) => {
-  console.error(err instanceof Error ? err.message : err);
-  process.exit(1);
-});
+const COMMANDS = ['setup', 'doctor', 'version', 'kinds', 'init', 'mcp', 'dev', 'ls', 'show', 'create', 'build', 'write', 'export', 'check', 'log', 'diff', 'revert', 'move', 'history', 'migrate', 'feedback', 'comment', 'hooks', 'hook'];
+
+function unknownCommand(cmd: string): ArteffectError {
+  const near = closest(cmd, COMMANDS);
+  return new ArteffectError('unknown_command', `Unknown command "${cmd}"`, [
+    ...(near ? [step([near, '--help'], `if you meant ${near}`)] : []),
+    step(['--help'], 'to see every command'),
+  ]);
+}
+
+/**
+ * Errors go to stderr: "error: <what and why>" and the ways out, or with --json one line
+ * {status, reason, message, next} and nothing on stdout. Exit 1 when the command ran and
+ * failed, 2 when it was misused, 130 on Ctrl-C.
+ */
+function fail(err: unknown, json: boolean): never {
+  const report = describeError(err);
+  process.stderr.write((json ? JSON.stringify(report) : formatError(report)) + '\n');
+  process.exit(exitCodeFor(report.reason));
+}
+
+const args = process.argv.slice(2);
+// mcp and hooks have their own signal handling (presence cleanup, hook protocols).
+if (args[0] !== 'mcp' && args[0] !== 'hook') process.once('SIGINT', () => process.exit(EXIT.interrupted));
+main(args).catch((err) => fail(err, args.includes('--json')));
 
