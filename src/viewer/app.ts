@@ -1,5 +1,6 @@
 /** The viewer's single-page app. Self-contained: no network access beyond its own API. */
 import { ONBOARDING_CSS, ONBOARDING_HTML, ONBOARDING_JS } from './onboarding.js';
+import { ORDER_JS } from './order.js';
 
 export const APP_HTML = /* html */ `<!doctype html>
 <html lang="en">
@@ -118,6 +119,31 @@ export const APP_HTML = /* html */ `<!doctype html>
   .gfilter button:focus-visible, .rescan button:focus-visible { box-shadow: 0 0 0 1.5px var(--accent); }
   .gfilter { margin-bottom: 6px; }
   .rescan { margin-top: auto; padding-top: 14px; }
+  /* Pin a row from its end; it sits over the name, which gives it room on hover. */
+  ul.list { position: relative; }
+  ul.list li { position: relative; }
+  ul.list a { position: relative; -webkit-user-drag: none; user-select: none; -webkit-user-select: none; }
+  ul.list a .rpin { position: absolute; right: 5px; top: 5px; display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 5px; background: none; color: var(--muted); opacity: 0; transform: scale(.8); transition: opacity 140ms var(--fade), transform 200ms var(--move), background-color 120ms var(--fade), color 120ms var(--fade); }
+  ul.list a:hover .rpin, ul.list a .rpin:focus-visible { opacity: 1; transform: none; transition-duration: 70ms, 200ms, 70ms, 70ms; }
+  ul.list a:hover .name, ul.list a:focus-within .name { margin-right: 30px; }
+  ul.list a .rpin:hover { background: var(--press); color: var(--fg); }
+  ul.list a .rpin:active { transform: scale(.9); }
+  ul.list a .rpin:focus-visible { outline: none; box-shadow: 0 0 0 1.5px var(--accent); }
+  [data-tip].tip-l::after { top: 50%; left: auto; right: calc(100% + 6px); transform: translate(3px, -50%); }
+  [data-tip].tip-l:hover::after { transform: translate(0, -50%); }
+  /* Drag a row to reorder: it lifts, the rows around it make room, and it settles where it's dropped. */
+  ul.list.dragging li:not(.lifted) { transition: transform 320ms var(--move); }
+  ul.list.dragging li:not(.lifted) > a { pointer-events: none; }
+  ul.list.dragging .grp:not(.shut) .gb > ul { overflow: visible; }
+  ul.list li.lifted, ul.list li.landing { z-index: 3; }
+  ul.list li.lifted > a { background: var(--panel); color: var(--fg); box-shadow: var(--drag); transition: background-color 180ms var(--fade), box-shadow 180ms var(--fade); }
+  ul.list li.lifted > a .rpin { opacity: 0; }
+  ul.list.settle li { transition: none !important; }
+  ul.list .dropline { position: absolute; left: 8px; right: 4px; height: 2px; margin-top: -1px; border-radius: 1px; background: var(--accent); pointer-events: none; opacity: 0; transition: opacity 120ms var(--fade); }
+  ul.list .dropline.on { opacity: 1; }
+  ul.list.dragging .grp.drop > .gh { background: var(--row-hover); }
+  #side { position: relative; }
+  .menu.ctx { top: 0; z-index: 30; }
   /* Quiet tooltips with the shortcut; the label stays the accessible name. */
   [data-tip] { position: relative; }
   [data-tip]::after { content: attr(data-tip); position: absolute; top: calc(100% + 8px); left: 50%; transform: translate(-50%, -3px); padding: 5px 8px; border-radius: 7px; background: var(--tip); color: var(--tip-fg); font-size: 11.5px; font-weight: 500; line-height: 1.3; white-space: nowrap; opacity: 0; pointer-events: none; z-index: 60; transition: opacity 120ms var(--fade), transform 200ms var(--move); }
@@ -573,7 +599,7 @@ export const APP_HTML = /* html */ `<!doctype html>
     .xtab { max-width: 120px; }
   }
   @media (prefers-reduced-motion: reduce) {
-    .isles, .isl, .isl.enter, .dock .thumb, .dock .m, .hint, .stage, .body > .fb, .cv > .fb, .cbtn .dot.on::after, .xind, .xtab, .xtab .x, .xtab .ti, ul.list a, .gh, .gh .gt svg, .gh .cnt, .gh .br, .gb, #search, .conn, [data-tip]::after { transition: none !important; animation: none !important; }
+    .isles, .isl, .isl.enter, .dock .thumb, .dock .m, .hint, .stage, .body > .fb, .cv > .fb, .cbtn .dot.on::after, .xind, .xtab, .xtab .x, .xtab .ti, ul.list a, .gh, .gh .gt svg, .gh .cnt, .gh .br, .gb, ul.list li, ul.list a .rpin, #search, .conn, [data-tip]::after { transition: none !important; animation: none !important; }
   }
 ${ONBOARDING_CSS}
 </style>
@@ -602,6 +628,7 @@ ${ONBOARDING_CSS}
 <div id="modal"></div>
 ${ONBOARDING_HTML}
 <script>
+${ORDER_JS}
 const I = {
   back: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>',
   down: '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>',
@@ -624,6 +651,8 @@ const I = {
   close: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>',
   x: '<svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" aria-hidden="true"><path d="M2 2l6 6M8 2l-6 6"/></svg>',
   chev: '<svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 4l2.5 2.5L7.5 4"/></svg>',
+  pin: '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4h6l-1 6 3 3v2H7v-2l3-3z"/><path d="M12 15v5"/></svg>',
+  pinned: '<svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4h6l-1 6 3 3v2H7v-2l3-3z"/><path d="M12 15v5" fill="none"/></svg>',
   branch: '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="8" r="2"/><path d="M6 7v10M18 10c0 4-5 4-11 7"/></svg>',
 };
 /** Toolbar icons: 16px at a 1.5 stroke (the dock draws them at 18). */
@@ -685,6 +714,8 @@ const prefs = { tabs: APP ? 'horizontal' : 'vertical', open: [] };
 try { Object.assign(prefs, JSON.parse(localStorage.getItem('arteffect.prefs') || '{}')); } catch {}
 if (!Array.isArray(prefs.open)) prefs.open = [];
 if (!Array.isArray(prefs.collapsed)) prefs.collapsed = [];
+if (!Array.isArray(prefs.pinned)) prefs.pinned = [];
+if (!prefs.order || typeof prefs.order !== 'object' || Array.isArray(prefs.order)) prefs.order = {};
 function savePrefs() { try { localStorage.setItem('arteffect.prefs', JSON.stringify(prefs)); } catch {} }
 const horizontal = () => prefs.tabs === 'horizontal';
 function applyLayout() {
@@ -793,12 +824,28 @@ function groups(items) {
   if (loose.items.length) out.push(loose);
   return out;
 }
+/** Pinned exhibits get their own group, above the repos (repo groups are keyed by path, Loose and the flat list by ''). */
+const PINNED = '#pinned';
 function row(a) {
   const away = !a.repo && a.madeIn;
   const title = typeLabel(a) + (away ? ' · in your home folder, not in ' + repoName(a.madeIn) : '');
-  return '<li><a href="#/' + esc(a.id) + '" aria-current="' + (a.id === state.current) + '" title="' + esc(title) + '"' + (away ? ' class="away"' : '') + '><span class="ti">' + (TYPE_ICON[a.type] || '') + '</span><span class="name">' + esc(a.name) + '</span></a></li>';
+  const pinned = prefs.pinned.includes(a.id);
+  // title="" keeps the row's own tooltip off the pin button, which has its own.
+  return '<li><a href="#/' + esc(a.id) + '" data-id="' + esc(a.id) + '" draggable="false" aria-current="' + (a.id === state.current) + '" title="' + esc(title) + '"' + (away ? ' class="away"' : '') + '><span class="ti">' + (TYPE_ICON[a.type] || '') + '</span><span class="name">' + esc(a.name) + '</span>' +
+    '<button class="rpin tip-l" data-pin="' + esc(a.id) + '" aria-label="' + (pinned ? 'Unpin ' : 'Pin ') + esc(a.name) + '" data-tip="' + (pinned ? 'Unpin' : 'Pin') + '" title="">' + (pinned ? I.pinned : I.pin) + '</button></a></li>';
+}
+function groupHtml(g) {
+  const open = state.q || state.repoFilter || !prefs.collapsed.includes(g.key);
+  // Folder name and count; the branch slides in over the count on hover.
+  return '<li class="grp' + (g.key === PINNED ? ' pinned' : '') + (open ? '' : ' shut') + '"><div class="gh">' +
+    '<button class="gn" ' + (g.repo ? 'data-filter="' + esc(g.key) + '"' : 'data-collapse="' + esc(g.key) + '"') + ' title="' + esc(g.tip) + '"><span class="name">' + esc(g.name) + '</span></button>' +
+    '<button class="gt" data-collapse="' + esc(g.key) + '" aria-expanded="' + !!open + '" aria-label="' + (open ? 'Collapse ' : 'Expand ') + esc(g.name) + '">' + I.chev + '</button>' +
+    '<span class="gm"><span class="cnt">' + g.items.length + '</span>' + (g.repo && g.repo.branch ? '<span class="br" aria-hidden="true">' + I.branch + '<span>' + esc(g.repo.branch) + '</span></span>' : '') + '</span></div>' +
+    '<div class="gb"' + (open ? '' : ' inert') + '><ul data-g="' + esc(g.key) + '">' + (g.items.length ? g.items.map(row).join('') : '<li class="side-empty">No exhibits yet</li>') + '</ul></div></li>';
 }
 function renderList() {
+  // A drag holds the rows still; it repaints when it lands.
+  if (rowDrag && rowDrag.on) { rowDrag.stale = true; return; }
   paintList();
   numberList();
 }
@@ -813,25 +860,32 @@ function sideRows() {
 function paintList() {
   const items = visible();
   const list = $('#list');
+  closeRowMenu();
+  delete list.dataset.g;
   if (!items.length) {
     list.innerHTML = '<li class="side-empty">' + (state.exhibits.length ? 'No exhibits match.' : 'No exhibits yet.') + '</li>';
     return;
   }
-  const gs = groups(items);
-  // Nothing to group by: keep the plain list.
-  if (!state.repos.length) { list.innerHTML = items.map(row).join(''); return; }
-  const shown = state.repoFilter ? gs.filter((g) => g.key === state.repoFilter) : gs;
-  list.innerHTML = (state.repoFilter ? '<li class="gfilter"><button data-allrepos>' + I.back + '<span>All repos</span></button></li>' : '') + shown.map((g) => {
-    const open = state.q || state.repoFilter || !prefs.collapsed.includes(g.key);
-    const name = g.repo ? g.repo.name : 'Loose';
-    const tip = g.repo ? g.repo.display + (g.repo.branch ? ' · ' + g.repo.branch : '') : 'Home-store exhibits not made from a repo';
-    // Folder name and count; the branch slides in over the count on hover.
-    return '<li class="grp' + (open ? '' : ' shut') + '"><div class="gh">' +
-      '<button class="gn" ' + (g.repo ? 'data-filter="' + esc(g.key) + '"' : 'data-collapse="' + esc(g.key) + '"') + ' title="' + esc(tip) + '"><span class="name">' + esc(name) + '</span></button>' +
-      '<button class="gt" data-collapse="' + esc(g.key) + '" aria-expanded="' + !!open + '" aria-label="' + (open ? 'Collapse ' : 'Expand ') + esc(name) + '">' + I.chev + '</button>' +
-      '<span class="gm"><span class="cnt">' + g.items.length + '</span>' + (g.repo && g.repo.branch ? '<span class="br" aria-hidden="true">' + I.branch + '<span>' + esc(g.repo.branch) + '</span></span>' : '') + '</span></div>' +
-      '<div class="gb"' + (open ? '' : ' inert') + '><ul>' + (g.items.length ? g.items.map(row).join('') : '<li class="side-empty">No exhibits yet</li>') + '</ul></div></li>';
-  }).join('') + '<li class="rescan"><button data-rescan title="Look for repos with exhibits in your code folders again">' + I.reload + '<span>Rescan code folders</span></button></li>';
+  // Pinned exhibits leave their group for Pinned, in the order they were pinned or dragged to.
+  const pinnedIds = new Set(prefs.pinned);
+  const pins = arrange(items.filter((a) => pinnedIds.has(a.id) && (!state.repoFilter || repoOf(a) === state.repoFilter)), prefs.pinned);
+  const rest = items.filter((a) => !pinnedIds.has(a.id));
+  const pinGroup = pins.length ? groupHtml({ key: PINNED, repo: null, name: 'Pinned', tip: 'Exhibits you pinned', items: pins }) : '';
+  if (!state.repos.length) {
+    // Nothing to group by: keep the plain list.
+    const flat = arrange(rest, prefs.order['']);
+    if (!pins.length) { list.dataset.g = ''; list.innerHTML = flat.map(row).join(''); }
+    else list.innerHTML = pinGroup + (flat.length ? '<li class="grp"><ul data-g="">' + flat.map(row).join('') + '</ul></li>' : '');
+  } else {
+    const gs = groups(rest).map((g) => Object.assign({}, g, {
+      items: arrange(g.items, prefs.order[g.key]),
+      name: g.repo ? g.repo.name : 'Loose',
+      tip: g.repo ? g.repo.display + (g.repo.branch ? ' · ' + g.repo.branch : '') : 'Home-store exhibits not made from a repo',
+    }));
+    const shown = state.repoFilter ? gs.filter((g) => g.key === state.repoFilter) : gs;
+    list.innerHTML = (state.repoFilter ? '<li class="gfilter"><button data-allrepos>' + I.back + '<span>All repos</span></button></li>' : '') + pinGroup + shown.map(groupHtml).join('') +
+      '<li class="rescan"><button data-rescan title="Look for repos with exhibits in your code folders again">' + I.reload + '<span>Rescan code folders</span></button></li>';
+  }
   // Fold in place so the height can animate; a full repaint would jump.
   list.querySelectorAll('[data-collapse]').forEach((b) => (b.onclick = () => {
     const k = b.dataset.collapse;
@@ -862,6 +916,193 @@ function paintList() {
     } catch (e) { toast('Could not rescan: ' + e.message); }
     renderList();
   };
+}
+
+// ---- pinning: the pin at a row's end, or the row's context menu
+function togglePin(id) {
+  const had = document.activeElement && document.activeElement.dataset && document.activeElement.dataset.pin === id;
+  const i = prefs.pinned.indexOf(id);
+  if (i < 0) prefs.pinned.push(id); else prefs.pinned.splice(i, 1);
+  savePrefs();
+  renderList();
+  // Keep a keyboard user on the row they just pinned or unpinned.
+  if (had) { const b = [...document.querySelectorAll('#list [data-pin]')].find((x) => x.dataset.pin === id); if (b) b.focus(); }
+}
+$('#list').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-pin]');
+  if (!b) return;
+  e.preventDefault();
+  e.stopPropagation();
+  togglePin(b.dataset.pin);
+});
+let rowMenu = null;
+function closeRowMenu() { if (rowMenu) { rowMenu.remove(); rowMenu = null; } }
+$('#list').addEventListener('contextmenu', (e) => {
+  const a = e.target.closest('a[data-id]');
+  if (!a) return;
+  e.preventDefault();
+  closeRowMenu();
+  const id = a.dataset.id;
+  const key = a.closest('[data-g]').dataset.g;
+  const pinned = prefs.pinned.includes(id);
+  const m = document.createElement('div');
+  m.className = 'menu ctx';
+  m.setAttribute('role', 'menu');
+  m.innerHTML = '<button role="menuitem" data-act="pin"><span>' + (pinned ? 'Unpin' : 'Pin') + '</span></button>' +
+    (key !== PINNED && prefs.order[key] ? '<button role="menuitem" data-act="reset"><span>Reset order</span></button>' : '');
+  const side = $('#side');
+  side.appendChild(m);
+  // At the pointer, or under the row when the menu key opened it; kept inside the sidebar.
+  const r = side.getBoundingClientRect();
+  const at = e.clientX || e.clientY ? { x: e.clientX, y: e.clientY } : (() => { const b = a.getBoundingClientRect(); return { x: b.left + 12, y: b.bottom + 2 }; })();
+  m.style.left = Math.max(4, Math.min(at.x - r.left, r.width - m.offsetWidth - 4)) + 'px';
+  m.style.top = Math.max(4, Math.min(at.y - r.top, r.height - m.offsetHeight - 4)) + 'px';
+  m.onclick = (ev) => {
+    const b = ev.target.closest('[data-act]');
+    if (!b) return;
+    closeRowMenu();
+    if (b.dataset.act === 'pin') return togglePin(id);
+    delete prefs.order[key];
+    savePrefs();
+    renderList();
+  };
+  m.onkeydown = (ev) => {
+    const bs = [...m.querySelectorAll('button')];
+    const i = bs.indexOf(document.activeElement);
+    if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') { ev.preventDefault(); bs[(i + (ev.key === 'ArrowDown' ? 1 : bs.length - 1)) % bs.length].focus(); }
+    if (ev.key === 'Tab') closeRowMenu();
+  };
+  rowMenu = m;
+  m.querySelector('button').focus({ preventScroll: true });
+});
+document.addEventListener('pointerdown', (e) => { if (rowMenu && !rowMenu.contains(e.target)) closeRowMenu(); }, true);
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape' || !rowMenu) return;
+  e.stopImmediatePropagation();
+  const a = [...document.querySelectorAll('#list a[data-id]')].find((x) => x.contains(document.activeElement) || x === document.activeElement);
+  closeRowMenu();
+  if (a) a.focus();
+}, true);
+window.addEventListener('blur', closeRowMenu);
+$('#list').addEventListener('scroll', closeRowMenu);
+
+// ---- drag a row to reorder its group, or into Pinned to pin it. Off while searching, where the list is partial.
+let rowDrag = null;
+$('#list').addEventListener('pointerdown', (e) => {
+  const a = e.target.closest('a[data-id]');
+  if (!a || e.button !== 0 || e.ctrlKey || e.target.closest('.rpin') || state.q || rowDrag) return;
+  const ul = a.closest('[data-g]');
+  const lis = [...ul.children].filter((x) => x.firstElementChild && x.firstElementChild.matches('a[data-id]'));
+  rowDrag = { li: a.parentElement, a, ul, key: ul.dataset.g, lis, from: lis.indexOf(a.parentElement), to: lis.indexOf(a.parentElement), y0: e.clientY, on: false, pin: null };
+  document.addEventListener('pointermove', rowMove);
+  document.addEventListener('pointerup', rowUp);
+  document.addEventListener('pointercancel', rowUp);
+});
+function rowMove(e) {
+  const d = rowDrag;
+  if (!d) return;
+  const dy0 = e.clientY - d.y0;
+  if (!d.on) {
+    if (Math.abs(dy0) < 4) return;
+    d.on = true;
+    closeRowMenu();
+    d.list = $('#list');
+    d.box = d.list.getBoundingClientRect();
+    d.rects = d.lis.map((x) => x.getBoundingClientRect());
+    d.home = d.rects[d.from];
+    d.step = d.li.offsetHeight + 1;
+    // Pinned takes rows from the other groups.
+    const pg = d.key !== PINNED && d.list.querySelector('.grp.pinned');
+    if (pg) {
+      d.pg = pg;
+      d.pgBox = pg.getBoundingClientRect();
+      d.pinShut = pg.classList.contains('shut');
+      const rows = [...pg.querySelectorAll('a[data-id]')];
+      d.pinIds = rows.map((x) => x.dataset.id);
+      d.pinRects = rows.map((x) => x.parentElement.getBoundingClientRect());
+    }
+    d.line = document.createElement('li');
+    d.line.className = 'dropline';
+    d.line.setAttribute('aria-hidden', 'true');
+    d.list.appendChild(d.line);
+    d.li.classList.add('lifted');
+    d.list.classList.add('dragging');
+  }
+  const y = e.clientY;
+  const first = d.rects[0], last = d.rects[d.rects.length - 1];
+  const lo = (d.pg ? d.box.top : first.top) - d.home.top, hi = last.bottom - d.home.bottom;
+  const dy = Math.max(lo, Math.min(hi, dy0));
+  if (d.pg && y < d.pgBox.bottom + 4) {
+    // Over Pinned: the rows here go back, and a line shows where it will be pinned.
+    const n = d.pinRects.length;
+    d.pin = d.pinShut ? n : d.pinRects.filter((r) => y > r.top + r.height / 2).length;
+    d.pinY = d.pinShut || !n ? d.pgBox.bottom : d.pin < n ? d.pinRects[d.pin].top : d.pinRects[n - 1].bottom + 1;
+    d.line.style.top = (d.pinY - d.box.top + d.list.scrollTop) + 'px';
+    d.line.classList.add('on');
+    d.pg.classList.add('drop');
+    d.to = d.from;
+    d.lis.forEach((x) => { if (x !== d.li) x.style.transform = ''; });
+  } else {
+    d.pin = null;
+    d.line.classList.remove('on');
+    if (d.pg) d.pg.classList.remove('drop');
+    const mid = d.home.top + d.home.height / 2 + dy;
+    let to = d.from;
+    // Past a row's middle takes its place; at the clamped ends that's exactly the middle.
+    d.rects.forEach((r, i) => { const m = r.top + r.height / 2; if (i < d.from && mid <= m) to = Math.min(to, i); if (i > d.from && mid >= m) to = i; });
+    d.to = to;
+    d.lis.forEach((x, i) => {
+      if (x === d.li) return;
+      const s = i > d.from && i <= to ? -d.step : i < d.from && i >= to ? d.step : 0;
+      x.style.transform = s ? 'translateY(' + s + 'px)' : '';
+    });
+  }
+  d.li.style.transform = 'translateY(' + dy + 'px)';
+}
+function rowUp(e) {
+  const d = rowDrag;
+  document.removeEventListener('pointermove', rowMove);
+  document.removeEventListener('pointerup', rowUp);
+  document.removeEventListener('pointercancel', rowUp);
+  if (!d || !d.on) { rowDrag = null; return; }
+  if (e.type === 'pointercancel') { d.pin = null; d.to = d.from; }
+  // Swallow the click that ends a drag so it doesn't open the row.
+  const stop = (ev) => { ev.preventDefault(); ev.stopPropagation(); };
+  d.list.addEventListener('click', stop, { capture: true, once: true });
+  setTimeout(() => d.list.removeEventListener('click', stop, { capture: true }), 0);
+  d.line.classList.remove('on');
+  if (d.pg) d.pg.classList.remove('drop');
+  if (d.to === d.from) d.lis.forEach((x) => { if (x !== d.li) x.style.transform = ''; });
+  // Settle into the slot it was dropped in, then commit the order.
+  const slot = d.pin !== null ? d.pinY - d.home.top : (d.to - d.from) * d.step;
+  d.li.style.transition = 'transform 200ms var(--move)';
+  d.li.style.transform = slot ? 'translateY(' + slot + 'px)' : '';
+  d.li.classList.remove('lifted');
+  d.li.classList.add('landing');
+  setTimeout(() => {
+    d.li.classList.remove('landing');
+    const id = d.a.dataset.id;
+    d.line.remove();
+    if (d.pin !== null) {
+      prefs.pinned = putBefore(prefs.pinned, id, d.pin < d.pinIds.length ? d.pinIds[d.pin] : null);
+      savePrefs();
+    } else if (d.to !== d.from) {
+      const ids = d.lis.map((x) => x.firstElementChild.dataset.id);
+      const rest = ids.filter((x) => x !== id);
+      const before = d.to < rest.length ? rest[d.to] : null;
+      if (d.key === PINNED) prefs.pinned = putBefore(prefs.pinned, id, before);
+      else prefs.order[d.key] = putBefore(ids, id, before);
+      savePrefs();
+      // Move the row itself so nothing repaints: drop the shifts and put it in its new place in one frame.
+      if (d.li.isConnected) d.ul.insertBefore(d.li, before ? d.lis.find((x) => x.firstElementChild.dataset.id === before) : null);
+    }
+    d.list.classList.add('settle');
+    d.lis.forEach((x) => { x.style.transform = ''; x.style.transition = ''; });
+    void d.list.offsetHeight;
+    d.list.classList.remove('settle', 'dragging');
+    rowDrag = null;
+    if (d.pin !== null || d.stale) renderList(); else numberList();
+  }, 200);
 }
 
 // ---- horizontal tabs -------------------------------------------------------------
