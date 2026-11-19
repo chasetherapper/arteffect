@@ -1,0 +1,29 @@
+{
+  "threads": [
+    {
+      "id": "a1",
+      "status": "open",
+      "version": "aa0a7a88662a",
+      "messages": [
+        {
+          "id": "ma1",
+          "author": {
+            "kind": "person",
+            "name": "chase"
+          },
+          "body": "Looks good",
+          "at": "2026-11-19T19:40:00.000Z"
+        }
+      ],
+      "createdAt": "2026-11-19T19:40:00.000Z",
+      "updatedAt": "2026-11-19T19:40:00.000Z",
+      "type": "proposal",
+      "schema": "proposal@1",
+      "proposal": {
+        "path": "../x.html",
+        "oldText": "a",
+        "find": "a"
+      }
+    }
+  ]
+}

@@ -1,0 +1,32 @@
+{
+  "threads": [
+    {
+      "id": "a1",
+      "status": "resolved",
+      "version": "aa0a7a88662a",
+      "messages": [
+        {
+          "id": "ma1",
+          "author": {
+            "kind": "person",
+            "name": "chase"
+          },
+          "body": "Looks good",
+          "at": "2026-11-19T19:40:00.000Z"
+        }
+      ],
+      "createdAt": "2026-11-19T19:40:00.000Z",
+      "updatedAt": "2026-11-19T19:40:00.000Z",
+      "type": "approve",
+      "schema": "approve@1",
+      "decision": {
+        "outcome": "yes",
+        "by": {
+          "kind": "person",
+          "name": ""
+        },
+        "at": "2026-11-19T19:40:00.000Z"
+      }
+    }
+  ]
+}
