@@ -1,0 +1,5 @@
+{
+  "errors": [
+    "source: \"/etc/model.py\" must be relative"
+  ]
+}

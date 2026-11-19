@@ -1,0 +1,11 @@
+{
+  "threads": [
+    {
+      "id": "a1",
+      "status": "pending",
+      "messages": [],
+      "createdAt": "yesterday",
+      "updatedAt": "2026-11-19T19:40:00.000Z"
+    }
+  ]
+}

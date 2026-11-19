@@ -1,0 +1,7 @@
+{
+  "errors": [
+    "proposal.newText: must be a string",
+    "proposal: unknown field find",
+    "proposal.path: \"../x.html\" must not contain \"..\""
+  ]
+}

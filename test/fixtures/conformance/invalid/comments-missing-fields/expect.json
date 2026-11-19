@@ -1,0 +1,8 @@
+{
+  "errors": [
+    "threads[0] (a1).status: must be one of",
+    "threads[0] (a1).version: is required",
+    "threads[0] (a1).messages: must hold at least one message",
+    "threads[0] (a1).createdAt: must be an ISO time"
+  ]
+}

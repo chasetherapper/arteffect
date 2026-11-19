@@ -1,0 +1,15 @@
+{
+  "pages": [
+    {
+      "id": "home",
+      "name": "Home",
+      "artboards": [
+        {
+          "id": "v1",
+          "name": "First pass",
+          "file": "boards/home.html"
+        }
+      ]
+    }
+  ]
+}

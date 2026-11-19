@@ -159,6 +159,18 @@ An agent-authored proposal, as stored:
 }
 ```
 
+## Checking conformance
+
+`arteffect conformance [dir]` checks a folder against this spec and exits 1 when it doesn't
+conform. `dir` can be a repo (its `exhibits/` folder and `refs/exhibits/history`), a store
+with its own `history/` folder, any folder of exhibit folders, or one `comments/<id>.json`
+file. It checks each `exhibit.json` (required fields, file paths, the format worked out from
+the entry, canvas boards, unique ids), comment threads (typed threads included), and the
+history ref (tree layout, `Arteffect-Exhibit` trailers, and that every version a thread names
+is a save). Other tools can run it from their own tests with `assertConformance(dir)` from
+the `arteffect` package. Valid and invalid example cases are in
+[`test/fixtures/conformance`](../test/fixtures/conformance).
+
 ## Where new exhibits go (arteffect)
 
 When an agent works inside a git repo, arteffect saves new exhibits to that repo's
