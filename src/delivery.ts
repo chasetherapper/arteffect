@@ -10,13 +10,37 @@ import { homeStorePath, type Workspace } from './workspace.js';
  * server's channel push. Kept in the home store as `delivered.json`, keyed by comment
  * message id. A comment left while no agent was running stays pending until the next
  * agent picks it up.
+ *
+ * A hand-over is a lease: the agent holds the comment until `until`. Its working
+ * heartbeat renews the lease and its reply or status change settles it for good. If it
+ * does neither (it crashed, ran out of context, the session closed), the lease runs out
+ * and the comment goes to the next agent that asks, with a higher `epoch`. The agent
+ * whose lease lapsed can still add a message but can no longer change the thread's
+ * status. Records without `until` (settled, or written before leases) never expire.
  */
 export interface DeliveryRecord {
   /** Who took it, e.g. "claude-code" or "cli". */
   to: string;
   session?: string;
   at: string;
+  /** When the lease runs out. Absent once settled. */
+  until?: string;
+  /** How many times the comment has been handed over; 1 for the first hand-over. */
+  epoch?: number;
+  /** Earlier holders whose lease ran out before someone else took the comment. */
+  lapsed?: string[];
 }
+
+/** How long a hand-over lasts without a working heartbeat, reply or status change. */
+export const LEASE_MS = 15 * 60_000;
+
+/** Whether a comment is taken: leased and not run out, or settled. */
+export function isHeld(rec: DeliveryRecord | undefined, now = Date.now()): rec is DeliveryRecord {
+  return !!rec && (!rec.until || Date.parse(rec.until) > now);
+}
+
+/** Raised when an agent whose lease ran out (and was taken over) tries to change a thread's status. */
+export class LeaseLostError extends Error {}
 
 export interface Handover {
   /** Threads with at least one person comment that had not been handed over before. */
@@ -25,6 +49,11 @@ export interface Handover {
   count: number;
   /** Their message ids. */
   ids: string[];
+  /**
+   * Per thread id, the lease epoch this hand-over holds. Above 1 means an earlier agent's
+   * lease ran out; pass it back as `epoch` when replying.
+   */
+  epochs?: Record<string, number>;
 }
 
 const LEDGER = 'delivered.json';
@@ -136,7 +165,7 @@ function pendingIn(items: FeedbackItem[], ledger: Record<string, DeliveryRecord>
   const threads: FeedbackItem[] = [];
   const ids: string[] = [];
   for (const t of items) {
-    const fresh = t.messages.filter((m) => m.author.kind === 'person' && !ledger[m.id]);
+    const fresh = t.messages.filter((m) => m.author.kind === 'person' && !isHeld(ledger[m.id]));
     if (!fresh.length) continue;
     threads.push(t);
     ids.push(...fresh.map((m) => m.id));
@@ -174,13 +203,97 @@ export async function claimFeedback(
     const items = (await agentInbox(ws)).filter((t) => (!filter || filter(t)) && (!scope || scope(t)));
     const { threads, ids } = pendingIn(items, records);
     if (!ids.length) return { threads, count: 0, ids };
-    const at = new Date().toISOString();
-    for (const id of ids) records[id] = { to: to.agent, ...(to.session ? { session: to.session } : {}), at };
-    const tmp = `${ledger}.${process.pid}.tmp`;
-    await writeFile(tmp, JSON.stringify({ messages: records }, null, 2) + '\n');
-    await rename(tmp, ledger);
-    return { threads, count: ids.length, ids };
+    const now = Date.now();
+    const at = new Date(now).toISOString();
+    const until = new Date(now + LEASE_MS).toISOString();
+    for (const id of ids) {
+      const prev = records[id];
+      const lapsed = prev ? [...new Set([...(prev.lapsed ?? []), prev.to])] : undefined;
+      records[id] = { to: to.agent, ...(to.session ? { session: to.session } : {}), at, until, epoch: (prev?.epoch ?? 1) + (prev ? 1 : 0), ...(lapsed ? { lapsed } : {}) };
+    }
+    await writeLedger(ledger, records);
+    const epochs: Record<string, number> = {};
+    for (const t of threads) epochs[t.id] = Math.max(...t.messages.map((m) => (ids.includes(m.id) ? records[m.id].epoch! : 1)));
+    return { threads, count: ids.length, ids, epochs };
   });
+}
+
+async function writeLedger(ledger: string, records: Record<string, DeliveryRecord>): Promise<void> {
+  const tmp = `${ledger}.${process.pid}.tmp`;
+  await writeFile(tmp, JSON.stringify({ messages: records }, null, 2) + '\n');
+  await rename(tmp, ledger);
+}
+
+/** Who is asking to act on a thread: their agent name and, if they have it, the epoch they were handed. */
+export interface LeaseHolder {
+  agent: string;
+  epoch?: number;
+}
+
+/**
+ * The live lease on one of `messageIds` that someone else took over from `who` after
+ * `who`'s lease ran out, if any. With an epoch, any re-handed lease newer than it counts;
+ * without one, a lease whose earlier holders include `who`'s name.
+ */
+function takenOver(records: Record<string, DeliveryRecord>, messageIds: string[], who: LeaseHolder, now: number): DeliveryRecord | undefined {
+  for (const mid of messageIds) {
+    const r = records[mid];
+    if (!r?.until || Date.parse(r.until) <= now || !r.lapsed?.length) continue;
+    if (who.epoch !== undefined ? (r.epoch ?? 1) > who.epoch : r.to !== who.agent && r.lapsed.includes(who.agent)) return r;
+  }
+  return undefined;
+}
+
+/** The ids of a thread's person messages: what hand-overs and leases are kept for. */
+export function personMessageIds(t: { messages: { id: string; author: { kind: string } }[] } | undefined): string[] {
+  return (t?.messages ?? []).filter((m) => m.author.kind === 'person').map((m) => m.id);
+}
+
+/** Throws LeaseLostError if another agent has taken over these comments from `who`. */
+export async function checkLease(messageIds: string[], who: LeaseHolder): Promise<void> {
+  const r = takenOver(await readLedger(paths().ledger), messageIds, who, Date.now());
+  if (r) {
+    throw new LeaseLostError(
+      `Your hand-over of this thread ran out and ${r.to} has it now (epoch ${r.epoch ?? 1}). You can still add a message, but not change its status.`,
+    );
+  }
+}
+
+async function editLeases(messageIds: string[], who: LeaseHolder, fn: (r: DeliveryRecord, now: number) => void): Promise<boolean> {
+  if (!messageIds.length) return false;
+  const { ledger, lock } = paths();
+  return withLock(lock, async () => {
+    const records = await readLedger(ledger);
+    const now = Date.now();
+    if (takenOver(records, messageIds, who, now)) return false;
+    let changed = false;
+    for (const mid of messageIds) {
+      const r = records[mid];
+      if (!r?.until) continue;
+      fn(r, now);
+      changed = true;
+    }
+    if (changed) await writeLedger(ledger, records);
+    return changed;
+  });
+}
+
+/**
+ * Renews the leases on a thread's comments, e.g. on a working heartbeat, unless another
+ * agent has taken them over. A lease that ran out but nobody took yet is renewed too.
+ */
+export async function renewLease(messageIds: string[], who: LeaseHolder): Promise<boolean> {
+  await checkLease(messageIds, who);
+  return editLeases(messageIds, who, (r, now) => {
+    r.until = new Date(now + LEASE_MS).toISOString();
+  }).catch(() => false);
+}
+
+/** Settles the leases on a thread's comments for good, e.g. once the agent replies. */
+export function settleLease(messageIds: string[], who: LeaseHolder): Promise<boolean> {
+  return editLeases(messageIds, who, (r) => {
+    delete r.until;
+  }).catch(() => false);
 }
 
 /** Puts comments back as not handed over, e.g. when passing them to the agent failed. */
@@ -190,8 +303,6 @@ export async function releaseFeedback(ids: string[]): Promise<void> {
   await withLock(lock, async () => {
     const records = await readLedger(ledger);
     for (const id of ids) delete records[id];
-    const tmp = `${ledger}.${process.pid}.tmp`;
-    await writeFile(tmp, JSON.stringify({ messages: records }, null, 2) + '\n');
-    await rename(tmp, ledger);
+    await writeLedger(ledger, records);
   });
 }

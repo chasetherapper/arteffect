@@ -57,7 +57,7 @@ A canvas opens full screen with three tools: select (V) to drag artboards, comme
 
 Every exhibit has a Comments panel. Comment threads are stored with the exhibit, versioned like everything else, and can be pinned to a specific element. Press C (or the comment button) on any HTML, Markdown or SVG exhibit or canvas artboard, hover to highlight an element, and click it to comment. The thread keeps the element's file, CSS selector, text and HTML, and the agent gets all of that with the comment, so it knows exactly what to change. Agents pick feedback up with `exhibit_feedback_list` (or `arteffect feedback check`), and answer or mark it addressed with `exhibit_feedback_reply` (or `arteffect feedback reply`), so feedback waits for the agent even if it was offline when you left it. The viewer shows whether an agent is connected: each running `arteffect mcp` keeps a small presence file in the home store while it runs.
 
-Each open comment also shows where an agent is with it, live: **waiting** for an agent, **picked up** by one (from `delivered.json`), **working** on it, with the agent's own note, or **saved a change**, when a new version lands after the hand-over and the reply is still coming. "Working" is a heartbeat the agent sends with `exhibit_feedback_working` or `arteffect feedback working <id> <thread> "what I'm doing"`. It lasts three minutes unless renewed, and the agent's reply clears it. The hooks and channel messages ask agents to send it.
+Each open comment also shows where an agent is with it, live: **waiting** for an agent, **picked up** by one (from `delivered.json`), **working** on it, with the agent's own note, or **saved a change**, when a new version lands after the hand-over and the reply is still coming. "Working" is a heartbeat the agent sends with `exhibit_feedback_working` or `arteffect feedback working <id> <thread> "what I'm doing"`. It lasts three minutes unless renewed, and the agent's reply clears it. The hooks and channel messages ask agents to send it. A hand-over is a 15-minute lease: the working heartbeat renews it and the agent's reply or status change settles it. If the agent crashes or its session ends first, the lease runs out and the comment goes to the next agent that asks. The agent that lost it can still add a message but can't change the thread's status. Replies can pass `afterMessage` (`--after-message <id>`) to be refused, with the newer message named, if the thread moved on since the agent read it.
 
 Comments can carry a type: comment (the default), question, fix, proposal, approval or data change, picked from the small menu next to the comment box (never required). They go both ways: an agent leaves one with the `exhibit_comment` MCP tool or `arteffect comment add <id> "message"`, shown with the agent's logo and name. A proposal can carry an exact find-and-replace edit (`--file <path> --find <old> --replace <new>`); Approve saves it as a new version, Reject leaves the file alone, and either one, or a reply, reaches the agent the same way your comments do. The panel counts open and done threads and filters by type, or by what needs you. The format is in [docs/exhibits-folder.md](docs/exhibits-folder.md#comment-threads-commentsidjson).
 
@@ -215,9 +215,9 @@ Feedback (comments people leave in the viewer):
   arteffect feedback check           Print comments no agent has picked up yet, and mark them picked up
   arteffect feedback wait [--timeout 540]
                                      Wait until someone comments, then print it (seconds; 0 waits forever)
-  arteffect feedback working <id> <thread> ["what you're doing"] [--agent name]
+  arteffect feedback working <id> <thread> ["what you're doing"] [--agent name] [--epoch n]
                                      Show the person you're on it (repeat every minute or two)
-  arteffect feedback reply <id> <thread> [message] [--status addressed] [--agent name]
+  arteffect feedback reply <id> <thread> [message] [--status addressed] [--agent name] [--after-message <id>] [--epoch n]
                                      Reply to a thread and/or change its status
 
 Agent hooks (comments reach the agent on their own):
