@@ -1,0 +1,14 @@
+{
+  "total": 42,
+  "byState": [
+    { "state": "Todo", "count": 18 },
+    { "state": "In Progress", "count": 15 },
+    { "state": "In Review", "count": 9 }
+  ],
+  "byAssignee": [
+    { "assignee": "Unassigned", "count": 14 },
+    { "assignee": "Sam", "count": 11 },
+    { "assignee": "Riley", "count": 10 },
+    { "assignee": "Jordan", "count": 7 }
+  ]
+}

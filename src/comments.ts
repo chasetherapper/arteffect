@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import type { Provenance } from './manifest.js';
+import type { DataSource, Provenance } from './manifest.js';
 import type { CommentMessage, CommentStatus, CommentThread } from './store.js';
 import type { Workspace } from './workspace.js';
 import { clearWorking } from './activity.js';
@@ -41,6 +41,40 @@ export function addComment(ws: Workspace, id: string, c: NewComment): Promise<Co
     threads.push(thread);
     return thread;
   });
+}
+
+/**
+ * Asks an agent for fresh live data: a comment thread marked as a refresh request, so it
+ * reaches agents the way any comment does (hooks, `feedback check`, the channel push).
+ * The agent calls each data source's MCP tool, saves the files as a new version and
+ * replies. While one request is still open, asking again returns it instead of piling up.
+ */
+export async function requestRefresh(ws: Workspace, id: string, author: CommentMessage['author'], files?: string[]): Promise<{ thread: CommentThread; existing: boolean }> {
+  const snap = await ws.storeFor(id).read(id);
+  const sources = snap.manifest.dataSources ?? [];
+  if (!sources.length) throw new Error(`${id} has no data sources to refresh`);
+  const wanted = files?.length ? sources.filter((s) => files.includes(s.file)) : sources;
+  if (!wanted.length) throw new Error(`None of those files is a data source of ${id}`);
+  const open = (await ws.storeFor(id).comments(id)).find((t) => t.status === 'open' && t.anchor?.refresh);
+  if (open) return { thread: open, existing: true };
+  const thread = await addComment(ws, id, {
+    author,
+    body: refreshBody(wanted),
+    anchor: { refresh: { files: wanted.map((s) => s.file) } },
+  });
+  return { thread, existing: false };
+}
+
+/** What a refresh request tells the agent: each file, the tool that fills it and how. */
+export function refreshBody(sources: DataSource[]): string {
+  const lines = sources.map((s) => {
+    const args = s.arguments && Object.keys(s.arguments).length ? ` with arguments ${JSON.stringify(s.arguments)}` : '';
+    return `- ${s.file}: call the "${s.tool}" tool on the "${s.server}" MCP server${args}.${s.instructions ? ` ${s.instructions.trim()}` : ''}`;
+  });
+  return [
+    'Refresh the live data. For each file below, call its MCP tool, write the result into the file in the same shape the page already reads, and save all of them with exhibit_patch as one new version. Then reply with status "addressed" and what changed. If a tool is not connected, reply saying so instead.',
+    ...lines,
+  ].join('\n');
 }
 
 export interface ThreadUpdate {

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { Workspace } from '../src/workspace.js';
-import { startViewer, tableRows, type Viewer } from '../src/viewer/server.js';
+import { editTable, startViewer, tableRows, type Viewer } from '../src/viewer/server.js';
 import { tempHome } from './helpers.js';
 
 describe('viewer', () => {
@@ -97,6 +97,56 @@ describe('viewer', () => {
     expect(tableRows('d.json', '{"rows":[[1,2],[3,4]]}')).toEqual({ head: ['1', '2'], rows: [['3', '4']] });
     expect(tableRows('d.json', '{"a":1}')).toBeNull();
     expect(tableRows('d.json', 'not json')).toBeNull();
+  });
+
+  it('writes table edits back into CSV, TSV and JSON, keeping what was not touched', () => {
+    const csv = 'name,note,n\r\n"Acme","a, b",1\r\nGlobex,plain,2\r\n';
+    const same = (t: string, f: string) => tableRows(f, t)!.rows.map((cells, i) => ({ from: i, cells }));
+    expect(editTable('d.csv', csv, same(csv, 'd.csv'))).toBe(csv);
+    const rows = same(csv, 'd.csv');
+    rows[1].cells[1] = 'now "quoted", too';
+    const out = editTable('d.csv', csv, [...rows, { cells: ['Initech', 'new', '3'] }]);
+    expect(out).toBe('name,note,n\r\n"Acme","a, b",1\r\nGlobex,"now ""quoted"", too",2\r\nInitech,new,3\r\n');
+    expect(tableRows('d.csv', out)!.rows[1]).toEqual(['Globex', 'now "quoted", too', '2']);
+    // Removing a row drops just that line.
+    expect(editTable('d.csv', csv, [{ from: 1, cells: ['Globex', 'plain', '2'] }])).toBe('name,note,n\r\nGlobex,plain,2\r\n');
+    expect(editTable('d.tsv', 'a\tb\nx\ty', [{ from: 0, cells: ['x', 'y\tz'] }])).toBe('a\tb\nx\t"y\tz"');
+
+    const json = '[\n    {"z": 1, "a": "x", "tags": ["t"], "ok": true},\n    {"z": 2, "a": "y"}\n]\n';
+    const jrows = same(json, 'd.json');
+    jrows[0].cells = ['10', 'x2', '["t","u"]', 'false'];
+    const jout = editTable('d.json', json, [...jrows, { cells: ['3', 'w', '', ''] }]);
+    const parsed = JSON.parse(jout);
+    expect(Object.keys(parsed[0])).toEqual(['z', 'a', 'tags', 'ok']);
+    expect(parsed[0]).toEqual({ z: 10, a: 'x2', tags: ['t', 'u'], ok: false });
+    expect(parsed[1]).toEqual({ z: 2, a: 'y' });
+    expect(parsed[2]).toEqual({ z: 3, a: 'w' });
+    expect(jout.startsWith('[\n    {')).toBe(true);
+    expect(jout.endsWith(']\n')).toBe(true);
+    const wrapped = '{"title":"T","rows":[[\"k\",\"v\"],[\"a\",1]]}';
+    expect(JSON.parse(editTable('d.json', wrapped, [{ from: 0, cells: ['a', '5'] }]))).toEqual({ title: 'T', rows: [['k', 'v'], ['a', 5]] });
+    expect(() => editTable('d.json', '{"a":1}', [])).toThrow(/isn't a table/);
+  });
+
+  it('saves table edits from the viewer as a person, refusing stale ones', async () => {
+    const a = await ws.create({ name: 'Seats', files: { 'data.csv': 'team,seats\n"Acme",40\nGlobex,12\n' } });
+    const id = a.manifest.id;
+    const src = await (await fetch(`${viewer.url}/api/exhibits/${id}/source`)).json();
+    expect(src.table).toEqual({ head: ['team', 'seats'], rows: [['Acme', '40'], ['Globex', '12']] });
+    const save = (body: unknown) => fetch(`${viewer.url}/api/exhibits/${id}/table`, { method: 'POST', headers: { 'x-arteffect': '1', 'content-type': 'application/json' }, body: JSON.stringify(body) });
+    const r = await save({ baseVersion: src.version, name: 'chase', rows: [{ from: 0, cells: ['Acme', '41'] }, { from: 1, cells: ['Globex', '12'] }] });
+    expect(r.status).toBe(200);
+    // Reload: the value is there, the untouched quoting too, and history credits the person.
+    const read = await ws.read(id);
+    expect(read.files['data.csv']).toBe('team,seats\n"Acme",41\nGlobex,12\n');
+    const detail = await (await fetch(`${viewer.url}/api/exhibits/${id}`)).json();
+    expect(detail.history[0]).toMatchObject({ agent: 'person:chase', handEdit: true });
+    expect(detail.capabilities.handEdit).toBe(true);
+    const stale = await save({ baseVersion: src.version, rows: [{ from: 0, cells: ['Acme', '1'] }] });
+    expect(stale.status).toBe(409);
+    const conflict = await stale.json();
+    expect(conflict).toMatchObject({ error: 'conflict', latest: read.version, table: { rows: [['Acme', '41'], ['Globex', '12']] } });
+    expect((await save({ baseVersion: read.version, rows: [{ cells: [1] }] })).status).toBe(400);
   });
 
   it('serves exhibit files on a separate origin with a strict CSP', async () => {

@@ -31,6 +31,24 @@ export const PermissionsSchema = z.object({
     .describe('Hosts the rendered exhibit may load from or call, e.g. "cdn.jsdelivr.net". Empty means no network.'),
 });
 
+/**
+ * Where a data file's numbers come from: an MCP tool the agent calls to refresh it. The
+ * viewer never calls it; when someone asks for fresh data the agent calls the tool and
+ * saves the file as a new version.
+ */
+export const DataSourceSchema = z.object({
+  file: z.string().min(1).describe('The data file this source fills, e.g. "data/issues.json"'),
+  server: z.string().min(1).max(200).describe('The MCP server to call, as the agent knows it, e.g. "linear"'),
+  tool: z.string().min(1).max(200).describe('The tool on that server, e.g. "list_issues"'),
+  arguments: z.record(z.string(), z.unknown()).optional().describe('Arguments to pass to the tool'),
+  instructions: z
+    .string()
+    .max(2000)
+    .optional()
+    .describe('How to turn the tool\'s result into the file, e.g. "count open issues by state, as [{state, count}]"'),
+});
+export type DataSource = z.infer<typeof DataSourceSchema>;
+
 export const ManifestSchema = z.object({
   specVersion: z.literal(SPEC_VERSION),
   id: z.string().regex(ID_PATTERN),
@@ -47,6 +65,11 @@ export const ManifestSchema = z.object({
     .record(z.string().regex(/^[A-Za-z_][A-Za-z0-9_-]*$/), z.string())
     .optional()
     .describe('Named static data files the page reads, e.g. {"sales": "data/sales.json"}'),
+  dataSources: z
+    .array(DataSourceSchema)
+    .max(20)
+    .optional()
+    .describe('Live data: for each data file, the MCP tool an agent calls to refresh it. Refreshing saves the file as a new version.'),
   permissions: PermissionsSchema.optional(),
   tags: z.array(z.string().min(1).max(50)).max(50).optional(),
   provenance: z
@@ -124,6 +147,14 @@ export function validateManifest(input: unknown, files: Record<string, FileConte
   if (manifest.source && !(manifest.source in files)) throw new Error(`Source file "${manifest.source}" is missing`);
   for (const [name, path] of Object.entries(manifest.data ?? {})) {
     if (!(path in files)) throw new Error(`Data binding "${name}" points at missing file "${path}"`);
+  }
+  const sourced = new Set<string>();
+  for (const src of manifest.dataSources ?? []) {
+    const file = checkFilePath(src.file);
+    if (file !== src.file) throw new Error(`Data source file "${src.file}" should be written "${file}"`);
+    if (!(file in files)) throw new Error(`Data source points at missing file "${file}"`);
+    if (sourced.has(file)) throw new Error(`Two data sources fill "${file}"`);
+    sourced.add(file);
   }
   if (manifest.type === 'canvas') parseCanvas(textOf(files[manifest.entry]), files);
   if (manifest.type === 'cad') {

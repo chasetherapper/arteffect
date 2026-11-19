@@ -1,7 +1,7 @@
 import { McpServer, ResourceTemplate, type CallToolResult } from '@modelcontextprotocol/server';
 import { z } from 'zod';
 import { agentDisplayName } from './agent-names.js';
-import { ExhibitTypeSchema, ProvenanceSchema, describeFiles } from './manifest.js';
+import { DataSourceSchema, ExhibitTypeSchema, ProvenanceSchema, describeFiles } from './manifest.js';
 import { KINDS, KIND_INFO, kindOf } from './kinds.js';
 import { GUIDES, KIND_ENTRIES, catalogOverview, formatEntry, formatSearch, lookupEntry, searchCatalog } from './catalog.js';
 import { VersionConflictError, type ExhibitSnapshot, type HandEditNotice } from './store.js';
@@ -27,6 +27,7 @@ When you work in a git repo, new exhibits go to that repo's exhibits/ folder by 
 - Then tell the user its id and that they can view it with "arteffect dev".
 - Before making something new, look up what to make: call exhibit_kinds with a short description of it (e.g. "compare three pricing page options"). It returns the best fit (a document, web page, table, drawing, diagram, image, PDF, CAD model, mockups to compare or a click-through prototype) with when to use it, the files to write, the rules and a working example. You don't pick a type: arteffect works out the format from the entry file's name. There are four kinds: Page (scrolls), Picture (zoom and pan), 3D (orbit) and Board (several screens side by side, static to compare or interactive to click through).
 - Text files go through these tools. Binary files (images, PDFs, binary meshes) or files already on disk go through the CLI: "arteffect create --name <n> <file>".
+- Live data: for a dashboard of numbers from another tool you reach through MCP (e.g. Linear issues), write the numbers into a data file and list it in dataSources with the server, tool and arguments that fill it. When the user asks to refresh it, or a "data refresh request" comment arrives (the viewer's Refresh button), call those tools, write the new numbers into the same files and save them with exhibit_patch, then reply "addressed".
 - People leave comments in the viewer. Call exhibit_feedback_list to see open feedback, make the change, then exhibit_feedback_reply with status "addressed" and a short note on what you changed. A comment pinned to an element includes its selector and HTML: change that element.`;
 
 const storeArg = z.enum(['home', 'repo']);
@@ -34,6 +35,10 @@ const repoArg = z
   .string()
   .optional()
   .describe('Absolute path of a repo to use instead of the one the server was started with');
+const dataSourcesArg = z
+  .array(DataSourceSchema)
+  .optional()
+  .describe('Live data: for each data file, the MCP tool (on a server you have connected, e.g. Linear\'s) that refreshes it. You call the tool yourself and save the file; the viewer shows when it was last updated and has a Refresh button that sends you a request. Pass [] to remove them.');
 const provenanceArg = ProvenanceSchema.optional().describe('Who is making this change: agent name, model and task');
 
 const editSchema = z.object({
@@ -74,7 +79,8 @@ export function formatThread(t: FeedbackItem): string {
       `\n    If the model is built from a script (its manifest has a "source"), change the script and run: arteffect build ${t.exhibit.id}`
     : '';
   const thread = t.messages.map((m) => `    ${m.author.name}: ${m.body}`).join('\n');
-  return `${t.exhibit.id} · thread ${t.id} · ${t.status}${where ? ` · ${where}` : ''} · on ${short(t.version)}${target}${on3d}\n${thread}`;
+  const kind = t.anchor?.refresh ? ' · data refresh request' : '';
+  return `${t.exhibit.id} · thread ${t.id} · ${t.status}${kind}${where ? ` · ${where}` : ''} · on ${short(t.version)}${target}${on3d}\n${thread}`;
 }
 
 export const FEEDBACK_URI = 'arteffect://feedback';
@@ -148,6 +154,7 @@ export function createServer(opts: ServerOptions = {}): McpServer {
         description: z.string().optional(),
         tags: z.array(z.string()).optional(),
         data: z.record(z.string(), z.string()).optional().describe('Named data files the page reads, e.g. {"sales": "data/sales.json"}'),
+        dataSources: dataSourcesArg,
         network: z.array(z.string()).optional().describe('Hosts the page may load from, e.g. ["cdn.jsdelivr.net"]. Default none.'),
         store: storeArg.optional().describe('Where to keep it: "repo" (the current git repo\'s exhibits/ folder, the default inside a repo) or "home" (the home store, the default outside a repo).'),
         summary: z.string().optional().describe('One-line description of this version'),
@@ -186,6 +193,7 @@ export function createServer(opts: ServerOptions = {}): McpServer {
         entry: z.string().optional(),
         source: z.string().optional().describe('For a CAD model built from code: the script file it is built from'),
         data: z.record(z.string(), z.string()).optional(),
+        dataSources: dataSourcesArg,
         network: z.array(z.string()).optional(),
         summary: z.string().optional().describe('One-line description of this change'),
         provenance: provenanceArg,
@@ -210,6 +218,7 @@ export function createServer(opts: ServerOptions = {}): McpServer {
             entry: args.entry,
             source: args.source,
             data: args.data,
+            dataSources: args.dataSources,
             permissions: args.network ? { network: args.network } : undefined,
           },
           summary: args.summary,

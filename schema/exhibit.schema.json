@@ -59,6 +59,51 @@
         "type": "string"
       }
     },
+    "dataSources": {
+      "description": "Live data: for each data file, the MCP tool an agent calls to refresh it. Refreshing saves the file as a new version.",
+      "maxItems": 20,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "file": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The data file this source fills, e.g. \"data/issues.json\""
+          },
+          "server": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "The MCP server to call, as the agent knows it, e.g. \"linear\""
+          },
+          "tool": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "The tool on that server, e.g. \"list_issues\""
+          },
+          "arguments": {
+            "description": "Arguments to pass to the tool",
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {}
+          },
+          "instructions": {
+            "description": "How to turn the tool's result into the file, e.g. \"count open issues by state, as [{state, count}]\"",
+            "type": "string",
+            "maxLength": 2000
+          }
+        },
+        "required": [
+          "file",
+          "server",
+          "tool"
+        ]
+      }
+    },
     "permissions": {
       "type": "object",
       "properties": {

@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Linear issues</title>
+  <style>
+    body { font: 15px/1.5 system-ui, sans-serif; margin: 24px; color: #1f2328; background: #fff; }
+    .total { font-size: 40px; font-weight: 650; margin: 0; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 24px; margin-top: 16px; }
+    table { border-collapse: collapse; width: 100%; }
+    th, td { padding: 6px 12px; border-bottom: 1px solid #d0d7de; text-align: right; }
+    th:first-child, td:first-child { text-align: left; }
+  </style>
+</head>
+<body>
+  <h1>Open Linear issues</h1>
+  <p class="total" id="total"></p>
+  <div class="grid">
+    <table id="state"><thead><tr><th>State</th><th>Issues</th></tr></thead><tbody></tbody></table>
+    <table id="assignee"><thead><tr><th>Assignee</th><th>Issues</th></tr></thead><tbody></tbody></table>
+  </div>
+  <script type="module">
+    const data = await (await fetch('data/issues.json')).json();
+    const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+    const rows = (list, key) => list.map((r) => `<tr><td>${esc(r[key])}</td><td>${r.count}</td></tr>`).join('');
+    document.querySelector('#total').textContent = `${data.total} open`;
+    document.querySelector('#state tbody').innerHTML = rows(data.byState, 'state');
+    document.querySelector('#assignee tbody').innerHTML = rows(data.byAssignee, 'assignee');
+  </script>
+</body>
+</html>

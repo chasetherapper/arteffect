@@ -254,6 +254,8 @@ export const APP_HTML = /* html */ `<!doctype html>
   .isl.dim { opacity: .45; }
   .isl .sep { flex: none; width: 1px; height: 16px; margin: 0 4px; background: var(--hair2); }
   .isl .lbl { padding: 0 8px 0 4px; color: var(--muted); font-size: 12.5px; }
+  .isl .live { display: inline-flex; align-items: center; gap: 6px; padding-left: 6px; font-variant-numeric: tabular-nums; }
+  .isl .live .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--live); }
   .isles .ib, .isles .tb, .isles .vm { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 28px; border: 0; border-radius: 8px; background: transparent; color: var(--soft); font-size: 13px; font-weight: 500; letter-spacing: -0.005em; white-space: nowrap; cursor: default; transition: background-color 180ms var(--fade), color 180ms var(--fade), transform 90ms var(--fade), opacity 160ms var(--fade); }
   .isles .ib { width: 28px; padding: 0; }
   .isles .tb, .isles .vm { padding: 0 10px; color: var(--fg); }
@@ -329,6 +331,17 @@ export const APP_HTML = /* html */ `<!doctype html>
   .editor { flex: 1; min-width: 0; display: flex; gap: 12px; padding: 56px 12px 0; background: var(--bg); }
   .editor textarea { flex: 0 0 46%; min-width: 0; box-sizing: border-box; margin: 0; padding: 16px 18px 88px; border: 0; border-radius: 12px 12px 0 0; box-shadow: 0 0 0 0.5px var(--hair); resize: none; outline: none; background: var(--panel); color: var(--fg); font: 13px/1.6 ui-monospace, SFMono-Regular, Menlo, monospace; tab-size: 2; }
   .editor .stage { padding: 0; background: none; }
+  .editor .grid { flex: 1; min-width: 0; overflow: auto; padding: 0 0 88px; border-radius: 12px 12px 0 0; box-shadow: 0 0 0 0.5px var(--hair); background: var(--panel); }
+  .grid table { border-collapse: collapse; font: 13px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; font-variant-numeric: tabular-nums; }
+  .grid th, .grid td { border-bottom: 1px solid var(--line); padding: 0; text-align: left; white-space: nowrap; }
+  .grid thead th { position: sticky; top: 0; z-index: 1; background: var(--panel); padding: 8px 10px; font-weight: 600; box-shadow: inset 0 -1px 0 var(--line); }
+  .grid th.rn { width: 1%; padding: 0 10px; color: var(--faint); font-weight: 400; text-align: right; }
+  .grid td input { box-sizing: border-box; width: 100%; min-width: 9em; margin: 0; padding: 7px 10px; border: 0; outline: none; background: transparent; color: var(--fg); font: inherit; }
+  .grid td input:focus { background: var(--accent-soft); box-shadow: inset 0 0 0 1.5px var(--accent); }
+  .grid td.rx, .grid th.rx { width: 1%; padding: 0 4px; }
+  .grid td.rx .ib { opacity: 0; }
+  .grid tr:hover td.rx .ib, .grid td.rx .ib:focus-visible { opacity: 1; }
+  .grid .addrow { margin: 10px; display: inline-flex; align-items: center; gap: 6px; }
   .editor .stage iframe.page { border-radius: 12px 12px 0 0; box-shadow: 0 0 0 0.5px var(--hair); }
   .stage iframe.page { flex: 1 1 auto; width: 100%; }
   .stage.w-tablet iframe.page { flex: 0 1 820px; box-shadow: var(--ring); }
@@ -542,6 +555,8 @@ export const APP_HTML = /* html */ `<!doctype html>
     .isl.tc { top: 54px; }
     .stage.sheet, .editor, .body.hist { padding-top: 98px; }
     .cbtn .lbl { display: none; }
+    .isl .rs, .isl .rf span { display: none; }
+    .isles .tb.rf { padding: 0 6px; }
     .float .title, .float .agent { display: none; }
     body.h #top { flex-wrap: wrap; height: auto; row-gap: 6px; padding-top: 6px; }
     body.h #top .grow { display: none; }
@@ -1246,9 +1261,40 @@ function whereHtml() {
   if (state.edit) return '<span class="tb" style="cursor:default">' + J.clock + '<b>' + esc(v.label) + '</b></span><span class="lbl">Editing ' + esc(state.detail.manifest.entry) + '</span>';
   const when = v.h ? agoLong(v.h.date) + (whoMade(v.h) ? ' by ' + whoMade(v.h) : '') : '';
   let out = '<div class="menuwrap"><button class="vm" data-menu="versions" aria-haspopup="menu" aria-expanded="false" aria-label="' + esc(v.label + (when ? ', ' + when : '') + '. Versions and history') + '">' + J.clock + '<b>' + esc(v.label) + '</b>' + (readOnly() ? '<span class="old">Old</span>' : '') + '<span class="chev">' + J.chev + '</span></button><div id="versionsmenu"></div></div>';
+  if (state.tab !== 'history') out += liveHtml();
   if (state.detail.manifest.type === 'pdf' && state.tab !== 'history') out += SEP + '<span id="pdfpages" class="pdfp">' + pdfPagesHtml() + '</span>';
   if (isCanvas() && state.tab !== 'history' && state.detail.canvas.pages.length > 1) out += SEP + '<div class="menuwrap"><button class="vm" data-menu="pages" aria-haspopup="menu" aria-expanded="false"><span id="pagename"></span><span class="chev">' + J.chev + '</span></button><div id="pagesmenu"></div></div>';
   return out;
+}
+/** An open refresh request (the Refresh button's comment thread), if there is one. */
+function openRefresh() {
+  return (state.detail.comments || []).find((t) => t.status === 'open' && t.anchor && t.anchor.refresh) || null;
+}
+/** Live data: when the numbers were last saved, and a Refresh button that asks an agent for new ones. */
+function liveHtml() {
+  const live = state.detail.liveData;
+  if (!live) return '';
+  const files = live.sources.map((s) => s.file + ' from ' + s.server + ' ' + s.tool + (s.updatedAt ? ', ' + new Date(s.updatedAt).toLocaleString() : '')).join('; ');
+  const when = live.updatedAt ? 'Data ' + agoLong(live.updatedAt) : 'Data never refreshed';
+  const req = openRefresh();
+  const p = req && req.progress;
+  const status = !req ? '' : p && p.state === 'working' ? agentLabel(p.agent) + ' is refreshing' : p && p.state === 'picked' ? agentLabel(p.agent) + ' picked it up' : p && p.state === 'changed' ? 'Saved new data' : 'Refresh requested';
+  return SEP + '<span class="lbl live" id="livedata" data-tip="' + esc(files) + '"><i class="dot" aria-hidden="true"></i>' + esc(when) + '</span>' +
+    (readOnly() ? '' : req
+      ? '<span class="lbl rs" role="status">' + esc(status) + '</span>'
+      : '<button class="tb rf" data-refresh aria-label="Ask an agent to refresh the data">' + J.reload + '<span>Refresh</span></button>');
+}
+async function requestRefresh(b) {
+  if (b) b.disabled = true;
+  try {
+    const out = await post('/api/exhibits/' + encodeURIComponent(state.current) + '/refresh', {});
+    toast(out.existing ? 'A refresh is already waiting for an agent' : 'Asked an agent to refresh the data');
+    if (!state.detail.comments.some((t) => t.id === out.thread.id)) state.detail.comments.push(out.thread);
+    repaintBar();
+  } catch (e) {
+    toast('Could not ask for a refresh: ' + e.message);
+    if (b) b.disabled = false;
+  }
 }
 /** A PDF's page arrows and "3 of 12", once the frame has counted its pages. */
 function pdfPagesHtml() {
@@ -1306,7 +1352,7 @@ function modes() {
   const model = t === 'cad' && !codeShown();
   const p = isPicture() ? [J.hand, 'Pan'] : model ? [J.orbit, 'Orbit'] : [J.pointer, 'Pointer'];
   const out = [['pointer', p[0], p[1], 'V'], ['comment', J.comment, model ? 'Comment on a face or edge' : codeShown() ? 'Comment on a line' : 'Comment', 'C']];
-  if (caps().handEdit) out.push(['edit', J.pencil, 'Edit source', 'E']);
+  if (caps().handEdit) out.push(['edit', J.pencil, state.detail.manifest.type === 'data' && state.view.data !== 'raw' ? 'Edit table' : 'Edit source', 'E']);
   return out;
 }
 function activeMode() { return isCanvas() ? cv.tool : state.picking ? 'comment' : 'pointer'; }
@@ -1321,7 +1367,7 @@ function dockHtml() {
 }
 function editDockHtml() {
   const e = state.edit;
-  const dirty = e.text !== e.orig;
+  const dirty = editDirty(e);
   if (e.conflict) return '<div class="dock bar" role="toolbar" aria-label="Editing"><span class="lbl warn">Someone saved a newer version while you were editing.</span><button class="tb" data-edtheirs>Take theirs</button><button class="pb" data-edkeep>Save mine over it</button></div>';
   return '<div class="dock bar" role="toolbar" aria-label="Editing"><span class="lbl">' + (e.saving ? 'Saving…' : dirty ? 'Unsaved changes' : 'No changes yet') + '</span>' +
     '<button class="tb" data-edcancel>' + (dirty ? (e.discard ? 'Discard changes?' : 'Cancel') : 'Done') + '</button>' +
@@ -1377,6 +1423,11 @@ async function startEdit() {
   try { src = await api('/api/exhibits/' + encodeURIComponent(state.current) + '/source'); } catch (err) { return toast('Could not open the source: ' + err.message); }
   setPicking(false);
   state.edit = { text: src.content, orig: src.content, base: src.version, conflict: null, saving: false, discard: false };
+  // A data exhibit that reads as a table is edited cell by cell (unless Raw is shown).
+  if (src.table && state.view.data !== 'raw') {
+    const rows = tableEditRows(src.table);
+    Object.assign(state.edit, { head: src.table.head, rows, orig: JSON.stringify(rows) });
+  }
   if (state.view.md === 'source') state.view.md = 'rendered';
   state.tab = 'preview';
   render();
@@ -1392,20 +1443,79 @@ function sendDraft() {
 }
 async function saveEdit(force) {
   const e = state.edit;
-  if (!e || e.saving || (e.text === e.orig && !force)) return;
+  if (!e || e.saving || (!editDirty(e) && !force)) return;
   e.saving = true;
   repaintBar();
-  const r = await fetch('/api/exhibits/' + encodeURIComponent(state.current) + '/source', { method: 'POST', headers: { 'content-type': 'application/json', 'x-arteffect': '1' }, body: JSON.stringify({ content: e.text, baseVersion: force ? e.conflict.latest : e.base }) });
+  const baseVersion = force ? e.conflict.latest : e.base;
+  const r = e.rows
+    ? await fetch('/api/exhibits/' + encodeURIComponent(state.current) + '/table', { method: 'POST', headers: { 'content-type': 'application/json', 'x-arteffect': '1' }, body: JSON.stringify({ rows: e.rows, baseVersion }) })
+    : await fetch('/api/exhibits/' + encodeURIComponent(state.current) + '/source', { method: 'POST', headers: { 'content-type': 'application/json', 'x-arteffect': '1' }, body: JSON.stringify({ content: e.text, baseVersion }) });
   const out = await r.json().catch(() => ({}));
   e.saving = false;
-  if (r.status === 409) { e.conflict = { latest: out.latest, content: out.content }; return repaintBar(); }
+  if (r.status === 409) { e.conflict = { latest: out.latest, content: out.content, table: out.table || null }; return repaintBar(); }
   if (!r.ok) { repaintBar(); return toast('Could not save: ' + (out.error || r.statusText)); }
   state.edit = null;
   toast('Saved as a new version');
   await refresh([]);
   render();
 }
+/** Rows of a table being edited: each remembers which row of the file it came from. */
+function tableEditRows(t) { return t.rows.map((cells, i) => ({ from: i, cells: t.head.map((_, c) => cells[c] == null ? '' : String(cells[c])) })); }
+function editDirty(e) { return e.rows ? JSON.stringify(e.rows) !== e.orig : e.text !== e.orig; }
+function gridHtml() {
+  const e = state.edit;
+  const th = e.head.map((h) => '<th scope="col">' + esc(h) + '</th>').join('');
+  const body = e.rows.map((r, i) => '<tr><th scope="row" class="rn">' + (i + 1) + '</th>' + r.cells.map((v, c) =>
+    '<td><input data-r="' + i + '" data-c="' + c + '" value="' + esc(v) + '" aria-label="' + esc(e.head[c]) + ', row ' + (i + 1) + '" spellcheck="false"></td>').join('') +
+    '<td class="rx"><button class="ib" data-delrow="' + i + '" aria-label="Remove row ' + (i + 1) + '" data-tip="Remove row">' + I.close + '</button></td></tr>').join('');
+  return '<table><thead><tr><th class="rn"></th>' + th + '<th class="rx"></th></tr></thead><tbody>' + body + '</tbody></table>' +
+    '<button class="tb addrow" data-addrow>' + J.plus + '<span>Add row</span></button>';
+}
+function paintGrid(focus) {
+  const g = $('#grid');
+  if (!g) return;
+  const top = g.scrollTop;
+  g.innerHTML = gridHtml();
+  g.scrollTop = top;
+  wireGrid();
+  if (focus) { const i = g.querySelector('input[data-r="' + focus[0] + '"][data-c="' + focus[1] + '"]'); if (i) i.focus(); }
+}
+function wireGrid() {
+  const g = $('#grid');
+  const e = state.edit;
+  if (!g || !e || !e.rows) return;
+  g.querySelectorAll('input[data-r]').forEach((inp) => {
+    inp.oninput = () => {
+      const was = editDirty(e);
+      e.rows[Number(inp.dataset.r)].cells[Number(inp.dataset.c)] = inp.value;
+      e.discard = false;
+      if (was !== editDirty(e)) repaintBar();
+    };
+    inp.onkeydown = (ev) => {
+      if (ev.key !== 'Enter' || ev.metaKey || ev.ctrlKey) return;
+      ev.preventDefault();
+      const r = Number(inp.dataset.r) + (ev.shiftKey ? -1 : 1), c = Number(inp.dataset.c);
+      const next = g.querySelector('input[data-r="' + r + '"][data-c="' + c + '"]');
+      if (next) next.focus();
+    };
+  });
+  g.querySelectorAll('[data-delrow]').forEach((b) => (b.onclick = () => {
+    const was = editDirty(e);
+    e.rows.splice(Number(b.dataset.delrow), 1);
+    e.discard = false;
+    paintGrid();
+    if (was !== editDirty(e)) repaintBar();
+  }));
+  g.querySelectorAll('[data-addrow]').forEach((b) => (b.onclick = () => {
+    const was = editDirty(e);
+    e.rows.push({ cells: e.head.map(() => '') });
+    e.discard = false;
+    paintGrid([e.rows.length - 1, 0]);
+    if (was !== editDirty(e)) repaintBar();
+  }));
+}
 function wireEditor() {
+  if (state.edit && state.edit.rows) return wireGrid();
   const ta = $('#src');
   if (!ta || !state.edit) return;
   ta.value = state.edit.text;
@@ -1453,15 +1563,21 @@ function wireBar() {
   bar.querySelectorAll('[data-menu]').forEach((b) => (b.onclick = () => { cv.menu = cv.menu === b.dataset.menu ? null : b.dataset.menu; paintMenus(); }));
   bar.querySelectorAll('[data-tool]').forEach((b) => (b.onclick = () => setTool(b.dataset.tool)));
   bar.querySelectorAll('[data-opt]').forEach((b) => (b.onclick = () => setView(b.dataset.opt, b.dataset.val)));
+  bar.querySelectorAll('[data-refresh]').forEach((b) => (b.onclick = () => requestRefresh(b)));
   bar.querySelectorAll('[data-reload]').forEach((b) => (b.onclick = () => { const f = $('#frame'); if (f) f.src = f.src; }));
   bar.querySelectorAll('[data-fit]').forEach((b) => (b.onclick = () => toFrame({ type: 'cad', fit: true })));
   bar.querySelectorAll('[data-edit]').forEach((b) => (b.onclick = startEdit));
   bar.querySelectorAll('[data-edsave]').forEach((b) => (b.onclick = () => saveEdit(false)));
   bar.querySelectorAll('[data-edkeep]').forEach((b) => (b.onclick = () => saveEdit(true)));
-  bar.querySelectorAll('[data-edtheirs]').forEach((b) => (b.onclick = () => { const e = state.edit; e.text = e.orig = e.conflict.content; e.base = e.conflict.latest; e.conflict = null; render(); }));
+  bar.querySelectorAll('[data-edtheirs]').forEach((b) => (b.onclick = () => {
+    const e = state.edit;
+    if (e.rows && e.conflict.table) { e.head = e.conflict.table.head; e.rows = tableEditRows(e.conflict.table); e.orig = JSON.stringify(e.rows); }
+    else { e.rows = null; e.text = e.orig = e.conflict.content; }
+    e.base = e.conflict.latest; e.conflict = null; render();
+  }));
   bar.querySelectorAll('[data-edcancel]').forEach((b) => (b.onclick = () => {
     const e = state.edit;
-    if (e.text !== e.orig && !e.discard) { e.discard = true; return repaintBar(); }
+    if (editDirty(e) && !e.discard) { e.discard = true; return repaintBar(); }
     stopEdit();
   }));
   bar.querySelectorAll('[data-fitview]').forEach((b) => (b.onclick = () => toFrame({ type: 'view', fit: true })));
@@ -1510,6 +1626,8 @@ function render() {
     $('#main').innerHTML = '<div class="card">' +
       '<div class="body' + (state.tab === 'history' ? ' hist' : '') + (state.tab === 'comments' ? ' fbon' : '') + '" id="body">' + (state.tab === 'history'
         ? '<ul class="versions" id="versions"></ul><div class="diffpane" id="diffpane"></div>'
+        : state.edit && state.edit.rows
+        ? '<div class="editor"><div class="grid" id="grid">' + gridHtml() + '</div></div>'
         : state.edit
         ? '<div class="editor"><textarea id="src" spellcheck="false" aria-label="' + esc(m.entry) + ' source"></textarea><div class="stage w-desktop"><iframe class="page" id="frame" title="Preview" sandbox="allow-scripts allow-popups allow-forms" src="' + frameSrc() + frameQuery() + '&edit=1"></iframe></div></div>'
         : '<div class="stage' + (onSheet() ? ' sheet' : '') + ' w-' + (m.type === 'html' || (m.type === 'react' && state.view.md !== 'source') ? state.view.width : 'desktop') + '"><iframe class="page" id="frame" title="' + esc(m.name) + '" sandbox="allow-scripts allow-popups allow-forms" src="' + frameSrc() + frameQuery() + '"></iframe></div><div id="ppop"></div>' + (state.tab === 'comments' ? fbHtml() : '')) +
