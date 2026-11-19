@@ -121,7 +121,7 @@ export class Workspace {
 
   storeFor(id: string): Store {
     const store = this.stores().find((s) => s.has(id));
-    if (!store) throw new NotFoundError(`No exhibit with id ${id}`);
+    if (!store) throw new NotFoundError(`No exhibit with id ${id}`, 'exhibit', id);
     return store;
   }
 
@@ -169,7 +169,7 @@ export class Workspace {
   async move(id: string, to: StoreKind, provenance?: Provenance, repoRoot?: string): Promise<ExhibitSnapshot> {
     const from = this.storeFor(id);
     const dest = to === 'repo' && repoRoot ? this.repoStores().find((s) => s.repoRoot && canonical(s.repoRoot) === canonical(repoRoot)) : this.target(to);
-    if (!dest) throw new NotFoundError(`No repo at ${repoRoot}`);
+    if (!dest) throw new NotFoundError(`No repo at ${repoRoot}`, 'repo');
     if (from === dest) throw new Error(`Exhibit ${id} is already in the ${to} store`);
     const snap = await from.read(id);
     const moved = await dest.importExhibit(snap, `Move ${snap.manifest.name} from the ${from.kind} store (was ${snap.version.slice(0, 12)})`, provenance);
