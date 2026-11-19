@@ -1,6 +1,6 @@
 import { createInterface } from 'node:readline/promises';
 import { configPath, expandHome, readConfig, tildify, updateConfig } from './config.js';
-import { connectAgent, detectAgents, doctor, isConnected, scanRoot, suggestRoots, type AgentInstall } from './setup.js';
+import { connectAgent, detectAgents, doctor, isConnected, scanRoot, SKILL_INSTALL, suggestRoots, type AgentInstall } from './setup.js';
 import { defaultHomeStorePath, homeStorePath } from './workspace.js';
 import { readWatchConfig, setWatch } from './watch.js';
 
@@ -25,7 +25,7 @@ const bold = (s: string) => (process.stdout.isTTY ? `\x1b[1m${s}\x1b[0m` : s);
 export async function runSetup(f: SetupFlags): Promise<void> {
   const all = detectAgents();
   if (f.json) {
-    console.log(JSON.stringify({ config: readConfig(), configPath: configPath(), home: homeStorePath(), agents: all, roots: suggestRoots().map((r) => scanRoot(r)) }, null, 2));
+    console.log(JSON.stringify({ config: readConfig(), configPath: configPath(), home: homeStorePath(), agents: all, roots: suggestRoots().map((r) => scanRoot(r)), skill: SKILL_INSTALL }, null, 2));
     return;
   }
   const only = f.agent ? f.agent.split(',').map((s) => (s.trim() === 'claude' ? 'claude-code' : s.trim())) : undefined;
@@ -113,6 +113,7 @@ export async function runSetup(f: SetupFlags): Promise<void> {
     if (!only) updateConfig({ onboarded: new Date().toISOString() });
     console.log(`\nDone. Try asking your agent: ${yellow('"Make an exhibit that explains this repo"')}`);
     console.log(`Open the library: arteffect dev ${dim('or open the desktop app')}`);
+    console.log(`Other agents can learn the CLI from the arteffect skill: ${yellow(SKILL_INSTALL)}`);
   } finally {
     rl?.close();
   }

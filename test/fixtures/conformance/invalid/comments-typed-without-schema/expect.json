@@ -1,0 +1,5 @@
+{
+  "errors": [
+    "threads[0] (a1).schema: a \"proposal\" thread must carry its schema"
+  ]
+}

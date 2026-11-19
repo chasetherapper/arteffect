@@ -1,0 +1,7 @@
+{
+  "errors": [
+    "id: is required",
+    "name: is required",
+    "entry: is required"
+  ]
+}

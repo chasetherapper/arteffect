@@ -1,0 +1,121 @@
+{
+  "threads": [
+    {
+      "id": "a1",
+      "status": "open",
+      "version": "aa0a7a88662a",
+      "messages": [
+        {
+          "id": "ma1",
+          "author": {
+            "kind": "person",
+            "name": "chase"
+          },
+          "body": "Looks good",
+          "at": "2026-11-19T19:40:00.000Z"
+        }
+      ],
+      "createdAt": "2026-11-19T19:40:00.000Z",
+      "updatedAt": "2026-11-19T19:40:00.000Z"
+    },
+    {
+      "id": "b2",
+      "status": "open",
+      "version": "aa0a7a88662a",
+      "messages": [
+        {
+          "id": "m1",
+          "author": {
+            "kind": "agent",
+            "name": "claude-code"
+          },
+          "body": "Is 4% the right figure?",
+          "at": "2026-11-19T19:40:00.000Z"
+        }
+      ],
+      "createdAt": "2026-11-19T19:40:00.000Z",
+      "updatedAt": "2026-11-19T19:40:00.000Z",
+      "type": "question",
+      "schema": "question@1",
+      "severity": "high",
+      "target": "the lede"
+    },
+    {
+      "id": "c3",
+      "status": "resolved",
+      "version": "aa0a7a88662a",
+      "messages": [
+        {
+          "id": "m1",
+          "author": {
+            "kind": "agent",
+            "name": "claude-code"
+          },
+          "body": "Use the exact figure.",
+          "at": "2026-11-19T19:40:00.000Z"
+        },
+        {
+          "id": "m2",
+          "author": {
+            "kind": "person",
+            "name": "chase"
+          },
+          "body": "Approved.",
+          "at": "2026-11-19T19:45:00.000Z"
+        }
+      ],
+      "createdAt": "2026-11-19T19:40:00.000Z",
+      "updatedAt": "2026-11-19T19:45:00.000Z",
+      "type": "proposal",
+      "schema": "proposal@1",
+      "severity": "medium",
+      "target": "the lede",
+      "addressedIn": "bb0b7a88662a",
+      "proposal": {
+        "path": "index.html",
+        "oldText": "Revenue grew 4%",
+        "newText": "Revenue grew 4.2%"
+      },
+      "decision": {
+        "outcome": "approved",
+        "by": {
+          "kind": "person",
+          "name": "chase"
+        },
+        "at": "2026-11-19T19:45:00.000Z",
+        "version": "bb0b7a88662a"
+      }
+    },
+    {
+      "id": "d4",
+      "status": "open",
+      "version": "aa0a7a88662a",
+      "messages": [
+        {
+          "id": "md4",
+          "author": {
+            "kind": "person",
+            "name": "chase"
+          },
+          "body": "Looks good",
+          "at": "2026-11-19T19:40:00.000Z"
+        }
+      ],
+      "createdAt": "2026-11-19T19:40:00.000Z",
+      "updatedAt": "2026-11-19T19:40:00.000Z",
+      "type": "comment",
+      "anchor": {
+        "x": 0.5,
+        "y": 0.25,
+        "element": {
+          "selector": "h1",
+          "tag": "h1",
+          "text": "Launch"
+        }
+      },
+      "futureField": {
+        "readers": "ignore unknown fields"
+      }
+    }
+  ]
+}

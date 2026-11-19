@@ -19,6 +19,16 @@ The first time you open the viewer (or the desktop app) it walks you through the
 
 Then ask your agent to make something, for example "make an exhibit that explains this repo".
 
+### Agent skill
+
+Any agent that reads [Agent Skills](https://agentskills.io) can learn the CLI loop (find, pick a kind, create, edit against a version, `arteffect check`, act on feedback) without the MCP server:
+
+```sh
+npx skills add chasetherapper/arteffect --skill arteffect
+```
+
+The skill is [`skills/arteffect/SKILL.md`](skills/arteffect/SKILL.md). It and this repo's `docs/` also ship in the npm package, so an agent can read them from `node_modules/arteffect/`. `test/skill.test.ts` keeps the skill and the MCP server's instructions teaching the same steps.
+
 Settings live in `~/.config/arteffect/config.json` (`home`: where exhibits outside a repo live; `scanRoots`: the folders that hold your code). `ARTEFFECT_HOME` still overrides the home folder.
 
 ## Viewer
@@ -221,7 +231,8 @@ Feedback (comments people leave in the viewer):
                                      List comment threads (default: open)
   arteffect feedback check           Print comments no agent has picked up yet, and mark them picked up
   arteffect feedback wait [--timeout 540]
-                                     Wait until someone comments, then print it (seconds; 0 waits forever)
+                                     Wait until someone comments, then print it (seconds; 0 waits forever;
+                                     exits 1 if no one does in time)
   arteffect feedback working <id> <thread> ["what you're doing"] [--agent name] [--epoch n]
                                      Show the person you're on it (repeat every minute or two)
   arteffect feedback reply <id> <thread> [message] [--status addressed] [--agent name] [--after-message <id>] [--epoch n]
@@ -238,6 +249,8 @@ Waking stopped agents (off by default):
   arteffect watch disable | status [--json]
   arteffect watch                    Watch in this terminal instead of the viewer
 ```
+
+Errors say what went wrong and the commands that fix it. With `--json` they're one JSON line on stderr, `{status, reason, message, next}`; MCP tool errors carry the same object. Exit codes: 0 ok, 1 failed (including `feedback wait` timing out), 2 misuse, 130 Ctrl-C. The reason codes are in [docs/errors.md](docs/errors.md).
 
 ## PR previews
 
