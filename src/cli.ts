@@ -19,6 +19,8 @@ import { addComment, checkType, listFeedback, updateThread } from './comments.js
 import { claimFeedback, noteRepo, personMessageIds, releaseFeedback, renewLease } from './delivery.js';
 import { formatThread, tagOf } from './mcp.js';
 import { matchExisting } from './paths.js';
+import { eventFilter, eventSources, formatEvent, tail } from './tail.js';
+import { EventReader, formatCursor, parseCursor, waitForEvent } from './events.js';
 import { markWorking } from './activity.js';
 import { buildModel } from './build.js';
 import { exportCanvas } from './export.js';
@@ -104,11 +106,21 @@ Feedback (comments people leave in the viewer):
                                      picked up (--all: every project's)
   arteffect feedback wait [--timeout 540] [--all]
                                      Wait until someone comments, then print it (seconds; 0 waits forever)
+  arteffect feedback wait --after <cursor> [--id <exhibit>] [--by person|agent|any] [--type <event>] [--timeout 540] [--json]
+                                     Print the first event after the cursor (default: by a person) and the
+                                     cursor to pass next time, so nothing between two calls is missed
   arteffect feedback working <id> <thread> ["what you are doing"] [--agent name] [--epoch n]
                                      Show the person you're on it (a heartbeat: repeat every minute or two;
                                      it also keeps the hand-over yours, which otherwise runs out in 15 minutes)
   arteffect feedback reply <id> <thread> [message] [--status addressed] [--agent name] [--after-message <message id>] [--epoch n]
                                      Reply to a thread and/or change its status
+
+Event log (comments, replies, status changes, saves and decisions, in order):
+  arteffect tail [--id <exhibit>] [--by person|agent] [--type <event>[,<event>]] [--after <cursor>] [--json]
+                                     Print events as they happen until Ctrl-C (from --after, else from now).
+                                     Types: comment.posted, comment.replied, thread.status, exhibit.saved,
+                                     proposal.decided. Each line ends with the cursor that resumes after it
+  arteffect tail --cursor            Print the cursor for "now" and exit
 
 Agent comments (the person approves, rejects or replies in the viewer):
   arteffect comment add <id> "message" [--type question|fix|proposal|approve|data-change]
@@ -174,6 +186,9 @@ async function main(argv: string[]) {
       'replace-all': { type: 'boolean' },
       'after-message': { type: 'string' },
       epoch: { type: 'string' },
+      after: { type: 'string' },
+      by: { type: 'string' },
+      cursor: { type: 'boolean' },
     },
     strict: false,
   });
@@ -434,7 +449,18 @@ async function main(argv: string[]) {
       return console.log(`Built ${entry} from ${source}. ${id} is now at version ${next.version.slice(0, 12)}.`);
     }
     case 'feedback':
-      return feedback(ws, rest, { str, provenance, all: !!values.all });
+      return feedback(ws, rest, { str, provenance, all: !!values.all, json: !!values.json });
+    case 'tail': {
+      if (values.cursor) return console.log(formatCursor((await EventReader.atEnd(eventSources(ws))).cursor));
+      const filter = eventFilter({ id: str('id'), by: str('by'), type: str('type') });
+      const stop = new AbortController();
+      process.once('SIGINT', () => {
+        stop.abort();
+        process.exit(130);
+      });
+      await tail(ws, { after: str('after'), filter, json: !!values.json, signal: stop.signal }, (line) => console.log(line));
+      return;
+    }
     case 'comment': {
       const [sub, id, body] = rest;
       if (sub !== 'add' || !id || body === undefined) throw new Error('Usage: arteffect comment add <id> "message" [--type proposal --file <path> --find <old> --replace <new>]');
@@ -554,6 +580,7 @@ async function main(argv: string[]) {
 interface Flags {
   str: (k: any) => string | undefined;
   all: boolean;
+  json?: boolean;
   provenance: () => { agent: string } | undefined;
 }
 
@@ -570,6 +597,15 @@ async function feedback(ws: Workspace, args: string[], f: Flags) {
       return console.log(h.count ? handoverText(h) : 'No new feedback.');
     }
     case 'wait': {
+      const after = f.str('after');
+      if (after !== undefined) {
+        const limit = seconds(f.str('timeout'), 540);
+        const filter = eventFilter({ id: f.str('id'), by: f.str('by'), type: f.str('type') }, { by: 'person' });
+        const r = await waitForEvent(eventSources(ws), parseCursor(after), filter, { timeoutMs: limit * 1000 });
+        if (f.json) return console.log(JSON.stringify({ event: r.event ?? null, cursor: r.cursor }));
+        if (!r.event) return console.log(`No matching event in ${limit}s.\nNext cursor: ${r.cursor}`);
+        return console.log(`${formatEvent(r.event, r.cursor)}\nNext cursor: ${r.cursor}`);
+      }
       // Agents' shells time out (Claude Code's default is 2 minutes, 10 at most), so
       // the default stays under 10 minutes; run it again to keep waiting.
       const limit = seconds(f.str('timeout'), 540);

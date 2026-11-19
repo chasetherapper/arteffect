@@ -70,6 +70,12 @@ npx arteffect hooks install --agent claude-code --user   # or just one agent, fo
 
 Each comment is handed to one agent once, by a hook, the CLI or `exhibit_feedback_list`. (The MCP server's channel push is extra: it can't tell whether the client shows it, so it never counts as delivery, and with both the channel flag and hooks on, Claude may see a comment twice.) The home store keeps that record in `delivered.json`, so a comment left while no agent is running waits for the next one.
 
+#### Event log and cursors
+
+Every store also keeps an append-only event log of what happens to its exhibits, in order: `comment.posted`, `comment.replied`, `thread.status`, `exhibit.saved` and `proposal.decided`. Events are pointers (exhibit, thread, message, version, and whether a person or an agent did it), never the comment text. The log lives next to the store's history (`history/arteffect-events.jsonl` in the home store, `.git/arteffect-events.jsonl` in a repo) and is never committed. Positions in it are cursors like `home:12,repo-1a2b3c4d:5`.
+
+`arteffect tail [--id <exhibit>] [--by person|agent] [--type <event>] [--after <cursor>] [--json]` prints events as they happen until Ctrl-C, each with the cursor that resumes right after it. A turn-based agent instead runs `arteffect feedback wait --after <cursor>`, which prints the first matching event after the cursor (by a person, unless `--by` says otherwise) and the next cursor; passing that back next turn misses nothing and repeats nothing. `arteffect tail --cursor` prints where the log is now, to start from. This is separate from the hand-overs above: `feedback check` and plain `feedback wait` work as before.
+
 Comments go to an agent working on the exhibit's project: exhibits in the repo's own store, and home-store exhibits that were made or edited from that repo (or folder, outside git). arteffect records that in the home store's `exhibit-repos.json` whenever an agent creates or edits one. An exhibit with no record, such as one made before this existed, goes to no agent on its own: `arteffect feedback check --all` picks those up.
 
 Hooks see the environment the agent gives them. Codex runs hooks from its background app-server, so set `ARTEFFECT_HOME` where that starts if you use a custom home store. `--user` writes to the user-level config (`$CLAUDE_CONFIG_DIR` or `~/.claude`, `$CODEX_HOME` or `~/.codex`, `~/.cursor`, `~/.config/opencode`); `--remove` takes arteffect's hooks out again and leaves your other hooks alone. Hooks run the arteffect you installed them with; pass `--command "npx -y arteffect"` for a config you share with your team.
@@ -205,6 +211,10 @@ Feedback (comments people leave in the viewer):
   arteffect feedback check           Print comments no agent has picked up yet, and mark them picked up
   arteffect feedback wait [--timeout 540]
                                      Wait until someone comments, then print it (seconds; 0 waits forever)
+  arteffect feedback wait --after <cursor> [--id <exhibit>] [--by person|agent|any] [--type <event>] [--json]
+                                     Print the first event after the cursor and the cursor to pass next time
+  arteffect tail [--id <exhibit>] [--by person|agent] [--type <event>] [--after <cursor>] [--json]
+                                     Print events as they happen until Ctrl-C (--cursor: print "now" and exit)
   arteffect feedback working <id> <thread> ["what you're doing"] [--agent name] [--epoch n]
                                      Show the person you're on it (repeat every minute or two)
   arteffect feedback reply <id> <thread> [message] [--status addressed] [--agent name] [--after-message <id>] [--epoch n]

@@ -31,6 +31,7 @@ import { existsSync, statSync } from 'node:fs';
 import { writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { exportCanvas } from '../export.js';
+import { EventReader } from '../events.js';
 
 const INSPECT_TAG = '<script src="/__arteffect/inspect.js"></script>';
 
@@ -1049,6 +1050,22 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
   // every write through arteffect moves it, and an empty id list means "refresh".
   const watchers: FSWatcher[] = [];
   const refs: string[] = [];
+  // The event log names exactly which exhibit changed, without re-scanning any files.
+  // Each new event is also sent on as a "log" event, cursor-free (a reader resumes with `tail`).
+  const log = opts.live !== false ? await EventReader.atEnd(() => workspace.stores().map((s) => ({ key: s.key, file: s.eventsFile }))) : undefined;
+  let reading: Promise<void> = Promise.resolve();
+  const readLog = () => {
+    reading = reading.then(async () => {
+      if (!log) return;
+      const events = await log.read().catch(() => []);
+      for (const e of events) {
+        log.advance(e);
+        pending.add(e.exhibit);
+        for (const c of clients) c.write(`event: log\ndata: ${JSON.stringify(e)}\n\n`);
+      }
+      if (events.length) schedule();
+    });
+  };
   function watchStore(s: Store) {
     try {
       // A repo's exhibits/ folder may not exist until its first exhibit; the ref poll covers that.
@@ -1065,6 +1082,12 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
     } catch {
       // Watching is a fast path only.
     }
+    // A repo added later starts from now, not from its whole past.
+    if (log && !(s.key in log.cursor)) reading = reading.then(() => log.seekEnd({ key: s.key, file: s.eventsFile }));
+    refs.push(s.eventsFile);
+    watchFile(s.eventsFile, { interval: 500 }, (cur, prev) => {
+      if (cur.mtimeMs !== prev.mtimeMs || cur.size !== prev.size) readLog();
+    });
     refs.push(s.refFile);
     watchFile(s.refFile, { interval: 1000 }, (cur, prev) => {
       if (cur.mtimeMs !== prev.mtimeMs) schedule();

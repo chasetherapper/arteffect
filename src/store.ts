@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { kindOf, resolveFormat, type ExhibitKind } from './kinds.js';
 import { git, gitBytes, gitIn, gitInBytes, type GitInOptions } from './git.js';
+import { appendEvents, commentEvents, logFile, storeKey, type ExhibitEvent, type NewEvent } from './events.js';
 import {
   ID_PATTERN,
   MANIFEST_FILE,
@@ -330,6 +331,28 @@ export class Store {
     return existsSync(join(root, 'history', 'HEAD'));
   }
 
+  /** This store's name in event-log cursors ("home", or "repo-" and a hash of its folder). */
+  get key(): string {
+    return storeKey(this.kind, this.repoRoot);
+  }
+
+  /** This store's append-only event log (see events.ts). Local state, never committed. */
+  get eventsFile(): string {
+    return logFile(this.gitDir);
+  }
+
+  /** Appends to the event log. Call only under the store lock. */
+  private logEvents(events: NewEvent[]): Promise<ExhibitEvent[]> {
+    return appendEvents(this.eventsFile, this.key, events);
+  }
+
+  private async logSaved(snap: ExhibitSnapshot, provenance?: Provenance): Promise<ExhibitSnapshot> {
+    const agent = provenance?.agent;
+    const author = agent ? (agent.startsWith('person:') ? { kind: 'person' as const, name: agent.slice('person:'.length) } : { kind: 'agent' as const, name: agent }) : undefined;
+    await this.logEvents([{ type: 'exhibit.saved', exhibit: snap.manifest.id, version: snap.version, ...(author ? { author } : {}) }]);
+    return snap;
+  }
+
   /** The file that changes whenever a save lands (for watching). */
   get refFile(): string {
     return this.layout === 'repo' ? join(this.gitDir, ...HISTORY_REF.split('/')) : join(this.gitDir, 'refs', 'heads', 'main');
@@ -594,7 +617,7 @@ export class Store {
       );
       await this.writeExhibit(id, manifest, files);
       await this.commit(id, input.summary ?? `Create ${manifest.name}`, input.provenance);
-      return this.readUnlocked(id);
+      return this.logSaved(await this.readUnlocked(id), input.provenance);
     });
   }
 
@@ -632,7 +655,7 @@ export class Store {
       await this.writeExhibit(id, manifest, files);
       const committed = await this.commit(id, input.summary ?? `Update ${manifest.name}`, input.provenance);
       if (!committed) return current;
-      return this.readUnlocked(id);
+      return this.logSaved(await this.readUnlocked(id), input.provenance);
     });
   }
 
@@ -642,7 +665,7 @@ export class Store {
       const old = await this.readUnlocked(id, version);
       await this.writeExhibit(id, old.manifest, old.files);
       await this.commit(id, `Revert to ${old.version.slice(0, 12)}`, provenance);
-      return this.readUnlocked(id);
+      return this.logSaved(await this.readUnlocked(id), provenance);
     });
   }
 
@@ -653,7 +676,7 @@ export class Store {
       if (this.has(manifest.id)) throw new Error(`Exhibit ${manifest.id} already exists in the ${this.kind} store`);
       await this.writeExhibit(manifest.id, validateManifest(manifest, files), files);
       await this.commit(manifest.id, summary, provenance);
-      return this.readUnlocked(manifest.id);
+      return this.logSaved(await this.readUnlocked(manifest.id), provenance);
     });
   }
 
@@ -696,12 +719,14 @@ export class Store {
    * result. Comments are versioned with the store but are not exhibit versions.
    * In a repo they live only on the history ref, never in the working tree.
    */
-  updateComments<T>(id: string, summary: string, provenance: Provenance | undefined, fn: (threads: CommentThread[], latestVersion: string) => T): Promise<T> {
+  updateComments<T>(id: string, summary: string, provenance: Provenance | undefined, fn: (threads: CommentThread[], latestVersion: string) => T, opts: { log?: boolean } = {}): Promise<T> {
     return this.locked(async () => {
       this.mustHave(id);
       await this.commitExternalEdits(id);
       const threads = await this.readComments(id);
-      const result = fn(threads, await this.latestVersion(id));
+      const before = structuredClone(threads);
+      const version = await this.latestVersion(id);
+      const result = fn(threads, version);
       const json = JSON.stringify({ threads }, null, 2) + '\n';
       if (this.layout === 'repo') {
         await this.commitToRef(id, summary, provenance, { exhibit: false, comments: json });
@@ -710,6 +735,7 @@ export class Store {
         await writeFile(join(this.root, this.commentsRel(id)), json);
         await this.commit(id, summary, provenance, [this.commentsRel(id)]);
       }
+      if (opts.log !== false) await this.logEvents(commentEvents(id, version, before, threads));
       return result;
     });
   }
@@ -719,7 +745,7 @@ export class Store {
     if (!threads.length) return Promise.resolve();
     return this.updateComments(id, `Move comments for ${id}`, undefined, (existing) => {
       existing.splice(0, existing.length, ...threads);
-    });
+    }, { log: false });
   }
 
   // ---- shared history (repo stores) ----------------------------------------
