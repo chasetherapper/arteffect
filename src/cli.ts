@@ -23,6 +23,7 @@ import { markWorking } from './activity.js';
 import { buildModel } from './build.js';
 import { exportCanvas } from './export.js';
 import { checkExhibit, formatReport } from './check.js';
+import { checkConformance, formatConformance } from './conformance.js';
 import { FORMATS, KIND_INFO, resolveFormat } from './kinds.js';
 import { reactProblems } from './react.js';
 import { GUIDES, KIND_ENTRIES, catalogOverview, formatEntry, formatSearch, lookupEntry, searchCatalog } from './catalog.js';
@@ -78,6 +79,10 @@ Usage:
                                      report script errors, missing files, blocked loads, blank pages and
                                      sideways overflow, with a screenshot of each view. Run it before showing
                                      the exhibit to anyone. Exits 1 when there are problems to fix
+  arteffect conformance [dir|comments.json] [--json]
+                                     Check a repo, store, exhibits/ folder or comment threads file against
+                                     the exhibits/ format (docs/exhibits-folder.md): manifests, kinds,
+                                     comment threads and history. Exits 1 when it doesn't conform
   arteffect log <id>                 Show an exhibit's versions
   arteffect diff <id> <from> [to]    Diff two versions
   arteffect revert <id> <version>    Restore an earlier version as a new one
@@ -210,6 +215,13 @@ async function main(argv: string[]) {
     return;
   }
   if (cmd === 'version' || cmd === '--version') return console.log(SERVER_VERSION);
+  if (cmd === 'conformance') {
+    // Reads files and git only: no store is opened or created.
+    const report = await checkConformance(rest[0] ?? '.');
+    console.log(values.json ? JSON.stringify(report, null, 2) : formatConformance(report));
+    if (!report.ok) process.exitCode = 1;
+    return;
+  }
   if (cmd === 'kinds') {
     // The catalog needs no store: agents look things up before anything exists.
     if (rest[0] === 'show') {

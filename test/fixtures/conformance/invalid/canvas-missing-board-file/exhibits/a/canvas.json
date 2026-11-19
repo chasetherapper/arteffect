@@ -1,0 +1,15 @@
+{
+  "pages": [
+    {
+      "id": "home",
+      "name": "Home",
+      "artboards": [
+        {
+          "id": "v1",
+          "name": "V1",
+          "file": "boards/home.html"
+        }
+      ]
+    }
+  ]
+}

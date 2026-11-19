@@ -1,0 +1,6 @@
+{
+  "errors": [
+    "decision.outcome: must be \"approved\" or \"rejected\"",
+    "decision.by.name: must be a non-empty string"
+  ]
+}

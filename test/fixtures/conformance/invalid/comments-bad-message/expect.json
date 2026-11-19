@@ -1,0 +1,7 @@
+{
+  "errors": [
+    "messages[0].author.kind: must be \"person\" or \"agent\"",
+    "messages[0].at: must be an ISO time",
+    "messages[0].body: the first message must say in words"
+  ]
+}

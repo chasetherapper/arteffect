@@ -1,0 +1,15 @@
+{
+  "specVersion": "0.1",
+  "id": "launch-page-3f2a1c",
+  "name": "Launch page",
+  "entry": "index.html",
+  "data": {
+    "sales": "data/sales.json"
+  },
+  "permissions": {
+    "network": []
+  },
+  "tags": [
+    "launch"
+  ]
+}
