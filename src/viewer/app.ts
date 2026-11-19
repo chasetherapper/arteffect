@@ -2038,11 +2038,12 @@ function threads(which) {
 function initial(t) { return esc((authorName(t.messages[0].author) || '?').charAt(0).toUpperCase()); }
 /** Comment types: a plain comment (the default, and every older thread) shows no tag. */
 const CTYPES = [['comment', 'Comment'], ['question', 'Question'], ['fix', 'Fix'], ['proposal', 'Proposal'], ['approve', 'Approval'], ['data-change', 'Data change']];
-function ctype(t) { return t.type || 'comment'; }
+/** The thread's type when it is known and versioned ("proposal@1"); anything else is a plain comment, never a guess. */
+function ctype(t) { return t.type && t.schema === t.type + '@1' && CTYPES.some((x) => x[0] === t.type) ? t.type : 'comment'; }
 function ctypeLabel(t) { const x = CTYPES.find((y) => y[0] === ctype(t)); return x ? x[1] : 'Comment'; }
 function byAgent(t) { return t.messages[0].author.kind === 'agent'; }
 /** An agent's proposal, question or sign-off request that a person still has to approve or reject. */
-function askingYou(t) { return byAgent(t) && !t.decision && t.status !== 'resolved' && (!!t.proposal || ['proposal', 'question', 'approve', 'data-change'].includes(ctype(t))); }
+function askingYou(t) { const k = ctype(t); return byAgent(t) && !t.decision && t.status !== 'resolved' && (['proposal', 'question', 'approve', 'data-change'].includes(k) || (k === 'fix' && !!t.proposal)); }
 function tagsHtml(t) {
   const out = [];
   if (ctype(t) !== 'comment') out.push('<span class="tag">' + esc(ctypeLabel(t)) + '</span>');
@@ -2054,7 +2055,7 @@ function tagsHtml(t) {
 /** The exact edit a proposal would make: the file, the text it replaces and the new text. */
 function proposalHtml(t) {
   const p = t.proposal;
-  if (!p) return '';
+  if (!p || ctype(t) === 'comment') return '';
   return '<div class="prop" aria-label="Proposed edit"><div class="pf">' + esc(p.path) + (p.replaceAll ? ' · every match' : '') + (t.target ? ' · ' + esc(t.target) : '') + '</div>' +
     '<pre class="d" aria-label="Removes">' + esc(p.oldText) + '</pre><pre class="a" aria-label="Adds">' + esc(p.newText) + '</pre></div>';
 }

@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import type { DataSource, Provenance } from './manifest.js';
-import { applyEdit, COMMENT_SEVERITIES, COMMENT_TYPES, isBinary, VersionConflictError } from './store.js';
+import { applyEdit, COMMENT_SCHEMA_VERSION, COMMENT_SEVERITIES, COMMENT_TYPES, commentType, isBinary, VersionConflictError } from './store.js';
 import type { CommentMessage, CommentSeverity, CommentStatus, CommentThread, CommentType, ProposedEdit } from './store.js';
 import type { Workspace } from './workspace.js';
 import { clearWorking } from './activity.js';
@@ -21,12 +21,21 @@ export interface NewComment {
   proposal?: ProposedEdit;
 }
 
-/** Throws unless `type` is a known comment type. Undefined passes. */
+/**
+ * Throws unless `type` is a known comment type, given bare ("proposal") or with this
+ * schema version ("proposal@1"). Undefined passes. Never guesses a type from other text.
+ */
 export function checkType(type: unknown): CommentType | undefined {
   if (type === undefined || type === null || type === '') return undefined;
-  if (!COMMENT_TYPES.includes(type as CommentType)) throw new Error(`Unknown comment type "${String(type)}" (use ${COMMENT_TYPES.join(', ')})`);
-  return type as CommentType;
+  if (typeof type !== 'string') throw new Error('Comment type must be a string');
+  const [name, version, ...more] = type.split('@');
+  if (!COMMENT_TYPES.includes(name as CommentType) || more.length) throw new Error(`Unknown comment type "${type}" (use ${COMMENT_TYPES.join(', ')})`);
+  if (version !== undefined && version !== String(COMMENT_SCHEMA_VERSION)) throw new Error(`Comment type "${type}": this version of arteffect writes ${name}@${COMMENT_SCHEMA_VERSION}`);
+  return name as CommentType;
 }
+
+/** Types that may carry a proposed edit. */
+const EDIT_TYPES: readonly CommentType[] = ['proposal', 'fix', 'data-change'];
 
 function checkSeverity(s: unknown): CommentSeverity | undefined {
   if (s === undefined || s === null || s === '') return undefined;
@@ -34,16 +43,21 @@ function checkSeverity(s: unknown): CommentSeverity | undefined {
   return s as CommentSeverity;
 }
 
-/** Whether a thread asks a person to decide: approve or reject. */
-export function decidable(t: Pick<CommentThread, 'type' | 'proposal'>): boolean {
-  return !!t.proposal || t.type === 'proposal' || t.type === 'question' || t.type === 'approve' || t.type === 'data-change';
+/** Whether a thread asks a person to decide: approve or reject. Only a known, versioned type does. */
+export function decidable(t: Pick<CommentThread, 'type' | 'schema' | 'proposal'>): boolean {
+  const type = commentType(t);
+  return type === 'proposal' || type === 'question' || type === 'approve' || type === 'data-change' || (type === 'fix' && !!t.proposal);
 }
 
 /** Checks a proposed edit applies to a file's current text, and returns the edit as stored. */
 function checkProposal(files: Record<string, unknown>, e: ProposedEdit): ProposedEdit {
-  if (!e || typeof e.path !== 'string' || typeof e.oldText !== 'string' || typeof e.newText !== 'string') {
+  if (!e || typeof e !== 'object' || typeof e.path !== 'string' || typeof e.oldText !== 'string' || typeof e.newText !== 'string') {
     throw new Error('A proposed edit needs path, oldText and newText');
   }
+  if (e.replaceAll !== undefined && typeof e.replaceAll !== 'boolean') throw new Error('Proposed edit: replaceAll must be true or false');
+  const extra = Object.keys(e).filter((k) => !['path', 'oldText', 'newText', 'replaceAll'].includes(k));
+  if (extra.length) throw new Error(`Proposed edit: unknown field ${extra.join(', ')}`);
+  if (e.oldText.length > 50_000 || e.newText.length > 50_000) throw new Error('Proposed edit is too long (50,000 characters max per side)');
   if (!(e.path in files)) throw new Error(`Proposed edit: ${e.path} is not a file of this exhibit`);
   const content = files[e.path];
   if (isBinary(content as never)) throw new Error(`Proposed edit: ${e.path} is a binary file`);
@@ -67,16 +81,19 @@ function clean(body: string): string {
 export async function addComment(ws: Workspace, id: string, c: NewComment): Promise<CommentThread> {
   const body = clean(c.body);
   const severity = checkSeverity(c.severity);
+  if (c.target !== undefined && typeof c.target !== 'string') throw new Error('target must be text');
   const target = c.target?.trim() ? c.target.trim().slice(0, 500) : undefined;
+  // A caller that sends an edit but no type is proposing it; the type never comes from the text.
+  const type = checkType(c.type) ?? (c.proposal ? 'proposal' : undefined);
+  if (c.proposal && !EDIT_TYPES.includes(type!)) throw new Error(`A ${type ?? 'comment'} can't carry a proposed edit (use ${EDIT_TYPES.join(', ')})`);
   const proposal = c.proposal ? checkProposal((await ws.storeFor(id).read(id)).files, c.proposal) : undefined;
-  const type = checkType(c.type) ?? (proposal ? 'proposal' : undefined);
   return ws.storeFor(id).updateComments(id, `Comment on ${id}`, provenanceOf(c.author), (threads, version) => {
     const at = now();
     const thread: CommentThread = {
       id: newId(),
       status: 'open',
       // A plain comment stays untyped, so its JSON matches what older tools wrote.
-      ...(type && type !== 'comment' ? { type } : {}),
+      ...(type && type !== 'comment' ? { type, schema: `${type}@${COMMENT_SCHEMA_VERSION}` } : {}),
       ...(severity ? { severity } : {}),
       ...(target ? { target } : {}),
       ...(proposal ? { proposal } : {}),

@@ -114,6 +114,7 @@ existed read the same as before.
 | `status` | `open`, `addressed` (an agent made the change) or `resolved` |
 | `version` | Exhibit version the thread was started on |
 | `type` | `comment` (the default), `question`, `fix`, `proposal`, `approve` (a sign-off request) or `data-change` |
+| `schema` | The versioned schema of `type` and its fields, `"<type>@<version>"`, e.g. `"proposal@1"`. Written with every typed thread |
 | `severity` | `low`, `medium` or `high` |
 | `target` | What it is about, in a few words |
 | `proposal` | An exact find-and-replace edit: `{"path", "oldText", "newText", "replaceAll"?}`. `oldText` must occur in the file once (or set `replaceAll`) |
@@ -122,6 +123,21 @@ existed read the same as before.
 | `messages` | `[{"id", "author": {"kind": "person" \| "agent", "name"}, "body", "at"}]` |
 | `addressedIn` | The version that addressed it |
 | `createdAt`, `updatedAt` | ISO times |
+
+Rules for typed threads:
+
+- **Versioned.** Each typed thread carries `schema` (`"proposal@1"`). A reader acts on a type
+  (tags, Approve / Reject) only when it knows that type and version; anything else, including
+  a `type` without a `schema`, is shown as a plain comment.
+- **Always readable.** The first message's `body` says in words what the thread asks, so a
+  reader that ignores the structured fields loses nothing; decisions are also written as a
+  message.
+- **Checked when written.** Writers reject bad payloads instead of storing them: an unknown
+  type or version, an unknown severity, a proposed edit with missing or unknown fields, one
+  whose `oldText` isn't in the file (or matches more than once without `replaceAll`), or an
+  edit on a type that can't carry one (only `proposal`, `fix` and `data-change` can).
+- **Never guessed.** A type is only ever set from an explicit type field. It is never read
+  out of comment text, and threads imported from elsewhere keep only what they declare.
 
 Comments go both ways. People leave them in a viewer; agents leave them too (arteffect:
 the `exhibit_comment` MCP tool or `arteffect comment add`). A `proposal`, `question`,
@@ -135,7 +151,7 @@ An agent-authored proposal, as stored:
 
 ```json
 {
-  "id": "38a79688dbd1", "status": "open", "type": "proposal", "severity": "medium",
+  "id": "38a79688dbd1", "status": "open", "type": "proposal", "schema": "proposal@1", "severity": "medium",
   "target": "the lede", "version": "aa0a7a88662a…",
   "proposal": { "path": "index.html", "oldText": "Revenue grew 4%", "newText": "Revenue grew 4.2%" },
   "messages": [{ "id": "9c1f…", "author": { "kind": "agent", "name": "claude-code" }, "body": "Use the exact figure from the finance sheet.", "at": "2026-11-19T19:40:00.000Z" }],

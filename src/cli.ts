@@ -440,7 +440,7 @@ async function main(argv: string[]) {
         anchor,
       });
       await noteRepo(id, ws.repoPath);
-      return console.log(`Left ${t.type ?? 'comment'} thread ${t.id} on ${id}. The person's answer comes back as feedback ("arteffect feedback check" or "wait").`);
+      return console.log(`Left ${t.schema ?? 'comment'} thread ${t.id} on ${id}. The person's answer comes back as feedback ("arteffect feedback check" or "wait").`);
     }
     case 'export': {
       need(1, 'export <id> [--board b | --page p] [--scale 2] [--out file.png]');

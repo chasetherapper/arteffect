@@ -6,8 +6,8 @@ import { KINDS, KIND_INFO, kindOf } from './kinds.js';
 import { GUIDES, KIND_ENTRIES, catalogOverview, formatEntry, formatSearch, lookupEntry, searchCatalog } from './catalog.js';
 import { VersionConflictError, type ExhibitSnapshot, type HandEditNotice } from './store.js';
 import { Workspace } from './workspace.js';
-import { addComment, listFeedback, updateThread, type FeedbackItem } from './comments.js';
-import { COMMENT_SEVERITIES, COMMENT_TYPES, type ElementAnchor } from './store.js';
+import { addComment, checkType, decidable, listFeedback, updateThread, type FeedbackItem } from './comments.js';
+import { COMMENT_SEVERITIES, COMMENT_TYPES, commentType, type ElementAnchor } from './store.js';
 import { claimFeedback, noteRepo } from './delivery.js';
 import { markWorking } from './activity.js';
 import { checkExhibit, formatReport } from './check.js';
@@ -81,7 +81,8 @@ export function formatThread(t: FeedbackItem): string {
       `\n    If the model is built from a script (its manifest has a "source"), change the script and run: arteffect build ${t.exhibit.id}`
     : '';
   const thread = t.messages.map((m) => `    ${m.author.kind === 'agent' ? agentDisplayName(m.author.name) : m.author.name}: ${m.body}`).join('\n');
-  const kind = t.anchor?.refresh ? ' · data refresh request' : t.type && t.type !== 'comment' ? ` · ${t.type}` : '';
+  const type = commentType(t);
+  const kind = t.anchor?.refresh ? ' · data refresh request' : type !== 'comment' ? ` · ${type}` : '';
   const sev = t.severity ? ` · ${t.severity} severity` : '';
   const about = t.target ? `\n    About: ${t.target}` : '';
   const p = t.proposal;
@@ -112,7 +113,7 @@ export async function notifyFeedback(server: McpServer, e: FeedbackEvent): Promi
   if (!state.channel) return;
   const yours = e.thread.messages[0]?.author.kind === 'agent';
   const lead = yours
-    ? `A person answered your ${e.thread.type ?? 'comment'} on exhibit "${e.thread.exhibit.name}"`
+    ? `A person answered your ${commentType(e.thread)} on exhibit "${e.thread.exhibit.name}"`
     : e.isNew ? `New comment on exhibit "${e.thread.exhibit.name}"` : `New reply on exhibit "${e.thread.exhibit.name}"`;
   const next = yours
     ? e.thread.decision
@@ -404,7 +405,7 @@ export function createServer(opts: ServerOptions = {}): McpServer {
       inputSchema: z.object({
         id: z.string().describe('Exhibit id'),
         body: z.string().describe('What you want to say, in a sentence or two'),
-        type: z.enum(COMMENT_TYPES as [string, ...string[]]).optional().describe('Default "comment", or "proposal" when you give an edit'),
+        type: z.string().optional().describe(`One of ${COMMENT_TYPES.join(', ')} (or with its schema version, e.g. "proposal@1"). Default "comment", or "proposal" when you give an edit`),
         severity: z.enum(COMMENT_SEVERITIES as [string, ...string[]]).optional(),
         target: z.string().optional().describe('What it is about, in a few words, e.g. "the revenue chart"'),
         selector: z.string().optional().describe('CSS selector of the element to pin it to (HTML exhibits)'),
@@ -427,15 +428,15 @@ export function createServer(opts: ServerOptions = {}): McpServer {
         const t = await addComment(ws, args.id, {
           author: { kind: 'agent', name: args.agent ?? server.server.getClientVersion()?.name ?? 'agent' },
           body: args.body,
-          type: args.type as never,
+          type: checkType(args.type),
           severity: args.severity as never,
           target: args.target ?? (!element && args.file ? args.file : undefined),
           proposal: args.edit,
           anchor,
         });
         await noteRepo(args.id, ws.repoPath);
-        const ask = t.proposal || t.type === 'question' || t.type === 'approve' ? ' The person can approve, reject or reply in the viewer;' : ' The person can reply in the viewer;';
-        return { content: [text(`Left ${t.type ?? 'comment'} thread ${t.id} on ${args.id}.${ask} you get their answer as feedback on that thread.`)], structuredContent: { thread: t } };
+        const ask = decidable(t) ? ' The person can approve, reject or reply in the viewer;' : ' The person can reply in the viewer;';
+        return { content: [text(`Left ${t.schema ?? 'comment'} thread ${t.id} on ${args.id}.${ask} you get their answer as feedback on that thread.`)], structuredContent: { thread: t } };
       }),
   );
 

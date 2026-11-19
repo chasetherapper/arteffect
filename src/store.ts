@@ -105,6 +105,8 @@ export interface RefreshAnchor {
  */
 export type CommentType = 'comment' | 'question' | 'fix' | 'proposal' | 'approve' | 'data-change';
 export const COMMENT_TYPES: readonly CommentType[] = ['comment', 'question', 'fix', 'proposal', 'approve', 'data-change'];
+/** The schema version written with each typed thread, as "<type>@<version>" (e.g. "proposal@1"). */
+export const COMMENT_SCHEMA_VERSION = 1;
 export type CommentSeverity = 'low' | 'medium' | 'high';
 export const COMMENT_SEVERITIES: readonly CommentSeverity[] = ['low', 'medium', 'high'];
 
@@ -132,6 +134,12 @@ export interface CommentThread {
   status: CommentStatus;
   /** What the thread is for. Missing means "comment". */
   type?: CommentType;
+  /**
+   * The versioned schema of `type` and its structured fields, e.g. "proposal@1". Written
+   * with every typed thread. A reader that doesn't know it treats the thread as a plain
+   * comment (its text is always in `messages`), so a type is never guessed.
+   */
+  schema?: string;
   severity?: CommentSeverity;
   /** What it is about, in a few words (e.g. "the revenue chart", "data/sales.json"). */
   target?: string;
@@ -1080,4 +1088,14 @@ async function acquireFileLock(path: string): Promise<() => Promise<void>> {
       await new Promise((r) => setTimeout(r, 25 + Math.random() * 50));
     }
   }
+}
+
+/**
+ * The type a reader may act on: the stored type only when it is known and carries a schema
+ * version this build understands. Anything else (no type, an unknown type, a missing or
+ * newer schema, or a thread imported from elsewhere) is a plain "comment".
+ */
+export function commentType(t: Pick<CommentThread, 'type' | 'schema'>): CommentType {
+  if (!t.type || !COMMENT_TYPES.includes(t.type)) return 'comment';
+  return t.schema === `${t.type}@${COMMENT_SCHEMA_VERSION}` ? t.type : 'comment';
 }

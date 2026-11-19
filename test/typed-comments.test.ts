@@ -40,7 +40,9 @@ describe('typed comments', () => {
     const q = await addComment(ws, id, { body: 'Is 4% right?', author: claude, type: 'question', severity: 'high', target: 'the lede' });
     expect(q).toMatchObject({ type: 'question', severity: 'high', target: 'the lede' });
     const p = await addComment(ws, id, { body: 'Use the exact figure', author: claude, proposal: fix });
-    expect(p).toMatchObject({ type: 'proposal', proposal: fix });
+    expect(p).toMatchObject({ type: 'proposal', schema: 'proposal@1', proposal: fix });
+    expect(q.schema).toBe('question@1');
+    expect(plain).not.toHaveProperty('schema');
     await expect(addComment(ws, id, { body: 'x', author: chase, type: 'nope' as never })).rejects.toThrow(/Unknown comment type/);
     await expect(addComment(ws, id, { body: 'x', author: claude, proposal: { ...fix, oldText: 'missing' } })).rejects.toThrow(/not found/);
     await expect(addComment(ws, id, { body: 'x', author: claude, proposal: { ...fix, path: 'nope.html' } })).rejects.toThrow(/not a file/);
@@ -87,6 +89,38 @@ describe('typed comments', () => {
     expect((await ws.storeFor(id).comments(id))[0].status).toBe('open');
   });
 
+  it('rejects bad structured payloads when they are written', async () => {
+    const add = (c: Record<string, unknown>) => addComment(ws, id, { body: 'x', author: claude, ...c } as never);
+    expect((await add({ type: 'question@1' })).schema).toBe('question@1');
+    await expect(add({ type: 'question@2' })).rejects.toThrow(/writes question@1/);
+    await expect(add({ type: 'question@1@1' })).rejects.toThrow(/Unknown comment type/);
+    await expect(add({ type: 7 })).rejects.toThrow(/must be a string/);
+    await expect(add({ severity: 'urgent' })).rejects.toThrow(/Unknown severity/);
+    await expect(add({ target: 5 })).rejects.toThrow(/target must be text/);
+    await expect(add({ type: 'question', proposal: fix })).rejects.toThrow(/can't carry a proposed edit/);
+    await expect(add({ proposal: { ...fix, replaceAll: 'yes' } })).rejects.toThrow(/replaceAll/);
+    await expect(add({ proposal: { ...fix, extra: 1 } })).rejects.toThrow(/unknown field extra/);
+    await expect(add({ proposal: { path: 'site.html' } })).rejects.toThrow(/needs path, oldText and newText/);
+    await expect(addComment(ws, id, { body: '   ', author: claude, type: 'question' })).rejects.toThrow(/must not be empty/);
+    expect((await add({ type: 'fix', proposal: fix })).type).toBe('fix');
+  });
+
+  it('never guesses a type: imported or unversioned threads stay plain comments', async () => {
+    const at = new Date().toISOString();
+    const base = { status: 'open' as const, version: 'x', createdAt: at, updatedAt: at };
+    await ws.storeFor(id).importComments(id, [
+      { ...base, id: 'aa01', type: 'proposal', proposal: fix, messages: [{ id: 'm1', author: claude, body: 'no schema', at }] },
+      { ...base, id: 'aa02', type: 'proposal', schema: 'proposal@9', proposal: fix, messages: [{ id: 'm2', author: claude, body: 'newer schema', at }] },
+      { ...base, id: 'aa03', type: 'banana' as never, schema: 'banana@1', messages: [{ id: 'm3', author: claude, body: 'Proposal: please approve', at }] },
+    ]);
+    for (const tid of ['aa01', 'aa02', 'aa03']) {
+      await expect(decideThread(ws, id, tid, { outcome: 'approve', author: chase })).rejects.toThrow(/nothing to approve/);
+    }
+    const text = (await listFeedback(ws, { id })).map((t) => formatThread(t)).join('\n');
+    expect(text).not.toMatch(/ · (proposal|banana)/);
+    expect(textOf((await ws.read(id)).files['index.html'])).toContain('grew 4%.');
+  });
+
   it('a plain comment has nothing to decide', async () => {
     const t = await addComment(ws, id, { body: 'Nice', author: claude });
     await expect(decideThread(ws, id, t.id, { outcome: 'approve', author: chase })).rejects.toThrow(/nothing to approve/);
@@ -110,13 +144,16 @@ describe('typed comments', () => {
     await client.connect(b);
     const r = (await client.callTool({
       name: 'exhibit_comment',
-      arguments: { id, body: 'Use the exact figure', edit: fix, selector: 'body > p.lede', file: 'index.html', severity: 'low' },
+      arguments: { id, body: 'Use the exact figure', type: 'proposal@1', edit: fix, selector: 'body > p.lede', file: 'index.html', severity: 'low' },
     })) as any;
     expect(r.isError).toBeFalsy();
     const t = r.structuredContent.thread;
     expect(t).toMatchObject({ type: 'proposal', severity: 'low', messages: [{ author: { kind: 'agent', name: 'claude-code' } }], anchor: { element: { selector: 'body > p.lede', tag: 'p.lede', file: 'index.html' } } });
     const bad = (await client.callTool({ name: 'exhibit_comment', arguments: { id, body: 'x', type: 'bogus' } })) as any;
     expect(bad.isError).toBe(true);
+    const badEdit = (await client.callTool({ name: 'exhibit_comment', arguments: { id, body: 'x', edit: { ...fix, oldText: 'not there' } } })) as any;
+    expect(badEdit.isError).toBe(true);
+    expect((await ws.storeFor(id).comments(id))).toHaveLength(1);
     await decideThread(ws, id, t.id, { outcome: 'approve', author: chase });
     const list = (await client.callTool({ name: 'exhibit_feedback_list', arguments: { status: 'all' } })) as any;
     expect(list.content[0].text).toMatch(/Approved by chase, applied as [0-9a-f]{12}/);
@@ -149,7 +186,9 @@ describe('typed comments in the viewer API', () => {
     const c = await ws.create({ name: 'Report', type: 'html', files });
     const id = c.manifest.id;
     const mine = await (await post(`/api/exhibits/${id}/comments`, { body: 'Typo here', type: 'fix' })).json();
-    expect(mine.thread.type).toBe('fix');
+    expect(mine.thread).toMatchObject({ type: 'fix', schema: 'fix@1' });
+    expect((await post(`/api/exhibits/${id}/comments`, { body: 'x', type: 'fix@2' })).status).toBe(400);
+    expect((await post(`/api/exhibits/${id}/comments`, { body: 'x', type: ['fix'] })).status).toBe(400);
     expect((await post(`/api/exhibits/${id}/comments`, { body: 'x', type: 'evil' })).status).toBe(400);
     expect((await post(`/api/exhibits/${id}/comments/${mine.thread.id}/decide`, { outcome: 'approve' })).status).toBe(400);
 
