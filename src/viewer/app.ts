@@ -166,8 +166,13 @@ export const APP_HTML = /* html */ `<!doctype html>
   /* comments sidebar */
   .fb { width: 320px; flex: none; display: flex; flex-direction: column; min-height: 0; background: var(--panel); }
   /* The comments panel floats on the right at full height, on every type. */
-  .body > .fb, .cv > .fb { position: absolute; right: 12px; top: 10px; bottom: 16px; border-radius: 14px; box-shadow: var(--pop); overflow: hidden; z-index: 9; animation: fb-in 260ms var(--move); }
-  @keyframes fb-in { from { opacity: 0; transform: translateX(8px); } }
+  .body > .fb, .cv > .fb { position: absolute; right: 12px; top: 10px; bottom: 16px; border-radius: 14px; box-shadow: var(--pop); overflow: hidden; z-index: 9; animation: fb-in 340ms var(--move); }
+  /* It slides in from the right edge as the exhibit makes room, and slips back out as the exhibit takes it back. */
+  @keyframes fb-in { from { opacity: 0; transform: translateX(20px); } }
+  .body > .fb.out, .cv > .fb.out { animation: fb-out 200ms var(--fade) forwards; pointer-events: none; }
+  @keyframes fb-out { to { opacity: 0; transform: translateX(20px); } }
+  .isl.enter { animation: isl-in 220ms var(--fade) 120ms both; }
+  @keyframes isl-in { from { opacity: 0; } }
   .fb header { display: flex; align-items: center; gap: 8px; padding: 12px 12px 8px 16px; }
   .fb h2 { margin: 0; font-size: 14px; font-weight: 600; }
   .fb header .seg { margin-left: auto; }
@@ -552,6 +557,10 @@ export const APP_HTML = /* html */ `<!doctype html>
     .body > .fb, .cv > .fb { left: 8px; right: 8px; width: auto; top: auto; max-height: 55%; }
     .isles.fbon { right: 0; }
     .body.fbon > .stage { padding-right: 12px; }
+    .body > .fb, .cv > .fb { animation-name: fb-up; }
+    .body > .fb.out, .cv > .fb.out { animation-name: fb-down; }
+    @keyframes fb-up { from { opacity: 0; transform: translateY(20px); } }
+    @keyframes fb-down { to { opacity: 0; transform: translateY(20px); } }
     .isl.tc { top: 54px; }
     .stage.sheet, .editor, .body.hist { padding-top: 98px; }
     .cbtn .lbl { display: none; }
@@ -564,7 +573,7 @@ export const APP_HTML = /* html */ `<!doctype html>
     .xtab { max-width: 120px; }
   }
   @media (prefers-reduced-motion: reduce) {
-    .isles, .isl, .dock .thumb, .dock .m, .hint, .stage, .body > .fb, .cv > .fb, .cbtn .dot.on::after, .xind, .xtab, .xtab .x, .xtab .ti, ul.list a, .gh, .gh .gt svg, .gh .cnt, .gh .br, .gb, #search, .conn, [data-tip]::after { transition: none !important; animation: none !important; }
+    .isles, .isl, .isl.enter, .dock .thumb, .dock .m, .hint, .stage, .body > .fb, .cv > .fb, .cbtn .dot.on::after, .xind, .xtab, .xtab .x, .xtab .ti, ul.list a, .gh, .gh .gt svg, .gh .cnt, .gh .br, .gb, #search, .conn, [data-tip]::after { transition: none !important; animation: none !important; }
   }
 ${ONBOARDING_CSS}
 </style>
@@ -1674,9 +1683,46 @@ function paintPick() {
   host.querySelector('[data-say]').focus({ preventScroll: true });
 }
 function go(tab) {
+  const was = state.tab;
   state.tab = tab;
   if (tab !== 'comments' && cv.pop && cv.pop.thread) cv.pop = null;
+  // Opening or closing the comments panel happens in place: rebuilding the page would reload the exhibit.
+  const panel = (was === 'preview' && tab === 'comments') || (was === 'comments' && tab === 'preview');
+  if (panel && swapComments(tab === 'comments')) return;
   render();
+}
+/** Slides the comments panel in or out over the exhibit, leaving its frame (and its scroll, state and boards) alone. */
+function swapComments(open) {
+  const host = isCanvas() ? $('#cv') : !state.edit && $('#body');
+  if (!host || !$('#isles') || (!isCanvas() && !$('#ppop'))) return false;
+  const stale = $('#fb');
+  if (stale) stale.remove();
+  host.querySelectorAll('.fb.out').forEach((n) => n.remove());
+  if (open) {
+    if (isCanvas()) host.insertAdjacentHTML('beforeend', fbHtml());
+    else $('#ppop').insertAdjacentHTML('afterend', fbHtml());
+  } else if (stale) {
+    // Keep the closing panel on screen just long enough to slip out, under a name nothing else looks for.
+    stale.removeAttribute('id');
+    stale.querySelectorAll('[id]').forEach((n) => n.removeAttribute('id'));
+    stale.classList.add('out');
+    host.appendChild(stale);
+    const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    setTimeout(() => stale.remove(), still ? 0 : 220);
+  }
+  if (!isCanvas()) host.classList.toggle('fbon', open);
+  repaintBar();
+  // The new bar starts where the old one was, then glides to its new edge with the exhibit.
+  const isles = $('#isles');
+  isles.classList.toggle('fbon', !open);
+  void isles.offsetWidth;
+  isles.classList.toggle('fbon', open);
+  if (!open) { const tr = isles.querySelector('.isl.tr'); if (tr) tr.classList.add('enter'); }
+  if (open) paintFeedback();
+  else sendPins();
+  if (isCanvas()) { paintPins(); paintPop(); }
+  writeHash();
+  return true;
 }
 async function viewVersion(v) {
   state.version = v && v !== state.detail.version ? v : null;
@@ -1884,7 +1930,7 @@ async function say(id, text) {
       state.openThread = out.thread.id;
       closePick();
       setPicking(false);
-      if (state.tab !== 'comments') { state.tab = 'comments'; render(); }
+      if (state.tab !== 'comments') go('comments');
     } else if (id === 'new') {
       const anchor = isCanvas() && cv.pop && cv.pop.anchor ? cv.pop.anchor : null;
       const out = await post(base, anchor ? { body, anchor } : { body });
@@ -2560,7 +2606,7 @@ window.addEventListener('message', (e) => {
   if (m.type === 'thread' && frame.id === 'frame') {
     const id = String(m.id || '');
     state.openThread = id;
-    if (state.tab !== 'comments') { state.tab = 'comments'; return render(); }
+    if (state.tab !== 'comments') return go('comments');
     return paintFeedback();
   }
   if (m.type === 'key') {
