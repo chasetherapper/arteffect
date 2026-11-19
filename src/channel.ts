@@ -1,4 +1,4 @@
-import { listFeedback, type FeedbackItem } from './comments.js';
+import { agentInbox, type FeedbackItem } from './comments.js';
 import type { Workspace } from './workspace.js';
 
 export interface FeedbackEvent {
@@ -49,7 +49,7 @@ export function watchFeedback(
 
   async function once() {
     try {
-      const items = await listFeedback(await workspace());
+      const items = await agentInbox(await workspace());
       const first = !seen;
       seen ??= new Set();
       for (const t of items) {

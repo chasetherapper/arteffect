@@ -1,8 +1,10 @@
 import { randomBytes } from 'node:crypto';
 import type { DataSource, Provenance } from './manifest.js';
-import type { CommentMessage, CommentStatus, CommentThread } from './store.js';
+import { applyEdit, COMMENT_SEVERITIES, COMMENT_TYPES, isBinary, VersionConflictError } from './store.js';
+import type { CommentMessage, CommentSeverity, CommentStatus, CommentThread, CommentType, ProposedEdit } from './store.js';
 import type { Workspace } from './workspace.js';
 import { clearWorking } from './activity.js';
+import { agentDisplayName } from './agent-names.js';
 
 const newId = () => randomBytes(6).toString('hex');
 const now = () => new Date().toISOString();
@@ -11,6 +13,43 @@ export interface NewComment {
   body: string;
   author: CommentMessage['author'];
   anchor?: CommentThread['anchor'];
+  /** What the thread is for. Defaults to "comment" ("proposal" when it carries an edit). */
+  type?: CommentType;
+  severity?: CommentSeverity;
+  target?: string;
+  /** An exact find-and-replace edit a person can approve. Checked against the latest version. */
+  proposal?: ProposedEdit;
+}
+
+/** Throws unless `type` is a known comment type. Undefined passes. */
+export function checkType(type: unknown): CommentType | undefined {
+  if (type === undefined || type === null || type === '') return undefined;
+  if (!COMMENT_TYPES.includes(type as CommentType)) throw new Error(`Unknown comment type "${String(type)}" (use ${COMMENT_TYPES.join(', ')})`);
+  return type as CommentType;
+}
+
+function checkSeverity(s: unknown): CommentSeverity | undefined {
+  if (s === undefined || s === null || s === '') return undefined;
+  if (!COMMENT_SEVERITIES.includes(s as CommentSeverity)) throw new Error(`Unknown severity "${String(s)}" (use ${COMMENT_SEVERITIES.join(', ')})`);
+  return s as CommentSeverity;
+}
+
+/** Whether a thread asks a person to decide: approve or reject. */
+export function decidable(t: Pick<CommentThread, 'type' | 'proposal'>): boolean {
+  return !!t.proposal || t.type === 'proposal' || t.type === 'question' || t.type === 'approve' || t.type === 'data-change';
+}
+
+/** Checks a proposed edit applies to a file's current text, and returns the edit as stored. */
+function checkProposal(files: Record<string, unknown>, e: ProposedEdit): ProposedEdit {
+  if (!e || typeof e.path !== 'string' || typeof e.oldText !== 'string' || typeof e.newText !== 'string') {
+    throw new Error('A proposed edit needs path, oldText and newText');
+  }
+  if (!(e.path in files)) throw new Error(`Proposed edit: ${e.path} is not a file of this exhibit`);
+  const content = files[e.path];
+  if (isBinary(content as never)) throw new Error(`Proposed edit: ${e.path} is a binary file`);
+  if (e.oldText === e.newText) throw new Error('Proposed edit: oldText and newText are the same');
+  applyEdit(content as string, { ...e });
+  return { path: e.path, oldText: e.oldText, newText: e.newText, ...(e.replaceAll ? { replaceAll: true } : {}) };
 }
 
 function provenanceOf(author: CommentMessage['author']): Provenance {
@@ -25,13 +64,22 @@ function clean(body: string): string {
 }
 
 /** Starts a new comment thread on an exhibit, pinned to its latest version. */
-export function addComment(ws: Workspace, id: string, c: NewComment): Promise<CommentThread> {
+export async function addComment(ws: Workspace, id: string, c: NewComment): Promise<CommentThread> {
   const body = clean(c.body);
+  const severity = checkSeverity(c.severity);
+  const target = c.target?.trim() ? c.target.trim().slice(0, 500) : undefined;
+  const proposal = c.proposal ? checkProposal((await ws.storeFor(id).read(id)).files, c.proposal) : undefined;
+  const type = checkType(c.type) ?? (proposal ? 'proposal' : undefined);
   return ws.storeFor(id).updateComments(id, `Comment on ${id}`, provenanceOf(c.author), (threads, version) => {
     const at = now();
     const thread: CommentThread = {
       id: newId(),
       status: 'open',
+      // A plain comment stays untyped, so its JSON matches what older tools wrote.
+      ...(type && type !== 'comment' ? { type } : {}),
+      ...(severity ? { severity } : {}),
+      ...(target ? { target } : {}),
+      ...(proposal ? { proposal } : {}),
       version,
       anchor: c.anchor,
       messages: [{ id: newId(), author: c.author, body, at }],
@@ -109,6 +157,74 @@ function writeThread(ws: Workspace, id: string, threadId: string, u: ThreadUpdat
     thread.updatedAt = at;
     return thread;
   });
+}
+
+export interface Decision {
+  outcome: 'approve' | 'reject';
+  author: CommentMessage['author'];
+  /** An optional note that goes to the agent with the decision. */
+  body?: string;
+}
+
+/** Raised when an approved edit no longer applies to the latest version. */
+export class ProposalConflictError extends Error {}
+
+/**
+ * A person approves or rejects a proposal, question or sign-off request. Approving a
+ * proposed edit saves it as a new version credited to them. Either way a message from
+ * them records the outcome, so it reaches the agent like any reply (hooks,
+ * `feedback check`/`wait`, the MCP push), and the thread is resolved.
+ */
+export async function decideThread(ws: Workspace, id: string, threadId: string, d: Decision): Promise<{ thread: CommentThread; version?: string }> {
+  const store = ws.storeFor(id);
+  const t = (await store.comments(id)).find((x) => x.id === threadId);
+  if (!t) throw new Error(`No comment thread ${threadId} on ${id}`);
+  if (t.decision) throw new Error(`Thread ${threadId} was already ${t.decision.outcome}`);
+  if (!decidable(t)) throw new Error(`Thread ${threadId} has nothing to approve or reject; reply instead`);
+  let version: string | undefined;
+  if (d.outcome === 'approve' && t.proposal) {
+    const before = await store.read(id);
+    try {
+      const next = await store.patch(id, {
+        edits: [t.proposal],
+        summary: `Apply proposal: ${t.messages[0].body.split('\n')[0].slice(0, 80)}`,
+        provenance: { agent: `person:${d.author.name}`, task: `Approved a proposal from ${t.messages[0].author.kind === 'agent' ? agentDisplayName(t.messages[0].author.name) : t.messages[0].author.name}` },
+      });
+      version = next.version !== before.version ? next.version : undefined;
+    } catch (err) {
+      if (err instanceof VersionConflictError) throw err;
+      throw new ProposalConflictError(`The proposed edit no longer applies to the latest version: ${(err as Error).message}. Ask the agent for a fresh proposal.`);
+    }
+  }
+  const note = d.body?.trim() ? clean(d.body) : '';
+  const word = d.outcome === 'approve' ? 'Approved' : 'Rejected';
+  const applied = d.outcome === 'approve' && t.proposal ? (version ? ` Applied the edit as version ${version.slice(0, 12)}.` : ' The file already had this change.') : '';
+  const body = `${word}.${applied}${note ? `\n\n${note}` : ''}`;
+  const thread = await store.updateComments(id, `${word} ${threadId}`, provenanceOf(d.author), (threads) => {
+    const x = threads.find((y) => y.id === threadId);
+    if (!x) throw new Error(`No comment thread ${threadId} on ${id}`);
+    const at = now();
+    x.messages.push({ id: newId(), author: d.author, body, at });
+    x.decision = { outcome: d.outcome === 'approve' ? 'approved' : 'rejected', by: d.author, at, ...(version ? { version } : {}) };
+    x.status = 'resolved';
+    if (version) x.addressedIn = version;
+    x.updatedAt = at;
+    return x;
+  });
+  return { thread, version };
+}
+
+/**
+ * Whether new person messages on a thread should reach an agent: open threads, and any
+ * thread an agent started, so it hears a decision or reply even once the thread is resolved.
+ */
+export function reachesAgent(t: CommentThread): boolean {
+  return t.status === 'open' || t.messages[0]?.author.kind === 'agent';
+}
+
+/** The threads agents are handed new person messages from (see reachesAgent). */
+export async function agentInbox(ws: Workspace): Promise<FeedbackItem[]> {
+  return (await listFeedback(ws, { status: 'all' })).filter(reachesAgent);
 }
 
 export interface FeedbackItem extends CommentThread {

@@ -94,9 +94,51 @@ export interface RefreshAnchor {
   files: string[];
 }
 
+/**
+ * What a thread is for. Old threads have no type and read as a plain "comment".
+ * - comment: a note or request (the default)
+ * - question: asks something; the other side answers, or approves/rejects
+ * - fix: points at something wrong that should change
+ * - proposal: suggests a change, usually with an exact find-and-replace edit to approve
+ * - approve: asks for (or gives) a sign-off
+ * - data-change: suggests a change to the data a page reads
+ */
+export type CommentType = 'comment' | 'question' | 'fix' | 'proposal' | 'approve' | 'data-change';
+export const COMMENT_TYPES: readonly CommentType[] = ['comment', 'question', 'fix', 'proposal', 'approve', 'data-change'];
+export type CommentSeverity = 'low' | 'medium' | 'high';
+export const COMMENT_SEVERITIES: readonly CommentSeverity[] = ['low', 'medium', 'high'];
+
+/** An exact find-and-replace edit a proposal suggests. Approving it saves the edit as a new version. */
+export interface ProposedEdit {
+  /** The exhibit file to change. */
+  path: string;
+  /** Text that must occur in the file exactly once (or more, with replaceAll). */
+  oldText: string;
+  newText: string;
+  replaceAll?: boolean;
+}
+
+/** A person's decision on a proposal, question or sign-off request. */
+export interface CommentDecision {
+  outcome: 'approved' | 'rejected';
+  by: CommentMessage['author'];
+  at: string;
+  /** For an approved edit: the version that applied it. */
+  version?: string;
+}
+
 export interface CommentThread {
   id: string;
   status: CommentStatus;
+  /** What the thread is for. Missing means "comment". */
+  type?: CommentType;
+  severity?: CommentSeverity;
+  /** What it is about, in a few words (e.g. "the revenue chart", "data/sales.json"). */
+  target?: string;
+  /** For a proposal: the exact edit to apply when a person approves it. */
+  proposal?: ProposedEdit;
+  /** Set once a person approves or rejects it. */
+  decision?: CommentDecision;
   /** Exhibit version the thread was started on. */
   version: string;
   /** Where it is pinned: a canvas page and artboard, a point as fractions of the artboard (or page) size, and the element there. */

@@ -15,9 +15,9 @@ import { migrateRepo, share, shareStatus, unshare } from './repo-history.js';
 import { existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { startViewer } from './viewer/server.js';
-import { listFeedback, updateThread } from './comments.js';
+import { addComment, checkType, listFeedback, updateThread } from './comments.js';
 import { claimFeedback, noteRepo, releaseFeedback } from './delivery.js';
-import { formatThread } from './mcp.js';
+import { formatThread, tagOf } from './mcp.js';
 import { matchExisting } from './paths.js';
 import { markWorking } from './activity.js';
 import { buildModel } from './build.js';
@@ -104,6 +104,14 @@ Feedback (comments people leave in the viewer):
   arteffect feedback reply <id> <thread> [message] [--status addressed] [--agent name]
                                      Reply to a thread and/or change its status
 
+Agent comments (the person approves, rejects or replies in the viewer):
+  arteffect comment add <id> "message" [--type question|fix|proposal|approve|data-change]
+                        [--severity low|medium|high] [--target "what it is about"]
+                        [--selector <css>] [--file <path>] [--page <id> --board <id>] [--agent name]
+                        [--file <path> --find <old text> --replace <new text> [--replace-all]]
+                                     Leave a comment; with --find/--replace it proposes that exact edit
+                                     to --file, which the person can approve as a new version
+
 Agent hooks (comments reach the agent on their own):
   arteffect hooks install [--agent claude-code|codex|cursor|opencode|agents-md|all] [--user] [--remove]
                                      Add arteffect's hooks to an agent's config (default: all, in this repo)
@@ -151,6 +159,13 @@ async function main(argv: string[]) {
       scale: { type: 'string' },
       width: { type: 'string' },
       remote: { type: 'string' },
+      severity: { type: 'string' },
+      target: { type: 'string' },
+      selector: { type: 'string' },
+      file: { type: 'string' },
+      find: { type: 'string' },
+      replace: { type: 'string' },
+      'replace-all': { type: 'boolean' },
     },
     strict: false,
   });
@@ -405,6 +420,28 @@ async function main(argv: string[]) {
     }
     case 'feedback':
       return feedback(ws, rest, { str, provenance, all: !!values.all });
+    case 'comment': {
+      const [sub, id, body] = rest;
+      if (sub !== 'add' || !id || body === undefined) throw new Error('Usage: arteffect comment add <id> "message" [--type proposal --file <path> --find <old> --replace <new>]');
+      const find = str('find'), replace = str('replace'), file = str('file'), selector = str('selector');
+      if ((find === undefined) !== (replace === undefined)) throw new Error('Give --find and --replace together');
+      if (find !== undefined && !file) throw new Error('Give --file with --find and --replace: the file to edit');
+      const proposal = find !== undefined ? { path: file!, oldText: find, newText: replace!, replaceAll: !!values['replace-all'] } : undefined;
+      const page = str('page'), board = str('board');
+      const element = selector ? { selector, tag: tagOf(selector), ...(file ? { file } : {}) } : undefined;
+      const anchor = element || page || board ? { ...(page ? { page } : {}), ...(board ? { artboard: board } : {}), ...(element ? { element } : {}) } : undefined;
+      const t = await addComment(ws, id, {
+        author: { kind: 'agent', name: provenance()?.agent ?? 'agent' },
+        body,
+        type: checkType(str('type')),
+        severity: str('severity') as never,
+        target: str('target') ?? (!proposal && !selector ? file : undefined),
+        proposal,
+        anchor,
+      });
+      await noteRepo(id, ws.repoPath);
+      return console.log(`Left ${t.type ?? 'comment'} thread ${t.id} on ${id}. The person's answer comes back as feedback ("arteffect feedback check" or "wait").`);
+    }
     case 'export': {
       need(1, 'export <id> [--board b | --page p] [--scale 2] [--out file.png]');
       const snap = await ws.read(rest[0], str('version'));
