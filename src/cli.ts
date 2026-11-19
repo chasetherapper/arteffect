@@ -67,9 +67,10 @@ Usage:
   arteffect build <id> [--source f] [--python p] [--summary s]
                                      Re-run a CAD exhibit's source script (CadQuery .py or OpenSCAD .scad) and
                                      save the model it exports as a new version
-  arteffect write <id> <file|dir>... [--delete path] [--summary s]
+  arteffect write <id> <file|dir>... [--base version] [--delete path] [--summary s]
                                      Save local files into an exhibit as a new version (a CAD model's
-                                     changed source script is rebuilt into the same version)
+                                     changed source script is rebuilt into the same version). --base is
+                                     the version you edited (from show): if it changed since, nothing is saved
   arteffect export <id> [--board b | --page p] [--scale 2] [--out file.png]
                                      Save a canvas exhibit's artboard, or a whole page of them, as a PNG
                                      (uses Chrome, Chromium, Edge or Brave on this machine; or $ARTEFFECT_BROWSER)
@@ -165,6 +166,7 @@ async function main(argv: string[]) {
       file: { type: 'string' },
       find: { type: 'string' },
       replace: { type: 'string' },
+      base: { type: 'string' },
       'replace-all': { type: 'boolean' },
     },
     strict: false,
@@ -315,7 +317,7 @@ async function main(argv: string[]) {
         await writeFile(dest, content);
       }
       const n = Object.keys(snap.files).length;
-      return console.log(`Wrote ${n} file${n === 1 ? '' : 's'} of ${rest[0]} (version ${snap.version.slice(0, 12)}) to ${out}. Edit them, then: arteffect write ${rest[0]} ${out}`);
+      return console.log(`Wrote ${n} file${n === 1 ? '' : 's'} of ${rest[0]} (version ${snap.version.slice(0, 12)}) to ${out}. Edit them, then: arteffect write ${rest[0]} ${out} --base ${snap.version.slice(0, 12)}`);
     }
     case 'create': {
       const name = str('name');
@@ -356,10 +358,10 @@ async function main(argv: string[]) {
       return console.log(`Created ${snap.manifest.id} at version ${snap.version.slice(0, 12)} in the ${snap.store} store. View it with "arteffect dev".`);
     }
     case 'write': {
-      need(1, 'write <id> <file|dir>... [--delete path] [--summary s]');
+      need(1, 'write <id> <file|dir>... [--base version] [--delete path] [--summary s]');
       const [id, ...paths] = rest;
       const deletes = (values.delete as string[] | undefined) ?? [];
-      if (!paths.length && !deletes.length) throw new Error('Usage: arteffect write <id> <file|dir>... [--delete path] [--summary s]');
+      if (!paths.length && !deletes.length) throw new Error('Usage: arteffect write <id> <file|dir>... [--base version] [--delete path] [--summary s]');
       const current = await ws.storeFor(id).read(id);
       const existing = Object.keys(current.files);
       const files: Record<string, FileContent> = {};
@@ -385,7 +387,8 @@ async function main(argv: string[]) {
       }
       const snap = await ws.storeFor(id).patch(id, {
         writes: Object.entries(files).map(([path, content]) => ({ path, content })),
-        baseVersion: current.version,
+        // --base: the version the edits were made against, so a save in between is a conflict, not lost.
+        baseVersion: str('base') ?? current.version,
         summary: str('summary') ?? (built ? `Change ${source} and rebuild ${entry}` : undefined),
         deletes,
         provenance: provenance(),
