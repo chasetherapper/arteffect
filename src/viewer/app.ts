@@ -239,10 +239,12 @@ export const APP_HTML = /* html */ `<!doctype html>
   .btn.pri:hover { background: var(--fg); opacity: 0.88; }
   .btn:disabled { opacity: 0.5; pointer-events: none; }
   .btn:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--panel), 0 0 0 3.5px var(--accent); }
-  .say .ty { flex: none; align-self: center; -webkit-appearance: none; appearance: none; height: 22px; margin: 0; padding: 0 18px 0 8px; border: 0; border-radius: 6px; background: transparent url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='5' viewBox='0 0 8 5'%3E%3Cpath d='M1 1l3 3 3-3' fill='none' stroke='%23888' stroke-width='1.3' stroke-linecap='round'/%3E%3C/svg%3E") no-repeat right 6px center; color: var(--muted); font: inherit; font-size: 12px; cursor: pointer; }
+  /* Type picker: an icon-sized control; a transparent native select on top keeps the menu and keyboard. */
+  .say .ty { position: relative; flex: none; align-self: flex-end; display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 50%; color: var(--faint); transition: color 140ms var(--fade), background-color 140ms var(--fade); }
+  .say .ty select { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; border: 0; border-radius: 50%; opacity: 0; -webkit-appearance: none; appearance: none; font-size: 16px; cursor: pointer; }
   .say .ty:hover { background-color: var(--sel); color: var(--soft); }
-  .say .ty:focus-visible { outline: none; box-shadow: 0 0 0 1.5px var(--accent); }
-  .say .ty.set { color: var(--fg); }
+  .say .ty:focus-within { box-shadow: 0 0 0 1.5px var(--accent); }
+  .say .ty.set { color: var(--accent); }
   .av { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: 50%; background: var(--accent); color: #fff; font-size: 11px; font-weight: 600; }
   .av.addressed { background: var(--live); }
   .av.resolved { background: var(--done); }
@@ -2039,6 +2041,15 @@ function initial(t) { return esc((authorName(t.messages[0].author) || '?').charA
 /** Comment types: a plain comment (the default, and every older thread) shows no tag. */
 const CTYPES = [['comment', 'Comment'], ['question', 'Question'], ['fix', 'Fix'], ['proposal', 'Proposal'], ['approve', 'Approval'], ['data-change', 'Data change']];
 /** The thread's type when it is known and versioned ("proposal@1"); anything else is a plain comment, never a guess. */
+/** One small icon per comment type, for the icon-only type picker. */
+const TYICON = {
+  comment: sv('<path d="M5 5.5h14a1 1 0 0 1 1 1V15a1 1 0 0 1-1 1H10l-4.5 3.5V16H5a1 1 0 0 1-1-1V6.5a1 1 0 0 1 1-1z"/>', 15),
+  question: sv('<circle cx="12" cy="12" r="8.5"/><path d="M9.6 9.5a2.5 2.5 0 0 1 4.8 1c0 1.7-2.4 2-2.4 3.5"/><path d="M12 17h.01"/>', 15),
+  fix: sv('<path d="M14.5 5.5a4 4 0 0 0-5 5L4.5 15.5a1.4 1.4 0 0 0 2 2l5-5a4 4 0 0 0 5-5l-2.3 2.3-2-.5-.5-2z"/>', 15),
+  proposal: sv('<path d="M5 8h6M8 5v6"/><path d="M13 16h6"/><path d="M17 5L7 19"/>', 15),
+  approve: sv('<path d="M5 12.5l4.5 4.5L19 7.5"/>', 15),
+  'data-change': sv('<rect x="4" y="5" width="16" height="14" rx="1.5"/><path d="M4 10h16M10 10v9"/>', 15),
+};
 function ctype(t) { return t.type && t.schema === t.type + '@1' && CTYPES.some((x) => x[0] === t.type) ? t.type : 'comment'; }
 function ctypeLabel(t) { const x = CTYPES.find((y) => y[0] === ctype(t)); return x ? x[1] : 'Comment'; }
 function byAgent(t) { return t.messages[0].author.kind === 'agent'; }
@@ -2158,7 +2169,7 @@ function wireMore(root, repaint) {
 function sayHtml(id, placeholder) {
   // New comments can carry a type; it defaults to a plain comment and never has to be picked.
   const typed = id === 'new' || id === 'pick';
-  const picker = typed ? '<select class="ty" data-ty="' + id + '" aria-label="Comment type">' + CTYPES.map((x) => '<option value="' + x[0] + '">' + x[1] + '</option>').join('') + '</select>' : '';
+  const picker = typed ? '<span class="ty" title="Type: Comment">' + TYICON.comment + '<select data-ty="' + id + '" aria-label="Comment type: Comment">' + CTYPES.map((x) => '<option value="' + x[0] + '">' + x[1] + '</option>').join('') + '</select></span>' : '';
   return '<div class="say"><label class="sr" for="say-' + id + '">' + placeholder + '</label><textarea id="say-' + id + '" rows="1" data-say="' + id + '" placeholder="' + placeholder + '" autocomplete="off"></textarea>' + picker + '<button class="send" data-send="' + id + '" aria-label="Send" title="Send (Enter)" disabled>' + I.up + '</button></div>';
 }
 function fbHtml() {
@@ -2245,7 +2256,13 @@ function openThread(id) {
   paintPop();
 }
 function wireSay(root) {
-  root.querySelectorAll('[data-ty]').forEach((sel) => (sel.onchange = () => sel.classList.toggle('set', sel.value !== 'comment')));
+  root.querySelectorAll('[data-ty]').forEach((sel) => (sel.onchange = () => {
+    const box = sel.parentNode, x = CTYPES.find((y) => y[0] === sel.value) || CTYPES[0];
+    box.classList.toggle('set', x[0] !== 'comment');
+    box.title = 'Type: ' + x[1];
+    sel.setAttribute('aria-label', 'Comment type: ' + x[1]);
+    box.querySelector('svg').outerHTML = TYICON[x[0]];
+  }));
   if (root.id !== 'fb') wireDecide(root);
   root.querySelectorAll('[data-say]').forEach((inp) => {
     const btn = root.querySelector('[data-send="' + inp.dataset.say + '"]');
