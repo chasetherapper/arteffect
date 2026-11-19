@@ -1,0 +1,4 @@
+main { font: 16px system-ui, sans-serif; padding: 2rem; max-width: 32rem; }
+.stat { display: flex; gap: 0.75rem; align-items: baseline; }
+.stat b { font-size: 2.5rem; }
+button { font: inherit; padding: 0.5rem 1rem; border-radius: 8px; border: 1px solid #888; background: #4a1fff; color: white; cursor: pointer; }

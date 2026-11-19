@@ -24,6 +24,7 @@ import { buildModel } from './build.js';
 import { exportCanvas } from './export.js';
 import { checkExhibit, formatReport } from './check.js';
 import { FORMATS, KIND_INFO, resolveFormat } from './kinds.js';
+import { reactProblems } from './react.js';
 import { GUIDES, KIND_ENTRIES, catalogOverview, formatEntry, formatSearch, lookupEntry, searchCatalog } from './catalog.js';
 import { DEFAULT_ENTRY, ExhibitTypeSchema, decodeFile, describeFiles, type FileContent } from './manifest.js';
 import {
@@ -335,6 +336,8 @@ async function main(argv: string[]) {
         provenance: provenance(),
       });
       await noteRepo(snap.manifest.id, ws.repoPath);
+      const broken = snap.manifest.type === 'react' ? await reactProblems(snap.files, snap.manifest.entry) : undefined;
+      if (broken) console.error(broken.replace('with exhibit_patch', `and run "arteffect write ${snap.manifest.id} <dir>"`));
       return console.log(`Created ${snap.manifest.id} at version ${snap.version.slice(0, 12)} in the ${snap.store} store. View it with "arteffect dev".`);
     }
     case 'write': {

@@ -10,6 +10,7 @@ import { listFeedback, updateThread, type FeedbackItem } from './comments.js';
 import { claimFeedback, noteRepo } from './delivery.js';
 import { markWorking } from './activity.js';
 import { checkExhibit, formatReport } from './check.js';
+import { reactProblems } from './react.js';
 import { SUPPORTED_PROTOCOL_VERSIONS } from '@modelcontextprotocol/server';
 import type { FeedbackEvent } from './channel.js';
 
@@ -59,6 +60,11 @@ export interface ServerOptions {
 }
 
 /** One feedback thread as plain text for an agent: where it is pinned and what was said. */
+/** For a React exhibit that doesn't compile, what's wrong (it's saved either way). */
+async function buildProblems(snap: ExhibitSnapshot): Promise<string | undefined> {
+  return snap.manifest.type === 'react' ? reactProblems(snap.files, snap.manifest.entry) : undefined;
+}
+
 export function formatThread(t: FeedbackItem): string {
   const where = [t.anchor?.page && `page ${t.anchor.page}`, t.anchor?.artboard && `artboard ${t.anchor.artboard}`].filter(Boolean).join(', ');
   const el = t.anchor?.element;
@@ -164,7 +170,8 @@ export function createServer(opts: ServerOptions = {}): McpServer {
           permissions: args.network ? { network: args.network } : undefined,
         });
         await noteRepo(snap.manifest.id, ws.repoPath);
-        return { content: [text(`Created ${snap.manifest.id} at version ${short(snap.version)} in the ${snap.store} store. Call exhibit_check to see it rendered before you show it to the user.`)], structuredContent: brief(snap) };
+        const broken = await buildProblems(snap);
+        return { content: [text(`Created ${snap.manifest.id} at version ${short(snap.version)} in the ${snap.store} store. ${broken ?? 'Call exhibit_check to see it rendered before you show it to the user.'}`)], structuredContent: brief(snap) };
       }),
   );
 
@@ -222,8 +229,9 @@ export function createServer(opts: ServerOptions = {}): McpServer {
         const { source, entry } = snap.manifest;
         const touched = new Set([...(args.edits ?? []), ...(args.writes ?? [])].map((c) => c.path));
         const stale = source && touched.has(source) && !touched.has(entry) ? ` ${entry} is now older than ${source}: run "arteffect build ${args.id}" to rebuild it.` : '';
+        const broken = await buildProblems(snap);
         return {
-          content: [text(`${args.id} is now at version ${short(snap.version)}.${stale} Call exhibit_check to see it rendered.`), ...noticeContent(args.id, hand)],
+          content: [text(`${args.id} is now at version ${short(snap.version)}.${stale} ${broken ?? 'Call exhibit_check to see it rendered.'}`), ...noticeContent(args.id, hand)],
           structuredContent: { ...brief(snap), ...(hand ? { handEdits: hand } : {}) },
         };
       }),

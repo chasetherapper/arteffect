@@ -53,7 +53,7 @@ fields are ignored, so tools can add their own.
 | `specVersion` | yes | `"0.1"` |
 | `id` | yes | Lowercase letters, digits and dashes, starting with a letter or digit, at most 64 characters. Unique in the repo (arteffect also keeps it unique across a person's repos, so it adds a short random suffix: `launch-dashboard-3f2a1c`) |
 | `name` | yes | Display name |
-| `type` | no | The entry's format: `html`, `markdown`, `data`, `svg`, `mermaid`, `image`, `pdf`, `cad` or `canvas`. When left out, readers work it out from the entry's file name (`.html`, `.md`, `.json`/`.csv`/`.tsv`, `.svg`, `.mmd`, `.png`/`.jpg`/..., `.pdf`, `.step`/`.stl`/..., `canvas.json`). Formats group into kinds people see: Page, Picture, 3D and Board |
+| `type` | no | The entry's format: `html`, `react`, `markdown`, `data`, `svg`, `mermaid`, `image`, `pdf`, `cad` or `canvas`. When left out, readers work it out from the entry's file name (`.html`, `.jsx`/`.tsx`, `.md`, `.json`/`.csv`/`.tsv`, `.svg`, `.mmd`, `.png`/`.jpg`/..., `.pdf`, `.step`/`.stl`/..., `canvas.json`). Formats group into kinds people see: Page, Picture, 3D and Board |
 | `entry` | yes | The file to show, relative to the exhibit folder (e.g. `index.html`, `index.md`, `data.csv`, `index.svg`, `diagram.mmd`, `report.pdf`, `model.step`, `canvas.json`) |
 | `description` | no | One or two sentences |
 | `source` | no | For a model built from code, the script the entry is generated from (`model.py`, `model.scad`) |
