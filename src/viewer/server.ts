@@ -5,6 +5,7 @@ import { basename, join } from 'node:path';
 import type { AddressInfo } from 'node:net';
 import { marked } from 'marked';
 import { userInfo } from 'node:os';
+import { execFileSync } from 'node:child_process';
 import { addComment, checkType, decideThread, ProposalConflictError, requestRefresh, updateThread } from '../comments.js';
 import { parseCanvas, textOf, type Manifest } from '../manifest.js';
 import { CAD_PAGE, vendorFile } from './cad.js';
@@ -510,12 +511,24 @@ function cleanModel(m: unknown): ModelAnchor | undefined {
   return { part: str(o.part, 200) ?? 'part', face, point, normal: vec3(o.normal), edge, file: str(o.file, 300) };
 }
 
+let cachedName: string | undefined;
+/** The person's display name: git's user.name, then the macOS full name, then the login. */
 function userName(): string {
+  if (cachedName) return cachedName;
+  const run = (cmd: string, args: string[]) => {
+    try {
+      return execFileSync(cmd, args, { encoding: 'utf8', timeout: 1500, stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+    } catch {
+      return '';
+    }
+  };
+  let login = '';
   try {
-    return userInfo().username || 'you';
-  } catch {
-    return 'you';
-  }
+    login = userInfo().username;
+  } catch {}
+  const full = run('git', ['config', '--global', 'user.name']) || (process.platform === 'darwin' ? run('id', ['-F']) : '');
+  cachedName = (full && full !== login ? full : login).slice(0, 100) || 'you';
+  return cachedName;
 }
 
 function send(res: ServerResponse, status: number, body: string | Uint8Array, headers: Record<string, string> = {}) {
