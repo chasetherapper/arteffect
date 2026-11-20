@@ -120,7 +120,7 @@ Reconnect only offers a session that worked on this exhibit and that the agent s
 | Claude Code | `claude --resume {session} {prompt}` | `claude {prompt}` in the exhibit's folder |
 | Codex | `codex resume {session}` | `codex {prompt}` in the exhibit's folder |
 
-`{prompt}` is added only when comments are waiting, and only points at them. Pick the terminal in the viewer's Settings (Reconnecting agents): Terminal (the macOS default), iTerm, Ghostty, WezTerm, kitty or Alacritty, whichever are installed; on Linux the default is `x-terminal-emulator`. It is saved as `reconnect.terminal` in the config, which also takes an argv with `{command}` for any other terminal.
+`{prompt}` is added only when comments are waiting, and only points at them. Pick the terminal in the viewer's Settings (Reconnecting agents): Terminal (the macOS default), iTerm, Ghostty, WezTerm, kitty or Alacritty, whichever are installed, and on Linux also foot, Konsole, GNOME Terminal and xterm. On Linux the system default is `xdg-terminal-exec` if you have it, then `$TERMINAL`, then `x-terminal-emulator`, then the first of those terminals that is installed. It is saved as `reconnect.terminal` in the config, which also takes an argv with `{command}` for any other terminal.
 
 By default a comment wakes an agent in the background. Turn on **Open a window when a comment wakes an agent** in Settings (`watch.visible`) to have the watcher open the session in that terminal instead, with the pointer prompt, so you can watch it work. Claude Code and Codex support this; other agents still wake in the background. Where no terminal can open, the viewer offers to copy the command instead. Override the commands under `reconnect.resume` and `reconnect.fresh`.
 

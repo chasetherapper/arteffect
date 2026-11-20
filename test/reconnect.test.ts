@@ -111,7 +111,6 @@ describe('reconnect commands', () => {
     expect(mac[0]).toBe('osascript');
     expect(mac).toContain('do script "cd /x && echo \\"hi\\""');
     expect(terminalArgv('ls', 'darwin', 'iTerm')!.join(' ')).toContain('iTerm');
-    expect(terminalArgv('ls', 'linux')).toEqual(['x-terminal-emulator', '-e', 'sh', '-c', 'ls; exec "${SHELL:-sh}"']);
     expect(terminalArgv('ls', 'win32')).toBeUndefined();
     expect(terminalArgv('ls', 'win32', ['wt', 'sh', '-c', '{command}'])).toEqual(['wt', 'sh', '-c', 'ls']);
   });
@@ -285,6 +284,31 @@ describe('scratch folders', () => {
 });
 
 describe('terminal setting', () => {
+  it('finds the Linux system default without assuming a distro', () => {
+    const sys = (bins: string[], env: NodeJS.ProcessEnv = {}) => ({ onPath: (b: string) => bins.includes(b), env });
+    const sh = '/bin/sh';
+    const run = [sh, '-lc', 'ls; exec /bin/sh -l'];
+    // freedesktop's launcher wins: it already knows the person's choice
+    expect(terminalArgv('ls', 'linux', undefined, sh, sys(['xdg-terminal-exec', 'x-terminal-emulator', 'kitty'], { TERMINAL: 'foot' }))).toEqual(['xdg-terminal-exec', ...run]);
+    // then $TERMINAL, with its own flags when we know it, -e when we don't
+    expect(terminalArgv('ls', 'linux', undefined, sh, sys(['x-terminal-emulator'], { TERMINAL: 'foot' }))).toEqual(['foot', ...run]);
+    expect(terminalArgv('ls', 'linux', undefined, sh, sys([], { TERMINAL: '/usr/bin/gnome-terminal' }))).toEqual(['/usr/bin/gnome-terminal', '--', ...run]);
+    expect(terminalArgv('ls', 'linux', undefined, sh, sys([], { TERMINAL: 'st' }))).toEqual(['st', '-e', ...run]);
+    // then Debian's alternative, then whatever known terminal is installed
+    expect(terminalArgv('ls', 'linux', undefined, sh, sys(['x-terminal-emulator', 'kitty']))).toEqual(['x-terminal-emulator', '-e', ...run]);
+    expect(terminalArgv('ls', 'linux', undefined, sh, sys(['konsole', 'ghostty']))).toEqual(['ghostty', '-e', ...run]);
+    // nothing at all: no argv, so the viewer offers Copy command
+    expect(terminalArgv('ls', 'linux', undefined, sh, sys([]))).toBeUndefined();
+  });
+
+  it('names what the Linux system default resolves to in Settings', () => {
+    const sys = (bins: string[], env: NodeJS.ProcessEnv = {}) => ({ onPath: (b: string) => bins.includes(b), env });
+    expect(installedTerminals('linux', '/home/x', sys(['ghostty', 'konsole'], { TERMINAL: 'ghostty' }))).toEqual([
+      { id: 'default', name: 'System default (Ghostty)' }, { id: 'ghostty', name: 'Ghostty' }, { id: 'konsole', name: 'Konsole' },
+    ]);
+    expect(installedTerminals('linux', '/home/x', sys([]))).toEqual([]);
+  });
+
   it('opens each terminal app in the login shell, staying open afterwards', () => {
     const z = '/bin/zsh';
     const run = [z, '-lc', 'cd /p && claude; exec /bin/zsh -l'];
@@ -295,13 +319,16 @@ describe('terminal setting', () => {
     expect(terminalArgv('cd /p && claude', 'darwin', 'iTerm2', z)![0]).toBe('osascript');
     expect(terminalArgv('cd /p && claude', 'darwin', 'nonsense', z)!.join(' ')).toContain('"Terminal"');
     expect(terminalArgv('cd /p && claude', 'linux', 'ghostty', z)).toEqual(['ghostty', '-e', ...run]);
+    expect(terminalArgv('cd /p && claude', 'linux', 'konsole', z)).toEqual(['konsole', '-e', ...run]);
+    expect(terminalArgv('cd /p && claude', 'linux', 'GNOME Terminal', z)).toEqual(['gnome-terminal', '--', ...run]);
+    expect(terminalArgv('cd /p && claude', 'linux', 'foot', z)).toEqual(['foot', ...run]);
     expect(terminalId('iTerm2')).toBe('iterm');
     expect(terminalId('Warp')).toBeUndefined();
   });
 
   it('lists Terminal first on macOS and the system default first on Linux', () => {
     expect(installedTerminals('darwin', '/nowhere')[0]).toEqual({ id: 'terminal', name: 'Terminal' });
-    expect(installedTerminals('linux')[0]).toEqual({ id: 'default', name: 'System default' });
+    expect(installedTerminals('linux', '/nowhere', { onPath: (b) => b === 'kitty', env: {} })[0]).toEqual({ id: 'default', name: 'System default (kitty)' });
     expect(installedTerminals('win32')).toEqual([]);
   });
 
