@@ -391,6 +391,25 @@ export const APP_HTML = /* html */ `<!doctype html>
   .amenu .tgl::after { content: ""; position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgb(0 0 0 / 25%); transition: transform 180ms var(--move); }
   .amenu [aria-checked="true"] .tgl { background: var(--accent); box-shadow: none; }
   .amenu [aria-checked="true"] .tgl::after { transform: translateX(12px); }
+  .amenu .arow { flex-wrap: wrap; }
+  .amenu .arow.off .av { filter: grayscale(1); opacity: 0.6; }
+  .amenu .arow .own { margin-left: 6px; padding: 0 5px; border-radius: 4px; background: var(--hover); color: var(--soft); font-size: 11px; font-weight: 500; }
+  .amenu .aacts { flex-basis: 100%; display: flex; gap: 0; padding-left: 28px; margin-top: -2px; }
+  .amenu .aacts button { height: 24px; padding: 0 6px; border-radius: 6px; color: var(--soft); font-size: 12px; font-weight: 500; }
+  .amenu .aacts button:hover { color: var(--fg); }
+  .amenu .aacts button.warn { color: var(--danger, #d1242f); }
+  .amenu .aowner .k { display: inline-flex; align-items: center; gap: 6px; }
+  .amenu .opick { padding-left: 18px !important; }
+  .amenu .opick > .av, .mention-pick button > .av, .amenu .aowner .av { flex: none !important; overflow: visible !important; }
+  .amenu .opick > span:nth-child(2), .mention-pick button > span:nth-child(2) { flex: 1; }
+  .amenu .opick > .dot, .mention-pick button > .dot { flex: none; width: 6px; height: 6px; margin-left: auto; }
+  /* @mention picker above the comment box, and mentions in comments */
+  .mention-pick { position: absolute; left: 0; bottom: calc(100% + 6px); min-width: 180px; padding: 4px; background: var(--panel); border-radius: 10px; box-shadow: var(--pop); display: flex; flex-direction: column; z-index: 8; }
+  .mention-pick button { display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 8px; border: 0; border-radius: 6px; background: none; text-align: left; white-space: nowrap; }
+  .mention-pick button[aria-selected="true"] { background: var(--hover); }
+  .mention-pick .dot { margin-left: auto; width: 6px; height: 6px; box-shadow: none; }
+  .mention-pick .k { margin-left: auto; color: var(--muted); font-size: 12px; }
+  .mt .at-agent { color: var(--accent); font-weight: 500; }
   @keyframes live { 0% { transform: scale(.4); opacity: .35; } 70% { transform: scale(1); opacity: 0; } 100% { opacity: 0; } }
   /* The dock: what the pointer does, one mode at a time. One thumb glides to the active mode. */
   .dock { position: absolute; bottom: 16px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 2px; height: 44px; padding: 4px; border-radius: 16px; background: var(--isle-bg); box-shadow: var(--isle); white-space: nowrap; }
@@ -857,8 +876,10 @@ function writeHash() {
 
 // ---- agents -------------------------------------------------------------------
 // state.onEx: who is on the open exhibit (from /api/exhibits/:id/agents), or null until loaded.
+/** Agents on the open exhibit that take comments (a stopped session doesn't). */
+const onAgents = () => state.onEx ? state.onEx.agents.filter((a) => !a.stopped) : [];
 function agentName() {
-  const list = state.onEx ? state.onEx.agents : state.agents;
+  const list = state.onEx ? onAgents() : state.agents;
   const names = [...new Set(list.map((x) => state.onEx ? x.name : agentLabel(x.agent)))];
   if (!names.length) return null;
   return names[0] + (names.length > 1 ? ' +' + (names.length - 1) : '');
@@ -866,7 +887,7 @@ function agentName() {
 function agentTitle() {
   const name = agentName();
   const o = state.onEx;
-  if (name && o && o.agents.every((a) => a.state === 'listening')) return name + ' is waiting and wakes when you comment';
+  if (name && o && onAgents().every((a) => a.state === 'listening')) return name + ' is waiting and wakes when you comment';
   if (name) return name + ' is on this exhibit and will pick up comments now';
   if (o && o.last && o.watching && o.last.canReconnect) return 'Comments wake ' + o.last.name + ' again';
   return 'No agent is on this exhibit. Comments wait until one checks in';
@@ -899,35 +920,61 @@ const agentMark = (key) => key && key !== 'agent' ? '<img src="' + LOGO(key) + '
 /** Top right, before Comments: the agents on this exhibit with a live dot, or the last one, greyed. */
 function agentsChipHtml() {
   const o = state.onEx;
-  const live = o ? o.agents : [];
-  if (!o || (!live.length && !o.last)) return '<span id="achip" hidden></span>';
-  const list = live.length ? live : [o.last];
+  const live = o ? onAgents() : [];
+  if (!o || (!o.agents.length && !o.last)) return '<span id="achip" hidden></span>';
+  const list = live.length ? live : o.agents.length ? o.agents : [o.last];
   const keys = [...new Set(list.map((a) => a.agent))].slice(0, 3);
   const names = [...new Set(list.map((a) => a.name))];
   const tip = live.length
     ? names.join(', ') + (live.every((a) => a.state === 'listening') ? ' waiting for comments' : names.length > 1 ? ' are here' : ' is here')
-    : o.last.name + ' was here ' + agoLong(o.last.at);
+    : !o.last ? 'Stopped: no agent takes comments here' : o.last.name + ' was here ' + agoLong(o.last.at);
   return '<span class="menuwrap" id="achip"><button class="tb achip tip-end' + (live.length ? ' on' : '') + '" data-menu="agents" aria-haspopup="menu" aria-expanded="' + (cv.menu === 'agents') + '" aria-label="' + esc(tip) + '" data-tip="' + esc(tip) + '">' +
     '<span class="alogos">' + keys.map((k) => '<span class="av av-agent av-sm">' + agentMark(k) + '</span>').join('') + '</span>' +
-    (live.length ? '<span class="dot on" aria-hidden="true"></span>' : '<span class="when">' + esc(agoLong(o.last.at)) + '</span>') +
+    (live.length ? '<span class="dot on" aria-hidden="true"></span>' : o.last ? '<span class="when">' + esc(agoLong(o.last.at)) + '</span>' : '') +
     '</button><div id="agentsmenu"></div><span class="sep"></span></span>';
 }
 function wireAgentsChip() {
   const b = document.querySelector('#achip [data-menu]');
   if (b) b.onclick = () => { cv.menu = cv.menu === 'agents' ? null : 'agents'; paintMenus(); };
 }
+/** Where a running session is: its folder and terminal, or that it has no window. */
+function placeText(a) {
+  const pl = a.place || {};
+  const where = a.folder ? 'in ' + (a.folderName || a.folder) : '';
+  const term = pl.terminal ? pl.terminal : pl.pid && !pl.tty ? 'no window' : '';
+  return [where, term].filter(Boolean).join(' · ');
+}
 function agentRow(a) {
-  const what = a.state === 'live' ? 'Working' : a.state === 'listening' ? 'Waiting for comments' : 'Last here ' + agoLong(a.at);
-  const where = a.folder ? ' in ' + esc(a.folderName || a.folder) : '';
-  return '<div class="arow' + (a.state === 'last' ? ' gone' : '') + '"><span class="av av-agent">' + agentMark(a.agent) + '</span>' +
-    '<span class="at"><b>' + esc(a.name) + '</b><span' + (a.folder ? ' title="' + esc(a.folder) + '"' : '') + '>' + esc(what) + where + '</span></span>' +
-    (a.state === 'last' ? '' : '<span class="dot on" aria-hidden="true"></span>') + '</div>';
+  const o = state.onEx || {};
+  const owner = o.owner && o.owner.agent === a.agent;
+  const what = a.stopped ? 'Stopped, takes no comments' : a.state === 'live' ? 'Working' : a.state === 'listening' ? 'Waiting for comments' : 'Last here ' + agoLong(a.at);
+  const where = a.state === 'last' ? (a.folder ? ' in ' + (a.folderName || a.folder) : '') : (placeText(a) ? ' ' + placeText(a) : '');
+  const pid = a.pids && a.pids[0];
+  const tip = a.place && a.place.pid ? (a.folder || '') + ' · pid ' + a.place.pid + (a.place.tty ? ' · ' + a.place.tty : '') : a.folder || '';
+  const acts = a.state === 'last' || !pid ? '' : '<div class="aacts">' +
+    (a.stopped
+      ? '<button role="menuitem" data-sess="resume" data-pid="' + pid + '">Resume</button>'
+      : '<button role="menuitem" data-sess="show" data-pid="' + pid + '">Show session</button><button role="menuitem" data-sess="stop" data-pid="' + pid + '">Stop</button>') +
+    (a.place && a.place.canQuit ? '<button role="menuitem" data-sess="quit" data-pid="' + pid + '" data-name="' + esc(a.name) + '">Quit</button>' : '') + '</div>';
+  return '<div class="arow' + (a.state === 'last' ? ' gone' : '') + (a.stopped ? ' off' : '') + '"><span class="av av-agent">' + agentMark(a.agent) + '</span>' +
+    '<span class="at"><b>' + esc(a.name) + (owner ? '<span class="own" title="Comments without an @mention go to the owner first">Owner</span>' : '') + '</b><span' + (tip ? ' title="' + esc(tip) + '"' : '') + '>' + esc(what) + esc(where) + '</span></span>' +
+    (a.state === 'last' || a.stopped ? '' : '<span class="dot on" aria-hidden="true"></span>') + acts + '</div>';
+}
+/** The owner: who gets a comment without an @mention first. A person can pick one, or leave it to the last editor. */
+function ownerHtml(o) {
+  const cur = o.owner;
+  const head = '<button role="menuitem" class="aowner" data-ownermenu aria-expanded="' + !!cv.ownerOpen + '"><span>Owner</span><span class="k">' +
+    (cur ? '<span class="av av-agent av-sm">' + agentMark(cur.agent) + '</span>' + esc(cur.name) : 'None yet') + '</span></button>';
+  if (!cv.ownerOpen) return head;
+  const opts = (o.mentionable || []).map((m) => '<button role="menuitemradio" class="opick" aria-checked="' + !!(cur && cur.picked && cur.agent === m.key) + '" data-owner="' + m.key + '"><span class="av av-agent av-sm">' + agentMark(m.key) + '</span><span>' + esc(m.name) + '</span>' + (m.live ? '<span class="dot on" aria-hidden="true"></span>' : '') + '</button>').join('');
+  return head + opts + '<button role="menuitemradio" class="opick" aria-checked="' + !!(cur ? !cur.picked : true) + '" data-owner=""><span>Whoever saved it last</span></button>';
 }
 function agentsMenu() {
   const o = state.onEx;
   if (!o) return '';
   const last = o.last;
   const who = last ? last.name : 'the last agent';
+  const on = onAgents();
   return '<div class="menu r amenu" role="menu">' +
     (o.agents.length ? '<div class="mhead">On this exhibit</div>' + o.agents.map(agentRow).join('') : '') +
     (last ? agentRow(last) +
@@ -935,11 +982,56 @@ function agentsMenu() {
         ? '<button class="abtn" role="menuitem" data-reconnect>' + J.reconnect + '<span>Reconnect</span></button>'
         : '<div class="anote">' + (last.why === 'gone' ? 'Its session is gone, so it can’t be resumed.' : 'No session was recorded to resume.') + '</div>' +
           (last.canStartFresh ? '<button class="abtn" role="menuitem" data-reconnect data-fresh>' + J.reconnect + '<span>Start a new ' + esc(last.name) + ' session</span></button>' : '')) : '') +
+    '<div class="msep"></div>' + ownerHtml(o) +
     '<div class="msep"></div>' +
     '<button role="menuitemcheckbox" aria-checked="' + !!o.watching + '" data-watch class="awatch"><span><b>Wake on new comments</b><span class="sub">' +
-      (o.agents.length ? 'When no agent is here, a comment resumes ' + esc(o.agents[0].name) : last && !last.canReconnect ? 'Starts working once an agent takes a comment here' : 'A comment resumes ' + esc(who) + ' in the background') +
+      (on.length ? 'When no agent is here, a comment resumes ' + esc((o.owner && o.owner.name) || on[0].name) : last && !last.canReconnect ? 'Starts working once an agent takes a comment here' : 'A comment resumes ' + esc(who) + ' in the background') +
     '</span></span><span class="tgl" aria-hidden="true"></span></button>' +
     '</div>';
+}
+/** Show, Stop, Resume or Quit one running session from the agents menu. Quit asks once more, in place. */
+async function sessionAction(btn) {
+  const what = btn.dataset.sess, pid = Number(btn.dataset.pid);
+  if (what === 'quit' && !btn.dataset.sure) {
+    btn.dataset.sure = '1';
+    btn.classList.add('warn');
+    btn.textContent = 'Quit ' + btn.dataset.name + '?';
+    setTimeout(() => { if (btn.isConnected) { delete btn.dataset.sure; btn.classList.remove('warn'); btn.textContent = 'Quit'; } }, 4000);
+    return;
+  }
+  btn.disabled = true;
+  try {
+    const r = await post('/api/exhibits/' + encodeURIComponent(state.current) + '/session/' + what, { pid });
+    const a = (state.onEx.agents || []).find((x) => x.pids && x.pids.includes(pid));
+    const name = a ? a.name : 'The agent';
+    if (what === 'show') {
+      const pl = r.place || {};
+      const where = (r.folder ? ' in ' + r.folder : '') + (pl.pid ? ' (pid ' + pl.pid + (pl.tty ? ', ' + pl.tty : '') + ')' : '');
+      if (r.how === 'tab') toast('Switched to ' + name + '’s tab in ' + pl.terminal);
+      else if (r.how === 'app') toast('Opened ' + pl.terminal + '. ' + name + ' runs' + where);
+      else if (pl.terminal) toast(name + ' runs in ' + pl.terminal + where);
+      else toast(name + ' runs in the background with no window' + where);
+      return;
+    }
+    state.onEx = Object.assign(state.onEx, r);
+    toast(what === 'stop' ? name + ' stopped. It won’t take comments here' : what === 'quit' ? name + ' was asked to quit' : name + ' takes comments again');
+    paintAgent();
+  } catch (e) {
+    toast(e.message);
+  } finally {
+    if (btn.isConnected) btn.disabled = false;
+  }
+}
+async function pickOwner(key) {
+  try {
+    const r = await post('/api/exhibits/' + encodeURIComponent(state.current) + '/owner', { agent: key || null });
+    state.onEx = Object.assign(state.onEx, r);
+    cv.ownerOpen = false;
+    toast(key ? 'Comments without an @mention go to ' + r.owner.name + ' first' : r.owner ? 'The owner is ' + r.owner.name + ', who saved it last' : 'No owner: the first agent to look takes a comment');
+    paintAgent();
+  } catch (e) {
+    toast('Could not change the owner: ' + e.message);
+  }
 }
 function copyText(text) {
   const fallback = () => {
@@ -2308,8 +2400,12 @@ function progressHtml(t) {
   if (p.state === 'changed' && last.author.kind === 'agent' && p.at && last.at >= p.at) return '';
   const who = agentLabel(p.agent);
   const word = progressWord(p.state);
-  const text = p.state === 'waiting' ? word : who + ' · ' + word + (p.state === 'working' && p.note ? ': ' + p.note : '');
+  const text = p.state === 'waiting' ? waitingWord(p) : who + ' · ' + word + (p.state === 'working' && p.note ? ': ' + p.note : '');
   return '<span class="prog ' + p.state + '" title="' + esc(text) + '"><i></i><span>' + esc(text) + '</span></span>';
+}
+/** "Waiting for OpenCode" when the comment @mentions agents, else "Waiting for an agent". */
+function waitingWord(p) {
+  return p.for && p.for.length ? 'Waiting for ' + p.for.map(agentLabel).join(' or ') : progressWord('waiting');
 }
 function progressWord(state) {
   return state === 'waiting' ? 'Waiting for an agent' : state === 'picked' ? 'Picked up' : state === 'working' ? 'Working' : 'Replying';
@@ -2320,7 +2416,7 @@ function progressRow(t) {
   const p = t.progress;
   const av = p.state === 'waiting' ? '<span class="av av-wait" aria-hidden="true"></span>' : avatarHtml({ kind: 'agent', name: p.agent || '' });
   const note = p.state === 'working' && p.note ? '<span class="pg-note">' + esc(p.note) + '</span>' : '';
-  return '<div class="pg ' + p.state + '" role="status">' + av + '<div class="pgb"><span class="st">' + progressWord(p.state) + '</span>' + note + '</div></div>';
+  return '<div class="pg ' + p.state + '" role="status">' + av + '<div class="pgb"><span class="st">' + esc(p.state === 'waiting' ? waitingWord(p) : progressWord(p.state)) + '</span>' + note + '</div></div>';
 }
 /** Agent replies the person unfolded, by thread id + message index. */
 const unfolded = new Set();
@@ -2332,10 +2428,13 @@ function msgsHtml(t, from, arriveFrom) {
     const key = t.id + ':' + i, long = isLong(m), open = unfolded.has(key);
     return '<div class="msg by-' + m.author.kind + (cont ? ' cont' : '') + (arriveFrom != null && i >= arriveFrom ? ' arrive' : '') + '">' + avatarHtml(m.author) +
       '<div class="mb"><div class="mh"><b>' + esc(authorName(m.author)) + '</b><time datetime="' + esc(m.at) + '" title="' + esc(new Date(m.at).toLocaleString()) + '">' + ago(m.at) + '</time></div>' +
-      '<div class="mt' + (long && !open ? ' fold' : '') + '">' + esc(m.body) + '</div>' +
+      '<div class="mt' + (long && !open ? ' fold' : '') + '">' + withMentions(esc(m.body)) + '</div>' +
       (long ? '<button class="more" data-more="' + esc(key) + '" aria-expanded="' + open + '">' + (open ? 'Show less' : 'Show more') + '</button>' : '') + '</div></div>';
   }).join('');
 }
+const MENTION_RE = /(^|[^\\w@])@(claude[ -]?code|claude|codex|cursor|open[ -]?code)(?![\\w-])/gi;
+/** Marks @mentions of agents in escaped comment text. */
+function withMentions(html) { return html.replace(MENTION_RE, (_, pre, name) => pre + '<span class="at-agent">@' + name + '</span>'); }
 function wireMore(root, repaint) {
   root.querySelectorAll('[data-more]').forEach((b) => (b.onclick = () => {
     const k = b.dataset.more;
@@ -2370,7 +2469,7 @@ function paintFeedback() {
         (askingYou(t) && !readOnly() ? decideHtml(t, '<button class="btn" data-status="resolved" data-t="' + t.id + '">Resolve</button>') + '</div>' :
         '<div style="display:flex;gap:6px">' + (t.status === 'resolved' ? '<button class="btn" data-status="open" data-t="' + t.id + '">Reopen</button>' : '<button class="btn" data-status="resolved" data-t="' + t.id + '">Resolve</button>') + '</div></div>')
       : '';
-    return '<li class="' + (on ? 'on' : '') + '"><button class="row" data-thread="' + t.id + '"' + (inline ? ' aria-expanded="' + on + '"' : '') + '>' + (byAgent(t) ? avatarHtml(t.messages[0].author) : '<span class="av ' + t.status + '">' + initial(t) + '</span>') + '<span class="txt"><span>' + esc(t.messages[0].body) + '</span>' + tagsHtml(t) + '<span class="meta">' + (byAgent(t) ? esc(authorName(t.messages[0].author)) + ' · ' : '') + threadMeta(t) + '</span>' + progressHtml(t) + '</span></button>' + extra + '</li>';
+    return '<li class="' + (on ? 'on' : '') + '"><button class="row" data-thread="' + t.id + '"' + (inline ? ' aria-expanded="' + on + '"' : '') + '>' + (byAgent(t) ? avatarHtml(t.messages[0].author) : '<span class="av ' + t.status + '">' + initial(t) + '</span>') + '<span class="txt"><span>' + withMentions(esc(t.messages[0].body)) + '</span>' + tagsHtml(t) + '<span class="meta">' + (byAgent(t) ? esc(authorName(t.messages[0].author)) + ' · ' : '') + threadMeta(t) + '</span>' + progressHtml(t) + '</span></button>' + extra + '</li>';
   }).join('') : '<li class="nothing">' + (state.fbType !== 'all' ? 'None of this type' : state.fbShow === 'open' ? 'Nothing open' : 'Nothing resolved yet') + '</li>';
   list.querySelectorAll('[data-thread]').forEach((b) => (b.onclick = () => openThread(b.dataset.thread)));
   const fb = $('#fb');
@@ -2448,8 +2547,11 @@ function wireSay(root) {
       // Grow with the text up to six lines, then scroll.
       inp.style.height = 'auto';
       inp.style.height = Math.min(inp.scrollHeight, 128) + 'px';
+      mentionPick(inp);
     };
+    inp.onblur = () => setTimeout(() => closeMention(inp), 120);
     inp.onkeydown = (e) => {
+      if (mentionKey(inp, e)) return;
       if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
         e.preventDefault();
         const t = cv.pop && cv.pop.thread && inp.closest('#pop') ? state.detail.comments.find((x) => x.id === cv.pop.thread) : null;
@@ -2461,6 +2563,78 @@ function wireSay(root) {
     };
     btn.onclick = () => say(inp.dataset.say, inp.value);
   });
+}
+// ---- @mentions in the comment box: type @ and pick an agent; the comment then goes only to it.
+const MENTION_AGENTS = [['claude-code', 'Claude Code'], ['codex', 'Codex'], ['cursor', 'Cursor'], ['opencode', 'OpenCode']];
+function mentionQuery(inp) {
+  const before = inp.value.slice(0, inp.selectionStart);
+  const m = before.match(/(^|\\s)@([A-Za-z]*(?: [A-Za-z]*)?)$/);
+  return m ? { q: m[2], start: before.length - m[2].length - 1 } : null;
+}
+function mentionOptions(q) {
+  const live = new Set(((state.onEx && state.onEx.mentionable) || []).filter((m) => m.live).map((m) => m.key));
+  const owner = state.onEx && state.onEx.owner ? state.onEx.owner.agent : null;
+  const n = q.toLowerCase().replace(/[ -]/g, '');
+  return MENTION_AGENTS.filter(([k, name]) => name.toLowerCase().replace(/ /g, '').startsWith(n) || k.startsWith(n))
+    .map(([k, name]) => ({ key: k, name, live: live.has(k), owner: owner === k }))
+    .sort((a, b) => (b.live - a.live) || (b.owner - a.owner));
+}
+function closeMention(inp) {
+  const box = inp.parentNode.querySelector('.mention-pick');
+  if (box) box.remove();
+  inp.removeAttribute('aria-activedescendant');
+}
+function mentionPick(inp) {
+  const mq = mentionQuery(inp);
+  const opts = mq ? mentionOptions(mq.q) : [];
+  // A finished name followed by a space ("@Codex ") closes the list.
+  const done = mq && mq.q.endsWith(' ') && MENTION_AGENTS.some((x) => x[1].toLowerCase() === mq.q.trim().toLowerCase());
+  if (!mq || !opts.length || done) return closeMention(inp);
+  let box = inp.parentNode.querySelector('.mention-pick');
+  const sel = box ? Number(box.dataset.sel || 0) : 0;
+  if (!box) { box = document.createElement('div'); box.className = 'mention-pick'; box.setAttribute('role', 'listbox'); inp.parentNode.appendChild(box); }
+  const i = Math.min(sel, opts.length - 1);
+  box.dataset.sel = String(i);
+  box.innerHTML = opts.map((o, j) => '<button type="button" role="option" aria-selected="' + (j === i) + '" data-mention="' + o.key + '"><span class="av av-agent av-sm">' + agentMark(o.key) + '</span><span>' + esc(o.name) + '</span>' +
+    (o.live ? '<span class="dot on" aria-hidden="true" title="Running"></span>' : o.owner ? '<span class="k">Owner</span>' : '') + '</button>').join('');
+  box.querySelectorAll('[data-mention]').forEach((b) => {
+    b.onmousedown = (e) => e.preventDefault();
+    b.onclick = () => insertMention(inp, b.dataset.mention);
+  });
+}
+function insertMention(inp, key) {
+  const mq = mentionQuery(inp);
+  const name = (MENTION_AGENTS.find((x) => x[0] === key) || [key, key])[1];
+  if (!mq) return;
+  const after = inp.value.slice(inp.selectionStart);
+  inp.value = inp.value.slice(0, mq.start) + '@' + name + ' ' + after.replace(/^ /, '');
+  const at = mq.start + name.length + 2;
+  inp.setSelectionRange(at, at);
+  closeMention(inp);
+  inp.dispatchEvent(new Event('input'));
+  closeMention(inp);
+  inp.focus();
+}
+/** Arrow keys, Enter, Tab and Escape while the @mention list is open. */
+function mentionKey(inp, e) {
+  const box = inp.parentNode.querySelector('.mention-pick');
+  if (!box) return false;
+  const items = [...box.querySelectorAll('[data-mention]')];
+  let i = Number(box.dataset.sel || 0);
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    e.preventDefault();
+    i = (i + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length;
+    box.dataset.sel = String(i);
+    items.forEach((b, j) => b.setAttribute('aria-selected', String(j === i)));
+    return true;
+  }
+  if ((e.key === 'Enter' && !e.shiftKey && !e.isComposing) || e.key === 'Tab') {
+    e.preventDefault();
+    insertMention(inp, items[i].dataset.mention);
+    return true;
+  }
+  if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeMention(inp); return true; }
+  return false;
 }
 async function say(id, text) {
   const body = (text || '').trim();
@@ -2562,6 +2736,9 @@ function paintMenus() {
     am.innerHTML = cv.menu === 'agents' ? agentsMenu() : '';
     am.querySelectorAll('[data-reconnect]').forEach((b) => (b.onclick = () => reconnectAgent(b, b.hasAttribute('data-fresh'))));
     am.querySelectorAll('[data-watch]').forEach((b) => (b.onclick = () => toggleWatch()));
+    am.querySelectorAll('[data-sess]').forEach((b) => (b.onclick = (e) => { e.stopPropagation(); sessionAction(b); }));
+    am.querySelectorAll('[data-ownermenu]').forEach((b) => (b.onclick = (e) => { e.stopPropagation(); cv.ownerOpen = !cv.ownerOpen; paintMenus(); }));
+    am.querySelectorAll('[data-owner]').forEach((b) => (b.onclick = (e) => { e.stopPropagation(); pickOwner(b.dataset.owner); }));
   }
   document.querySelectorAll('[data-menu]').forEach((b) => b.setAttribute('aria-expanded', String(cv.menu === b.dataset.menu)));
   if (!$('#cv')) return;

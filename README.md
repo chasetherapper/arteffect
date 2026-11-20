@@ -88,6 +88,18 @@ Every store also keeps an append-only event log of what happens to its exhibits,
 
 Comments go to an agent working on the exhibit's project: exhibits in the repo's own store, and home-store exhibits that were made or edited from that repo (or folder, outside git). arteffect records that in the home store's `exhibit-repos.json` whenever an agent creates or edits one. An exhibit with no record, such as one made before this existed, goes to no agent on its own: `arteffect feedback check --all` picks those up.
 
+#### Which agent gets a comment
+
+Several agents can run on one project at once (Claude Code in one terminal, OpenCode in another), and each comment goes to one of them:
+
+1. **@mentions.** A comment that names agents (`@OpenCode make it blue`, `@Claude Code`) goes only to them, and replies in that thread follow it. Type `@` in the comment box to pick one. The thread shows "Waiting for OpenCode" until it takes it.
+2. **The owner.** Otherwise the comment goes first to the agent that already has the thread, else to the exhibit's owner: the agent you picked under **Owner** in the agents menu, or by default the last agent that saved a version. While that agent is running, others leave the comment for a minute.
+3. **Anyone.** After that, or when the preferred agent isn't running, the first agent to look takes it. If none is running and waking is on, the watcher wakes the mentioned agent or the owner.
+
+Every agent still sees every thread (`exhibit_feedback_list`, `arteffect feedback list`); only one is handed each comment to act on, and the thread shows who picked it up. The MCP server's comment push only pushes comments routed to its agent. `arteffect feedback check` works out which agent runs it (from the environment or its parent processes), or takes `--agent`.
+
+In the agents menu, each running session has **Show session** (brings its Terminal or iTerm tab to the front, or opens its terminal app, and says where it runs: folder, pid, tty, or that it has no window), **Stop** (it takes no more comments here, and its listening hook ends; **Resume** undoes it) and **Quit** (ends the agent process, after a second click to confirm). Stops are kept in the home store's `stopped.json`; owners in `owners.json`.
+
 Hooks see the environment the agent gives them. Codex runs hooks from its background app-server, so set `ARTEFFECT_HOME` where that starts if you use a custom home store. `--user` writes to the user-level config (`$CLAUDE_CONFIG_DIR` or `~/.claude`, `$CODEX_HOME` or `~/.codex`, `~/.cursor`, `~/.config/opencode`); `--remove` takes arteffect's hooks out again and leaves your other hooks alone. Hooks run the arteffect you installed them with; pass `--command "npx -y arteffect"` for a config you share with your team.
 
 #### Waking an agent that has stopped (opt-in)
