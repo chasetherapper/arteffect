@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Inbox</title>
+<link rel="stylesheet" href="../kit/kit.css"><script src="../kit/kit.js"></script>
+<style>
+  .list { flex: 1; overflow: auto; padding-bottom: 80px; }
+  .grp { display: flex; align-items: center; gap: 8px; height: 34px; padding: 0 20px; font-size: 12px; font-weight: 500; color: var(--muted); position: sticky; top: 0; background: color-mix(in srgb, var(--panel) 92%, transparent); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); z-index: 2; }
+  .grp .n { color: var(--faint); font-weight: 400; }
+  .grp .hint { margin-left: auto; font-weight: 400; color: var(--faint); font-size: 11.5px; }
+  .it { position: relative; display: grid; grid-template-columns: 22px 1fr auto; gap: 12px; align-items: start; margin: 0 8px; padding: 12px 12px; border-radius: 10px; cursor: default; transition: background-color 180ms var(--fade), opacity 260ms var(--fade), transform 320ms var(--move); }
+  .it:hover { background: var(--row-hover); transition-duration: 70ms; }
+  .it.on { background: var(--hover); box-shadow: inset 0 0 0 1px var(--hair); }
+  .it.picked { background: var(--accent-soft); }
+  .it .box { position: absolute; left: -2px; top: 16px; width: 14px; height: 14px; border-radius: 4px; box-shadow: inset 0 0 0 1.25px var(--sep); opacity: 0; transition: opacity 120ms; background: var(--panel); }
+  .it:hover .box, .list.picking .box { opacity: 1; }
+  .it.picked .box { background: var(--accent); box-shadow: none; opacity: 1; }
+  .it .t { font-weight: 600; font-size: 13.5px; letter-spacing: -0.003em; }
+  .it .by { font-size: 12px; color: var(--muted); margin-top: 1px; }
+  .it .ask { margin-top: 7px; font-size: 13px; color: var(--fg); display: flex; gap: 8px; align-items: baseline; }
+  .it .ask::before { content: ""; width: 2px; align-self: stretch; border-radius: 1px; background: var(--sep); flex: none; }
+  .it .qs { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
+  .it .r { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+  .it .time { font-size: 11.5px; color: var(--faint); }
+  .hov { position: absolute; right: 124px; top: 10px; display: flex; gap: 2px; padding: 2px; border-radius: 9px; background: var(--panel); box-shadow: var(--lift); opacity: 0; transform: translateY(2px); transition: opacity 120ms var(--fade), transform 180ms var(--move); }
+  .it:hover .hov, .it.on .hov { opacity: 1; transform: none; }
+  .hov .ib { width: 26px; height: 26px; }
+  .hov .ib svg { width: 15px; height: 15px; }
+  .it.gone { opacity: 0; transform: translateX(24px); }
+  .batch { position: absolute; left: 50%; bottom: 20px; transform: translate(-50%, 20px); opacity: 0; display: flex; align-items: center; gap: 6px; height: 44px; padding: 0 6px 0 14px; border-radius: 13px; background: var(--panel); box-shadow: var(--pop); transition: opacity 180ms var(--fade), transform 320ms var(--move); pointer-events: none; z-index: 30; }
+  .batch.show { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; }
+  .menu { position: absolute; z-index: 40; width: 320px; border-radius: 12px; background: var(--panel); box-shadow: var(--pop); padding: 5px; animation: rise 220ms var(--move); }
+  .menu .h { padding: 7px 9px 5px; font-size: 11.5px; color: var(--faint); font-weight: 500; }
+  .menu .o { display: flex; align-items: center; gap: 9px; height: 32px; padding: 0 9px; border-radius: 8px; cursor: default; }
+  .menu .o:hover, .menu .o.on { background: var(--row-hover); }
+  .menu .o .w { margin-left: auto; color: var(--faint); font-size: 12px; }
+  .peek { position: absolute; inset: 48px 0 0 0; background: color-mix(in srgb, var(--bg) 70%, transparent); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); display: grid; place-items: center; z-index: 35; opacity: 0; pointer-events: none; transition: opacity 180ms var(--fade); }
+  .peek.show { opacity: 1; pointer-events: auto; }
+  .peek .c { border-radius: 14px; overflow: hidden; box-shadow: var(--pop); transform: scale(.96); transition: transform 320ms var(--move); }
+  .peek.show .c { transform: none; }
+  .agents .nav .live { margin-left: auto; width: 6px; height: 6px; box-shadow: none; }
+  .agents .nav .idle { margin-left: auto; width: 6px; height: 6px; border-radius: 50%; background: var(--done); }
+</style></head>
+<body><div class="win" id="win"></div>
+<script>
+  const win = document.getElementById('win');
+  win.innerHTML = K.lights() + `
+  <div class="side"><div class="top"></div>
+    <div class="nav on">${K.ICON.inbox}Review<span class="n" id="cnt"></span></div>
+    <div class="nav">${K.ICON.grid}Library</div>
+    <div class="sec">Agents</div>
+    <div class="agents">
+      <div class="nav">${K.av('claude', 'sm')}Claude Code<span class="live"></span></div>
+      <div class="nav">${K.av('codex', 'sm')}Codex<span class="idle" title="Paused, waiting on you"></span></div>
+      <div class="nav">${K.av('cursor', 'sm')}Cursor<span class="live"></span></div>
+      <div class="nav">${K.av('opencode', 'sm')}OpenCode<span class="idle"></span></div>
+    </div>
+  </div>
+  <div class="main" id="main">
+    <div class="bar"><h1>Review</h1>
+      <div class="seg" style="margin-left:14px" id="tabs"><button aria-pressed="true">For you <span class="n" id="n1"></span></button><button>Later <span class="n" id="n2">1</span></button><button>Answered</button></div>
+      <span class="grow"></span>
+      <div class="seg" id="groupby"><button aria-pressed="true" data-g="urgency">Urgency</button><button data-g="project">Project</button><button data-g="agent">Agent</button></div>
+      <button class="btn pri" style="margin-left:6px">${K.ICON.play}Start review</button>
+    </div>
+    <div class="list" id="list"></div>
+    <div class="batch" id="batch"><span id="bn" style="font-weight:500"></span><span class="faint" style="margin:0 6px">·</span><button class="btn sm pri" id="bApprove">${K.ICON.check}Approve all <span class="kbd">⇧E</span></button><button class="btn sm ghost">Request changes</button><button class="btn sm ghost" id="bLater">Later</button><button class="ib" id="bClear" title="Clear selection (Esc)">${K.ICON.x}</button></div>
+    <div class="peek" id="peek"></div>
+  </div>`;
+
+  const $ = (id) => document.getElementById(id);
+  let items = K.ITEMS.map((x) => ({ ...x })), sel = 0, picked = new Set(), group = 'urgency';
+  const ORDER = { blocking: 0, today: 1, whenever: 2 };
+  const GROUP_NAME = { blocking: 'Waiting on you', today: 'Due today', whenever: 'Whenever you have a minute' };
+  const GROUP_HINT = { blocking: 'Agents paused until you answer', today: '', whenever: 'Held for your 4 PM review' };
+
+  function qchips(it) {
+    const kinds = { choice: 'Pick one', pick: 'Pick two', yesno: 'Yes or no', text: 'Open question', proposal: 'Proposed edit' };
+    return it.questions.map((q) => `<span class="chip">${kinds[q.type]}</span>`).join('');
+  }
+  function sorted() {
+    const key = (it) => group === 'urgency' ? ORDER[it.urgency] + it.urgency : group === 'project' ? it.project : K.AGENTS[it.agent].name;
+    return items.slice().sort((a, b) => key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : 0);
+  }
+  function render() {
+    const list = sorted();
+    let last = null, html = '';
+    list.forEach((it) => {
+      const g = group === 'urgency' ? it.urgency : group === 'project' ? it.project : it.agent;
+      if (g !== last) {
+        const n = list.filter((x) => (group === 'urgency' ? x.urgency : group === 'project' ? x.project : x.agent) === g).length;
+        const label = group === 'urgency' ? GROUP_NAME[g] : group === 'project' ? g : K.AGENTS[g].name;
+        html += `<div class="grp">${group === 'agent' ? K.av(g, 'sm') : group === 'project' ? K.ICON.folder.replace('<svg', '<svg width="14" height="14"') : ''}${label}<span class="n">${n}</span>${group === 'urgency' && GROUP_HINT[g] ? `<span class="hint">${GROUP_HINT[g]}</span>` : ''}</div>`;
+        last = g;
+      }
+      const i = items.indexOf(it);
+      html += `<div class="it ${i === sel ? 'on' : ''} ${picked.has(it.id) ? 'picked' : ''}" data-id="${it.id}">
+        <span class="box"></span>${K.av(it.agent)}
+        <div style="min-width:0"><div class="row"><span class="t ell">${it.title}</span><span class="faint" style="font-size:12px">${it.version}</span></div>
+          <div class="by">${K.AGENTS[it.agent].name} · ${it.project} · ${it.changed}</div>
+          <div class="ask">${it.ask}</div>
+          <div class="qs">${it.urgency !== 'whenever' || group !== 'urgency' ? K.chip(it.urgency).replace('Today', it.due) : ''}${qchips(it)}</div></div>
+        <div class="r"><span class="time">${it.time}</span>${K.thumb(it.thumb, 112, 70)}</div>
+        <div class="hov"><button class="ib" data-a="approve" title="Approve (E)">${K.ICON.check}</button><button class="ib" data-a="changes" title="Request changes (C)">${K.ICON.edit}</button><button class="ib" data-a="later" title="Later (H)">${K.ICON.clock}</button></div>
+      </div>`;
+    });
+    $('list').innerHTML = html || `<div style="display:grid;place-items:center;height:100%;text-align:center"><div><div style="font-size:15px;font-weight:600">You're all caught up</div><div class="muted" style="margin-top:4px">3 agents are working. The next ask will land here.</div></div></div>`;
+    $('list').classList.toggle('picking', picked.size > 0);
+    $('cnt').textContent = items.length || '';
+    $('n1').textContent = items.length;
+    $('batch').classList.toggle('show', picked.size > 0);
+    $('bn').textContent = picked.size + ' selected';
+  }
+  function cur() { return items[sel]; }
+  function remove(ids, verb) {
+    const gone = items.filter((x) => ids.includes(x.id));
+    ids.forEach((id) => { const n = document.querySelector(`.it[data-id="${id}"]`); n && n.classList.add('gone'); });
+    setTimeout(() => {
+      const before = items.slice();
+      items = items.filter((x) => !ids.includes(x.id)); picked.clear();
+      sel = Math.max(0, Math.min(sel, items.length - 1)); render();
+      const agents = [...new Set(gone.map((g) => g.agent))];
+      const msg = verb === 'later' ? `Moved to Later. Back at 4:00 PM.` :
+        agents.length === 1 ? `${verb === 'approve' ? 'Approved' : 'Sent'}. ${K.AGENTS[agents[0]].name} is back at work.` : `Approved ${gone.length}. ${agents.length} agents are back at work.`;
+      K.toast($('main'), agents.map((a) => K.av(a, 'sm')).join('') + msg, () => { items = before; render(); });
+    }, 260);
+  }
+  function laterMenu(anchor) {
+    document.querySelectorAll('.menu').forEach((m) => m.remove());
+    const r = anchor.getBoundingClientRect(), m = document.createElement('div');
+    m.className = 'menu';
+    m.style.left = Math.min(r.left - 120, innerWidth - 300) + 'px'; m.style.top = (r.bottom + 6) + 'px';
+    m.innerHTML = `<div class="h">Show it again…</div>
+      <div class="o on">${K.ICON.play}At my next review<span class="w">4:00 PM</span></div>
+      <div class="o">${K.ICON.done}When ${K.AGENTS[cur().agent].name} finishes the rest<span class="w">Auto</span></div>
+      <div class="o">${K.ICON.clock}Tomorrow morning<span class="w">9:00 AM</span></div>
+      <div class="o">${K.ICON.clock}Pick a time…</div>`;
+    m.querySelectorAll('.o').forEach((o) => o.onclick = () => { m.remove(); remove([cur().id], 'later'); });
+    document.body.appendChild(m);
+    setTimeout(() => addEventListener('click', function off(e) { if (!m.contains(e.target)) { m.remove(); removeEventListener('click', off); } }), 0);
+  }
+  function peek(on) {
+    const p = $('peek');
+    if (on && cur()) p.innerHTML = `<div class="c">${K.thumb(cur().thumb, 760, 475)}</div>`;
+    p.classList.toggle('show', !!on);
+  }
+
+  $('list').addEventListener('click', (e) => {
+    const row = e.target.closest('.it'); if (!row) return;
+    sel = items.findIndex((x) => x.id === row.dataset.id);
+    const a = e.target.closest('[data-a]');
+    if (e.target.classList.contains('box') || e.metaKey) { picked.has(row.dataset.id) ? picked.delete(row.dataset.id) : picked.add(row.dataset.id); render(); return; }
+    if (a) { if (a.dataset.a === 'later') { render(); laterMenu(document.querySelector('.it.on [data-a="later"]')); } else remove([row.dataset.id], a.dataset.a); return; }
+    render();
+  });
+  $('list').addEventListener('dblclick', () => K.toast($('main'), 'Opens in review mode. See the next artboard.'));
+  $('groupby').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; group = b.dataset.g; $('groupby').querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', x === b)); render(); };
+  $('bApprove').onclick = () => remove([...picked], 'approve');
+  $('bLater').onclick = () => remove([...picked], 'later');
+  $('bClear').onclick = () => { picked.clear(); render(); };
+  addEventListener('keydown', (e) => {
+    const order = sorted(); const at = order.indexOf(cur());
+    if (e.key === ' ') { e.preventDefault(); peek(!$('peek').classList.contains('show')); return; }
+    if ($('peek').classList.contains('show') && e.key !== 'ArrowDown' && e.key !== 'j' && e.key !== 'k' && e.key !== 'ArrowUp') peek(false);
+    if (e.key === 'j' || e.key === 'ArrowDown') { const n = order[Math.min(order.length - 1, at + 1)]; sel = items.indexOf(n); render(); if ($('peek').classList.contains('show')) peek(true); }
+    else if (e.key === 'k' || e.key === 'ArrowUp') { const n = order[Math.max(0, at - 1)]; sel = items.indexOf(n); render(); if ($('peek').classList.contains('show')) peek(true); }
+    else if (e.key === 'x') { const id = cur().id; picked.has(id) ? picked.delete(id) : picked.add(id); render(); }
+    else if (e.key === 'E' && picked.size) remove([...picked], 'approve');
+    else if (e.key === 'e' && cur()) remove([cur().id], 'approve');
+    else if (e.key === 'h' && cur()) laterMenu(document.querySelector('.it.on [data-a="later"]'));
+    else if (e.key === 'Escape') { picked.clear(); render(); }
+    else if (e.key === 'Enter') K.toast($('main'), 'Opens in review mode. See the next artboard.');
+  });
+  render();
+</script>
+</body></html>

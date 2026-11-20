@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>C · Desk</title>
+<link rel="stylesheet" href="../kit/kit.css"><script src="../kit/kit.js"></script>
+<style>
+  body { background: var(--bg); background-image: radial-gradient(var(--sep) 1px, transparent 1px); background-size: 20px 20px; }
+  .hud { position: absolute; left: 16px; top: 14px; right: 16px; display: flex; align-items: center; gap: 10px; z-index: 10; }
+  .pill { display: inline-flex; align-items: center; gap: 8px; height: 34px; padding: 0 12px; border-radius: 11px; background: var(--panel); box-shadow: var(--isle); font-size: 12.5px; }
+  .lanes { position: absolute; left: 0; top: 64px; right: 0; bottom: 0; display: flex; gap: 22px; padding: 10px 28px; }
+  .lane { width: 286px; flex: none; }
+  .lane h4 { display: flex; align-items: center; gap: 7px; margin: 0 0 10px 2px; font-size: 12px; font-weight: 600; color: var(--soft); }
+  .lane h4 svg { width: 14px; height: 14px; color: var(--faint); }
+  .card { position: relative; border-radius: 12px; background: var(--panel); box-shadow: var(--isle); padding: 8px; margin-bottom: 14px; cursor: default; transition: transform 320ms var(--move), box-shadow 180ms var(--fade); }
+  .card:hover { transform: translateY(-2px); }
+  .card .who { display: flex; align-items: center; gap: 6px; padding: 8px 4px 2px; font-size: 12px; }
+  .card .q { padding: 2px 4px 4px; font-size: 12.5px; color: var(--soft); }
+  .card .flag { position: absolute; right: 14px; top: 14px; }
+  .card.block { box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--warn) 55%, transparent), var(--isle); }
+  .card.answered { opacity: .5; }
+  .work { border-radius: 12px; padding: 8px; margin-bottom: 14px; background: var(--panel); box-shadow: var(--isle); }
+  .work .ph { height: 150px; border-radius: 7px; }
+  .pop { position: absolute; left: 8px; right: 8px; top: calc(100% - 4px); border-radius: 12px; background: var(--panel); box-shadow: var(--pop); padding: 10px; z-index: 20; animation: rise 260ms var(--move); }
+  .pop textarea { width: 100%; height: 54px; border: 0; resize: none; border-radius: 8px; background: var(--tint); padding: 8px; outline: none; }
+</style></head>
+<body>
+<div class="hud"><div class="pill" id="sum"></div><span class="grow"></span><div class="pill"><span class="faint">Group by</span><b style="font-weight:500">Project</b></div></div>
+<div class="lanes" id="lanes"></div>
+<script>
+  const lanes = {};
+  K.ITEMS.forEach((it) => (lanes[it.project] ||= []).push(it));
+  const working = { storefront: ['opencode', 'Product page, mobile'], arteffect: ['claude', 'Settings, notifications'] };
+  const L = document.getElementById('lanes');
+  L.innerHTML = Object.entries(lanes).map(([p, its]) => `<div class="lane"><h4>${K.ICON.folder}${p}<span class="faint" style="font-weight:400">${its.length}</span></h4>
+    ${its.map((it) => `<div class="card ${it.urgency === 'blocking' ? 'block' : ''}" data-id="${it.id}">${K.thumb(it.thumb, 270, 150)}<span class="flag">${it.urgency === 'blocking' ? K.chip('blocking') : ''}</span>
+      <div class="who">${K.av(it.agent, 'sm')}<b style="font-weight:500">${K.AGENTS[it.agent].name}</b><span class="faint">${it.time}</span></div><div class="q">${it.ask}</div></div>`).join('')}
+    ${working[p] ? `<div class="work"><div class="ph shim"></div><div class="who row" style="padding:10px 4px 4px;font-size:12px">${K.av(working[p][0], 'sm')}<span class="soft">${K.AGENTS[working[p][0]].name} is working on <b style="font-weight:500;color:var(--fg)">${working[p][1]}</b></span></div></div>` : ''}
+  </div>`).join('');
+  const blocking = K.ITEMS.filter((i) => i.urgency === 'blocking').length;
+  document.getElementById('sum').innerHTML = `<span class="live"></span>${K.ITEMS.length} asks on your desk · ${blocking} waiting on you · 2 agents working`;
+  L.addEventListener('click', (e) => {
+    const c = e.target.closest('.card'); if (!c || e.target.closest('.pop')) return;
+    document.querySelectorAll('.pop').forEach((p) => p.remove());
+    const it = K.ITEMS.find((i) => i.id === c.dataset.id);
+    const p = document.createElement('div'); p.className = 'pop';
+    p.innerHTML = `<textarea placeholder="Reply to ${K.AGENTS[it.agent].name}…"></textarea><div class="row" style="margin-top:8px"><button class="btn sm pri">Approve</button><button class="btn sm">Request changes</button><span class="grow"></span><span class="faint" style="font-size:11px">Answers in place</span></div>`;
+    p.querySelectorAll('button').forEach((b) => b.onclick = () => { c.classList.add('answered'); p.remove(); K.toast(document.body, K.av(it.agent, 'sm') + K.AGENTS[it.agent].name + ' is back at work.'); });
+    c.appendChild(p); p.querySelector('textarea').focus();
+  });
+</script>
+</body></html>
