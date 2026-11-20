@@ -20,7 +20,7 @@ export interface Config {
    */
   defaultStore?: 'repo' | 'home';
   /** `arteffect watch`: resume a stopped agent session when someone comments. Off unless enabled. See watch.ts. */
-  watch?: { enabled?: boolean; resume?: Record<string, string[]>; graceMs?: number; exhibits?: Record<string, boolean> };
+  watch?: { enabled?: boolean; resume?: Record<string, string[]>; graceMs?: number; exhibits?: Record<string, boolean>; visible?: boolean };
   /**
    * The viewer's Reconnect button: per agent, the command that resumes a session interactively
    * (argv, placeholders {session} {prompt}), and the terminal to open it in. See reconnect.ts.
