@@ -203,6 +203,11 @@ describe('finding a session', () => {
     expect(placeOf(52565, t).tty).toBeUndefined();
     expect(agentOfArgs('/Applications/Claude.app/Contents/MacOS/Claude')).toBeUndefined();
     expect(agentOfArgs('/Applications/Cursor.app/Contents/MacOS/Cursor')).toBeUndefined();
+    // The Claude app ships the CLI in a bundle of its own.
+    const bundled = '/Users/chase/Library/Application Support/Claude/claude-code/2.1.0/claude.app/Contents/MacOS/claude';
+    expect(agentOfArgs(bundled + ' --output-format stream-json')).toBe('claude-code');
+    const t2: ProcTable = new Map([...t, [52559, { pid: 52559, ppid: 52558, tty: '??', args: bundled }]]);
+    expect(placeOf(52565, t2)).toMatchObject({ agentPid: 52559, agent: 'claude-code', terminal: 'Claude' });
   });
 
   it('knows agents by their program', () => {
