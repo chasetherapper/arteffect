@@ -59,7 +59,7 @@ describe('arteffect watch', () => {
     expect(plans).toHaveLength(1);
     expect(plans[0]).toMatchObject({ exhibit: id, threads: [t.id], agent: 'codex', session: 'thread-abc123' });
     expect(plans[0].argv.slice(0, 4)).toEqual(['codex', 'exec', 'resume', 'thread-abc123']);
-    expect(plans[0].argv[4]).toBe(`New feedback on arteffect exhibit ${id} (thread ${t.id}). Run \`arteffect feedback check\` to read it, then make the change and reply in the thread as it describes.`);
+    expect(plans[0].argv[4]).toBe(`New feedback on arteffect exhibit ${id} (thread ${t.id}). Run \`arteffect feedback check --agent codex\` to read it, then make the change and reply in the thread as it describes.`);
   });
 
   it('skips the exhibit while an agent on its project is live', async () => {

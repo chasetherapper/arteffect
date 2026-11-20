@@ -34,6 +34,8 @@ export interface AgentOnExhibit {
   at: string;
   /** A session id to resume, when one is known. */
   session?: string;
+  /** Its arteffect processes (MCP server, hook waiter): how the viewer finds and stops it. */
+  pids?: number[];
 }
 
 /** A session found in an agent's own session store that worked on the exhibit. */
@@ -136,24 +138,29 @@ export function summarizeAgents(input: SummaryInput): ExhibitAgents {
 
   for (const p of input.presence) {
     if (!on(p.repo)) continue;
-    agents.push({ agent: keyOf(p.agent), name: nameOf(p.agent), state: 'live', folder: canonical(p.repo!), at: p.seenAt });
+    agents.push({ agent: keyOf(p.agent), name: nameOf(p.agent), state: 'live', folder: canonical(p.repo!), at: p.seenAt, pids: [p.pid] });
   }
   for (const w of input.waiters) {
     if (!on(w.repo)) continue;
     // A session with an MCP server shows as live already; listening says more, so it wins.
     const same = agents.find((a) => a.agent === keyOf(w.agent) && a.folder === canonical(w.repo!) && a.state === 'live');
-    const entry: AgentOnExhibit = { agent: keyOf(w.agent), name: nameOf(w.agent), state: 'listening', folder: canonical(w.repo!), at: w.since, ...(w.session && SAFE_ID.test(w.session) ? { session: w.session } : {}) };
-    if (same) Object.assign(same, entry, { at: same.at > entry.at ? same.at : entry.at });
+    const entry: AgentOnExhibit = { agent: keyOf(w.agent), name: nameOf(w.agent), state: 'listening', folder: canonical(w.repo!), at: w.since, ...(w.session && SAFE_ID.test(w.session) ? { session: w.session } : {}), pids: [w.pid] };
+    if (same) Object.assign(same, entry, { at: same.at > entry.at ? same.at : entry.at, pids: [...(same.pids ?? []), w.pid] });
     else agents.push(entry);
   }
   // One entry per agent and folder (several MCP servers from one app are one agent to a person).
-  const seen = new Set<string>();
+  const seen = new Map<string, AgentOnExhibit>();
   const unique = agents
     .sort((a, b) => (a.state === b.state ? b.at.localeCompare(a.at) : a.state === 'listening' ? -1 : 1))
     .filter((a) => {
       const k = `${a.agent}\0${a.folder}`;
-      if (seen.has(k)) return false;
-      seen.add(k);
+      const kept = seen.get(k);
+      if (kept) {
+        // Keep every process, so Stop reaches all of them.
+        kept.pids = [...new Set([...(kept.pids ?? []), ...(a.pids ?? [])])];
+        return false;
+      }
+      seen.set(k, a);
       return true;
     })
     .sort((a, b) => b.at.localeCompare(a.at));

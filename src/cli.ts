@@ -10,6 +10,7 @@ import { watchFeedback } from './channel.js';
 import { findRepoRoot } from './git.js';
 import { homeStorePath, STORE_DIR, Workspace } from './workspace.js';
 import { announce } from './presence.js';
+import { detectAgent } from './routing.js';
 import { HISTORY_REF, REPO_README } from './store.js';
 import { migrateRepo, share, shareStatus, unshare } from './repo-history.js';
 import { existsSync } from 'node:fs';
@@ -18,7 +19,7 @@ import { startViewer } from './viewer/server.js';
 import { DEFAULT_RESUME, readWatchConfig, setExhibitWatch, setWatch, startWatcher, watchActive, watchStatus } from './watch.js';
 import { addComment, checkType, listFeedback, ThreadNotFoundError, updateThread } from './comments.js';
 import { ArteffectError, closest, describeError, exitCodeFor, EXIT, formatError, step, usage } from './errors.js';
-import { claimFeedback, noteRepo, personMessageIds, releaseFeedback, renewLease } from './delivery.js';
+import { claimFeedback, isFor, noteRepo, personMessageIds, releaseFeedback, renewLease } from './delivery.js';
 import { formatThread, tagOf } from './mcp.js';
 import { matchExisting } from './paths.js';
 import { eventFilter, eventSources, formatEvent, tail } from './tail.js';
@@ -361,7 +362,9 @@ async function main(argv: string[]) {
       // The push is best effort: the server can't tell whether the client shows channel
       // events, so it never marks a comment delivered. Hooks and `feedback check` do that.
       const feedbackWs = Workspace.open({ repoPath });
-      watchFeedback(() => feedbackWs, (e) => void notifyFeedback(current, e));
+      // Only comments routed to this agent (its @mention, or it owns the exhibit) are pushed.
+      const me = () => ({ agent: current.server.getClientVersion()?.name ?? 'mcp' });
+      watchFeedback(() => feedbackWs, (e) => void feedbackWs.then((w) => isFor(w, me(), e.thread.id)).then((mine) => (mine ? notifyFeedback(current, e) : undefined), () => {}));
       // Let the viewer show that an agent is connected and can take feedback.
       announce(homeStorePath(), { agent: () => current.server.getClientVersion()?.name, repo: repoPath });
       return;
@@ -727,7 +730,7 @@ async function feedback(ws: Workspace, args: string[], f: Flags) {
       return console.log(items.length ? items.map(formatThread).join('\n\n') : 'No feedback.');
     }
     case 'check': {
-      const h = await claimFeedback(ws, { agent: f.str('agent') ?? 'cli' }, undefined, { scoped: !f.all });
+      const h = await claimFeedback(ws, { agent: f.str('agent') ?? detectAgent() ?? 'cli' }, undefined, { scoped: !f.all });
       return console.log(h.count ? handoverText(h) : 'No new feedback.');
     }
     case 'wait': {
@@ -748,7 +751,7 @@ async function feedback(ws: Workspace, args: string[], f: Flags) {
       const limit = seconds(f.str('timeout'), 540);
       const until = limit ? Date.now() + limit * 1000 : Infinity;
       for (;;) {
-        const h = await claimFeedback(ws, { agent: f.str('agent') ?? 'cli' }, undefined, { scoped: !f.all });
+        const h = await claimFeedback(ws, { agent: f.str('agent') ?? detectAgent() ?? 'cli' }, undefined, { scoped: !f.all });
         if (h.count) return console.log(handoverText(h));
         if (Date.now() >= until) {
           throw new ArteffectError('timeout', `No new feedback in ${limit}s.`, [
