@@ -5,13 +5,17 @@ import { basename, join } from 'node:path';
 import type { AddressInfo } from 'node:net';
 import { marked } from 'marked';
 import { userInfo } from 'node:os';
+import { execFileSync } from 'node:child_process';
 import { addComment, checkType, decideThread, ProposalConflictError, requestRefresh, updateThread } from '../comments.js';
 import { parseCanvas, textOf, type Manifest } from '../manifest.js';
 import { CAD_PAGE, vendorFile } from './cad.js';
 import { renderReact } from '../react.js';
 import { FORMAT_INFO, capabilitiesOf, kindOf } from '../kinds.js';
 import { NotFoundError, VersionConflictError, type ElementAnchor, type ModelAnchor, type Vec3 } from '../store.js';
-import { livePresence } from '../presence.js';
+import { livePresence, liveWaiters } from '../presence.js';
+import { claudeSessionsMentioning, freshPrompt, isScratchFolder, installedTerminals, reconnect, reconnectConfig, reconnectPrompt, sessionResumable, setTerminal, summarizeAgents, terminalId } from '../reconnect.js';
+import { reachesAgent } from '../comments.js';
+import { isWatched, readWatchConfig, setExhibitWatch, setWakeVisible, startWatcher, watchStatus } from '../watch.js';
 import { isFresh, readActivity } from '../activity.js';
 import { deliveries, exhibitRepos, isHeld } from '../delivery.js';
 import { canonical, libraryRepos } from '../repos.js';
@@ -44,6 +48,8 @@ export interface ViewerOptions {
    * one-shot use, like a render check, that only needs the content server.
    */
   live?: boolean;
+  /** Run the comment watcher here when the config turns it on (default: when live). See watch.ts. */
+  watch?: boolean;
 }
 
 export interface Viewer {
@@ -505,12 +511,24 @@ function cleanModel(m: unknown): ModelAnchor | undefined {
   return { part: str(o.part, 200) ?? 'part', face, point, normal: vec3(o.normal), edge, file: str(o.file, 300) };
 }
 
+let cachedName: string | undefined;
+/** The person's display name: git's user.name, then the macOS full name, then the login. */
 function userName(): string {
+  if (cachedName) return cachedName;
+  const run = (cmd: string, args: string[]) => {
+    try {
+      return execFileSync(cmd, args, { encoding: 'utf8', timeout: 1500, stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+    } catch {
+      return '';
+    }
+  };
+  let login = '';
   try {
-    return userInfo().username || 'you';
-  } catch {
-    return 'you';
-  }
+    login = userInfo().username;
+  } catch {}
+  const full = run('git', ['config', '--global', 'user.name']) || (process.platform === 'darwin' ? run('id', ['-F']) : '');
+  cachedName = (full && full !== login ? full : login).slice(0, 100) || 'you';
+  return cachedName;
 }
 
 function send(res: ServerResponse, status: number, body: string | Uint8Array, headers: Record<string, string> = {}) {
@@ -592,6 +610,40 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
   const clients = new Set<ServerResponse>();
   /** Connected agents, as the viewer shows them. */
   const agents = () => livePresence(workspace.home.root).map((a) => ({ agent: a.agent ?? 'agent', repo: a.repo ?? null, since: a.startedAt }));
+
+  /** The terminal Reconnect opens and whether comment wakes open one too, for Settings. */
+  const agentSettings = () => {
+    const t = reconnectConfig().terminal;
+    return { terminal: Array.isArray(t) ? 'custom' : (terminalId(t) ?? null), terminals: installedTerminals(), wakeVisible: !!readWatchConfig().visible };
+  };
+
+  /** Who is on one exhibit now, or who was last, plus its waiting comments and Watch state. */
+  async function exhibitAgents(id: string) {
+    const store = workspace.storeFor(id);
+    const [threads, history, ledger, repos] = await Promise.all([store.comments(id), store.history(id, 200), deliveries(), exhibitRepos()]);
+    const folders = store.repoRoot ? [store.repoRoot] : (repos[id] ?? []);
+    const now = Date.now();
+    const cfg = reconnectConfig();
+    const summary = summarizeAgents({
+      presence: livePresence(workspace.home.root),
+      waiters: liveWaiters(workspace.home.root),
+      folders,
+      deliveries: threads.flatMap((t) => t.messages.map((m) => ledger[m.id]).filter((r) => !!r)),
+      history,
+      // Sessions that opened, edited or talked about this exhibit, from Claude Code's own logs.
+      sessions: folders.flatMap((f) => claudeSessionsMentioning(f, id)),
+      resumable: sessionResumable,
+      freshFolder: store.repoRoot ?? folders.find((f) => existsSync(f) && !isScratchFolder(f)),
+      resume: cfg.resume,
+      fresh: cfg.fresh,
+    });
+    // Comments from people that no agent holds yet.
+    const waiting = threads.filter(reachesAgent).filter((t) => {
+      const m = t.messages[t.messages.length - 1];
+      return m && m.author.kind === 'person' && !isHeld(ledger[m.id], now);
+    }).length;
+    return { ...summary, waiting, watching: isWatched(readWatchConfig(), id) };
+  }
 
   // ---- sandboxed content origin ---------------------------------------------
   const content = createServer(async (req, res) => {
@@ -752,7 +804,16 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
         return;
       }
       if (p === '/api/presence') return json(res, 200, { agents: agents() });
+      if (p === '/api/watch') return json(res, 200, { enabled: !!readConfig().watch?.enabled, wakes: await watchStatus(workspace.home.root) });
+      const ag = p.match(/^\/api\/exhibits\/([a-z0-9-]+)\/agents$/);
+      if (ag) {
+        const out = await exhibitAgents(ag[1]);
+        // A short name for the folder (its last part); the whole path, from ~, on hover.
+        const show = <T extends { folder?: string }>(a: T) => ({ ...a, folder: a.folder ? tildify(a.folder) : undefined, folderName: a.folder ? basename(a.folder) : undefined });
+        return json(res, 200, { ...out, agents: out.agents.map(show), last: out.last ? show(out.last) : undefined });
+      }
       if (p === '/api/settings') return json(res, 200, await readSettings(workspace.home.root));
+      if (p === '/api/agent-settings') return json(res, 200, agentSettings());
       if (p === '/api/setup') return json(res, 200, setupState());
       const logo = p.match(/^\/__arteffect\/logos\/([a-z-]+)\.svg$/);
       if (logo && AGENT_LOGOS[logo[1]]) return send(res, 200, AGENT_LOGOS[logo[1]], { 'content-type': 'image/svg+xml', 'cache-control': 'max-age=86400' });
@@ -825,6 +886,31 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
     const person = { kind: 'person' as const, name: typeof body.name === 'string' && body.name.trim() ? body.name.trim().slice(0, 100) : userName() };
 
     if (p === '/api/settings') return json(res, 200, await updateSettings(workspace.home.root, body));
+    if (p === '/api/agent-settings') {
+      if ('terminal' in body) {
+        if (body.terminal !== null && (typeof body.terminal !== 'string' || !terminalId(body.terminal))) return json(res, 400, { error: 'Unknown terminal' });
+        setTerminal(body.terminal ?? undefined);
+      }
+      if (typeof body.wakeVisible === 'boolean') setWakeVisible(body.wakeVisible);
+      return json(res, 200, agentSettings());
+    }
+    const rc = p.match(/^\/api\/exhibits\/([a-z0-9-]+)\/reconnect$/);
+    if (rc) {
+      // Recomputed here, never taken from the request: the page only says which exhibit.
+      const { last, waiting } = await exhibitAgents(rc[1]);
+      const fresh = body.fresh === true;
+      if (!last || !(fresh ? last.canStartFresh : last.canReconnect)) return json(res, 409, { error: fresh ? 'No agent to start on this exhibit' : 'No session to reconnect on this exhibit' });
+      const r = fresh
+        ? await reconnect({ agent: last.agent, folder: last.folder }, freshPrompt(rc[1], waiting), { fresh: true })
+        : await reconnect(last, reconnectPrompt(rc[1], waiting));
+      return json(res, r.ok ? 200 : r.command ? 200 : 400, r);
+    }
+    const wt = p.match(/^\/api\/exhibits\/([a-z0-9-]+)\/watch$/);
+    if (wt) {
+      if (typeof body.on !== 'boolean') return json(res, 400, { error: 'on is required' });
+      setExhibitWatch(wt[1], body.on);
+      return json(res, 200, { watching: isWatched(readWatchConfig(), wt[1]) });
+    }
     if (p === '/api/repos/rescan') {
       const added = await refreshRepos();
       return json(res, 200, { added, ...(await library()) });
@@ -1082,13 +1168,19 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
       if (cur.mtimeMs !== prev.mtimeMs) schedule();
     });
   }
+  // Resumes stopped agent sessions when someone comments, if the person turned it on
+  // (it checks the config on every tick, so enabling it later needs no restart).
+  const watcher = (opts.watch ?? opts.live !== false) === false ? undefined : startWatcher(workspace);
   // Agents come and go without touching any exhibit, so presence is polled.
-  let lastPresence = JSON.stringify(agents());
+  // Idle sessions listening for comments count too: they change who the header shows.
+  const listening = () => liveWaiters(workspace.home.root).map((w) => [w.agent, w.repo, w.session]);
+  let lastPresence = JSON.stringify([agents(), listening()]);
   const presencePoll = setInterval(() => {
-    const now = JSON.stringify(agents());
+    const list = agents();
+    const now = JSON.stringify([list, listening()]);
     if (now === lastPresence) return;
     lastPresence = now;
-    for (const c of clients) c.write(`event: presence\ndata: ${JSON.stringify({ agents: JSON.parse(now) })}\n\n`);
+    for (const c of clients) c.write(`event: presence\ndata: ${JSON.stringify({ agents: list })}\n\n`);
   }, 3000);
   const heartbeat = setInterval(() => {
     for (const c of clients) c.write(': ping\n\n');
@@ -1110,6 +1202,7 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
     async close() {
       clearInterval(heartbeat);
       clearInterval(presencePoll);
+      watcher?.stop();
       clearInterval(rescan);
       clearTimeout(timer);
       for (const w of watchers) w.close();

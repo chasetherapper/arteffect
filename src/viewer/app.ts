@@ -275,16 +275,19 @@ export const APP_HTML = /* html */ `<!doctype html>
   .msg .more:focus-visible { outline: none; box-shadow: 0 0 0 1.5px var(--accent); }
   /* Where the agent is, as a row in the thread: its mark, one word, and its note. */
   .pg { display: flex; gap: 8px; min-width: 0; padding: 0 4px 6px; animation: msg-in 260ms var(--move); }
-  .pg .av.av-wait { width: 20px; height: 20px; background: none; box-sizing: border-box; border: 1.5px dashed var(--faint); }
-  .pg .pb { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  /* Waiting is a quiet line: a small hollow dot in the avatar column and muted words, nothing that reads as a button. */
+  .pg .av.av-wait { width: 20px; height: 20px; background: none; position: relative; }
+  .pg .av.av-wait::before { content: ''; width: 7px; height: 7px; border-radius: 50%; box-sizing: border-box; border: 1.5px solid var(--faint); animation: pg-wait 2.4s var(--fade) infinite; }
+  @keyframes pg-wait { 0%, 100% { opacity: .55; } 50% { opacity: 1; } }
+  .pg .pgb { flex: 1; min-width: 0; display: flex; flex-direction: column; }
   .pg .st { font-size: 12.5px; line-height: 20px; color: var(--soft); }
-  .pg.waiting .st { color: var(--muted); }
+  .pg.waiting .st { color: var(--muted); font-size: 12px; }
   .pg .pg-note { font-size: 12px; line-height: 1.45; color: var(--muted); word-break: break-word; }
   .pg.working .st { background: linear-gradient(90deg, var(--muted) 0%, var(--muted) 38%, var(--fg) 50%, var(--muted) 62%, var(--muted) 100%); background-size: 260% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: pg-shine 1.9s linear infinite; }
   .pg.working .av-agent { animation: pg-beat 1.6s var(--fade) infinite; }
   @keyframes pg-shine { from { background-position: 100% 0; } to { background-position: 0% 0; } }
   @keyframes pg-beat { 0%, 100% { box-shadow: 0 0 0 0.5px var(--hair), 0 0 0 0 color-mix(in srgb, var(--accent) 35%, transparent); } 60% { box-shadow: 0 0 0 0.5px var(--hair), 0 0 0 5px transparent; } }
-  @media (prefers-reduced-motion: reduce) { .pg, .msg.arrive, .pg .st, .pg .av-agent { animation: none !important; } .pg.working .st { color: var(--soft); background: none; } }
+  @media (prefers-reduced-motion: reduce) { .pg, .msg.arrive, .pg .st, .pg .av-agent, .pg .av-wait::before { animation: none !important; } .pg.working .st { color: var(--soft); background: none; } }
   .prog { display: inline-flex; align-items: baseline; gap: 6px; font-size: 12px; color: var(--soft); min-width: 0; }
   .cv-pop > .prog { padding: 2px 4px 6px 32px; }
   .prog i { width: 7px; height: 7px; transform: translateY(-1px); border-radius: 50%; flex: none; background: var(--done); }
@@ -328,6 +331,9 @@ export const APP_HTML = /* html */ `<!doctype html>
   .isles .vm { padding: 0 8px 0 9px; }
   .isles .vm > svg { color: var(--soft); }
   .isles .vm b { font-weight: 600; }
+  .isles .vm .pc { display: inline-flex; align-items: center; justify-content: center; min-width: 16px; height: 16px; margin-left: -1px; padding: 0 4.5px; box-sizing: border-box; border-radius: 8px; background: var(--tint2); color: var(--muted); font-size: 10.5px; font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums; transition: background-color 180ms var(--fade); }
+  .isles .vm[aria-expanded="true"] .pc { background: var(--panel); }
+  .isles .vm[aria-expanded="true"] .pc::after { display: none; }
   .isles .vm .chev { display: flex; color: var(--faint); transition: transform 200ms var(--move); }
   .isles .vm[aria-expanded="true"] .chev { transform: rotate(180deg); }
   .isles .ib:hover, .isles .tb:hover, .isles .vm:hover { background: var(--tint); color: var(--fg); transition-duration: 70ms; }
@@ -352,6 +358,39 @@ export const APP_HTML = /* html */ `<!doctype html>
   .cbtn .dot { display: none; position: relative; width: 6px; height: 6px; box-shadow: none; }
   .cbtn .dot.on { display: block; background: var(--live); box-shadow: none; }
   .cbtn .dot.on::after { content: ""; position: absolute; inset: -4px; border-radius: 50%; background: var(--live); opacity: 0; animation: live 2.4s ease-out infinite; }
+  /* agents on this exhibit: logos and a live dot, or the last one greyed with when */
+  #achip { display: inline-flex; align-items: center; }
+  #achip .sep { flex: none; width: 1px; height: 16px; margin: 0 4px; background: var(--hair2); }
+  .achip { gap: 6px !important; padding: 0 7px !important; }
+  .achip .alogos { display: inline-flex; }
+  .achip .alogos .av + .av { margin-left: -5px; box-shadow: 0 0 0 1.5px var(--isle-bg), 0 0 0 2px var(--hair); }
+  .achip:not(.on) .alogos { filter: grayscale(1); opacity: 0.55; }
+  .achip .when { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+  .achip .dot { width: 6px; height: 6px; box-shadow: none; }
+  .amenu { width: 300px; padding: 6px; }
+  .amenu .arow { display: flex; align-items: center; gap: 10px; padding: 7px 8px; }
+  .amenu .arow .at { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .amenu .arow .at b { font-weight: 600; }
+  .amenu .arow .at span { color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .amenu .arow.gone .av { filter: grayscale(1); opacity: 0.6; }
+  .amenu .arow .dot { width: 6px; height: 6px; box-shadow: none; }
+  /* Reconnect reads as a menu action, not a primary button: an icon, the verb, and what it does. */
+  .amenu .abtn { color: var(--accent); font-weight: 500; }
+  .amenu .abtn svg { color: var(--accent); }
+  .amenu .abtn .k { font-weight: 400; }
+  .amenu .anote { margin-top: -4px; padding: 0 10px 6px 38px; color: var(--muted); font-size: 12px; line-height: 1.4; }
+  .amenu .abtn:disabled { opacity: 0.5; cursor: default; }
+  .amenu .awatch { height: auto !important; padding: 8px 10px !important; white-space: normal !important; align-items: center; }
+  .amenu .awatch[aria-checked="true"] { background: none; }
+  .amenu .awatch[aria-checked="true"]:hover { background: var(--hover); }
+  .amenu .awatch > span:first-child { display: flex; flex-direction: column; gap: 1px; }
+  .amenu .awatch b { font-weight: 500; }
+  .amenu .awatch .sub { color: var(--muted); font-size: 12px; line-height: 1.35; }
+  .achip[aria-expanded="true"]::after { display: none; }
+  .amenu .tgl { flex: none; position: relative; width: 28px; height: 16px; border-radius: 8px; background: var(--track); box-shadow: inset 0 0 0 1px var(--hair2); transition: background-color 160ms var(--fade); }
+  .amenu .tgl::after { content: ""; position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgb(0 0 0 / 25%); transition: transform 180ms var(--move); }
+  .amenu [aria-checked="true"] .tgl { background: var(--accent); box-shadow: none; }
+  .amenu [aria-checked="true"] .tgl::after { transform: translateX(12px); }
   @keyframes live { 0% { transform: scale(.4); opacity: .35; } 70% { transform: scale(1); opacity: 0; } 100% { opacity: 0; } }
   /* The dock: what the pointer does, one mode at a time. One thumb glides to the active mode. */
   .dock { position: absolute; bottom: 16px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 2px; height: 44px; padding: 4px; border-radius: 16px; background: var(--isle-bg); box-shadow: var(--isle); white-space: nowrap; }
@@ -607,6 +646,8 @@ export const APP_HTML = /* html */ `<!doctype html>
   .sw input:checked { background: var(--accent); }
   .sw input:checked::after { left: 16px; }
   .sw input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .sel { flex: none; height: 30px; padding: 0 26px 0 10px; border: 0; border-radius: 8px; background: var(--hover) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10' viewBox='0 0 24 24' fill='none' stroke='%23888' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat right 9px center; color: var(--fg); appearance: none; -webkit-appearance: none; cursor: pointer; }
+  .sel:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
   @media (max-width: 760px) {
     body { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
@@ -693,6 +734,7 @@ const I = {
 /** Toolbar icons: 16px at a 1.5 stroke (the dock draws them at 18). */
 const sv = (d, n) => '<svg width="' + (n || 16) + '" height="' + (n || 16) + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + '</svg>';
 const J = {
+  reconnect: sv('<rect x="3.5" y="5" width="17" height="14" rx="2.5"/><path d="M7.5 10l2.5 2-2.5 2M12.5 14h4"/>', 15),
   clock: sv('<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>', 15),
   chev: sv('<path d="M7 10l5 5 5-5"/>', 12),
   pointer: sv('<path d="M6 4l13 6.5-5.6 1.9L11.5 18z"/>', 18),
@@ -733,7 +775,7 @@ const TYPE_ICON = {
   image: ti('<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 17l-5-5-9 8"/>'),
   pdf: ti('<path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5"/><path d="M9 13h1.5a1.5 1.5 0 0 1 0 3H9v-3zM9 16v2"/>'),
 };
-const state = { exhibits: [], repos: [], repoFilter: null, agents: [], contentOrigin: '', q: '', current: null, detail: null, version: null, tab: 'preview', diffFor: null, fbShow: 'open', fbType: 'all', openThread: null, picking: false, pick: null,
+const state = { exhibits: [], repos: [], repoFilter: null, agents: [], onEx: null, contentOrigin: '', q: '', current: null, detail: null, version: null, tab: 'preview', diffFor: null, fbShow: 'open', fbType: 'all', openThread: null, picking: false, pick: null,
   // How each type is shown, set from the exhibit bar.
   view: { width: 'desktop', md: 'rendered', bg: 'checker', data: 'table', cad: 'model', shade: 'solid', cbg: 'light' },
   // A PDF's page count and the page in view, as its frame reports them.
@@ -814,20 +856,133 @@ function writeHash() {
 }
 
 // ---- agents -------------------------------------------------------------------
+// state.onEx: who is on the open exhibit (from /api/exhibits/:id/agents), or null until loaded.
 function agentName() {
-  const names = [...new Set(state.agents.map((x) => agentLabel(x.agent)))];
+  const list = state.onEx ? state.onEx.agents : state.agents;
+  const names = [...new Set(list.map((x) => state.onEx ? x.name : agentLabel(x.agent)))];
   if (!names.length) return null;
   return names[0] + (names.length > 1 ? ' +' + (names.length - 1) : '');
 }
 function agentTitle() {
   const name = agentName();
-  return name ? name + ' is connected and will pick up comments now' : 'No agent is connected. Comments wait until one checks in';
+  const o = state.onEx;
+  if (name && o && o.agents.every((a) => a.state === 'listening')) return name + ' is waiting and wakes when you comment';
+  if (name) return name + ' is on this exhibit and will pick up comments now';
+  if (o && o.last && o.watching && o.last.canReconnect) return 'Comments wake ' + o.last.name + ' again';
+  return 'No agent is on this exhibit. Comments wait until one checks in';
 }
 function paintAgent() {
   const b = document.querySelector('.cbtn');
-  if (!b) return;
-  b.dataset.tip = agentTitle();
-  b.querySelector('.dot').classList.toggle('on', !!agentName());
+  if (b) {
+    b.dataset.tip = agentTitle();
+    b.querySelector('.dot').classList.toggle('on', !!agentName());
+  }
+  const chip = $('#achip');
+  if (chip) chip.outerHTML = agentsChipHtml();
+  wireAgentsChip();
+  if (cv.menu === 'agents') paintMenus();
+}
+let agentsSeq = 0;
+/** Fetches who is on the open exhibit; cheap, so it runs on every presence or comment change. */
+async function loadExAgents() {
+  const id = state.current;
+  const seq = ++agentsSeq;
+  if (!id) { state.onEx = null; return; }
+  try {
+    const r = await api('/api/exhibits/' + encodeURIComponent(id) + '/agents');
+    if (seq !== agentsSeq || id !== state.current) return;
+    state.onEx = r;
+    paintAgent();
+  } catch {}
+}
+const agentMark = (key) => key && key !== 'agent' ? '<img src="' + LOGO(key) + '" alt="">' : I.spark;
+/** Top right, before Comments: the agents on this exhibit with a live dot, or the last one, greyed. */
+function agentsChipHtml() {
+  const o = state.onEx;
+  const live = o ? o.agents : [];
+  if (!o || (!live.length && !o.last)) return '<span id="achip" hidden></span>';
+  const list = live.length ? live : [o.last];
+  const keys = [...new Set(list.map((a) => a.agent))].slice(0, 3);
+  const names = [...new Set(list.map((a) => a.name))];
+  const tip = live.length
+    ? names.join(', ') + (live.every((a) => a.state === 'listening') ? ' waiting for comments' : names.length > 1 ? ' are here' : ' is here')
+    : o.last.name + ' was here ' + agoLong(o.last.at);
+  return '<span class="menuwrap" id="achip"><button class="tb achip tip-end' + (live.length ? ' on' : '') + '" data-menu="agents" aria-haspopup="menu" aria-expanded="' + (cv.menu === 'agents') + '" aria-label="' + esc(tip) + '" data-tip="' + esc(tip) + '">' +
+    '<span class="alogos">' + keys.map((k) => '<span class="av av-agent av-sm">' + agentMark(k) + '</span>').join('') + '</span>' +
+    (live.length ? '<span class="dot on" aria-hidden="true"></span>' : '<span class="when">' + esc(agoLong(o.last.at)) + '</span>') +
+    '</button><div id="agentsmenu"></div><span class="sep"></span></span>';
+}
+function wireAgentsChip() {
+  const b = document.querySelector('#achip [data-menu]');
+  if (b) b.onclick = () => { cv.menu = cv.menu === 'agents' ? null : 'agents'; paintMenus(); };
+}
+function agentRow(a) {
+  const what = a.state === 'live' ? 'Working' : a.state === 'listening' ? 'Waiting for comments' : 'Last here ' + agoLong(a.at);
+  const where = a.folder ? ' in ' + esc(a.folderName || a.folder) : '';
+  return '<div class="arow' + (a.state === 'last' ? ' gone' : '') + '"><span class="av av-agent">' + agentMark(a.agent) + '</span>' +
+    '<span class="at"><b>' + esc(a.name) + '</b><span' + (a.folder ? ' title="' + esc(a.folder) + '"' : '') + '>' + esc(what) + where + '</span></span>' +
+    (a.state === 'last' ? '' : '<span class="dot on" aria-hidden="true"></span>') + '</div>';
+}
+function agentsMenu() {
+  const o = state.onEx;
+  if (!o) return '';
+  const last = o.last;
+  const who = last ? last.name : 'the last agent';
+  return '<div class="menu r amenu" role="menu">' +
+    (o.agents.length ? '<div class="mhead">On this exhibit</div>' + o.agents.map(agentRow).join('') : '') +
+    (last ? agentRow(last) +
+      (last.canReconnect
+        ? '<button class="abtn" role="menuitem" data-reconnect>' + J.reconnect + '<span>Reconnect</span></button>'
+        : '<div class="anote">' + (last.why === 'gone' ? 'Its session is gone, so it can’t be resumed.' : 'No session was recorded to resume.') + '</div>' +
+          (last.canStartFresh ? '<button class="abtn" role="menuitem" data-reconnect data-fresh>' + J.reconnect + '<span>Start a new ' + esc(last.name) + ' session</span></button>' : '')) : '') +
+    '<div class="msep"></div>' +
+    '<button role="menuitemcheckbox" aria-checked="' + !!o.watching + '" data-watch class="awatch"><span><b>Wake on new comments</b><span class="sub">' +
+      (o.agents.length ? 'When no agent is here, a comment resumes ' + esc(o.agents[0].name) : last && !last.canReconnect ? 'Starts working once an agent takes a comment here' : 'A comment resumes ' + esc(who) + ' in the background') +
+    '</span></span><span class="tgl" aria-hidden="true"></span></button>' +
+    '</div>';
+}
+function copyText(text) {
+  const fallback = () => {
+    const t = document.createElement('textarea');
+    t.value = text; t.style.position = 'absolute'; t.style.opacity = '0';
+    document.body.appendChild(t); t.select();
+    try { document.execCommand('copy'); } catch {}
+    t.remove();
+  };
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(() => toast('Copied. Paste it in a terminal'), () => { fallback(); toast('Copied. Paste it in a terminal'); });
+  else { fallback(); toast('Copied. Paste it in a terminal'); }
+}
+async function reconnectAgent(btn, fresh) {
+  const o = state.onEx;
+  if (!o || !o.last) return;
+  if (btn) btn.disabled = true;
+  try {
+    const r = await post('/api/exhibits/' + encodeURIComponent(state.current) + '/reconnect', fresh ? { fresh: true } : {});
+    cv.menu = null; paintMenus();
+    if (r.ok) toast((fresh ? 'Started ' : 'Opened ') + o.last.name + ' in a new terminal window');
+    else toast((r.error || 'Could not open a terminal') + '.', r.command ? { label: 'Copy command', run: () => copyText(r.command) } : undefined);
+  } catch (e) {
+    toast('Could not reconnect: ' + e.message);
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+async function toggleWatch() {
+  const o = state.onEx;
+  if (!o) return;
+  const on = !o.watching;
+  o.watching = on;
+  paintMenus();
+  try {
+    const r = await post('/api/exhibits/' + encodeURIComponent(state.current) + '/watch', { on });
+    o.watching = r.watching;
+    toast(r.watching ? 'New comments here will wake ' + (o.last ? o.last.name : 'the last agent') : 'Comments here won’t wake anyone');
+  } catch (e) {
+    o.watching = !on;
+    toast('Could not change it: ' + e.message);
+  }
+  paintMenus();
+  paintAgent();
 }
 
 // ---- list ---------------------------------------------------------------------
@@ -1395,6 +1550,8 @@ function togglePicker(on) {
 let appSettings = null;
 async function openSettings() {
   if (APP && !appSettings) { try { appSettings = await api('/api/settings'); } catch { appSettings = null; } }
+  let ag = null;
+  try { ag = await api('/api/agent-settings'); } catch {}
   const n = (appSettings && appSettings.notify) || {};
   const sw = (key, label, hint) => '<label class="sw"><span class="t"><span>' + label + '</span><span class="meta">' + hint + '</span></span><input type="checkbox" role="switch" data-notify="' + key + '"' + (n[key] !== false ? ' checked' : '') + '></label>';
   $('#modal').innerHTML = '<div class="modal-bg" id="modalbg"><div class="modal" role="dialog" aria-modal="true" aria-labelledby="settings-h">' +
@@ -1404,6 +1561,14 @@ async function openSettings() {
       '<button class="choice" role="radio" data-tabs="horizontal" aria-checked="' + horizontal() + '"><span class="mini h" aria-hidden="true"><span style="display:flex;gap:3px;height:12px"><i style="width:28%;background:var(--panel);border-radius:3px 3px 0 0"></i><i style="width:22%;margin-bottom:3px"></i><i style="width:22%;margin-bottom:3px"></i></span><span class="p" style="border-radius:0 4px 4px 4px"></span></span><b>Horizontal</b><span>Open exhibits as tabs along the top, with the actions beside them. More room for the exhibit.</span></button>' +
     '</div></section>' +
     '<section><h3>Agents and folders</h3><div class="sw" style="cursor:default"><span class="t"><span>Connect agents, or change where exhibits live</span><span class="meta">Runs setup again. Same as arteffect setup in a terminal.</span></span><button class="ob-btn2" type="button" data-opensetup>Open setup</button></div></section>' +
+    (ag && ag.terminals.length ? '<section><h3>Reconnecting agents</h3>' +
+      '<div class="sw" style="cursor:default"><span class="t"><span>Terminal</span><span class="meta">Where Reconnect opens an agent’s session</span></span><select class="sel" data-terminal aria-label="Terminal">' +
+        (ag.terminal === 'custom' ? '<option value="custom" selected>Custom (from config)</option>' : '') +
+        ag.terminals.map((t, i) => '<option value="' + esc(t.id) + '"' + (ag.terminal === t.id || (!ag.terminal && i === 0) ? ' selected' : '') + '>' + esc(t.name) + '</option>').join('') +
+        (ag.terminal && ag.terminal !== 'custom' && !ag.terminals.some((t) => t.id === ag.terminal) ? '<option value="' + esc(ag.terminal) + '" selected>' + esc(ag.terminal) + '</option>' : '') +
+      '</select></div>' +
+      '<label class="sw"><span class="t"><span>Open a window when a comment wakes an agent</span><span class="meta">Otherwise it picks up in the background. For exhibits set to wake on new comments.</span></span><input type="checkbox" role="switch" data-wakevisible' + (ag.wakeVisible ? ' checked' : '') + '></label>' +
+    '</section>' : '') +
     (APP && appSettings ? '<section><h3>Notifications</h3>' +
       sw('replies', 'When an agent replies to a comment', 'Only while the window is in the background') +
       sw('exhibits', 'When an agent makes a new exhibit', 'Opens it when you come back') +
@@ -1422,6 +1587,17 @@ async function openSettings() {
     try { appSettings = await post('/api/settings', next); } catch (e) { inp.checked = !inp.checked; toast('Could not save: ' + e.message); }
   }));
   bg.querySelector('[data-opensetup]').onclick = () => { closeSettings(); openOnboarding(2, null, true); };
+  const tsel = bg.querySelector('[data-terminal]');
+  if (tsel) tsel.onchange = async () => {
+    if (tsel.value === 'custom') return;
+    // The first choice is the default, so picking it clears the setting.
+    const first = ag.terminals[0] && ag.terminals[0].id;
+    try { ag = await post('/api/agent-settings', { terminal: tsel.value === first ? null : tsel.value }); } catch (e) { toast('Could not save: ' + e.message); }
+  };
+  const wv = bg.querySelector('[data-wakevisible]');
+  if (wv) wv.onchange = async () => {
+    try { ag = await post('/api/agent-settings', { wakeVisible: wv.checked }); } catch (e) { wv.checked = !wv.checked; toast('Could not save: ' + e.message); }
+  };
   bg.querySelector('[data-tabs="' + prefs.tabs + '"]').focus();
 }
 function closeSettings() { $('#modal').innerHTML = ''; }
@@ -1439,7 +1615,7 @@ function readOnly() { return !!state.version && state.version !== state.detail.v
 
 async function select(id, version, tab) {
   const from = state.current;
-  if (id !== state.current) { state.openThread = null; cv.pop = null; state.edit = null; state.pdf = null; }
+  if (id !== state.current) { state.openThread = null; cv.pop = null; state.edit = null; state.pdf = null; state.onEx = null; if (cv.menu === 'agents') cv.menu = null; }
   state.current = id;
   if (id && !prefs.open.includes(id)) {
     const at = prefs.open.indexOf(from);
@@ -1460,6 +1636,7 @@ async function select(id, version, tab) {
   }
   state.diffFor = state.version || state.detail.version;
   render();
+  loadExAgents();
 }
 
 function renderEmpty() {
@@ -1548,7 +1725,7 @@ function whereHtml() {
   let out = '<div class="menuwrap"><button class="vm" data-menu="versions" aria-haspopup="menu" aria-expanded="false" aria-label="' + esc(v.label + (when ? ', ' + when : '') + '. Versions and history') + '">' + J.clock + '<b>' + esc(v.label) + '</b>' + (readOnly() ? '<span class="old">Old</span>' : '') + '<span class="chev">' + J.chev + '</span></button><div id="versionsmenu"></div></div>';
   if (state.tab !== 'history') out += liveHtml();
   if (state.detail.manifest.type === 'pdf' && state.tab !== 'history') out += SEP + '<span id="pdfpages" class="pdfp">' + pdfPagesHtml() + '</span>';
-  if (isCanvas() && state.tab !== 'history' && state.detail.canvas.pages.length > 1) out += SEP + '<div class="menuwrap"><button class="vm" data-menu="pages" aria-haspopup="menu" aria-expanded="false"><span id="pagename"></span><span class="chev">' + J.chev + '</span></button><div id="pagesmenu"></div></div>';
+  if (isCanvas() && state.tab !== 'history' && state.detail.canvas.pages.length > 1) out += SEP + '<div class="menuwrap"><button class="vm" data-menu="pages" aria-haspopup="menu" aria-expanded="false"><span id="pagename"></span><span class="pc" id="pagecount"></span><span class="chev">' + J.chev + '</span></button><div id="pagesmenu"></div></div>';
   return out;
 }
 /** An open refresh request (the Refresh button's comment thread), if there is one. */
@@ -1612,7 +1789,7 @@ function showHtml() {
 function talkHtml() {
   const n = openCount(), fresh = newCount();
   const cnt = fresh ? '<span class="n new">' + fresh + ' new</span>' : '<span class="n"' + (n ? '' : ' hidden') + '>' + n + '</span>';
-  return '<button class="tb cbtn tip-end" data-tab="comments" aria-label="Comments, ' + n + ' open" data-tip="' + esc(agentTitle()) + '">' + J.commentSm + '<span class="lbl">Comments</span>' + cnt + '<span class="dot' + (agentName() ? ' on' : '') + '" aria-hidden="true"></span></button>' + SEP +
+  return agentsChipHtml() + '<button class="tb cbtn tip-end" data-tab="comments" aria-label="Comments, ' + n + ' open" data-tip="' + esc(agentTitle()) + '">' + J.commentSm + '<span class="lbl">Comments</span>' + cnt + '<span class="dot' + (agentName() ? ' on' : '') + '" aria-hidden="true"></span></button>' + SEP +
     '<div class="menuwrap"><button class="ib tip-end" data-menu="more" aria-haspopup="menu" aria-expanded="false" aria-label="More" data-tip="More">' + J.more + '</button><div id="moremenu"></div></div>';
 }
 // 5, bottom right: how close, on what background. Documents scroll instead.
@@ -2143,7 +2320,7 @@ function progressRow(t) {
   const p = t.progress;
   const av = p.state === 'waiting' ? '<span class="av av-wait" aria-hidden="true"></span>' : avatarHtml({ kind: 'agent', name: p.agent || '' });
   const note = p.state === 'working' && p.note ? '<span class="pg-note">' + esc(p.note) + '</span>' : '';
-  return '<div class="pg ' + p.state + '" role="status">' + av + '<div class="pb"><span class="st">' + progressWord(p.state) + '</span>' + note + '</div></div>';
+  return '<div class="pg ' + p.state + '" role="status">' + av + '<div class="pgb"><span class="st">' + progressWord(p.state) + '</span>' + note + '</div></div>';
 }
 /** Agent replies the person unfolded, by thread id + message index. */
 const unfolded = new Set();
@@ -2380,11 +2557,23 @@ function paintMenus() {
     mm.querySelectorAll('[data-openext]').forEach((a) => (a.onclick = () => { cv.menu = null; paintMenus(); }));
     mm.querySelectorAll('[data-export]').forEach((b) => (b.onclick = () => { cv.menu = null; paintMenus(); exportPng(b.dataset.export || undefined); }));
   }
+  const am = $('#agentsmenu');
+  if (am) {
+    am.innerHTML = cv.menu === 'agents' ? agentsMenu() : '';
+    am.querySelectorAll('[data-reconnect]').forEach((b) => (b.onclick = () => reconnectAgent(b, b.hasAttribute('data-fresh'))));
+    am.querySelectorAll('[data-watch]').forEach((b) => (b.onclick = () => toggleWatch()));
+  }
   document.querySelectorAll('[data-menu]').forEach((b) => b.setAttribute('aria-expanded', String(cv.menu === b.dataset.menu)));
   if (!$('#cv')) return;
   const pages = state.detail.canvas.pages;
   const pn = $('#pagename');
   if (pn) pn.textContent = currentPage().name;
+  const pc = $('#pagecount');
+  if (pc) {
+    pc.textContent = String(pages.length);
+    pc.dataset.tip = pages.length + ' pages';
+    pc.closest('button').setAttribute('aria-label', currentPage().name + ', page ' + (pages.findIndex((p) => p.id === cv.page) + 1) + ' of ' + pages.length);
+  }
   const pm = $('#pagesmenu');
   if (pm) {
     pm.innerHTML = cv.menu === 'pages' ? '<div class="menu l" role="menu">' + pages.map((p) => '<button role="menuitemradio" aria-checked="' + (p.id === cv.page) + '" data-page="' + esc(p.id) + '"><span>' + esc(p.name) + '</span><span class="k">' + p.artboards.length + '</span></button>').join('') + '</div>' : '';
@@ -2778,6 +2967,7 @@ async function refresh(ids) {
   if (ids.length && !ids.includes(state.current)) return;
   let detail;
   try { detail = await api(detailUrl()); } catch { return select(null); }
+  loadExAgents();
   const sig = (d) => d.version + '|' + (d.comments || []).map((t) => t.id + t.updatedAt + (t.progress ? t.progress.state + (t.progress.at || '') + (t.progress.note || '') : '')).join(',');
   if (state.detail && sig(detail) === sig(state.detail)) return;
   const sameVersion = state.detail && detail.version === state.detail.version;
@@ -2823,7 +3013,7 @@ function connect() {
     if (boot && boot !== id) return location.reload();
     boot = id;
   });
-  es.addEventListener('presence', (e) => { state.agents = JSON.parse(e.data).agents || []; paintAgent(); });
+  es.addEventListener('presence', (e) => { state.agents = JSON.parse(e.data).agents || []; paintAgent(); loadExAgents(); });
   es.addEventListener('changed', (e) => refresh(JSON.parse(e.data).ids));
   // Catch up when the tab comes back into view, in case an event was missed.
   document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh([]); });

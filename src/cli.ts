@@ -15,6 +15,7 @@ import { migrateRepo, share, shareStatus, unshare } from './repo-history.js';
 import { existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { startViewer } from './viewer/server.js';
+import { DEFAULT_RESUME, readWatchConfig, setExhibitWatch, setWatch, startWatcher, watchActive, watchStatus } from './watch.js';
 import { addComment, checkType, listFeedback, ThreadNotFoundError, updateThread } from './comments.js';
 import { ArteffectError, closest, describeError, exitCodeFor, EXIT, formatError, step, usage } from './errors.js';
 import { claimFeedback, noteRepo, personMessageIds, releaseFeedback, renewLease } from './delivery.js';
@@ -57,7 +58,7 @@ import {
 const HELP = `arteffect ${SERVER_VERSION}: version and review exhibits made by any agent
 
 Start here:
-  arteffect setup [--yes] [--agent <id>] [--remove] [--json]
+  arteffect setup [--yes] [--agent <id>] [--remove] [--json] [--watch]
                                      Pick where exhibits live, connect the agents on this machine
                                      (MCP server + hooks), and check that they work
   arteffect doctor                   Check every connected agent
@@ -86,7 +87,8 @@ Usage:
                                      save the model it exports as a new version
   arteffect write <id> <file|dir>... [--delete path] [--base v] [--summary s]
                                      Save local files into an exhibit as a new version (a CAD model's
-                                     changed source script is rebuilt into the same version)
+                                     changed source script is rebuilt into the same version). --base is
+                                     the version you edited (from show): if it changed since, nothing is saved
   arteffect edit <id> --file <path> --find <old> --replace <new> [--replace-all] [--find .. --replace ..]...
                  [--edits edits.json|-] [--base v] [--summary s]
                                      Exact find-and-replace edits, all saved as one version. Each --find must
@@ -150,6 +152,19 @@ Agent hooks (comments reach the agent on their own):
   arteffect hook stop|check|wake --agent <agent>
                                      Run as a hook: reads the agent's hook input on stdin
 
+Waking stopped agents (off by default):
+  arteffect watch enable [--agent <agent> --command "<resume command>"]
+                                     When someone comments and no agent on that project is running, resume the
+                                     last session that took comments on the exhibit. Defaults:
+                                       claude-code: claude --resume {session} -p {prompt}
+                                       codex:       codex exec resume {session} {prompt}
+                                     The viewer (arteffect dev, the desktop app) watches while it is open
+  arteffect watch enable|disable --exhibit <id>
+                                     Watch one exhibit (or leave one out), like the viewer's Wake on new comments switch
+  arteffect watch disable            Turn it off
+  arteffect watch status [--json]    Show the resume commands and what the watcher last did
+  arteffect watch                    Watch in this terminal instead of the viewer
+
 Inside a git repo, new exhibits go to its exhibits/ folder (docs/exhibits-folder.md); elsewhere, to the home store.
 Set "defaultStore": "home" in ~/.config/arteffect/config.json to keep them home unless --store repo is passed.
 The home store is ~/${STORE_DIR}, or what setup saved in ~/.config/arteffect/config.json; ARTEFFECT_HOME overrides both.
@@ -209,6 +224,8 @@ const OPTIONS = {
   base: { type: 'string' },
   edits: { type: 'string' },
   limit: { type: 'string' },
+  watch: { type: 'boolean' },
+  exhibit: { type: 'string' },
 } as const satisfies NonNullable<Parameters<typeof parseArgs>[0]>['options'];
 
 async function main(argv: string[]) {
@@ -250,7 +267,8 @@ async function main(argv: string[]) {
     throw usage('Usage: arteffect hook stop|check|wake --agent <agent>');
   }
 
-  if (cmd === 'setup') return runSetup({ yes: !!values.yes, agent: str('agent'), remove: !!values.remove, json: !!values.json, home: str('home') });
+  if (cmd === 'setup') return runSetup({ yes: !!values.yes, agent: str('agent'), remove: !!values.remove, json: !!values.json, home: str('home'), watch: !!values.watch });
+  if (cmd === 'watch' && rest[0]) return watchCommand(rest[0], { agent: str('agent'), command: str('command'), json: !!values.json, exhibit: str('exhibit') });
   if (cmd === 'doctor') {
     if (!(await runDoctor())) process.exitCode = 1;
     return;
@@ -344,6 +362,16 @@ async function main(argv: string[]) {
     return;
   }
 
+  if (cmd === 'watch') {
+    if (!watchActive(readWatchConfig())) throw new Error('The watcher is off. Turn it on with: arteffect watch enable');
+    const w = startWatcher(ws);
+    console.log('Watching for comments on exhibits with no running agent. Press Ctrl+C to stop.');
+    for (const sig of ['SIGINT', 'SIGTERM'] as const) process.once(sig, () => (w.stop(), process.exit(0)));
+    // The watcher's own timer doesn't hold the process open (it also runs inside the viewer).
+    setInterval(() => {}, 1 << 30);
+    return;
+  }
+
   const provenance = () => provenanceFrom(values);
   // After a save: tell the agent about edits people made by hand since its last one.
   const handNotice = (id: string, notice: Parameters<typeof cliHandEdits>[1]) => {
@@ -374,7 +402,7 @@ async function main(argv: string[]) {
         await writeFile(dest, content);
       }
       const n = Object.keys(snap.files).length;
-      return console.log(`Wrote ${n} file${n === 1 ? '' : 's'} of ${rest[0]} (version ${snap.version.slice(0, 12)}) to ${out}. Edit them, then: arteffect write ${rest[0]} ${out}`);
+      return console.log(`Wrote ${n} file${n === 1 ? '' : 's'} of ${rest[0]} (version ${snap.version.slice(0, 12)}) to ${out}. Edit them, then: arteffect write ${rest[0]} ${out} --base ${snap.version.slice(0, 12)}`);
     }
     case 'create': {
       const name = str('name');
@@ -431,7 +459,7 @@ async function main(argv: string[]) {
       need(1, 'write <id> <file|dir>... [--delete path] [--base v] [--summary s]');
       const [id, ...paths] = rest;
       const deletes = (values.delete as string[] | undefined) ?? [];
-      if (!paths.length && !deletes.length) throw usage('Usage: arteffect write <id> <file|dir>... [--delete path] [--summary s]');
+      if (!paths.length && !deletes.length) throw usage('Usage: arteffect write <id> <file|dir>... [--base version] [--delete path] [--summary s]');
       const current = await ws.storeFor(id).read(id);
       const existing = Object.keys(current.files);
       const files: Record<string, FileContent> = {};
@@ -718,6 +746,39 @@ async function feedback(ws: Workspace, args: string[], f: Flags) {
   }
 }
 
+async function watchCommand(sub: string, f: { agent?: string; command?: string; json?: boolean; exhibit?: string }) {
+  if (f.exhibit && (sub === 'enable' || sub === 'disable')) {
+    setExhibitWatch(f.exhibit, sub === 'enable');
+    return console.log(sub === 'enable' ? `Comments on ${f.exhibit} now wake its last agent when none is running. Keep the viewer open, or run "arteffect watch".` : `Comments on ${f.exhibit} won't wake anyone.`);
+  }
+  switch (sub) {
+    case 'enable': {
+      if (!!f.agent !== !!f.command) throw new Error('Pass --agent and --command together, e.g. --agent codex --command "codex exec resume {session} {prompt}"');
+      if (f.command && !f.command.includes('{session}')) throw new Error('The resume command needs {session} where the session id goes');
+      const agent = f.agent === 'claude' ? 'claude-code' : f.agent;
+      const w = setWatch(true, agent && f.command ? { [agent]: f.command.trim().split(/\s+/) } : undefined);
+      console.log('Watcher on. When someone comments and no agent on that project is running, the viewer resumes the last session:');
+      for (const [a, argv] of Object.entries(w.resume ?? {})) console.log(`  ${a.padEnd(12)} ${argv.join(' ')}`);
+      console.log('Keep the viewer open (arteffect dev or the desktop app), or run "arteffect watch" in a terminal.');
+      return;
+    }
+    case 'disable':
+      setWatch(false);
+      return console.log('Watcher off.');
+    case 'status': {
+      const cfg = readWatchConfig();
+      const wakes = await watchStatus();
+      if (f.json) return console.log(JSON.stringify({ ...cfg, wakes }, null, 2));
+      console.log(`Watcher ${cfg.enabled ? 'on' : 'off'}.`);
+      for (const [a, argv] of Object.entries(cfg.resume ?? (cfg.enabled ? {} : DEFAULT_RESUME))) console.log(`  ${a.padEnd(12)} ${argv.join(' ')}`);
+      for (const w of wakes) console.log(`${w.at}  ${w.exhibit} ${w.threads.join(',')}  ${w.agent} ${w.session}  ${w.state} (${w.attempts} tr${w.attempts === 1 ? 'y' : 'ies'})${w.error ? `: ${w.error}` : ''}`);
+      return;
+    }
+    default:
+      throw usage('Usage: arteffect watch [enable|disable|status]');
+  }
+}
+
 function epochFlag(v: string | undefined): number | undefined {
   if (v === undefined) return undefined;
   const n = Number(v);
@@ -761,7 +822,7 @@ async function readStdin(): Promise<string> {
   return s;
 }
 
-const COMMANDS = ['setup', 'doctor', 'version', 'kinds', 'init', 'mcp', 'dev', 'ls', 'show', 'create', 'build', 'write', 'edit', 'set', 'export', 'check', 'log', 'diff', 'revert', 'move', 'history', 'migrate', 'feedback', 'comment', 'hooks', 'hook'];
+const COMMANDS = ['setup', 'doctor', 'version', 'kinds', 'init', 'mcp', 'dev', 'ls', 'show', 'create', 'build', 'write', 'edit', 'set', 'export', 'check', 'log', 'diff', 'revert', 'move', 'history', 'migrate', 'feedback', 'comment', 'hooks', 'hook', 'watch'];
 
 function unknownCommand(cmd: string): ArteffectError {
   const near = closest(cmd, COMMANDS);

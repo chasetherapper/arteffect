@@ -1,7 +1,8 @@
 import { createInterface } from 'node:readline/promises';
 import { configPath, expandHome, readConfig, tildify, updateConfig } from './config.js';
-import { connectAgent, detectAgents, doctor, isConnected, scanRoot, suggestRoots, type AgentInstall } from './setup.js';
+import { connectAgent, detectAgents, doctor, isConnected, scanRoot, SKILL_INSTALL, suggestRoots, type AgentInstall } from './setup.js';
 import { defaultHomeStorePath, homeStorePath } from './workspace.js';
+import { readWatchConfig, setWatch } from './watch.js';
 
 export interface SetupFlags {
   yes?: boolean;
@@ -10,6 +11,8 @@ export interface SetupFlags {
   remove?: boolean;
   json?: boolean;
   home?: string;
+  /** Turn on the watcher that resumes stopped agents when someone comments. */
+  watch?: boolean;
 }
 
 const label = (a: AgentInstall) => (a.profile ? `${a.name} (${a.profile})` : a.name);
@@ -22,7 +25,7 @@ const bold = (s: string) => (process.stdout.isTTY ? `\x1b[1m${s}\x1b[0m` : s);
 export async function runSetup(f: SetupFlags): Promise<void> {
   const all = detectAgents();
   if (f.json) {
-    console.log(JSON.stringify({ config: readConfig(), configPath: configPath(), home: homeStorePath(), agents: all, roots: suggestRoots().map((r) => scanRoot(r)) }, null, 2));
+    console.log(JSON.stringify({ config: readConfig(), configPath: configPath(), home: homeStorePath(), agents: all, roots: suggestRoots().map((r) => scanRoot(r)), skill: SKILL_INSTALL }, null, 2));
     return;
   }
   const only = f.agent ? f.agent.split(',').map((s) => (s.trim() === 'claude' ? 'claude-code' : s.trim())) : undefined;
@@ -92,6 +95,15 @@ export async function runSetup(f: SetupFlags): Promise<void> {
       if (r.note && r.files.length) console.log(`  ${yellow(r.note)}`);
     }
 
+    // Watcher (opt-in)
+    if (!only) {
+      const on = f.watch || readWatchConfig().enabled || (rl ? await yesNo('Resume a stopped Claude Code or Codex session when someone comments? (runs their resume command while the viewer is open)', false) : false);
+      if (on) {
+        setWatch(true);
+        console.log(`  ${green('✓')} Watcher on ${dim('(arteffect watch status; arteffect watch disable to turn it off)')}\n`);
+      }
+    }
+
     // Doctor
     console.log(`\n${bold('Checking…')}`);
     const checks = await doctor(detectAgents().filter((a) => picked.some((p) => p.id === a.id)));
@@ -101,6 +113,7 @@ export async function runSetup(f: SetupFlags): Promise<void> {
     if (!only) updateConfig({ onboarded: new Date().toISOString() });
     console.log(`\nDone. Try asking your agent: ${yellow('"Make an exhibit that explains this repo"')}`);
     console.log(`Open the library: arteffect dev ${dim('or open the desktop app')}`);
+    console.log(`Other agents can learn the CLI from the arteffect skill: ${yellow(SKILL_INSTALL)}`);
   } finally {
     rl?.close();
   }

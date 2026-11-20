@@ -22,6 +22,8 @@ export interface DeliveryRecord {
   /** Who took it, e.g. "claude-code" or "cli". */
   to: string;
   session?: string;
+  /** The project folder the taking agent worked in, so a stopped session can be resumed there. */
+  repo?: string;
   at: string;
   /** When the lease runs out. Absent once settled. */
   until?: string;
@@ -209,7 +211,7 @@ export async function claimFeedback(
     for (const id of ids) {
       const prev = records[id];
       const lapsed = prev ? [...new Set([...(prev.lapsed ?? []), prev.to])] : undefined;
-      records[id] = { to: to.agent, ...(to.session ? { session: to.session } : {}), at, until, epoch: (prev?.epoch ?? 1) + (prev ? 1 : 0), ...(lapsed ? { lapsed } : {}) };
+      records[id] = { to: to.agent, ...(to.session ? { session: to.session } : {}), ...(to.session && ws.repoPath ? { repo: canonical(ws.repoPath) } : {}), at, until, epoch: (prev?.epoch ?? 1) + (prev ? 1 : 0), ...(lapsed ? { lapsed } : {}) };
     }
     await writeLedger(ledger, records);
     const epochs: Record<string, number> = {};

@@ -19,6 +19,16 @@ The first time you open the viewer (or the desktop app) it walks you through the
 
 Then ask your agent to make something, for example "make an exhibit that explains this repo".
 
+### Agent skill
+
+Any agent that reads [Agent Skills](https://agentskills.io) can learn the CLI loop (find, pick a kind, create, edit against a version, `arteffect check`, act on feedback) without the MCP server:
+
+```sh
+npx skills add chasetherapper/arteffect --skill arteffect
+```
+
+The skill is [`skills/arteffect/SKILL.md`](skills/arteffect/SKILL.md). It and this repo's `docs/` also ship in the npm package, so an agent can read them from `node_modules/arteffect/`. `test/skill.test.ts` keeps the skill and the MCP server's instructions teaching the same steps.
+
 Settings live in `~/.config/arteffect/config.json` (`home`: where exhibits outside a repo live; `scanRoots`: the folders that hold your code). `ARTEFFECT_HOME` still overrides the home folder.
 
 ## Viewer
@@ -73,6 +83,40 @@ Each comment is handed to one agent once, by a hook, the CLI or `exhibit_feedbac
 Comments go to an agent working on the exhibit's project: exhibits in the repo's own store, and home-store exhibits that were made or edited from that repo (or folder, outside git). arteffect records that in the home store's `exhibit-repos.json` whenever an agent creates or edits one. An exhibit with no record, such as one made before this existed, goes to no agent on its own: `arteffect feedback check --all` picks those up.
 
 Hooks see the environment the agent gives them. Codex runs hooks from its background app-server, so set `ARTEFFECT_HOME` where that starts if you use a custom home store. `--user` writes to the user-level config (`$CLAUDE_CONFIG_DIR` or `~/.claude`, `$CODEX_HOME` or `~/.codex`, `~/.cursor`, `~/.config/opencode`); `--remove` takes arteffect's hooks out again and leaves your other hooks alone. Hooks run the arteffect you installed them with; pass `--command "npx -y arteffect"` for a config you share with your team.
+
+#### Waking an agent that has stopped (opt-in)
+
+Hooks only reach an agent that is still running. To have a stopped session pick up a comment, turn on the watcher:
+
+```sh
+npx arteffect watch enable     # or answer yes in arteffect setup, or pass --watch
+```
+
+While the viewer is open (or `arteffect watch` runs in a terminal), when someone comments on an exhibit and no agent on its project is connected, it resumes the last Claude Code or Codex session that took comments on that exhibit, in that session's project folder:
+
+| Agent | Default resume command |
+| --- | --- |
+| Claude Code | `claude --resume {session} -p {prompt}` |
+| Codex | `codex exec resume {session} {prompt}` |
+
+Set your own, for these or another agent whose hooks record a session, with `arteffect watch enable --agent <agent> --command "..."` (stored under `watch.resume` in `~/.config/arteffect/config.json`). The prompt only points the agent at the thread (`New feedback on arteffect exhibit X (thread Y). Run arteffect feedback check ...`); the agent reads the comment itself. No comment text ever reaches the command line: the command comes from your config, the session id from `delivered.json` (written by the agent's own hook, and checked against a strict pattern), and it runs without a shell. A comment waits 15 seconds first, so a live hook can take it. A failed resume is retried after 1, 2, 4 and 8 seconds, then given up; `arteffect watch status` (and the viewer's `/api/watch`) shows what happened. `arteffect watch disable` turns it off.
+
+To watch just one exhibit, use its **Wake on new comments** switch in the viewer (or `arteffect watch enable --exhibit <id>`; `disable --exhibit <id>` leaves one out while the rest are watched). It is stored under `watch.exhibits`.
+
+#### Seeing who is on an exhibit, and reconnecting
+
+The viewer shows, beside Comments, the agents working on an exhibit's project right now (a live dot), including idle Claude Code or Codex sessions whose hook is waiting for the next comment. When none is there, it shows the last agent that worked on the exhibit, greyed, with how long ago. Its menu has **Reconnect**, which opens that session again in a new terminal window, in its project folder, so you can watch it pick up:
+
+Reconnect only offers a session that worked on this exhibit and that the agent still has: one that took its comments (its hook records the session id and folder), or, for Claude Code, a session in the exhibit's project folder whose log mentions the exhibit. It resumes that exact session from the folder it ran in:
+
+| Agent | Resume | When the session is gone: Start a new session |
+| --- | --- | --- |
+| Claude Code | `claude --resume {session} {prompt}` | `claude {prompt}` in the exhibit's folder |
+| Codex | `codex resume {session}` | `codex {prompt}` in the exhibit's folder |
+
+`{prompt}` is added only when comments are waiting, and only points at them. Pick the terminal in the viewer's Settings (Reconnecting agents): Terminal (the macOS default), iTerm, Ghostty, WezTerm, kitty or Alacritty, whichever are installed; on Linux the default is `x-terminal-emulator`. It is saved as `reconnect.terminal` in the config, which also takes an argv with `{command}` for any other terminal.
+
+By default a comment wakes an agent in the background. Turn on **Open a window when a comment wakes an agent** in Settings (`watch.visible`) to have the watcher open the session in that terminal instead, with the pointer prompt, so you can watch it work. Claude Code and Codex support this; other agents still wake in the background. Where no terminal can open, the viewer offers to copy the command instead. Override the commands under `reconnect.resume` and `reconnect.fresh`.
 
 `arteffect mcp` also watches for new comments and pushes them to the connected client:
 
@@ -225,6 +269,11 @@ Agent hooks (comments reach the agent on their own):
                                      Add arteffect's hooks to an agent's config (default: all, in this repo)
   arteffect hook stop|check|wake --agent <agent>
                                      Run as a hook: reads the agent's hook input on stdin
+
+Waking stopped agents (off by default):
+  arteffect watch enable [--agent <agent> --command "<resume command>"] [--exhibit <id>]
+  arteffect watch disable [--exhibit <id>] | status [--json]
+  arteffect watch                    Watch in this terminal instead of the viewer
 ```
 
 Errors say what went wrong and the commands that fix it. With `--json` they're one JSON line on stderr, `{status, reason, message, next}`; MCP tool errors carry the same object. Exit codes: 0 ok, 1 failed (including `feedback wait` timing out), 2 misuse, 130 Ctrl-C. The reason codes are in [docs/errors.md](docs/errors.md).

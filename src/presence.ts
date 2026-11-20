@@ -95,3 +95,65 @@ export function livePresence(homeRoot: string, now = Date.now()): Presence[] {
   }
   return out.sort((a, b) => b.startedAt.localeCompare(a.startedAt));
 }
+
+/**
+ * An agent session that is idle but listening: its Stop hook left a background waiter
+ * that wakes it the moment someone comments (Claude Code's asyncRewake, Codex's queue).
+ * The waiter keeps a file in `<home store>/hooks/waiting/` while it runs.
+ */
+export interface Waiter {
+  pid: number;
+  agent: string;
+  session?: string;
+  repo?: string;
+  since: string;
+}
+
+export function waitersDir(homeRoot: string): string {
+  return join(homeRoot, 'hooks', 'waiting');
+}
+
+/** Records a waiter; returns a function that removes the record. */
+export function announceWaiter(homeRoot: string, w: Omit<Waiter, 'pid' | 'since'>): () => void {
+  const dir = waitersDir(homeRoot);
+  const file = join(dir, `${(w.session ?? String(process.pid)).replace(/[^\w.-]/g, '_')}.json`);
+  try {
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(file, JSON.stringify({ ...w, pid: process.pid, since: new Date().toISOString() } satisfies Waiter));
+  } catch {
+    // A convenience for the viewer only.
+  }
+  return () => {
+    try {
+      if ((JSON.parse(readFileSync(file, 'utf8')) as Waiter).pid === process.pid) rmSync(file, { force: true });
+    } catch {
+      // Gone already.
+    }
+  };
+}
+
+/** Sessions listening for comments now. Cleans up records whose waiter died. */
+export function liveWaiters(homeRoot: string): Waiter[] {
+  const dir = waitersDir(homeRoot);
+  let names: string[];
+  try {
+    names = readdirSync(dir).filter((n) => n.endsWith('.json'));
+  } catch {
+    return [];
+  }
+  const out: Waiter[] = [];
+  for (const name of names) {
+    const path = join(dir, name);
+    try {
+      const w = JSON.parse(readFileSync(path, 'utf8')) as Waiter;
+      if (!alive(w.pid)) {
+        rmSync(path, { force: true });
+        continue;
+      }
+      out.push(w);
+    } catch {
+      // Half-written: skip.
+    }
+  }
+  return out.sort((a, b) => b.since.localeCompare(a.since));
+}

@@ -18,3 +18,11 @@ export function agentDisplayName(raw: string | undefined): string {
   if (a) return a.name;
   return raw === 'cli' || raw === 'mcp' || raw === 'agent' ? 'Agent' : raw;
 }
+
+/** The short key an agent goes by in config and logos ("claude-code", "codex", ...), from any name it reports. */
+export function agentKey(raw: string | undefined): string | undefined {
+  if (!raw || raw.startsWith('person:') || raw === 'external') return undefined;
+  const keys: Record<string, string> = { 'Claude Code': 'claude-code', Codex: 'codex', Cursor: 'cursor', OpenCode: 'opencode' };
+  const a = AGENTS.find((x) => x.re.test(raw));
+  return a ? keys[a.name] : undefined;
+}

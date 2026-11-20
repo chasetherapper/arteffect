@@ -3,7 +3,29 @@ on:
   push:
     branches: [main]
   pull_request:
+# A new push to a PR cancels that PR's older CI run; runs on main are never cancelled.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
+  changes:
+    # The desktop (Rust) tests are most of our Actions minutes, macOS bills at 10x, and
+    # few changes touch desktop/. Only run them when desktop/ or this workflow changed.
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      desktop: ${{ steps.filter.outputs.desktop }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dorny/paths-filter@v3
+        id: filter
+        with:
+          filters: |
+            desktop:
+              - 'desktop/**'
+              - '.github/workflows/ci.yml'
   test:
     runs-on: ubuntu-latest
     strategy:
@@ -36,6 +58,8 @@ jobs:
       - run: ls -l arteffect-*.tgz
       - run: node scripts/smoke-pack.mjs arteffect-*.tgz
   desktop:
+    needs: changes
+    if: needs.changes.outputs.desktop == 'true'
     runs-on: ${{ matrix.os }}
     strategy:
       matrix:
