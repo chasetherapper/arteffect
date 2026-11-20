@@ -101,6 +101,19 @@ While the viewer is open (or `arteffect watch` runs in a terminal), when someone
 
 Set your own, for these or another agent whose hooks record a session, with `arteffect watch enable --agent <agent> --command "..."` (stored under `watch.resume` in `~/.config/arteffect/config.json`). The prompt only points the agent at the thread (`New feedback on arteffect exhibit X (thread Y). Run arteffect feedback check ...`); the agent reads the comment itself. No comment text ever reaches the command line: the command comes from your config, the session id from `delivered.json` (written by the agent's own hook, and checked against a strict pattern), and it runs without a shell. A comment waits 15 seconds first, so a live hook can take it. A failed resume is retried after 1, 2, 4 and 8 seconds, then given up; `arteffect watch status` (and the viewer's `/api/watch`) shows what happened. `arteffect watch disable` turns it off.
 
+To watch just one exhibit, use its **Wake on new comments** switch in the viewer (or `arteffect watch enable --exhibit <id>`; `disable --exhibit <id>` leaves one out while the rest are watched). It is stored under `watch.exhibits`.
+
+#### Seeing who is on an exhibit, and reconnecting
+
+The viewer shows, beside Comments, the agents working on an exhibit's project right now (a live dot), including idle Claude Code or Codex sessions whose hook is waiting for the next comment. When none is there, it shows the last agent that worked on the exhibit, greyed, with how long ago. Its menu has **Reconnect**, which opens that session again in a new terminal window, in its project folder, so you can watch it pick up:
+
+| Agent | With a session id | Without one (latest session in the folder) |
+| --- | --- | --- |
+| Claude Code | `claude --resume {session} {prompt}` | `claude --continue {prompt}` |
+| Codex | `codex resume {session}` | `codex resume --last` |
+
+`{prompt}` is added only when comments are waiting, and only points at them. The window opens in Terminal on macOS (set `"reconnect": { "terminal": "iTerm" }` in the config for iTerm, or an argv with `{command}` for anything else, e.g. `["ghostty", "-e", "sh", "-c", "{command}"]`), and `x-terminal-emulator` on Linux. Where no terminal can open, the viewer offers to copy the command instead. Override the commands under `reconnect.resume` and `reconnect.resumeLast`.
+
 `arteffect mcp` also watches for new comments and pushes them to the connected client:
 
 - **Standard MCP.** Open feedback is the resource `arteffect://feedback` (and each exhibit is `arteffect://exhibit/{id}`). A client that subscribes gets `notifications/resources/updated` when someone comments. MCP leaves it to the client what to do next, and today clients don't start a new turn on their own.
@@ -245,8 +258,8 @@ Agent hooks (comments reach the agent on their own):
                                      Run as a hook: reads the agent's hook input on stdin
 
 Waking stopped agents (off by default):
-  arteffect watch enable [--agent <agent> --command "<resume command>"]
-  arteffect watch disable | status [--json]
+  arteffect watch enable [--agent <agent> --command "<resume command>"] [--exhibit <id>]
+  arteffect watch disable [--exhibit <id>] | status [--json]
   arteffect watch                    Watch in this terminal instead of the viewer
 ```
 

@@ -36,6 +36,21 @@ export interface WatchConfig {
   resume?: Record<string, string[]>;
   /** How long a comment waits unclaimed (a live hook or agent may take it) before waking anyone. Default 15s. */
   graceMs?: number;
+  /**
+   * Per exhibit, overrides `enabled`: the viewer's Watch toggle turns watching on for one
+   * exhibit (true) or off for one while the rest are watched (false).
+   */
+  exhibits?: Record<string, boolean>;
+}
+
+/** Whether comments on `exhibit` should wake a stopped agent. */
+export function isWatched(cfg: WatchConfig, exhibit: string): boolean {
+  return cfg.exhibits?.[exhibit] ?? !!cfg.enabled;
+}
+
+/** Whether the watcher has anything to do: on for everything, or for some exhibit. */
+export function watchActive(cfg: WatchConfig): boolean {
+  return !!cfg.enabled || Object.values(cfg.exhibits ?? {}).some(Boolean);
 }
 
 /** Resume commands `watch enable` writes for agents that have a headless resume. */
@@ -63,6 +78,10 @@ export function readWatchConfig(): WatchConfig {
   const out: WatchConfig = {};
   if (typeof w.enabled === 'boolean') out.enabled = w.enabled;
   if (typeof w.graceMs === 'number' && w.graceMs >= 0) out.graceMs = w.graceMs;
+  if (w.exhibits && typeof w.exhibits === 'object') {
+    out.exhibits = {};
+    for (const [id, on] of Object.entries(w.exhibits as Record<string, unknown>)) if (typeof on === 'boolean' && SAFE_ID.test(id)) out.exhibits[id] = on;
+  }
   if (w.resume && typeof w.resume === 'object') {
     out.resume = {};
     for (const [agent, cmd] of Object.entries(w.resume as Record<string, unknown>)) {
@@ -77,6 +96,23 @@ export function readWatchConfig(): WatchConfig {
 export function setWatch(enabled: boolean, resume?: Record<string, string[]>): WatchConfig {
   const cur = readWatchConfig();
   const next: WatchConfig = { ...cur, enabled, resume: { ...(cur.resume ?? DEFAULT_RESUME), ...resume } };
+  updateConfig({ watch: next });
+  return next;
+}
+
+/**
+ * The viewer's Watch toggle: watch one exhibit, or stop watching it. Adds the default
+ * resume commands when none are set yet, so one click is enough.
+ */
+export function setExhibitWatch(exhibit: string, on: boolean): WatchConfig {
+  if (!SAFE_ID.test(exhibit)) throw new Error(`Not an exhibit id: ${exhibit}`);
+  const cur = readWatchConfig();
+  const exhibits = { ...cur.exhibits };
+  // Matching the global setting needs no override; keeps the config file tidy.
+  if (on === !!cur.enabled) delete exhibits[exhibit];
+  else exhibits[exhibit] = on;
+  const next: WatchConfig = { ...cur, resume: cur.resume ?? DEFAULT_RESUME, exhibits };
+  if (!Object.keys(exhibits).length) delete next.exhibits;
   updateConfig({ watch: next });
   return next;
 }
@@ -122,6 +158,8 @@ export interface PlanInput {
   /** The project folder of the watcher's workspace, for exhibits in a repo store. */
   repoPath?: string;
   resume: Record<string, string[]>;
+  /** Which exhibits to wake for (default: all). */
+  watched?: (exhibit: string) => boolean;
   now?: number;
   graceMs?: number;
   cli?: string;
@@ -141,7 +179,7 @@ export function planWakes(input: PlanInput): WakePlan[] {
 
   const plans: WakePlan[] = [];
   for (const [exhibit, threads] of byExhibit) {
-    if (!SAFE_ID.test(exhibit)) continue;
+    if (!SAFE_ID.test(exhibit) || (input.watched && !input.watched(exhibit))) continue;
     const waiting = threads
       .filter(reachesAgent)
       .map((t) => ({ t, msgs: t.messages.filter((m) => m.author.kind === 'person' && !isHeld(input.ledger[m.id], now)) }))
@@ -324,7 +362,8 @@ export function startWatcher(
   const tick = async (): Promise<WakePlan[]> => {
     if (stopped) return [];
     const cfg = opts.config ?? readWatchConfig();
-    if (!cfg.enabled || !cfg.resume || !Object.keys(cfg.resume).length) return [];
+    const resume = cfg.resume ?? (watchActive(cfg) ? DEFAULT_RESUME : undefined);
+    if (!watchActive(cfg) || !resume || !Object.keys(resume).length) return [];
     await mkdir(home, { recursive: true }).catch(() => {});
     if (!holdLock()) return [];
     const plans = planWakes({
@@ -333,7 +372,8 @@ export function startWatcher(
       presence: livePresence(home),
       repos: await exhibitRepos(),
       repoPath: ws.repoPath,
-      resume: cfg.resume,
+      resume,
+      watched: (exhibit) => isWatched(cfg, exhibit),
       graceMs: cfg.graceMs,
     }).filter((p) => !busy.has(p.session) && p.messageIds.some((id) => !tried.has(id)));
     for (const p of plans) {

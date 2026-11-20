@@ -15,7 +15,7 @@ import { migrateRepo, share, shareStatus, unshare } from './repo-history.js';
 import { existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { startViewer } from './viewer/server.js';
-import { DEFAULT_RESUME, readWatchConfig, setWatch, startWatcher, watchStatus } from './watch.js';
+import { DEFAULT_RESUME, readWatchConfig, setExhibitWatch, setWatch, startWatcher, watchActive, watchStatus } from './watch.js';
 import { addComment, checkType, listFeedback, ThreadNotFoundError, updateThread } from './comments.js';
 import { ArteffectError, closest, describeError, exitCodeFor, EXIT, formatError, step, usage } from './errors.js';
 import { claimFeedback, noteRepo, personMessageIds, releaseFeedback, renewLease } from './delivery.js';
@@ -135,6 +135,8 @@ Waking stopped agents (off by default):
                                        claude-code: claude --resume {session} -p {prompt}
                                        codex:       codex exec resume {session} {prompt}
                                      The viewer (arteffect dev, the desktop app) watches while it is open
+  arteffect watch enable|disable --exhibit <id>
+                                     Watch one exhibit (or leave one out), like the viewer's Wake on new comments switch
   arteffect watch disable            Turn it off
   arteffect watch status [--json]    Show the resume commands and what the watcher last did
   arteffect watch                    Watch in this terminal instead of the viewer
@@ -192,6 +194,7 @@ async function main(argv: string[]) {
       'after-message': { type: 'string' },
       epoch: { type: 'string' },
       watch: { type: 'boolean' },
+      exhibit: { type: 'string' },
     },
     strict: false,
   });
@@ -228,7 +231,7 @@ async function main(argv: string[]) {
   }
 
   if (cmd === 'setup') return runSetup({ yes: !!values.yes, agent: str('agent'), remove: !!values.remove, json: !!values.json, home: str('home'), watch: !!values.watch });
-  if (cmd === 'watch' && rest[0]) return watchCommand(rest[0], { agent: str('agent'), command: str('command'), json: !!values.json });
+  if (cmd === 'watch' && rest[0]) return watchCommand(rest[0], { agent: str('agent'), command: str('command'), json: !!values.json, exhibit: str('exhibit') });
   if (cmd === 'doctor') {
     if (!(await runDoctor())) process.exitCode = 1;
     return;
@@ -323,7 +326,7 @@ async function main(argv: string[]) {
   }
 
   if (cmd === 'watch') {
-    if (!readWatchConfig().enabled) throw new Error('The watcher is off. Turn it on with: arteffect watch enable');
+    if (!watchActive(readWatchConfig())) throw new Error('The watcher is off. Turn it on with: arteffect watch enable');
     const w = startWatcher(ws);
     console.log('Watching for comments on exhibits with no running agent. Press Ctrl+C to stop.');
     for (const sig of ['SIGINT', 'SIGTERM'] as const) process.once(sig, () => (w.stop(), process.exit(0)));
@@ -645,7 +648,11 @@ async function feedback(ws: Workspace, args: string[], f: Flags) {
   }
 }
 
-async function watchCommand(sub: string, f: { agent?: string; command?: string; json?: boolean }) {
+async function watchCommand(sub: string, f: { agent?: string; command?: string; json?: boolean; exhibit?: string }) {
+  if (f.exhibit && (sub === 'enable' || sub === 'disable')) {
+    setExhibitWatch(f.exhibit, sub === 'enable');
+    return console.log(sub === 'enable' ? `Comments on ${f.exhibit} now wake its last agent when none is running. Keep the viewer open, or run "arteffect watch".` : `Comments on ${f.exhibit} won't wake anyone.`);
+  }
   switch (sub) {
     case 'enable': {
       if (!!f.agent !== !!f.command) throw new Error('Pass --agent and --command together, e.g. --agent codex --command "codex exec resume {session} {prompt}"');
