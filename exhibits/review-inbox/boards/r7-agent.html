@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Agent side</title>
+<link rel="stylesheet" href="../kit/kit.css"><script src="../kit/kit.js"></script>
+<style>
+  body { background: var(--panel); overflow: auto; }
+  .wrap { display: grid; grid-template-columns: 1fr 470px; gap: 28px; padding: 32px 36px; }
+  h2 { font-size: 15px; font-weight: 600; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 12.5px; margin: 0 0 16px; }
+  pre { margin: 0; border-radius: 12px; background: var(--ghost); box-shadow: 0 0 0 1px var(--line); padding: 14px 16px; font: 12px/1.65 ui-monospace, "SF Mono", Menlo, monospace; color: var(--soft); overflow: auto; white-space: pre; }
+  pre .c { color: var(--faint); } pre .k { color: var(--accent); } pre .s { color: var(--add-fg); } pre .f { color: var(--fg); font-weight: 600; }
+  table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  th { text-align: left; font-weight: 500; color: var(--faint); font-size: 11.5px; padding: 0 0 8px; }
+  td { padding: 9px 10px 9px 0; border-top: 1px solid var(--line); vertical-align: top; }
+  td code { font-size: 11.5px; padding: 1px 5px; border-radius: 5px; background: var(--tint); }
+  .new { font-size: 10.5px; font-weight: 600; color: var(--accent); margin-left: 4px; }
+  .preview { border-radius: 12px; box-shadow: 0 0 0 1px var(--line); padding: 14px; margin-top: 16px; }
+</style></head>
+<body><div class="wrap">
+  <div>
+    <h2>Asking for a review</h2>
+    <p class="sub">One command (or one MCP tool) turns a finished exhibit into an ask in the person's Review inbox. Same fields both ways, like every other arteffect command.</p>
+    <div class="seg" id="tabs" style="margin-bottom:12px"><button aria-pressed="true" data-t="cli">CLI</button><button data-t="mcp">MCP</button><button data-t="back">What comes back</button></div>
+    <pre id="code"></pre>
+    <div class="preview" id="pv"></div>
+  </div>
+  <div>
+    <h2>Built from typed comments</h2>
+    <p class="sub">A review request is a thread on the exhibit, so history, routing, wake and the comments panel all keep working. One new type; the rest exist.</p>
+    <table>
+      <tr><th>In the inbox</th><th>Stored as</th></tr>
+      <tr><td>The request (summary, asks, urgency, due)</td><td><code>review@1</code><span class="new">NEW</span><br><span class="muted">Thread anchored on the exhibit or an artboard; records the asking session</span></td></tr>
+      <tr><td>Pick one, pick some, yes or no, open question</td><td><code>question@1</code> + <code>options</code>, <code>max</code><br><span class="muted">One per question, pinned where the agent pointed</span></td></tr>
+      <tr><td>A proposed edit</td><td><code>proposal@1</code><br><span class="muted">Approve applies it as a new version, as today</span></td></tr>
+      <tr><td>Approve</td><td><code>approve</code> reply on the request</td></tr>
+      <tr><td>Request changes</td><td><code>fix</code> replies, one per note</td></tr>
+      <tr><td>Later</td><td>Person-side only (<code>prefs.snoozed</code>); the agent sees nothing</td></tr>
+      <tr><td>Follow up (v5 answers v4)</td><td><code>review@1</code> with <code>follows</code></td></tr>
+    </table>
+    <h2 style="margin-top:28px">Rules for agents</h2>
+    <p class="sub" style="line-height:1.6">Ask at most three questions. Prefer choices over open questions. Use <b>blocking</b> only when you truly stopped; use <b>due</b> when you can keep going. Run <code class="mono">arteffect check</code> before asking. Never ask the person to do what a self-check could.</p>
+  </div>
+</div>
+<script>
+  const CODE = {
+    cli: `<span class="c"># After a self-check passes</span>
+<span class="f">arteffect review request</span> checkout-3f9a1c \\
+  <span class="k">--summary</span> <span class="s">"Tightened the shipping step, moved the summary up"</span> \\
+  <span class="k">--since</span> v3 \\
+  <span class="k">--choice</span> <span class="s">"Which primary button?"</span> <span class="s">"Continue to payment"</span> <span class="s">"Pay \$84.00"</span> \\
+      <span class="k">--pin</span> <span class="s">"button.primary"</span> \\
+  <span class="k">--yesno</span> <span class="s">"Is the shipping step too dense?"</span> <span class="k">--pin</span> <span class="s">"#shipping"</span> \\
+  <span class="k">--ask</span> <span class="s">"Anything else before I wire it to the API?"</span> \\
+  <span class="k">--blocking</span>              <span class="c"># or --due 5pm, or --fyi</span>
+
+<span class="c"># Then either keep working, or stop and let the wake hook resume you.</span>
+<span class="f">arteffect review wait</span> rv_8k2 <span class="k">--json</span>   <span class="c"># blocks until answered</span>`,
+    mcp: `<span class="f">exhibit_review_request</span> {
+  <span class="k">"id"</span>: <span class="s">"checkout-3f9a1c"</span>,
+  <span class="k">"summary"</span>: <span class="s">"Tightened the shipping step, moved the summary up"</span>,
+  <span class="k">"since"</span>: <span class="s">"v3"</span>,
+  <span class="k">"urgency"</span>: <span class="s">"blocking"</span>,          <span class="c">// "blocking" | "due" | "fyi"</span>
+  <span class="k">"due"</span>: null,
+  <span class="k">"questions"</span>: [
+    { <span class="k">"type"</span>: <span class="s">"choice"</span>, <span class="k">"text"</span>: <span class="s">"Which primary button?"</span>,
+      <span class="k">"options"</span>: [<span class="s">"Continue to payment"</span>, <span class="s">"Pay $84.00"</span>],
+      <span class="k">"anchor"</span>: { <span class="k">"selector"</span>: <span class="s">"button.primary"</span> } },
+    { <span class="k">"type"</span>: <span class="s">"yesno"</span>, <span class="k">"text"</span>: <span class="s">"Is the shipping step too dense?"</span>,
+      <span class="k">"anchor"</span>: { <span class="k">"selector"</span>: <span class="s">"#shipping"</span> } },
+    { <span class="k">"type"</span>: <span class="s">"text"</span>, <span class="k">"text"</span>: <span class="s">"Anything else before I wire it to the API?"</span> }
+  ]
+}
+<span class="c">// → { "review": "rv_8k2", "inbox": "queued", "notifies": "now" }</span>`,
+    back: `<span class="c"># What the wake hook, feedback wait and review wait hand the agent</span>
+{
+  <span class="k">"review"</span>: <span class="s">"rv_8k2"</span>,
+  <span class="k">"exhibit"</span>: <span class="s">"checkout-3f9a1c"</span>, <span class="k">"version"</span>: <span class="s">"v4"</span>,
+  <span class="k">"verdict"</span>: <span class="s">"approve"</span>,              <span class="c">// or "changes"</span>
+  <span class="k">"answers"</span>: [
+    { <span class="k">"question"</span>: <span class="s">"Which primary button?"</span>, <span class="k">"choice"</span>: <span class="s">"Pay $84.00"</span> },
+    { <span class="k">"question"</span>: <span class="s">"Is the shipping step too dense?"</span>, <span class="k">"answer"</span>: <span class="s">"yes"</span>,
+      <span class="k">"note"</span>: <span class="s">"Drop the company field"</span> },
+    { <span class="k">"question"</span>: <span class="s">"Anything else before I wire it to the API?"</span>, <span class="k">"answer"</span>: null }
+  ],
+  <span class="k">"next"</span>: <span class="s">"Make the changes, run arteffect check, then review request --follows rv_8k2"</span>
+}`,
+  };
+  const $ = (id) => document.getElementById(id);
+  function show(t) {
+    $('code').innerHTML = CODE[t];
+    $('tabs').querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.t === t));
+    $('pv').innerHTML = t === 'back'
+      ? `<div class="row">${K.av('claude', 'sm')}<span class="soft">Claude Code's terminal</span></div><div class="mono" style="margin-top:8px;color:var(--soft)">⏺ Chase approved checkout v4: “Pay $84.00”, cut the company field.<br>&nbsp;&nbsp;Making 2 changes…</div>`
+      : `<div class="faint" style="font-size:11.5px;margin-bottom:8px">Lands in the inbox as</div><div class="row" style="align-items:flex-start;gap:12px">${K.av('claude')}<div class="grow"><div style="font-weight:600">Checkout, shipping step <span class="faint" style="font-weight:400">v4</span></div><div class="faint" style="font-size:12px">Claude Code · storefront · 3 screens changed since v3</div><div class="row" style="margin-top:8px;gap:6px">${K.chip('blocking')}<span class="chip">Pick one</span><span class="chip">Yes or no</span><span class="chip">Open question</span></div></div>${K.thumb('checkout', 96, 60)}</div>`;
+  }
+  $('tabs').onclick = (e) => { const b = e.target.closest('button'); if (b) show(b.dataset.t); };
+  show('cli');
+</script>
+</body></html>

@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>A · Triage</title>
+<link rel="stylesheet" href="../kit/kit.css"><script src="../kit/kit.js"></script>
+<style>
+  .list { width: 440px; flex: none; border-right: 1px solid var(--line); overflow: auto; }
+  .it { display: flex; gap: 10px; padding: 11px 14px 11px 16px; border-bottom: 1px solid var(--line); cursor: default; position: relative; transition: background-color 180ms var(--fade); }
+  .it:hover { background: var(--hover); transition-duration: 70ms; }
+  .it.on { background: var(--accent-soft); }
+  .it.on::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 2px; background: var(--accent); }
+  .it .t { font-weight: 600; }
+  .it .a { color: var(--muted); font-size: 12.5px; margin-top: 2px; display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
+  .it .meta { font-size: 11.5px; color: var(--faint); }
+  .it.gone { animation: out 260ms var(--move) forwards; }
+  @keyframes out { to { opacity: 0; transform: translateX(-16px); height: 0; padding-top: 0; padding-bottom: 0; } }
+  .grp { padding: 14px 16px 6px; font-size: 11.5px; font-weight: 500; color: var(--faint); border-bottom: 1px solid var(--line); }
+  .pv { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .pv .stage { flex: 1; background: var(--bg); display: grid; place-items: center; padding: 24px; }
+  .pv .ask { padding: 16px 20px; border-top: 1px solid var(--line); }
+  .acts { display: flex; gap: 6px; margin-top: 12px; }
+</style></head>
+<body><div class="win"></div>
+<script>
+  const win = document.querySelector('.win');
+  win.innerHTML = K.lights() + `
+  <div class="side"><div class="top"></div>
+    <div class="nav on">${K.ICON.inbox}Review<span class="n" id="cnt"></span></div>
+    <div class="nav">${K.ICON.grid}Library</div>
+    <div class="sec">Projects</div>
+    <div class="nav">${K.ICON.folder}storefront<span class="n">2</span></div>
+    <div class="nav">${K.ICON.folder}arteffect<span class="n">2</span></div>
+    <div class="nav">${K.ICON.folder}mobile<span class="n">1</span></div>
+    <div class="nav">${K.ICON.folder}analytics<span class="n">1</span></div>
+  </div>
+  <div class="main">
+    <div class="bar"><h1>Review</h1><div class="seg" style="margin-left:12px"><button aria-pressed="true">Asks <span class="n">6</span></button><button>Waiting on you <span class="n">2</span></button><button>FYI</button><button>Done</button></div>
+      <span class="grow"></span><span class="faint" style="font-size:12px"><span class="kbd">J</span> <span class="kbd">K</span> move · <span class="kbd">E</span> approve · <span class="kbd">R</span> reply</span></div>
+    <div class="row" style="flex:1;min-height:0;align-items:stretch;gap:0"><div class="list" id="list"></div><div class="pv" id="pv"></div></div>
+  </div>`;
+  let items = K.ITEMS.slice(), sel = 0;
+  function render() {
+    const L = document.getElementById('list');
+    let last = '';
+    L.innerHTML = items.map((it, i) => {
+      const g = it.urgency === 'blocking' ? 'Waiting on you' : it.urgency === 'today' ? 'Today' : 'Whenever';
+      const head = g !== last ? `<div class="grp">${g}</div>` : ''; last = g;
+      return head + `<div class="it ${i === sel ? 'on' : ''}" data-i="${i}">${K.av(it.agent)}<div class="grow"><div class="row"><span class="t ell">${it.title}</span><span class="grow"></span><span class="meta">${it.time}</span></div><div class="meta">${K.AGENTS[it.agent].name} · ${it.project} · ${it.changed}</div><div class="a">${it.ask}</div></div></div>`;
+    }).join('');
+    L.querySelectorAll('.it').forEach((n) => n.onclick = () => { sel = +n.dataset.i; render(); });
+    document.getElementById('cnt').textContent = items.length;
+    const it = items[sel];
+    const P = document.getElementById('pv');
+    if (!it) { P.innerHTML = '<div style="display:grid;place-items:center;flex:1;color:var(--muted)">All caught up.</div>'; return; }
+    P.innerHTML = `<div class="stage">${K.thumb(it.thumb, 640, 400)}</div>
+      <div class="ask"><div class="row">${K.av(it.agent, 'sm')}<b>${K.AGENTS[it.agent].name}</b><span class="faint">asks</span><span class="grow"></span>${K.chip(it.urgency)}</div>
+      <div style="font-size:15px;margin-top:8px;letter-spacing:-0.005em">${it.ask}</div>
+      <div class="acts"><button class="btn pri" id="ap">${K.ICON.check}Approve <span class="kbd">E</span></button><button class="btn">${K.ICON.edit}Request changes <span class="kbd">C</span></button><button class="btn ghost">${K.ICON.reply}Reply <span class="kbd">R</span></button><button class="btn ghost">${K.ICON.clock}Later <span class="kbd">H</span></button></div></div>`;
+    document.getElementById('ap').onclick = approve;
+  }
+  function approve() {
+    const it = items[sel]; if (!it) return;
+    const n = document.querySelector('.it.on'); n && n.classList.add('gone');
+    setTimeout(() => {
+      items.splice(sel, 1); sel = Math.min(sel, items.length - 1); render();
+      K.toast(document.querySelector('.main'), K.av(it.agent, 'sm') + 'Approved. ' + K.AGENTS[it.agent].name + ' is back at work.', () => { items.splice(sel, 0, it); render(); });
+    }, 240);
+  }
+  addEventListener('keydown', (e) => {
+    if (e.key === 'j' || e.key === 'ArrowDown') { sel = Math.min(items.length - 1, sel + 1); render(); }
+    if (e.key === 'k' || e.key === 'ArrowUp') { sel = Math.max(0, sel - 1); render(); }
+    if (e.key === 'e') approve();
+  });
+  render();
+</script>
+</body></html>
