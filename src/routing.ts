@@ -216,13 +216,23 @@ export function ancestorsOf(pid: number, table: ProcTable): Proc[] {
 
 /** Which agent a command line runs, by its program name (or the script node or bun runs). */
 export function agentOfArgs(args: string): string | undefined {
-  const words = args.split(/\s+/).slice(0, 3).map((w) => basename(w).toLowerCase());
-  const prog = /^(node|bun|deno)$/.test(words[0]) ? words[1] ?? '' : words[0];
-  if (/^\.?claude$/.test(prog) || /@anthropic-ai\/claude-code|\/claude\/versions\//.test(args.split(/\s+/)[0] + ' ' + (args.split(/\s+/)[1] ?? ''))) return 'claude-code';
-  if (/^\.?opencode$/.test(prog)) return 'opencode';
-  if (/^codex$/.test(prog)) return 'codex';
-  if (/^cursor-agent$/.test(prog)) return 'cursor';
+  // A desktop app (Claude.app, Cursor.app...) is never the agent session, even when it starts one.
+  if (isGuiApp(args)) return undefined;
+  // The program part: up to the first flag. Paths can hold spaces ("Application Support").
+  const prog = args.split(/\s-/)[0];
+  const names = prog.split(/\s+/).map((w) => basename(w));
+  // Program names are matched case-sensitively: the CLIs are lower case, the apps are not.
+  const ends = (re: RegExp) => re.test(prog) || names.slice(0, 2).some((n) => re.test(n));
+  if (/@anthropic-ai\/claude-code\b/.test(prog) || ends(/(?:^|\/)\.?claude$/)) return 'claude-code';
+  if (ends(/(?:^|\/)\.?opencode$/)) return 'opencode';
+  if (ends(/(?:^|\/)codex$/)) return 'codex';
+  if (ends(/(?:^|\/)cursor-agent$/)) return 'cursor';
   return undefined;
+}
+
+/** A macOS app bundle's own process, e.g. /Applications/Claude.app/Contents/MacOS/Claude. */
+export function isGuiApp(args: string): boolean {
+  return /\.app\/Contents\/MacOS\//.test(args);
 }
 
 const TERMINALS: [RegExp, string][] = [
@@ -264,6 +274,11 @@ function terminalIn(procs: Proc[]): string | undefined {
   for (const p of procs) {
     const hit = TERMINALS.find(([re]) => re.test(p.args));
     if (hit) return hit[1];
+  }
+  // No terminal: a desktop app that runs the session (the Claude app), by its bundle name.
+  for (const p of procs) {
+    const app = p.args.match(/\/([^/]+)\.app\/Contents\/MacOS\//);
+    if (app) return app[1];
   }
   return undefined;
 }
@@ -416,7 +431,8 @@ export function focusSession(place: SessionPlace, platform = process.platform): 
       execFile('osascript', ['-e', script, tty], { timeout: 10_000 }, (err, out) => done({ ok: !err && String(out).trim() === 'ok', how: !err && String(out).trim() === 'ok' ? 'tab' : 'none' }));
       return;
     }
-    const app = APP_NAMES[place.terminal] ?? (place.terminal === 'Terminal' ? 'Terminal' : place.terminal === 'iTerm' ? 'iTerm' : undefined);
+    // Known terminals by their app name; any other app by the bundle name read from its own process path.
+    const app = APP_NAMES[place.terminal] ?? (place.terminal === 'Terminal' ? 'Terminal' : place.terminal === 'iTerm' ? 'iTerm' : /^[\w .-]{1,60}$/.test(place.terminal) && !['tmux', 'screen'].includes(place.terminal) ? place.terminal : undefined);
     if (!app) return done({ ok: false, how: 'none' });
     execFile('open', ['-a', app], { timeout: 10_000 }, (err) => done({ ok: !err, how: err ? 'none' : 'app' }));
   });
