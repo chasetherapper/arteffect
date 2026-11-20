@@ -1,62 +1,97 @@
 # arteffect
 
-Open source, agent-agnostic tools for creating, versioning and reviewing the exhibits agents make: pages, dashboards, documents, diagrams and data. Chat apps call these artifacts; arteffect calls them exhibits so agents never confuse its tools with a host's built-in artifact feature.
+A local workspace for the pages, dashboards, mockups, and docs your AI agents build. Works with Claude Code, Cursor, Codex, and any agent that speaks [MCP](https://modelcontextprotocol.io).
 
-Any agent that speaks [MCP](https://modelcontextprotocol.io) (Claude Code, Cursor, Codex and others) can create an exhibit, edit it, see its history and roll it back. Every edit is a version you can diff, with a record of which agent made it and why.
+Instead of losing agent outputs in chat threads—or watching the next prompt overwrite the version you liked—arteffect gives them a home on your machine with live preview, version history, and visual commenting.
 
-> Status: early. This has the exhibit format, the stores, the MCP server, the CLI and a live local viewer. Comments and feedback to agents, the render check and PR previews come next.
+> **[Screenshot placeholder: `docs/images/hero.png`]**
+> *Capture `arteffect dev` open to a clean, realistic exhibit (e.g. a dashboard or landing page) with the sidebar and live preview visible.*
 
 ## Quick start
 
-```sh
-npx arteffect init                    # set up the home store and print MCP config
-claude mcp add arteffect -- npx -y arteffect mcp
-```
+1. Initialize arteffect and connect your agent:
 
-Then ask your agent to make something, for example "make a dashboard of this CSV as an exhibit", and open the viewer:
+   ```sh
+   npx arteffect init
+   claude mcp add arteffect -- npx -y arteffect mcp
+   ```
 
-```sh
-npx arteffect dev                     # http://127.0.0.1:4400
-```
+   *(Using Cursor, Codex, or another MCP client? `arteffect init` prints the config snippet to paste in.)*
 
-## Viewer
+2. Ask your agent to build something—for example:
+   > *"Turn this CSV into an interactive dashboard as an exhibit."*
 
-`arteffect dev` opens a local canvas that lists every exhibit in both stores, previews it, and updates live as agents edit it. The Changes tab shows each version with the agent, model and task behind it, and a diff against the version before.
+3. Open the local viewer:
 
-Exhibits run in a sandboxed iframe on a separate origin (the next port up) with a strict content security policy: nothing outside the exhibit loads unless its manifest lists the host under `permissions.network`. Markdown is rendered, and SVGs are shown as images so their scripts never run.
+   ```sh
+   npx arteffect dev
+   ```
 
-### Canvases
+   Visit `http://127.0.0.1:4400`. The viewer updates live as your agent works.
 
-A `canvas` exhibit is a set of pages, each holding artboards laid out on an infinite board. Each artboard is an HTML file in the exhibit, so an agent iterates by adding a new artboard next to the last one instead of overwriting it.
+## What you can do
 
-```json
-{ "pages": [{ "id": "home", "name": "Home", "artboards": [
-  { "id": "v1", "name": "First pass", "file": "boards/v1.html", "x": 0, "y": 0, "width": 1280, "height": 800 }
-] }] }
-```
+### Preview, diff, and roll back
 
-A canvas opens full screen with two tools: select (V) to drag artboards, and comment (C) to point at an element and leave a comment on it. Pan by scrolling or dragging the empty board, zoom with ctrl/cmd-scroll or the zoom menu (Shift+1 fits, Shift+0 is 100%), and double-click an artboard to use it. Moving an artboard saves a new version, credited to you.
+Every edit your agent makes is saved as a version with who made it, which model ran, and why. You can inspect diffs between versions and restore any earlier version with a click or command.
 
-### Comments and feedback
+> **[Screenshot placeholder: `docs/images/history-diff.png`]**
+> *Capture the viewer with the **Changes** tab open, showing version provenance (agent, model, task) and a diff next to the preview.*
 
-Every exhibit has a Comments panel. Comment threads are stored with the exhibit, versioned like everything else, and can be pinned to a specific element. Press C (or the comment button) on any HTML, Markdown or SVG exhibit or canvas artboard, hover to highlight an element, and click it to comment. The thread keeps the element's file, CSS selector, text and HTML, and the agent gets all of that with the comment, so it knows exactly what to change. Agents pick feedback up with `exhibit_feedback_list`, and answer or mark it addressed with `exhibit_feedback_reply`, so feedback waits for the agent even if it was offline when you left it. The viewer shows whether an agent is connected: each running `arteffect mcp` keeps a small presence file in the home store while it runs.
+### Iterate side by side on a canvas
 
-#### Getting comments to the agent while it works
+For UI work, a **canvas** exhibit lays out multiple HTML artboards on an infinite board. Instead of overwriting your favorite pass, your agent adds a new artboard next to the last one so you can compare them.
 
-`arteffect mcp` watches for new comments and pushes them to the connected client two ways:
+- Press `V` to select and drag artboards (moving one saves a new version).
+- Scroll or drag empty space to pan; `Cmd/Ctrl + scroll` to zoom (`Shift+1` fits, `Shift+0` resets to 100%).
+- Double-click any artboard to interact with it.
 
-- **Standard MCP.** Open feedback is the resource `arteffect://feedback` (and each exhibit is `arteffect://exhibit/{id}`). A client that subscribes gets `notifications/resources/updated` when someone comments. MCP leaves it to the client what to do next, and today clients don't start a new turn on their own.
-- **Claude Code channels** (research preview). The server declares the `claude/channel` capability and sends each new comment as a channel event, so Claude sees it in the running session and can act on it right away. Start Claude with the arteffect channel enabled:
+> **[Screenshot placeholder: `docs/images/canvas.png`]**
+> *Capture a canvas exhibit zoomed out to show 2–3 artboard iterations laid out side by side.*
+
+### Leave point-and-click feedback
+
+Press `C` (or click the comment button) on any HTML, Markdown, SVG, or canvas exhibit, hover over an element, and click to leave a note.
+
+Your comment is pinned to that exact element—file, selector, text, and HTML—so your agent knows precisely what to change. Comments wait for the agent even if it's offline, and the viewer shows when an agent is connected.
+
+> **[Screenshot placeholder: `docs/images/pinned-comment.png`]**
+> *Capture a highlighted element in the viewer with a pinned comment thread open.*
+
+### Keep exhibits personal or commit them with your repo
+
+- **Home store** (`~/.arteffect`) — the default. Shared across all your projects and agents.
+- **Repo store** (`<repo>/.arteffect`) — opt-in (`arteffect init --repo`) for exhibits that belong alongside your code.
+
+The viewer, CLI, and MCP server show both together, and you can move exhibits between them anytime with `arteffect move <id> --to repo|home`.
+
+---
+
+## Reference
+
+<details>
+<summary><strong>Live comments with Claude Code channels</strong></summary>
+
+`arteffect mcp` watches for new comments and pushes them to connected clients:
+
+- **Claude Code channels** (research preview): Arteffect declares the `claude/channel` capability so new comments arrive directly in your running Claude Code session. Start Claude with:
 
   ```sh
   claude --dangerously-load-development-channels server:arteffect
   ```
 
-  `arteffect` is the name the server was added under (`claude mcp add arteffect ...`). The flag is needed while arteffect is not on the approved channel list, and Claude asks you to confirm it at startup. It works with a claude.ai login (on Team or Enterprise, an admin has to turn channels on). Comments left while no agent is connected wait for `exhibit_feedback_list`.
+  `arteffect` is the name you used in `claude mcp add`. The flag is required while arteffect is not on the approved channel list, and Claude will ask you to confirm at startup. Works with a claude.ai login (Team/Enterprise admins must enable channels).
 
-## How it works
+- **Standard MCP**: Open feedback is exposed as `arteffect://feedback` (and each exhibit as `arteffect://exhibit/{id}`). Subscribed clients receive `notifications/resources/updated` on new comments.
 
-**An exhibit is a folder.** It holds an `exhibit.json` manifest and its files. Any tool can read or write one; see [`schema/exhibit.schema.json`](schema/exhibit.schema.json) and [`examples/`](examples).
+Comments left while no agent is connected wait for `exhibit_feedback_list`.
+
+</details>
+
+<details>
+<summary><strong>Exhibit format & security model</strong></summary>
+
+An exhibit is a plain folder containing an `exhibit.json` manifest and its files (see [`schema/exhibit.schema.json`](schema/exhibit.schema.json) and [`examples/`](examples)):
 
 ```
 launch-dashboard-3fa91c/
@@ -68,59 +103,83 @@ launch-dashboard-3fa91c/
 | Field | Purpose |
 | --- | --- |
 | `id`, `name`, `description` | Identity and display |
-| `type` | `html`, `markdown`, `svg`, `data` or `canvas` |
-| `entry` | The file to render |
+| `type` | `html`, `markdown`, `svg`, `data`, or `canvas` |
+| `entry` | File to render |
 | `data` | Named static data files the page reads |
-| `permissions.network` | Hosts the page may load from; empty by default |
-| `tags` | For search and grouping |
-| `provenance` | Which agent and model created and last updated it |
+| `permissions.network` | Hosts the page may load from (empty by default) |
+| `tags` | Search and grouping |
+| `provenance` | Agent and model that created and last updated it |
 
-**Two stores, one view.**
+**Canvas format:**
 
-- The **home store** (`~/.arteffect`, or `$ARTEFFECT_HOME`) is the default. It's shared across every repo and agent, and every edit is a git commit in its own history.
-- A **repo store** (`<repo>/.arteffect`) is opt-in, for exhibits that belong with the code. Run `arteffect init --repo`, then commit `.arteffect/` with your code. Its version history lives in `.arteffect/history/`, which is git-ignored, so agent edits never clutter your project's commits.
+```json
+{
+  "pages": [
+    {
+      "id": "home",
+      "name": "Home",
+      "artboards": [
+        { "id": "v1", "name": "First pass", "file": "boards/v1.html", "x": 0, "y": 0, "width": 1280, "height": 800 }
+      ]
+    }
+  ]
+}
+```
 
-The MCP server and the CLI show both stores together. `arteffect move <id> --to repo|home` moves an exhibit between them.
+**Sandboxing:** Exhibits render in a sandboxed iframe on a separate origin (the next port up) with a strict Content Security Policy. Nothing external loads unless listed in `permissions.network`. Markdown is rendered safely, and SVGs are displayed as images so embedded scripts never run.
 
-## MCP tools
+**Version history:** The home store (`~/.arteffect`, or `$ARTEFFECT_HOME`) records every edit as a git commit. Repo stores keep their version history in `.arteffect/history/` (git-ignored) so agent iterations don't clutter your project's git log.
+
+</details>
+
+<details>
+<summary><strong>MCP tools & resources</strong></summary>
 
 | Tool | What it does |
 | --- | --- |
-| `exhibit_create` | Make an exhibit from a name, a type and its files |
-| `exhibit_patch` | Exact find-and-replace edits, whole-file writes, deletes and manifest changes, as one new version. Pass `baseVersion` and a stale patch fails with the latest version attached. |
-| `exhibit_read` | Manifest and files, at the latest or any version |
+| `exhibit_create` | Create an exhibit from a name, type, and files |
+| `exhibit_patch` | Apply find-and-replace edits, file writes, deletes, or manifest updates as a new version (supports `baseVersion` conflict detection) |
+| `exhibit_read` | Read manifest and files at the latest or a specific version |
 | `exhibit_list` | Search across both stores |
-| `exhibit_history` | Versions, with agent, model and task |
+| `exhibit_history` | List versions with agent, model, and task |
 | `exhibit_diff` | Unified diff between versions |
-| `exhibit_revert` | Restore an earlier version as a new one |
-| `exhibit_move` | Move between the home and repo stores |
-| `exhibit_feedback_list` | Open comment threads, across exhibits or for one |
-| `exhibit_feedback_reply` | Reply to a thread, or mark it addressed or resolved |
+| `exhibit_revert` | Restore an earlier version as a new version |
+| `exhibit_move` | Move an exhibit between home and repo stores |
+| `exhibit_feedback_list` | List open comment threads |
+| `exhibit_feedback_reply` | Reply to a thread or mark it addressed/resolved |
 
-Each exhibit is also an MCP resource at `arteffect://exhibit/{id}`. The server targets the 2026-07-28 MCP spec through the v2 TypeScript SDK and still serves 2025-era clients.
+Each exhibit is also exposed as an MCP resource at `arteffect://exhibit/{id}`. The server targets the 2026-07-28 MCP spec via the v2 TypeScript SDK while remaining compatible with 2025-era clients.
 
-## CLI
+</details>
 
+<details>
+<summary><strong>CLI commands</strong></summary>
+
+```sh
+arteffect init [--repo]            # Set up the home store (and repo store with --repo)
+arteffect mcp [--repo <path>]      # Start the MCP server over stdio
+arteffect dev [--port 4400]        # Open the local viewer
+arteffect ls [query]               # List exhibits
+arteffect show <id> [--version v]  # Print an exhibit's manifest and files
+arteffect log <id>                 # Show version history
+arteffect diff <id> <from> [to]    # Diff two versions
+arteffect revert <id> <version>    # Restore an earlier version
+arteffect move <id> --to home|repo # Move between stores
 ```
-arteffect init [--repo]            Set up the home store (and this repo's store with --repo)
-arteffect mcp [--repo <path>]      Start the MCP server over stdio
-arteffect dev [--port 4400]        Open the viewer: browse, preview and diff exhibits live
-arteffect ls [query]               List exhibits
-arteffect show <id> [--version v]  Print an exhibit's manifest and files
-arteffect log <id>                 Show an exhibit's versions
-arteffect diff <id> <from> [to]    Diff two versions
-arteffect revert <id> <version>    Restore an earlier version as a new one
-arteffect move <id> --to home|repo Move an exhibit between stores
-```
 
-## Development
+</details>
+
+<details>
+<summary><strong>Development</strong></summary>
 
 ```sh
 npm install
-npm test          # vitest
-npm run build     # tsc -> dist/
-UPDATE_SCHEMA=1 npx vitest run test/schema.test.ts   # regenerate the JSON Schema
+npm test                                          # Run tests (vitest)
+npm run build                                     # Build TypeScript -> dist/
+UPDATE_SCHEMA=1 npx vitest run test/schema.test.ts # Regenerate JSON Schema
 ```
+
+</details>
 
 ## License
 
