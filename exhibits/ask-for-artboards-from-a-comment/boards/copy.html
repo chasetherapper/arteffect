@@ -1,0 +1,64 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>Copy</title><link rel="stylesheet" href="kit.css"><script src="kit.js"></script></head>
+<body class="doc"><main>
+  <div class="kick">Spec · copy</div>
+  <h1>Every word, every state</h1>
+  <p class="lede">Sentence case, no ids, no exclamation marks. The agent's proper name leads when it is the subject; the cursor pill already shows the name, so its status starts with the verb.</p>
+
+  <h2>Rules</h2>
+  <ul>
+    <li><b>Name, then verb.</b> “Claude Code is drafting 5 artboards”. In the cursor pill the name is bold and the status follows: <b>Claude Code</b> Drafting 5 artboards.</li>
+    <li><b>Counts are of artboards, not of tasks.</b> “2 of 5 ready”, never “40%”.</li>
+    <li><b>“Drafting”, not “Generating”.</b> It says the result can still change, and it's what a designer would say.</li>
+    <li><b>Failures say what to do.</b> One line on why, then Retry. Never a stack trace on the board.</li>
+    <li><b>Labels are the agent's names for the frames</b> (“Variations 1–2”), so the plan reads like a layout, not a queue.</li>
+  </ul>
+
+  <h2>Comment and composer</h2>
+  <table>
+    <tr><th style="width:190px">Where</th><th>Copy</th><th style="width:260px">Notes</th></tr>
+    <tr><td>Ghost slot</td><td class="say">New artboard</td><td>Only in comment mode, within reach of an artboard.</td></tr>
+    <tr><td>Composer placeholder</td><td class="say">Ask for new artboards, or leave a note</td><td>One field for both; the agent decides.</td></tr>
+    <tr><td>Context chip</td><td class="say">▢ Pricing card</td><td>The nearest artboard. Click × to drop it.</td></tr>
+    <tr><td>Suggestions</td><td class="say">10 variations of this · The next screen · Same, at desktop size</td><td>Shown while the field is empty.</td></tr>
+  </table>
+
+  <h2>Progress row (in the comment)</h2>
+  <table>
+    <tr><th style="width:190px">State</th><th>Copy</th><th style="width:260px">Instead of</th></tr>
+    <tr><td>Queued</td><td class="say">Waiting for an agent</td><td><span class="no">Pending</span></td></tr>
+    <tr><td>Queued, agent busy</td><td class="say">Claude Code will start after its current task</td><td><span class="no">Queued (1 ahead)</span></td></tr>
+    <tr><td>Planning</td><td class="say">Claude Code is planning · Stop</td><td><span class="no">Agent claude-code picked up thread t_3f…</span></td></tr>
+    <tr><td>Working</td><td class="say">Claude Code is drafting 5 artboards · Stop</td><td><span class="no">Generating… 40%</span></td></tr>
+    <tr><td>Partial</td><td class="say">2 of 5 ready · Stop</td><td></td></tr>
+    <tr><td>Stalled</td><td class="say">Claude Code hasn't checked in for 2 min · Stop</td><td><span class="no">Agent timed out</span></td></tr>
+    <tr><td>Stopped</td><td class="say">Stopped. Kept 2 of 5 artboards.</td><td><span class="no">Cancelled by user</span></td></tr>
+  </table>
+
+  <h2>Agent cursor pill</h2>
+  <table>
+    <tr><th style="width:190px">State</th><th>Copy (after the bold name)</th><th style="width:260px">Notes</th></tr>
+    <tr><td>Planning</td><td class="say">Planning</td><td>From pickup until the plan lands.</td></tr>
+    <tr><td>Working</td><td class="say">Drafting 5 artboards</td><td>Until the first one lands.</td></tr>
+    <tr><td>Partial</td><td class="say">2 of 5 ready</td><td></td></tr>
+    <tr><td>Plan changed</td><td class="say">Switching to phone size</td><td>The agent's own words, 4 words max.</td></tr>
+    <tr><td>Person resized</td><td class="say">Got it, 520 × 600</td><td>Acknowledges a constraint.</td></tr>
+    <tr><td>One failed</td><td class="say">1 couldn't be drafted</td><td></td></tr>
+    <tr><td>Retrying</td><td class="say">Retrying Variations 5–6</td><td></td></tr>
+    <tr><td>Stalled</td><td class="say">No word for 2 min</td><td>Cursor dims and stops drifting.</td></tr>
+    <tr><td>Hover</td><td class="say">… · Stop</td><td>Stop appears in the pill.</td></tr>
+    <tr><td>Done</td><td class="say">Done · or · Done, 1 failed</td><td>Holds 900ms, then the cursor leaves.</td></tr>
+  </table>
+
+  <h2>Frames, replies and toasts</h2>
+  <table>
+    <tr><th style="width:190px">Where</th><th>Copy</th><th style="width:260px">Notes</th></tr>
+    <tr><td>Placeholder label</td><td class="say">[logo] Variations 1–2</td><td>Faint until ready; logo only when several agents are on the page, or always? (open question)</td></tr>
+    <tr><td>Failed frame</td><td class="say">Couldn't draft this one · The font file it needs is missing. · Retry · Remove</td><td>Reason comes from the agent, one sentence.</td></tr>
+    <tr><td>Failed label</td><td class="say">Variations 5–6 · Failed</td><td></td></tr>
+    <tr><td>Plan reply</td><td class="say">Planning 10 variations across 5 artboards, two per board, below Pricing card.</td><td>Restates the ask as a layout, so a wrong reading is caught before any drafting.</td></tr>
+    <tr><td>Done reply</td><td class="say">Added 5 artboards below Pricing card: 10 variations, two per board.</td><td></td></tr>
+    <tr><td>Done toast</td><td class="say">[logo] 5 new artboards · Show · Undo</td><td>Show fits the batch. 6s, or until the next action.</td></tr>
+    <tr><td>Stopped toast</td><td class="say">Stopped Claude Code. Kept 2 of 4. · Undo</td><td>Undo resumes the plan.</td></tr>
+  </table>
+</main></body></html>
