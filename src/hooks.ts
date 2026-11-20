@@ -6,6 +6,8 @@ import { delimiter, dirname, join } from 'node:path';
 import { claimFeedback, type Handover } from './delivery.js';
 import { formatThread } from './mcp.js';
 import { homeStorePath, Workspace } from './workspace.js';
+import { announceWaiter } from './presence.js';
+import { canonical } from './repos.js';
 
 /**
  * Hooks that hand people's exhibit comments to coding agents, and an installer that
@@ -128,6 +130,8 @@ export async function wakeHook(agent: HookAgent, input: HookInput, opts: WakeOpt
     // No waiter yet, or it already ended.
   }
   writeFileSync(pidFile, String(process.pid));
+  // So the viewer can show this session as listening on the exhibits of its project.
+  const unannounce = announceWaiter(homeStorePath(), { agent, session: sessionOf(input), repo: canonical(repoOf(input)) });
   const mine = () => {
     try {
       return Number(readFileSync(pidFile, 'utf8')) === process.pid;
@@ -136,6 +140,7 @@ export async function wakeHook(agent: HookAgent, input: HookInput, opts: WakeOpt
     }
   };
   const cleanup = () => {
+    unannounce();
     if (mine()) rmSync(pidFile, { force: true });
   };
   process.once('SIGTERM', () => {

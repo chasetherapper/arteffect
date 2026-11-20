@@ -11,7 +11,9 @@
   "types": "dist/index.d.ts",
   "files": [
     "dist",
-    "schema"
+    "schema",
+    "docs",
+    "skills"
   ],
   "engines": {
     "node": ">=22"

@@ -1,0 +1,435 @@
+import { execFile } from 'node:child_process';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { homedir, tmpdir } from 'node:os';
+import { delimiter, join } from 'node:path';
+import { agentDisplayName, agentKey } from './agent-names.js';
+import { readConfig, updateConfig } from './config.js';
+import type { DeliveryRecord } from './delivery.js';
+import type { Presence, Waiter } from './presence.js';
+import { canonical } from './repos.js';
+import { cliCommand } from './hooks.js';
+
+/**
+ * Who is on an exhibit, and how to get the last one back. The viewer shows the agents
+ * running on an exhibit's project (and the idle sessions listening for its comments), or,
+ * when none are, the last agent that worked on it, with a Reconnect button that opens that
+ * session again in a terminal window the person can watch.
+ *
+ * Nothing a person typed goes on the command line: the resume command comes from this
+ * file's defaults or the config file, the session id from the delivery ledger (written
+ * by the agent's own hook) and must match a strict pattern, and the folder is one the
+ * agent worked in.
+ */
+
+export interface AgentOnExhibit {
+  /** Logo key: "claude-code", "codex", "cursor", "opencode", or "agent". */
+  agent: string;
+  /** Proper name, e.g. "Claude Code". */
+  name: string;
+  /** live: running on this exhibit's project. listening: idle, but woken by a comment. last: stopped. */
+  state: 'live' | 'listening' | 'last';
+  /** The project folder it works in. */
+  folder?: string;
+  /** Last active (live), listening since, or last worked on the exhibit. */
+  at: string;
+  /** A session id to resume, when one is known. */
+  session?: string;
+}
+
+/** A session found in an agent's own session store that worked on the exhibit. */
+export interface FoundSession {
+  agent: string;
+  session: string;
+  /** The folder it ran in: agents resume a session only from there. */
+  cwd: string;
+  at: string;
+}
+
+export interface LastAgent extends AgentOnExhibit {
+  /** Its session can be resumed (exact id, in the folder it ran in). */
+  canReconnect: boolean;
+  /** Why not: "gone" when the agent no longer has the session, "none" when no session was recorded. */
+  why?: 'gone' | 'none';
+  /** A new session can be started in the exhibit's folder instead. */
+  canStartFresh: boolean;
+}
+
+export interface ExhibitAgents {
+  /** Running or listening now, most recent first. */
+  agents: AgentOnExhibit[];
+  /** The last agent that worked on the exhibit, when none is running. */
+  last?: LastAgent;
+}
+
+export interface SummaryInput {
+  presence: Presence[];
+  waiters: Waiter[];
+  /** The exhibit's project folders: its repo, or the folders it was made or edited from. */
+  folders: string[];
+  /** Delivery records for the exhibit's comment messages. */
+  deliveries: DeliveryRecord[];
+  /** The exhibit's history (agent and date per version). */
+  history: { agent?: string; date: string }[];
+  /** Sessions in the agents' own stores that mention the exhibit (see claudeSessionsMentioning). */
+  sessions?: FoundSession[];
+  /** Whether the agent still has a session (default: assume it does). */
+  resumable?: (agent: string, session: string, cwd: string) => boolean;
+  /** Where a new session would start: the exhibit's repo or the folder it was made in, if it still exists. */
+  freshFolder?: string;
+  resume?: Record<string, string[]>;
+  fresh?: Record<string, string[]>;
+}
+
+const SAFE_ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,199}$/;
+
+/** Interactive resume commands. {session} is the session id; {prompt}, when present, only goes in if comments wait. */
+export const RECONNECT_RESUME: Record<string, string[]> = {
+  'claude-code': ['claude', '--resume', '{session}', '{prompt}'],
+  codex: ['codex', 'resume', '{session}'],
+};
+/**
+ * A comment wake in a visible window (watch.visible): the session opens interactively with
+ * the pointer prompt, so it starts on the comment while the person watches.
+ */
+export const WAKE_VISIBLE: Record<string, string[]> = {
+  'claude-code': ['claude', '--resume', '{session}', '{prompt}'],
+  codex: ['codex', 'resume', '{session}', '{prompt}'],
+};
+/** A new session in the exhibit's folder, when the last one can't be resumed. {prompt} says which exhibit. */
+export const RECONNECT_FRESH: Record<string, string[]> = {
+  'claude-code': ['claude', '{prompt}'],
+  codex: ['codex', '{prompt}'],
+};
+
+/** Saves the terminal Reconnect opens: an id from TERMINALS, or undefined for the default. */
+export function setTerminal(id: string | undefined): void {
+  const cur = readConfig().reconnect ?? {};
+  const next = { ...cur };
+  if (id && terminalId(id)) next.terminal = terminalId(id);
+  else delete next.terminal;
+  updateConfig({ reconnect: Object.keys(next).length ? next : undefined });
+}
+
+export function reconnectConfig(): { resume: Record<string, string[]>; fresh: Record<string, string[]>; terminal?: string | string[] } {
+  const r = readConfig().reconnect ?? {};
+  const argvs = (v: unknown): Record<string, string[]> => {
+    const out: Record<string, string[]> = {};
+    if (v && typeof v === 'object') {
+      for (const [k, a] of Object.entries(v as Record<string, unknown>)) {
+        if (Array.isArray(a) && a.length && a.every((x) => typeof x === 'string' && x)) out[k] = a as string[];
+      }
+    }
+    return out;
+  };
+  const terminal = typeof r.terminal === 'string' || (Array.isArray(r.terminal) && r.terminal.every((x) => typeof x === 'string')) ? r.terminal : undefined;
+  return { resume: { ...RECONNECT_RESUME, ...argvs(r.resume) }, fresh: { ...RECONNECT_FRESH, ...argvs(r.fresh) }, terminal };
+}
+
+const keyOf = (raw: string | undefined) => agentKey(raw) ?? 'agent';
+const nameOf = (raw: string | undefined) => agentDisplayName(raw) || 'Agent';
+
+/** Who is on the exhibit now, or who was last. */
+export function summarizeAgents(input: SummaryInput): ExhibitAgents {
+  const folders = new Set(input.folders.map(canonical));
+  const on = (repo: string | undefined) => !!repo && folders.has(canonical(repo));
+  const agents: AgentOnExhibit[] = [];
+
+  for (const p of input.presence) {
+    if (!on(p.repo)) continue;
+    agents.push({ agent: keyOf(p.agent), name: nameOf(p.agent), state: 'live', folder: canonical(p.repo!), at: p.seenAt });
+  }
+  for (const w of input.waiters) {
+    if (!on(w.repo)) continue;
+    // A session with an MCP server shows as live already; listening says more, so it wins.
+    const same = agents.find((a) => a.agent === keyOf(w.agent) && a.folder === canonical(w.repo!) && a.state === 'live');
+    const entry: AgentOnExhibit = { agent: keyOf(w.agent), name: nameOf(w.agent), state: 'listening', folder: canonical(w.repo!), at: w.since, ...(w.session && SAFE_ID.test(w.session) ? { session: w.session } : {}) };
+    if (same) Object.assign(same, entry, { at: same.at > entry.at ? same.at : entry.at });
+    else agents.push(entry);
+  }
+  // One entry per agent and folder (several MCP servers from one app are one agent to a person).
+  const seen = new Set<string>();
+  const unique = agents
+    .sort((a, b) => (a.state === b.state ? b.at.localeCompare(a.at) : a.state === 'listening' ? -1 : 1))
+    .filter((a) => {
+      const k = `${a.agent}\0${a.folder}`;
+      if (seen.has(k)) return false;
+      seen.add(k);
+      return true;
+    })
+    .sort((a, b) => b.at.localeCompare(a.at));
+  if (unique.length) return { agents: unique };
+
+  // Nobody is on it. Only sessions that worked on this exhibit count: ones that took its
+  // comments (the delivery ledger) or that mention it in the agent's own session log.
+  const resume = input.resume ?? RECONNECT_RESUME;
+  const fresh = input.fresh ?? RECONNECT_FRESH;
+  type Cand = { raw: string; at: string; session?: string; cwd?: string };
+  const cands: Cand[] = [];
+  for (const r of input.deliveries) {
+    if (!agentKey(r.to)) continue;
+    cands.push({ raw: r.to, at: r.at, ...(r.session && SAFE_ID.test(r.session) ? { session: r.session } : {}), ...(r.repo ? { cwd: r.repo } : {}) });
+  }
+  for (const f of input.sessions ?? []) if (SAFE_ID.test(f.session)) cands.push({ raw: f.agent, at: f.at, session: f.session, cwd: f.cwd });
+  for (const h of input.history) if (agentKey(h.agent)) cands.push({ raw: h.agent!, at: h.date });
+  if (!cands.length) return { agents: [] };
+  const newest = (list: Cand[]) => list.reduce((m, c) => (Date.parse(c.at) > Date.parse(m.at) ? c : m));
+  const ok = (c: Cand) => !!c.session && !!c.cwd && !!resume[keyOf(c.raw)] && (input.resumable?.(keyOf(c.raw), c.session, c.cwd) ?? true);
+  const live = cands.filter(ok);
+  if (live.length) {
+    const c = newest(live);
+    return { agents: [], last: { agent: keyOf(c.raw), name: nameOf(c.raw), state: 'last', folder: canonical(c.cwd!), at: c.at, session: c.session, canReconnect: true, canStartFresh: !!input.freshFolder && !!fresh[keyOf(c.raw)] } };
+  }
+  const c = newest(cands);
+  const key = keyOf(c.raw);
+  const folder = input.freshFolder ?? c.cwd;
+  return {
+    agents: [],
+    last: {
+      agent: key,
+      name: nameOf(c.raw),
+      state: 'last',
+      ...(folder ? { folder: canonical(folder) } : {}),
+      at: c.at,
+      canReconnect: false,
+      why: cands.some((x) => x.session && keyOf(x.raw) === key) ? 'gone' : 'none',
+      canStartFresh: !!input.freshFolder && !!fresh[key],
+    },
+  };
+}
+
+/** What a reconnected agent is told when comments wait for it: where to look, never the comments. */
+export function reconnectPrompt(exhibit: string, waiting: number, cli = cliCommand()): string {
+  if (!waiting) return '';
+  return `${waiting === 1 ? 'A comment is' : `${waiting} comments are`} waiting on arteffect exhibit ${exhibit}. Run \`${cli} feedback check\` to read ${waiting === 1 ? 'it' : 'them'}, then make the change and reply in the thread as it describes.`;
+}
+
+/**
+ * The command that reopens `last` by its exact session id, or (fresh) starts a new session,
+ * as argv; undefined when this agent has no such command or there is no session to resume.
+ */
+export function reconnectArgv(
+  last: Pick<AgentOnExhibit, 'agent' | 'session'>,
+  prompt: string,
+  cfg: { resume: Record<string, string[]>; fresh: Record<string, string[]> } = { resume: RECONNECT_RESUME, fresh: RECONNECT_FRESH },
+  startFresh = false,
+): string[] | undefined {
+  const session = last.session && SAFE_ID.test(last.session) ? last.session : undefined;
+  const template = startFresh ? cfg.fresh[last.agent] : session ? cfg.resume[last.agent] : undefined;
+  if (!template) return undefined;
+  const out: string[] = [];
+  for (const arg of template) {
+    if (arg === '{prompt}') {
+      if (prompt) out.push(prompt);
+      continue;
+    }
+    if (arg.includes('{session}') && !session) return undefined;
+    out.push(arg.replace(/\{session\}/g, session ?? '').replace(/\{prompt\}/g, prompt));
+  }
+  return out;
+}
+
+/** What a new session is told: which exhibit, and any comments waiting on it. */
+export function freshPrompt(exhibit: string, waiting: number, cli = cliCommand()): string {
+  return `Pick up work on arteffect exhibit ${exhibit}. Run \`${cli} show ${exhibit}\` to see it.` + (waiting ? ` ${reconnectPrompt(exhibit, waiting, cli)}` : '');
+}
+
+/**
+ * Whether a folder is a scratch or temp folder (an agent's scratchpad under /tmp, macOS's
+ * /var/folders) that isn't a git repo: not somewhere to start new work, so Start a new session isn't offered there.
+ */
+export function isScratchFolder(p: string, tmp = tmpdir()): boolean {
+  const c = canonical(p);
+  // A git repo is real work, even in a temp folder.
+  if (existsSync(join(c, '.git'))) return false;
+  return [tmp, canonical(tmp), '/tmp', '/private/tmp', '/var/tmp', '/private/var/tmp', '/var/folders', '/private/var/folders'].some((t) => c === t || c.startsWith(t.endsWith('/') ? t : t + '/'));
+}
+
+// ---- the agents' own session stores ---------------------------------------------------
+
+const claudeHome = () => process.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude');
+/** Claude Code keeps a folder's sessions in projects/<the path with every other character as ->. */
+export function claudeProjectDirs(cwd: string): string[] {
+  return [...new Set([cwd, canonical(cwd)])].map((p) => join(claudeHome(), 'projects', p.replace(/[^A-Za-z0-9]/g, '-')));
+}
+export function claudeSessionExists(cwd: string, session: string): boolean {
+  return SAFE_ID.test(session) && claudeProjectDirs(cwd).some((d) => existsSync(join(d, `${session}.jsonl`)));
+}
+
+const scanCache = new Map<string, { at: number; found: FoundSession[] }>();
+/**
+ * Claude Code sessions run in `folder` whose log mentions `needle` (the exhibit id), newest
+ * first. Looks at the most recent logs only, and caches the answer for a little while.
+ */
+export function claudeSessionsMentioning(folder: string, needle: string, opts: { maxFiles?: number; maxBytes?: number; ttlMs?: number } = {}): FoundSession[] {
+  if (needle.length < 4) return [];
+  const key = `${folder}\0${needle}`;
+  const hit = scanCache.get(key);
+  if (hit && Date.now() - hit.at < (opts.ttlMs ?? 30_000)) return hit.found;
+  const found: FoundSession[] = [];
+  for (const dir of claudeProjectDirs(folder)) {
+    let files: { name: string; mtime: number; size: number }[];
+    try {
+      files = readdirSync(dir).filter((n) => n.endsWith('.jsonl')).map((name) => {
+        const st = statSync(join(dir, name));
+        return { name, mtime: st.mtimeMs, size: st.size };
+      });
+    } catch {
+      continue;
+    }
+    files.sort((a, b) => b.mtime - a.mtime);
+    for (const f of files.slice(0, opts.maxFiles ?? 40)) {
+      if (f.size > (opts.maxBytes ?? 32 * 1024 * 1024)) continue;
+      const session = f.name.slice(0, -'.jsonl'.length);
+      if (!SAFE_ID.test(session) || found.some((x) => x.session === session)) continue;
+      try {
+        if (readFileSync(join(dir, f.name), 'utf8').includes(needle)) found.push({ agent: 'claude-code', session, cwd: canonical(folder), at: new Date(f.mtime).toISOString() });
+      } catch {
+        // Unreadable: skip.
+      }
+    }
+  }
+  scanCache.set(key, { at: Date.now(), found });
+  return found;
+}
+
+let codexIndex: { at: number; ids: Set<string> } | undefined;
+/** Codex keeps sessions as sessions/YYYY/MM/DD/rollout-<time>-<id>.jsonl under CODEX_HOME. */
+export function codexSessionExists(session: string): boolean {
+  if (!codexIndex || Date.now() - codexIndex.at > 60_000) {
+    const ids = new Set<string>();
+    const root = join(process.env.CODEX_HOME || join(homedir(), '.codex'), 'sessions');
+    const walk = (dir: string, depth: number) => {
+      let names: string[];
+      try {
+        names = readdirSync(dir);
+      } catch {
+        return;
+      }
+      for (const n of names) {
+        if (depth < 3) walk(join(dir, n), depth + 1);
+        else {
+          const m = n.match(/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.jsonl$/i);
+          if (m) ids.add(m[1].toLowerCase());
+        }
+      }
+    };
+    walk(root, 0);
+    codexIndex = { at: Date.now(), ids };
+  }
+  // Codex also accepts thread names; only uuids can be checked here.
+  return !/^[0-9a-f-]{36}$/i.test(session) || codexIndex.ids.has(session.toLowerCase());
+}
+
+/** Whether `agent` can still resume `session` from `cwd`. Agents whose stores we don't know: assume yes. */
+export function sessionResumable(agent: string, session: string, cwd: string): boolean {
+  if (agent === 'claude-code') return claudeSessionExists(cwd, session);
+  if (agent === 'codex') return codexSessionExists(session);
+  return true;
+}
+
+/** POSIX shell quoting, only where needed so the line stays readable. */
+export function shellQuote(arg: string): string {
+  return /^[\w@%+=:,./-]+$/.test(arg) ? arg : `'${arg.replace(/'/g, `'\\''`)}'`;
+}
+
+/** The line typed into the terminal: go to the folder, then resume. Also what Copy command copies. */
+export function shellLine(argv: string[], cwd: string): string {
+  return `cd ${shellQuote(cwd)} && ${argv.map(shellQuote).join(' ')}`;
+}
+
+const appleString = (s: string) => `"${s.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
+
+/** Terminal apps Reconnect (and a visible wake) can open. `mac` is the app name, `bin` the Linux command. */
+export const TERMINALS: { id: string; name: string; mac?: string; bin?: string }[] = [
+  { id: 'terminal', name: 'Terminal', mac: 'Terminal' },
+  { id: 'iterm', name: 'iTerm', mac: 'iTerm' },
+  { id: 'ghostty', name: 'Ghostty', mac: 'Ghostty', bin: 'ghostty' },
+  { id: 'wezterm', name: 'WezTerm', mac: 'WezTerm', bin: 'wezterm' },
+  { id: 'kitty', name: 'kitty', mac: 'kitty', bin: 'kitty' },
+  { id: 'alacritty', name: 'Alacritty', mac: 'Alacritty', bin: 'alacritty' },
+];
+
+/** The terminals installed here, for the Settings menu. On Linux the system default comes first. */
+export function installedTerminals(platform: NodeJS.Platform = process.platform, home = homedir()): { id: string; name: string }[] {
+  if (platform === 'darwin') {
+    const has = (app: string) => app === 'Terminal' || ['/Applications', '/System/Applications/Utilities', join(home, 'Applications')].some((d) => existsSync(join(d, `${app}.app`)) || (app === 'iTerm' && existsSync(join(d, 'iTerm2.app'))));
+    return TERMINALS.filter((t) => t.mac && has(t.mac)).map(({ id, name }) => ({ id, name }));
+  }
+  if (platform === 'linux') {
+    const onPath = (bin: string) => (process.env.PATH ?? '').split(delimiter).some((d) => d && existsSync(join(d, bin)));
+    return [{ id: 'default', name: 'System default' }, ...TERMINALS.filter((t) => t.bin && onPath(t.bin)).map(({ id, name }) => ({ id, name }))];
+  }
+  return [];
+}
+
+/** The id of a configured terminal ("Ghostty", "ghostty", "iTerm2" all work), or undefined for the default. */
+export function terminalId(terminal: string | undefined): string | undefined {
+  if (!terminal) return undefined;
+  const t = terminal.toLowerCase().replace(/[^a-z]/g, '').replace(/^iterm\d*$/, 'iterm');
+  return TERMINALS.some((x) => x.id === t) ? t : undefined;
+}
+
+/**
+ * How to open a terminal window running `line`, as argv, or undefined where we don't know
+ * how. `terminal` is a name from TERMINALS (default: Terminal on macOS, x-terminal-emulator
+ * on Linux) or an argv with {command}. Apps other than Terminal and iTerm run the line in
+ * the person's login shell, so their PATH applies, and stay open on a shell afterwards.
+ */
+export function terminalArgv(line: string, platform: NodeJS.Platform = process.platform, terminal?: string | string[], shell = process.env.SHELL || (platform === 'darwin' ? '/bin/zsh' : '/bin/sh')): string[] | undefined {
+  if (Array.isArray(terminal)) return terminal.length ? terminal.map((a) => a.replace(/\{command\}/g, line)) : undefined;
+  const id = terminalId(terminal);
+  const run = [shell, '-lc', `${line}; exec ${shellQuote(shell)} -l`];
+  if (platform === 'darwin') {
+    if (id === 'iterm') {
+      return ['osascript', '-e', 'tell application "iTerm"', '-e', 'activate', '-e', 'set w to (create window with default profile)', '-e', `tell current session of w to write text ${appleString(line)}`, '-e', 'end tell'];
+    }
+    if (id === 'ghostty') return ['open', '-na', 'Ghostty', '--args', '-e', ...run];
+    if (id === 'wezterm') return ['open', '-na', 'WezTerm', '--args', 'start', '--', ...run];
+    if (id === 'kitty') return ['open', '-na', 'kitty', '--args', ...run];
+    if (id === 'alacritty') return ['open', '-na', 'Alacritty', '--args', '-e', ...run];
+    return ['osascript', '-e', 'tell application "Terminal"', '-e', 'activate', '-e', `do script ${appleString(line)}`, '-e', 'end tell'];
+  }
+  if (platform === 'linux') {
+    if (id === 'ghostty') return ['ghostty', '-e', ...run];
+    if (id === 'wezterm') return ['wezterm', 'start', '--', ...run];
+    if (id === 'kitty') return ['kitty', ...run];
+    if (id === 'alacritty') return ['alacritty', '-e', ...run];
+    return ['x-terminal-emulator', '-e', 'sh', '-c', `${line}; exec "\${SHELL:-sh}"`];
+  }
+  return undefined;
+}
+
+export interface ReconnectResult {
+  ok: boolean;
+  /** The line to paste into a terminal, for Copy command and when no terminal could open. */
+  command: string;
+  error?: string;
+}
+
+export type Launcher = (argv: string[]) => Promise<{ ok: boolean; error?: string }>;
+
+const launch: Launcher = (argv) =>
+  new Promise((done) => {
+    execFile(argv[0], argv.slice(1), { timeout: 15_000 }, (err, _out, stderr) => {
+      if (!err) return done({ ok: true });
+      const why = String(stderr ?? '').trim().split('\n').pop() || err.message.split('\n')[0];
+      done({ ok: false, error: why.slice(0, 300) });
+    });
+  });
+
+/** Opens the last agent's session (or, with fresh, a new one) in a new terminal window. */
+export async function reconnect(
+  last: Pick<AgentOnExhibit, 'agent' | 'session' | 'folder'>,
+  prompt: string,
+  deps: { launcher?: Launcher; platform?: NodeJS.Platform; fresh?: boolean } = {},
+): Promise<ReconnectResult> {
+  const cfg = reconnectConfig();
+  const argv = reconnectArgv(last, prompt, cfg, deps.fresh);
+  if (!argv || !last.folder) return { ok: false, command: '', error: `Don't know how to ${deps.fresh ? 'start' : 'resume'} ${agentDisplayName(last.agent) || 'this agent'}` };
+  if (!existsSync(last.folder)) return { ok: false, command: '', error: `The folder ${last.folder} is gone` };
+  const command = shellLine(argv, last.folder);
+  const term = terminalArgv(command, deps.platform, cfg.terminal);
+  if (!term) return { ok: false, command, error: 'No terminal to open here. Copy the command instead' };
+  const r = await (deps.launcher ?? launch)(term);
+  return { ok: r.ok, command, ...(r.error ? { error: r.error } : {}) };
+}

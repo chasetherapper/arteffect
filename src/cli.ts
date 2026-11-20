@@ -15,6 +15,7 @@ import { migrateRepo, share, shareStatus, unshare } from './repo-history.js';
 import { existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { startViewer } from './viewer/server.js';
+import { DEFAULT_RESUME, readWatchConfig, setExhibitWatch, setWatch, startWatcher, watchActive, watchStatus } from './watch.js';
 import { addComment, checkType, listFeedback, ThreadNotFoundError, updateThread } from './comments.js';
 import { ArteffectError, closest, describeError, exitCodeFor, EXIT, formatError, step, usage } from './errors.js';
 import { claimFeedback, noteRepo, personMessageIds, releaseFeedback, renewLease } from './delivery.js';
@@ -30,7 +31,18 @@ import { checkConformance, formatConformance } from './conformance.js';
 import { FORMATS, KIND_INFO, resolveFormat } from './kinds.js';
 import { reactProblems } from './react.js';
 import { GUIDES, KIND_ENTRIES, catalogOverview, formatEntry, formatSearch, lookupEntry, searchCatalog } from './catalog.js';
-import { DEFAULT_ENTRY, ExhibitTypeSchema, decodeFile, describeFiles, type FileContent } from './manifest.js';
+import { DEFAULT_ENTRY, ExhibitTypeSchema, decodeFile, describeFiles, slugify, type FileContent, type Provenance } from './manifest.js';
+import {
+  cliHandEdits,
+  editsFromArgs,
+  findByIdempotencyKey,
+  idForKey,
+  listFilterFrom,
+  manifestFrom,
+  parseEditsJson,
+  patchWithNotice,
+  provenanceFrom,
+} from './cli-exhibits.js';
 import {
   cliCommand,
   handoverText,
@@ -48,7 +60,7 @@ import {
 const HELP = `arteffect ${SERVER_VERSION}: version and review exhibits made by any agent
 
 Start here:
-  arteffect setup [--yes] [--agent <id>] [--remove] [--json]
+  arteffect setup [--yes] [--agent <id>] [--remove] [--json] [--watch]
                                      Pick where exhibits live, connect the agents on this machine
                                      (MCP server + hooks), and check that they work
   arteffect doctor                   Check every connected agent
@@ -62,18 +74,32 @@ Usage:
   arteffect init [--repo]            Set up the home store (and this repo's exhibits/ folder with --repo)
   arteffect mcp [--repo <path>]      Start the MCP server over stdio
   arteffect dev [--port 4400]        Open the viewer: browse, preview and diff exhibits live
-  arteffect ls [query]               List exhibits
+  arteffect ls [query] [--tag t] [--kind page|picture|3d|board] [--type t] [--store home|repo]
+                                     List exhibits, newest first
   arteffect show <id> [--version v] [--out dir]
                                      Print an exhibit's manifest and files, or write its files to a folder
   arteffect create --name <n> <file|dir>... [--type t] [--entry f] [--source f] [--store home|repo] [--summary s]
+                   [--description d] [--tag t]... [--network host]... [--data name=path]... [--data-sources f.json]
+                   [--idempotency-key k]
                                      Make an exhibit from local files (a folder adds its files). --source names
-                                     the script a CAD model is built from; the model is built if it's missing
+                                     the script a CAD model is built from; the model is built if it's missing.
+                                     A retried create with the same --idempotency-key returns the first exhibit
   arteffect build <id> [--source f] [--python p] [--summary s]
                                      Re-run a CAD exhibit's source script (CadQuery .py or OpenSCAD .scad) and
                                      save the model it exports as a new version
-  arteffect write <id> <file|dir>... [--delete path] [--summary s]
+  arteffect write <id> <file|dir>... [--delete path] [--base v] [--summary s]
                                      Save local files into an exhibit as a new version (a CAD model's
-                                     changed source script is rebuilt into the same version)
+                                     changed source script is rebuilt into the same version). --base is
+                                     the version you edited (from show): if it changed since, nothing is saved
+  arteffect edit <id> --file <path> --find <old> --replace <new> [--replace-all] [--find .. --replace ..]...
+                 [--edits edits.json|-] [--base v] [--summary s]
+                                     Exact find-and-replace edits, all saved as one version. Each --find must
+                                     match once unless --replace-all follows its --replace. --file carries on
+                                     to later pairs; --edits reads [{path, oldText, newText, replaceAll}] (- is stdin)
+  arteffect set <id> [--name n] [--description d] [--tag t]... [--entry f] [--source f] [--network host]...
+                [--data name=path]... [--data-sources f.json] [--base v] [--summary s]
+                                     Change an exhibit's manifest. --tag, --network and --data replace the whole
+                                     list; pass one empty value (--tag "") to clear it
   arteffect export <id> [--board b | --page p] [--scale 2] [--out file.png]
                                      Save a canvas exhibit's artboard, or a whole page of them, as a PNG
                                      (uses Chrome, Chromium, Edge or Brave on this machine; or $ARTEFFECT_BROWSER)
@@ -86,7 +112,7 @@ Usage:
                                      Check a repo, store, exhibits/ folder or comment threads file against
                                      the exhibits/ format (docs/exhibits-folder.md): manifests, kinds,
                                      comment threads and history. Exits 1 when it doesn't conform
-  arteffect log <id>                 Show an exhibit's versions
+  arteffect log <id> [--limit n]     Show an exhibit's versions, with agent and model
   arteffect diff <id> <from> [to]    Diff two versions
   arteffect revert <id> <version>    Restore an earlier version as a new one
   arteffect move <id> --to home|repo Move an exhibit between the home store and this repo's exhibits/ folder
@@ -139,61 +165,90 @@ Agent hooks (comments reach the agent on their own):
   arteffect hook stop|check|wake --agent <agent>
                                      Run as a hook: reads the agent's hook input on stdin
 
+Waking stopped agents (off by default):
+  arteffect watch enable [--agent <agent> --command "<resume command>"]
+                                     When someone comments and no agent on that project is running, resume the
+                                     last session that took comments on the exhibit. Defaults:
+                                       claude-code: claude --resume {session} -p {prompt}
+                                       codex:       codex exec resume {session} {prompt}
+                                     The viewer (arteffect dev, the desktop app) watches while it is open
+  arteffect watch enable|disable --exhibit <id>
+                                     Watch one exhibit (or leave one out), like the viewer's Wake on new comments switch
+  arteffect watch disable            Turn it off
+  arteffect watch status [--json]    Show the resume commands and what the watcher last did
+  arteffect watch                    Watch in this terminal instead of the viewer
+
 Inside a git repo, new exhibits go to its exhibits/ folder (docs/exhibits-folder.md); elsewhere, to the home store.
 Set "defaultStore": "home" in ~/.config/arteffect/config.json to keep them home unless --store repo is passed.
 The home store is ~/${STORE_DIR}, or what setup saved in ~/.config/arteffect/config.json; ARTEFFECT_HOME overrides both.
-Add --agent <name> to create, write and reply to credit the change to your agent.
+--base <version> on write, edit and set refuses the save if the exhibit changed since that version.
+Add --agent <name> (and --model, --task) to create, write, edit, set, revert, move and reply to credit the change to your agent.
 Errors: exit 1 failed, 2 misuse, 130 Ctrl-C. Add --json for one JSON line on stderr: {status, reason, message, next}.`;
+
+const OPTIONS = {
+  repo: { type: 'string' },
+  version: { type: 'string' },
+  to: { type: 'string' },
+  port: { type: 'string' },
+  help: { type: 'boolean', short: 'h' },
+  out: { type: 'string' },
+  name: { type: 'string' },
+  type: { type: 'string' },
+  store: { type: 'string' },
+  summary: { type: 'string' },
+  description: { type: 'string' },
+  delete: { type: 'string', multiple: true },
+  status: { type: 'string' },
+  id: { type: 'string' },
+  timeout: { type: 'string' },
+  agent: { type: 'string' },
+  user: { type: 'boolean' },
+  remove: { type: 'boolean' },
+  command: { type: 'string' },
+  entry: { type: 'string' },
+  source: { type: 'string' },
+  python: { type: 'string' },
+  all: { type: 'boolean' },
+  yes: { type: 'boolean', short: 'y' },
+  json: { type: 'boolean' },
+  home: { type: 'string' },
+  page: { type: 'string' },
+  board: { type: 'string' },
+  scale: { type: 'string' },
+  width: { type: 'string' },
+  remote: { type: 'string' },
+  severity: { type: 'string' },
+  target: { type: 'string' },
+  selector: { type: 'string' },
+  file: { type: 'string' },
+  find: { type: 'string' },
+  replace: { type: 'string' },
+  'replace-all': { type: 'boolean' },
+  'after-message': { type: 'string' },
+  epoch: { type: 'string' },
+  tag: { type: 'string', multiple: true },
+  kind: { type: 'string' },
+  network: { type: 'string', multiple: true },
+  data: { type: 'string', multiple: true },
+  'data-sources': { type: 'string' },
+  model: { type: 'string' },
+  task: { type: 'string' },
+  'idempotency-key': { type: 'string' },
+  base: { type: 'string' },
+  edits: { type: 'string' },
+  limit: { type: 'string' },
+  watch: { type: 'boolean' },
+  exhibit: { type: 'string' },
+  after: { type: 'string' },
+  by: { type: 'string' },
+  cursor: { type: 'boolean' },
+} as const satisfies NonNullable<Parameters<typeof parseArgs>[0]>['options'];
 
 async function main(argv: string[]) {
   const { values, positionals } = parseArgs({
     args: argv,
     allowPositionals: true,
-    options: {
-      repo: { type: 'string' },
-      version: { type: 'string' },
-      to: { type: 'string' },
-      port: { type: 'string' },
-      help: { type: 'boolean', short: 'h' },
-      out: { type: 'string' },
-      name: { type: 'string' },
-      type: { type: 'string' },
-      store: { type: 'string' },
-      summary: { type: 'string' },
-      description: { type: 'string' },
-      delete: { type: 'string', multiple: true },
-      status: { type: 'string' },
-      id: { type: 'string' },
-      timeout: { type: 'string' },
-      agent: { type: 'string' },
-      user: { type: 'boolean' },
-      remove: { type: 'boolean' },
-      command: { type: 'string' },
-      entry: { type: 'string' },
-      source: { type: 'string' },
-      python: { type: 'string' },
-      all: { type: 'boolean' },
-      yes: { type: 'boolean', short: 'y' },
-      json: { type: 'boolean' },
-      home: { type: 'string' },
-      page: { type: 'string' },
-      board: { type: 'string' },
-      scale: { type: 'string' },
-      width: { type: 'string' },
-      remote: { type: 'string' },
-      severity: { type: 'string' },
-      target: { type: 'string' },
-      selector: { type: 'string' },
-      file: { type: 'string' },
-      find: { type: 'string' },
-      replace: { type: 'string' },
-      'replace-all': { type: 'boolean' },
-      'after-message': { type: 'string' },
-      epoch: { type: 'string' },
-      after: { type: 'string' },
-      by: { type: 'string' },
-      cursor: { type: 'boolean' },
-    },
+    options: OPTIONS,
     strict: false,
   });
   const [cmd, ...rest] = positionals;
@@ -228,7 +283,8 @@ async function main(argv: string[]) {
     throw usage('Usage: arteffect hook stop|check|wake --agent <agent>');
   }
 
-  if (cmd === 'setup') return runSetup({ yes: !!values.yes, agent: str('agent'), remove: !!values.remove, json: !!values.json, home: str('home') });
+  if (cmd === 'setup') return runSetup({ yes: !!values.yes, agent: str('agent'), remove: !!values.remove, json: !!values.json, home: str('home'), watch: !!values.watch });
+  if (cmd === 'watch' && rest[0]) return watchCommand(rest[0], { agent: str('agent'), command: str('command'), json: !!values.json, exhibit: str('exhibit') });
   if (cmd === 'doctor') {
     if (!(await runDoctor())) process.exitCode = 1;
     return;
@@ -322,9 +378,20 @@ async function main(argv: string[]) {
     return;
   }
 
-  const provenance = () => {
-    const agent = str('agent');
-    return agent ? { agent } : undefined;
+  if (cmd === 'watch') {
+    if (!watchActive(readWatchConfig())) throw new Error('The watcher is off. Turn it on with: arteffect watch enable');
+    const w = startWatcher(ws);
+    console.log('Watching for comments on exhibits with no running agent. Press Ctrl+C to stop.');
+    for (const sig of ['SIGINT', 'SIGTERM'] as const) process.once(sig, () => (w.stop(), process.exit(0)));
+    // The watcher's own timer doesn't hold the process open (it also runs inside the viewer).
+    setInterval(() => {}, 1 << 30);
+    return;
+  }
+
+  const provenance = () => provenanceFrom(values);
+  // After a save: tell the agent about edits people made by hand since its last one.
+  const handNotice = (id: string, notice: Parameters<typeof cliHandEdits>[1]) => {
+    if (notice) console.error(cliHandEdits(id, notice));
   };
   const need = (n: number, how: string) => {
     if (rest.length < n) throw usage(`Usage: arteffect ${how}`);
@@ -332,8 +399,9 @@ async function main(argv: string[]) {
 
   switch (cmd) {
     case 'ls': {
-      const items = await ws.list({ query: rest[0] });
-      if (!items.length) return console.log('No exhibits yet.');
+      const filter = listFilterFrom(values, rest.length ? rest.join(' ') : undefined);
+      const items = await ws.list(filter);
+      if (!items.length) return console.log(Object.values(filter).some((x) => x !== undefined) ? 'No exhibits match.' : 'No exhibits yet.');
       for (const a of items) console.log(`${a.id.padEnd(40)} ${KIND_INFO[a.kind].label.padEnd(8)} ${a.store.padEnd(4)} ${a.version.slice(0, 12)}  ${a.name}`);
       return;
     }
@@ -341,6 +409,7 @@ async function main(argv: string[]) {
       need(1, 'show <id> [--version v] [--out dir]');
       const snap = await ws.read(rest[0], str('version'));
       const out = str('out');
+      handNotice(rest[0], await ws.storeFor(rest[0]).handEdits(rest[0]));
       if (!out) return console.log(JSON.stringify({ version: snap.version, store: snap.store, manifest: snap.manifest, files: describeFiles(snap.files) }, null, 2));
       for (const [path, content] of Object.entries(snap.files)) {
         const dest = resolve(out, path);
@@ -349,7 +418,7 @@ async function main(argv: string[]) {
         await writeFile(dest, content);
       }
       const n = Object.keys(snap.files).length;
-      return console.log(`Wrote ${n} file${n === 1 ? '' : 's'} of ${rest[0]} (version ${snap.version.slice(0, 12)}) to ${out}. Edit them, then: arteffect write ${rest[0]} ${out}`);
+      return console.log(`Wrote ${n} file${n === 1 ? '' : 's'} of ${rest[0]} (version ${snap.version.slice(0, 12)}) to ${out}. Edit them, then: arteffect write ${rest[0]} ${out} --base ${snap.version.slice(0, 12)}`);
     }
     case 'create': {
       const name = str('name');
@@ -359,6 +428,14 @@ async function main(argv: string[]) {
       if (!name || !rest.length) throw usage('Usage: arteffect create --name <name> <file|dir>... [--entry f] [--source f]');
       const store = str('store');
       if (store && store !== 'home' && store !== 'repo') throw usage('--store must be home or repo');
+      // A retried create with the same key gets the exhibit the first one made.
+      const key = str('idempotency-key');
+      const earlier = key !== undefined ? await findByIdempotencyKey(ws, key) : undefined;
+      if (earlier) {
+        const snap = await ws.read(earlier);
+        return console.log(`${earlier} was already created with this idempotency key; it is at version ${snap.version.slice(0, 12)} in the ${snap.store} store. Nothing new was created.`);
+      }
+      const meta = await manifestFrom({ tag: values.tag, network: values.network, data: values.data, 'data-sources': values['data-sources'] });
       const files = await readLocalFiles(rest);
       const only = Object.keys(files);
       const source = str('source');
@@ -374,8 +451,13 @@ async function main(argv: string[]) {
         }
       }
       const snap = await ws.create({
+        id: key !== undefined ? idForKey(slugify(name), key) : undefined,
         source,
         name,
+        tags: meta.tags,
+        data: meta.data,
+        dataSources: meta.dataSources,
+        permissions: meta.permissions,
         type: resolved.type,
         entry,
         description: str('description'),
@@ -390,10 +472,10 @@ async function main(argv: string[]) {
       return console.log(`Created ${snap.manifest.id} at version ${snap.version.slice(0, 12)} in the ${snap.store} store. View it with "arteffect dev".`);
     }
     case 'write': {
-      need(1, 'write <id> <file|dir>... [--delete path] [--summary s]');
+      need(1, 'write <id> <file|dir>... [--delete path] [--base v] [--summary s]');
       const [id, ...paths] = rest;
       const deletes = (values.delete as string[] | undefined) ?? [];
-      if (!paths.length && !deletes.length) throw usage('Usage: arteffect write <id> <file|dir>... [--delete path] [--summary s]');
+      if (!paths.length && !deletes.length) throw usage('Usage: arteffect write <id> <file|dir>... [--base version] [--delete path] [--summary s]');
       const current = await ws.storeFor(id).read(id);
       const existing = Object.keys(current.files);
       const files: Record<string, FileContent> = {};
@@ -417,14 +499,58 @@ async function main(argv: string[]) {
         files[entry] = (await buildModel(merged, source, entry, { python: str('python') })).content;
         built = true;
       }
-      const snap = await ws.storeFor(id).patch(id, {
+      // --base: the version the files were based on; otherwise the one just read.
+      const { snap, notice } = await patchWithNotice(ws, id, {
         writes: Object.entries(files).map(([path, content]) => ({ path, content })),
-        baseVersion: current.version,
+        baseVersion: str('base') ?? current.version,
         summary: str('summary') ?? (built ? `Change ${source} and rebuild ${entry}` : undefined),
         deletes,
         provenance: provenance(),
       });
       await noteRepo(id, ws.repoPath);
+      handNotice(id, notice);
+      return console.log(`${id} is now at version ${snap.version.slice(0, 12)}.`);
+    }
+    case 'edit': {
+      const how = 'edit <id> --file <path> --find <old> --replace <new> [--replace-all] [--find ... --replace ...] [--edits edits.json|-] [--base v] [--summary s]';
+      need(1, how);
+      const id = rest[0];
+      if (rest.length > 1) throw usage(`Unexpected argument "${rest[1]}". Usage: arteffect ${how}`);
+      const valueFlags = new Set(Object.entries(OPTIONS).filter(([, o]) => o.type === 'string').map(([k]) => k));
+      const edits = editsFromArgs(argv, valueFlags);
+      const editsFrom = str('edits');
+      if (editsFrom !== undefined) edits.push(...parseEditsJson(editsFrom === '-' ? await readStdin() : await readFile(editsFrom, 'utf8'), editsFrom === '-' ? 'stdin' : editsFrom));
+      const changes = await manifestFrom(values);
+      if (!edits.length && !Object.keys(changes).length) throw usage(`Give at least one edit. Usage: arteffect ${how}`);
+      const { snap, notice } = await patchWithNotice(ws, id, {
+        baseVersion: str('base'),
+        edits,
+        manifest: changes,
+        summary: str('summary'),
+        provenance: provenance(),
+      });
+      await noteRepo(id, ws.repoPath);
+      handNotice(id, notice);
+      const { source: src, entry: ent } = snap.manifest;
+      const touched = new Set(edits.map((e) => e.path));
+      if (src && touched.has(src) && !touched.has(ent)) console.log(`${ent} is now older than ${src}: run "arteffect build ${id}" to rebuild it.`);
+      const n = edits.length;
+      return console.log(`${n ? `Applied ${n} edit${n === 1 ? '' : 's'}; ` : ''}${id} is now at version ${snap.version.slice(0, 12)}.`);
+    }
+    case 'set': {
+      const how = 'set <id> [--name n] [--description d] [--tag t]... [--entry f] [--source f] [--network host]... [--data name=path]... [--data-sources file.json] [--base v]';
+      need(1, how);
+      const id = rest[0];
+      const changes = await manifestFrom(values);
+      if (!Object.keys(changes).length) throw usage(`Nothing to change. Usage: arteffect ${how}`);
+      const { snap, notice } = await patchWithNotice(ws, id, {
+        baseVersion: str('base'),
+        manifest: changes,
+        summary: str('summary') ?? `Change ${Object.keys(changes).map((k) => (k === 'permissions' ? 'network' : k)).join(', ')}`,
+        provenance: provenance(),
+      });
+      await noteRepo(id, ws.repoPath);
+      handNotice(id, notice);
       return console.log(`${id} is now at version ${snap.version.slice(0, 12)}.`);
     }
     case 'build': {
@@ -523,8 +649,10 @@ async function main(argv: string[]) {
       return;
     }
     case 'log': {
-      need(1, 'log <id>');
-      for (const v of await ws.storeFor(rest[0]).history(rest[0])) {
+      need(1, 'log <id> [--limit n]');
+      const limit = str('limit') === undefined ? undefined : Number(str('limit'));
+      if (limit !== undefined && !(Number.isInteger(limit) && limit >= 1)) throw usage('--limit must be a whole number, 1 or more');
+      for (const v of await ws.storeFor(rest[0]).history(rest[0], limit)) {
         const who = [agentDisplayName(v.agent), v.model].filter(Boolean).join(', ');
         console.log(`${v.version.slice(0, 12)}  ${v.date}  ${v.summary}${who ? `  (${who})` : ''}${v.handEdit ? '  [hand edit]' : ''}`);
       }
@@ -536,7 +664,7 @@ async function main(argv: string[]) {
     }
     case 'revert': {
       need(2, 'revert <id> <version>');
-      const snap = await ws.storeFor(rest[0]).revert(rest[0], rest[1], { agent: 'arteffect-cli' });
+      const snap = await ws.storeFor(rest[0]).revert(rest[0], rest[1], provenance() ?? { agent: 'arteffect-cli' });
       await noteRepo(rest[0], ws.repoPath);
       return console.log(`Reverted ${rest[0]}; new version ${snap.version.slice(0, 12)}`);
     }
@@ -544,7 +672,7 @@ async function main(argv: string[]) {
       need(1, 'move <id> --to home|repo');
       const to = values.to;
       if (to !== 'home' && to !== 'repo') throw usage('Usage: arteffect move <id> --to home|repo');
-      await ws.move(rest[0], to, { agent: 'arteffect-cli' });
+      await ws.move(rest[0], to, provenance() ?? { agent: 'arteffect-cli' });
       return console.log(`Moved ${rest[0]} to the ${to} store`);
     }
     case 'history': {
@@ -587,7 +715,7 @@ interface Flags {
   str: (k: any) => string | undefined;
   all: boolean;
   json?: boolean;
-  provenance: () => { agent: string } | undefined;
+  provenance: () => Provenance | undefined;
 }
 
 async function feedback(ws: Workspace, args: string[], f: Flags) {
@@ -669,6 +797,39 @@ function asUsage<T>(fn: () => T): T {
   }
 }
 
+async function watchCommand(sub: string, f: { agent?: string; command?: string; json?: boolean; exhibit?: string }) {
+  if (f.exhibit && (sub === 'enable' || sub === 'disable')) {
+    setExhibitWatch(f.exhibit, sub === 'enable');
+    return console.log(sub === 'enable' ? `Comments on ${f.exhibit} now wake its last agent when none is running. Keep the viewer open, or run "arteffect watch".` : `Comments on ${f.exhibit} won't wake anyone.`);
+  }
+  switch (sub) {
+    case 'enable': {
+      if (!!f.agent !== !!f.command) throw new Error('Pass --agent and --command together, e.g. --agent codex --command "codex exec resume {session} {prompt}"');
+      if (f.command && !f.command.includes('{session}')) throw new Error('The resume command needs {session} where the session id goes');
+      const agent = f.agent === 'claude' ? 'claude-code' : f.agent;
+      const w = setWatch(true, agent && f.command ? { [agent]: f.command.trim().split(/\s+/) } : undefined);
+      console.log('Watcher on. When someone comments and no agent on that project is running, the viewer resumes the last session:');
+      for (const [a, argv] of Object.entries(w.resume ?? {})) console.log(`  ${a.padEnd(12)} ${argv.join(' ')}`);
+      console.log('Keep the viewer open (arteffect dev or the desktop app), or run "arteffect watch" in a terminal.');
+      return;
+    }
+    case 'disable':
+      setWatch(false);
+      return console.log('Watcher off.');
+    case 'status': {
+      const cfg = readWatchConfig();
+      const wakes = await watchStatus();
+      if (f.json) return console.log(JSON.stringify({ ...cfg, wakes }, null, 2));
+      console.log(`Watcher ${cfg.enabled ? 'on' : 'off'}.`);
+      for (const [a, argv] of Object.entries(cfg.resume ?? (cfg.enabled ? {} : DEFAULT_RESUME))) console.log(`  ${a.padEnd(12)} ${argv.join(' ')}`);
+      for (const w of wakes) console.log(`${w.at}  ${w.exhibit} ${w.threads.join(',')}  ${w.agent} ${w.session}  ${w.state} (${w.attempts} tr${w.attempts === 1 ? 'y' : 'ies'})${w.error ? `: ${w.error}` : ''}`);
+      return;
+    }
+    default:
+      throw usage('Usage: arteffect watch [enable|disable|status]');
+  }
+}
+
 function epochFlag(v: string | undefined): number | undefined {
   if (v === undefined) return undefined;
   const n = Number(v);
@@ -712,7 +873,7 @@ async function readStdin(): Promise<string> {
   return s;
 }
 
-const COMMANDS = ['setup', 'doctor', 'version', 'kinds', 'init', 'mcp', 'dev', 'ls', 'show', 'create', 'build', 'write', 'export', 'check', 'log', 'diff', 'revert', 'move', 'history', 'migrate', 'feedback', 'comment', 'hooks', 'hook'];
+const COMMANDS = ['setup', 'doctor', 'version', 'kinds', 'init', 'mcp', 'dev', 'ls', 'show', 'create', 'build', 'write', 'edit', 'set', 'export', 'check', 'log', 'diff', 'revert', 'move', 'history', 'migrate', 'feedback', 'comment', 'hooks', 'hook', 'watch', 'tail'];
 
 function unknownCommand(cmd: string): ArteffectError {
   const near = closest(cmd, COMMANDS);
