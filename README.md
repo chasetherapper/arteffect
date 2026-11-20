@@ -93,7 +93,7 @@ Comments go to an agent working on the exhibit's project: exhibits in the repo's
 Several agents can run on one project at once (Claude Code in one terminal, OpenCode in another), and each comment goes to one of them:
 
 1. **@mentions.** A comment that names agents (`@OpenCode make it blue`, `@Claude Code`) goes only to them, and replies in that thread follow it. Type `@` in the comment box to pick one. The thread shows "Waiting for OpenCode" until it takes it.
-2. **The owner.** Otherwise the comment goes first to the agent that already has the thread, else to the exhibit's owner: the agent you picked under **Owner** in the agents menu, or by default the last agent that saved a version. While that agent is running, others leave the comment for a minute.
+2. **The owner.** Otherwise the comment goes first to the agent that already has the thread, else to the exhibit's owner: the agent you picked under **Owner** in the agents menu, or by default the agent that made the exhibit (the oldest version an agent saved), so a session that edits it later doesn't take over. While that agent is running, others leave the comment for a minute.
 3. **Anyone.** After that, or when the preferred agent isn't running, the first agent to look takes it. If none is running and waking is on, the watcher wakes the mentioned agent or the owner.
 
 Every agent still sees every thread (`exhibit_feedback_list`, `arteffect feedback list`); only one is handed each comment to act on, and the thread shows who picked it up. The MCP server's comment push only pushes comments routed to its agent. `arteffect feedback check` works out which agent runs it (from the environment or its parent processes), or takes `--agent`.

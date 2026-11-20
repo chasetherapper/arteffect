@@ -10,7 +10,7 @@ import { livePresence, type Presence } from './presence.js';
 import { reconnectConfig, sessionResumable, shellLine, terminalArgv, WAKE_VISIBLE } from './reconnect.js';
 import { homeStorePath, type Workspace } from './workspace.js';
 import { agentKey } from './agent-names.js';
-import { isStopped, ownerOf, readOwners, readStopped, targetOf, type StoppedSession } from './routing.js';
+import { isStopped, OWNER_HISTORY, ownerOf, readOwners, readStopped, targetOf, type StoppedSession } from './routing.js';
 
 /**
  * `arteffect watch`: wakes a stopped agent when someone comments. Comment push, the MCP
@@ -422,7 +422,7 @@ export function startWatcher(
     const owners = readOwners();
     const ownerKeys = new Map<string, string | undefined>();
     for (const id of new Set(threads.filter((t) => t.messages.some((m) => m.author.kind === 'person' && !isHeld(ledger[m.id]))).map((t) => t.exhibit.id))) {
-      const history = owners[id] ? [] : await ws.storeFor(id).history(id, 30).catch(() => []);
+      const history = owners[id] ? [] : await ws.storeFor(id).history(id, OWNER_HISTORY).catch(() => []);
       ownerKeys.set(id, ownerOf(id, history, owners)?.agent);
     }
     const plans = planWakes({
