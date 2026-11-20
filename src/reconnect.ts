@@ -510,6 +510,8 @@ export interface ReconnectResult {
   ok: boolean;
   /** The line to paste into a terminal, for Copy command and when no terminal could open. */
   command: string;
+  /** The structured launch the command was derived from, when there is one. */
+  spec?: LaunchSpec;
   error?: string;
 }
 
@@ -528,15 +530,15 @@ const launch: Launcher = (argv) =>
 export async function reconnect(
   last: Pick<AgentOnExhibit, 'agent' | 'session' | 'folder'>,
   prompt: string,
-  deps: { launcher?: Launcher; platform?: NodeJS.Platform; fresh?: boolean } = {},
+  deps: { launcher?: Launcher; platform?: NodeJS.Platform; fresh?: boolean; exhibit?: string } = {},
 ): Promise<ReconnectResult> {
   const cfg = reconnectConfig();
-  const argv = reconnectArgv(last, prompt, cfg, deps.fresh);
-  if (!argv || !last.folder) return { ok: false, command: '', error: `Don't know how to ${deps.fresh ? 'start' : 'resume'} ${agentDisplayName(last.agent) || 'this agent'}` };
-  if (!existsSync(last.folder)) return { ok: false, command: '', error: `The folder ${last.folder} is gone` };
-  const command = shellLine(argv, last.folder);
+  const spec = reconnectSpec(last, prompt, { cfg, fresh: deps.fresh, exhibit: deps.exhibit });
+  if (!spec) return { ok: false, command: '', error: `Don't know how to ${deps.fresh ? 'start' : 'resume'} ${agentDisplayName(last.agent) || 'this agent'}` };
+  if (!existsSync(spec.cwd)) return { ok: false, command: '', error: `The folder ${spec.cwd} is gone` };
+  const command = specLine(spec);
   const term = terminalArgv(command, deps.platform, cfg.terminal);
-  if (!term) return { ok: false, command, error: 'No terminal to open here. Copy the command instead' };
+  if (!term) return { ok: false, command, spec, error: 'No terminal to open here. Copy the command instead' };
   const r = await (deps.launcher ?? launch)(term);
-  return { ok: r.ok, command, ...(r.error ? { error: r.error } : {}) };
+  return { ok: r.ok, command, spec, ...(r.error ? { error: r.error } : {}) };
 }

@@ -121,7 +121,7 @@ describe('reconnect commands', () => {
       const seen: string[][] = [];
       const folder = realpathSync(tmpdir());
       const r = await reconnect({ agent: 'claude-code', session: 'abc', folder }, '', { platform: 'darwin', launcher: async (a) => (seen.push(a), { ok: true }) });
-      expect(r).toEqual({ ok: true, command: `cd ${folder} && claude --resume abc` });
+      expect(r).toEqual({ ok: true, command: `cd ${folder} && claude --resume abc`, spec: { cwd: folder, argv: ['claude', '--resume', 'abc'], title: 'Claude Code', agent: 'claude-code' } });
       expect(seen[0][0]).toBe('osascript');
       const r2 = await reconnect({ agent: 'claude-code', session: 'abc', folder }, '', { platform: 'win32' });
       expect(r2.ok).toBe(false);
@@ -285,6 +285,8 @@ describe('viewer', () => {
       const rc = await (await post(`/api/exhibits/${id}/reconnect`, {})).json();
       expect(rc.ok).toBe(true);
       expect(rc.command).toMatch(/^cd .+ && claude --resume sess-42 'A comment is waiting on arteffect exhibit /);
+      expect(rc.spec).toMatchObject({ argv: ['claude', '--resume', 'sess-42', expect.stringContaining('A comment is waiting')], title: `Claude Code · ${id}`, exhibit: id, agent: 'claude-code' });
+      expect(shellLine(rc.spec.argv, rc.spec.cwd)).toBe(rc.command);
 
       expect((await (await post(`/api/exhibits/${id}/watch`, { on: true })).json()).watching).toBe(true);
       const as = await (await post('/api/agent-settings', { wakeVisible: true })).json();
