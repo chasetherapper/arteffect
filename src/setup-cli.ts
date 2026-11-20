@@ -2,6 +2,7 @@ import { createInterface } from 'node:readline/promises';
 import { configPath, expandHome, readConfig, tildify, updateConfig } from './config.js';
 import { connectAgent, detectAgents, doctor, isConnected, scanRoot, SKILL_INSTALL, suggestRoots, type AgentInstall } from './setup.js';
 import { defaultHomeStorePath, homeStorePath } from './workspace.js';
+import { readWatchConfig, setWatch } from './watch.js';
 
 export interface SetupFlags {
   yes?: boolean;
@@ -10,6 +11,8 @@ export interface SetupFlags {
   remove?: boolean;
   json?: boolean;
   home?: string;
+  /** Turn on the watcher that resumes stopped agents when someone comments. */
+  watch?: boolean;
 }
 
 const label = (a: AgentInstall) => (a.profile ? `${a.name} (${a.profile})` : a.name);
@@ -90,6 +93,15 @@ export async function runSetup(f: SetupFlags): Promise<void> {
       const r = await connectAgent(a);
       console.log(`${green('✓')} ${label(a).padEnd(32)} ${r.files.length ? r.files.map(tildify).join(', ') : dim('already set up')}`);
       if (r.note && r.files.length) console.log(`  ${yellow(r.note)}`);
+    }
+
+    // Watcher (opt-in)
+    if (!only) {
+      const on = f.watch || readWatchConfig().enabled || (rl ? await yesNo('Resume a stopped Claude Code or Codex session when someone comments? (runs their resume command while the viewer is open)', false) : false);
+      if (on) {
+        setWatch(true);
+        console.log(`  ${green('✓')} Watcher on ${dim('(arteffect watch status; arteffect watch disable to turn it off)')}\n`);
+      }
     }
 
     // Doctor

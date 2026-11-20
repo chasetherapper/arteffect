@@ -352,6 +352,38 @@ export const APP_HTML = /* html */ `<!doctype html>
   .cbtn .dot { display: none; position: relative; width: 6px; height: 6px; box-shadow: none; }
   .cbtn .dot.on { display: block; background: var(--live); box-shadow: none; }
   .cbtn .dot.on::after { content: ""; position: absolute; inset: -4px; border-radius: 50%; background: var(--live); opacity: 0; animation: live 2.4s ease-out infinite; }
+  /* agents on this exhibit: logos and a live dot, or the last one greyed with when */
+  #achip { display: inline-flex; align-items: center; }
+  #achip .sep { flex: none; width: 1px; height: 16px; margin: 0 4px; background: var(--hair2); }
+  .achip { gap: 6px !important; padding: 0 7px !important; }
+  .achip .alogos { display: inline-flex; }
+  .achip .alogos .av + .av { margin-left: -5px; box-shadow: 0 0 0 1.5px var(--isle-bg), 0 0 0 2px var(--hair); }
+  .achip:not(.on) .alogos { filter: grayscale(1); opacity: 0.55; }
+  .achip .when { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+  .achip .dot { width: 6px; height: 6px; box-shadow: none; }
+  .amenu { width: 300px; padding: 6px; }
+  .amenu .arow { display: flex; align-items: center; gap: 10px; padding: 7px 8px; }
+  .amenu .arow .at { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .amenu .arow .at b { font-weight: 600; }
+  .amenu .arow .at span { color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .amenu .arow.gone .av { filter: grayscale(1); opacity: 0.6; }
+  .amenu .arow .dot { width: 6px; height: 6px; box-shadow: none; }
+  .amenu .abtn { justify-content: center; height: 32px; margin: 2px 2px 4px; background: var(--ink) !important; color: var(--on-ink); font-weight: 500; }
+  .amenu .abtn:hover { opacity: 0.9; }
+  .amenu .abtn .k { display: none; }
+  .amenu .abtn:disabled { opacity: 0.5; cursor: default; }
+  .amenu .awatch { height: auto !important; padding: 8px 10px !important; white-space: normal !important; align-items: center; }
+  .amenu .awatch[aria-checked="true"] { background: none; }
+  .amenu .awatch[aria-checked="true"]:hover { background: var(--hover); }
+  .amenu .awatch > span:first-child { display: flex; flex-direction: column; gap: 1px; }
+  .amenu .awatch b { font-weight: 500; }
+  .amenu .awatch .sub { color: var(--muted); font-size: 12px; line-height: 1.35; }
+  .achip[aria-expanded="true"]::after { display: none; }
+  .amenu .abtn span:first-child { text-align: center; }
+  .amenu .tgl { flex: none; position: relative; width: 28px; height: 16px; border-radius: 8px; background: var(--track); box-shadow: inset 0 0 0 1px var(--hair2); transition: background-color 160ms var(--fade); }
+  .amenu .tgl::after { content: ""; position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgb(0 0 0 / 25%); transition: transform 180ms var(--move); }
+  .amenu [aria-checked="true"] .tgl { background: var(--accent); box-shadow: none; }
+  .amenu [aria-checked="true"] .tgl::after { transform: translateX(12px); }
   @keyframes live { 0% { transform: scale(.4); opacity: .35; } 70% { transform: scale(1); opacity: 0; } 100% { opacity: 0; } }
   /* The dock: what the pointer does, one mode at a time. One thumb glides to the active mode. */
   .dock { position: absolute; bottom: 16px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 2px; height: 44px; padding: 4px; border-radius: 16px; background: var(--isle-bg); box-shadow: var(--isle); white-space: nowrap; }
@@ -733,7 +765,7 @@ const TYPE_ICON = {
   image: ti('<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 17l-5-5-9 8"/>'),
   pdf: ti('<path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5"/><path d="M9 13h1.5a1.5 1.5 0 0 1 0 3H9v-3zM9 16v2"/>'),
 };
-const state = { exhibits: [], repos: [], repoFilter: null, agents: [], contentOrigin: '', q: '', current: null, detail: null, version: null, tab: 'preview', diffFor: null, fbShow: 'open', fbType: 'all', openThread: null, picking: false, pick: null,
+const state = { exhibits: [], repos: [], repoFilter: null, agents: [], onEx: null, contentOrigin: '', q: '', current: null, detail: null, version: null, tab: 'preview', diffFor: null, fbShow: 'open', fbType: 'all', openThread: null, picking: false, pick: null,
   // How each type is shown, set from the exhibit bar.
   view: { width: 'desktop', md: 'rendered', bg: 'checker', data: 'table', cad: 'model', shade: 'solid', cbg: 'light' },
   // A PDF's page count and the page in view, as its frame reports them.
@@ -814,20 +846,130 @@ function writeHash() {
 }
 
 // ---- agents -------------------------------------------------------------------
+// state.onEx: who is on the open exhibit (from /api/exhibits/:id/agents), or null until loaded.
 function agentName() {
-  const names = [...new Set(state.agents.map((x) => agentLabel(x.agent)))];
+  const list = state.onEx ? state.onEx.agents : state.agents;
+  const names = [...new Set(list.map((x) => state.onEx ? x.name : agentLabel(x.agent)))];
   if (!names.length) return null;
   return names[0] + (names.length > 1 ? ' +' + (names.length - 1) : '');
 }
 function agentTitle() {
   const name = agentName();
-  return name ? name + ' is connected and will pick up comments now' : 'No agent is connected. Comments wait until one checks in';
+  const o = state.onEx;
+  if (name && o && o.agents.every((a) => a.state === 'listening')) return name + ' is waiting and wakes when you comment';
+  if (name) return name + ' is on this exhibit and will pick up comments now';
+  if (o && o.last && o.watching && o.last.canReconnect) return 'Comments wake ' + o.last.name + ' again';
+  return 'No agent is on this exhibit. Comments wait until one checks in';
 }
 function paintAgent() {
   const b = document.querySelector('.cbtn');
-  if (!b) return;
-  b.dataset.tip = agentTitle();
-  b.querySelector('.dot').classList.toggle('on', !!agentName());
+  if (b) {
+    b.dataset.tip = agentTitle();
+    b.querySelector('.dot').classList.toggle('on', !!agentName());
+  }
+  const chip = $('#achip');
+  if (chip) chip.outerHTML = agentsChipHtml();
+  wireAgentsChip();
+  if (cv.menu === 'agents') paintMenus();
+}
+let agentsSeq = 0;
+/** Fetches who is on the open exhibit; cheap, so it runs on every presence or comment change. */
+async function loadExAgents() {
+  const id = state.current;
+  const seq = ++agentsSeq;
+  if (!id) { state.onEx = null; return; }
+  try {
+    const r = await api('/api/exhibits/' + encodeURIComponent(id) + '/agents');
+    if (seq !== agentsSeq || id !== state.current) return;
+    state.onEx = r;
+    paintAgent();
+  } catch {}
+}
+const agentMark = (key) => key && key !== 'agent' ? '<img src="' + LOGO(key) + '" alt="">' : I.spark;
+/** Top right, before Comments: the agents on this exhibit with a live dot, or the last one, greyed. */
+function agentsChipHtml() {
+  const o = state.onEx;
+  const live = o ? o.agents : [];
+  if (!o || (!live.length && !o.last)) return '<span id="achip" hidden></span>';
+  const list = live.length ? live : [o.last];
+  const keys = [...new Set(list.map((a) => a.agent))].slice(0, 3);
+  const names = [...new Set(list.map((a) => a.name))];
+  const tip = live.length
+    ? names.join(', ') + (live.every((a) => a.state === 'listening') ? ' waiting for comments' : names.length > 1 ? ' are here' : ' is here')
+    : o.last.name + ' was here ' + agoLong(o.last.at);
+  return '<span class="menuwrap" id="achip"><button class="tb achip tip-end' + (live.length ? ' on' : '') + '" data-menu="agents" aria-haspopup="menu" aria-expanded="' + (cv.menu === 'agents') + '" aria-label="' + esc(tip) + '" data-tip="' + esc(tip) + '">' +
+    '<span class="alogos">' + keys.map((k) => '<span class="av av-agent av-sm">' + agentMark(k) + '</span>').join('') + '</span>' +
+    (live.length ? '<span class="dot on" aria-hidden="true"></span>' : '<span class="when">' + esc(agoLong(o.last.at)) + '</span>') +
+    '</button><div id="agentsmenu"></div><span class="sep"></span></span>';
+}
+function wireAgentsChip() {
+  const b = document.querySelector('#achip [data-menu]');
+  if (b) b.onclick = () => { cv.menu = cv.menu === 'agents' ? null : 'agents'; paintMenus(); };
+}
+function agentRow(a) {
+  const what = a.state === 'live' ? 'Working' : a.state === 'listening' ? 'Waiting for comments' : 'Last here ' + agoLong(a.at);
+  const where = a.folder ? ' in ' + esc(a.folder) : '';
+  return '<div class="arow' + (a.state === 'last' ? ' gone' : '') + '"><span class="av av-agent">' + agentMark(a.agent) + '</span>' +
+    '<span class="at"><b>' + esc(a.name) + '</b><span>' + esc(what) + where + '</span></span>' +
+    (a.state === 'last' ? '' : '<span class="dot on" aria-hidden="true"></span>') + '</div>';
+}
+function agentsMenu() {
+  const o = state.onEx;
+  if (!o) return '';
+  const last = o.last;
+  const who = last ? last.name : 'the last agent';
+  return '<div class="menu r amenu" role="menu">' +
+    (o.agents.length ? '<div class="mhead">On this exhibit</div>' + o.agents.map(agentRow).join('') : '') +
+    (last ? agentRow(last) +
+      (last.canReconnect ? '<button class="abtn" role="menuitem" data-reconnect><span>Reconnect</span><span class="k">Opens ' + esc(last.name) + ' in a terminal</span></button>' : '') : '') +
+    '<div class="msep"></div>' +
+    '<button role="menuitemcheckbox" aria-checked="' + !!o.watching + '" data-watch class="awatch"><span><b>Wake on new comments</b><span class="sub">' +
+      (o.agents.length ? 'When no agent is here, a comment resumes ' + esc(who) : 'A comment resumes ' + esc(who) + ' in the background') +
+    '</span></span><span class="tgl" aria-hidden="true"></span></button>' +
+    '</div>';
+}
+function copyText(text) {
+  const fallback = () => {
+    const t = document.createElement('textarea');
+    t.value = text; t.style.position = 'absolute'; t.style.opacity = '0';
+    document.body.appendChild(t); t.select();
+    try { document.execCommand('copy'); } catch {}
+    t.remove();
+  };
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(() => toast('Copied. Paste it in a terminal'), () => { fallback(); toast('Copied. Paste it in a terminal'); });
+  else { fallback(); toast('Copied. Paste it in a terminal'); }
+}
+async function reconnectAgent(btn) {
+  const o = state.onEx;
+  if (!o || !o.last) return;
+  if (btn) btn.disabled = true;
+  try {
+    const r = await post('/api/exhibits/' + encodeURIComponent(state.current) + '/reconnect', {});
+    cv.menu = null; paintMenus();
+    if (r.ok) toast('Opened ' + o.last.name + ' in a new terminal window');
+    else toast((r.error || 'Could not open a terminal') + '.', r.command ? { label: 'Copy command', run: () => copyText(r.command) } : undefined);
+  } catch (e) {
+    toast('Could not reconnect: ' + e.message);
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+async function toggleWatch() {
+  const o = state.onEx;
+  if (!o) return;
+  const on = !o.watching;
+  o.watching = on;
+  paintMenus();
+  try {
+    const r = await post('/api/exhibits/' + encodeURIComponent(state.current) + '/watch', { on });
+    o.watching = r.watching;
+    toast(r.watching ? 'New comments here will wake ' + (o.last ? o.last.name : 'the last agent') : 'Comments here won’t wake anyone');
+  } catch (e) {
+    o.watching = !on;
+    toast('Could not change it: ' + e.message);
+  }
+  paintMenus();
+  paintAgent();
 }
 
 // ---- list ---------------------------------------------------------------------
@@ -1439,7 +1581,7 @@ function readOnly() { return !!state.version && state.version !== state.detail.v
 
 async function select(id, version, tab) {
   const from = state.current;
-  if (id !== state.current) { state.openThread = null; cv.pop = null; state.edit = null; state.pdf = null; }
+  if (id !== state.current) { state.openThread = null; cv.pop = null; state.edit = null; state.pdf = null; state.onEx = null; if (cv.menu === 'agents') cv.menu = null; }
   state.current = id;
   if (id && !prefs.open.includes(id)) {
     const at = prefs.open.indexOf(from);
@@ -1460,6 +1602,7 @@ async function select(id, version, tab) {
   }
   state.diffFor = state.version || state.detail.version;
   render();
+  loadExAgents();
 }
 
 function renderEmpty() {
@@ -1612,7 +1755,7 @@ function showHtml() {
 function talkHtml() {
   const n = openCount(), fresh = newCount();
   const cnt = fresh ? '<span class="n new">' + fresh + ' new</span>' : '<span class="n"' + (n ? '' : ' hidden') + '>' + n + '</span>';
-  return '<button class="tb cbtn tip-end" data-tab="comments" aria-label="Comments, ' + n + ' open" data-tip="' + esc(agentTitle()) + '">' + J.commentSm + '<span class="lbl">Comments</span>' + cnt + '<span class="dot' + (agentName() ? ' on' : '') + '" aria-hidden="true"></span></button>' + SEP +
+  return agentsChipHtml() + '<button class="tb cbtn tip-end" data-tab="comments" aria-label="Comments, ' + n + ' open" data-tip="' + esc(agentTitle()) + '">' + J.commentSm + '<span class="lbl">Comments</span>' + cnt + '<span class="dot' + (agentName() ? ' on' : '') + '" aria-hidden="true"></span></button>' + SEP +
     '<div class="menuwrap"><button class="ib tip-end" data-menu="more" aria-haspopup="menu" aria-expanded="false" aria-label="More" data-tip="More">' + J.more + '</button><div id="moremenu"></div></div>';
 }
 // 5, bottom right: how close, on what background. Documents scroll instead.
@@ -2380,6 +2523,12 @@ function paintMenus() {
     mm.querySelectorAll('[data-openext]').forEach((a) => (a.onclick = () => { cv.menu = null; paintMenus(); }));
     mm.querySelectorAll('[data-export]').forEach((b) => (b.onclick = () => { cv.menu = null; paintMenus(); exportPng(b.dataset.export || undefined); }));
   }
+  const am = $('#agentsmenu');
+  if (am) {
+    am.innerHTML = cv.menu === 'agents' ? agentsMenu() : '';
+    am.querySelectorAll('[data-reconnect]').forEach((b) => (b.onclick = () => reconnectAgent(b)));
+    am.querySelectorAll('[data-watch]').forEach((b) => (b.onclick = () => toggleWatch()));
+  }
   document.querySelectorAll('[data-menu]').forEach((b) => b.setAttribute('aria-expanded', String(cv.menu === b.dataset.menu)));
   if (!$('#cv')) return;
   const pages = state.detail.canvas.pages;
@@ -2778,6 +2927,7 @@ async function refresh(ids) {
   if (ids.length && !ids.includes(state.current)) return;
   let detail;
   try { detail = await api(detailUrl()); } catch { return select(null); }
+  loadExAgents();
   const sig = (d) => d.version + '|' + (d.comments || []).map((t) => t.id + t.updatedAt + (t.progress ? t.progress.state + (t.progress.at || '') + (t.progress.note || '') : '')).join(',');
   if (state.detail && sig(detail) === sig(state.detail)) return;
   const sameVersion = state.detail && detail.version === state.detail.version;
@@ -2823,7 +2973,7 @@ function connect() {
     if (boot && boot !== id) return location.reload();
     boot = id;
   });
-  es.addEventListener('presence', (e) => { state.agents = JSON.parse(e.data).agents || []; paintAgent(); });
+  es.addEventListener('presence', (e) => { state.agents = JSON.parse(e.data).agents || []; paintAgent(); loadExAgents(); });
   es.addEventListener('changed', (e) => refresh(JSON.parse(e.data).ids));
   // Catch up when the tab comes back into view, in case an event was missed.
   document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh([]); });
