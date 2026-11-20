@@ -275,16 +275,19 @@ export const APP_HTML = /* html */ `<!doctype html>
   .msg .more:focus-visible { outline: none; box-shadow: 0 0 0 1.5px var(--accent); }
   /* Where the agent is, as a row in the thread: its mark, one word, and its note. */
   .pg { display: flex; gap: 8px; min-width: 0; padding: 0 4px 6px; animation: msg-in 260ms var(--move); }
-  .pg .av.av-wait { width: 20px; height: 20px; background: none; box-sizing: border-box; border: 1.5px dashed var(--faint); }
-  .pg .pb { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  /* Waiting is a quiet line: a small hollow dot in the avatar column and muted words, nothing that reads as a button. */
+  .pg .av.av-wait { width: 20px; height: 20px; background: none; position: relative; }
+  .pg .av.av-wait::before { content: ''; width: 7px; height: 7px; border-radius: 50%; box-sizing: border-box; border: 1.5px solid var(--faint); animation: pg-wait 2.4s var(--fade) infinite; }
+  @keyframes pg-wait { 0%, 100% { opacity: .55; } 50% { opacity: 1; } }
+  .pg .pgb { flex: 1; min-width: 0; display: flex; flex-direction: column; }
   .pg .st { font-size: 12.5px; line-height: 20px; color: var(--soft); }
-  .pg.waiting .st { color: var(--muted); }
+  .pg.waiting .st { color: var(--muted); font-size: 12px; }
   .pg .pg-note { font-size: 12px; line-height: 1.45; color: var(--muted); word-break: break-word; }
   .pg.working .st { background: linear-gradient(90deg, var(--muted) 0%, var(--muted) 38%, var(--fg) 50%, var(--muted) 62%, var(--muted) 100%); background-size: 260% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: pg-shine 1.9s linear infinite; }
   .pg.working .av-agent { animation: pg-beat 1.6s var(--fade) infinite; }
   @keyframes pg-shine { from { background-position: 100% 0; } to { background-position: 0% 0; } }
   @keyframes pg-beat { 0%, 100% { box-shadow: 0 0 0 0.5px var(--hair), 0 0 0 0 color-mix(in srgb, var(--accent) 35%, transparent); } 60% { box-shadow: 0 0 0 0.5px var(--hair), 0 0 0 5px transparent; } }
-  @media (prefers-reduced-motion: reduce) { .pg, .msg.arrive, .pg .st, .pg .av-agent { animation: none !important; } .pg.working .st { color: var(--soft); background: none; } }
+  @media (prefers-reduced-motion: reduce) { .pg, .msg.arrive, .pg .st, .pg .av-agent, .pg .av-wait::before { animation: none !important; } .pg.working .st { color: var(--soft); background: none; } }
   .prog { display: inline-flex; align-items: baseline; gap: 6px; font-size: 12px; color: var(--soft); min-width: 0; }
   .cv-pop > .prog { padding: 2px 4px 6px 32px; }
   .prog i { width: 7px; height: 7px; transform: translateY(-1px); border-radius: 50%; flex: none; background: var(--done); }
@@ -2286,7 +2289,7 @@ function progressRow(t) {
   const p = t.progress;
   const av = p.state === 'waiting' ? '<span class="av av-wait" aria-hidden="true"></span>' : avatarHtml({ kind: 'agent', name: p.agent || '' });
   const note = p.state === 'working' && p.note ? '<span class="pg-note">' + esc(p.note) + '</span>' : '';
-  return '<div class="pg ' + p.state + '" role="status">' + av + '<div class="pb"><span class="st">' + progressWord(p.state) + '</span>' + note + '</div></div>';
+  return '<div class="pg ' + p.state + '" role="status">' + av + '<div class="pgb"><span class="st">' + progressWord(p.state) + '</span>' + note + '</div></div>';
 }
 /** Agent replies the person unfolded, by thread id + message index. */
 const unfolded = new Set();
