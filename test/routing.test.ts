@@ -8,6 +8,7 @@ import { addComment, listFeedback } from '../src/comments.js';
 import { claimFeedback, deliveries, exhibitRepos, isFor, noteRepo } from '../src/delivery.js';
 import { agentOfArgs, mentionsIn, OWNER_GRACE_MS, ownerOf, placeOf, readStopped, resumeSession, setOwner, stopSession, type ProcTable } from '../src/routing.js';
 import { DEFAULT_RESUME, planWakes } from '../src/watch.js';
+import { summarizeAgents } from '../src/reconnect.js';
 import { tempHome } from './helpers.js';
 
 const chase = { kind: 'person' as const, name: 'chase' };
@@ -90,7 +91,14 @@ describe('routing comments to one agent', () => {
   });
   const rmWaiting = () => writeFileSync(join(home.dir, 'hooks', 'waiting', 'opencode-1.json'), '{');
 
-  it('uses the owner a person picked over the last editor', async () => {
+  it('defaults the owner to the agent that made the exhibit', () => {
+    // History comes newest first: Claude Code edited it after OpenCode made it.
+    expect(ownerOf(id, [{ agent: 'claude-code' }, { agent: 'person:Chase' }, { agent: 'opencode' }])).toEqual({ agent: 'opencode', picked: false });
+    expect(ownerOf(id, [{ agent: 'claude-code' }, { agent: 'person:Chase' }])).toEqual({ agent: 'claude-code', picked: false });
+    expect(ownerOf(id, [{ agent: 'person:Chase' }])).toBeUndefined();
+  });
+
+  it('uses the owner a person picked over the one that made it', async () => {
     expect(ownerOf(id, [{ agent: 'opencode' }])).toEqual({ agent: 'opencode', picked: false });
     setOwner(id, 'claude-code');
     expect(ownerOf(id, [{ agent: 'opencode' }])).toEqual({ agent: 'claude-code', picked: true });
@@ -153,6 +161,35 @@ describe('finding a session', () => {
 
   it('says when a session runs in the background', () => {
     expect(placeOf(701, table)).toEqual({ agentPid: 600, agent: 'claude-code', command: 'claude --resume x -p wake' });
+    // Never mistaken for the interactive Claude Code in the same folder.
+    expect(placeOf(701, table, '/work/mess', () => new Map([[400, '/work/mess']])).tty).toBeUndefined();
+  });
+
+  it('finds the terminal of an agent that runs tools from a background process', () => {
+    const t: ProcTable = new Map([
+      ...table,
+      // OpenCode: the TUI in Ghostty, and a server with no terminal that runs the MCP server.
+      [800, { pid: 800, ppid: 300, tty: 'ttys007', args: '/opt/homebrew/bin/opencode' }],
+      [810, { pid: 810, ppid: 1, tty: '??', args: '/opt/homebrew/bin/opencode serve' }],
+      [811, { pid: 811, ppid: 810, tty: '??', args: 'node /usr/local/bin/arteffect mcp' }],
+      // Another OpenCode in another folder.
+      [900, { pid: 900, ppid: 300, tty: 'ttys009', args: 'opencode' }],
+    ]);
+    const cwds = (pids: number[]) => new Map(pids.map((p) => [p, p === 800 ? '/work/mess' : '/work/other']));
+    expect(placeOf(811, t, '/work/mess', cwds)).toEqual({ agentPid: 810, agent: 'opencode', terminal: 'Ghostty', tty: 'ttys007', command: '/opt/homebrew/bin/opencode serve', viaFolder: true });
+    // Without the folder there is no telling which window it is.
+    expect(placeOf(811, t, undefined, cwds)).toMatchObject({ agentPid: 810, agent: 'opencode' });
+    expect(placeOf(811, t, undefined, cwds).tty).toBeUndefined();
+  });
+
+  it('walks up to the terminal when the agent process has none', () => {
+    const t: ProcTable = new Map([
+      ...table,
+      [820, { pid: 820, ppid: 300, tty: 'ttys004', args: 'opencode' }],
+      [821, { pid: 821, ppid: 820, tty: '??', args: 'opencode worker' }],
+      [822, { pid: 822, ppid: 821, tty: '??', args: 'node arteffect mcp' }],
+    ]);
+    expect(placeOf(822, t)).toMatchObject({ agentPid: 820, agent: 'opencode', terminal: 'Ghostty', tty: 'ttys004' });
   });
 
   it('knows agents by their program', () => {
@@ -160,5 +197,31 @@ describe('finding a session', () => {
     expect(agentOfArgs('/opt/homebrew/bin/codex resume')).toBe('codex');
     expect(agentOfArgs('node /usr/lib/node_modules/@anthropic-ai/claude-code/cli.js')).toBe('claude-code');
     expect(agentOfArgs('-zsh')).toBeUndefined();
+  });
+});
+
+describe('one row per session', () => {
+  const at = new Date().toISOString();
+  const presence = [
+    { pid: 11, agent: 'claude-code', repo: '/work/mess', startedAt: at, seenAt: at },
+    { pid: 21, agent: 'claude-code', repo: '/work/mess', startedAt: at, seenAt: at },
+  ];
+  const waiters = [{ pid: 12, agent: 'claude-code', session: 'build-session', repo: '/work/mess', since: at }];
+  // MCP 11 and waiter 12 run under Claude Code 10; MCP 21 under another Claude Code, 20.
+  const agentOf: Record<number, string> = { 11: 'pid:10', 12: 'pid:10', 21: 'pid:20' };
+
+  it('keeps two sessions of one agent in one folder apart', () => {
+    const { agents } = summarizeAgents({ presence, waiters, folders: ['/work/mess'], deliveries: [], history: [], sessionOf: (p) => agentOf[p] });
+    expect(agents.map((a) => [a.state, a.session, a.pids])).toEqual(
+      expect.arrayContaining([
+        ['listening', 'build-session', [11, 12]],
+        ['live', undefined, [21]],
+      ]),
+    );
+    expect(agents).toHaveLength(2);
+  });
+
+  it('groups by agent and folder when processes are unknown', () => {
+    expect(summarizeAgents({ presence, waiters, folders: ['/work/mess'], deliveries: [], history: [] }).agents).toHaveLength(1);
   });
 });

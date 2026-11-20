@@ -960,14 +960,14 @@ function agentRow(a) {
     '<span class="at"><b>' + esc(a.name) + (owner ? '<span class="own" title="Comments without an @mention go to the owner first">Owner</span>' : '') + '</b><span' + (tip ? ' title="' + esc(tip) + '"' : '') + '>' + esc(what) + esc(where) + '</span></span>' +
     (a.state === 'last' || a.stopped ? '' : '<span class="dot on" aria-hidden="true"></span>') + acts + '</div>';
 }
-/** The owner: who gets a comment without an @mention first. A person can pick one, or leave it to the last editor. */
+/** The owner: who gets a comment without an @mention first. A person can pick one, or leave it to the agent that made the exhibit. */
 function ownerHtml(o) {
   const cur = o.owner;
   const head = '<button role="menuitem" class="aowner" data-ownermenu aria-expanded="' + !!cv.ownerOpen + '"><span>Owner</span><span class="k">' +
     (cur ? '<span class="av av-agent av-sm">' + agentMark(cur.agent) + '</span>' + esc(cur.name) : 'None yet') + '</span></button>';
   if (!cv.ownerOpen) return head;
   const opts = (o.mentionable || []).map((m) => '<button role="menuitemradio" class="opick" aria-checked="' + !!(cur && cur.picked && cur.agent === m.key) + '" data-owner="' + m.key + '"><span class="av av-agent av-sm">' + agentMark(m.key) + '</span><span>' + esc(m.name) + '</span>' + (m.live ? '<span class="dot on" aria-hidden="true"></span>' : '') + '</button>').join('');
-  return head + opts + '<button role="menuitemradio" class="opick" aria-checked="' + !!(cur ? !cur.picked : true) + '" data-owner=""><span>Whoever saved it last</span></button>';
+  return head + opts + '<button role="menuitemradio" class="opick" aria-checked="' + !!(cur ? !cur.picked : true) + '" data-owner=""><span>Whoever made it</span></button>';
 }
 function agentsMenu() {
   const o = state.onEx;
@@ -1027,7 +1027,7 @@ async function pickOwner(key) {
     const r = await post('/api/exhibits/' + encodeURIComponent(state.current) + '/owner', { agent: key || null });
     state.onEx = Object.assign(state.onEx, r);
     cv.ownerOpen = false;
-    toast(key ? 'Comments without an @mention go to ' + r.owner.name + ' first' : r.owner ? 'The owner is ' + r.owner.name + ', who saved it last' : 'No owner: the first agent to look takes a comment');
+    toast(key ? 'Comments without an @mention go to ' + r.owner.name + ' first' : r.owner ? 'The owner is ' + r.owner.name + ', who made it' : 'No owner: the first agent to look takes a comment');
     paintAgent();
   } catch (e) {
     toast('Could not change the owner: ' + e.message);

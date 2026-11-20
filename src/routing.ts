@@ -1,5 +1,5 @@
 import { execFile, execFileSync } from 'node:child_process';
-import { readFileSync, renameSync, writeFileSync, mkdirSync } from 'node:fs';
+import { readFileSync, readlinkSync, renameSync, writeFileSync, mkdirSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { agentDisplayName, agentKey } from './agent-names.js';
 import type { FeedbackItem } from './comments.js';
@@ -16,7 +16,7 @@ import { homeStorePath } from './workspace.js';
  * 1. A comment that @mentions agents (`@OpenCode`, `@Claude Code`) goes only to them.
  * 2. Otherwise it goes first to the agent that has it already (an earlier message in the
  *    same thread was handed to it), else to the exhibit's owner: the agent a person picked
- *    in the viewer, or by default the last agent that saved a version. While that agent is
+ *    in the viewer, or by default the agent that created the exhibit. While that agent is
  *    running, others leave the comment alone for OWNER_GRACE_MS.
  * 3. After that, or when the preferred agent isn't running, the first agent to ask gets it.
  *
@@ -88,16 +88,23 @@ export function setOwner(exhibit: string, agent: string | undefined): void {
   writeJson(file, { exhibits: all });
 }
 
-/** The default owner: the agent that saved the newest version (history comes newest first). */
+/**
+ * The default owner: the agent that created the exhibit, so the agent a person started
+ * the work with stays in charge even if another session edits it later. That is the
+ * oldest version saved by an agent (history comes newest first); with none, no owner.
+ */
 export function autoOwner(history: { agent?: string }[]): string | undefined {
-  for (const h of history) {
-    const k = agentKey(h.agent);
+  for (let i = history.length - 1; i >= 0; i--) {
+    const k = agentKey(history[i].agent);
     if (k) return k;
   }
   return undefined;
 }
 
-/** An exhibit's owner: picked by a person, else the last agent that saved it. */
+/** How far back to look for the agent that created an exhibit. */
+export const OWNER_HISTORY = 5000;
+
+/** An exhibit's owner: picked by a person, else the agent that created it. */
 export function ownerOf(exhibit: string, history: { agent?: string }[], owners = readOwners()): { agent: string; picked: boolean } | undefined {
   const picked = owners[exhibit];
   if (picked && agentKey(picked.agent)) return { agent: picked.agent, picked: true };
@@ -244,32 +251,95 @@ export interface SessionPlace {
   tty?: string;
   /** The agent's command line, shortened. */
   command?: string;
+  /**
+   * The terminal was found as the same agent's window in the same folder, not above this
+   * process: good enough to show, not to quit (agentPid is the background process).
+   */
+  viaFolder?: boolean;
 }
 
-/** Finds the agent process above `pid` (an MCP server or hook it runs) and the terminal it runs in. */
-export function placeOf(pid: number, table: ProcTable = procTable()): SessionPlace {
+const hasTty = (p: Proc | undefined) => !!p && p.tty !== '??' && p.tty !== '?' && p.tty !== '-';
+
+function terminalIn(procs: Proc[]): string | undefined {
+  for (const p of procs) {
+    const hit = TERMINALS.find(([re]) => re.test(p.args));
+    if (hit) return hit[1];
+  }
+  return undefined;
+}
+
+/** A process's working folder: /proc on Linux, lsof on macOS. */
+export function cwdOf(pids: number[]): Map<number, string> {
+  const out = new Map<number, string>();
+  if (!pids.length) return out;
+  if (process.platform === 'linux') {
+    for (const pid of pids) {
+      try {
+        out.set(pid, canonical(readlinkSync(`/proc/${pid}/cwd`)));
+      } catch {
+        // Gone, or not ours.
+      }
+    }
+    return out;
+  }
+  try {
+    const raw = execFileSync('lsof', ['-a', '-d', 'cwd', '-p', pids.join(','), '-Fpn'], { encoding: 'utf8', timeout: 5000 });
+    let pid = 0;
+    for (const line of raw.split('\n')) {
+      if (line.startsWith('p')) pid = Number(line.slice(1));
+      else if (line.startsWith('n') && pid) out.set(pid, canonical(line.slice(1)));
+    }
+  } catch {
+    // No lsof.
+  }
+  return out;
+}
+
+/**
+ * Finds the agent process above `pid` (an MCP server or hook it runs) and the terminal it
+ * runs in. Some agents (OpenCode) run tools from a background process with no terminal;
+ * then the terminal is found further up the parents, or, failing that, as the session of
+ * the same agent that runs in a terminal in the same folder (`folder`).
+ */
+export function placeOf(pid: number, table: ProcTable = procTable(), folder?: string, cwds: (pids: number[]) => Map<number, string> = cwdOf): SessionPlace {
   const chain = ancestorsOf(pid, table);
   if (!chain.length) return {};
   // The MCP server or hook itself is chain[0]; the agent is the nearest ancestor that looks like one.
   const ai = chain.findIndex((p, i) => i > 0 && agentOfArgs(p.args));
-  const agentProc = ai > 0 ? chain[ai] : chain[1];
+  let agentProc: Proc | undefined = ai > 0 ? chain[ai] : chain[1];
+  const agent = ai > 0 ? agentOfArgs(chain[ai].args) : undefined;
   const above = ai > 0 ? chain.slice(ai) : chain.slice(1);
-  let terminal: string | undefined;
-  for (const p of above) {
-    const hit = TERMINALS.find(([re]) => re.test(p.args));
-    if (hit) {
-      terminal = hit[1];
-      break;
+  let terminal = terminalIn(above);
+  let ttyProc = above.find(hasTty);
+  if (ttyProc && agentOfArgs(ttyProc.args) === agent) agentProc = ttyProc;
+  let viaFolder = false;
+  // Only for agents that run tools from a server with no terminal (OpenCode). A headless
+  // Claude Code or Codex run really has no window, and must not be mistaken for another
+  // session in the same folder.
+  if (!ttyProc && agent && SERVER_AGENTS.has(agent) && folder) {
+    // The same agent, in a terminal, in this folder: the window the person works in.
+    const mine = new Set(chain.map((p) => p.pid));
+    const cands = [...table.values()].filter((p) => hasTty(p) && !mine.has(p.pid) && agentOfArgs(p.args) === agent);
+    const dirs = cands.length ? cwds(cands.map((p) => p.pid)) : new Map<number, string>();
+    const want = canonical(folder);
+    const same = cands.filter((p) => dirs.get(p.pid) === want);
+    if (same.length === 1) {
+      ttyProc = same[0];
+      viaFolder = true;
+      terminal = terminalIn(ancestorsOf(same[0].pid, table).slice(1)) ?? terminal;
     }
   }
-  const tty = agentProc && agentProc.tty !== '??' && agentProc.tty !== '?' ? agentProc.tty : undefined;
   return {
     ...(agentProc ? { agentPid: agentProc.pid, command: agentProc.args.slice(0, 160) } : {}),
-    ...(ai > 0 ? { agent: agentOfArgs(chain[ai].args) } : {}),
+    ...(agent ? { agent } : {}),
     ...(terminal ? { terminal } : {}),
-    ...(tty ? { tty } : {}),
+    ...(ttyProc ? { tty: ttyProc.tty } : {}),
+    ...(viaFolder ? { viaFolder: true } : {}),
   };
 }
+
+/** Agents that run tools from a background server, apart from the terminal the person sees. */
+const SERVER_AGENTS = new Set(['opencode']);
 
 /** The agent that runs this process, from its environment or its parent processes. */
 export function detectAgent(env = process.env): string | undefined {

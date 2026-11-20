@@ -3,7 +3,7 @@ import { realpathSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { agentInbox, type FeedbackItem } from './comments.js';
 import { homeStorePath, type Workspace } from './workspace.js';
-import { callerStopped, liveOnFactory, mayTake, ownerOf, readOwners, readStopped } from './routing.js';
+import { callerStopped, liveOnFactory, mayTake, OWNER_HISTORY, ownerOf, readOwners, readStopped } from './routing.js';
 
 /**
  * Which comments have already been handed to an agent, so each one reaches an agent
@@ -250,7 +250,7 @@ async function router(ws: Workspace, items: FeedbackItem[], records: Record<stri
   const repos = await readRepos();
   const ownerMap = new Map<string, string | undefined>();
   for (const id of waiting) {
-    const history = owners[id] ? [] : await ws.storeFor(id).history(id, 30).catch(() => []);
+    const history = owners[id] ? [] : await ws.storeFor(id).history(id, OWNER_HISTORY).catch(() => []);
     ownerMap.set(id, ownerOf(id, history, owners)?.agent);
   }
   const storeOf = new Map(items.map((t) => [t.exhibit.id, t.exhibit.store]));
