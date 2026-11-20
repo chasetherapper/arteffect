@@ -1,0 +1,15 @@
+tty7-core
+Copyright the tty7 authors
+
+This directory contains tty7-core, copied from tty7
+(https://github.com/l0ng-ai/tty7, crates/tty7-core) at commit
+5cc39fd486becd36425691184f98beb56ec4d8a2.
+
+It is licensed under the Apache License, Version 2.0; a copy is in LICENSE in
+this directory. It is not covered by arteffect's MIT License.
+
+Upstream tty7 ships no NOTICE file; this one is added by arteffect.
+
+Changes: some files in this directory have been modified by arteffect
+contributors. Every modification is listed under "Patches" in UPSTREAM in this
+directory; everything else is unchanged from the upstream commit above.
