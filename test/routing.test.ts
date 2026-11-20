@@ -206,7 +206,11 @@ describe('finding a session', () => {
     // The Claude app ships the CLI in a bundle of its own.
     const bundled = '/Users/chase/Library/Application Support/Claude/claude-code/2.1.0/claude.app/Contents/MacOS/claude';
     expect(agentOfArgs(bundled + ' --output-format stream-json')).toBe('claude-code');
-    const t2: ProcTable = new Map([...t, [52559, { pid: 52559, ppid: 52558, tty: '??', args: bundled }]]);
+    const t2: ProcTable = new Map([
+      ...t,
+      [52558, { pid: 52558, ppid: 15952, tty: '??', args: `/Applications/Claude.app/Contents/Helpers/disclaimer --wrap ${bundled}` }],
+      [52559, { pid: 52559, ppid: 52558, tty: '??', args: bundled }],
+    ]);
     expect(placeOf(52565, t2)).toMatchObject({ agentPid: 52559, agent: 'claude-code', terminal: 'Claude' });
   });
 

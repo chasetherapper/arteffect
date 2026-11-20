@@ -280,7 +280,9 @@ function terminalIn(procs: Proc[]): string | undefined {
   // No terminal: a desktop app that runs the session (the Claude app), by its bundle name.
   // The agent's own CLI, even when it lives in a bundle, isn't that app.
   for (const p of procs) {
-    const app = p.args.match(/\/([^/]+)\.app\/Contents\/MacOS\//);
+    // The program's own bundle: the first .app in the path the command line starts with, so
+    // a helper that is handed the CLI's path (Claude.app's "disclaimer") names Claude, not claude.
+    const app = p.args.match(/^\/.*?\/([^/]+)\.app\/Contents\//);
     if (app && !agentOfArgs(p.args)) return app[1];
   }
   return undefined;
