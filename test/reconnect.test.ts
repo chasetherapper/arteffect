@@ -9,7 +9,7 @@ import { addComment } from '../src/comments.js';
 import { claimFeedback, noteRepo } from '../src/delivery.js';
 import { readConfig, updateConfig } from '../src/config.js';
 import { announce, announceWaiter, liveWaiters, type Presence } from '../src/presence.js';
-import { claudeProjectDirs, claudeSessionsMentioning, freshPrompt, installedTerminals, isScratchFolder, reconnect, reconnectArgv, reconnectConfig, reconnectPrompt, setTerminal, shellLine, summarizeAgents, terminalArgv, terminalId } from '../src/reconnect.js';
+import { claudeProjectDirs, claudeSessionsMentioning, freshPrompt, installedTerminals, isScratchFolder, launchSpec, launchTitle, reconnect, reconnectArgv, reconnectSpec, specLine, reconnectConfig, reconnectPrompt, setTerminal, shellLine, summarizeAgents, terminalArgv, terminalId } from '../src/reconnect.js';
 import { isWatched, planWakes, readWatchConfig, setExhibitWatch, setWakeVisible, watchActive } from '../src/watch.js';
 import { startViewer } from '../src/viewer/server.js';
 import { tempHome } from './helpers.js';
@@ -128,6 +128,48 @@ describe('reconnect commands', () => {
       expect(r2.command).toContain('claude --resume abc');
     } finally {
       await home.cleanup();
+    }
+  });
+});
+
+describe('launch specs', () => {
+  it('builds argv, cwd and title from the resume command', () => {
+    const p = reconnectPrompt('page', 1, 'arteffect');
+    const spec = reconnectSpec({ agent: 'claude-code', session: 'abc', folder: '/work/proj' }, p, { exhibit: 'page' })!;
+    expect(spec).toEqual({ cwd: '/work/proj', argv: ['claude', '--resume', 'abc', p], title: 'Claude Code · page', exhibit: 'page', agent: 'claude-code' });
+    expect(spec.host).toBeUndefined();
+    expect(reconnectSpec({ agent: 'codex' }, freshPrompt('page', 0, 'arteffect'), { fresh: true, exhibit: 'page' })).toBeUndefined();
+    expect(reconnectSpec({ agent: 'claude-code', folder: '/w' }, '')).toBeUndefined();
+    const fresh = reconnectSpec({ agent: 'codex', folder: '/w' }, 'go', { fresh: true })!;
+    expect(fresh.argv).toEqual(['codex', 'go']);
+    expect(fresh.title).toBe('Codex');
+    expect(fresh.exhibit).toBeUndefined();
+  });
+
+  it('titles "<agent> · <exhibit>" only when both are known', () => {
+    expect(launchTitle('/w/proj', 'claude-code', 'page')).toBe('Claude Code · page');
+    expect(launchTitle('/w/proj', 'claude-code')).toBe('Claude Code');
+    expect(launchTitle('/w/proj', undefined, 'page')).toBe('page');
+    expect(launchTitle('/w/proj')).toBe('proj');
+    expect(launchSpec(['x'], '/w/proj', { agent: 'codex', exhibit: 'e1' }).title).toBe('Codex · e1');
+  });
+
+  it('derives the same shell line as before, and it round-trips awkward args through sh', async () => {
+    const argv = ['claude', '--resume', 'abc', "Run it's check", 'two  spaces', 'say "hi"', '$HOME and `pwd` and $(id)', 'back\\slash', '', 'tab\there', 'new\nline'];
+    const spec = launchSpec(argv, "/Users/me/My Project");
+    expect(specLine(spec)).toBe(shellLine(argv, "/Users/me/My Project"));
+    expect(specLine(launchSpec(['claude', '--resume', 'abc', "Run it's check"], '/Users/me/My Project'))).toBe(`cd '/Users/me/My Project' && claude --resume abc 'Run it'\\''s check'`);
+
+    const base = await mkdtemp(join(tmpdir(), 'ae-spec-'));
+    try {
+      const dir = join(base, "it's a $dir");
+      mkdirSync(dir);
+      const out = execFileSync('/bin/sh', ['-c', specLine(launchSpec(['sh', '-c', 'pwd; printf "%s\\0" "$@"', 'sh', ...argv], dir))], { encoding: 'utf8' });
+      const [cwd, ...rest] = out.split('\n');
+      expect(cwd).toBe(realpathSync(dir));
+      expect(rest.join('\n').split('\0').slice(0, -1)).toEqual(argv);
+    } finally {
+      await rm(base, { recursive: true, force: true });
     }
   });
 });
