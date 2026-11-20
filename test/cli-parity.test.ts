@@ -102,7 +102,9 @@ const fileOf = async (id: string, path: string) => {
   return readFile(join(dir, path), 'utf8');
 };
 
-describe('CLI parity with MCP (built CLI)', () => {
+// Each test spawns the built CLI several times in a row; under a full parallel run each
+// node startup can take a second, so the 5s default is too tight.
+describe('CLI parity with MCP (built CLI)', { timeout: 60_000 }, () => {
   beforeAll(async () => {
     const built = await stat(CLI).catch(() => undefined);
     const src = await stat(resolve('src/cli-exhibits.ts'));
