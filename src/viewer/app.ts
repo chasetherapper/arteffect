@@ -576,7 +576,10 @@ export const APP_HTML = /* html */ `<!doctype html>
   .hc-open ul { margin: 0; padding: 0 0 0 14px; }
   .hc-open li { overflow-wrap: anywhere; }
   .hc-cmd { display: flex; align-items: center; gap: 4px; padding: 4px 4px 4px 8px; border-radius: 7px; background: var(--tint); }
-  .hc-cmd code { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 11px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--soft); }
+  .hc-cmd { align-items: flex-start; }
+  .hc-cmd code { flex: 1; min-width: 0; max-height: 5.6em; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; padding-top: 3px; font: 10.5px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--soft); user-select: all; -webkit-user-select: all; }
+  /* keep the sidebar's last rows (Rescan) above the card */
+  body.hc-on:not(.h):not(.focus) #side { padding-bottom: calc(var(--hc-h, 80px) + 16px); }
   .hc-acts { display: flex; justify-content: flex-end; gap: 6px; }
   .hc-err { color: var(--del-fg); }
   .toast button { padding: 4px 10px; border: 0; border-radius: 7px; background: none; color: inherit; font: inherit; font-weight: 600; opacity: .8; transition: background-color 180ms var(--fade), opacity 180ms var(--fade); }
@@ -3433,7 +3436,7 @@ function paintHealth() {
   const el = $('#health');
   const list = health.issues.filter((i) => !healthHidden.has(i.id));
   const done = health.done;
-  if (!list.length && !done) { el.hidden = true; el.innerHTML = ''; return; }
+  if (!list.length && !done) { el.hidden = true; el.innerHTML = ''; document.body.classList.remove('hc-on'); return; }
   const shown = health.more ? list : list.slice(0, 1);
   let h = '';
   if (done) {
@@ -3459,6 +3462,8 @@ function paintHealth() {
   if (list.length > 1) h += '<button class="hc-more" data-hc-more>' + (health.more ? 'Show less' : list.length - 1 + ' more') + '</button>';
   el.innerHTML = h;
   el.hidden = false;
+  document.body.classList.add('hc-on');
+  document.body.style.setProperty('--hc-h', el.offsetHeight + 'px');
 }
 async function runHealthFix(id) {
   health.busy = id; health.error = null; paintHealth();
