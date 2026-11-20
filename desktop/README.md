@@ -29,6 +29,8 @@ cargo install tauri-cli --version "^2" --locked
 cargo tauri build
 ```
 
+`desktop/` is a member of the cargo workspace at the repo root, so builds land in `target/` there (bundles in `target/release/bundle/`), not `desktop/target/`.
+
 The app finds the CLI through your login shell's `PATH`, so a Homebrew, nvm or npm-global install works even when the app is opened from Finder or the Dock.
 
 | Variable | Effect |
