@@ -18,6 +18,8 @@ import { reachesAgent } from '../comments.js';
 import { isWatched, readWatchConfig, setExhibitWatch, setWakeVisible, startWatcher, watchStatus } from '../watch.js';
 import { isFresh, readActivity } from '../activity.js';
 import { deliveries, exhibitRepos, isHeld } from '../delivery.js';
+import { isStopped, mentionsIn, MENTIONABLE, ownerOf, placeOf, procTable, readStopped, resumeSession, setOwner, stopSession, focusSession } from '../routing.js';
+import { agentDisplayName, agentKey } from '../agent-names.js';
 import { canonical, libraryRepos } from '../repos.js';
 import { gitIn } from '../git.js';
 import type { Store } from '../store.js';
@@ -560,7 +562,7 @@ export async function liveData(store: Store, id: string, manifest: Manifest): Pr
 
 /** Where an agent is with a thread whose last word is the person's, as the comments panel shows it. */
 export type Progress =
-  | { state: 'waiting' }
+  | { state: 'waiting'; for?: string[] }
   | { state: 'picked'; agent: string; at: string }
   | { state: 'working'; agent: string; note?: string; at: string }
   | { state: 'changed'; agent: string; at: string; version: string };
@@ -580,7 +582,12 @@ export async function withProgress(home: string, threads: CommentThread[], histo
     if (isFresh(act, now)) return { ...t, progress: { state: 'working', agent: act.agent, ...(act.note ? { note: act.note } : {}), at: act.at } };
     const rec = ledger[last.id];
     // A hand-over that ran out is waiting for the next agent again.
-    if (!isHeld(rec, now)) return { ...t, progress: { state: 'waiting' } };
+    if (!isHeld(rec, now)) {
+      // Who it waits for, when the comment (or the one that started the thread) @mentions agents.
+      const first = t.messages.find((m) => m.author.kind === 'person');
+      const want = mentionsIn(last.body).length ? mentionsIn(last.body) : first ? mentionsIn(first.body) : [];
+      return { ...t, progress: want.length ? { state: 'waiting', for: want } : { state: 'waiting' } };
+    }
     // Git dates have one-second precision, so allow a second of slack.
     const since = Date.parse(rec.at) - 1000;
     const edit = history.find((h) => h.agent && !h.agent.startsWith('person:') && Date.parse(h.date) >= since);
@@ -643,7 +650,32 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
       const m = t.messages[t.messages.length - 1];
       return m && m.author.kind === 'person' && !isHeld(ledger[m.id], now);
     }).length;
-    return { ...summary, waiting, watching: isWatched(readWatchConfig(), id) };
+    // Where each running session is (terminal, tty), and whether the person stopped it.
+    const stopped = readStopped();
+    const table = summary.agents.length ? procTable() : new Map();
+    const agents = summary.agents.map((a) => {
+      const pid = a.pids?.[0];
+      const place = pid ? placeOf(pid, table) : {};
+      const off = isStopped(stopped, { session: a.session }) || (a.pids ?? []).some((p) => isStopped(stopped, { pid: p }));
+      return { ...a, ...(off ? { stopped: true } : {}), place: { terminal: place.terminal, tty: place.tty, pid: place.agentPid, canQuit: !!place.agent } };
+    });
+    const owner = ownerOf(id, history);
+    const live = new Set(agents.filter((a) => !a.stopped).map((a) => a.agent));
+    return {
+      ...summary,
+      agents,
+      waiting,
+      watching: isWatched(readWatchConfig(), id),
+      owner: owner ? { agent: owner.agent, name: agentDisplayName(owner.agent), picked: owner.picked } : null,
+      mentionable: MENTIONABLE.map((m) => ({ ...m, live: live.has(m.key) })),
+    };
+  }
+
+  /** One running session on an exhibit, found by one of its process ids; never a pid the page made up. */
+  async function sessionOn(id: string, pid: unknown) {
+    if (typeof pid !== 'number' || !Number.isInteger(pid)) return undefined;
+    const { agents } = await exhibitAgents(id);
+    return agents.find((a) => a.pids?.includes(pid));
   }
 
   // ---- sandboxed content origin ---------------------------------------------
@@ -905,6 +937,46 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
         ? await reconnect({ agent: last.agent, folder: last.folder }, freshPrompt(rc[1], waiting), { fresh: true })
         : await reconnect(last, reconnectPrompt(rc[1], waiting));
       return json(res, r.ok ? 200 : r.command ? 200 : 400, r);
+    }
+    const own = p.match(/^\/api\/exhibits\/([a-z0-9-]+)\/owner$/);
+    if (own) {
+      if (body.agent !== null && !agentKey(body.agent)) return json(res, 400, { error: 'Unknown agent' });
+      setOwner(own[1], body.agent ?? undefined);
+      return json(res, 200, await exhibitAgents(own[1]));
+    }
+    const ses = p.match(/^\/api\/exhibits\/([a-z0-9-]+)\/session\/(show|stop|resume|quit)$/);
+    if (ses) {
+      const a = await sessionOn(ses[1], body.pid);
+      if (!a) return json(res, 404, { error: 'That session isn’t running on this exhibit any more' });
+      const pids = a.pids ?? [];
+      if (ses[2] === 'show') return json(res, 200, { ...(await focusSession({ terminal: a.place.terminal, tty: a.place.tty })), place: a.place, folder: a.folder ? tildify(a.folder) : undefined });
+      if (ses[2] === 'resume') {
+        for (const pid of pids) resumeSession({ pid, ...(a.session ? { session: a.session } : {}) });
+        if (a.place.pid) resumeSession({ pid: a.place.pid });
+        return json(res, 200, await exhibitAgents(ses[1]));
+      }
+      // Stop: it takes no more comments. Its listening hook (an arteffect process) ends now.
+      const waiters = new Set(liveWaiters(workspace.home.root).map((w) => w.pid));
+      for (const pid of pids) {
+        stopSession({ agent: a.agent, pid, ...(a.place.pid ? { agentPid: a.place.pid } : {}), ...(a.session ? { session: a.session } : {}) });
+        if (waiters.has(pid)) {
+          try {
+            process.kill(pid, 'SIGTERM');
+          } catch {
+            // Already gone.
+          }
+        }
+      }
+      // Quit: end the agent itself, only when it is a known agent program.
+      if (ses[2] === 'quit') {
+        if (!a.place.pid || !a.place.canQuit) return json(res, 409, { error: 'Couldn’t tell which process is the agent, so it was only stopped' });
+        try {
+          process.kill(a.place.pid, 'SIGTERM');
+        } catch (err) {
+          return json(res, 409, { error: `Couldn’t end it: ${err instanceof Error ? err.message : String(err)}` });
+        }
+      }
+      return json(res, 200, await exhibitAgents(ses[1]));
     }
     const wt = p.match(/^\/api\/exhibits\/([a-z0-9-]+)\/watch$/);
     if (wt) {

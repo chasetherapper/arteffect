@@ -7,6 +7,7 @@ import { claimFeedback, type Handover } from './delivery.js';
 import { formatThread } from './mcp.js';
 import { homeStorePath, Workspace } from './workspace.js';
 import { announceWaiter } from './presence.js';
+import { callerStopped, readStopped } from './routing.js';
 import { canonical } from './repos.js';
 
 /**
@@ -118,6 +119,8 @@ export interface WakeOptions {
  * out, is replaced by a newer waiter for the same session, or the agent goes away.
  */
 export async function wakeHook(agent: HookAgent, input: HookInput, opts: WakeOptions): Promise<Handover | undefined> {
+  // A session the person stopped in the viewer doesn't listen.
+  if (callerStopped(readStopped(), sessionOf(input))) return undefined;
   const session = sessionOf(input) ?? 'default';
   const dir = join(homeStorePath(), 'hooks');
   mkdirSync(dir, { recursive: true });

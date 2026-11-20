@@ -67,8 +67,9 @@ Comments go both ways and can carry a type: question, fix, proposal, approval, o
 
 The hooks `setup` installs hand new comments to a running agent when it would otherwise stop, or wake an idle session the moment you comment. Nothing waits on you to copy and paste. If no agent is running, the comment waits for the next one.
 
-- **See who's on it.** The agents chip beside Comments shows which agents are working on the exhibit's project right now, or the last one that did. **Reconnect** reopens that exact session in a terminal, in its project folder, so you can watch it pick up.
-- **Wake stopped agents (opt-in).** Turn on **Wake on new comments** for an exhibit (or run `arteffect watch enable`), and a comment with no agent connected resumes the last Claude Code or Codex session that worked on it, in the background or in a terminal window you can watch.
+- **Send it to the right agent.** Type `@` in the comment box to pick an agent (`@OpenCode make it blue`), and the comment goes only to them. Without a mention it goes to the exhibit's owner, which you can set in the agents menu, and then to whichever agent looks first.
+- **See who's on it.** The agents chip beside Comments shows which agents are working on the exhibit's project right now, or the last one that did. **Reconnect** reopens that exact session in a terminal, in its project folder, so you can watch it pick up. Each running session also has **Show session**, **Stop** (it takes no more comments here), and **Quit**.
+- **Wake stopped agents (opt-in).** Turn on **Wake on new comments** for an exhibit (or run `arteffect watch enable`), and a comment with no agent connected resumes the session of the mentioned agent or the owner (Claude Code or Codex), in the background or in a terminal window you can watch.
 - **Follow along from a script.** `arteffect tail` prints comments, replies, saves, and decisions as they happen; `arteffect feedback wait --after <cursor>` lets a turn-based agent pick up exactly where it left off.
 
 ### Keep exhibits with your code
@@ -166,7 +167,7 @@ Agents look at their own exhibit before they show it to you. `exhibit_check` (or
 
 `setup` installs these at the user level. To install them per repo instead: `npx arteffect hooks install` (`--agent <id>` for one agent, `--user` for every repo, `--remove` to take them out).
 
-Each comment is handed to one agent once, on a 15-minute lease the agent renews while it works, so a crashed session's comment goes to the next agent that asks. Comments go to agents working on the exhibit's project; `arteffect feedback check --all` picks up the rest.
+Each comment is handed to one agent once, on a 15-minute lease the agent renews while it works, so a crashed session's comment goes to the next agent that asks. Comments go to agents working on the exhibit's project: first an agent the comment @mentions, else the agent that already has the thread, else the exhibit's owner (picked under **Owner** in the agents menu), and after a minute, or when that agent isn't running, whichever agent looks first. `arteffect feedback check --all` picks up exhibits with no project.
 
 **Waking stopped agents** (`arteffect watch enable`, or per exhibit in the viewer) resumes the last session with `claude --resume {session} -p {prompt}` or `codex exec resume {session} {prompt}`. Set your own command with `arteffect watch enable --agent <agent> --command "..."`. The prompt only points the agent at the thread; no comment text ever reaches the command line. Turn on **Open a window when a comment wakes an agent** in Settings to watch it work, and pick your terminal (Terminal, iTerm, Ghostty, WezTerm, kitty, or Alacritty) under Reconnecting agents.
 
