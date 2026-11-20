@@ -24,7 +24,7 @@ import { canonical, libraryRepos } from '../repos.js';
 import { gitIn } from '../git.js';
 import type { Store } from '../store.js';
 import { readSettings, updateSettings } from '../settings.js';
-import type { CommentThread, HistoryEntry } from '../store.js';
+import type { CommentMessage, CommentThread, HistoryEntry } from '../store.js';
 import type { Workspace } from '../workspace.js';
 import { APP_HTML } from './app.js';
 import { INSPECT_JS } from './inspect.js';
@@ -534,6 +534,32 @@ function userName(): string {
   return cachedName;
 }
 
+/** Every name this person has gone by here: login, git's user.name, the macOS full name. */
+let cachedSelf: Set<string> | undefined;
+function selfNames(): Set<string> {
+  if (cachedSelf) return cachedSelf;
+  const run = (cmd: string, args: string[]) => {
+    try {
+      return execFileSync(cmd, args, { encoding: 'utf8', timeout: 1500, stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+    } catch {
+      return '';
+    }
+  };
+  let login = '';
+  try {
+    login = userInfo().username;
+  } catch {}
+  const names = [login, run('git', ['config', '--global', 'user.name']), process.platform === 'darwin' ? run('id', ['-F']) : '', userName()];
+  cachedSelf = new Set(names.filter(Boolean).map((n) => n.toLowerCase()));
+  return cachedSelf;
+}
+
+/** Shows this person's older comments, saved under another of their names, under today's name. */
+export function asMe(threads: CommentThread[], self = selfNames(), name = userName()): CommentThread[] {
+  const fix = (a: CommentMessage['author']) => (a.kind === 'person' && a.name !== name && self.has(a.name.toLowerCase()) ? { ...a, name } : a);
+  return threads.map((t) => ({ ...t, messages: t.messages.map((m) => ({ ...m, author: fix(m.author) })), ...(t.decision ? { decision: { ...t.decision, by: fix(t.decision.by) } } : {}) }));
+}
+
 function send(res: ServerResponse, status: number, body: string | Uint8Array, headers: Record<string, string> = {}) {
   res.writeHead(status, { 'cache-control': 'no-store', ...headers });
   res.end(body);
@@ -891,7 +917,7 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
           canvas,
           // Changes when anything but canvas.json changes, so moving a board doesn't reload the others.
           boardsKey: canvas ? boardsKey(snap.files, snap.manifest.entry) : undefined,
-          comments: await withProgress(workspace.home.root, await store.comments(id), history),
+          comments: await withProgress(workspace.home.root, asMe(await store.comments(id)), history),
           liveData: await liveData(store, id, snap.manifest),
         });
       }

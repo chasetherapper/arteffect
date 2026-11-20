@@ -189,6 +189,8 @@ function writeThread(ws: Workspace, id: string, threadId: string, u: ThreadUpdat
     if (u.afterMessage !== undefined) checkAfter(thread, u.afterMessage);
     const at = now();
     if (u.body !== undefined) thread.messages.push({ id: newId(), author: u.author, body: clean(u.body), at });
+    // A person replying on an addressed thread is asking for more, so it opens again.
+    if (!u.status && u.body !== undefined && u.author.kind === 'person' && thread.status === 'addressed') u = { ...u, status: 'open' };
     if (u.status) {
       thread.status = u.status;
       if (u.status === 'addressed') thread.addressedIn = u.addressedIn ?? version;
@@ -279,11 +281,15 @@ export async function decideThread(ws: Workspace, id: string, threadId: string, 
 }
 
 /**
- * Whether new person messages on a thread should reach an agent: open threads, and any
- * thread an agent started, so it hears a decision or reply even once the thread is resolved.
+ * Whether new person messages on a thread should reach an agent: open threads, any thread
+ * an agent started (so it hears a decision or reply even once the thread is resolved), and
+ * an addressed thread a person has written on since (saved before replies reopened it).
  */
 export function reachesAgent(t: CommentThread): boolean {
-  return t.status === 'open' || t.messages[0]?.author.kind === 'agent';
+  if (t.status === 'open' || t.messages[0]?.author.kind === 'agent') return true;
+  if (t.status !== 'addressed') return false;
+  const lastAgent = t.messages.map((m) => m.author.kind).lastIndexOf('agent');
+  return lastAgent >= 0 && lastAgent < t.messages.length - 1;
 }
 
 /** The threads agents are handed new person messages from (see reachesAgent). */
