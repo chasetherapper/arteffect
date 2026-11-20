@@ -20,7 +20,7 @@
     "node": ">=22"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.json && node scripts/vendor.mjs",
+    "build": "tsc -p tsconfig.json && node scripts/vendor.mjs && node scripts/build-info.mjs",
     "dev": "node scripts/dev.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run",

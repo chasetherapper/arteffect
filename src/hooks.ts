@@ -268,6 +268,8 @@ export interface InstallOptions {
   remove?: boolean;
   /** With `user`: the agent's config folder, instead of the default (~/.claude, ~/.codex, ~/.cursor, ~/.config/opencode). */
   configDir?: string;
+  /** Work out the result without writing anything; `after` holds what would be written. */
+  dryRun?: boolean;
 }
 
 export interface InstallResult {
@@ -275,6 +277,8 @@ export interface InstallResult {
   file: string;
   changed: boolean;
   note?: string;
+  /** With `dryRun`: the config as it would be written (parsed JSON, or the plugin's text). */
+  after?: unknown;
 }
 
 /** Seconds Claude Code lets the background waiter run, and how long the waiter itself waits. */
@@ -336,7 +340,7 @@ export async function installHooks(target: InstallTarget, o: InstallOptions): Pr
   const file = configFile(target, o);
   const cli = o.command ?? cliCommand();
   if (target === 'agents-md') return installAgentsMd(file, cli, !!o.remove);
-  if (target === 'opencode') return installOpenCode(file, cli, !!o.remove);
+  if (target === 'opencode') return installOpenCode(file, cli, !!o.remove, !!o.dryRun);
 
   const before = await readJson(file);
   const cfg: Json = structuredClone(before);
@@ -362,6 +366,7 @@ export async function installHooks(target: InstallTarget, o: InstallOptions): Pr
     if (!cfg.hooks.stop.length) delete cfg.hooks.stop;
   }
   const changed = JSON.stringify(before) !== JSON.stringify(cfg);
+  if (o.dryRun) return { target, file, changed, note, after: cfg };
   if (changed) await writeJson(file, cfg);
   return { target, file, changed, note };
 }
@@ -541,8 +546,12 @@ export default { id: 'arteffect', setup, server };
 `;
 }
 
-async function installOpenCode(file: string, cli: string, remove: boolean): Promise<InstallResult> {
+async function installOpenCode(file: string, cli: string, remove: boolean, dryRun = false): Promise<InstallResult> {
   const before = existsSync(file) ? await readFile(file, 'utf8') : undefined;
+  if (dryRun) {
+    const after = remove ? undefined : openCodePlugin(cli);
+    return { target: 'opencode', file, changed: after !== before, after };
+  }
   if (remove) {
     if (before !== undefined) rmSync(file, { force: true });
     return { target: 'opencode', file, changed: before !== undefined };

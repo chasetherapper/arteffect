@@ -1,0 +1,131 @@
+import { mkdir, mkdtemp, readFile, rm, utimes, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { connectAgent, detectAgents } from '../src/setup.js';
+import { fixIssue, healthCheck, hookCli } from '../src/health.js';
+import { installHooks, shellJoin } from '../src/hooks.js';
+
+const CLI = [process.execPath, resolve('dist/cli.js')];
+const opts = { builds: false } as const;
+let home: string;
+const saved: Record<string, string | undefined> = {};
+
+beforeEach(async () => {
+  home = await mkdtemp(join(tmpdir(), 'arteffect-health-'));
+  for (const k of ['HOME', 'CLAUDE_CONFIG_DIR', 'CODEX_HOME', 'XDG_CONFIG_HOME', 'XDG_DATA_HOME', 'ARTEFFECT_CONFIG', 'ARTEFFECT_HOME', 'PATH']) saved[k] = process.env[k];
+  process.env.HOME = home;
+  process.env.PATH = '/nonexistent';
+  process.env.ARTEFFECT_HOME = join(home, 'store');
+  for (const k of ['CLAUDE_CONFIG_DIR', 'CODEX_HOME', 'XDG_CONFIG_HOME', 'XDG_DATA_HOME', 'ARTEFFECT_CONFIG']) delete process.env[k];
+});
+afterEach(async () => {
+  for (const [k, v] of Object.entries(saved)) (v === undefined ? delete process.env[k] : (process.env[k] = v));
+  await rm(home, { recursive: true, force: true });
+});
+
+async function connect(...ids: string[]) {
+  for (const a of detectAgents().filter((x) => ids.includes(x.id))) await connectAgent(a, { argv: CLI });
+}
+
+describe('health check', () => {
+  it('is empty when every connected agent is current', async () => {
+    await mkdir(join(home, '.claude'));
+    await mkdir(join(home, '.config', 'opencode'), { recursive: true });
+    await connect('claude-code', 'opencode');
+    expect(await healthCheck(opts)).toEqual([]);
+    expect(hookCli(detectAgents().find((a) => a.id === 'opencode')!)).toBe(shellJoin(CLI));
+  });
+
+  it('finds an OpenCode plugin that fails to load or is out of date, fixes it, and checks again', async () => {
+    await mkdir(join(home, '.config', 'opencode'), { recursive: true });
+    await connect('opencode');
+    const plugin = join(home, '.config', 'opencode', 'plugin', 'arteffect.js');
+    await writeFile(plugin, (await readFile(plugin, 'utf8')).replace("export default { id: 'arteffect', setup, server };", 'export const ArteffectFeedback = server;'));
+    const old = new Date(Date.now() - 60_000);
+    await utimes(plugin, old, old);
+    expect((await healthCheck(opts)).map((i) => [i.id, i.title])).toEqual([['opencode:hooks', 'OpenCode plugin is out of date']]);
+
+    // OpenCode's log (UTC, no zone) says the plugin didn't load, after it was written.
+    const logs = join(home, '.local', 'share', 'opencode', 'log');
+    await mkdir(logs, { recursive: true });
+    const ts = new Date(Date.now() - 30_000).toISOString().slice(0, 19);
+    await writeFile(join(logs, 'opencode.log'), `INFO  ${ts} service=plugin loading\nERROR ${ts} service=plugin path=${plugin} failed to load plugin: PluginModule.LoadError: Plugin must export a default definition with an id (cause: x)\n`);
+    const [issue] = await healthCheck(opts);
+    expect(issue).toMatchObject({ id: 'opencode:hooks', level: 'problem', title: "OpenCode plugin won't load", fixable: true, after: 'Restart OpenCode to load it.' });
+    expect(issue.detail).toContain('Plugin must export a default definition');
+    expect(issue.command).toMatch(/doctor --fix opencode:hooks$/);
+    expect(issue.changes[0]).toContain('plugin/arteffect.js');
+
+    const r = await fixIssue('opencode:hooks', opts);
+    expect(r).toMatchObject({ ok: true, fixed: true });
+    expect(await readFile(plugin, 'utf8')).toContain("export default { id: 'arteffect'");
+    expect(await healthCheck(opts)).toEqual([]);
+  });
+
+  it("flags Claude Code hooks that differ from the installer's, but not where they sit among other hooks", async () => {
+    await mkdir(join(home, '.claude'));
+    await connect('claude-code');
+    const file = join(home, '.claude', 'settings.json');
+    const cfg = JSON.parse(await readFile(file, 'utf8'));
+    cfg.hooks.Stop.unshift({ hooks: [{ type: 'command', command: 'echo mine' }] });
+    await writeFile(file, JSON.stringify(cfg));
+    expect(await healthCheck(opts)).toEqual([]);
+
+    delete cfg.hooks.SessionStart;
+    await writeFile(file, JSON.stringify(cfg));
+    expect((await healthCheck(opts)).map((i) => i.id)).toEqual(['claude-code:hooks']);
+    expect((await fixIssue('claude-code:hooks', opts)).fixed).toBe(true);
+    const after = JSON.parse(await readFile(file, 'utf8'));
+    expect(after.hooks.SessionStart).toBeTruthy();
+    expect(JSON.stringify(after.hooks.Stop)).toContain('echo mine');
+  });
+
+  it('flags a Claude Code profile left out while another is connected, and connects it with the same command', async () => {
+    await mkdir(join(home, '.claude'));
+    await mkdir(join(home, '.claude-p'));
+    await writeFile(join(home, '.claude-p', 'settings.json'), '{}');
+    await connect('claude-code');
+    const issues = await healthCheck(opts);
+    expect(issues.map((i) => i.id)).toEqual(['claude-code:.claude-p:connect']);
+    expect(issues[0].title).toBe("Claude Code (p profile) isn't connected");
+    expect((await fixIssue('claude-code:.claude-p:connect', opts)).fixed).toBe(true);
+    const mcp = JSON.parse(await readFile(join(home, '.claude-p', '.claude.json'), 'utf8'));
+    expect(mcp.mcpServers.arteffect.command).toBe(CLI[0]);
+  });
+
+  it('reports a connected agent missing its hooks', async () => {
+    await mkdir(join(home, '.claude'));
+    await connect('claude-code');
+    await installHooks('claude-code', { project: home, user: true, remove: true });
+    const [i] = await healthCheck(opts);
+    expect(i).toMatchObject({ id: 'claude-code:connect', title: "Claude Code won't get your comments" });
+  });
+
+  it('releases comments held by an agent that stopped answering', async () => {
+    const store = process.env.ARTEFFECT_HOME!;
+    await mkdir(store, { recursive: true });
+    const now = Date.now();
+    const rec = (renewedAgo: number) => ({ to: 'codex', session: 's1', at: new Date(now - renewedAgo).toISOString(), until: new Date(now - renewedAgo + 15 * 60_000).toISOString(), epoch: 1 });
+    await writeFile(join(store, 'delivered.json'), JSON.stringify({ messages: { stuck: rec(10 * 60_000), fresh: rec(60_000), settled: { to: 'codex', at: new Date(now).toISOString() } } }));
+    const issues = await healthCheck(opts);
+    expect(issues.map((i) => [i.id, i.title])).toEqual([['leases', '1 comment is held by an agent that\'s gone']]);
+    expect((await fixIssue('leases', opts)).fixed).toBe(true);
+    const left = JSON.parse(await readFile(join(store, 'delivered.json'), 'utf8')).messages;
+    expect(Object.keys(left).sort()).toEqual(['fresh', 'settled']);
+  });
+
+  it('checks the arteffect build the hooks run', async () => {
+    await mkdir(join(home, '.claude'));
+    await connect('claude-code');
+    // This checkout's dist: no hook-command error. (Whether it's current depends on the checkout.)
+    const issues = await healthCheck();
+    expect(issues.filter((i) => i.id.startsWith('cli-'))).toEqual([]);
+    // A hook command that won't start.
+    const broken = ['/nonexistent/node', '/nope/cli.js'];
+    const a = detectAgents().find((x) => x.id === 'claude-code')!;
+    await installHooks('claude-code', { project: home, user: true, configDir: a.configDir, command: shellJoin(broken) });
+    const bad = (await healthCheck()).find((i) => i.id.startsWith('cli-'));
+    expect(bad).toMatchObject({ title: "Claude Code can't run arteffect", fixable: true });
+  });
+});

@@ -2,6 +2,7 @@
 import { parseArgs } from 'node:util';
 import { agentDisplayName } from './agent-names.js';
 import { runDoctor, runSetup } from './setup-cli.js';
+import { buildInfo } from './health.js';
 import { mkdir, readFile, readdir, stat, writeFile } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { StdioServerTransport } from '@modelcontextprotocol/server/stdio';
@@ -64,7 +65,9 @@ Start here:
   arteffect setup [--yes] [--agent <id>] [--remove] [--json] [--watch]
                                      Pick where exhibits live, connect the agents on this machine
                                      (MCP server + hooks), and check that they work
-  arteffect doctor                   Check every connected agent
+  arteffect doctor [--fix [<id>]] [--json]
+                                     Check each agent's tools, hooks and arteffect build, with a
+                                     one-line fix for each problem; --fix runs them
 
 What to make:
   arteffect kinds ["what you're making"] [--json]
@@ -212,6 +215,7 @@ const OPTIONS = {
   all: { type: 'boolean' },
   yes: { type: 'boolean', short: 'y' },
   json: { type: 'boolean' },
+  fix: { type: 'boolean' },
   home: { type: 'string' },
   page: { type: 'string' },
   board: { type: 'string' },
@@ -287,10 +291,10 @@ async function main(argv: string[]) {
   if (cmd === 'setup') return runSetup({ yes: !!values.yes, agent: str('agent'), remove: !!values.remove, json: !!values.json, home: str('home'), watch: !!values.watch });
   if (cmd === 'watch' && rest[0]) return watchCommand(rest[0], { agent: str('agent'), command: str('command'), json: !!values.json, exhibit: str('exhibit') });
   if (cmd === 'doctor') {
-    if (!(await runDoctor())) process.exitCode = 1;
+    if (!(await runDoctor({ fix: values.fix ? (rest[0] ?? true) : undefined, json: !!values.json }))) process.exitCode = 1;
     return;
   }
-  if (cmd === 'version' || cmd === '--version') return console.log(SERVER_VERSION);
+  if (cmd === 'version' || cmd === '--version') return console.log(values.json ? JSON.stringify(buildInfo()) : SERVER_VERSION);
   if (cmd === 'conformance') {
     // Reads files and git only: no store is opened or created.
     const report = await checkConformance(rest[0] ?? '.');

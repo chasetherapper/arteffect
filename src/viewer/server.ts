@@ -13,6 +13,7 @@ import { renderReact } from '../react.js';
 import { FORMAT_INFO, capabilitiesOf, kindOf } from '../kinds.js';
 import { NotFoundError, VersionConflictError, type ElementAnchor, type ModelAnchor, type Vec3 } from '../store.js';
 import { livePresence, liveWaiters } from '../presence.js';
+import { fixIssue, healthCheck } from '../health.js';
 import { claudeSessionsMentioning, freshPrompt, isScratchFolder, installedTerminals, reconnect, reconnectConfig, reconnectPrompt, sessionResumable, setTerminal, summarizeAgents, terminalId } from '../reconnect.js';
 import { reachesAgent } from '../comments.js';
 import { isWatched, readWatchConfig, setExhibitWatch, setWakeVisible, startWatcher, watchStatus } from '../watch.js';
@@ -872,6 +873,8 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
         req.on('close', () => clients.delete(res));
         return;
       }
+      // The startup health check: only problems, each with a one-line fix. Empty when all is well.
+      if (p === '/api/health') return json(res, 200, { issues: (await healthCheck()).filter((i) => i.level === 'problem') });
       if (p === '/api/presence') return json(res, 200, { agents: agents() });
       if (p === '/api/watch') return json(res, 200, { enabled: !!readConfig().watch?.enabled, wakes: await watchStatus(workspace.home.root) });
       const ag = p.match(/^\/api\/exhibits\/([a-z0-9-]+)\/agents$/);
@@ -1062,6 +1065,12 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
       }
     }
     if (p === '/api/setup/doctor') return json(res, 200, { checks: await doctor() });
+    // Runs one fix from the health check, then checks again.
+    if (p === '/api/health/fix') {
+      if (typeof body.id !== 'string') return json(res, 400, { error: 'Which fix? Pass an id' });
+      const r = await fixIssue(body.id);
+      return json(res, 200, { ...r, issues: r.issues.filter((i) => i.level === 'problem') });
+    }
     if (p === '/api/setup/finish') {
       const patch: Record<string, unknown> = { onboarded: new Date().toISOString() };
       if (typeof body.home === 'string' && body.home.trim()) {
