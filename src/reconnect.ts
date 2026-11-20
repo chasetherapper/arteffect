@@ -1,7 +1,7 @@
 import { execFile } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
-import { delimiter, join } from 'node:path';
+import { basename, delimiter, join } from 'node:path';
 import { agentDisplayName, agentKey } from './agent-names.js';
 import { readConfig, updateConfig } from './config.js';
 import type { DeliveryRecord } from './delivery.js';
@@ -354,30 +354,65 @@ export function shellLine(argv: string[], cwd: string): string {
 
 const appleString = (s: string) => `"${s.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
 
-/** Terminal apps Reconnect (and a visible wake) can open. `mac` is the app name, `bin` the Linux command. */
-export const TERMINALS: { id: string; name: string; mac?: string; bin?: string }[] = [
+/**
+ * Terminal apps Reconnect (and a visible wake) can open. `mac` is the app name; `bin` the
+ * Linux command and `exec` the arguments that come between it and the command to run
+ * (`ghostty -e cmd...`, `gnome-terminal -- cmd...`, `foot cmd...`).
+ */
+export const TERMINALS: { id: string; name: string; mac?: string; bin?: string; exec?: string[] }[] = [
   { id: 'terminal', name: 'Terminal', mac: 'Terminal' },
   { id: 'iterm', name: 'iTerm', mac: 'iTerm' },
-  { id: 'ghostty', name: 'Ghostty', mac: 'Ghostty', bin: 'ghostty' },
-  { id: 'wezterm', name: 'WezTerm', mac: 'WezTerm', bin: 'wezterm' },
-  { id: 'kitty', name: 'kitty', mac: 'kitty', bin: 'kitty' },
-  { id: 'alacritty', name: 'Alacritty', mac: 'Alacritty', bin: 'alacritty' },
+  { id: 'ghostty', name: 'Ghostty', mac: 'Ghostty', bin: 'ghostty', exec: ['-e'] },
+  { id: 'wezterm', name: 'WezTerm', mac: 'WezTerm', bin: 'wezterm', exec: ['start', '--'] },
+  { id: 'kitty', name: 'kitty', mac: 'kitty', bin: 'kitty', exec: [] },
+  { id: 'alacritty', name: 'Alacritty', mac: 'Alacritty', bin: 'alacritty', exec: ['-e'] },
+  { id: 'foot', name: 'foot', bin: 'foot', exec: [] },
+  { id: 'konsole', name: 'Konsole', bin: 'konsole', exec: ['-e'] },
+  { id: 'gnometerminal', name: 'GNOME Terminal', bin: 'gnome-terminal', exec: ['--'] },
+  { id: 'xterm', name: 'xterm', bin: 'xterm', exec: ['-e'] },
 ];
 
+/** What terminalArgv looks at on this machine; tests pass their own. */
+export interface TerminalSystem {
+  onPath: (bin: string) => boolean;
+  env: NodeJS.ProcessEnv;
+}
+const onPath = (bin: string) => (process.env.PATH ?? '').split(delimiter).some((d) => d && existsSync(join(d, bin)));
+const realSystem = (): TerminalSystem => ({ onPath, env: process.env });
+
+/**
+ * The Linux "System default", in the order desktops and people tend to set it: the
+ * freedesktop default-terminal launcher (xdg-terminal-exec, which reads the person's
+ * xdg-terminals.list), then $TERMINAL, then Debian's x-terminal-emulator, then the first
+ * known terminal installed. Each comes back as the argv prefix to put before the command.
+ */
+export function linuxDefaultTerminal(sys: TerminalSystem = realSystem()): { name: string; prefix: string[] } | undefined {
+  if (sys.onPath('xdg-terminal-exec')) return { name: 'xdg-terminal-exec', prefix: ['xdg-terminal-exec'] };
+  const env = sys.env.TERMINAL?.trim();
+  if (env) {
+    const known = TERMINALS.find((t) => t.bin && t.bin === basename(env));
+    return known ? { name: known.name, prefix: [env, ...known.exec!] } : { name: basename(env), prefix: [env, '-e'] };
+  }
+  if (sys.onPath('x-terminal-emulator')) return { name: 'x-terminal-emulator', prefix: ['x-terminal-emulator', '-e'] };
+  const first = TERMINALS.find((t) => t.bin && sys.onPath(t.bin));
+  return first ? { name: first.name, prefix: [first.bin!, ...first.exec!] } : undefined;
+}
+
 /** The terminals installed here, for the Settings menu. On Linux the system default comes first. */
-export function installedTerminals(platform: NodeJS.Platform = process.platform, home = homedir()): { id: string; name: string }[] {
+export function installedTerminals(platform: NodeJS.Platform = process.platform, home = homedir(), sys: TerminalSystem = realSystem()): { id: string; name: string }[] {
   if (platform === 'darwin') {
     const has = (app: string) => app === 'Terminal' || ['/Applications', '/System/Applications/Utilities', join(home, 'Applications')].some((d) => existsSync(join(d, `${app}.app`)) || (app === 'iTerm' && existsSync(join(d, 'iTerm2.app'))));
     return TERMINALS.filter((t) => t.mac && has(t.mac)).map(({ id, name }) => ({ id, name }));
   }
   if (platform === 'linux') {
-    const onPath = (bin: string) => (process.env.PATH ?? '').split(delimiter).some((d) => d && existsSync(join(d, bin)));
-    return [{ id: 'default', name: 'System default' }, ...TERMINALS.filter((t) => t.bin && onPath(t.bin)).map(({ id, name }) => ({ id, name }))];
+    const def = linuxDefaultTerminal(sys);
+    const installed = TERMINALS.filter((t) => t.bin && sys.onPath(t.bin)).map(({ id, name }) => ({ id, name }));
+    return def ? [{ id: 'default', name: `System default (${def.name})` }, ...installed] : installed;
   }
   return [];
 }
 
-/** The id of a configured terminal ("Ghostty", "ghostty", "iTerm2" all work), or undefined for the default. */
+/** The id of a configured terminal ("Ghostty", "ghostty", "iTerm2", "GNOME Terminal" all work), or undefined for the default. */
 export function terminalId(terminal: string | undefined): string | undefined {
   if (!terminal) return undefined;
   const t = terminal.toLowerCase().replace(/[^a-z]/g, '').replace(/^iterm\d*$/, 'iterm');
@@ -386,11 +421,11 @@ export function terminalId(terminal: string | undefined): string | undefined {
 
 /**
  * How to open a terminal window running `line`, as argv, or undefined where we don't know
- * how. `terminal` is a name from TERMINALS (default: Terminal on macOS, x-terminal-emulator
- * on Linux) or an argv with {command}. Apps other than Terminal and iTerm run the line in
- * the person's login shell, so their PATH applies, and stay open on a shell afterwards.
+ * how. `terminal` is a name from TERMINALS (default: Terminal on macOS, linuxDefaultTerminal
+ * on Linux) or an argv with {command}. Apps other than macOS Terminal and iTerm run the line
+ * in the person's login shell, so their PATH applies, and stay open on a shell afterwards.
  */
-export function terminalArgv(line: string, platform: NodeJS.Platform = process.platform, terminal?: string | string[], shell = process.env.SHELL || (platform === 'darwin' ? '/bin/zsh' : '/bin/sh')): string[] | undefined {
+export function terminalArgv(line: string, platform: NodeJS.Platform = process.platform, terminal?: string | string[], shell = process.env.SHELL || (platform === 'darwin' ? '/bin/zsh' : '/bin/sh'), sys?: TerminalSystem): string[] | undefined {
   if (Array.isArray(terminal)) return terminal.length ? terminal.map((a) => a.replace(/\{command\}/g, line)) : undefined;
   const id = terminalId(terminal);
   const run = [shell, '-lc', `${line}; exec ${shellQuote(shell)} -l`];
@@ -405,11 +440,10 @@ export function terminalArgv(line: string, platform: NodeJS.Platform = process.p
     return ['osascript', '-e', 'tell application "Terminal"', '-e', 'activate', '-e', `do script ${appleString(line)}`, '-e', 'end tell'];
   }
   if (platform === 'linux') {
-    if (id === 'ghostty') return ['ghostty', '-e', ...run];
-    if (id === 'wezterm') return ['wezterm', 'start', '--', ...run];
-    if (id === 'kitty') return ['kitty', ...run];
-    if (id === 'alacritty') return ['alacritty', '-e', ...run];
-    return ['x-terminal-emulator', '-e', 'sh', '-c', `${line}; exec "\${SHELL:-sh}"`];
+    const known = TERMINALS.find((t) => t.id === id && t.bin);
+    if (known) return [known.bin!, ...known.exec!, ...run];
+    const def = linuxDefaultTerminal(sys);
+    return def ? [...def.prefix, ...run] : undefined;
   }
   return undefined;
 }

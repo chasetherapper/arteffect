@@ -82,7 +82,12 @@ pub fn connect() -> Result<Server, String> {
 /// The command that runs the CLI: `ARTEFFECT_BIN` (a `cli.js` runs under node),
 /// else `arteffect` from the login shell's PATH.
 fn cli_command(path: Option<&str>) -> Command {
-    let bin = std::env::var("ARTEFFECT_BIN").ok().filter(|s| !s.is_empty());
+    // The CLI starts in the home folder (see spawn), so a relative path like
+    // `../dist/cli.js` is made absolute against where the app was launched.
+    let bin = std::env::var("ARTEFFECT_BIN")
+        .ok()
+        .filter(|s| !s.is_empty())
+        .map(|s| if s.contains('/') { std::path::absolute(&s).map(|p| p.to_string_lossy().into_owned()).unwrap_or(s) } else { s });
     let mut cmd = match bin {
         Some(b) if b.ends_with(".js") || b.ends_with(".mjs") => {
             let mut c = Command::new("node");
