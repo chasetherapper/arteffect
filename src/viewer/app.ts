@@ -576,8 +576,9 @@ export const APP_HTML = /* html */ `<!doctype html>
   .hc-open ul { margin: 0; padding: 0 0 0 14px; }
   .hc-open li { overflow-wrap: anywhere; }
   .hc-cmd { display: flex; align-items: center; gap: 4px; padding: 4px 4px 4px 8px; border-radius: 7px; background: var(--tint); }
-  .hc-cmd { align-items: flex-start; }
-  .hc-cmd code { flex: 1; min-width: 0; max-height: 5.6em; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; padding-top: 3px; font: 10.5px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--soft); user-select: all; -webkit-user-select: all; }
+  .hc-cmd { flex-direction: column; align-items: stretch; padding: 6px 4px 4px 8px; }
+  .hc-cmd .hc-b { align-self: flex-end; }
+  .hc-cmd code { flex: 1; min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; font: 10.5px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--soft); user-select: all; -webkit-user-select: all; }
   /* keep the sidebar's last rows (Rescan) above the card */
   body.hc-on:not(.h):not(.focus) #side { padding-bottom: calc(var(--hc-h, 80px) + 16px); }
   .hc-acts { display: flex; justify-content: flex-end; gap: 6px; }
