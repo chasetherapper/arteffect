@@ -275,4 +275,4 @@ npm pack && npm run smoke:pack -- arteffect-*.tgz    # install the tarball in an
 
 ## License
 
-MIT
+MIT. Vendored third-party code under [`third_party/`](third_party/) keeps its own license (tty7-core is Apache-2.0); see [NOTICE](NOTICE).
