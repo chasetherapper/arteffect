@@ -41,7 +41,7 @@ describe('health check', () => {
     await mkdir(join(home, '.config', 'opencode'), { recursive: true });
     await connect('opencode');
     const plugin = join(home, '.config', 'opencode', 'plugin', 'arteffect.js');
-    await writeFile(plugin, (await readFile(plugin, 'utf8')).replace('export const ArteffectFeedback', 'export const OldShape'));
+    await writeFile(plugin, (await readFile(plugin, 'utf8')).replace("export default { id: 'arteffect', setup, server };", 'export const ArteffectFeedback = server;'));
     const old = new Date(Date.now() - 60_000);
     await utimes(plugin, old, old);
     expect((await healthCheck(opts)).map((i) => [i.id, i.title])).toEqual([['opencode:hooks', 'OpenCode plugin is out of date']]);
@@ -59,7 +59,7 @@ describe('health check', () => {
 
     const r = await fixIssue('opencode:hooks', opts);
     expect(r).toMatchObject({ ok: true, fixed: true });
-    expect(await readFile(plugin, 'utf8')).toContain('export const ArteffectFeedback');
+    expect(await readFile(plugin, 'utf8')).toContain("export default { id: 'arteffect'");
     expect(await healthCheck(opts)).toEqual([]);
   });
 
