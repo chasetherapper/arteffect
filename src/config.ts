@@ -25,7 +25,7 @@ export interface Config {
    * The viewer's Reconnect button: per agent, the command that resumes a session interactively
    * (argv, placeholders {session} {prompt}), and the terminal to open it in. See reconnect.ts.
    */
-  reconnect?: { resume?: Record<string, string[]>; resumeLast?: Record<string, string[]>; terminal?: string | string[] };
+  reconnect?: { resume?: Record<string, string[]>; fresh?: Record<string, string[]>; terminal?: string | string[] };
 }
 
 /** `$ARTEFFECT_CONFIG`, else `$XDG_CONFIG_HOME/arteffect/config.json` (~/.config by default). */

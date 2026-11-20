@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { mkdtemp, rm } from 'node:fs/promises';
-import { realpathSync } from 'node:fs';
+import { mkdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Workspace } from '../src/workspace.js';
@@ -8,7 +8,7 @@ import { addComment } from '../src/comments.js';
 import { claimFeedback, noteRepo } from '../src/delivery.js';
 import { readConfig, updateConfig } from '../src/config.js';
 import { announce, announceWaiter, liveWaiters, type Presence } from '../src/presence.js';
-import { installedTerminals, reconnect, reconnectArgv, reconnectConfig, reconnectPrompt, setTerminal, shellLine, summarizeAgents, terminalArgv, terminalId } from '../src/reconnect.js';
+import { claudeProjectDirs, claudeSessionsMentioning, freshPrompt, installedTerminals, reconnect, reconnectArgv, reconnectConfig, reconnectPrompt, setTerminal, shellLine, summarizeAgents, terminalArgv, terminalId } from '../src/reconnect.js';
 import { isWatched, planWakes, readWatchConfig, setExhibitWatch, setWakeVisible, watchActive } from '../src/watch.js';
 import { startViewer } from '../src/viewer/server.js';
 import { tempHome } from './helpers.js';
@@ -51,12 +51,33 @@ describe('who is on an exhibit', () => {
       history: [{ agent: 'codex', date: T(20) }, { agent: 'person:chase', date: T(40) }],
     });
     expect(s.agents).toEqual([]);
-    expect(s.last).toMatchObject({ agent: 'codex', name: 'Codex', state: 'last', at: T(20), session: 'thread-1', canReconnect: true });
+    // The save at T(20) has no session; the hand-over at T(10) does, and that is what Reconnect resumes.
+    expect(s.last).toMatchObject({ agent: 'codex', name: 'Codex', state: 'last', at: T(10), session: 'thread-1', canReconnect: true });
   });
 
-  it('can reconnect a saver with no session (resumes the latest in the folder), but not an unknown agent', () => {
-    const saver = summarizeAgents({ ...base, history: [{ agent: 'claude-code', date: T(1) }] }).last;
-    expect(saver).toMatchObject({ canReconnect: true });
+  it('prefers a session from the agent log that worked on the exhibit, resumed from the folder it ran in', () => {
+    const s = summarizeAgents({
+      ...base,
+      deliveries: [{ to: 'claude-code', session: 'old', repo: '/tmp/elsewhere', at: T(1) }],
+      sessions: [{ agent: 'claude-code', session: 'abc-1', cwd: folder, at: T(9) }],
+    });
+    expect(s.last).toMatchObject({ session: 'abc-1', canReconnect: true, at: T(9) });
+  });
+
+  it('never offers a session the agent no longer has; offers a fresh one in the exhibit folder', () => {
+    const s = summarizeAgents({
+      ...base,
+      deliveries: [{ to: 'claude-code', session: 'stale', repo: '/private/tmp/claude-5/bracket', at: T(1) }],
+      resumable: () => false,
+      freshFolder: folder,
+    });
+    expect(s.last).toMatchObject({ canReconnect: false, why: 'gone', canStartFresh: true });
+    expect(s.last).not.toHaveProperty('session');
+  });
+
+  it('does not guess a session for a saver with none recorded, and knows which agents can start fresh', () => {
+    const saver = summarizeAgents({ ...base, history: [{ agent: 'claude-code', date: T(1) }], freshFolder: folder }).last;
+    expect(saver).toMatchObject({ canReconnect: false, why: 'none', canStartFresh: true });
     expect(saver).not.toHaveProperty('session');
     expect(summarizeAgents({ ...base, history: [{ agent: 'cursor', date: T(1) }] }).last).toMatchObject({ name: 'Cursor', canReconnect: false });
     expect(summarizeAgents({ ...base, history: [{ agent: 'person:chase', date: T(1) }] }).last).toBeUndefined();
@@ -75,8 +96,10 @@ describe('reconnect commands', () => {
     expect(p).toContain('2 comments are waiting on arteffect exhibit page');
     expect(reconnectArgv({ agent: 'claude-code', session: 'abc' }, p)).toEqual(['claude', '--resume', 'abc', p]);
     expect(reconnectArgv({ agent: 'codex', session: 't-1' }, p)).toEqual(['codex', 'resume', 't-1']);
-    expect(reconnectArgv({ agent: 'codex' }, '')).toEqual(['codex', 'resume', '--last']);
-    expect(reconnectArgv({ agent: 'claude-code' }, '')).toEqual(['claude', '--continue']);
+    expect(reconnectArgv({ agent: 'claude-code' }, '')).toBeUndefined();
+    const fp = freshPrompt('page', 0, 'arteffect');
+    expect(reconnectArgv({ agent: 'claude-code' }, fp, undefined, true)).toEqual(['claude', fp]);
+    expect(reconnectArgv({ agent: 'codex' }, fp, undefined, true)).toEqual(['codex', fp]);
     expect(reconnectArgv({ agent: 'cursor', session: 'x' }, '')).toBeUndefined();
   });
 
@@ -154,8 +177,42 @@ describe('viewer', () => {
     proj = realpathSync(await mkdtemp(join(tmpdir(), 'arteffect-proj-')));
   });
   afterEach(async () => {
+    delete process.env.CLAUDE_CONFIG_DIR;
     await home.cleanup();
     await rm(proj, { recursive: true, force: true });
+  });
+
+  it('finds the Claude Code session that worked on the exhibit, and offers a fresh one when the recorded session is gone', async () => {
+    process.env.CLAUDE_CONFIG_DIR = join(home.dir, 'claude');
+    const ws = await Workspace.open({ repoPath: proj });
+    const id = (await ws.create({ name: 'Mounting bracket', type: 'html', files: { 'index.html': 'x' }, provenance: { agent: 'claude-code' } })).manifest.id;
+    await noteRepo(id, ws.repoPath);
+    // A comment once taken by a session in a temp folder that Claude Code no longer has.
+    await addComment(ws, id, { body: 'first', author: chase });
+    await claimFeedback(ws, { agent: 'claude-code', session: 'stale-1' });
+    updateConfig({ reconnect: { terminal: ['true', '{command}'] } });
+    const viewer = await startViewer(ws, { port: 0, watch: false });
+    const post = (p: string, body: unknown) => fetch(`${viewer.url}${p}`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-arteffect': '1' }, body: JSON.stringify(body) });
+    try {
+      let r = await (await fetch(`${viewer.url}/api/exhibits/${id}/agents`)).json();
+      expect(r.last).toMatchObject({ canReconnect: false, why: 'gone', canStartFresh: true });
+      expect((await post(`/api/exhibits/${id}/reconnect`, {})).status).toBe(409);
+      const fresh = await (await post(`/api/exhibits/${id}/reconnect`, { fresh: true })).json();
+      expect(fresh.ok).toBe(true);
+      expect(fresh.command).toContain(`claude 'Pick up work on arteffect exhibit ${id}.`);
+
+      // A Claude Code session in the project folder whose log mentions the exhibit.
+      const dir = claudeProjectDirs(proj)[0];
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(join(dir, 'f00d-1.jsonl'), JSON.stringify({ cwd: proj, message: `arteffect show ${id}` }) + '\n');
+      writeFileSync(join(dir, 'other-2.jsonl'), JSON.stringify({ cwd: proj, message: 'unrelated' }) + '\n');
+      expect(claudeSessionsMentioning(proj, id, { ttlMs: 0 }).map((x) => x.session)).toEqual(['f00d-1']);
+      claudeSessionsMentioning(proj, id, { ttlMs: 0 });
+      r = await (await fetch(`${viewer.url}/api/exhibits/${id}/agents`)).json();
+      expect(r.last).toMatchObject({ session: 'f00d-1', canReconnect: true });
+    } finally {
+      await viewer.close();
+    }
   });
 
   it('shows who is on an exhibit, reconnects the last one and toggles watching', async () => {
@@ -165,6 +222,11 @@ describe('viewer', () => {
     await addComment(ws, id, { body: 'first', author: chase });
     await claimFeedback(ws, { agent: 'claude-code', session: 'sess-42' });
     await addComment(ws, id, { body: 'Make it blue', author: chase });
+    // Claude Code still has that session, in the folder it ran in.
+    process.env.CLAUDE_CONFIG_DIR = join(home.dir, 'claude');
+    const dir = claudeProjectDirs(proj)[0];
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, 'sess-42.jsonl'), '{}\n');
     // "Opens a terminal" with a harmless command, so the test runs anywhere.
     updateConfig({ reconnect: { terminal: ['true', '{command}'] } });
     const viewer = await startViewer(ws, { port: 0, watch: false });
@@ -172,7 +234,7 @@ describe('viewer', () => {
     try {
       let r = await (await fetch(`${viewer.url}/api/exhibits/${id}/agents`)).json();
       expect(r.agents).toEqual([]);
-      expect(r.last).toMatchObject({ agent: 'claude-code', name: 'Claude Code', session: 'sess-42', canReconnect: true });
+      expect(r.last).toMatchObject({ agent: 'claude-code', name: 'Claude Code', session: 'sess-42', canReconnect: true, folderName: proj.split('/').pop() });
       expect(r.waiting).toBe(1);
       expect(r.watching).toBe(false);
 
