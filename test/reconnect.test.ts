@@ -414,7 +414,11 @@ describe('terminal setting', () => {
     expect(pa.visible).toBe(true);
     expect(pa.argv.slice(0, 5)).toEqual(['open', '-na', 'Ghostty', '--args', '-e']);
     expect(pa.argv.at(-1)).toMatch(/^cd \/proj && claude --resume s-a 'New feedback on arteffect exhibit a/);
+    expect(pa.spec).toMatchObject({ cwd: '/proj', title: 'Claude Code · a', exhibit: 'a', agent: 'claude-code' });
+    expect(pa.spec!.argv.slice(0, 3)).toEqual(['claude', '--resume', 's-a']);
+    expect(pa.argv.at(-1)).toContain(shellLine(pa.spec!.argv, '/proj'));
     expect(pb.visible).toBeUndefined();
+    expect(pb.spec).toBeUndefined();
     expect(pb.argv[0]).toBe('opencode');
   });
 });
