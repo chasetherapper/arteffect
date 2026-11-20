@@ -7,7 +7,7 @@ import { readConfig, updateConfig } from './config.js';
 import { deliveries, exhibitRepos, isHeld, type DeliveryRecord } from './delivery.js';
 import { cliCommand } from './hooks.js';
 import { livePresence, type Presence } from './presence.js';
-import { reconnectConfig, shellLine, terminalArgv, WAKE_VISIBLE } from './reconnect.js';
+import { reconnectConfig, sessionResumable, shellLine, terminalArgv, WAKE_VISIBLE } from './reconnect.js';
 import { homeStorePath, type Workspace } from './workspace.js';
 
 /**
@@ -179,6 +179,8 @@ export interface PlanInput {
   resume: Record<string, string[]>;
   /** Open wakes in a terminal window: the terminal setting, and the platform (for tests). */
   visible?: { terminal?: string | string[]; platform?: NodeJS.Platform };
+  /** Whether the agent still has a session (default: assume it does). */
+  resumable?: (agent: string, session: string, cwd: string) => boolean;
   /** Which exhibits to wake for (default: all). */
   watched?: (exhibit: string) => boolean;
   now?: number;
@@ -218,6 +220,8 @@ export function planWakes(input: PlanInput): WakePlan[] {
       for (const m of t.messages) {
         const r = input.ledger[m.id];
         if (!r?.session || !input.resume[r.to] || !SAFE_ID.test(r.session)) continue;
+        // A session the agent no longer has can't be resumed; skip it rather than fail five times.
+        if (input.resumable && !input.resumable(r.to, r.session, r.repo ?? input.repoPath ?? '')) continue;
         if (!last || r.at > last.at) last = r;
       }
     }
@@ -400,6 +404,7 @@ export function startWatcher(
       repoPath: ws.repoPath,
       resume,
       watched: (exhibit) => isWatched(cfg, exhibit),
+      resumable: (agent, session, cwd) => !cwd || sessionResumable(agent, session, cwd),
       visible: cfg.visible ? { terminal: reconnectConfig().terminal } : undefined,
       graceMs: cfg.graceMs,
     }).filter((p) => !busy.has(p.session) && p.messageIds.some((id) => !tried.has(id)));

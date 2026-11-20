@@ -374,9 +374,11 @@ export const APP_HTML = /* html */ `<!doctype html>
   .amenu .arow .at span { color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .amenu .arow.gone .av { filter: grayscale(1); opacity: 0.6; }
   .amenu .arow .dot { width: 6px; height: 6px; box-shadow: none; }
-  .amenu .abtn { justify-content: center; height: 32px; margin: 2px 2px 4px; background: var(--ink) !important; color: var(--on-ink); font-weight: 500; }
-  .amenu .abtn:hover { opacity: 0.9; }
-  .amenu .abtn .k { display: none; }
+  /* Reconnect reads as a menu action, not a primary button: an icon, the verb, and what it does. */
+  .amenu .abtn { color: var(--accent); font-weight: 500; }
+  .amenu .abtn svg { color: var(--accent); }
+  .amenu .abtn .k { font-weight: 400; }
+  .amenu .anote { margin-top: -4px; padding: 0 10px 6px 38px; color: var(--muted); font-size: 12px; line-height: 1.4; }
   .amenu .abtn:disabled { opacity: 0.5; cursor: default; }
   .amenu .awatch { height: auto !important; padding: 8px 10px !important; white-space: normal !important; align-items: center; }
   .amenu .awatch[aria-checked="true"] { background: none; }
@@ -385,7 +387,6 @@ export const APP_HTML = /* html */ `<!doctype html>
   .amenu .awatch b { font-weight: 500; }
   .amenu .awatch .sub { color: var(--muted); font-size: 12px; line-height: 1.35; }
   .achip[aria-expanded="true"]::after { display: none; }
-  .amenu .abtn span:first-child { text-align: center; }
   .amenu .tgl { flex: none; position: relative; width: 28px; height: 16px; border-radius: 8px; background: var(--track); box-shadow: inset 0 0 0 1px var(--hair2); transition: background-color 160ms var(--fade); }
   .amenu .tgl::after { content: ""; position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgb(0 0 0 / 25%); transition: transform 180ms var(--move); }
   .amenu [aria-checked="true"] .tgl { background: var(--accent); box-shadow: none; }
@@ -733,6 +734,7 @@ const I = {
 /** Toolbar icons: 16px at a 1.5 stroke (the dock draws them at 18). */
 const sv = (d, n) => '<svg width="' + (n || 16) + '" height="' + (n || 16) + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + '</svg>';
 const J = {
+  reconnect: sv('<rect x="3.5" y="5" width="17" height="14" rx="2.5"/><path d="M7.5 10l2.5 2-2.5 2M12.5 14h4"/>', 15),
   clock: sv('<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>', 15),
   chev: sv('<path d="M7 10l5 5 5-5"/>', 12),
   pointer: sv('<path d="M6 4l13 6.5-5.6 1.9L11.5 18z"/>', 18),
@@ -916,7 +918,7 @@ function wireAgentsChip() {
 }
 function agentRow(a) {
   const what = a.state === 'live' ? 'Working' : a.state === 'listening' ? 'Waiting for comments' : 'Last here ' + agoLong(a.at);
-  const where = a.folder ? ' in ' + esc(a.folder) : '';
+  const where = a.folder ? ' in ' + esc(a.folderName || a.folder) : '';
   return '<div class="arow' + (a.state === 'last' ? ' gone' : '') + '"><span class="av av-agent">' + agentMark(a.agent) + '</span>' +
     '<span class="at"><b>' + esc(a.name) + '</b><span' + (a.folder ? ' title="' + esc(a.folder) + '"' : '') + '>' + esc(what) + where + '</span></span>' +
     (a.state === 'last' ? '' : '<span class="dot on" aria-hidden="true"></span>') + '</div>';
@@ -929,10 +931,13 @@ function agentsMenu() {
   return '<div class="menu r amenu" role="menu">' +
     (o.agents.length ? '<div class="mhead">On this exhibit</div>' + o.agents.map(agentRow).join('') : '') +
     (last ? agentRow(last) +
-      (last.canReconnect ? '<button class="abtn" role="menuitem" data-reconnect><span>Reconnect</span><span class="k">Opens ' + esc(last.name) + ' in a terminal</span></button>' : '') : '') +
+      (last.canReconnect
+        ? '<button class="abtn" role="menuitem" data-reconnect>' + J.reconnect + '<span>Reconnect</span></button>'
+        : '<div class="anote">' + (last.why === 'gone' ? 'Its session is gone, so it can’t be resumed.' : 'No session was recorded to resume.') + '</div>' +
+          (last.canStartFresh ? '<button class="abtn" role="menuitem" data-reconnect data-fresh>' + J.reconnect + '<span>Start a new ' + esc(last.name) + ' session</span></button>' : '')) : '') +
     '<div class="msep"></div>' +
     '<button role="menuitemcheckbox" aria-checked="' + !!o.watching + '" data-watch class="awatch"><span><b>Wake on new comments</b><span class="sub">' +
-      (o.agents.length ? 'When no agent is here, a comment resumes ' + esc(o.agents[0].name) : 'A comment resumes ' + esc(who) + ' in the background') +
+      (o.agents.length ? 'When no agent is here, a comment resumes ' + esc(o.agents[0].name) : last && !last.canReconnect ? 'Starts working once an agent takes a comment here' : 'A comment resumes ' + esc(who) + ' in the background') +
     '</span></span><span class="tgl" aria-hidden="true"></span></button>' +
     '</div>';
 }
@@ -947,14 +952,14 @@ function copyText(text) {
   if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(() => toast('Copied. Paste it in a terminal'), () => { fallback(); toast('Copied. Paste it in a terminal'); });
   else { fallback(); toast('Copied. Paste it in a terminal'); }
 }
-async function reconnectAgent(btn) {
+async function reconnectAgent(btn, fresh) {
   const o = state.onEx;
   if (!o || !o.last) return;
   if (btn) btn.disabled = true;
   try {
-    const r = await post('/api/exhibits/' + encodeURIComponent(state.current) + '/reconnect', {});
+    const r = await post('/api/exhibits/' + encodeURIComponent(state.current) + '/reconnect', fresh ? { fresh: true } : {});
     cv.menu = null; paintMenus();
-    if (r.ok) toast('Opened ' + o.last.name + ' in a new terminal window');
+    if (r.ok) toast((fresh ? 'Started ' : 'Opened ') + o.last.name + ' in a new terminal window');
     else toast((r.error || 'Could not open a terminal') + '.', r.command ? { label: 'Copy command', run: () => copyText(r.command) } : undefined);
   } catch (e) {
     toast('Could not reconnect: ' + e.message);
@@ -2555,7 +2560,7 @@ function paintMenus() {
   const am = $('#agentsmenu');
   if (am) {
     am.innerHTML = cv.menu === 'agents' ? agentsMenu() : '';
-    am.querySelectorAll('[data-reconnect]').forEach((b) => (b.onclick = () => reconnectAgent(b)));
+    am.querySelectorAll('[data-reconnect]').forEach((b) => (b.onclick = () => reconnectAgent(b, b.hasAttribute('data-fresh'))));
     am.querySelectorAll('[data-watch]').forEach((b) => (b.onclick = () => toggleWatch()));
   }
   document.querySelectorAll('[data-menu]').forEach((b) => b.setAttribute('aria-expanded', String(cv.menu === b.dataset.menu)));

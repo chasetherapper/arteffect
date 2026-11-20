@@ -13,7 +13,7 @@ import { renderReact } from '../react.js';
 import { FORMAT_INFO, capabilitiesOf, kindOf } from '../kinds.js';
 import { NotFoundError, VersionConflictError, type ElementAnchor, type ModelAnchor, type Vec3 } from '../store.js';
 import { livePresence, liveWaiters } from '../presence.js';
-import { installedTerminals, reconnect, reconnectConfig, reconnectPrompt, setTerminal, summarizeAgents, terminalId } from '../reconnect.js';
+import { claudeSessionsMentioning, freshPrompt, installedTerminals, reconnect, reconnectConfig, reconnectPrompt, sessionResumable, setTerminal, summarizeAgents, terminalId } from '../reconnect.js';
 import { reachesAgent } from '../comments.js';
 import { isWatched, readWatchConfig, setExhibitWatch, setWakeVisible, startWatcher, watchStatus } from '../watch.js';
 import { isFresh, readActivity } from '../activity.js';
@@ -623,13 +623,19 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
     const [threads, history, ledger, repos] = await Promise.all([store.comments(id), store.history(id, 200), deliveries(), exhibitRepos()]);
     const folders = store.repoRoot ? [store.repoRoot] : (repos[id] ?? []);
     const now = Date.now();
+    const cfg = reconnectConfig();
     const summary = summarizeAgents({
       presence: livePresence(workspace.home.root),
       waiters: liveWaiters(workspace.home.root),
       folders,
       deliveries: threads.flatMap((t) => t.messages.map((m) => ledger[m.id]).filter((r) => !!r)),
       history,
-      resume: reconnectConfig().resume,
+      // Sessions that opened, edited or talked about this exhibit, from Claude Code's own logs.
+      sessions: folders.flatMap((f) => claudeSessionsMentioning(f, id)),
+      resumable: sessionResumable,
+      freshFolder: store.repoRoot ?? folders.find((f) => existsSync(f)),
+      resume: cfg.resume,
+      fresh: cfg.fresh,
     });
     // Comments from people that no agent holds yet.
     const waiting = threads.filter(reachesAgent).filter((t) => {
@@ -802,7 +808,8 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
       const ag = p.match(/^\/api\/exhibits\/([a-z0-9-]+)\/agents$/);
       if (ag) {
         const out = await exhibitAgents(ag[1]);
-        const show = <T extends { folder?: string }>(a: T) => ({ ...a, folder: a.folder ? tildify(a.folder) : undefined });
+        // A short name for the folder (its last part); the whole path, from ~, on hover.
+        const show = <T extends { folder?: string }>(a: T) => ({ ...a, folder: a.folder ? tildify(a.folder) : undefined, folderName: a.folder ? basename(a.folder) : undefined });
         return json(res, 200, { ...out, agents: out.agents.map(show), last: out.last ? show(out.last) : undefined });
       }
       if (p === '/api/settings') return json(res, 200, await readSettings(workspace.home.root));
@@ -891,8 +898,11 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
     if (rc) {
       // Recomputed here, never taken from the request: the page only says which exhibit.
       const { last, waiting } = await exhibitAgents(rc[1]);
-      if (!last?.canReconnect) return json(res, 409, { error: 'No stopped agent to reconnect on this exhibit' });
-      const r = await reconnect(last, reconnectPrompt(rc[1], waiting));
+      const fresh = body.fresh === true;
+      if (!last || !(fresh ? last.canStartFresh : last.canReconnect)) return json(res, 409, { error: fresh ? 'No agent to start on this exhibit' : 'No session to reconnect on this exhibit' });
+      const r = fresh
+        ? await reconnect({ agent: last.agent, folder: last.folder }, freshPrompt(rc[1], waiting), { fresh: true })
+        : await reconnect(last, reconnectPrompt(rc[1], waiting));
       return json(res, r.ok ? 200 : r.command ? 200 : 400, r);
     }
     const wt = p.match(/^\/api\/exhibits\/([a-z0-9-]+)\/watch$/);

@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { agentDisplayName, agentKey } from './agent-names.js';
@@ -36,11 +36,29 @@ export interface AgentOnExhibit {
   session?: string;
 }
 
+/** A session found in an agent's own session store that worked on the exhibit. */
+export interface FoundSession {
+  agent: string;
+  session: string;
+  /** The folder it ran in: agents resume a session only from there. */
+  cwd: string;
+  at: string;
+}
+
+export interface LastAgent extends AgentOnExhibit {
+  /** Its session can be resumed (exact id, in the folder it ran in). */
+  canReconnect: boolean;
+  /** Why not: "gone" when the agent no longer has the session, "none" when no session was recorded. */
+  why?: 'gone' | 'none';
+  /** A new session can be started in the exhibit's folder instead. */
+  canStartFresh: boolean;
+}
+
 export interface ExhibitAgents {
   /** Running or listening now, most recent first. */
   agents: AgentOnExhibit[];
   /** The last agent that worked on the exhibit, when none is running. */
-  last?: AgentOnExhibit & { canReconnect: boolean };
+  last?: LastAgent;
 }
 
 export interface SummaryInput {
@@ -52,7 +70,14 @@ export interface SummaryInput {
   deliveries: DeliveryRecord[];
   /** The exhibit's history (agent and date per version). */
   history: { agent?: string; date: string }[];
+  /** Sessions in the agents' own stores that mention the exhibit (see claudeSessionsMentioning). */
+  sessions?: FoundSession[];
+  /** Whether the agent still has a session (default: assume it does). */
+  resumable?: (agent: string, session: string, cwd: string) => boolean;
+  /** Where a new session would start: the exhibit's repo or the folder it was made in, if it still exists. */
+  freshFolder?: string;
   resume?: Record<string, string[]>;
+  fresh?: Record<string, string[]>;
 }
 
 const SAFE_ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,199}$/;
@@ -70,10 +95,10 @@ export const WAKE_VISIBLE: Record<string, string[]> = {
   'claude-code': ['claude', '--resume', '{session}', '{prompt}'],
   codex: ['codex', 'resume', '{session}', '{prompt}'],
 };
-/** The same, without a session id: the most recent session in the folder. */
-export const RECONNECT_LAST: Record<string, string[]> = {
-  'claude-code': ['claude', '--continue', '{prompt}'],
-  codex: ['codex', 'resume', '--last'],
+/** A new session in the exhibit's folder, when the last one can't be resumed. {prompt} says which exhibit. */
+export const RECONNECT_FRESH: Record<string, string[]> = {
+  'claude-code': ['claude', '{prompt}'],
+  codex: ['codex', '{prompt}'],
 };
 
 /** Saves the terminal Reconnect opens: an id from TERMINALS, or undefined for the default. */
@@ -85,7 +110,7 @@ export function setTerminal(id: string | undefined): void {
   updateConfig({ reconnect: Object.keys(next).length ? next : undefined });
 }
 
-export function reconnectConfig(): { resume: Record<string, string[]>; last: Record<string, string[]>; terminal?: string | string[] } {
+export function reconnectConfig(): { resume: Record<string, string[]>; fresh: Record<string, string[]>; terminal?: string | string[] } {
   const r = readConfig().reconnect ?? {};
   const argvs = (v: unknown): Record<string, string[]> => {
     const out: Record<string, string[]> = {};
@@ -97,7 +122,7 @@ export function reconnectConfig(): { resume: Record<string, string[]>; last: Rec
     return out;
   };
   const terminal = typeof r.terminal === 'string' || (Array.isArray(r.terminal) && r.terminal.every((x) => typeof x === 'string')) ? r.terminal : undefined;
-  return { resume: { ...RECONNECT_RESUME, ...argvs(r.resume) }, last: { ...RECONNECT_LAST, ...argvs(r.resumeLast) }, terminal };
+  return { resume: { ...RECONNECT_RESUME, ...argvs(r.resume) }, fresh: { ...RECONNECT_FRESH, ...argvs(r.fresh) }, terminal };
 }
 
 const keyOf = (raw: string | undefined) => agentKey(raw) ?? 'agent';
@@ -134,32 +159,40 @@ export function summarizeAgents(input: SummaryInput): ExhibitAgents {
     .sort((a, b) => b.at.localeCompare(a.at));
   if (unique.length) return { agents: unique };
 
-  // Nobody is on it: the last agent that took its comments or saved a version.
-  type Cand = { raw: string; at: string; session?: string; repo?: string };
+  // Nobody is on it. Only sessions that worked on this exhibit count: ones that took its
+  // comments (the delivery ledger) or that mention it in the agent's own session log.
+  const resume = input.resume ?? RECONNECT_RESUME;
+  const fresh = input.fresh ?? RECONNECT_FRESH;
+  type Cand = { raw: string; at: string; session?: string; cwd?: string };
   const cands: Cand[] = [];
   for (const r of input.deliveries) {
     if (!agentKey(r.to)) continue;
-    cands.push({ raw: r.to, at: r.at, ...(r.session && SAFE_ID.test(r.session) ? { session: r.session } : {}), ...(r.repo ? { repo: r.repo } : {}) });
+    cands.push({ raw: r.to, at: r.at, ...(r.session && SAFE_ID.test(r.session) ? { session: r.session } : {}), ...(r.repo ? { cwd: r.repo } : {}) });
   }
+  for (const f of input.sessions ?? []) if (SAFE_ID.test(f.session)) cands.push({ raw: f.agent, at: f.at, session: f.session, cwd: f.cwd });
   for (const h of input.history) if (agentKey(h.agent)) cands.push({ raw: h.agent!, at: h.date });
   if (!cands.length) return { agents: [] };
-  const latest = cands.reduce((m, c) => (Date.parse(c.at) > Date.parse(m.at) ? c : m));
-  const key = keyOf(latest.raw);
-  // A save carries no session id; a hand-over from the same agent in the same folder does.
-  const session = latest.session ?? cands.filter((c) => c.session && keyOf(c.raw) === key).sort((a, b) => b.at.localeCompare(a.at))[0]?.session;
-  const sessionRec = cands.find((c) => c.session === session);
-  const folder = latest.repo ?? sessionRec?.repo ?? input.folders[0];
-  const resume = input.resume ?? RECONNECT_RESUME;
+  const newest = (list: Cand[]) => list.reduce((m, c) => (Date.parse(c.at) > Date.parse(m.at) ? c : m));
+  const ok = (c: Cand) => !!c.session && !!c.cwd && !!resume[keyOf(c.raw)] && (input.resumable?.(keyOf(c.raw), c.session, c.cwd) ?? true);
+  const live = cands.filter(ok);
+  if (live.length) {
+    const c = newest(live);
+    return { agents: [], last: { agent: keyOf(c.raw), name: nameOf(c.raw), state: 'last', folder: canonical(c.cwd!), at: c.at, session: c.session, canReconnect: true, canStartFresh: !!input.freshFolder && !!fresh[keyOf(c.raw)] } };
+  }
+  const c = newest(cands);
+  const key = keyOf(c.raw);
+  const folder = input.freshFolder ?? c.cwd;
   return {
     agents: [],
     last: {
       agent: key,
-      name: nameOf(latest.raw),
+      name: nameOf(c.raw),
       state: 'last',
       ...(folder ? { folder: canonical(folder) } : {}),
-      at: latest.at,
-      ...(session ? { session } : {}),
-      canReconnect: !!folder && !!resume[key],
+      at: c.at,
+      canReconnect: false,
+      why: cands.some((x) => x.session && keyOf(x.raw) === key) ? 'gone' : 'none',
+      canStartFresh: !!input.freshFolder && !!fresh[key],
     },
   };
 }
@@ -170,14 +203,18 @@ export function reconnectPrompt(exhibit: string, waiting: number, cli = cliComma
   return `${waiting === 1 ? 'A comment is' : `${waiting} comments are`} waiting on arteffect exhibit ${exhibit}. Run \`${cli} feedback check\` to read ${waiting === 1 ? 'it' : 'them'}, then make the change and reply in the thread as it describes.`;
 }
 
-/** The command that reopens `last`, as argv, or undefined when this agent has none. */
+/**
+ * The command that reopens `last` by its exact session id, or (fresh) starts a new session,
+ * as argv; undefined when this agent has no such command or there is no session to resume.
+ */
 export function reconnectArgv(
   last: Pick<AgentOnExhibit, 'agent' | 'session'>,
   prompt: string,
-  cfg: { resume: Record<string, string[]>; last: Record<string, string[]> } = { resume: RECONNECT_RESUME, last: RECONNECT_LAST },
+  cfg: { resume: Record<string, string[]>; fresh: Record<string, string[]> } = { resume: RECONNECT_RESUME, fresh: RECONNECT_FRESH },
+  startFresh = false,
 ): string[] | undefined {
   const session = last.session && SAFE_ID.test(last.session) ? last.session : undefined;
-  const template = session ? cfg.resume[last.agent] : cfg.last[last.agent];
+  const template = startFresh ? cfg.fresh[last.agent] : session ? cfg.resume[last.agent] : undefined;
   if (!template) return undefined;
   const out: string[] = [];
   for (const arg of template) {
@@ -189,6 +226,94 @@ export function reconnectArgv(
     out.push(arg.replace(/\{session\}/g, session ?? '').replace(/\{prompt\}/g, prompt));
   }
   return out;
+}
+
+/** What a new session is told: which exhibit, and any comments waiting on it. */
+export function freshPrompt(exhibit: string, waiting: number, cli = cliCommand()): string {
+  return `Pick up work on arteffect exhibit ${exhibit}. Run \`${cli} show ${exhibit}\` to see it.` + (waiting ? ` ${reconnectPrompt(exhibit, waiting, cli)}` : '');
+}
+
+// ---- the agents' own session stores ---------------------------------------------------
+
+const claudeHome = () => process.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude');
+/** Claude Code keeps a folder's sessions in projects/<the path with every other character as ->. */
+export function claudeProjectDirs(cwd: string): string[] {
+  return [...new Set([cwd, canonical(cwd)])].map((p) => join(claudeHome(), 'projects', p.replace(/[^A-Za-z0-9]/g, '-')));
+}
+export function claudeSessionExists(cwd: string, session: string): boolean {
+  return SAFE_ID.test(session) && claudeProjectDirs(cwd).some((d) => existsSync(join(d, `${session}.jsonl`)));
+}
+
+const scanCache = new Map<string, { at: number; found: FoundSession[] }>();
+/**
+ * Claude Code sessions run in `folder` whose log mentions `needle` (the exhibit id), newest
+ * first. Looks at the most recent logs only, and caches the answer for a little while.
+ */
+export function claudeSessionsMentioning(folder: string, needle: string, opts: { maxFiles?: number; maxBytes?: number; ttlMs?: number } = {}): FoundSession[] {
+  if (needle.length < 4) return [];
+  const key = `${folder}\0${needle}`;
+  const hit = scanCache.get(key);
+  if (hit && Date.now() - hit.at < (opts.ttlMs ?? 30_000)) return hit.found;
+  const found: FoundSession[] = [];
+  for (const dir of claudeProjectDirs(folder)) {
+    let files: { name: string; mtime: number; size: number }[];
+    try {
+      files = readdirSync(dir).filter((n) => n.endsWith('.jsonl')).map((name) => {
+        const st = statSync(join(dir, name));
+        return { name, mtime: st.mtimeMs, size: st.size };
+      });
+    } catch {
+      continue;
+    }
+    files.sort((a, b) => b.mtime - a.mtime);
+    for (const f of files.slice(0, opts.maxFiles ?? 40)) {
+      if (f.size > (opts.maxBytes ?? 32 * 1024 * 1024)) continue;
+      const session = f.name.slice(0, -'.jsonl'.length);
+      if (!SAFE_ID.test(session) || found.some((x) => x.session === session)) continue;
+      try {
+        if (readFileSync(join(dir, f.name), 'utf8').includes(needle)) found.push({ agent: 'claude-code', session, cwd: canonical(folder), at: new Date(f.mtime).toISOString() });
+      } catch {
+        // Unreadable: skip.
+      }
+    }
+  }
+  scanCache.set(key, { at: Date.now(), found });
+  return found;
+}
+
+let codexIndex: { at: number; ids: Set<string> } | undefined;
+/** Codex keeps sessions as sessions/YYYY/MM/DD/rollout-<time>-<id>.jsonl under CODEX_HOME. */
+export function codexSessionExists(session: string): boolean {
+  if (!codexIndex || Date.now() - codexIndex.at > 60_000) {
+    const ids = new Set<string>();
+    const root = join(process.env.CODEX_HOME || join(homedir(), '.codex'), 'sessions');
+    const walk = (dir: string, depth: number) => {
+      let names: string[];
+      try {
+        names = readdirSync(dir);
+      } catch {
+        return;
+      }
+      for (const n of names) {
+        if (depth < 3) walk(join(dir, n), depth + 1);
+        else {
+          const m = n.match(/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.jsonl$/i);
+          if (m) ids.add(m[1].toLowerCase());
+        }
+      }
+    };
+    walk(root, 0);
+    codexIndex = { at: Date.now(), ids };
+  }
+  // Codex also accepts thread names; only uuids can be checked here.
+  return !/^[0-9a-f-]{36}$/i.test(session) || codexIndex.ids.has(session.toLowerCase());
+}
+
+/** Whether `agent` can still resume `session` from `cwd`. Agents whose stores we don't know: assume yes. */
+export function sessionResumable(agent: string, session: string, cwd: string): boolean {
+  if (agent === 'claude-code') return claudeSessionExists(cwd, session);
+  if (agent === 'codex') return codexSessionExists(session);
+  return true;
 }
 
 /** POSIX shell quoting, only where needed so the line stays readable. */
@@ -281,15 +406,15 @@ const launch: Launcher = (argv) =>
     });
   });
 
-/** Opens the last agent's session in a new terminal window. */
+/** Opens the last agent's session (or, with fresh, a new one) in a new terminal window. */
 export async function reconnect(
   last: Pick<AgentOnExhibit, 'agent' | 'session' | 'folder'>,
   prompt: string,
-  deps: { launcher?: Launcher; platform?: NodeJS.Platform } = {},
+  deps: { launcher?: Launcher; platform?: NodeJS.Platform; fresh?: boolean } = {},
 ): Promise<ReconnectResult> {
   const cfg = reconnectConfig();
-  const argv = reconnectArgv(last, prompt, cfg);
-  if (!argv || !last.folder) return { ok: false, command: '', error: `Don't know how to resume ${agentDisplayName(last.agent) || 'this agent'}` };
+  const argv = reconnectArgv(last, prompt, cfg, deps.fresh);
+  if (!argv || !last.folder) return { ok: false, command: '', error: `Don't know how to ${deps.fresh ? 'start' : 'resume'} ${agentDisplayName(last.agent) || 'this agent'}` };
   if (!existsSync(last.folder)) return { ok: false, command: '', error: `The folder ${last.folder} is gone` };
   const command = shellLine(argv, last.folder);
   const term = terminalArgv(command, deps.platform, cfg.terminal);

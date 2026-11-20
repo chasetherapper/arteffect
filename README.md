@@ -107,14 +107,16 @@ To watch just one exhibit, use its **Wake on new comments** switch in the viewer
 
 The viewer shows, beside Comments, the agents working on an exhibit's project right now (a live dot), including idle Claude Code or Codex sessions whose hook is waiting for the next comment. When none is there, it shows the last agent that worked on the exhibit, greyed, with how long ago. Its menu has **Reconnect**, which opens that session again in a new terminal window, in its project folder, so you can watch it pick up:
 
-| Agent | With a session id | Without one (latest session in the folder) |
+Reconnect only offers a session that worked on this exhibit and that the agent still has: one that took its comments (its hook records the session id and folder), or, for Claude Code, a session in the exhibit's project folder whose log mentions the exhibit. It resumes that exact session from the folder it ran in:
+
+| Agent | Resume | When the session is gone: Start a new session |
 | --- | --- | --- |
-| Claude Code | `claude --resume {session} {prompt}` | `claude --continue {prompt}` |
-| Codex | `codex resume {session}` | `codex resume --last` |
+| Claude Code | `claude --resume {session} {prompt}` | `claude {prompt}` in the exhibit's folder |
+| Codex | `codex resume {session}` | `codex {prompt}` in the exhibit's folder |
 
 `{prompt}` is added only when comments are waiting, and only points at them. Pick the terminal in the viewer's Settings (Reconnecting agents): Terminal (the macOS default), iTerm, Ghostty, WezTerm, kitty or Alacritty, whichever are installed; on Linux the default is `x-terminal-emulator`. It is saved as `reconnect.terminal` in the config, which also takes an argv with `{command}` for any other terminal.
 
-By default a comment wakes an agent in the background. Turn on **Open a window when a comment wakes an agent** in Settings (`watch.visible`) to have the watcher open the session in that terminal instead, with the pointer prompt, so you can watch it work. Claude Code and Codex support this; other agents still wake in the background. Where no terminal can open, the viewer offers to copy the command instead. Override the commands under `reconnect.resume` and `reconnect.resumeLast`.
+By default a comment wakes an agent in the background. Turn on **Open a window when a comment wakes an agent** in Settings (`watch.visible`) to have the watcher open the session in that terminal instead, with the pointer prompt, so you can watch it work. Claude Code and Codex support this; other agents still wake in the background. Where no terminal can open, the viewer offers to copy the command instead. Override the commands under `reconnect.resume` and `reconnect.fresh`.
 
 `arteffect mcp` also watches for new comments and pushes them to the connected client:
 
