@@ -192,11 +192,27 @@ describe('finding a session', () => {
     expect(placeOf(822, t)).toMatchObject({ agentPid: 820, agent: 'opencode', terminal: 'Ghostty', tty: 'ttys004' });
   });
 
+  it('never takes the Claude desktop app for the agent', () => {
+    const t: ProcTable = new Map([
+      [15952, { pid: 15952, ppid: 1, tty: '??', args: '/Applications/Claude.app/Contents/MacOS/Claude' }],
+      [52558, { pid: 52558, ppid: 15952, tty: '??', args: '/Applications/Claude.app/Contents/Helpers/disclaimer' }],
+      [52559, { pid: 52559, ppid: 52558, tty: '??', args: '/Users/chase/Library/Application Support/Claude/claude-code/2.1.0/claude --output-format stream-json' }],
+      [52565, { pid: 52565, ppid: 52559, tty: '??', args: 'node /usr/local/bin/arteffect mcp' }],
+    ]);
+    expect(placeOf(52565, t)).toMatchObject({ agentPid: 52559, agent: 'claude-code', terminal: 'Claude' });
+    expect(placeOf(52565, t).tty).toBeUndefined();
+    expect(agentOfArgs('/Applications/Claude.app/Contents/MacOS/Claude')).toBeUndefined();
+    expect(agentOfArgs('/Applications/Cursor.app/Contents/MacOS/Cursor')).toBeUndefined();
+  });
+
   it('knows agents by their program', () => {
     expect(agentOfArgs('opencode')).toBe('opencode');
     expect(agentOfArgs('/opt/homebrew/bin/codex resume')).toBe('codex');
     expect(agentOfArgs('node /usr/lib/node_modules/@anthropic-ai/claude-code/cli.js')).toBe('claude-code');
     expect(agentOfArgs('-zsh')).toBeUndefined();
+    expect(agentOfArgs('/Users/c/Library/Application Support/Claude/claude-code/2.1.0/claude --resume x')).toBe('claude-code');
+    expect(agentOfArgs('node /usr/local/bin/codex exec')).toBe('codex');
+    expect(agentOfArgs('vim notes-about-claude')).toBeUndefined();
   });
 });
 

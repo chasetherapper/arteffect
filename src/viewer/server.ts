@@ -18,7 +18,7 @@ import { reachesAgent } from '../comments.js';
 import { isWatched, readWatchConfig, setExhibitWatch, setWakeVisible, startWatcher, watchStatus } from '../watch.js';
 import { isFresh, readActivity } from '../activity.js';
 import { deliveries, exhibitRepos, isHeld } from '../delivery.js';
-import { isStopped, mentionsIn, MENTIONABLE, OWNER_HISTORY, ownerOf, readOwners, placeOf, procTable, readStopped, resumeSession, setOwner, stopSession, focusSession } from '../routing.js';
+import { agentOfArgs, isStopped, mentionsIn, MENTIONABLE, OWNER_HISTORY, ownerOf, readOwners, placeOf, procTable, readStopped, resumeSession, setOwner, stopSession, focusSession } from '../routing.js';
 import { agentDisplayName, agentKey } from '../agent-names.js';
 import { canonical, libraryRepos } from '../repos.js';
 import { gitIn } from '../git.js';
@@ -979,7 +979,9 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
       }
       // Quit: end the agent itself, only when it is a known agent program.
       if (ses[2] === 'quit') {
-        if (!a.place.pid || !a.place.canQuit) return json(res, 409, { error: 'Couldn’t tell which process is the agent, so it was only stopped' });
+        // Checked again against the process as it is now: only an agent CLI, never an app.
+        const proc = a.place.pid ? procTable().get(a.place.pid) : undefined;
+        if (!a.place.pid || !a.place.canQuit || !proc || !agentOfArgs(proc.args)) return json(res, 409, { error: 'Couldn’t tell which process is the agent, so it was only stopped' });
         try {
           process.kill(a.place.pid, 'SIGTERM');
         } catch (err) {
