@@ -652,12 +652,12 @@ function full(s: ExhibitSnapshot) {
  * Tells the agent that people changed an exhibit by hand since its last save: who, which
  * files, and how to see the change. Empty when there were no hand edits.
  */
-export function formatHandEdits(id: string, notice: HandEditNotice | undefined): string {
+export function formatHandEdits(id: string, notice: HandEditNotice | undefined, diffHint?: string): string {
   if (!notice) return '';
   const lines = notice.edits.map((e) => `- ${short(e.version)} by ${e.by}: ${e.files.length ? e.files.join(', ') : 'no file changes'} ("${e.summary}")`);
   return (
     `Edited by hand: since your last save (${short(notice.since)}), ${notice.edits.length === 1 ? 'a person changed' : 'people changed'} exhibit ${id}:\n${lines.join('\n')}\n` +
-    `Call exhibit_diff with id "${id}" and from "${notice.since}" to see what they changed, and keep their changes when you edit.`
+    `${diffHint ?? `Call exhibit_diff with id "${id}" and from "${notice.since}"`} to see what they changed, and keep their changes when you edit.`
   );
 }
 

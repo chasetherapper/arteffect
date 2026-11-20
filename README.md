@@ -80,6 +80,12 @@ npx arteffect hooks install --agent claude-code --user   # or just one agent, fo
 
 Each comment is handed to one agent once, by a hook, the CLI or `exhibit_feedback_list`. (The MCP server's channel push is extra: it can't tell whether the client shows it, so it never counts as delivery, and with both the channel flag and hooks on, Claude may see a comment twice.) The home store keeps that record in `delivered.json`, so a comment left while no agent is running waits for the next one.
 
+#### Event log and cursors
+
+Every store also keeps an append-only event log of what happens to its exhibits, in order: `comment.posted`, `comment.replied`, `thread.status`, `exhibit.saved` and `proposal.decided`. Events are pointers (exhibit, thread, message, version, and whether a person or an agent did it), never the comment text. The log lives next to the store's history (`history/arteffect-events.jsonl` in the home store, `.git/arteffect-events.jsonl` in a repo) and is never committed. Positions in it are cursors like `home:12,repo-1a2b3c4d:5`.
+
+`arteffect tail [--id <exhibit>] [--by person|agent] [--type <event>] [--after <cursor>] [--json]` prints events as they happen until Ctrl-C, each with the cursor that resumes right after it. A turn-based agent instead runs `arteffect feedback wait --after <cursor>`, which prints the first matching event after the cursor (by a person, unless `--by` says otherwise) and the next cursor; passing that back next turn misses nothing and repeats nothing. `arteffect tail --cursor` prints where the log is now, to start from. This is separate from the hand-overs above: `feedback check` and plain `feedback wait` work as before.
+
 Comments go to an agent working on the exhibit's project: exhibits in the repo's own store, and home-store exhibits that were made or edited from that repo (or folder, outside git). arteffect records that in the home store's `exhibit-repos.json` whenever an agent creates or edits one. An exhibit with no record, such as one made before this existed, goes to no agent on its own: `arteffect feedback check --all` picks those up.
 
 Hooks see the environment the agent gives them. Codex runs hooks from its background app-server, so set `ARTEFFECT_HOME` where that starts if you use a custom home store. `--user` writes to the user-level config (`$CLAUDE_CONFIG_DIR` or `~/.claude`, `$CODEX_HOME` or `~/.codex`, `~/.cursor`, `~/.config/opencode`); `--remove` takes arteffect's hooks out again and leaves your other hooks alone. Hooks run the arteffect you installed them with; pass `--command "npx -y arteffect"` for a config you share with your team.
@@ -214,7 +220,7 @@ Each exhibit is also an MCP resource at `arteffect://exhibit/{id}`, and each cat
 
 ## CLI
 
-The CLI covers what the MCP tools do, so any agent that can run a shell can make exhibits and answer comments.
+The CLI covers what the MCP tools do, so any agent that can run a shell can make exhibits and answer comments. [docs/cli.md](docs/cli.md) maps each MCP tool to its command.
 
 ```
   arteffect kinds ["what you're making"] [--json]
@@ -223,17 +229,26 @@ The CLI covers what the MCP tools do, so any agent that can run a shell can make
   arteffect init [--repo]            Set up the home store (and this repo's exhibits/ folder with --repo)
   arteffect mcp [--repo <path>]      Start the MCP server over stdio
   arteffect dev [--port 4400]        Open the viewer: browse, preview and diff exhibits live
-  arteffect ls [query]               List exhibits
+  arteffect ls [query] [--tag t] [--kind page|picture|3d|board] [--type t] [--store home|repo]
+                                     List exhibits, newest first
   arteffect show <id> [--version v] [--out dir]
                                      Print an exhibit's manifest and files, or write its files to a folder
   arteffect create --name <n> <file|dir>... [--type t] [--entry f] [--store home|repo] [--summary s]
+                   [--description d] [--tag t]... [--network host]... [--data name=path]... [--data-sources f.json]
+                   [--idempotency-key k]
                                      Make an exhibit from local files (a folder adds its files)
-  arteffect write <id> <file|dir>... [--delete path] [--summary s]
+  arteffect write <id> <file|dir>... [--delete path] [--base v] [--summary s]
                                      Save local files into an exhibit as a new version
+  arteffect edit <id> --file <path> --find <old> --replace <new> [--replace-all] [--find .. --replace ..]...
+                 [--edits edits.json|-] [--base v] [--summary s]
+                                     Exact find-and-replace edits, all saved as one version
+  arteffect set <id> [--name n] [--description d] [--tag t]... [--entry f] [--source f] [--network host]...
+                [--data name=path]... [--data-sources f.json] [--base v] [--summary s]
+                                     Change an exhibit's manifest
   arteffect check <id> [--width 1280,390] [--board b | --page p] [--out dir] [--json]
                                      Render an exhibit headlessly as the viewer shows it, report what's broken,
                                      and save a screenshot of each view
-  arteffect log <id>                 Show an exhibit's versions
+  arteffect log <id> [--limit n]     Show an exhibit's versions
   arteffect diff <id> <from> [to]    Diff two versions
   arteffect revert <id> <version>    Restore an earlier version as a new one
   arteffect move <id> --to home|repo Move an exhibit between the home store and this repo's exhibits/ folder
@@ -250,6 +265,11 @@ Feedback (comments people leave in the viewer):
   arteffect feedback wait [--timeout 540]
                                      Wait until someone comments, then print it (seconds; 0 waits forever;
                                      exits 1 if no one does in time)
+  arteffect feedback wait --after <cursor> [--id <exhibit>] [--by person|agent|any] [--type <event>] [--json]
+                                     Print the first event after the cursor and the cursor to pass next time
+                                     (exits 1 with the cursor reached if nothing matches in time)
+  arteffect tail [--id <exhibit>] [--by person|agent] [--type <event>] [--after <cursor>] [--json]
+                                     Print events as they happen until Ctrl-C (--cursor: print "now" and exit)
   arteffect feedback working <id> <thread> ["what you're doing"] [--agent name] [--epoch n]
                                      Show the person you're on it (repeat every minute or two)
   arteffect feedback reply <id> <thread> [message] [--status addressed] [--agent name] [--after-message <id>] [--epoch n]

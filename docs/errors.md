@@ -50,7 +50,7 @@ These codes are stable: new ones may be added, but none is renamed or reused.
 | `version_conflict` | 1 | The exhibit changed since the version you edited | `arteffect show <id>` / `exhibit_read`, then apply your edits to the latest |
 | `already_exists` | 1 | An exhibit with that id is already there | `arteffect ls` |
 | `not_in_repo` | 1 | The command needs a git repository and isn't in one | |
-| `timeout` | 1 | Waiting ran out, e.g. `feedback wait` with no new comment | `arteffect feedback wait` to keep waiting |
+| `timeout` | 1 | Waiting ran out, e.g. `feedback wait` with no new comment | `arteffect feedback wait` to keep waiting (with `--after`, the next step carries the cursor reached) |
 | `unknown_command` | 2 | No such command | The closest command, then `arteffect --help` |
 | `invalid_arguments` | 2 | A required argument is missing or a flag's value is wrong | `arteffect --help` |
 | `failed` | 1 | Anything else; the message says what | |

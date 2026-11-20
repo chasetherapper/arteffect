@@ -1,0 +1,49 @@
+# CLI
+
+Everything an agent can do through arteffect's MCP tools, it can also do with the `arteffect` CLI, so any agent that can run a shell can make, edit and review exhibits without an MCP connection. `arteffect --help` lists every command and flag.
+
+## MCP tool to CLI command
+
+| MCP tool | CLI command | Notes |
+| --- | --- | --- |
+| `exhibit_kinds` (query / id) | `arteffect kinds ["description"]`, `arteffect kinds show <id>` | `--json` for the raw entries |
+| `exhibit_create` | `arteffect create --name <n> <file\|dir>...` | `files` → local files or folders; `entry`, `type`, `description`, `store`, `summary` → `--entry`, `--type`, `--description`, `--store`, `--summary`; `tags` → `--tag t` (repeat); `data` → `--data name=path` (repeat); `dataSources` → `--data-sources sources.json`; `network` → `--network host` (repeat); `provenance` → `--agent`, `--model`, `--task`. Binary files work too. `--idempotency-key k` makes a retried create return the first exhibit instead of a duplicate |
+| `exhibit_patch` `edits` | `arteffect edit <id> --file <path> --find <old> --replace <new> [--replace-all]` | Repeat `--find`/`--replace` pairs for several edits (`--file` carries over until the next one), or pass `--edits edits.json` (`-` reads stdin) in the same `[{path, oldText, newText, replaceAll}]` shape. All edits land as one version; a missing or ambiguous match fails the whole edit, as in MCP |
+| `exhibit_patch` `writes` / `deletes` | `arteffect write <id> <file\|dir>... [--delete path]` | |
+| `exhibit_patch` manifest fields | `arteffect set <id> [--name] [--description] [--tag t]... [--entry] [--source] [--network host]... [--data name=path]... [--data-sources f.json]` | Lists replace the whole list, like MCP; one empty value (`--tag ""`) clears it. `edit` takes the same flags, so edits and manifest changes can land together |
+| `exhibit_patch` `baseVersion` | `--base <version>` on `write`, `edit` and `set` | On a conflict it exits 1 with the latest version and, when people edited by hand, the hand edit notice with the `arteffect diff` to run |
+| `exhibit_patch` `summary`, `provenance` | `--summary`, `--agent`, `--model`, `--task` | |
+| `exhibit_read` | `arteffect show <id> [--version v] [--out dir]` | `--out` writes the files to a folder to edit; the hand edit notice goes to stderr |
+| `exhibit_check` | `arteffect check <id> [--width 1280,390] [--board b \| --page p] [--version v] [--out dir] [--json]` | Screenshots are saved as PNG files; exits 1 when there are problems |
+| `exhibit_list` | `arteffect ls [query] [--tag t] [--kind page\|picture\|3d\|board] [--type t] [--store home\|repo]` | |
+| `exhibit_history` | `arteffect log <id> [--limit n]` | |
+| `exhibit_diff` | `arteffect diff <id> <from> [to]` | |
+| `exhibit_revert` | `arteffect revert <id> <version>` | `--agent`, `--model`, `--task` for provenance |
+| `exhibit_move` | `arteffect move <id> --to home\|repo` | `--agent`, `--model`, `--task` for provenance |
+| `exhibit_comment` | `arteffect comment add <id> "message" [--type t] [--severity s] [--target t] [--selector css] [--file f] [--page p --board b] [--find old --replace new [--replace-all]] [--agent name]` | |
+| `exhibit_feedback_list` | `arteffect feedback [list] [--status open\|addressed\|resolved\|all] [--id <exhibit>]` | `feedback check` and `feedback wait` also hand new comments over, as the hooks do |
+| `exhibit_feedback_working` | `arteffect feedback working <id> <thread> ["note"] [--agent name] [--epoch n]` | |
+| `exhibit_feedback_reply` | `arteffect feedback reply <id> <thread> [message] [--status s] [--agent name] [--after-message id] [--epoch n]` | |
+| `repo` argument (any tool) | `--repo <path>` | |
+| Resources `arteffect://exhibit/{id}`, `arteffect://feedback`, `arteffect://kinds/{id}` | `arteffect show <id>`, `arteffect feedback`, `arteffect kinds show <id>` | |
+
+## Editing an exhibit from the shell
+
+```sh
+# Read it and note the version
+arteffect show sales-dashboard-3f9a1c | head -3
+
+# One exact edit, refused if someone saved since that version
+arteffect edit sales-dashboard-3f9a1c --base 1a2b3c4d5e6f \
+  --file index.html --find '<h1>Sales</h1>' --replace '<h1>Q3 sales</h1>' \
+  --agent claude-code --model <model> --task "retitle for Q3"
+
+# Several edits as one version, from JSON on stdin
+echo '[{"path":"index.html","oldText":"#333","newText":"#111","replaceAll":true}]' \
+  | arteffect edit sales-dashboard-3f9a1c --edits -
+
+# Manifest only
+arteffect set sales-dashboard-3f9a1c --tag q3 --tag sales --network cdn.jsdelivr.net
+```
+
+A value that starts with `-` needs the `=` form: `--find=-1px`.
