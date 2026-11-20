@@ -2,13 +2,14 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { mkdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
+import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
 import { Workspace } from '../src/workspace.js';
 import { addComment } from '../src/comments.js';
 import { claimFeedback, noteRepo } from '../src/delivery.js';
 import { readConfig, updateConfig } from '../src/config.js';
 import { announce, announceWaiter, liveWaiters, type Presence } from '../src/presence.js';
-import { claudeProjectDirs, claudeSessionsMentioning, freshPrompt, installedTerminals, reconnect, reconnectArgv, reconnectConfig, reconnectPrompt, setTerminal, shellLine, summarizeAgents, terminalArgv, terminalId } from '../src/reconnect.js';
+import { claudeProjectDirs, claudeSessionsMentioning, freshPrompt, installedTerminals, isScratchFolder, reconnect, reconnectArgv, reconnectConfig, reconnectPrompt, setTerminal, shellLine, summarizeAgents, terminalArgv, terminalId } from '../src/reconnect.js';
 import { isWatched, planWakes, readWatchConfig, setExhibitWatch, setWakeVisible, watchActive } from '../src/watch.js';
 import { startViewer } from '../src/viewer/server.js';
 import { tempHome } from './helpers.js';
@@ -184,6 +185,8 @@ describe('viewer', () => {
 
   it('finds the Claude Code session that worked on the exhibit, and offers a fresh one when the recorded session is gone', async () => {
     process.env.CLAUDE_CONFIG_DIR = join(home.dir, 'claude');
+    // A real project (a git repo), so a new session may start there even though tests live in a temp folder.
+    execFileSync('git', ['init', '--quiet', proj]);
     const ws = await Workspace.open({ repoPath: proj });
     const id = (await ws.create({ name: 'Mounting bracket', type: 'html', files: { 'index.html': 'x' }, provenance: { agent: 'claude-code' } })).manifest.id;
     await noteRepo(id, ws.repoPath);
@@ -264,6 +267,20 @@ describe('viewer', () => {
     } finally {
       await viewer.close();
     }
+  });
+});
+
+describe('scratch folders', () => {
+  it('treats temp and scratchpad folders as no place to start new work, unless they are a git repo', async () => {
+    expect(isScratchFolder('/private/tmp/claude-501/-Users-me-mess/abc/scratchpad/bracket', '/var/folders/x')).toBe(true);
+    expect(isScratchFolder('/var/folders/ab/T/x', '/nowhere')).toBe(true);
+    expect(isScratchFolder('/Users/me/Coding/mess', '/var/folders/x')).toBe(false);
+    expect(isScratchFolder('/tmpfiles/x', '/nowhere')).toBe(false);
+    const repo = await mkdtemp(join(tmpdir(), 'arteffect-git-'));
+    expect(isScratchFolder(repo)).toBe(true);
+    mkdirSync(join(repo, '.git'));
+    expect(isScratchFolder(repo)).toBe(false);
+    await rm(repo, { recursive: true, force: true });
   });
 });
 

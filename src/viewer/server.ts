@@ -13,7 +13,7 @@ import { renderReact } from '../react.js';
 import { FORMAT_INFO, capabilitiesOf, kindOf } from '../kinds.js';
 import { NotFoundError, VersionConflictError, type ElementAnchor, type ModelAnchor, type Vec3 } from '../store.js';
 import { livePresence, liveWaiters } from '../presence.js';
-import { claudeSessionsMentioning, freshPrompt, installedTerminals, reconnect, reconnectConfig, reconnectPrompt, sessionResumable, setTerminal, summarizeAgents, terminalId } from '../reconnect.js';
+import { claudeSessionsMentioning, freshPrompt, isScratchFolder, installedTerminals, reconnect, reconnectConfig, reconnectPrompt, sessionResumable, setTerminal, summarizeAgents, terminalId } from '../reconnect.js';
 import { reachesAgent } from '../comments.js';
 import { isWatched, readWatchConfig, setExhibitWatch, setWakeVisible, startWatcher, watchStatus } from '../watch.js';
 import { isFresh, readActivity } from '../activity.js';
@@ -633,7 +633,7 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
       // Sessions that opened, edited or talked about this exhibit, from Claude Code's own logs.
       sessions: folders.flatMap((f) => claudeSessionsMentioning(f, id)),
       resumable: sessionResumable,
-      freshFolder: store.repoRoot ?? folders.find((f) => existsSync(f)),
+      freshFolder: store.repoRoot ?? folders.find((f) => existsSync(f) && !isScratchFolder(f)),
       resume: cfg.resume,
       fresh: cfg.fresh,
     });
