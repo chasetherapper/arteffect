@@ -1,0 +1,19 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>Cancelled</title>
+<link rel="stylesheet" href="kit.css"><script src="logos.js"></script><script src="kit.js"></script><script src="stories.js"></script></head>
+<body>
+<div class="sb">
+  <div class="mc" id="cv"></div>
+  <div class="cap">
+    <div class="l"><h2>6. Cancelled</h2><p>Hover the agent&#x27;s cursor and it offers Stop (so does the comment&#x27;s progress row). Finished boards stay; placeholders dissolve. Undo brings the stopped batch back to drafting.</p><div class="copy"><span><em>Cursor, hover</em>Claude Code · 2 of 4 ready · Stop</span><span><em>Row</em>Stopped. Kept 2 of 4 artboards.</span><span><em>Toast</em>Stopped Claude Code. Kept 2 of 4. · Undo</span></div></div>
+    <div class="r"><button class="ib" id="replay" title="Replay"></button><button class="ib" id="theme" title="Light or dark"></button></div>
+  </div>
+</div>
+<script>
+  const cv = new AAB.Canvas(document.getElementById('cv'), { pad: { top: 36, right: 28, bottom: 28, left: 28 } });
+  const go = () => cv.play(STORIES.cancelled, { hold: 1400 });
+  document.getElementById('replay').innerHTML = AAB.ICON.replay; document.getElementById('replay').onclick = go;
+  document.getElementById('theme').innerHTML = AAB.ICON.theme; AAB.themeToggle(document.getElementById('theme'));
+  go();
+</script>
+</body></html>

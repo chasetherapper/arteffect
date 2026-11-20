@@ -1,0 +1,19 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>Stalled</title>
+<link rel="stylesheet" href="kit.css"><script src="logos.js"></script><script src="kit.js"></script><script src="stories.js"></script></head>
+<body>
+<div class="sb">
+  <div class="mc" id="cv"></div>
+  <div class="cap">
+    <div class="l"><h2>9. Stalled</h2><p>If an agent goes quiet for 2 minutes, its cursor stops drifting and dims, and the sheen slows and greys. Stop is offered. When the agent checks in again everything wakes up.</p><div class="copy"><span><em>Cursor</em>Claude Code · No word for 2 min</span><span><em>Row</em>Claude Code hasn’t checked in for 2 min · Stop</span></div></div>
+    <div class="r"><button class="ib" id="replay" title="Replay"></button><button class="ib" id="theme" title="Light or dark"></button></div>
+  </div>
+</div>
+<script>
+  const cv = new AAB.Canvas(document.getElementById('cv'), { pad: { top: 36, right: 28, bottom: 28, left: 28 } });
+  const go = () => cv.play(STORIES.stalled, { hold: 1400 });
+  document.getElementById('replay').innerHTML = AAB.ICON.replay; document.getElementById('replay').onclick = go;
+  document.getElementById('theme').innerHTML = AAB.ICON.theme; AAB.themeToggle(document.getElementById('theme'));
+  go();
+</script>
+</body></html>

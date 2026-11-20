@@ -1,0 +1,89 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>Motion</title><link rel="stylesheet" href="kit.css"><script src="logos.js"></script><script src="kit.js"></script>
+<style>
+  .demos { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin: 16px 0 8px; }
+  .demo { display: flex; flex-direction: column; gap: 6px; }
+  .demo .mc { height: 170px; border-radius: 10px; box-shadow: 0 0 0 0.5px var(--hair); }
+  .demo b { font-size: 13px; }
+  .demo span { font-size: 12px; color: var(--soft); }
+  td code { white-space: nowrap; }
+  .curve { display: inline-block; vertical-align: -3px; margin-right: 6px; }
+</style></head>
+<body class="doc"><main>
+  <div class="kick">Spec · motion</div>
+  <h1>Timing and easing</h1>
+  <p class="lede">Three curves do all the work, the same ones the viewer already uses. Things that travel use <b>move</b>, things that appear or vanish use <b>fade</b>, and only arrivals get the small overshoot of <b>spring</b>.</p>
+
+  <h2>Live</h2>
+  <div class="demos" id="demos"></div>
+
+  <h2>Curves</h2>
+  <table>
+    <tr><th style="width:150px">Token</th><th style="width:250px">Value</th><th>Used for</th></tr>
+    <tr><td>--move</td><td><code>cubic-bezier(.32, .72, 0, 1)</code></td><td>Cursor glides, camera fit, frames resizing or moving, toasts sliding in. Already in the viewer.</td></tr>
+    <tr><td>--fade</td><td><code>cubic-bezier(.2, 0, 0, 1)</code></td><td>Opacity, blur clearing, label colour, cursor leaving. Already in the viewer.</td></tr>
+    <tr><td>--spring</td><td><code>cubic-bezier(.34, 1.36, .64, 1)</code></td><td>Placeholders popping in, a ready board settling, a pin dropping. About 2% overshoot at these sizes. New.</td></tr>
+    <tr><td>--sweep</td><td><code>cubic-bezier(.45, .05, .35, 1)</code></td><td>The sheen crossing a placeholder: slow at the edges, quick through the middle. New.</td></tr>
+  </table>
+
+  <h2>Durations</h2>
+  <table>
+    <tr><th style="width:220px">Moment</th><th style="width:250px">Value</th><th>Notes</th></tr>
+    <tr><td>Pin drops</td><td><code>260ms spring</code></td><td>From 6px above, scale .6.</td></tr>
+    <tr><td>Popover opens</td><td><code>180ms move</code></td><td>Same as today's comment popover.</td></tr>
+    <tr><td>Cursor enters</td><td><code>760ms move</code> + <code>360ms fade</code></td><td>From just outside the nearest edge of the view, aimed below the open popover.</td></tr>
+    <tr><td>Cursor glides</td><td><code>200ms + 0.45ms/px</code>, clamped <code>380–950ms</code>, move</td><td>On-screen distance, so zooming out doesn't slow it down.</td></tr>
+    <tr><td>Cursor drift (idle)</td><td><code>3.2s ease-in-out</code>, 1.5 × 2px</td><td>Alive, not busy. Stops when stalled.</td></tr>
+    <tr><td>Pill status swap</td><td><code>140ms fade out</code>, <code>260ms move</code> width</td><td>Text crossfades, the pill's width glides.</td></tr>
+    <tr><td>Plan outlines</td><td><code>220ms fade</code></td><td>Dashed, all at once, then 300ms later they fill.</td></tr>
+    <tr><td>Placeholders pop in</td><td><code>360ms spring</code>, stagger <code>60ms</code></td><td>Scale .94 → 1 in reading order. Camera fits in parallel over <code>900ms move</code>.</td></tr>
+    <tr><td>Sheen</td><td><code>2.6s sweep</code>, travels for 64% of it, phase <code>stagger × 2.2</code></td><td>Neighbouring frames ripple rather than pulse in sync.</td></tr>
+    <tr><td>Edge glint</td><td><code>4.8s linear</code> per lap</td><td>1.5px, 60° arc, accent mixed with white.</td></tr>
+    <tr><td>Glitter</td><td><code>3.2s</code>, 3 per frame, peak opacity .8 for 10%</td><td>Tiny four-point stars; the one to cut if it reads as cheap.</td></tr>
+    <tr><td>Ready</td><td><code>460ms fade</code> content, <code>380ms spring</code> frame, <code>1s</code> ring</td><td>Content clears from blur 8px and scale 1.015; frame settles from .985; a 3px accent ring fades out.</td></tr>
+    <tr><td>Agent taps before a land</td><td><code>160ms</code></td><td>The arrow dips to .86, so the board reads as handed in.</td></tr>
+    <tr><td>Resize</td><td><code>440ms move</code>, stagger <code>40ms</code></td><td>Neighbours shift with the same curve.</td></tr>
+    <tr><td>Dissolve (stopped)</td><td><code>220ms fade</code>, scale .98</td><td>Stagger 60ms.</td></tr>
+    <tr><td>Done</td><td>hold <code>900ms</code>, leave <code>520ms fade</code></td><td>Drifts 24px right as it fades.</td></tr>
+    <tr><td>Toast</td><td><code>320ms move</code> in, <code>220ms fade</code> out, stays 6s</td><td></td></tr>
+    <tr><td>Stalled</td><td>after <code>120s</code> with no event</td><td>Sheen slows to 5.2s and greys, glint to 9.6s, cursor at 55%.</td></tr>
+  </table>
+
+  <h2>Reduced motion</h2>
+  <p>No sheen travel (a still highlight), no glint or glitter, no drift. The cursor jumps between frames with a 120ms crossfade. Pops and the ready reveal become a 160ms fade. The camera cuts instead of easing.</p>
+
+  <h2>WebKit notes</h2>
+  <p>No <code>position: fixed</code> inside board frames (WebKit paints the whole frame at 1x under zoom). The glint uses a registered <code>@property</code> angle (Safari 16.4+); without it the glint just doesn't turn. Pins, popovers and the cursor are counter-scaled with <code>--inv</code> like the real canvas, so they stay crisp at any zoom.</p>
+</main>
+<script>
+const { Canvas, pair, card } = AAB;
+const D = [
+  ['Pop in', 'spring 360ms, stagger 60ms', async (cv) => {
+    const bs = [0, 1, 2].map((i) => cv.board({ id: 'b' + i, name: 'Frame ' + (i + 1), x: i * 340, y: 0, w: 300, h: 360, state: 'plan' }));
+    cv.fit({ x: -30, y: -50, w: 1000, h: 440 }, 0); await cv.wait(500);
+    bs.forEach((b, i) => b.set('ph', { stagger: i * 60, seed: i })); await cv.wait(2400);
+  }],
+  ['Sheen and glint', 'sweep 2.6s, glint 4.8s', async (cv) => {
+    [0, 1].forEach((i) => cv.board({ id: 'b' + i, name: 'Drafting', x: i * 600, y: 0, w: 560, h: 360, state: 'ph', seed: i, stagger: i * 60 }));
+    cv.fit({ x: -30, y: -50, w: 1200, h: 440 }, 0); await cv.wait(6000);
+  }],
+  ['Ready', 'fade 460ms, settle 380ms, ring 1s', async (cv) => {
+    const b = cv.board({ id: 'b', name: 'Variations 1–2', x: 0, y: 0, w: 560, h: 360, state: 'ph' });
+    cv.fit({ x: -30, y: -50, w: 620, h: 440 }, 0); await cv.wait(1600);
+    b.set('ready', { html: pair(0) }); await cv.wait(1800);
+  }],
+  ['Glide', '200ms + 0.45ms/px, move', async (cv) => {
+    const bs = [0, 1, 2].map((i) => cv.board({ id: 'b' + i, name: 'Frame ' + (i + 1), x: i * 340, y: 0, w: 300, h: 360, state: 'ph', seed: i }));
+    cv.fit({ x: -30, y: -50, w: 1000, h: 440 }, 0);
+    const ag = cv.agent('claude-code'); ag.jump(120, 200); ag.say('Drafting', true); ag.el.classList.remove('gone');
+    for (const i of [2, 0, 1, 2, 0]) { await cv.wait(700); await ag.move(bs[i].o.x + 120, 200); }
+  }],
+];
+const host = document.getElementById('demos');
+D.forEach(([t, d, fn]) => {
+  const w = document.createElement('div'); w.className = 'demo'; w.innerHTML = '<div class="mc"></div><b>' + t + '</b><span>' + d + '</span>'; host.append(w);
+  const cv = new Canvas(w.querySelector('.mc'), { pad: { top: 20, right: 10, bottom: 10, left: 10 } });
+  cv.play(fn, { hold: 300 });
+});
+</script>
+</body></html>

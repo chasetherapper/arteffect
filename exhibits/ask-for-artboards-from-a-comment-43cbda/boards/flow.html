@@ -1,0 +1,41 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>Ask for artboards from a comment</title>
+<link rel="stylesheet" href="kit.css"><script src="logos.js"></script><script src="kit.js"></script><script src="stories.js"></script>
+<style>
+  #cv { position: absolute; inset: 0; }
+  .tl { left: 16px; top: 16px; }
+  .ctl { right: 16px; bottom: 16px; }
+  .ctl .ib.ag { padding: 0 6px; }
+  .ctl .ib.ag:not(.on) .lg { filter: grayscale(1); opacity: .7; }
+</style></head>
+<body>
+<div id="cv"></div>
+<div class="isle tl"><span class="t">Pricing explorations</span></div>
+<div class="isle phases" id="phases"></div>
+<div class="isle dock"><button class="ib" title="Pointer" id="ptr"></button><button class="ib on" title="Comment" id="cmt"></button><button class="ib" title="Interact" id="hand"></button></div>
+<div class="isle ctl" id="ctl">
+  <button class="ib" id="replay" title="Replay from the start"></button>
+  <button class="ib" id="pause" title="Pause"></button>
+  <span class="sep"></span>
+  <span id="agents" style="display:flex;gap:2px"></span>
+  <span class="sep"></span>
+  <button class="ib" id="theme" title="Light or dark"></button>
+</div>
+<script>
+  const { Canvas, ICON, AGENTS, logo, themeToggle } = AAB;
+  const cv = new Canvas(document.getElementById('cv'), { pad: { top: 72, right: 48, bottom: 84, left: 48 } });
+  let agent = 'claude-code';
+  const ph = document.getElementById('phases');
+  STORIES.hero.phases.forEach((p) => { const b = document.createElement('button'); b.className = 'ph-c'; b.innerHTML = '<i></i>' + p; b.title = 'Play from ' + p; b.onclick = () => start(p); ph.append(b); });
+  cv.onPhase = (name) => { let seen = true; ph.querySelectorAll('.ph-c').forEach((b) => { const now = b.textContent === name; b.className = 'ph-c' + (now ? ' now' : seen ? ' past' : ''); if (now) seen = false; }); };
+  const start = (from) => { cv.clock.paused = false; pause.innerHTML = ICON.pause; cv.play((c) => STORIES.hero(c, { agent }), { hold: 1800, from }); };
+  document.getElementById('ptr').innerHTML = ICON.pointer; document.getElementById('cmt').innerHTML = ICON.comment; document.getElementById('hand').innerHTML = ICON.hand;
+  const replay = document.getElementById('replay'), pause = document.getElementById('pause');
+  replay.innerHTML = ICON.replay; replay.onclick = () => start();
+  pause.innerHTML = ICON.pause; pause.onclick = () => { cv.clock.paused = !cv.clock.paused; pause.innerHTML = cv.clock.paused ? ICON.play : ICON.pause; pause.title = cv.clock.paused ? 'Play' : 'Pause'; document.getAnimations().forEach((a) => (cv.clock.paused ? a.pause() : a.play())); };
+  const ags = document.getElementById('agents');
+  Object.keys(AGENTS).forEach((k) => { const b = document.createElement('button'); b.className = 'ib ag' + (k === agent ? ' on' : ''); b.title = AGENTS[k].name; b.innerHTML = '<span class="lg">' + logo(k) + '</span>'; b.onclick = () => { agent = k; ags.querySelectorAll('.ag').forEach((x) => x.classList.toggle('on', x === b)); start('Planning'); }; ags.append(b); });
+  const th = document.getElementById('theme'); th.innerHTML = ICON.theme; themeToggle(th);
+  start();
+</script>
+</body></html>
