@@ -639,6 +639,8 @@ export const APP_HTML = /* html */ `<!doctype html>
   .sw input:checked { background: var(--accent); }
   .sw input:checked::after { left: 16px; }
   .sw input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .sel { flex: none; height: 30px; padding: 0 26px 0 10px; border: 0; border-radius: 8px; background: var(--hover) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10' viewBox='0 0 24 24' fill='none' stroke='%23888' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat right 9px center; color: var(--fg); appearance: none; -webkit-appearance: none; cursor: pointer; }
+  .sel:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
   @media (max-width: 760px) {
     body { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
@@ -1537,6 +1539,8 @@ function togglePicker(on) {
 let appSettings = null;
 async function openSettings() {
   if (APP && !appSettings) { try { appSettings = await api('/api/settings'); } catch { appSettings = null; } }
+  let ag = null;
+  try { ag = await api('/api/agent-settings'); } catch {}
   const n = (appSettings && appSettings.notify) || {};
   const sw = (key, label, hint) => '<label class="sw"><span class="t"><span>' + label + '</span><span class="meta">' + hint + '</span></span><input type="checkbox" role="switch" data-notify="' + key + '"' + (n[key] !== false ? ' checked' : '') + '></label>';
   $('#modal').innerHTML = '<div class="modal-bg" id="modalbg"><div class="modal" role="dialog" aria-modal="true" aria-labelledby="settings-h">' +
@@ -1546,6 +1550,14 @@ async function openSettings() {
       '<button class="choice" role="radio" data-tabs="horizontal" aria-checked="' + horizontal() + '"><span class="mini h" aria-hidden="true"><span style="display:flex;gap:3px;height:12px"><i style="width:28%;background:var(--panel);border-radius:3px 3px 0 0"></i><i style="width:22%;margin-bottom:3px"></i><i style="width:22%;margin-bottom:3px"></i></span><span class="p" style="border-radius:0 4px 4px 4px"></span></span><b>Horizontal</b><span>Open exhibits as tabs along the top, with the actions beside them. More room for the exhibit.</span></button>' +
     '</div></section>' +
     '<section><h3>Agents and folders</h3><div class="sw" style="cursor:default"><span class="t"><span>Connect agents, or change where exhibits live</span><span class="meta">Runs setup again. Same as arteffect setup in a terminal.</span></span><button class="ob-btn2" type="button" data-opensetup>Open setup</button></div></section>' +
+    (ag && ag.terminals.length ? '<section><h3>Reconnecting agents</h3>' +
+      '<div class="sw" style="cursor:default"><span class="t"><span>Terminal</span><span class="meta">Where Reconnect opens an agent’s session</span></span><select class="sel" data-terminal aria-label="Terminal">' +
+        (ag.terminal === 'custom' ? '<option value="custom" selected>Custom (from config)</option>' : '') +
+        ag.terminals.map((t, i) => '<option value="' + esc(t.id) + '"' + (ag.terminal === t.id || (!ag.terminal && i === 0) ? ' selected' : '') + '>' + esc(t.name) + '</option>').join('') +
+        (ag.terminal && ag.terminal !== 'custom' && !ag.terminals.some((t) => t.id === ag.terminal) ? '<option value="' + esc(ag.terminal) + '" selected>' + esc(ag.terminal) + '</option>' : '') +
+      '</select></div>' +
+      '<label class="sw"><span class="t"><span>Open a window when a comment wakes an agent</span><span class="meta">Otherwise it picks up in the background. For exhibits set to wake on new comments.</span></span><input type="checkbox" role="switch" data-wakevisible' + (ag.wakeVisible ? ' checked' : '') + '></label>' +
+    '</section>' : '') +
     (APP && appSettings ? '<section><h3>Notifications</h3>' +
       sw('replies', 'When an agent replies to a comment', 'Only while the window is in the background') +
       sw('exhibits', 'When an agent makes a new exhibit', 'Opens it when you come back') +
@@ -1564,6 +1576,17 @@ async function openSettings() {
     try { appSettings = await post('/api/settings', next); } catch (e) { inp.checked = !inp.checked; toast('Could not save: ' + e.message); }
   }));
   bg.querySelector('[data-opensetup]').onclick = () => { closeSettings(); openOnboarding(2, null, true); };
+  const tsel = bg.querySelector('[data-terminal]');
+  if (tsel) tsel.onchange = async () => {
+    if (tsel.value === 'custom') return;
+    // The first choice is the default, so picking it clears the setting.
+    const first = ag.terminals[0] && ag.terminals[0].id;
+    try { ag = await post('/api/agent-settings', { terminal: tsel.value === first ? null : tsel.value }); } catch (e) { toast('Could not save: ' + e.message); }
+  };
+  const wv = bg.querySelector('[data-wakevisible]');
+  if (wv) wv.onchange = async () => {
+    try { ag = await post('/api/agent-settings', { wakeVisible: wv.checked }); } catch (e) { wv.checked = !wv.checked; toast('Could not save: ' + e.message); }
+  };
   bg.querySelector('[data-tabs="' + prefs.tabs + '"]').focus();
 }
 function closeSettings() { $('#modal').innerHTML = ''; }

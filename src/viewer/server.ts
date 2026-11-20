@@ -12,9 +12,9 @@ import { renderReact } from '../react.js';
 import { FORMAT_INFO, capabilitiesOf, kindOf } from '../kinds.js';
 import { NotFoundError, VersionConflictError, type ElementAnchor, type ModelAnchor, type Vec3 } from '../store.js';
 import { livePresence, liveWaiters } from '../presence.js';
-import { reconnect, reconnectConfig, reconnectPrompt, summarizeAgents } from '../reconnect.js';
+import { installedTerminals, reconnect, reconnectConfig, reconnectPrompt, setTerminal, summarizeAgents, terminalId } from '../reconnect.js';
 import { reachesAgent } from '../comments.js';
-import { isWatched, readWatchConfig, setExhibitWatch, startWatcher, watchStatus } from '../watch.js';
+import { isWatched, readWatchConfig, setExhibitWatch, setWakeVisible, startWatcher, watchStatus } from '../watch.js';
 import { isFresh, readActivity } from '../activity.js';
 import { deliveries, exhibitRepos, isHeld } from '../delivery.js';
 import { canonical, libraryRepos } from '../repos.js';
@@ -598,6 +598,12 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
   /** Connected agents, as the viewer shows them. */
   const agents = () => livePresence(workspace.home.root).map((a) => ({ agent: a.agent ?? 'agent', repo: a.repo ?? null, since: a.startedAt }));
 
+  /** The terminal Reconnect opens and whether comment wakes open one too, for Settings. */
+  const agentSettings = () => {
+    const t = reconnectConfig().terminal;
+    return { terminal: Array.isArray(t) ? 'custom' : (terminalId(t) ?? null), terminals: installedTerminals(), wakeVisible: !!readWatchConfig().visible };
+  };
+
   /** Who is on one exhibit now, or who was last, plus its waiting comments and Watch state. */
   async function exhibitAgents(id: string) {
     const store = workspace.storeFor(id);
@@ -787,6 +793,7 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
         return json(res, 200, { ...out, agents: out.agents.map(show), last: out.last ? show(out.last) : undefined });
       }
       if (p === '/api/settings') return json(res, 200, await readSettings(workspace.home.root));
+      if (p === '/api/agent-settings') return json(res, 200, agentSettings());
       if (p === '/api/setup') return json(res, 200, setupState());
       const logo = p.match(/^\/__arteffect\/logos\/([a-z-]+)\.svg$/);
       if (logo && AGENT_LOGOS[logo[1]]) return send(res, 200, AGENT_LOGOS[logo[1]], { 'content-type': 'image/svg+xml', 'cache-control': 'max-age=86400' });
@@ -859,6 +866,14 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
     const person = { kind: 'person' as const, name: typeof body.name === 'string' && body.name.trim() ? body.name.trim().slice(0, 100) : userName() };
 
     if (p === '/api/settings') return json(res, 200, await updateSettings(workspace.home.root, body));
+    if (p === '/api/agent-settings') {
+      if ('terminal' in body) {
+        if (body.terminal !== null && (typeof body.terminal !== 'string' || !terminalId(body.terminal))) return json(res, 400, { error: 'Unknown terminal' });
+        setTerminal(body.terminal ?? undefined);
+      }
+      if (typeof body.wakeVisible === 'boolean') setWakeVisible(body.wakeVisible);
+      return json(res, 200, agentSettings());
+    }
     const rc = p.match(/^\/api\/exhibits\/([a-z0-9-]+)\/reconnect$/);
     if (rc) {
       // Recomputed here, never taken from the request: the page only says which exhibit.

@@ -8,8 +8,8 @@ import { addComment } from '../src/comments.js';
 import { claimFeedback, noteRepo } from '../src/delivery.js';
 import { readConfig, updateConfig } from '../src/config.js';
 import { announce, announceWaiter, liveWaiters, type Presence } from '../src/presence.js';
-import { reconnect, reconnectArgv, reconnectPrompt, shellLine, summarizeAgents, terminalArgv } from '../src/reconnect.js';
-import { isWatched, planWakes, readWatchConfig, setExhibitWatch, watchActive } from '../src/watch.js';
+import { installedTerminals, reconnect, reconnectArgv, reconnectConfig, reconnectPrompt, setTerminal, shellLine, summarizeAgents, terminalArgv, terminalId } from '../src/reconnect.js';
+import { isWatched, planWakes, readWatchConfig, setExhibitWatch, setWakeVisible, watchActive } from '../src/watch.js';
 import { startViewer } from '../src/viewer/server.js';
 import { tempHome } from './helpers.js';
 
@@ -181,6 +181,11 @@ describe('viewer', () => {
       expect(rc.command).toMatch(/^cd .+ && claude --resume sess-42 'A comment is waiting on arteffect exhibit /);
 
       expect((await (await post(`/api/exhibits/${id}/watch`, { on: true })).json()).watching).toBe(true);
+      const as = await (await post('/api/agent-settings', { wakeVisible: true })).json();
+      expect(as.wakeVisible).toBe(true);
+      expect((await post('/api/agent-settings', { terminal: 'not-a-terminal' })).status).toBe(400);
+      expect((await (await post('/api/agent-settings', { terminal: 'kitty' })).json()).terminal).toBe('kitty');
+      updateConfig({ reconnect: { terminal: ['true', '{command}'] } });
       expect(isWatched(readWatchConfig(), id)).toBe(true);
 
       const stop = announceWaiter(home.dir, { agent: 'claude-code', session: 'sess-42', repo: proj });
@@ -197,5 +202,69 @@ describe('viewer', () => {
     } finally {
       await viewer.close();
     }
+  });
+});
+
+describe('terminal setting', () => {
+  it('opens each terminal app in the login shell, staying open afterwards', () => {
+    const z = '/bin/zsh';
+    const run = [z, '-lc', 'cd /p && claude; exec /bin/zsh -l'];
+    expect(terminalArgv('cd /p && claude', 'darwin', 'Ghostty', z)).toEqual(['open', '-na', 'Ghostty', '--args', '-e', ...run]);
+    expect(terminalArgv('cd /p && claude', 'darwin', 'wezterm', z)).toEqual(['open', '-na', 'WezTerm', '--args', 'start', '--', ...run]);
+    expect(terminalArgv('cd /p && claude', 'darwin', 'kitty', z)).toEqual(['open', '-na', 'kitty', '--args', ...run]);
+    expect(terminalArgv('cd /p && claude', 'darwin', 'alacritty', z)).toEqual(['open', '-na', 'Alacritty', '--args', '-e', ...run]);
+    expect(terminalArgv('cd /p && claude', 'darwin', 'iTerm2', z)![0]).toBe('osascript');
+    expect(terminalArgv('cd /p && claude', 'darwin', 'nonsense', z)!.join(' ')).toContain('"Terminal"');
+    expect(terminalArgv('cd /p && claude', 'linux', 'ghostty', z)).toEqual(['ghostty', '-e', ...run]);
+    expect(terminalId('iTerm2')).toBe('iterm');
+    expect(terminalId('Warp')).toBeUndefined();
+  });
+
+  it('lists Terminal first on macOS and the system default first on Linux', () => {
+    expect(installedTerminals('darwin', '/nowhere')[0]).toEqual({ id: 'terminal', name: 'Terminal' });
+    expect(installedTerminals('linux')[0]).toEqual({ id: 'default', name: 'System default' });
+    expect(installedTerminals('win32')).toEqual([]);
+  });
+
+  it('saves the terminal and the visible-wake switch', async () => {
+    const home = await tempHome();
+    try {
+      setTerminal('Ghostty');
+      expect(reconnectConfig().terminal).toBe('ghostty');
+      setTerminal(undefined);
+      expect(readConfig().reconnect).toBeUndefined();
+      expect(readWatchConfig().visible).toBeUndefined();
+      setWakeVisible(true);
+      expect(readWatchConfig().visible).toBe(true);
+      setWakeVisible(false);
+      expect(readWatchConfig().visible).toBeUndefined();
+    } finally {
+      await home.cleanup();
+    }
+  });
+
+  it('plans a visible wake in the chosen terminal, and keeps agents without one in the background', () => {
+    const mk = (agent: string, id: string) => ({
+      thread: {
+        id: `t-${id}`, status: 'open', anchor: { kind: 'exhibit' }, createdAt: T(0), updatedAt: T(0),
+        exhibit: { id, name: id, store: 'home' },
+        messages: [{ id: `m-${id}`, at: T(0), body: 'x', author: chase }, { id: `m2-${id}`, at: T(5), body: 'y', author: chase }],
+      },
+      rec: [`m-${id}`, { to: agent, session: `s-${id}`, repo: '/proj', at: T(1), until: T(2) }] as const,
+    });
+    const a = mk('claude-code', 'a'), b = mk('opencode', 'b');
+    const plans = planWakes({
+      threads: [a.thread, b.thread] as never,
+      ledger: Object.fromEntries([a.rec, b.rec]),
+      presence: [], repos: {}, now: Date.parse(T(30)),
+      resume: { 'claude-code': ['claude', '--resume', '{session}', '-p', '{prompt}'], opencode: ['opencode', 'run', '-s', '{session}', '{prompt}'] },
+      visible: { terminal: 'ghostty', platform: 'darwin' },
+    });
+    const pa = plans.find((p) => p.exhibit === 'a')!, pb = plans.find((p) => p.exhibit === 'b')!;
+    expect(pa.visible).toBe(true);
+    expect(pa.argv.slice(0, 5)).toEqual(['open', '-na', 'Ghostty', '--args', '-e']);
+    expect(pa.argv.at(-1)).toMatch(/^cd \/proj && claude --resume s-a 'New feedback on arteffect exhibit a/);
+    expect(pb.visible).toBeUndefined();
+    expect(pb.argv[0]).toBe('opencode');
   });
 });

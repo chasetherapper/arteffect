@@ -7,6 +7,7 @@ import { readConfig, updateConfig } from './config.js';
 import { deliveries, exhibitRepos, isHeld, type DeliveryRecord } from './delivery.js';
 import { cliCommand } from './hooks.js';
 import { livePresence, type Presence } from './presence.js';
+import { reconnectConfig, shellLine, terminalArgv, WAKE_VISIBLE } from './reconnect.js';
 import { homeStorePath, type Workspace } from './workspace.js';
 
 /**
@@ -41,6 +42,11 @@ export interface WatchConfig {
    * exhibit (true) or off for one while the rest are watched (false).
    */
   exhibits?: Record<string, boolean>;
+  /**
+   * Open the woken session in a terminal window (the one Reconnect uses) instead of resuming
+   * it in the background. Off by default. Agents without a visible command stay in the background.
+   */
+  visible?: boolean;
 }
 
 /** Whether comments on `exhibit` should wake a stopped agent. */
@@ -78,6 +84,7 @@ export function readWatchConfig(): WatchConfig {
   const out: WatchConfig = {};
   if (typeof w.enabled === 'boolean') out.enabled = w.enabled;
   if (typeof w.graceMs === 'number' && w.graceMs >= 0) out.graceMs = w.graceMs;
+  if (typeof w.visible === 'boolean') out.visible = w.visible;
   if (w.exhibits && typeof w.exhibits === 'object') {
     out.exhibits = {};
     for (const [id, on] of Object.entries(w.exhibits as Record<string, unknown>)) if (typeof on === 'boolean' && SAFE_ID.test(id)) out.exhibits[id] = on;
@@ -117,6 +124,16 @@ export function setExhibitWatch(exhibit: string, on: boolean): WatchConfig {
   return next;
 }
 
+/** The Settings switch: wakes open a terminal window (true) or run in the background (false, the default). */
+export function setWakeVisible(on: boolean): WatchConfig {
+  const cur = readWatchConfig();
+  const next: WatchConfig = { ...cur };
+  if (on) next.visible = true;
+  else delete next.visible;
+  updateConfig({ watch: next });
+  return next;
+}
+
 /** The fixed prompt a resumed agent gets: where to look, not what was said. */
 export function wakePrompt(exhibit: string, threads: string[], cli = cliCommand()): string {
   const which = threads.length === 1 ? `thread ${threads[0]}` : `threads ${threads.join(', ')}`;
@@ -146,6 +163,8 @@ export interface WakePlan {
   session: string;
   repo: string;
   argv: string[];
+  /** True when argv opens a terminal window rather than running the agent headless. */
+  visible?: boolean;
 }
 
 export interface PlanInput {
@@ -158,6 +177,8 @@ export interface PlanInput {
   /** The project folder of the watcher's workspace, for exhibits in a repo store. */
   repoPath?: string;
   resume: Record<string, string[]>;
+  /** Open wakes in a terminal window: the terminal setting, and the platform (for tests). */
+  visible?: { terminal?: string | string[]; platform?: NodeJS.Platform };
   /** Which exhibits to wake for (default: all). */
   watched?: (exhibit: string) => boolean;
   now?: number;
@@ -216,6 +237,11 @@ export function planWakes(input: PlanInput): WakePlan[] {
       repo,
       argv: fillCommand(input.resume[last.to], { session: last.session!, prompt, exhibit, thread: ids[0], repo }),
     });
+    if (input.visible && WAKE_VISIBLE[last.to]) {
+      const interactive = fillCommand(WAKE_VISIBLE[last.to], { session: last.session!, prompt, exhibit, thread: ids[0], repo });
+      const term = terminalArgv(shellLine(interactive, repo), input.visible.platform, input.visible.terminal);
+      if (term) Object.assign(plans[plans.length - 1], { argv: term, visible: true });
+    }
   }
   return plans;
 }
@@ -374,6 +400,7 @@ export function startWatcher(
       repoPath: ws.repoPath,
       resume,
       watched: (exhibit) => isWatched(cfg, exhibit),
+      visible: cfg.visible ? { terminal: reconnectConfig().terminal } : undefined,
       graceMs: cfg.graceMs,
     }).filter((p) => !busy.has(p.session) && p.messageIds.some((id) => !tried.has(id)));
     for (const p of plans) {

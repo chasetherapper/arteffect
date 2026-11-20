@@ -1,7 +1,9 @@
 import { execFile } from 'node:child_process';
 import { existsSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { delimiter, join } from 'node:path';
 import { agentDisplayName, agentKey } from './agent-names.js';
-import { readConfig } from './config.js';
+import { readConfig, updateConfig } from './config.js';
 import type { DeliveryRecord } from './delivery.js';
 import type { Presence, Waiter } from './presence.js';
 import { canonical } from './repos.js';
@@ -60,11 +62,28 @@ export const RECONNECT_RESUME: Record<string, string[]> = {
   'claude-code': ['claude', '--resume', '{session}', '{prompt}'],
   codex: ['codex', 'resume', '{session}'],
 };
+/**
+ * A comment wake in a visible window (watch.visible): the session opens interactively with
+ * the pointer prompt, so it starts on the comment while the person watches.
+ */
+export const WAKE_VISIBLE: Record<string, string[]> = {
+  'claude-code': ['claude', '--resume', '{session}', '{prompt}'],
+  codex: ['codex', 'resume', '{session}', '{prompt}'],
+};
 /** The same, without a session id: the most recent session in the folder. */
 export const RECONNECT_LAST: Record<string, string[]> = {
   'claude-code': ['claude', '--continue', '{prompt}'],
   codex: ['codex', 'resume', '--last'],
 };
+
+/** Saves the terminal Reconnect opens: an id from TERMINALS, or undefined for the default. */
+export function setTerminal(id: string | undefined): void {
+  const cur = readConfig().reconnect ?? {};
+  const next = { ...cur };
+  if (id && terminalId(id)) next.terminal = terminalId(id);
+  else delete next.terminal;
+  updateConfig({ reconnect: Object.keys(next).length ? next : undefined });
+}
 
 export function reconnectConfig(): { resume: Record<string, string[]>; last: Record<string, string[]>; terminal?: string | string[] } {
   const r = readConfig().reconnect ?? {};
@@ -184,19 +203,63 @@ export function shellLine(argv: string[], cwd: string): string {
 
 const appleString = (s: string) => `"${s.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
 
+/** Terminal apps Reconnect (and a visible wake) can open. `mac` is the app name, `bin` the Linux command. */
+export const TERMINALS: { id: string; name: string; mac?: string; bin?: string }[] = [
+  { id: 'terminal', name: 'Terminal', mac: 'Terminal' },
+  { id: 'iterm', name: 'iTerm', mac: 'iTerm' },
+  { id: 'ghostty', name: 'Ghostty', mac: 'Ghostty', bin: 'ghostty' },
+  { id: 'wezterm', name: 'WezTerm', mac: 'WezTerm', bin: 'wezterm' },
+  { id: 'kitty', name: 'kitty', mac: 'kitty', bin: 'kitty' },
+  { id: 'alacritty', name: 'Alacritty', mac: 'Alacritty', bin: 'alacritty' },
+];
+
+/** The terminals installed here, for the Settings menu. On Linux the system default comes first. */
+export function installedTerminals(platform: NodeJS.Platform = process.platform, home = homedir()): { id: string; name: string }[] {
+  if (platform === 'darwin') {
+    const has = (app: string) => app === 'Terminal' || ['/Applications', '/System/Applications/Utilities', join(home, 'Applications')].some((d) => existsSync(join(d, `${app}.app`)) || (app === 'iTerm' && existsSync(join(d, 'iTerm2.app'))));
+    return TERMINALS.filter((t) => t.mac && has(t.mac)).map(({ id, name }) => ({ id, name }));
+  }
+  if (platform === 'linux') {
+    const onPath = (bin: string) => (process.env.PATH ?? '').split(delimiter).some((d) => d && existsSync(join(d, bin)));
+    return [{ id: 'default', name: 'System default' }, ...TERMINALS.filter((t) => t.bin && onPath(t.bin)).map(({ id, name }) => ({ id, name }))];
+  }
+  return [];
+}
+
+/** The id of a configured terminal ("Ghostty", "ghostty", "iTerm2" all work), or undefined for the default. */
+export function terminalId(terminal: string | undefined): string | undefined {
+  if (!terminal) return undefined;
+  const t = terminal.toLowerCase().replace(/[^a-z]/g, '').replace(/^iterm\d*$/, 'iterm');
+  return TERMINALS.some((x) => x.id === t) ? t : undefined;
+}
+
 /**
  * How to open a terminal window running `line`, as argv, or undefined where we don't know
- * how. `terminal` is "Terminal" (the macOS default), "iTerm", or an argv with {command}.
+ * how. `terminal` is a name from TERMINALS (default: Terminal on macOS, x-terminal-emulator
+ * on Linux) or an argv with {command}. Apps other than Terminal and iTerm run the line in
+ * the person's login shell, so their PATH applies, and stay open on a shell afterwards.
  */
-export function terminalArgv(line: string, platform: NodeJS.Platform = process.platform, terminal?: string | string[]): string[] | undefined {
+export function terminalArgv(line: string, platform: NodeJS.Platform = process.platform, terminal?: string | string[], shell = process.env.SHELL || (platform === 'darwin' ? '/bin/zsh' : '/bin/sh')): string[] | undefined {
   if (Array.isArray(terminal)) return terminal.length ? terminal.map((a) => a.replace(/\{command\}/g, line)) : undefined;
+  const id = terminalId(terminal);
+  const run = [shell, '-lc', `${line}; exec ${shellQuote(shell)} -l`];
   if (platform === 'darwin') {
-    if (terminal && /^iterm/i.test(terminal)) {
+    if (id === 'iterm') {
       return ['osascript', '-e', 'tell application "iTerm"', '-e', 'activate', '-e', 'set w to (create window with default profile)', '-e', `tell current session of w to write text ${appleString(line)}`, '-e', 'end tell'];
     }
+    if (id === 'ghostty') return ['open', '-na', 'Ghostty', '--args', '-e', ...run];
+    if (id === 'wezterm') return ['open', '-na', 'WezTerm', '--args', 'start', '--', ...run];
+    if (id === 'kitty') return ['open', '-na', 'kitty', '--args', ...run];
+    if (id === 'alacritty') return ['open', '-na', 'Alacritty', '--args', '-e', ...run];
     return ['osascript', '-e', 'tell application "Terminal"', '-e', 'activate', '-e', `do script ${appleString(line)}`, '-e', 'end tell'];
   }
-  if (platform === 'linux') return ['x-terminal-emulator', '-e', 'sh', '-c', `${line}; exec "\${SHELL:-sh}"`];
+  if (platform === 'linux') {
+    if (id === 'ghostty') return ['ghostty', '-e', ...run];
+    if (id === 'wezterm') return ['wezterm', 'start', '--', ...run];
+    if (id === 'kitty') return ['kitty', ...run];
+    if (id === 'alacritty') return ['alacritty', '-e', ...run];
+    return ['x-terminal-emulator', '-e', 'sh', '-c', `${line}; exec "\${SHELL:-sh}"`];
+  }
   return undefined;
 }
 
