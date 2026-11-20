@@ -74,6 +74,12 @@ export interface SummaryInput {
   history: { agent?: string; date: string }[];
   /** Sessions in the agents' own stores that mention the exhibit (see claudeSessionsMentioning). */
   sessions?: FoundSession[];
+  /**
+   * Which agent process a presence or waiter pid belongs to, so two sessions of one agent in
+   * one folder stay two rows (and Stop or Quit on one never reaches the other). Without it,
+   * entries group by agent and folder.
+   */
+  sessionOf?: (pid: number) => string | undefined;
   /** Whether the agent still has a session (default: assume it does). */
   resumable?: (agent: string, session: string, cwd: string) => boolean;
   /** Where a new session would start: the exhibit's repo or the folder it was made in, if it still exists. */
@@ -135,6 +141,8 @@ export function summarizeAgents(input: SummaryInput): ExhibitAgents {
   const folders = new Set(input.folders.map(canonical));
   const on = (repo: string | undefined) => !!repo && folders.has(canonical(repo));
   const agents: AgentOnExhibit[] = [];
+  const group = (pid: number | undefined, agent: string, folder: string | undefined) => (pid !== undefined && input.sessionOf?.(pid)) || `${agent}\0${folder}`;
+  const groupKey = (a: AgentOnExhibit) => group(a.pids?.[0], a.agent, a.folder);
 
   for (const p of input.presence) {
     if (!on(p.repo)) continue;
@@ -143,7 +151,7 @@ export function summarizeAgents(input: SummaryInput): ExhibitAgents {
   for (const w of input.waiters) {
     if (!on(w.repo)) continue;
     // A session with an MCP server shows as live already; listening says more, so it wins.
-    const same = agents.find((a) => a.agent === keyOf(w.agent) && a.folder === canonical(w.repo!) && a.state === 'live');
+    const same = agents.find((a) => a.agent === keyOf(w.agent) && a.folder === canonical(w.repo!) && a.state === 'live' && groupKey(a) === group(w.pid, a.agent, a.folder));
     const entry: AgentOnExhibit = { agent: keyOf(w.agent), name: nameOf(w.agent), state: 'listening', folder: canonical(w.repo!), at: w.since, ...(w.session && SAFE_ID.test(w.session) ? { session: w.session } : {}), pids: [w.pid] };
     if (same) Object.assign(same, entry, { at: same.at > entry.at ? same.at : entry.at, pids: [...(same.pids ?? []), w.pid] });
     else agents.push(entry);
@@ -153,7 +161,7 @@ export function summarizeAgents(input: SummaryInput): ExhibitAgents {
   const unique = agents
     .sort((a, b) => (a.state === b.state ? b.at.localeCompare(a.at) : a.state === 'listening' ? -1 : 1))
     .filter((a) => {
-      const k = `${a.agent}\0${a.folder}`;
+      const k = groupKey(a);
       const kept = seen.get(k);
       if (kept) {
         // Keep every process, so Stop reaches all of them.

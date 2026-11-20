@@ -632,9 +632,20 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
     const folders = store.repoRoot ? [store.repoRoot] : (repos[id] ?? []);
     const now = Date.now();
     const cfg = reconnectConfig();
+    const presence = livePresence(workspace.home.root);
+    const waiters = liveWaiters(workspace.home.root);
+    const table = presence.length || waiters.length ? procTable() : new Map();
+    // One row per agent process: each MCP server or hook is grouped under the agent it runs in.
+    const agentPidOf = new Map<number, number | undefined>();
+    const sessionOf = (pid: number) => {
+      if (!agentPidOf.has(pid)) agentPidOf.set(pid, placeOf(pid, table).agentPid);
+      const ap = agentPidOf.get(pid);
+      return ap ? `pid:${ap}` : undefined;
+    };
     const summary = summarizeAgents({
-      presence: livePresence(workspace.home.root),
-      waiters: liveWaiters(workspace.home.root),
+      presence,
+      waiters,
+      sessionOf,
       folders,
       deliveries: threads.flatMap((t) => t.messages.map((m) => ledger[m.id]).filter((r) => !!r)),
       history,
@@ -652,7 +663,6 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
     }).length;
     // Where each running session is (terminal, tty), and whether the person stopped it.
     const stopped = readStopped();
-    const table = summary.agents.length ? procTable() : new Map();
     const agents = summary.agents.map((a) => {
       const pid = a.pids?.[0];
       const place = pid ? placeOf(pid, table, a.folder) : {};

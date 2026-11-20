@@ -8,6 +8,7 @@ import { addComment, listFeedback } from '../src/comments.js';
 import { claimFeedback, deliveries, exhibitRepos, isFor, noteRepo } from '../src/delivery.js';
 import { agentOfArgs, mentionsIn, OWNER_GRACE_MS, ownerOf, placeOf, readStopped, resumeSession, setOwner, stopSession, type ProcTable } from '../src/routing.js';
 import { DEFAULT_RESUME, planWakes } from '../src/watch.js';
+import { summarizeAgents } from '../src/reconnect.js';
 import { tempHome } from './helpers.js';
 
 const chase = { kind: 'person' as const, name: 'chase' };
@@ -196,5 +197,31 @@ describe('finding a session', () => {
     expect(agentOfArgs('/opt/homebrew/bin/codex resume')).toBe('codex');
     expect(agentOfArgs('node /usr/lib/node_modules/@anthropic-ai/claude-code/cli.js')).toBe('claude-code');
     expect(agentOfArgs('-zsh')).toBeUndefined();
+  });
+});
+
+describe('one row per session', () => {
+  const at = new Date().toISOString();
+  const presence = [
+    { pid: 11, agent: 'claude-code', repo: '/work/mess', startedAt: at, seenAt: at },
+    { pid: 21, agent: 'claude-code', repo: '/work/mess', startedAt: at, seenAt: at },
+  ];
+  const waiters = [{ pid: 12, agent: 'claude-code', session: 'build-session', repo: '/work/mess', since: at }];
+  // MCP 11 and waiter 12 run under Claude Code 10; MCP 21 under another Claude Code, 20.
+  const agentOf: Record<number, string> = { 11: 'pid:10', 12: 'pid:10', 21: 'pid:20' };
+
+  it('keeps two sessions of one agent in one folder apart', () => {
+    const { agents } = summarizeAgents({ presence, waiters, folders: ['/work/mess'], deliveries: [], history: [], sessionOf: (p) => agentOf[p] });
+    expect(agents.map((a) => [a.state, a.session, a.pids])).toEqual(
+      expect.arrayContaining([
+        ['listening', 'build-session', [11, 12]],
+        ['live', undefined, [21]],
+      ]),
+    );
+    expect(agents).toHaveLength(2);
+  });
+
+  it('groups by agent and folder when processes are unknown', () => {
+    expect(summarizeAgents({ presence, waiters, folders: ['/work/mess'], deliveries: [], history: [] }).agents).toHaveLength(1);
   });
 });
