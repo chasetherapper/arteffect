@@ -4,8 +4,7 @@ A local workspace for the pages, dashboards, mockups, and docs your AI agents bu
 
 Instead of losing agent outputs in chat threads—or watching the next prompt overwrite the version you liked—arteffect gives them a home on your machine with live preview, version history, and visual commenting.
 
-> **[Screenshot placeholder: `docs/images/hero.png`]**
-> *Capture `arteffect dev` open to a clean, realistic exhibit (e.g. a dashboard or landing page) with the sidebar and live preview visible.*
+![The arteffect viewer showing a launch metrics dashboard, with the exhibit list in the sidebar](docs/images/hero.png)
 
 ## Quick start
 
@@ -33,10 +32,9 @@ Instead of losing agent outputs in chat threads—or watching the next prompt ov
 
 ### Preview, diff, and roll back
 
-Every edit your agent makes is saved as a version with who made it, which model ran, and why. You can inspect diffs between versions and restore any earlier version with a click or command.
+Every edit your agent makes is saved as a version with who made it, which model ran, and why. You can inspect diffs between versions (version menu → **Compare and restore versions**) and restore any earlier version with a click or command.
 
-> **[Screenshot placeholder: `docs/images/history-diff.png`]**
-> *Capture the viewer with the **Changes** tab open, showing version provenance (agent, model, task) and a diff next to the preview.*
+![Version history: each version lists the agent, model and task, with a diff against the version before](docs/images/history-diff.png)
 
 ### Iterate side by side on a canvas
 
@@ -46,8 +44,7 @@ For UI work, a **canvas** exhibit lays out multiple HTML artboards on an infinit
 - Scroll or drag empty space to pan; `Cmd/Ctrl + scroll` to zoom (`Shift+1` fits, `Shift+0` resets to 100%).
 - Double-click any artboard to interact with it.
 
-> **[Screenshot placeholder: `docs/images/canvas.png`]**
-> *Capture a canvas exhibit zoomed out to show 2–3 artboard iterations laid out side by side.*
+![A canvas with three passes at a pricing page laid out side by side](docs/images/canvas.png)
 
 ### Leave point-and-click feedback
 
@@ -55,8 +52,7 @@ Press `C` (or click the comment button) on any HTML, Markdown, SVG, or canvas ex
 
 Your comment is pinned to that exact element—file, selector, text, and HTML—so your agent knows precisely what to change. Comments wait for the agent even if it's offline, and the viewer shows when an agent is connected.
 
-> **[Screenshot placeholder: `docs/images/pinned-comment.png`]**
-> *Capture a highlighted element in the viewer with a pinned comment thread open.*
+![A comment pinned to a price on one artboard, with the agent working on it](docs/images/pinned-comment.png)
 
 ### Keep exhibits personal or commit them with your repo
 
