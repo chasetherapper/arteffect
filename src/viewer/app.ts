@@ -399,7 +399,11 @@ export const APP_HTML = /* html */ `<!doctype html>
   .amenu .aacts button:hover { color: var(--fg); }
   .amenu .aacts button.warn { color: var(--danger, #d1242f); }
   .amenu .aowner .k { display: inline-flex; align-items: center; gap: 6px; }
-  .amenu .opick { padding-left: 18px !important; }
+  .amenu .aown { position: relative; display: flex; flex-direction: column; }
+  .amenu .aowner .chv { display: inline-flex; color: var(--muted); transition: transform 160ms var(--move); }
+  .amenu .aowner[aria-expanded="true"] .chv { transform: rotate(180deg); }
+  .amenu .opop { position: absolute; top: calc(100% + 2px); right: 0; width: 196px; padding: 4px; background: var(--panel); border-radius: 10px; box-shadow: var(--pop); display: flex; flex-direction: column; z-index: 8; }
+  .amenu .opick { padding-left: 10px !important; }
   .amenu .opick > .av, .mention-pick button > .av, .amenu .aowner .av { flex: none !important; overflow: visible !important; }
   .amenu .opick > span:nth-child(2), .mention-pick button > span:nth-child(2) { flex: 1; }
   .amenu .opick > .dot, .mention-pick button > .dot { flex: none; width: 6px; height: 6px; margin-left: auto; }
@@ -964,10 +968,10 @@ function agentRow(a) {
 function ownerHtml(o) {
   const cur = o.owner;
   const head = '<button role="menuitem" class="aowner" data-ownermenu aria-expanded="' + !!cv.ownerOpen + '"><span>Owner</span><span class="k">' +
-    (cur ? '<span class="av av-agent av-sm">' + agentMark(cur.agent) + '</span>' + esc(cur.name) : 'None yet') + '</span></button>';
-  if (!cv.ownerOpen) return head;
+    (cur ? '<span class="av av-agent av-sm">' + agentMark(cur.agent) + '</span>' + esc(cur.name) : 'None yet') + '<span class="chv">' + I.chev + '</span></span></button>';
+  if (!cv.ownerOpen) return '<div class="aown">' + head + '</div>';
   const opts = (o.mentionable || []).map((m) => '<button role="menuitemradio" class="opick" aria-checked="' + !!(cur && cur.picked && cur.agent === m.key) + '" data-owner="' + m.key + '"><span class="av av-agent av-sm">' + agentMark(m.key) + '</span><span>' + esc(m.name) + '</span>' + (m.live ? '<span class="dot on" aria-hidden="true"></span>' : '') + '</button>').join('');
-  return head + opts + '<button role="menuitemradio" class="opick" aria-checked="' + !!(cur ? !cur.picked : true) + '" data-owner=""><span>Whoever made it</span></button>';
+  return '<div class="aown">' + head + '<div class="opop" role="menu">' + opts + '<button role="menuitemradio" class="opick" aria-checked="' + !!(cur ? !cur.picked : true) + '" data-owner=""><span>Whoever made it</span></button></div></div>';
 }
 function agentsMenu() {
   const o = state.onEx;
