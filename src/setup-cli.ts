@@ -2,6 +2,8 @@ import { createInterface } from 'node:readline/promises';
 import { configPath, expandHome, readConfig, tildify, updateConfig } from './config.js';
 import { connectAgent, detectAgents, doctor, isConnected, scanRoot, SKILL_INSTALL, suggestRoots, type AgentInstall } from './setup.js';
 import { defaultHomeStorePath, homeStorePath } from './workspace.js';
+import { fixIssue, healthCheck } from './health.js';
+import { cliCommand } from './hooks.js';
 import { readWatchConfig, setWatch } from './watch.js';
 
 export interface SetupFlags {
@@ -119,13 +121,51 @@ export async function runSetup(f: SetupFlags): Promise<void> {
   }
 }
 
-/** `arteffect doctor`: checks every agent that has arteffect in its config. */
-export async function runDoctor(): Promise<boolean> {
+/**
+ * `arteffect doctor`: checks each agent's tools, hooks and the arteffect build they run,
+ * printing a one-line fix for each problem. With `fix`, runs every fix (or the one named).
+ */
+export async function runDoctor(o: { fix?: string | true; json?: boolean } = {}): Promise<boolean> {
+  const opts = { notes: true, viewerUrl: 'http://127.0.0.1:4400/api/presence' };
+  if (o.fix) {
+    const ids = o.fix === true ? (await healthCheck(opts)).filter((i) => i.level === 'problem' && i.fixable).map((i) => i.id) : [o.fix];
+    if (!ids.length && !o.json) console.log('Nothing to fix.');
+    let allOk = true;
+    const results = [];
+    for (const id of ids) {
+      const r = await fixIssue(id, opts);
+      results.push({ id, ...r });
+      allOk &&= r.ok && r.fixed;
+      if (o.json) continue;
+      if (r.ok && r.fixed) console.log(`${green('✓')} Fixed ${id}${r.after ? dim(`. ${r.after}`) : ''}`);
+      else console.log(`${yellow('!')} ${id}: ${r.error ?? 'still not right after the fix; run arteffect doctor to see why'}`);
+    }
+    if (o.json) console.log(JSON.stringify(results, null, 2));
+    return allOk;
+  }
+  const issues = await healthCheck(opts);
+  const problems = issues.filter((i) => i.level === 'problem');
+  if (o.json) {
+    console.log(JSON.stringify({ ok: !problems.length, issues }, null, 2));
+    return !problems.length;
+  }
   console.log(`Config  ${tildify(configPath())}`);
   console.log(`Home    ${tildify(homeStorePath())}${process.env.ARTEFFECT_HOME ? dim(' (from ARTEFFECT_HOME)') : ''}\n`);
-  const checks = await doctor();
-  if (!checks.length) console.log('No agents are connected. Run: arteffect setup');
-  for (const c of checks) console.log(c.ok ? `${green('✓')} ${c.name}` : `${yellow('!')} ${c.name}: ${c.problem}`);
-  for (const a of detectAgents().filter((x) => x.installed && !x.mcp && !x.hooks)) console.log(`${dim('–')} ${label(a)} ${dim('found, not connected')}`);
-  return checks.every((c) => c.ok);
+  const agents = detectAgents();
+  const connected = agents.filter((a) => a.mcp || a.hooks);
+  if (!connected.length) console.log('No agents are connected. Run: arteffect setup');
+  for (const a of connected) if (!problems.some((i) => i.agent === a.id)) console.log(`${green('✓')} ${label(a)}`);
+  for (const i of problems) {
+    console.log(`${yellow('!')} ${i.title}`);
+    if (i.detail) console.log(`    ${dim(i.detail)}`);
+    console.log(`    Fix: ${i.command}`);
+  }
+  for (const a of agents.filter((x) => x.installed && !x.mcp && !x.hooks && !problems.some((i) => i.agent === x.id))) console.log(`${dim('–')} ${label(a)} ${dim('found, not connected')}`);
+  for (const i of issues.filter((x) => x.level === 'note')) {
+    console.log(`${dim('·')} ${i.title}`);
+    if (i.detail) console.log(`    ${dim(i.detail)}`);
+    console.log(`    ${dim(i.command)}`);
+  }
+  if (problems.length > 1) console.log(`\nFix them all: ${cliCommand()} doctor --fix`);
+  return !problems.length;
 }

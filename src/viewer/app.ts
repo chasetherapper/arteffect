@@ -554,6 +554,31 @@ export const APP_HTML = /* html */ `<!doctype html>
   body:not(.h):not(.focus) .toast { left: 272px; }
   .toast.act { display: flex; align-items: center; gap: 4px; padding: 4px 4px 4px 14px; border-radius: 10px; }
   .toast.act.on { pointer-events: auto; }
+
+  /* startup health check: one quiet card, bottom left, only when something is wrong */
+  #health { position: fixed; left: 8px; bottom: 8px; z-index: 19; width: 236px; max-width: calc(100vw - 16px); display: flex; flex-direction: column; gap: 2px; padding: 4px; border-radius: 12px; background: var(--isle-bg); box-shadow: var(--isle); font-size: 12px; line-height: 1.4; }
+  #health[hidden] { display: none; }
+  body.h #health, body.focus #health { width: 320px; }
+  .hc-row { display: flex; align-items: center; gap: 8px; min-height: 30px; padding: 3px 4px 3px 10px; border-radius: 8px; }
+  .hc-dot { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--old); }
+  .hc-ok .hc-dot { background: var(--live); }
+  .hc-t { flex: 1; min-width: 0; color: var(--fg); overflow-wrap: anywhere; }
+  .hc-b { flex: none; height: 24px; padding: 0 9px; border: 0; border-radius: 7px; background: var(--tint); color: var(--fg); font: inherit; font-weight: 600; cursor: default; transition: background-color 180ms var(--fade); }
+  .hc-b:hover { background: var(--tint2); transition-duration: 70ms; }
+  .hc-b.go { background: var(--ink); color: var(--on-ink); }
+  .hc-b.go:hover { opacity: .88; }
+  .hc-b:disabled { opacity: .45; }
+  .hc-x { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--muted); cursor: default; }
+  .hc-x:hover { background: var(--tint); color: var(--fg); }
+  .hc-more { all: unset; box-sizing: border-box; height: 24px; padding: 0 10px 0 24px; border-radius: 7px; color: var(--muted); cursor: default; }
+  .hc-more:hover { background: var(--tint); color: var(--fg); }
+  .hc-open { padding: 2px 10px 8px 24px; display: flex; flex-direction: column; gap: 8px; color: var(--muted); }
+  .hc-open ul { margin: 0; padding: 0 0 0 14px; }
+  .hc-open li { overflow-wrap: anywhere; }
+  .hc-cmd { display: flex; align-items: center; gap: 4px; padding: 4px 4px 4px 8px; border-radius: 7px; background: var(--tint); }
+  .hc-cmd code { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 11px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--soft); }
+  .hc-acts { display: flex; justify-content: flex-end; gap: 6px; }
+  .hc-err { color: var(--del-fg); }
   .toast button { padding: 4px 10px; border: 0; border-radius: 7px; background: none; color: inherit; font: inherit; font-weight: 600; opacity: .8; transition: background-color 180ms var(--fade), opacity 180ms var(--fade); }
   .toast button:hover { background: color-mix(in srgb, var(--panel) 18%, transparent); opacity: 1; transition-duration: 70ms; }
 
@@ -724,6 +749,7 @@ ${ONBOARDING_CSS}
 </nav>
 <main id="main"></main>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
+<div id="health" role="region" aria-label="Setup problems" hidden></div>
 <div id="modal"></div>
 ${ONBOARDING_HTML}
 <script>
@@ -3387,6 +3413,85 @@ window.addEventListener('message', (e) => {
   paintPop();
 });
 
+
+// ---- startup health check -------------------------------------------------------------
+// The server checks each agent's install (tools, hooks, plugin, the arteffect build they
+// run, stuck comments). Each problem gets one quiet row with a Fix button: it shows what
+// will change and the command, runs the fix, then checks again. All well shows nothing.
+const health = { issues: [], open: null, more: false, busy: null, done: null, error: null };
+const healthHidden = (() => { try { return new Set(JSON.parse(sessionStorage.getItem('arteffect.healthHidden') || '[]')); } catch { return new Set(); } })();
+function hideHealth(id) {
+  healthHidden.add(id);
+  try { sessionStorage.setItem('arteffect.healthHidden', JSON.stringify([...healthHidden])); } catch {}
+  paintHealth();
+}
+async function checkHealth() {
+  try { health.issues = (await api('/api/health')).issues || []; } catch { return; }
+  paintHealth();
+}
+function paintHealth() {
+  const el = $('#health');
+  const list = health.issues.filter((i) => !healthHidden.has(i.id));
+  const done = health.done;
+  if (!list.length && !done) { el.hidden = true; el.innerHTML = ''; return; }
+  const shown = health.more ? list : list.slice(0, 1);
+  let h = '';
+  if (done) {
+    h += '<div class="hc-row hc-ok"><span class="hc-dot"></span><span class="hc-t" title="' + esc(done) + '">' + esc(done) + '</span><button class="hc-x" data-hc-done aria-label="Dismiss">' + I.x + '</button></div>';
+  }
+  for (const i of shown) {
+    const open = health.open === i.id;
+    h += '<div class="hc-row"><span class="hc-dot"></span><span class="hc-t" title="' + esc(i.title) + '">' + esc(i.title) + '</span>'
+      + (open ? '' : '<button class="hc-b" data-hc-open="' + esc(i.id) + '">Fix</button>')
+      + '<button class="hc-x" data-hc-hide="' + esc(i.id) + '" aria-label="Hide until next launch" data-tip="Hide">' + I.x + '</button></div>';
+    if (!open) continue;
+    const busy = health.busy === i.id;
+    h += '<div class="hc-open">'
+      + (i.detail ? '<div>' + esc(i.detail) + '</div>' : '')
+      + (i.changes && i.changes.length ? '<div>Fix will:<ul>' + i.changes.map((c) => '<li>' + esc(c) + '</li>').join('') + '</ul></div>' : '')
+      + (i.after ? '<div>Then: ' + esc(i.after) + '</div>' : '')
+      + '<div class="hc-cmd"><code title="' + esc(i.command) + '">' + esc(i.command) + '</code><button class="hc-b" data-hc-copy="' + esc(i.id) + '">Copy</button></div>'
+      + (health.error && health.error.id === i.id ? '<div class="hc-err">' + esc(health.error.text) + '</div>' : '')
+      + '<div class="hc-acts"><button class="hc-b" data-hc-cancel>Cancel</button>'
+      + (i.fixable ? '<button class="hc-b go" data-hc-run="' + esc(i.id) + '"' + (busy ? ' disabled' : '') + '>' + (busy ? 'Fixing…' : 'Fix') + '</button>' : '')
+      + '</div></div>';
+  }
+  if (list.length > 1) h += '<button class="hc-more" data-hc-more>' + (health.more ? 'Show less' : list.length - 1 + ' more') + '</button>';
+  el.innerHTML = h;
+  el.hidden = false;
+}
+async function runHealthFix(id) {
+  health.busy = id; health.error = null; paintHealth();
+  try {
+    const r = await post('/api/health/fix', { id });
+    health.issues = r.issues || [];
+    if (r.ok && r.fixed) {
+      health.open = null;
+      health.done = 'Fixed.' + (r.after ? ' ' + r.after : '');
+      if (!r.after) setTimeout(() => { health.done = null; paintHealth(); }, 3000);
+    } else {
+      health.error = { id, text: r.error || 'Still not right after the fix. Try the command in a terminal.' };
+    }
+  } catch (e) {
+    health.error = { id, text: 'Could not run the fix: ' + e.message };
+  }
+  health.busy = null;
+  paintHealth();
+}
+$('#health').addEventListener('click', (e) => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  const d = b.dataset;
+  const find = (id) => health.issues.find((i) => i.id === id);
+  if (d.hcOpen) { health.open = d.hcOpen; health.error = null; health.more = health.more || health.issues[0].id !== d.hcOpen; }
+  else if (d.hcHide) { if (health.open === d.hcHide) health.open = null; return hideHealth(d.hcHide); }
+  else if ('hcCancel' in d) health.open = null;
+  else if ('hcMore' in d) health.more = !health.more;
+  else if ('hcDone' in d) health.done = null;
+  else if (d.hcCopy) { const i = find(d.hcCopy); if (i) copyText(i.command); return; }
+  else if (d.hcRun) return runHealthFix(d.hcRun);
+  paintHealth();
+});
 ${ONBOARDING_JS}
 
 (async () => {
@@ -3399,6 +3504,8 @@ ${ONBOARDING_JS}
   const last = horizontal() && prefs.open.find((id) => state.exhibits.some((a) => a.id === id));
   await select(h.id || last || (state.exhibits[0] && state.exhibits[0].id) || null, h.version, h.tab);
   connect();
+  checkHealth();
+  setInterval(checkHealth, 10 * 60_000);
 })();
 </script>
 </body>

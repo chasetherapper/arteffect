@@ -299,7 +299,7 @@ export function commandRuns(argv: string[], timeoutMs = 20_000): Promise<string 
   });
 }
 
-function configuredArgv(a: AgentInstall): string[] | undefined {
+export function configuredArgv(a: AgentInstall): string[] | undefined {
   try {
     if (a.kind === 'claude-code' || a.kind === 'cursor') {
       const s = readJsonSync(a.mcpFile).mcpServers?.arteffect;
