@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
-import { homedir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { agentDisplayName, agentKey } from './agent-names.js';
 import { readConfig, updateConfig } from './config.js';
@@ -231,6 +231,17 @@ export function reconnectArgv(
 /** What a new session is told: which exhibit, and any comments waiting on it. */
 export function freshPrompt(exhibit: string, waiting: number, cli = cliCommand()): string {
   return `Pick up work on arteffect exhibit ${exhibit}. Run \`${cli} show ${exhibit}\` to see it.` + (waiting ? ` ${reconnectPrompt(exhibit, waiting, cli)}` : '');
+}
+
+/**
+ * Whether a folder is a scratch or temp folder (an agent's scratchpad under /tmp, macOS's
+ * /var/folders) that isn't a git repo: not somewhere to start new work, so Start a new session isn't offered there.
+ */
+export function isScratchFolder(p: string, tmp = tmpdir()): boolean {
+  const c = canonical(p);
+  // A git repo is real work, even in a temp folder.
+  if (existsSync(join(c, '.git'))) return false;
+  return [tmp, canonical(tmp), '/tmp', '/private/tmp', '/var/tmp', '/private/var/tmp', '/var/folders', '/private/var/folders'].some((t) => c === t || c.startsWith(t.endsWith('/') ? t : t + '/'));
 }
 
 // ---- the agents' own session stores ---------------------------------------------------
