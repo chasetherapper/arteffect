@@ -264,6 +264,7 @@ Inputs: `github-token`, `preview-branch` (default `arteffect-previews`), `width`
 npm install
 npm test                                             # vitest
 npm run build                                        # tsc -> dist/, plus the viewer's vendored libraries
+npm run dev                                          # build, then rebuild on save and restart the viewer (:4400)
 UPDATE_SCHEMA=1 npx vitest run test/schema.test.ts   # regenerate the JSON Schema
 npm pack && npm run smoke:pack -- arteffect-*.tgz    # install the tarball in an empty folder and check it
 ```
