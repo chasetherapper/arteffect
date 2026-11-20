@@ -128,6 +128,8 @@ Repo history (every save and comment, on refs/exhibits/history in the repo):
                                      Push and fetch it with the repo (local until you do this)
   arteffect history unshare [--remote origin]
                                      Stop pushing and fetching it
+  arteffect history export [id]      Write comments to exhibits/.comments/ so they travel with the branch
+                                     (automatic in cloud and CI sessions, which can't push the history ref)
   arteffect migrate                  Move this repo's old .arteffect/ store to exhibits/ (history kept)
 
 Feedback (comments people leave in the viewer):
@@ -158,10 +160,13 @@ Event log (comments, replies, status changes, saves and decisions, in order):
 Agent comments (the person approves, rejects or replies in the viewer):
   arteffect comment add <id> "message" [--type question|fix|proposal|approve|data-change]
                         [--severity low|medium|high] [--target "what it is about"]
-                        [--selector <css>] [--file <path>] [--page <id> --board <id>] [--agent name]
+                        [--selector <css>] [--file <path>] [--page <id> --board <id>] [--x 0.5 --y 0.2]
+                        [--agent name]
                         [--file <path> --find <old text> --replace <new text> [--replace-all]]
                                      Leave a comment; with --find/--replace it proposes that exact edit
-                                     to --file, which the person can approve as a new version
+                                     to --file, which the person can approve as a new version. --x/--y pin it
+                                     to a point (fractions of the artboard or page). In a cloud or CI session
+                                     the comment is also written to exhibits/.comments/: commit and push it
 
 Agent hooks (comments reach the agent on their own):
   arteffect hooks install [--agent claude-code|codex|cursor|opencode|agents-md|all] [--user] [--remove]
@@ -225,6 +230,8 @@ const OPTIONS = {
   severity: { type: 'string' },
   target: { type: 'string' },
   selector: { type: 'string' },
+  x: { type: 'string' },
+  y: { type: 'string' },
   file: { type: 'string' },
   find: { type: 'string' },
   replace: { type: 'string' },
@@ -395,7 +402,12 @@ async function main(argv: string[]) {
     return;
   }
 
-  const provenance = () => provenanceFrom(values);
+  // Saves and comments say which agent made them, as feedback already does, even without --agent.
+  const provenance = () => {
+    const p = provenanceFrom(values);
+    const agent = p?.agent ?? detectAgent();
+    return agent ? { ...p, agent } : p;
+  };
   // After a save: tell the agent about edits people made by hand since its last one.
   const handNotice = (id: string, notice: Parameters<typeof cliHandEdits>[1]) => {
     if (notice) console.error(cliHandEdits(id, notice));
@@ -608,8 +620,19 @@ async function main(argv: string[]) {
       if (find !== undefined && !file) throw usage('Give --file with --find and --replace: the file to edit');
       const proposal = find !== undefined ? { path: file!, oldText: find, newText: replace!, replaceAll: !!values['replace-all'] } : undefined;
       const page = str('page'), board = str('board');
+      const frac = (k: 'x' | 'y') => {
+        const v = str(k);
+        if (v === undefined) return undefined;
+        const n = Number(v);
+        if (!(n >= 0 && n <= 1)) throw usage(`--${k} is a fraction of the artboard (or page) ${k === 'x' ? 'width' : 'height'}, from 0 to 1`);
+        return n;
+      };
+      const x = frac('x'), y = frac('y');
+      if ((x === undefined) !== (y === undefined)) throw usage('Give --x and --y together');
       const element = selector ? { selector, tag: tagOf(selector), ...(file ? { file } : {}) } : undefined;
-      const anchor = element || page || board ? { ...(page ? { page } : {}), ...(board ? { artboard: board } : {}), ...(element ? { element } : {}) } : undefined;
+      const anchor = element || page || board || x !== undefined
+        ? { ...(page ? { page } : {}), ...(board ? { artboard: board } : {}), ...(x !== undefined ? { x, y } : {}), ...(element ? { element } : {}) }
+        : undefined;
       const t = await addComment(ws, id, {
         author: { kind: 'agent', name: provenance()?.agent ?? 'agent' },
         body,
@@ -620,7 +643,12 @@ async function main(argv: string[]) {
         anchor,
       });
       await noteRepo(id, ws.repoPath);
-      return console.log(`Left ${t.schema ?? 'comment'} thread ${t.id} on ${id}. The person's answer comes back as feedback ("arteffect feedback check" or "wait").`);
+      console.log(`Left ${t.schema ?? 'comment'} thread ${t.id} on ${id}. The person's answer comes back as feedback ("arteffect feedback check" or "wait").`);
+      const store = ws.storeFor(id);
+      if (store.layout === 'repo' && store.commentsOnBranch) {
+        console.log(`Also wrote ${relative(process.cwd(), store.branchCommentsFile(id)) || store.branchCommentsFile(id)}: commit and push it with your branch so the person sees this comment.`);
+      }
+      return;
     }
     case 'export': {
       need(1, 'export <id> [--board b | --page p] [--scale 2] [--out file.png]');
@@ -703,7 +731,14 @@ async function main(argv: string[]) {
         if (s.fetched && s.ahead !== undefined) console.log(`${s.ahead} not on ${remote} yet, ${s.behind} from ${remote} not folded in yet`);
         return;
       }
-      throw usage('Usage: arteffect history status|share|unshare [--remote origin]');
+      if (sub === 'export') {
+        const store = ws.repo!;
+        const files = await store.exportBranchComments(rest[1]);
+        if (!files.length) return console.log('No comments to export.');
+        for (const f of files) console.log(`Wrote ${relative(process.cwd(), f) || f}`);
+        return console.log('Commit and push these with your branch. Whoever opens the exhibits gets the comments.');
+      }
+      throw usage('Usage: arteffect history status|share|unshare|export [id] [--remote origin]');
     }
     case 'migrate': {
       const root = ws.repoPath && (await findRepoRoot(ws.repoPath));

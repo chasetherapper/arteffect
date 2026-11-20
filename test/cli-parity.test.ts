@@ -206,7 +206,8 @@ describe('CLI parity with MCP (built CLI)', { timeout: 60_000 }, () => {
     ok(['set', id, '--name', 'Renamed', '--description', 'about', '--tag', 'a', '--tag', 'b', '--network', 'cdn.example.com', '--data', 'n=n.json', '--model', 'm2']);
     let m = show(id).manifest;
     expect(m).toMatchObject({ name: 'Renamed', description: 'about', tags: ['a', 'b'], permissions: { network: ['cdn.example.com'] }, data: { n: 'n.json' } });
-    expect(m.provenance.updatedBy).toEqual({ model: 'm2' });
+    // The agent comes from --agent, else from the environment (detectAgent), so it depends on who runs the tests.
+    expect(m.provenance.updatedBy).toMatchObject({ model: 'm2' });
     ok(['set', id, '--tag', '']);
     m = show(id).manifest;
     expect(m.tags).toEqual([]);

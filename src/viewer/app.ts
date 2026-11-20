@@ -2717,7 +2717,36 @@ async function setStatus(id, status) {
 }
 
 // ---- canvas -------------------------------------------------------------------
-const cv = { id: null, page: null, z: 1, tx: 0, ty: 0, tool: 'select', fitted: {}, act: null, space: false, sel: null, live: null, pop: null, menu: null };
+const cv = { id: null, page: null, z: 1, tx: 0, ty: 0, tool: 'select', fitted: {}, act: null, space: false, sel: null, live: null, pop: null, menu: null, located: {}, asked: {} };
+/** Where a pin sits on its artboard: its stored point, else where its element was found in the board (see locatePins). */
+function pinAt(a) {
+  if (typeof a.x === 'number' && typeof a.y === 'number') return { x: a.x, y: a.y };
+  const l = a.element && a.artboard && (cv.located[state.current + '|' + a.artboard] || {})[a.element.selector];
+  return l || { x: 0, y: 0 };
+}
+/**
+ * Comments pinned to an element without a point (an agent's \`comment add --selector\`): asks each
+ * board's frame where its elements are, once per frame load. Answers come back as "located".
+ */
+function locatePins() {
+  const world = $('#world');
+  if (!world || !state.detail || !state.detail.comments) return;
+  const want = {};
+  for (const t of state.detail.comments) {
+    const a = t.anchor || {};
+    if (!a.artboard || !a.element || !a.element.selector || (typeof a.x === 'number' && typeof a.y === 'number')) continue;
+    const key = state.current + '|' + a.artboard;
+    if ((cv.located[key] || {})[a.element.selector]) continue;
+    const asked = cv.asked[key] || (cv.asked[key] = {});
+    if (asked[a.element.selector]) continue;
+    asked[a.element.selector] = true;
+    (want[a.artboard] = want[a.artboard] || []).push(a.element.selector);
+  }
+  for (const [board, selectors] of Object.entries(want)) {
+    const f = world.querySelector('[data-board="' + CSS.escape(board) + '"] iframe');
+    if (f && f.contentWindow) f.contentWindow.postMessage({ arteffect: 1, type: 'locate', selectors }, '*');
+  }
+}
 
 function currentPage() {
   const pages = state.detail.canvas.pages;
@@ -2877,8 +2906,9 @@ function paintPins() {
     if (!node) continue;
     const pin = document.createElement('button');
     pin.className = 'pin ' + t.status + (t === ghost ? ' ghost' : '') + (cv.pop && cv.pop.thread === t.id ? ' on' : '');
-    pin.style.left = ((a.x || 0) * 100) + '%';
-    pin.style.top = ((a.y || 0) * 100) + '%';
+    const pt = pinAt(a);
+    pin.style.left = (pt.x * 100) + '%';
+    pin.style.top = (pt.y * 100) + '%';
     const au = t.messages[0].author, ag = au.kind === 'agent' ? agentOf(au.name) : null;
     if (ag) pin.innerHTML = '<img src="' + LOGO(ag.kind) + '" alt="" style="width:13px;height:13px;vertical-align:-2px;filter:brightness(0) invert(1)">';
     else pin.textContent = authorName(au).charAt(0).toUpperCase();
@@ -2898,6 +2928,7 @@ function paintPins() {
       node.appendChild(pin);
     }
   }
+  locatePins();
 }
 
 /** Pans the canvas, keeping the zoom, when a thread's pin is out of view. */
@@ -2909,7 +2940,8 @@ function revealPin(t) {
   const r = el.getBoundingClientRect();
   const fb = $('#cv > .fb');
   const right = fb ? fb.getBoundingClientRect().left - r.left : r.width;
-  const wx = b.x + (a.x || 0) * b.width, wy = b.y + (a.y || 0) * b.height;
+  const pt = pinAt(a);
+  const wx = b.x + pt.x * b.width, wy = b.y + pt.y * b.height;
   const x = cv.tx + wx * cv.z, y = cv.ty + wy * cv.z;
   if (x > 48 && x < right - 48 && y > 72 && y < r.height - 48) return;
   animateView({ z: cv.z, tx: right / 2 - wx * cv.z, ty: r.height / 2 - wy * cv.z });
@@ -2923,7 +2955,8 @@ function popTarget() {
   if (!a || !a.artboard || (a.page && a.page !== cv.page)) return null;
   const b = currentPage().artboards.find((x) => x.id === a.artboard);
   if (!b) return null;
-  return { t, at: { x: cv.tx + (b.x + (a.x || 0) * b.width) * cv.z, y: cv.ty + (b.y + (a.y || 0) * b.height) * cv.z } };
+  const pt = pinAt(a);
+  return { t, at: { x: cv.tx + (b.x + pt.x * b.width) * cv.z, y: cv.ty + (b.y + pt.y * b.height) * cv.z } };
 }
 function placePop(node, at) {
   const r = $('#cv').getBoundingClientRect();
@@ -3375,7 +3408,26 @@ window.addEventListener('message', (e) => {
     state.pdf = { count: Math.max(0, Number(m.count) || 0), current: Math.max(1, Number(m.current) || 1) };
     return paintPdfPages();
   }
-  if (m.type === 'ready') { frame.contentWindow.postMessage(Object.assign({ arteffect: 1, type: 'mode' }, inspectMode(frame)), '*'); return sendPins(); }
+  if (m.type === 'ready') {
+    frame.contentWindow.postMessage(Object.assign({ arteffect: 1, type: 'mode' }, inspectMode(frame)), '*');
+    // A board's page (re)loaded: ask it again where its pinned elements are.
+    const ab = frame.id !== 'frame' && frame.closest('.ab');
+    if (ab) { delete cv.asked[state.current + '|' + ab.dataset.board]; locatePins(); }
+    return sendPins();
+  }
+  if (m.type === 'located' && frame.id !== 'frame' && m.at && typeof m.at === 'object') {
+    const ab = frame.closest('.ab');
+    if (!ab) return;
+    const key = state.current + '|' + ab.dataset.board;
+    const into = cv.located[key] || (cv.located[key] = {});
+    for (const [sel, p] of Object.entries(m.at)) {
+      const x = Number(p && p.x), y = Number(p && p.y);
+      if (isFinite(x) && isFinite(y)) into[sel] = { x: Math.max(0, Math.min(1, x)), y: Math.max(0, Math.min(1, y)) };
+    }
+    paintPins();
+    if (cv.pop && cv.pop.thread) paintPop();
+    return;
+  }
   if (m.type === 'thread' && frame.id === 'frame') {
     const id = String(m.id || '');
     state.openThread = id;

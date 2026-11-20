@@ -25,6 +25,11 @@ export interface Config {
    * The viewer's Reconnect button: per agent, the command that resumes a session interactively
    * (argv, placeholders {session} {prompt}), and the terminal to open it in. See reconnect.ts.
    */
+  /**
+   * Also write comments to exhibits/.comments/ so they travel with the branch. Default: on in
+   * cloud agent sessions, GitHub Actions and Codespaces, off elsewhere. See workspace.ts.
+   */
+  commentsOnBranch?: boolean;
   reconnect?: { resume?: Record<string, string[]>; fresh?: Record<string, string[]>; terminal?: string | string[] };
 }
 

@@ -1,6 +1,7 @@
 import { mkdir, open, readFile, readdir, rm, stat, unlink, writeFile } from 'node:fs/promises';
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
+import { createHash } from 'node:crypto';
 import { dirname, join, resolve } from 'node:path';
 import { kindOf, resolveFormat, type ExhibitKind } from './kinds.js';
 import { git, gitBytes, gitIn, gitInBytes, type GitInOptions } from './git.js';
@@ -270,6 +271,14 @@ const RECORD = '\x1e';
 export const HISTORY_REF = 'refs/exhibits/history';
 /** The folder at a repo's root that holds its exhibits (the exhibits/ folder standard). */
 export const REPO_FOLDER = 'exhibits';
+/**
+ * Inside exhibits/: comment threads that travel with the branch, one <id>.json per exhibit.
+ * Written by agents that can push only their branch (cloud and CI sessions), and folded into
+ * the history ref of whichever clone opens them. See docs/exhibits-folder.md.
+ */
+export const BRANCH_COMMENTS_DIR = '.comments';
+const BRANCH_COMMENTS_SEEN = 'arteffect-branch-comments.json';
+const sha256 = (s: string) => createHash('sha256').update(s).digest('hex');
 
 /**
  * How a store keeps its history:
@@ -292,7 +301,13 @@ export class Store {
   readonly ref: string;
   /** For a repo store: the repo's top folder. */
   readonly repoRoot?: string;
+  /**
+   * Repo stores only: also write comment threads to exhibits/.comments/<id>.json, so they reach
+   * people through the branch when the history ref can't be pushed (see workspace.ts).
+   */
+  commentsOnBranch = false;
   private queue: Promise<unknown> = Promise.resolve();
+  private branchCommentsChecked = new Map<string, number>();
   private folderCache = new Map<string, { mtime: number; id?: string }>();
 
   private constructor(
@@ -708,7 +723,124 @@ export class Store {
   /** All comment threads on an exhibit, oldest first. */
   async comments(id: string): Promise<CommentThread[]> {
     this.mustHave(id);
+    await this.importBranchComments(id);
     return this.readComments(id);
+  }
+
+  /** exhibits/.comments/<id>.json: an exhibit's threads as they travel with the branch. */
+  branchCommentsFile(id: string): string {
+    return join(this.exhibitsDir, BRANCH_COMMENTS_DIR, `${id}.json`);
+  }
+
+  private seenFile(): string {
+    return join(this.gitDir, BRANCH_COMMENTS_SEEN);
+  }
+
+  private readSeen(): Record<string, string> {
+    try {
+      const v = JSON.parse(readFileSync(this.seenFile(), 'utf8'));
+      return v && typeof v === 'object' ? v : {};
+    } catch {
+      return {};
+    }
+  }
+
+  private async markSeen(id: string, hash: string) {
+    const seen = this.readSeen();
+    if (seen[id] === hash) return;
+    seen[id] = hash;
+    await writeFile(this.seenFile(), JSON.stringify(seen, null, 2) + '\n');
+  }
+
+  /**
+   * Folds comment threads that came with the branch (exhibits/.comments/<id>.json, e.g. from an
+   * agent in the cloud) into this clone's history ref. Each version of a file is brought in
+   * once, so threads changed or resolved here afterwards stay as they are. Threads are combined
+   * with mergeThreads (every message from both sides; the newer status wins). Versions this
+   * clone doesn't have are pointed at its latest save of the exhibit. Returns the ids changed.
+   */
+  async importBranchComments(only?: string): Promise<string[]> {
+    if (this.layout !== 'repo') return [];
+    const dir = join(this.exhibitsDir, BRANCH_COMMENTS_DIR);
+    let names: string[];
+    try {
+      names = readdirSync(dir).filter((n) => n.endsWith('.json'));
+    } catch {
+      return [];
+    }
+    if (only) names = names.filter((n) => n === `${only}.json`);
+    const changed: string[] = [];
+    for (const name of names) {
+      const id = name.slice(0, -'.json'.length);
+      const file = join(dir, name);
+      let mtime: number;
+      try {
+        mtime = statSync(file).mtimeMs;
+      } catch {
+        continue;
+      }
+      if (this.branchCommentsChecked.get(id) === mtime) continue;
+      this.branchCommentsChecked.set(id, mtime);
+      if (!ID_PATTERN.test(id) || !this.has(id)) continue;
+      const raw = await readFile(file, 'utf8').catch(() => '');
+      const hash = sha256(raw);
+      if (!raw || this.readSeen()[id] === hash) continue;
+      let incoming: CommentThread[];
+      try {
+        const v = JSON.parse(raw);
+        incoming = (Array.isArray(v?.threads) ? v.threads : []).filter(validThread);
+      } catch {
+        continue;
+      }
+      // A thread started on a save this clone never had (it was made in the other clone).
+      const versions = new Set<string>();
+      for (const t of incoming) for (const v of [t.version, t.addressedIn, t.decision?.version]) if (v) versions.add(v);
+      const unknown = new Set<string>();
+      for (const v of versions) {
+        const ok = /^[0-9a-f]{4,64}$/i.test(v) && (await this.git(['cat-file', '-e', `${v}^{commit}`]).then(() => true, () => false));
+        if (!ok) unknown.add(v);
+      }
+      const before = JSON.stringify(await this.readComments(id));
+      await this.updateComments(id, `Bring in comments on ${id} from the branch`, undefined, (threads, latest) => {
+        const fix = (v?: string) => (v && unknown.has(v) ? latest : v);
+        const mapped = incoming.map((t) => ({
+          ...t,
+          version: fix(t.version)!,
+          ...(t.addressedIn ? { addressedIn: fix(t.addressedIn) } : {}),
+          ...(t.decision ? { decision: { ...t.decision, ...(t.decision.version ? { version: fix(t.decision.version) } : {}) } } : {}),
+        }));
+        threads.splice(0, threads.length, ...mergeThreads(threads, mapped));
+      }, { mirror: false });
+      await this.markSeen(id, hash);
+      if (JSON.stringify(await this.readComments(id)) !== before) changed.push(id);
+    }
+    return changed;
+  }
+
+  /** Writes exhibits/.comments/<id>.json for every exhibit with comments (`arteffect history export`). */
+  async exportBranchComments(only?: string): Promise<string[]> {
+    if (this.layout !== 'repo') throw new Error('Only exhibits in a git repo have a branch to carry comments');
+    const ids = only ? [only] : await this.ids();
+    const out: string[] = [];
+    for (const id of ids) {
+      this.mustHave(id);
+      const threads = await this.readComments(id);
+      if (!threads.length) continue;
+      out.push(await this.writeBranchComments(id, threads));
+    }
+    return out;
+  }
+
+  private async writeBranchComments(id: string, threads: CommentThread[]): Promise<string> {
+    const file = this.branchCommentsFile(id);
+    const json = JSON.stringify({ exhibit: id, threads }, null, 2) + '\n';
+    await mkdir(dirname(file), { recursive: true });
+    const readme = join(dirname(file), 'README.md');
+    if (!existsSync(readme)) await writeFile(readme, BRANCH_COMMENTS_README);
+    if ((await readFile(file, 'utf8').catch(() => '')) !== json) await writeFile(file, json);
+    await this.markSeen(id, sha256(json));
+    this.branchCommentsChecked.set(id, statSync(file).mtimeMs);
+    return file;
   }
 
   private async readComments(id: string): Promise<CommentThread[]> {
@@ -728,7 +860,7 @@ export class Store {
    * result. Comments are versioned with the store but are not exhibit versions.
    * In a repo they live only on the history ref, never in the working tree.
    */
-  updateComments<T>(id: string, summary: string, provenance: Provenance | undefined, fn: (threads: CommentThread[], latestVersion: string) => T, opts: { log?: boolean } = {}): Promise<T> {
+  updateComments<T>(id: string, summary: string, provenance: Provenance | undefined, fn: (threads: CommentThread[], latestVersion: string) => T, opts: { log?: boolean; mirror?: boolean } = {}): Promise<T> {
     return this.locked(async () => {
       this.mustHave(id);
       await this.commitExternalEdits(id);
@@ -739,6 +871,7 @@ export class Store {
       const json = JSON.stringify({ threads }, null, 2) + '\n';
       if (this.layout === 'repo') {
         await this.commitToRef(id, summary, provenance, { exhibit: false, comments: json });
+        if (this.commentsOnBranch && opts.mirror !== false) await this.writeBranchComments(id, threads);
       } else {
         await mkdir(join(this.root, 'comments'), { recursive: true });
         await writeFile(join(this.root, this.commentsRel(id)), json);
@@ -1038,6 +1171,21 @@ async function listFiles(dir: string): Promise<string[]> {
   await walk(dir, '');
   return out.sort();
 }
+
+function validThread(t: unknown): t is CommentThread {
+  const v = t as CommentThread;
+  return !!v && typeof v === 'object' && typeof v.id === 'string' && typeof v.status === 'string' && typeof v.createdAt === 'string' && typeof v.updatedAt === 'string' &&
+    Array.isArray(v.messages) && v.messages.length > 0 && v.messages.every((m) => m && typeof m.id === 'string' && typeof m.body === 'string' && typeof m.at === 'string' && m.author && typeof m.author.name === 'string');
+}
+
+/** The README in exhibits/.comments/. */
+export const BRANCH_COMMENTS_README = `# Exhibit comments on this branch
+
+Comment threads on the exhibits in this folder's parent, one \`<exhibit id>.json\` each.
+They are written by agents that can push only their branch (cloud and CI sessions), so their
+review questions reach the people who open the exhibits. arteffect folds them into each
+clone's exhibit history the next time it opens the repo; editing them by hand isn't needed.
+`;
 
 /** Two clones' threads on one exhibit, combined: every thread and message from both sides. */
 export function mergeThreads(a: CommentThread[], b: CommentThread[]): CommentThread[] {
