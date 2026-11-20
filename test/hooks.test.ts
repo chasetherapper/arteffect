@@ -185,6 +185,27 @@ describe('hooks install', () => {
     expect(await json('.cursor/hooks.json')).toEqual({ version: 1, hooks: {} });
   });
 
+  it('OpenCode plugin delivers to the newest idle session without seeing an idle event', async () => {
+    const cli = `node -e "process.stdout.write('comment for you')"`;
+    const r = await installHooks('opencode', { project, command: cli });
+    const mod = await import(r.file + '?t=' + Date.now());
+    const sent: { id: string; text: string }[] = [];
+    const client = {
+      session: {
+        list: async () => ({ data: [
+          { id: 'old', directory: project, time: { updated: 1 } },
+          { id: 'child', parentID: 'new', directory: project, time: { updated: 3 } },
+          { id: 'new', directory: project, time: { updated: 2 } },
+        ] }),
+        status: async () => ({ data: {} }),
+        promptAsync: async (a: { path: { id: string }; body: { parts: { text: string }[] } }) => void sent.push({ id: a.path.id, text: a.body.parts[0].text }),
+      },
+    };
+    await mod.ArteffectFeedback({ client, directory: project });
+    for (let i = 0; i < 60 && !sent.length; i++) await new Promise((res) => setTimeout(res, 100));
+    expect(sent[0]).toEqual({ id: 'new', text: 'comment for you' });
+  });
+
   it('writes and removes the OpenCode plugin', async () => {
     const r = await installHooks('opencode', { project, command: 'npx -y arteffect' });
     expect(r.file).toBe(join(project, '.opencode/plugin/arteffect.js'));

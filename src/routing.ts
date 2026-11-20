@@ -456,30 +456,46 @@ export interface RouteContext {
   liveOn: (exhibit: string) => Set<string>;
   /** The exhibit's owner key, if any. */
   ownerOf: (exhibit: string) => string | undefined;
+  /** When the person picked the owner in the viewer, if they did. */
+  ownerPickedAt?: (exhibit: string) => string | undefined;
   ledger: Record<string, DeliveryRecord>;
   now?: number;
 }
 
 /**
- * Who a person's message is meant for: the agents it @mentions (strict), or the agent
- * preferred for it (the one that took earlier messages in the thread, else the owner).
+ * Who a person's message is meant for: the agents it @mentions (strict), or those a message
+ * sent with it @mentions (the person's messages since the last agent reply count as one),
+ * or the thread starter's mentions; else the agent preferred for it (the one that took
+ * earlier messages in the thread, unless the person picked an owner since, else the owner).
  */
-export function targetOf(t: FeedbackItem, messageId: string, ctx: Pick<RouteContext, 'ownerOf' | 'ledger'>): { mentions: string[]; preferred?: string } {
+export function targetOf(t: FeedbackItem, messageId: string, ctx: Pick<RouteContext, 'ownerOf' | 'ownerPickedAt' | 'ledger'>): { mentions: string[]; preferred?: string } {
   const i = t.messages.findIndex((m) => m.id === messageId);
   const m = t.messages[i];
   const mentions = m ? mentionsIn(m.body) : [];
   if (mentions.length) return { mentions };
+  // The burst this message belongs to: the person's messages since the last agent message.
+  let from = i;
+  while (from > 0 && t.messages[from - 1].author.kind === 'person') from--;
+  let to = i;
+  while (to + 1 < t.messages.length && t.messages[to + 1].author.kind === 'person') to++;
+  const burst = [...new Set(t.messages.slice(from, to + 1).flatMap((x) => (x.author.kind === 'person' ? mentionsIn(x.body) : [])))];
+  if (burst.length) return { mentions: burst };
   // A reply in a thread follows the mentions of the message that started it.
   const first = t.messages.find((x) => x.author.kind === 'person');
   const firstMentions = first && first.id !== messageId ? mentionsIn(first.body) : [];
   if (firstMentions.length) return { mentions: firstMentions };
-  // The agent that took earlier messages in this thread keeps it.
+  const owner = ctx.ownerOf(t.exhibit.id);
+  const pickedAt = ctx.ownerPickedAt?.(t.exhibit.id);
+  // The agent that took earlier messages in this thread keeps it, unless the person picked
+  // an owner after that.
   for (let j = i - 1; j >= 0; j--) {
     const r = ctx.ledger[t.messages[j].id];
     const k = agentKey(r?.to);
-    if (k) return { mentions: [], preferred: k };
+    if (!k) continue;
+    if (pickedAt && r?.at && r.at < pickedAt) break;
+    return { mentions: [], preferred: k };
   }
-  return { mentions: [], preferred: ctx.ownerOf(t.exhibit.id) };
+  return { mentions: [], preferred: owner };
 }
 
 /** Whether `me` may take this person message now. */
