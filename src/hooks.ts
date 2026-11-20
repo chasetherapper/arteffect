@@ -402,7 +402,8 @@ async function installAgentsMd(file: string, cli: string, remove: boolean): Prom
 /**
  * The OpenCode plugin. When a session goes idle, and every few seconds while it stays
  * idle, it asks arteffect for comments no agent has picked up and sends them into the
- * session with `promptAsync`, which starts a new turn.
+ * session with `promptAsync`, which starts a new turn. It doesn't rely on seeing the idle
+ * event: it finds the newest top-level session and asks OpenCode for its status.
  */
 export function openCodePlugin(cli: string): string {
   return `// Written by \`arteffect hooks install --agent opencode\`. Remove it with --remove.
@@ -427,10 +428,32 @@ export const ArteffectFeedback = async ({ client, directory }) => {
       p.stdin.end(JSON.stringify({ session_id: session, cwd: directory }));
     });
 
+  // The session the person talks to, when no session.idle has named it yet (say the
+  // plugin loaded after OpenCode was already idle): the newest top-level session here.
+  const discover = async () => {
+    const r = await client.session.list().catch(() => undefined);
+    const roots = (r?.data ?? []).filter((s) => !s.parentID && (!s.directory || s.directory === directory));
+    roots.sort((a, b) => (b.time?.updated ?? 0) - (a.time?.updated ?? 0));
+    return roots[0]?.id;
+  };
+  // Asks OpenCode whether the session is idle, so a missed event doesn't stall delivery.
+  // Its status list only holds sessions that are busy or retrying.
+  const idleNow = async () => {
+    if (!client.session.status) return idle;
+    const r = await client.session.status().catch(() => undefined);
+    if (!r?.data) return idle;
+    const s = r.data[session];
+    return !s || s.type === 'idle';
+  };
+
   const deliver = async () => {
-    if (!session || !idle || running) return;
+    if (running) return;
     running = true;
     try {
+      if (!session) session = await discover();
+      if (!session) return;
+      if (!idle) idle = await idleNow();
+      if (!idle) return;
       const text = await check();
       if (!text) return;
       idle = false;

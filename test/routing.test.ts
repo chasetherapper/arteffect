@@ -111,6 +111,34 @@ describe('routing comments to one agent', () => {
     expect(() => setOwner(id, 'nobody')).toThrow(/Unknown agent/);
   });
 
+  it('sends a message without a mention to the agent mentioned in the same burst', async () => {
+    listening('claude-code');
+    const t = await addComment(ws, id, { body: 'make it red everywhere', author: chase });
+    const { updateThread } = await import('../src/comments.js');
+    await updateThread(ws, id, t.id, { author: chase, body: '@OpenCode' });
+    expect((await claimFeedback(ws, { agent: 'claude-code' })).count).toBe(0);
+    advance(OWNER_GRACE_MS + 1000);
+    expect((await claimFeedback(ws, { agent: 'claude-code' })).count).toBe(0);
+    expect((await claimFeedback(ws, { agent: 'opencode' })).count).toBe(2);
+  });
+
+  it('prefers an owner the person picked over an agent that had the thread before', async () => {
+    listening('opencode');
+    listening('claude-code');
+    const t = await addComment(ws, id, { body: 'make the logo red', author: chase });
+    expect((await claimFeedback(ws, { agent: 'claude-code' })).count).toBe(0);
+    advance(OWNER_GRACE_MS + 1000);
+    expect((await claimFeedback(ws, { agent: 'claude-code' })).count).toBe(1);
+    const { updateThread } = await import('../src/comments.js');
+    await updateThread(ws, id, t.id, { author: { kind: 'agent', name: 'claude-code' }, body: 'Done', status: 'addressed' });
+    advance(1000);
+    setOwner(id, 'opencode');
+    advance(1000);
+    await updateThread(ws, id, t.id, { author: chase, body: 'on every artboard too' });
+    expect((await claimFeedback(ws, { agent: 'claude-code' })).count).toBe(0);
+    expect((await claimFeedback(ws, { agent: 'opencode' })).count).toBe(1);
+  });
+
   it('hands nothing to a stopped session', async () => {
     await addComment(ws, id, { body: 'make it red', author: chase });
     stopSession({ agent: 'claude-code', session: 'abc' });

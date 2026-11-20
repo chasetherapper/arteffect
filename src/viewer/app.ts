@@ -3224,6 +3224,7 @@ document.addEventListener('keydown', (e) => {
     return;
   }
   if (e.target.closest('textarea, input, select')) return;
+  if (e.key === 'Escape' && cv.menu === 'agents' && cv.ownerOpen) { cv.ownerOpen = false; return paintMenus(); }
   if (e.key === 'Escape' && cv.menu) { cv.menu = null; return paintMenus(); }
   const k = e.key.toLowerCase();
   if (k === '/' && horizontal()) { e.preventDefault(); togglePicker(true); return; }

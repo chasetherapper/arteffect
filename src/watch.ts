@@ -186,6 +186,8 @@ export interface PlanInput {
   resumable?: (agent: string, session: string, cwd: string) => boolean;
   /** Each exhibit's owner (an agent key), picked by a person or the last agent that saved it. */
   ownerOf?: (exhibit: string) => string | undefined;
+  /** When the person picked the exhibit's owner, if they did. */
+  ownerPickedAt?: (exhibit: string) => string | undefined;
   /** Sessions the person stopped in the viewer: never woken, and not counted as live. */
   stopped?: StoppedSession[];
   /** Which exhibits to wake for (default: all). */
@@ -221,7 +223,7 @@ export function planWakes(input: PlanInput): WakePlan[] {
     const repos = (store === 'repo' && input.repoPath ? [input.repoPath] : (input.repos[exhibit] ?? [])).map(canonical);
     // Who the comments are for: the agents the first one @mentions (only they may take it),
     // else the agent that has the thread or owns the exhibit (preferred, not required).
-    const target = targetOf(waiting[0].t, waiting[0].msgs[0].id, { ownerOf: input.ownerOf ?? (() => undefined), ledger: input.ledger });
+    const target = targetOf(waiting[0].t, waiting[0].msgs[0].id, { ownerOf: input.ownerOf ?? (() => undefined), ownerPickedAt: input.ownerPickedAt, ledger: input.ledger });
     const liveHere = new Set(running.filter((p) => repos.includes(canonical(p.repo!))).map((p) => agentKey(p.agent) ?? 'agent'));
     // A live agent that may take the comment gets it itself (hook, channel or feedback check).
     if (target.mentions.length ? target.mentions.some((k) => liveHere.has(k)) : liveHere.size) continue;
@@ -429,6 +431,7 @@ export function startWatcher(
       threads,
       ledger,
       ownerOf: (id) => ownerKeys.get(id),
+      ownerPickedAt: (id) => owners[id]?.at,
       stopped: readStopped(home),
       presence: livePresence(home),
       repos: await exhibitRepos(),

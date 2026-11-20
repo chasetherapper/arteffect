@@ -258,7 +258,7 @@ async function router(ws: Workspace, items: FeedbackItem[], records: Record<stri
     const repo = storeOf.get(id) === 'repo' ? (ws.storeFor(id).repoRoot ?? ws.repoPath) : undefined;
     return repo ? [repo] : (repos[id] ?? []);
   });
-  const ctx = { liveOn, ownerOf: (id: string) => ownerMap.get(id), ledger: records };
+  const ctx = { liveOn, ownerOf: (id: string) => ownerMap.get(id), ownerPickedAt: (id: string) => owners[id]?.at, ledger: records };
   return (t: FeedbackItem, messageId: string) => mayTake(t, messageId, to, ctx);
 }
 
