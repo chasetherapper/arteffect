@@ -2,7 +2,7 @@ import { exec, execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, openSync, readdirSync, readFileSync, readSync, closeSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { tildify } from './config.js';
 import { deliveries, LEASE_MS, releaseFeedback } from './delivery.js';
@@ -232,6 +232,7 @@ async function find(o: HealthOptions = {}): Promise<Found[]> {
 
   // Agent by agent: connected, hooks there and current, OpenCode's plugin loading.
   const clis = new Map<string, AgentInstall[]>();
+  const userWide: { a: AgentInstall; cli: string }[] = [];
   for (const a of agents) {
     const name = nameOf(a);
     const reconnect = (argv?: string[]) => async () => {
@@ -262,7 +263,7 @@ async function find(o: HealthOptions = {}): Promise<Found[]> {
         agent: a.id,
         level: 'problem',
         title: loadError ? `${name} plugin won't load` : `${name} ${what} ${a.kind === 'opencode' ? 'is' : 'are'} out of date`,
-        detail: loadError ? `OpenCode's log says: ${loadError}` : `They differ from what this arteffect installs.`,
+        detail: loadError ? `OpenCode's log says: ${loadError}` : `Doesn't match what this version of arteffect installs.`,
         changes: [`Rewrite arteffect's ${what} in ${tildify(hookFile(a))}`],
         command: fixCmd(`${a.id}:hooks`),
         fixable: true,
@@ -272,10 +273,22 @@ async function find(o: HealthOptions = {}): Promise<Found[]> {
         },
       });
     }
-    if (o.notes && a.kind === 'claude-code') {
-      const env = a.configDir === join(homedir(), '.claude') ? '' : `CLAUDE_CONFIG_DIR=${shellJoin([a.configDir])} `;
-      out.push({ id: `${a.id}:user-wide`, agent: a.id, level: 'note', title: `${name} hooks are on for every session`, detail: 'Any Claude Code session on this computer can pick up comments meant for Claude Code. To keep them to one project, install the hooks in that repo instead.', changes: [], command: `${env}${cli} hooks install --agent claude-code --user --remove && cd <repo> && ${cli} hooks install --agent claude-code`, fixable: false });
-    }
+    if (o.notes && a.kind === 'claude-code') userWide.push({ a, cli });
+  }
+  // One note for every Claude Code profile with user-wide hooks, not one each.
+  if (userWide.length) {
+    const [{ a: first, cli }] = userWide;
+    const env = (a: AgentInstall) => (a.configDir === join(homedir(), '.claude') ? '' : `CLAUDE_CONFIG_DIR=${shellJoin([a.configDir])} `);
+    const others = userWide.slice(1).map(({ a }) => a.profile ?? basename(a.configDir));
+    out.push({
+      id: 'claude-code:user-wide',
+      level: 'note',
+      title: `Claude Code hooks are on for every session${userWide.length > 1 ? ` (${userWide.length} profiles)` : ''}`,
+      detail: `Any Claude Code session on this computer can pick up comments meant for Claude Code. To keep them to one project, take them out of the user settings and install them in that repo.${others.length ? ` Repeat with CLAUDE_CONFIG_DIR set for the ${others.join(', ')}.` : ''}`,
+      changes: [],
+      command: `${env(first)}${cli} hooks install --agent claude-code --user --remove && cd <repo> && ${cli} hooks install --agent claude-code`,
+      fixable: false,
+    });
   }
 
   // The arteffect each distinct hook command runs: does it start, and is it current?
