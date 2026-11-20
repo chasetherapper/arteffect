@@ -116,6 +116,11 @@ arteffect comment add <id> "Fix the typo in the title" --type proposal \
   --file index.html --find "Pricng" --replace "Pricing" --agent <your-name>
 ```
 
+Pin a comment with `--page <id> --board <id>` plus `--selector <css>` (the element) or
+`--x 0.4 --y 0.2` (a point, as fractions of the artboard). In a cloud or CI session the
+comment is also written to `exhibits/.comments/<id>.json`: commit and push that file with
+your branch, or the person never sees it.
+
 A proposal with `--find/--replace` is an exact edit the person can approve in the viewer,
 which saves it as a new version. Don't use comments for changes the person already asked
 for: make those directly.

@@ -286,7 +286,11 @@ export const GUIDES: Guide[] = [
       'List them in canvas.json as artboards; "mode": "interactive" is the default.',
       'Link screens with <a href="b.html"> (another board\'s file) or href="#board:<id>"; in the Play tool the canvas moves there.',
     ],
-    rules: ['Scripts run inside each board, sandboxed, with no network unless listed.', 'Every artboard file must exist; artboard ids are unique across the board.'],
+    rules: [
+      'Scripts run inside each board, sandboxed, with no network unless listed.',
+      'Every artboard file must exist; artboard ids are unique across the board.',
+      'Give inline <svg> icons a width and height (or CSS size): unsized, they fill the whole width.',
+    ],
     example: {
       files: {
         'canvas.json': JSON.stringify({ pages: [{ id: 'main', name: 'Signup', artboards: [board('start', 'Start', 'boards/start.html', 0, 'interactive'), board('done', 'Done', 'boards/done.html', 720, 'interactive')] }] }, null, 2) + '\n',

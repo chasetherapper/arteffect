@@ -150,8 +150,31 @@ export const INSPECT_JS = String.raw`(() => {
     else { box.remove(); style.remove(); last = null; }
   }
 
+  // Where comments pinned to an element (by an agent, with a selector but no point) belong:
+  // a spot just inside the element, as fractions of this page. Pages that build themselves
+  // with script get a few seconds to do it.
+  function locate(selectors, tries) {
+    const at = {}, missing = [];
+    for (const sel of selectors) {
+      let el = null;
+      try { el = document.querySelector(sel); } catch {}
+      const r = el && el.getBoundingClientRect();
+      if (!r || (!r.width && !r.height)) { missing.push(sel); continue; }
+      const w = innerWidth || 1, h = innerHeight || 1;
+      at[sel] = { x: Math.max(0, Math.min(1, (r.left + Math.min(r.width / 2, 18)) / w)), y: Math.max(0, Math.min(1, (r.top + Math.min(r.height / 2, 18)) / h)) };
+    }
+    if (Object.keys(at).length) post({ type: 'located', at });
+    if (missing.length && tries > 0) setTimeout(() => locate(missing, tries - 1), 600);
+  }
+
   window.addEventListener('message', (e) => {
     if (e.source !== window.parent || !e.data || e.data.arteffect !== 1) return;
+    if (e.data.type === 'locate' && Array.isArray(e.data.selectors)) {
+      const sels = e.data.selectors.filter((x) => typeof x === 'string').slice(0, 200);
+      if (document.readyState === 'complete') locate(sels, 5);
+      else window.addEventListener('load', () => locate(sels, 5), { once: true });
+      return;
+    }
     if (e.data.type === 'mode') { play = !!e.data.play; boards = e.data.boards && typeof e.data.boards === 'object' ? e.data.boards : {}; setMode(e.data.comment, e.data.wheel, e.data.overlay); }
   });
 
