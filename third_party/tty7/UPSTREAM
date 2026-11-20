@@ -1,0 +1,14 @@
+Upstream:  https://github.com/l0ng-ai/tty7
+Commit:    5cc39fd486becd36425691184f98beb56ec4d8a2 (2026-11-21, "fix(ssh): close the session a timed-out handshake leaves behind (#1341)")
+License:   Apache-2.0 (LICENSE in this directory, copied from the upstream root)
+Copied:    crates/tty7-core -> tty7-core/ (verbatim, via `git archive`)
+
+Vendored per decision D11 in arteffect's design notes. To pull upstream fixes, diff
+upstream's crates/tty7-core between the commit above and the new one, apply it here,
+re-apply the patches below, and update this file.
+
+Patches (keep this list small and current):
+1. tty7-core/Cargo.toml: workspace-inherited keys (version, edition, anyhow, log,
+   serde, serde_json, smallvec, smol, lints) spelled out with upstream's values, so
+   the crate builds inside arteffect's workspace. The russh [patch.crates-io] pin
+   moved to arteffect's root Cargo.toml unchanged.

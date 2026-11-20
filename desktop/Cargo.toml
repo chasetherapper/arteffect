@@ -22,7 +22,3 @@ open = "5"
 [target.'cfg(unix)'.dependencies]
 signal-hook = "0.3"
 
-[profile.release]
-codegen-units = 1
-lto = true
-strip = true
