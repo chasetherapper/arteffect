@@ -3,6 +3,7 @@ import { realpathSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { agentInbox, type FeedbackItem } from './comments.js';
 import { homeStorePath, type Workspace } from './workspace.js';
+import { callerStopped, liveOnFactory, mayTake, OWNER_HISTORY, ownerOf, readOwners, readStopped } from './routing.js';
 
 /**
  * Which comments have already been handed to an agent, so each one reaches an agent
@@ -163,11 +164,11 @@ async function withLock<T>(lock: string, fn: () => Promise<T>): Promise<T> {
   }
 }
 
-function pendingIn(items: FeedbackItem[], ledger: Record<string, DeliveryRecord>) {
+function pendingIn(items: FeedbackItem[], ledger: Record<string, DeliveryRecord>, may?: (t: FeedbackItem, messageId: string) => boolean) {
   const threads: FeedbackItem[] = [];
   const ids: string[] = [];
   for (const t of items) {
-    const fresh = t.messages.filter((m) => m.author.kind === 'person' && !isHeld(ledger[m.id]));
+    const fresh = t.messages.filter((m) => m.author.kind === 'person' && !isHeld(ledger[m.id]) && (!may || may(t, m.id)));
     if (!fresh.length) continue;
     threads.push(t);
     ids.push(...fresh.map((m) => m.id));
@@ -194,16 +195,20 @@ export async function claimFeedback(
   ws: Workspace,
   to: { agent: string; session?: string },
   filter?: (t: FeedbackItem) => boolean,
-  opts: { scoped?: boolean } = {},
+  opts: { scoped?: boolean; route?: boolean } = {},
 ): Promise<Handover> {
   const { ledger, lock } = paths();
   await mkdir(homeStorePath(), { recursive: true });
   // Unless told otherwise, an agent only gets comments on its own project's exhibits.
   const scope = opts.scoped !== false && ws.repoPath ? await forRepo(ws.repoPath) : undefined;
+  // A session the person stopped in the viewer takes nothing.
+  const stopped = readStopped();
+  if (callerStopped(stopped, to.session)) return { threads: [], count: 0, ids: [] };
   return withLock(lock, async () => {
     const records = await readLedger(ledger);
     const items = (await agentInbox(ws)).filter((t) => (!filter || filter(t)) && (!scope || scope(t)));
-    const { threads, ids } = pendingIn(items, records);
+    const may = opts.route === false ? undefined : await router(ws, items, records, to);
+    const { threads, ids } = pendingIn(items, records, may);
     if (!ids.length) return { threads, count: 0, ids };
     const now = Date.now();
     const at = new Date(now).toISOString();
@@ -218,6 +223,43 @@ export async function claimFeedback(
     for (const t of threads) epochs[t.id] = Math.max(...t.messages.map((m) => (ids.includes(m.id) ? records[m.id].epoch! : 1)));
     return { threads, count: ids.length, ids, epochs };
   });
+}
+
+/**
+ * Whether `to` should be told about a thread now: it has person messages nobody holds
+ * that the routing rules give to `to`, and `to` isn't stopped. Changes nothing; the MCP
+ * server's comment push asks this so a comment meant for another agent isn't pushed.
+ */
+export async function isFor(ws: Workspace, to: { agent: string; session?: string }, threadId: string): Promise<boolean> {
+  if (callerStopped(readStopped(), to.session)) return false;
+  const records = await readLedger(paths().ledger);
+  const items = (await agentInbox(ws)).filter((t) => t.id === threadId);
+  const may = await router(ws, items, records, to);
+  return pendingIn(items, records, may).ids.length > 0;
+}
+
+/**
+ * The routing rules (see routing.ts) for one claimer: @mentions, then the thread's holder
+ * or the exhibit's owner while it runs, then anyone. Reads owners and history only for
+ * exhibits with comments waiting.
+ */
+async function router(ws: Workspace, items: FeedbackItem[], records: Record<string, DeliveryRecord>, to: { agent: string; session?: string }) {
+  const waiting = new Set(items.filter((t) => t.messages.some((m) => m.author.kind === 'person' && !isHeld(records[m.id]))).map((t) => t.exhibit.id));
+  if (!waiting.size) return undefined;
+  const owners = readOwners();
+  const repos = await readRepos();
+  const ownerMap = new Map<string, string | undefined>();
+  for (const id of waiting) {
+    const history = owners[id] ? [] : await ws.storeFor(id).history(id, OWNER_HISTORY).catch(() => []);
+    ownerMap.set(id, ownerOf(id, history, owners)?.agent);
+  }
+  const storeOf = new Map(items.map((t) => [t.exhibit.id, t.exhibit.store]));
+  const liveOn = liveOnFactory((id) => {
+    const repo = storeOf.get(id) === 'repo' ? (ws.storeFor(id).repoRoot ?? ws.repoPath) : undefined;
+    return repo ? [repo] : (repos[id] ?? []);
+  });
+  const ctx = { liveOn, ownerOf: (id: string) => ownerMap.get(id), ledger: records };
+  return (t: FeedbackItem, messageId: string) => mayTake(t, messageId, to, ctx);
 }
 
 async function writeLedger(ledger: string, records: Record<string, DeliveryRecord>): Promise<void> {

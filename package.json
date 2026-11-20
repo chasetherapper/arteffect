@@ -13,6 +13,7 @@
     "dist",
     "schema",
     "docs",
+    "!docs/images",
     "skills"
   ],
   "engines": {

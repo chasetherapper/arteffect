@@ -9,6 +9,8 @@ import { cliCommand } from './hooks.js';
 import { livePresence, type Presence } from './presence.js';
 import { reconnectConfig, sessionResumable, shellLine, terminalArgv, WAKE_VISIBLE } from './reconnect.js';
 import { homeStorePath, type Workspace } from './workspace.js';
+import { agentKey } from './agent-names.js';
+import { isStopped, OWNER_HISTORY, ownerOf, readOwners, readStopped, targetOf, type StoppedSession } from './routing.js';
 
 /**
  * `arteffect watch`: wakes a stopped agent when someone comments. Comment push, the MCP
@@ -135,9 +137,10 @@ export function setWakeVisible(on: boolean): WatchConfig {
 }
 
 /** The fixed prompt a resumed agent gets: where to look, not what was said. */
-export function wakePrompt(exhibit: string, threads: string[], cli = cliCommand()): string {
+export function wakePrompt(exhibit: string, threads: string[], cli = cliCommand(), agent?: string): string {
   const which = threads.length === 1 ? `thread ${threads[0]}` : `threads ${threads.join(', ')}`;
-  return `New feedback on arteffect exhibit ${exhibit} (${which}). Run \`${cli} feedback check\` to read it, then make the change and reply in the thread as it describes.`;
+  const as = agent && SAFE_ID.test(agent) ? ` --agent ${agent}` : '';
+  return `New feedback on arteffect exhibit ${exhibit} (${which}). Run \`${cli} feedback check${as}\` to read it, then make the change and reply in the thread as it describes.`;
 }
 
 /** Fills a resume command's placeholders. Only values from `vars` go in; the template comes from config. */
@@ -181,6 +184,10 @@ export interface PlanInput {
   visible?: { terminal?: string | string[]; platform?: NodeJS.Platform };
   /** Whether the agent still has a session (default: assume it does). */
   resumable?: (agent: string, session: string, cwd: string) => boolean;
+  /** Each exhibit's owner (an agent key), picked by a person or the last agent that saved it. */
+  ownerOf?: (exhibit: string) => string | undefined;
+  /** Sessions the person stopped in the viewer: never woken, and not counted as live. */
+  stopped?: StoppedSession[];
   /** Which exhibits to wake for (default: all). */
   watched?: (exhibit: string) => boolean;
   now?: number;
@@ -196,7 +203,8 @@ export interface PlanInput {
 export function planWakes(input: PlanInput): WakePlan[] {
   const now = input.now ?? Date.now();
   const grace = input.graceMs ?? DEFAULT_GRACE_MS;
-  const live = new Set(input.presence.filter((p) => p.repo).map((p) => canonical(p.repo!)));
+  const stopped = input.stopped ?? [];
+  const running = input.presence.filter((p) => p.repo && !isStopped(stopped, p));
   const byExhibit = new Map<string, FeedbackItem[]>();
   for (const t of input.threads) byExhibit.set(t.exhibit.id, [...(byExhibit.get(t.exhibit.id) ?? []), t]);
 
@@ -211,27 +219,39 @@ export function planWakes(input: PlanInput): WakePlan[] {
 
     const store = threads[0].exhibit.store;
     const repos = (store === 'repo' && input.repoPath ? [input.repoPath] : (input.repos[exhibit] ?? [])).map(canonical);
-    // A live agent on this project gets the comment itself (hook, channel or feedback check).
-    if (repos.some((r) => live.has(r))) continue;
+    // Who the comments are for: the agents the first one @mentions (only they may take it),
+    // else the agent that has the thread or owns the exhibit (preferred, not required).
+    const target = targetOf(waiting[0].t, waiting[0].msgs[0].id, { ownerOf: input.ownerOf ?? (() => undefined), ledger: input.ledger });
+    const liveHere = new Set(running.filter((p) => repos.includes(canonical(p.repo!))).map((p) => agentKey(p.agent) ?? 'agent'));
+    // A live agent that may take the comment gets it itself (hook, channel or feedback check).
+    if (target.mentions.length ? target.mentions.some((k) => liveHere.has(k)) : liveHere.size) continue;
 
-    // The last session that took comments on this exhibit, from an agent we know how to resume.
-    let last: DeliveryRecord | undefined;
+    // The last session that took comments on this exhibit, from an agent we know how to
+    // resume: a mentioned agent's if the comment names one, else the preferred agent's if it
+    // has one, else anyone's.
+    const stoppedSessions = new Set(stopped.map((s) => s.session).filter(Boolean));
+    const cands: DeliveryRecord[] = [];
     for (const t of threads) {
       for (const m of t.messages) {
         const r = input.ledger[m.id];
-        if (!r?.session || !input.resume[r.to] || !SAFE_ID.test(r.session)) continue;
+        if (!r?.session || !input.resume[r.to] || !SAFE_ID.test(r.session) || stoppedSessions.has(r.session)) continue;
         // A session the agent no longer has can't be resumed; skip it rather than fail five times.
         if (input.resumable && !input.resumable(r.to, r.session, r.repo ?? input.repoPath ?? '')) continue;
-        if (!last || r.at > last.at) last = r;
+        cands.push(r);
       }
     }
+    const newest = (list: DeliveryRecord[]) => list.reduce<DeliveryRecord | undefined>((m, r) => (!m || r.at > m.at ? r : m), undefined);
+    const of = (keys: string[]) => cands.filter((r) => keys.includes(agentKey(r.to) ?? r.to));
+    const last = target.mentions.length ? newest(of(target.mentions)) : newest(target.preferred ? of([target.preferred]) : []) ?? newest(cands);
     if (!last) continue;
     const repo = last.repo ?? repos[0];
     if (!repo) continue;
-    if (live.has(canonical(repo))) continue;
+    // Someone live in the session's own folder who may take it gets it there.
+    const liveThere = new Set(running.filter((p) => canonical(p.repo!) === canonical(repo)).map((p) => agentKey(p.agent) ?? 'agent'));
+    if (target.mentions.length ? target.mentions.some((k) => liveThere.has(k)) : liveThere.size) continue;
 
     const ids = waiting.map((x) => x.t.id);
-    const prompt = wakePrompt(exhibit, ids, input.cli);
+    const prompt = wakePrompt(exhibit, ids, input.cli, agentKey(last.to) ?? last.to);
     plans.push({
       exhibit,
       threads: ids,
@@ -396,9 +416,20 @@ export function startWatcher(
     if (!watchActive(cfg) || !resume || !Object.keys(resume).length) return [];
     await mkdir(home, { recursive: true }).catch(() => {});
     if (!holdLock()) return [];
+    const threads = await listFeedback(ws, { status: 'all' });
+    const ledger = await deliveries();
+    // Owners only matter where comments wait; the default owner needs the exhibit's history.
+    const owners = readOwners();
+    const ownerKeys = new Map<string, string | undefined>();
+    for (const id of new Set(threads.filter((t) => t.messages.some((m) => m.author.kind === 'person' && !isHeld(ledger[m.id]))).map((t) => t.exhibit.id))) {
+      const history = owners[id] ? [] : await ws.storeFor(id).history(id, OWNER_HISTORY).catch(() => []);
+      ownerKeys.set(id, ownerOf(id, history, owners)?.agent);
+    }
     const plans = planWakes({
-      threads: await listFeedback(ws, { status: 'all' }),
-      ledger: await deliveries(),
+      threads,
+      ledger,
+      ownerOf: (id) => ownerKeys.get(id),
+      stopped: readStopped(home),
       presence: livePresence(home),
       repos: await exhibitRepos(),
       repoPath: ws.repoPath,
