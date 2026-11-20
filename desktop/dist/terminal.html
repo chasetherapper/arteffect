@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>arteffect terminal</title>
+<link rel="stylesheet" href="terminal/xterm.css">
+<style>
+  :root { --bg: #fbfbfa; --muted: #74746f; --line: #e6e6e3; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #141413; --muted: #9a9a94; --line: #2c2c2a; } }
+  html, body { height: 100%; margin: 0; background: var(--bg); overflow: hidden; }
+  body { display: flex; flex-direction: column; }
+  #term { flex: 1; min-height: 0; padding: 4px 0 0 6px; box-sizing: border-box; }
+  #status { font: 11px/20px ui-sans-serif, system-ui, sans-serif; color: var(--muted); padding: 0 8px; border-top: 1px solid var(--line); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+</style>
+</head>
+<body>
+  <div id="term"></div>
+  <div id="status">connecting…</div>
+  <script type="module" src="terminal/terminal.js"></script>
+</body>
+</html>

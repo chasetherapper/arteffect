@@ -7,6 +7,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod server;
+mod terminal;
 mod watch;
 
 use std::sync::Mutex;
@@ -29,9 +30,18 @@ struct State {
 }
 
 fn main() {
+    // Before any thread starts: pin tty7-core to arteffect's session dir and drop
+    // inherited TTY7* variables, so the app never reaches a real tty7's daemon.
+    if let Err(e) = arteffect_session::isolate(None) {
+        eprintln!("terminal sessions unavailable: {e:#}");
+    }
     tauri::Builder::default()
         // A second launch (e.g. `arteffect-desktop <exhibit>`) focuses this one instead.
         .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
+            if wants_terminal(&argv) {
+                terminal::open_window(app);
+                return;
+            }
             show(app);
             if let Some(id) = exhibit_arg(&argv) {
                 open_exhibit(app, &id);
@@ -39,6 +49,15 @@ fn main() {
         }))
         .plugin(tauri_plugin_notification::init())
         .manage(State::default())
+        .manage(terminal::Terms::default())
+        .invoke_handler(tauri::generate_handler![
+            terminal::term_open,
+            terminal::term_input,
+            terminal::term_input_bytes,
+            terminal::term_resize,
+            terminal::term_bench_config,
+            terminal::term_bench_report
+        ])
         .setup(|app| {
             let handle = app.handle().clone();
             stop_server_on_signals(&handle);
@@ -73,6 +92,9 @@ fn main() {
                 Ok(r) => r?,
                 Err(_) => eprintln!("No system tray available; continuing without it."),
             }
+            if wants_terminal(&std::env::args().collect::<Vec<_>>()) {
+                terminal::open_window(&handle);
+            }
 
             std::thread::spawn(move || match server::connect() {
                 Ok(s) => {
@@ -98,11 +120,15 @@ fn main() {
         .on_window_event(|window, event| match event {
             // On macOS closing the window keeps the app in the menu bar, so
             // agent replies still notify. Quit from the menu or with Cmd+Q.
-            WindowEvent::CloseRequested { api, .. } if cfg!(target_os = "macos") => {
+            WindowEvent::CloseRequested { api, .. } if cfg!(target_os = "macos") && window.label() == "main" => {
                 api.prevent_close();
                 let _ = window.hide();
             }
-            WindowEvent::Focused(true) => {
+            // The terminal window closing detaches its pane; the shell lives on.
+            WindowEvent::Destroyed if window.label() == terminal::WINDOW => {
+                terminal::window_gone(window.app_handle(), window.label());
+            }
+            WindowEvent::Focused(true) if window.label() == "main" => {
                 let app = window.app_handle();
                 let state = app.state::<State>();
                 *state.unread.lock().unwrap() = 0;
@@ -199,6 +225,12 @@ fn exhibit_arg(argv: &[String]) -> Option<String> {
         .cloned()
 }
 
+/// `--terminal` (or ARTEFFECT_TERMINAL=1) opens the terminal window; run it again
+/// to reopen the window after closing it.
+fn wants_terminal(argv: &[String]) -> bool {
+    argv.iter().skip(1).any(|a| a == "--terminal") || std::env::var_os("ARTEFFECT_TERMINAL").is_some_and(|v| v == "1")
+}
+
 fn show(app: &AppHandle) {
     if let Some(w) = app.get_webview_window("main") {
         let _ = w.show();
@@ -275,6 +307,7 @@ fn tray_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
         }
     }
     menu.append(&PredefinedMenuItem::separator(app)?)?;
+    menu.append(&MenuItem::with_id(app, "terminal", "Open terminal", true, None::<&str>)?)?;
     menu.append(&MenuItem::with_id(app, "browser", "Open in browser", true, None::<&str>)?)?;
     menu.append(&MenuItem::with_id(app, "quit", "Quit arteffect", true, Some("CmdOrCtrl+Q"))?)?;
     Ok(menu)
@@ -294,6 +327,7 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
         .tooltip(tooltip(app))
         .on_menu_event(|app, e| match e.id().as_ref() {
             "open" => show(app),
+            "terminal" => terminal::open_window(app),
             "browser" => {
                 if let Some(url) = app.state::<State>().url.lock().unwrap().clone() {
                     let _ = open::that_detached(url);

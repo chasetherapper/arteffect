@@ -100,6 +100,7 @@ dependencies = [
 name = "arteffect-desktop"
 version = "0.1.0"
 dependencies = [
+ "arteffect-session",
  "open",
  "serde",
  "serde_json",
@@ -108,6 +109,7 @@ dependencies = [
  "tauri-build",
  "tauri-plugin-notification",
  "tauri-plugin-single-instance",
+ "tty7-core",
  "ureq",
 ]
 

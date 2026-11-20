@@ -1,0 +1,266 @@
+//! In-app terminal (TTY7 spike, M0): one xterm.js pane in the `terminal` window,
+//! backed by a pane in the arteffect session daemon (`crates/session`).
+//!
+//! Data path (TTY7-ARCH §2): the page calls `term_open` with an `ipc::Channel`;
+//! we find the pane this app owns (or spawn one), attach as its controller, and
+//! forward its output over the channel as raw bytes. Keystrokes and resizes come
+//! back through `term_input` / `term_resize`. Closing the window detaches; the
+//! shell keeps running in the daemon, and the next `term_open` reattaches to it.
+//!
+//! Channel messages are one tag byte then a payload:
+//! `0` output bytes, `1` size echo (`cols:u16 rows:u16` LE), `2` exited
+//! (`code:i32` LE), `3` attached (`pane:u64` LE; the page resets before replay).
+
+use std::collections::HashMap;
+use std::sync::mpsc;
+use std::sync::Mutex;
+
+use tauri::ipc::{Channel, InvokeResponseBody};
+use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindowBuilder};
+use tty7_core::client::{DaemonMsg, PaneClient, PaneInput, PaneOutput, WinSize};
+
+/// The label of the terminal window, and the only webview allowed to drive panes.
+pub const WINDOW: &str = "terminal";
+
+/// Panes this app spawns carry this owner, so a relaunch finds them again.
+const OWNER: &str = "arteffect-desktop";
+
+/// Coalesce output into one channel message up to this size. Each message is a
+/// JS callback plus a fetch, so fewer, larger ones keep `cat` from drowning the IPC.
+const MAX_BATCH: usize = 512 * 1024;
+
+enum Cmd {
+    Input(Vec<u8>),
+    Resize(WinSize),
+    Detach,
+}
+
+#[derive(Default)]
+pub struct Terms {
+    live: Mutex<HashMap<String, mpsc::Sender<Cmd>>>,
+}
+
+/// Open (or focus) the terminal window.
+pub fn open_window(app: &AppHandle) {
+    if let Some(w) = app.get_webview_window(WINDOW) {
+        let _ = w.show();
+        let _ = w.unminimize();
+        let _ = w.set_focus();
+        return;
+    }
+    let built = WebviewWindowBuilder::new(app, WINDOW, WebviewUrl::App("terminal.html".into()))
+        .title("arteffect terminal")
+        .inner_size(960.0, 620.0)
+        .min_inner_size(320.0, 200.0)
+        .build();
+    if let Err(e) = built {
+        eprintln!("could not open the terminal window: {e}");
+    }
+}
+
+/// The window closed: detach its pane, which keeps running in the daemon.
+pub fn window_gone(app: &AppHandle, label: &str) {
+    if let Some(tx) = app.state::<Terms>().live.lock().unwrap().remove(label) {
+        let _ = tx.send(Cmd::Detach);
+    }
+}
+
+fn size(cols: u16, rows: u16) -> WinSize {
+    WinSize { cols: cols.max(2), rows: rows.max(1), cell_w: 0, cell_h: 0 }
+}
+
+fn check(label: &str) -> Result<(), String> {
+    if label == WINDOW { Ok(()) } else { Err("terminal commands are only for the terminal window".into()) }
+}
+
+/// Make sure the daemon runs, then pick the pane to show: the newest live one
+/// this app owns, else a new one.
+fn find_or_spawn(client: &PaneClient, at: WinSize) -> Result<(PaneInput, PaneOutput, bool), String> {
+    let bin = arteffect_session::session_bin().ok_or_else(|| {
+        "can't find the arteffect-session binary next to the app; build it with \
+         `cargo build -p arteffect-session`, or set ARTEFFECT_SESSION_BIN"
+            .to_string()
+    })?;
+    arteffect_session::ensure_daemon(&bin).map_err(|e| format!("session daemon: {e:#}"))?;
+    let existing = client
+        .list()
+        .map_err(|e| format!("list panes: {e}"))?
+        .into_iter()
+        .filter(|p| p.alive && p.owner.as_deref() == Some(OWNER))
+        .map(|p| p.pane_id)
+        .max();
+    if let Some(id) = existing {
+        if let Ok(s) = client.attach(id, at) {
+            let (i, o) = s.split();
+            return Ok((i, o, true));
+        }
+    }
+    let home = std::env::var_os("HOME").map(std::path::PathBuf::from);
+    let s = client.spawn(home, at, None, Some(OWNER.into()), None).map_err(|e| format!("spawn: {e}"))?;
+    let (i, o) = s.split();
+    Ok((i, o, false))
+}
+
+#[tauri::command]
+pub async fn term_open(
+    app: AppHandle,
+    window: tauri::Window,
+    cols: u16,
+    rows: u16,
+    on_event: Channel<InvokeResponseBody>,
+) -> Result<serde_json::Value, String> {
+    let label = window.label().to_string();
+    check(&label)?;
+    let at = size(cols, rows);
+    let (input, output, reattached) =
+        tauri::async_runtime::spawn_blocking(move || find_or_spawn(&PaneClient::local(), at))
+            .await
+            .map_err(|e| e.to_string())??;
+    let pane = input.pane_id();
+
+    let mut hello = vec![3u8];
+    hello.extend_from_slice(&pane.to_le_bytes());
+    let _ = on_event.send(InvokeResponseBody::Raw(hello));
+
+    // Writer: keystrokes and resizes, in order, off the main thread.
+    let (tx, rx) = mpsc::channel::<Cmd>();
+    std::thread::Builder::new()
+        .name(format!("term-in-{pane}"))
+        .spawn(move || {
+            let mut input = input;
+            for cmd in rx {
+                let r = match cmd {
+                    Cmd::Input(b) => input.input(&b),
+                    Cmd::Resize(s) => input.resize(s),
+                    Cmd::Detach => break,
+                };
+                if r.is_err() {
+                    break;
+                }
+            }
+            let _ = input.detach();
+        })
+        .map_err(|e| e.to_string())?;
+
+    // Reader → batcher → channel. The batcher drains whatever the reader queued
+    // since its last send, so a flood becomes few big messages and a keystroke
+    // echo goes out alone, at once.
+    let (otx, orx) = mpsc::channel::<DaemonMsg>();
+    std::thread::Builder::new()
+        .name(format!("term-out-{pane}"))
+        .spawn(move || {
+            let mut output = output;
+            while let Ok(msg) = output.recv() {
+                if otx.send(msg).is_err() {
+                    break;
+                }
+            }
+        })
+        .map_err(|e| e.to_string())?;
+    std::thread::Builder::new()
+        .name(format!("term-ch-{pane}"))
+        .spawn(move || forward(orx, on_event))
+        .map_err(|e| e.to_string())?;
+
+    if let Some(old) = app.state::<Terms>().live.lock().unwrap().insert(label, tx) {
+        let _ = old.send(Cmd::Detach); // The page reloaded: drop its old attachment.
+    }
+    Ok(serde_json::json!({ "pane": pane, "reattached": reattached }))
+}
+
+fn forward(orx: mpsc::Receiver<DaemonMsg>, ch: Channel<InvokeResponseBody>) {
+    let mut batch: Vec<u8> = Vec::with_capacity(64 * 1024);
+    let flush = |batch: &mut Vec<u8>| -> bool {
+        if batch.len() <= 1 {
+            return true;
+        }
+        let out = std::mem::replace(batch, Vec::with_capacity(64 * 1024));
+        ch.send(InvokeResponseBody::Raw(out)).is_ok()
+    };
+    while let Ok(first) = orx.recv() {
+        let mut next = Some(first);
+        while let Some(msg) = next.take() {
+            match msg {
+                DaemonMsg::Output(b) | DaemonMsg::Snapshot(b) => {
+                    if batch.is_empty() {
+                        batch.push(0);
+                    }
+                    batch.extend_from_slice(&b);
+                }
+                DaemonMsg::Size(s) => {
+                    if !flush(&mut batch) {
+                        return;
+                    }
+                    let mut m = vec![1u8];
+                    m.extend_from_slice(&s.cols.to_le_bytes());
+                    m.extend_from_slice(&s.rows.to_le_bytes());
+                    let _ = ch.send(InvokeResponseBody::Raw(m));
+                }
+                DaemonMsg::Exited { code } => {
+                    if !flush(&mut batch) {
+                        return;
+                    }
+                    let mut m = vec![2u8];
+                    m.extend_from_slice(&code.unwrap_or(-1).to_le_bytes());
+                    let _ = ch.send(InvokeResponseBody::Raw(m));
+                }
+                _ => {}
+            }
+            if batch.len() < MAX_BATCH {
+                next = orx.try_recv().ok();
+            }
+        }
+        if !flush(&mut batch) {
+            return;
+        }
+    }
+}
+
+fn send(app: &AppHandle, label: &str, cmd: Cmd) -> Result<(), String> {
+    check(label)?;
+    let live = app.state::<Terms>();
+    let live = live.live.lock().unwrap();
+    let tx = live.get(label).ok_or("no pane attached")?;
+    tx.send(cmd).map_err(|_| "pane connection closed".to_string())
+}
+
+// Sync commands run in the order the page sends them, which keeps typing in order.
+#[tauri::command]
+pub fn term_input(app: AppHandle, window: tauri::Window, data: String) -> Result<(), String> {
+    send(&app, window.label(), Cmd::Input(data.into_bytes()))
+}
+
+/// xterm's `onBinary` (some mouse reports): one byte per char code.
+#[tauri::command]
+pub fn term_input_bytes(app: AppHandle, window: tauri::Window, bytes: Vec<u8>) -> Result<(), String> {
+    send(&app, window.label(), Cmd::Input(bytes))
+}
+
+#[tauri::command]
+pub fn term_resize(app: AppHandle, window: tauri::Window, cols: u16, rows: u16) -> Result<(), String> {
+    send(&app, window.label(), Cmd::Resize(size(cols, rows)))
+}
+
+/// Bench mode for the spike's measurements (TTY7-ARCH §10): with
+/// `ARTEFFECT_TERM_BENCH=<file>` the page times keystroke round trips and `cat <file>`
+/// (`ARTEFFECT_TERM_BENCH_ROUNDS`, default 3), then reports here.
+#[tauri::command]
+pub fn term_bench_config(window: tauri::Window) -> Result<Option<serde_json::Value>, String> {
+    check(window.label())?;
+    let Some(file) = std::env::var_os("ARTEFFECT_TERM_BENCH") else { return Ok(None) };
+    let rounds: u32 = std::env::var("ARTEFFECT_TERM_BENCH_ROUNDS").ok().and_then(|r| r.parse().ok()).unwrap_or(3);
+    Ok(Some(serde_json::json!({ "file": file.to_string_lossy(), "rounds": rounds })))
+}
+
+/// Prints the report (and writes it to `ARTEFFECT_TERM_BENCH_OUT` if set), then quits.
+#[tauri::command]
+pub fn term_bench_report(app: AppHandle, window: tauri::Window, report: serde_json::Value) -> Result<(), String> {
+    check(window.label())?;
+    let text = serde_json::to_string_pretty(&report).unwrap_or_default();
+    eprintln!("terminal bench: {text}");
+    if let Some(out) = std::env::var_os("ARTEFFECT_TERM_BENCH_OUT") {
+        std::fs::write(out, &text).map_err(|e| e.to_string())?;
+    }
+    app.exit(0);
+    Ok(())
+}
