@@ -910,7 +910,7 @@ function agentRow(a) {
   const what = a.state === 'live' ? 'Working' : a.state === 'listening' ? 'Waiting for comments' : 'Last here ' + agoLong(a.at);
   const where = a.folder ? ' in ' + esc(a.folder) : '';
   return '<div class="arow' + (a.state === 'last' ? ' gone' : '') + '"><span class="av av-agent">' + agentMark(a.agent) + '</span>' +
-    '<span class="at"><b>' + esc(a.name) + '</b><span>' + esc(what) + where + '</span></span>' +
+    '<span class="at"><b>' + esc(a.name) + '</b><span' + (a.folder ? ' title="' + esc(a.folder) + '"' : '') + '>' + esc(what) + where + '</span></span>' +
     (a.state === 'last' ? '' : '<span class="dot on" aria-hidden="true"></span>') + '</div>';
 }
 function agentsMenu() {
@@ -924,7 +924,7 @@ function agentsMenu() {
       (last.canReconnect ? '<button class="abtn" role="menuitem" data-reconnect><span>Reconnect</span><span class="k">Opens ' + esc(last.name) + ' in a terminal</span></button>' : '') : '') +
     '<div class="msep"></div>' +
     '<button role="menuitemcheckbox" aria-checked="' + !!o.watching + '" data-watch class="awatch"><span><b>Wake on new comments</b><span class="sub">' +
-      (o.agents.length ? 'When no agent is here, a comment resumes ' + esc(who) : 'A comment resumes ' + esc(who) + ' in the background') +
+      (o.agents.length ? 'When no agent is here, a comment resumes the last session' : 'A comment resumes ' + esc(who) + ' in the background') +
     '</span></span><span class="tgl" aria-hidden="true"></span></button>' +
     '</div>';
 }
