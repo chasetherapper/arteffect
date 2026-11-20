@@ -331,6 +331,9 @@ export const APP_HTML = /* html */ `<!doctype html>
   .isles .vm { padding: 0 8px 0 9px; }
   .isles .vm > svg { color: var(--soft); }
   .isles .vm b { font-weight: 600; }
+  .isles .vm .pc { display: inline-flex; align-items: center; justify-content: center; min-width: 16px; height: 16px; margin-left: -1px; padding: 0 4.5px; box-sizing: border-box; border-radius: 8px; background: var(--tint2); color: var(--muted); font-size: 10.5px; font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums; transition: background-color 180ms var(--fade); }
+  .isles .vm[aria-expanded="true"] .pc { background: var(--panel); }
+  .isles .vm[aria-expanded="true"] .pc::after { display: none; }
   .isles .vm .chev { display: flex; color: var(--faint); transition: transform 200ms var(--move); }
   .isles .vm[aria-expanded="true"] .chev { transform: rotate(180deg); }
   .isles .ib:hover, .isles .tb:hover, .isles .vm:hover { background: var(--tint); color: var(--fg); transition-duration: 70ms; }
@@ -1717,7 +1720,7 @@ function whereHtml() {
   let out = '<div class="menuwrap"><button class="vm" data-menu="versions" aria-haspopup="menu" aria-expanded="false" aria-label="' + esc(v.label + (when ? ', ' + when : '') + '. Versions and history') + '">' + J.clock + '<b>' + esc(v.label) + '</b>' + (readOnly() ? '<span class="old">Old</span>' : '') + '<span class="chev">' + J.chev + '</span></button><div id="versionsmenu"></div></div>';
   if (state.tab !== 'history') out += liveHtml();
   if (state.detail.manifest.type === 'pdf' && state.tab !== 'history') out += SEP + '<span id="pdfpages" class="pdfp">' + pdfPagesHtml() + '</span>';
-  if (isCanvas() && state.tab !== 'history' && state.detail.canvas.pages.length > 1) out += SEP + '<div class="menuwrap"><button class="vm" data-menu="pages" aria-haspopup="menu" aria-expanded="false"><span id="pagename"></span><span class="chev">' + J.chev + '</span></button><div id="pagesmenu"></div></div>';
+  if (isCanvas() && state.tab !== 'history' && state.detail.canvas.pages.length > 1) out += SEP + '<div class="menuwrap"><button class="vm" data-menu="pages" aria-haspopup="menu" aria-expanded="false"><span id="pagename"></span><span class="pc" id="pagecount"></span><span class="chev">' + J.chev + '</span></button><div id="pagesmenu"></div></div>';
   return out;
 }
 /** An open refresh request (the Refresh button's comment thread), if there is one. */
@@ -2560,6 +2563,12 @@ function paintMenus() {
   const pages = state.detail.canvas.pages;
   const pn = $('#pagename');
   if (pn) pn.textContent = currentPage().name;
+  const pc = $('#pagecount');
+  if (pc) {
+    pc.textContent = String(pages.length);
+    pc.dataset.tip = pages.length + ' pages';
+    pc.closest('button').setAttribute('aria-label', currentPage().name + ', page ' + (pages.findIndex((p) => p.id === cv.page) + 1) + ' of ' + pages.length);
+  }
   const pm = $('#pagesmenu');
   if (pm) {
     pm.innerHTML = cv.menu === 'pages' ? '<div class="menu l" role="menu">' + pages.map((p) => '<button role="menuitemradio" aria-checked="' + (p.id === cv.page) + '" data-page="' + esc(p.id) + '"><span>' + esc(p.name) + '</span><span class="k">' + p.artboards.length + '</span></button>').join('') + '</div>' : '';
