@@ -216,10 +216,12 @@ export function ancestorsOf(pid: number, table: ProcTable): Proc[] {
 
 /** Which agent a command line runs, by its program name (or the script node or bun runs). */
 export function agentOfArgs(args: string): string | undefined {
-  // A desktop app (Claude.app, Cursor.app...) is never the agent session, even when it starts one.
-  if (isGuiApp(args)) return undefined;
   // The program part: up to the first flag. Paths can hold spaces ("Application Support").
   const prog = args.split(/\s-/)[0];
+  // A desktop app (Claude.app, Cursor.app...) is never the agent session, even when it starts
+  // one. A CLI shipped inside a bundle (claude.app/Contents/MacOS/claude) still is: CLI names are
+  // lower case, app names are not.
+  if (isGuiApp(args) && !/\.app\/Contents\/MacOS\/(claude|opencode|codex|cursor-agent)$/.test(prog)) return undefined;
   const names = prog.split(/\s+/).map((w) => basename(w));
   // Program names are matched case-sensitively: the CLIs are lower case, the apps are not.
   const ends = (re: RegExp) => re.test(prog) || names.slice(0, 2).some((n) => re.test(n));
@@ -276,9 +278,10 @@ function terminalIn(procs: Proc[]): string | undefined {
     if (hit) return hit[1];
   }
   // No terminal: a desktop app that runs the session (the Claude app), by its bundle name.
+  // The agent's own CLI, even when it lives in a bundle, isn't that app.
   for (const p of procs) {
     const app = p.args.match(/\/([^/]+)\.app\/Contents\/MacOS\//);
-    if (app) return app[1];
+    if (app && !agentOfArgs(p.args)) return app[1];
   }
   return undefined;
 }
