@@ -400,41 +400,91 @@ async function installAgentsMd(file: string, cli: string, remove: boolean): Prom
 }
 
 /**
- * The OpenCode plugin. When a session goes idle, and every few seconds while it stays
- * idle, it asks arteffect for comments no agent has picked up and sends them into the
- * session with `promptAsync`, which starts a new turn. It doesn't rely on seeing the idle
- * event: it finds the newest top-level session and asks OpenCode for its status.
+ * The OpenCode plugin. When the session the person talks to goes idle, and every few
+ * seconds while it stays idle, it asks arteffect for comments no agent has picked up and
+ * sends them into the session as a new prompt.
+ *
+ * One file serves both plugin APIs. OpenCode 2 loads `default` as `{ id, setup }` and
+ * hands `setup` its session domain (`experimental.idle` hook, `session.get/list/prompt`).
+ * OpenCode 1 loads `default` as `{ id, server }` and hands `server` the SDK client and its
+ * events. Each ignores the other's key.
  */
 export function openCodePlugin(cli: string): string {
   return `// Written by \`arteffect hooks install --agent opencode\`. Remove it with --remove.
 // Sends people's exhibit comments into the OpenCode session when it is idle.
+// Works with OpenCode 2 (default { id, setup }) and OpenCode 1 (default { id, server }).
 import { spawn } from 'node:child_process';
 
 const CLI = ${JSON.stringify(cli)};
 const POLL_MS = 3000;
 
-export const ArteffectFeedback = async ({ client, directory }) => {
+// Comments no agent has picked up yet, claimed for OpenCode, as prompt text ('' if none).
+const check = (session, directory) =>
+  new Promise((resolve) => {
+    const p = spawn(\`\${CLI} hook check --agent opencode\`, { shell: true, cwd: directory });
+    let out = '';
+    p.stdout.on('data', (d) => (out += d));
+    p.on('error', () => resolve(''));
+    p.on('close', () => resolve(out.trim()));
+    p.stdin.end(JSON.stringify({ session_id: session, cwd: directory }));
+  });
+
+const newestRoot = (sessions) =>
+  sessions.filter((s) => s && !s.parentID).sort((a, b) => (b.time?.updated ?? 0) - (a.time?.updated ?? 0))[0]?.id;
+
+// ---- OpenCode 2 -----------------------------------------------------------------------
+async function setup(ctx) {
+  const directory = ctx.location?.directory ?? process.cwd();
+  let session;
+  let running = false;
+  const info = (id) => ctx.session.get({ sessionID: id }).catch(() => undefined);
+  const idle = (s) => !!s && (!s.time?.busy || (s.time?.idle ?? 0) >= s.time.busy);
+  const discover = async () => {
+    const r = await ctx.session.list({ directory, order: 'desc', limit: 50 }).catch(() => undefined);
+    return newestRoot(r?.data ?? []);
+  };
+  // fromHook: OpenCode just told us this session is going idle.
+  const deliver = async (fromHook) => {
+    if (running) return;
+    running = true;
+    try {
+      if (!session) session = await discover();
+      if (!session) return;
+      if (!fromHook && !idle(await info(session))) return;
+      const text = await check(session, directory);
+      if (!text) return;
+      await ctx.session.prompt({ sessionID: session, text, delivery: 'queue', resume: true });
+    } catch {
+      // Try again on the next tick.
+    } finally {
+      running = false;
+    }
+  };
+  const reg = await ctx.session.hook('experimental.idle', async ({ sessionID }) => {
+    // Skip subagent sessions: comments go to the session the person talks to.
+    const s = await info(sessionID);
+    if (!s || s.parentID) return;
+    session = sessionID;
+    await deliver(true);
+  });
+  const timer = setInterval(() => deliver(false), POLL_MS);
+  timer.unref?.();
+  return async () => {
+    clearInterval(timer);
+    await reg?.dispose?.();
+  };
+}
+
+// ---- OpenCode 1 -----------------------------------------------------------------------
+async function server({ client, directory }) {
   let session;
   let idle = false;
   let running = false;
 
-  const check = () =>
-    new Promise((resolve) => {
-      const p = spawn(\`\${CLI} hook check --agent opencode\`, { shell: true, cwd: directory });
-      let out = '';
-      p.stdout.on('data', (d) => (out += d));
-      p.on('error', () => resolve(''));
-      p.on('close', () => resolve(out.trim()));
-      p.stdin.end(JSON.stringify({ session_id: session, cwd: directory }));
-    });
-
-  // The session the person talks to, when no session.idle has named it yet (say the
-  // plugin loaded after OpenCode was already idle): the newest top-level session here.
+  // The session the person talks to, when no session.idle has named it yet.
   const discover = async () => {
     const r = await client.session.list().catch(() => undefined);
-    const roots = (r?.data ?? []).filter((s) => !s.parentID && (!s.directory || s.directory === directory));
-    roots.sort((a, b) => (b.time?.updated ?? 0) - (a.time?.updated ?? 0));
-    return roots[0]?.id;
+    return newestRoot((r?.data ?? []).filter((s) => !s.directory || s.directory === directory));
   };
   // Asks OpenCode whether the session is idle, so a missed event doesn't stall delivery.
   // Its status list only holds sessions that are busy or retrying.
@@ -454,7 +504,7 @@ export const ArteffectFeedback = async ({ client, directory }) => {
       if (!session) return;
       if (!idle) idle = await idleNow();
       if (!idle) return;
-      const text = await check();
+      const text = await check(session, directory);
       if (!text) return;
       idle = false;
       const send = client.session.promptAsync ?? client.session.prompt;
@@ -485,7 +535,9 @@ export const ArteffectFeedback = async ({ client, directory }) => {
       }
     },
   };
-};
+}
+
+export default { id: 'arteffect', setup, server };
 `;
 }
 
