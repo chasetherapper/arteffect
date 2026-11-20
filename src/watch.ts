@@ -7,7 +7,7 @@ import { readConfig, updateConfig } from './config.js';
 import { deliveries, exhibitRepos, isHeld, type DeliveryRecord } from './delivery.js';
 import { cliCommand } from './hooks.js';
 import { livePresence, type Presence } from './presence.js';
-import { reconnectConfig, sessionResumable, shellLine, terminalArgv, WAKE_VISIBLE } from './reconnect.js';
+import { launchSpec, reconnectConfig, sessionResumable, specLine, terminalArgv, WAKE_VISIBLE, type LaunchSpec } from './reconnect.js';
 import { homeStorePath, type Workspace } from './workspace.js';
 import { agentKey } from './agent-names.js';
 import { isStopped, OWNER_HISTORY, ownerOf, readOwners, readStopped, targetOf, type StoppedSession } from './routing.js';
@@ -168,6 +168,8 @@ export interface WakePlan {
   argv: string[];
   /** True when argv opens a terminal window rather than running the agent headless. */
   visible?: boolean;
+  /** For a visible wake, the launch argv was built from (for an in-app terminal later; unused today). */
+  spec?: LaunchSpec;
 }
 
 export interface PlanInput {
@@ -263,8 +265,9 @@ export function planWakes(input: PlanInput): WakePlan[] {
     });
     if (input.visible && WAKE_VISIBLE[last.to]) {
       const interactive = fillCommand(WAKE_VISIBLE[last.to], { session: last.session!, prompt, exhibit, thread: ids[0], repo });
-      const term = terminalArgv(shellLine(interactive, repo), input.visible.platform, input.visible.terminal);
-      if (term) Object.assign(plans[plans.length - 1], { argv: term, visible: true });
+      const spec = launchSpec(interactive, repo, { agent: last.to, exhibit });
+      const term = terminalArgv(specLine(spec), input.visible.platform, input.visible.terminal);
+      if (term) Object.assign(plans[plans.length - 1], { argv: term, visible: true, spec });
     }
   }
   return plans;

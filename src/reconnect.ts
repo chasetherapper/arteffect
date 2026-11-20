@@ -243,6 +243,59 @@ export function reconnectArgv(
   return out;
 }
 
+/**
+ * How to open an agent session, before it is flattened into a shell line: the argv to run,
+ * the folder to run it in, and what to call the window. The external-terminal launch derives
+ * its line from this (specLine); an in-app terminal can take it as is. `host` is reserved
+ * for remote sessions and is always undefined (local) for now.
+ */
+export interface LaunchSpec {
+  /** The folder the command runs in. */
+  cwd: string;
+  /** The command, unquoted: one element per argument. */
+  argv: string[];
+  /** The window or pane title: "<agent> · <exhibit>" when both are known. */
+  title: string;
+  /** The exhibit id the session is opened for. */
+  exhibit?: string;
+  /** The agent key, e.g. "claude-code". */
+  agent?: string;
+  /** Where to run it; undefined means this machine. */
+  host?: string;
+}
+
+/** The title for a launch: "<agent name> · <exhibit>", or whichever is known, or the folder's name. */
+export function launchTitle(cwd: string, agent?: string, exhibit?: string): string {
+  const name = agent ? agentDisplayName(agent) || agent : undefined;
+  if (name && exhibit) return `${name} · ${exhibit}`;
+  return name || exhibit || basename(cwd) || cwd;
+}
+
+/** A LaunchSpec for argv in cwd. */
+export function launchSpec(argv: string[], cwd: string, opts: { agent?: string; exhibit?: string } = {}): LaunchSpec {
+  return {
+    cwd,
+    argv: [...argv],
+    title: launchTitle(cwd, opts.agent, opts.exhibit),
+    ...(opts.exhibit ? { exhibit: opts.exhibit } : {}),
+    ...(opts.agent ? { agent: opts.agent } : {}),
+  };
+}
+
+/**
+ * The LaunchSpec that reopens `last` (or, with startFresh, starts a new session) in its
+ * folder; undefined when reconnectArgv has no command or there is no folder.
+ */
+export function reconnectSpec(
+  last: Pick<AgentOnExhibit, 'agent' | 'session' | 'folder'>,
+  prompt: string,
+  opts: { cfg?: { resume: Record<string, string[]>; fresh: Record<string, string[]> }; fresh?: boolean; exhibit?: string } = {},
+): LaunchSpec | undefined {
+  const argv = reconnectArgv(last, prompt, opts.cfg, opts.fresh);
+  if (!argv || !last.folder) return undefined;
+  return launchSpec(argv, last.folder, { agent: last.agent, exhibit: opts.exhibit });
+}
+
 /** What a new session is told: which exhibit, and any comments waiting on it. */
 export function freshPrompt(exhibit: string, waiting: number, cli = cliCommand()): string {
   return `Pick up work on arteffect exhibit ${exhibit}. Run \`${cli} show ${exhibit}\` to see it.` + (waiting ? ` ${reconnectPrompt(exhibit, waiting, cli)}` : '');
@@ -352,6 +405,11 @@ export function shellLine(argv: string[], cwd: string): string {
   return `cd ${shellQuote(cwd)} && ${argv.map(shellQuote).join(' ')}`;
 }
 
+/** The shell line for a LaunchSpec, what the external terminal runs and Copy command copies. */
+export function specLine(spec: Pick<LaunchSpec, 'argv' | 'cwd'>): string {
+  return shellLine(spec.argv, spec.cwd);
+}
+
 const appleString = (s: string) => `"${s.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
 
 /**
@@ -452,6 +510,8 @@ export interface ReconnectResult {
   ok: boolean;
   /** The line to paste into a terminal, for Copy command and when no terminal could open. */
   command: string;
+  /** The structured launch the command was derived from, when there is one. */
+  spec?: LaunchSpec;
   error?: string;
 }
 
@@ -470,15 +530,15 @@ const launch: Launcher = (argv) =>
 export async function reconnect(
   last: Pick<AgentOnExhibit, 'agent' | 'session' | 'folder'>,
   prompt: string,
-  deps: { launcher?: Launcher; platform?: NodeJS.Platform; fresh?: boolean } = {},
+  deps: { launcher?: Launcher; platform?: NodeJS.Platform; fresh?: boolean; exhibit?: string } = {},
 ): Promise<ReconnectResult> {
   const cfg = reconnectConfig();
-  const argv = reconnectArgv(last, prompt, cfg, deps.fresh);
-  if (!argv || !last.folder) return { ok: false, command: '', error: `Don't know how to ${deps.fresh ? 'start' : 'resume'} ${agentDisplayName(last.agent) || 'this agent'}` };
-  if (!existsSync(last.folder)) return { ok: false, command: '', error: `The folder ${last.folder} is gone` };
-  const command = shellLine(argv, last.folder);
+  const spec = reconnectSpec(last, prompt, { cfg, fresh: deps.fresh, exhibit: deps.exhibit });
+  if (!spec) return { ok: false, command: '', error: `Don't know how to ${deps.fresh ? 'start' : 'resume'} ${agentDisplayName(last.agent) || 'this agent'}` };
+  if (!existsSync(spec.cwd)) return { ok: false, command: '', error: `The folder ${spec.cwd} is gone` };
+  const command = specLine(spec);
   const term = terminalArgv(command, deps.platform, cfg.terminal);
-  if (!term) return { ok: false, command, error: 'No terminal to open here. Copy the command instead' };
+  if (!term) return { ok: false, command, spec, error: 'No terminal to open here. Copy the command instead' };
   const r = await (deps.launcher ?? launch)(term);
-  return { ok: r.ok, command, ...(r.error ? { error: r.error } : {}) };
+  return { ok: r.ok, command, spec, ...(r.error ? { error: r.error } : {}) };
 }
