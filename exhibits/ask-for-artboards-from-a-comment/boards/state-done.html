@@ -1,0 +1,19 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>Done</title>
+<link rel="stylesheet" href="kit.css"><script src="logos.js"></script><script src="kit.js"></script><script src="stories.js"></script></head>
+<body>
+<div class="sb">
+  <div class="mc" id="cv"></div>
+  <div class="cap">
+    <div class="l"><h2>4. Done</h2><p>The last board pops, the pin turns green, the cursor says Done and leaves. A toast offers Show (fit them all) and Undo (remove the whole batch as one version).</p><div class="copy"><span><em>Cursor</em>Claude Code · Done</span><span><em>Toast</em>4 new artboards · Show · Undo</span><span><em>Reply</em>Added 4 artboards next to Pricing card: 8 variations, two per board.</span></div></div>
+    <div class="r"><button class="ib" id="replay" title="Replay"></button><button class="ib" id="theme" title="Light or dark"></button></div>
+  </div>
+</div>
+<script>
+  const cv = new AAB.Canvas(document.getElementById('cv'), { pad: { top: 36, right: 28, bottom: 28, left: 28 } });
+  const go = () => cv.play(STORIES.done, { hold: 1400 });
+  document.getElementById('replay').innerHTML = AAB.ICON.replay; document.getElementById('replay').onclick = go;
+  document.getElementById('theme').innerHTML = AAB.ICON.theme; AAB.themeToggle(document.getElementById('theme'));
+  go();
+</script>
+</body></html>

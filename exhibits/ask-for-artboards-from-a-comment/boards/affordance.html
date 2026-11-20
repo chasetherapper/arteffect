@@ -1,0 +1,169 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>Comment on empty space</title>
+<link rel="stylesheet" href="kit.css"><script src="logos.js"></script><script src="kit.js"></script><script src="stories.js"></script>
+<style>
+  #cv { position: absolute; inset: 0; cursor: default; }
+  #cv.cmt { cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='22' height='22' viewBox='0 0 18 18'%3E%3Cpath d='M2 16V8a6 6 0 1 1 6 6H2Z' fill='%234f5bd5' stroke='white' stroke-width='1.4' stroke-linejoin='round'/%3E%3Cpath d='M6 8h4M8 6v4' stroke='white' stroke-width='1.4' stroke-linecap='round'/%3E%3C/svg%3E") 2 20, crosshair; }
+  .hint { left: 50%; top: 16px; transform: translateX(-50%); padding: 0 12px; height: 36px; font-size: 13px; color: var(--soft); gap: 8px; }
+  .hint b { color: var(--fg); font-weight: 600; }
+  .hint kbd { font: 11px var(--mono); padding: 1px 5px; border-radius: 4px; background: var(--tint); color: var(--fg); }
+  .tl { left: 16px; top: 16px; }
+  .ctl { right: 16px; bottom: 16px; }
+  .compose .ta[contenteditable] { cursor: text; -webkit-user-select: text; user-select: text; }
+</style></head>
+<body>
+<div id="cv"></div>
+<div class="isle tl"><span class="t">Comment on empty space</span></div>
+<div class="isle hint" id="hint"><span>Watching a demo.</span><span>Press <kbd>P</kbd> in the viewer, then click empty space next to an artboard to try it.</span></div>
+<div class="isle dock"><button class="ib" title="Pointer" id="ptr"></button><button class="ib on" title="Comment" id="cmt"></button></div>
+<div class="isle ctl"><button class="ib" id="replay" title="Watch the demo again"></button><button class="ib" id="theme" title="Light or dark"></button></div>
+<script>
+const { Canvas, ICON, AGENTS, logo, themeToggle, card, pair, source, wire, STOP } = AAB;
+const host = document.getElementById('cv');
+const cv = new Canvas(host, { pad: { top: 72, right: 48, bottom: 84, left: 48 } });
+document.getElementById('ptr').innerHTML = ICON.pointer; document.getElementById('cmt').innerHTML = ICON.comment;
+const th = document.getElementById('theme'); th.innerHTML = ICON.theme; themeToggle(th);
+const hint = document.getElementById('hint');
+const GAP = 64, REACH = 420;
+
+function base() {
+  cv.board({ id: 'src', name: 'Pricing card', x: 0, y: 0, w: 360, h: 440, html: source(), state: 'ready', pop: false });
+  cv.board({ id: 'checkout', name: 'Checkout', x: 424, y: 0, w: 360, h: 440, html: wire('#4f5bd5'), state: 'ready', pop: false });
+  cv.fit({ x: -80, y: -60, w: 1500, h: 1200 }, 0);
+}
+const rects = () => [...cv.boards.values()].map((b) => b.o);
+const hit = (r, p) => p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h;
+const dist = (r, p) => Math.hypot(Math.max(r.x - p.x, 0, p.x - r.x - r.w), Math.max(r.y - p.y, 0, p.y - r.y - r.h));
+const overlaps = (a) => rects().some((r) => a.x < r.x + r.w + GAP / 2 && a.x + a.w + GAP / 2 > r.x && a.y < r.y + r.h + GAP / 2 && a.y + a.h + GAP / 2 > r.y);
+
+/** Where a new artboard would go: the nearest artboard's size, one gap below it or to its right, whichever is nearer the pointer; pushed along until it is free. */
+function slotFor(p) {
+  let best = null;
+  for (const b of cv.boards.values()) { const d = dist(b.o, p); if (!hit(b.o, p) && d < REACH && (!best || d < best.d)) best = { b, d }; }
+  if (!best) return null;
+  const r = best.b.o;
+  const cands = [
+    { dir: 'below', x: r.x, y: r.y + r.h + GAP, w: r.w, h: r.h },
+    { dir: 'right', x: r.x + r.w + GAP, y: r.y, w: r.w, h: r.h },
+  ].map((c) => { let k = 0; while (overlaps(c) && k++ < 8) { if (c.dir === 'below') c.x += c.w + GAP; else c.y += c.h + GAP; } return c; });
+  const ctr = (c) => ({ x: c.x + c.w / 2, y: c.y + c.h / 2 });
+  cands.sort((a, b) => Math.hypot(ctr(a).x - p.x, ctr(a).y - p.y) - Math.hypot(ctr(b).x - p.x, ctr(b).y - p.y));
+  return { ...cands[0], near: best.b };
+}
+
+let ghost, hov, slot, pin, live = false, busy = false, count = 0;
+function showSlot(p) {
+  if (!ghost) { ghost = cv.ghost(); ghost.querySelector('span').textContent = 'New artboard'; }
+  const over = [...cv.boards.values()].find((b) => hit(b.o, p));
+  if (hov !== over) { hov?.el.classList.remove('hov'); hov = over; hov?.el.classList.add('hov'); }
+  slot = over ? null : slotFor(p);
+  if (slot) Object.assign(ghost.style, { left: slot.x + 'px', top: slot.y + 'px', width: slot.w + 'px', height: slot.h + 'px' });
+  ghost.classList.toggle('on', !!slot);
+}
+
+const words = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8 };
+function countIn(text) {
+  const m = text.toLowerCase().match(/(\d+|one|two|three|four|five|six|seven|eight)\s+(new\s+)?(artboards?|boards?|screens?|frames?)/);
+  return Math.max(1, Math.min(8, m ? +(words[m[1]] || m[1]) : 3));
+}
+
+/** The agent side: plan frames continuing from the slot, then draft and deliver each one. */
+async function agentRun(p, s, text, A = 'claude-code') {
+  const n = countIn(text), frames = [];
+  for (let i = 0; i < n; i++) frames.push(s.dir === 'below' ? { x: s.x + i * (s.w + GAP), y: s.y, w: s.w, h: s.h } : { x: s.x + i * (s.w + GAP), y: s.y, w: s.w, h: s.h });
+  p.progress('waiting', 'Waiting for an agent');
+  await cv.wait(900);
+  const ag = cv.agent(A);
+  p.progress('working', AGENTS[A].name + ' is planning', true);
+  await ag.enter(p.x + 4 / cv.cam.z, p.y + 92 / cv.cam.z, 'Planning');
+  await cv.wait(1100);
+  p.say(A, 'Planning ' + n + ' artboard' + (n > 1 ? 's' : '') + ' ' + (s.dir === 'below' ? 'below' : 'next to') + ' ' + s.near.o.name + '.');
+  await cv.wait(600);
+  const base = count; count += n;
+  const bs = frames.map((f, i) => cv.board({ id: 'n' + (base + i), name: 'New ' + (base + i + 1), owner: A, state: 'plan', ...f }));
+  p.close();
+  const all = rects(); const xs = all.map((r) => r.x), ys = all.map((r) => r.y);
+  const bx = { x: Math.min(...xs) - 60, y: Math.min(...ys) - 60 }; bx.w = Math.max(...all.map((r) => r.x + r.w)) + 60 - bx.x; bx.h = Math.max(...all.map((r) => r.y + r.h)) + 60 - bx.y;
+  await cv.fit(bx, 800);
+  bs.forEach((b, i) => b.set('ph', { stagger: i * 60, seed: base + i }));
+  ag.say('Drafting ' + n + ' artboard' + (n > 1 ? 's' : ''));
+  const big = s.w >= 500;
+  for (let i = 0; i < n; i++) {
+    const b = bs[i];
+    await ag.move(b.o.x + b.o.w * 0.4, b.o.y + b.o.h * 0.56); await cv.wait(1100 + (i % 2) * 400);
+    await ag.tap();
+    b.set('ready', { html: big ? pair(base + i) : s.near.o.id === 'checkout' ? wire(['#0f766e', '#e11d48', '#ea580c', '#4f46e5'][(base + i) % 4]) : card(base + i + 1, 60, 70) });
+    ag.say(i + 1 < n ? (i + 1) + ' of ' + n + ' ready' : 'Done');
+  }
+  p.status('addressed');
+  await cv.wait(800); await ag.leave();
+  const t = cv.toast('<span class="av ag sm">' + logo(A) + '</span><span>' + n + ' new artboard' + (n > 1 ? 's' : '') + '</span><button class="ib">Show</button><button class="ib">Undo</button>');
+  await cv.wait(3600); t.out();
+}
+
+/* ---- live: a person's real pointer ---------------------------------------- */
+function goLive() {
+  if (live) return;
+  live = true; cv.clock.stop(); cv.clock.ff = false; cv.host.classList.remove('ff');
+  cv.clear(); ghost = null; hov = null; pin = null; count = 0; base();
+  host.classList.add('cmt');
+  hint.innerHTML = '<span><b>Your turn.</b> Hover empty space near an artboard, then click.</span>';
+}
+const local = (e) => { const r = host.getBoundingClientRect(); return cv.toWorld(e.clientX - r.left, e.clientY - r.top); };
+let lastPt = null, moved = 0;
+host.addEventListener('pointermove', (e) => {
+  if (!live) { if (lastPt) moved += Math.hypot(e.clientX - lastPt.x, e.clientY - lastPt.y); lastPt = { x: e.clientX, y: e.clientY }; if (moved < 40) return; }
+  goLive(); if (!busy && !(pin && pin.composer)) showSlot(local(e)); });
+host.addEventListener('pointerleave', () => { if (ghost) ghost.classList.remove('on'); hov?.el.classList.remove('hov'); hov = null; });
+host.addEventListener('pointerdown', (e) => {
+  goLive();
+  if (e.target.closest('.mpop')) return;
+  if (pin && pin.composer) { pin.el.remove(); pin = null; return; }
+  if (busy) return;
+  const p = local(e); showSlot(p);
+  if ([...cv.boards.values()].some((b) => hit(b.o, p))) return;
+  const s = slot; ghost?.classList.remove('on');
+  const n = document.querySelectorAll('.mpin').length + 1;
+  pin = cv.pin(p.x, p.y, n);
+  const c = pin.compose(s ? { near: s.near.o.name, sug: ['10 variations of this', 'The next screen', 'Same, at desktop size'] } : { sug: ['A new artboard'] });
+  const ta = c.querySelector('.ta'); ta.classList.remove('caret'); ta.contentEditable = 'true';
+  const sendBtn = c.querySelector('.send');
+  const sync = () => sendBtn.classList.toggle('on', ta.textContent.trim().length > 0);
+  ta.addEventListener('input', sync);
+  c.querySelectorAll('.sug').forEach((b) => b.addEventListener('pointerdown', (ev) => { ev.preventDefault(); ta.textContent = b.textContent === '10 variations of this' ? 'Build 5 artboards with 10 variations of this' : b.textContent === 'The next screen' ? 'Make 1 artboard: the next screen in this flow' : b.textContent === 'Same, at desktop size' ? 'Make 1 artboard: this, at 1280 × 800' : 'Make 1 artboard'; sync(); }));
+  const go = async () => {
+    const text = ta.textContent.trim(); if (!text) return;
+    const thePin = pin; busy = true;
+    await thePin.send();
+    const sl = s || { dir: 'below', x: p.x, y: p.y + 40, w: 360, h: 440, near: { o: { name: 'your comment', id: '' } } };
+    try { await agentRun(thePin, text.includes('1280') ? { ...sl, w: 560, h: 360 } : sl, text); } catch (err) { if (err !== STOP) console.error(err); }
+    busy = false;
+  };
+  ta.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' && !ev.shiftKey) { ev.preventDefault(); go(); } if (ev.key === 'Escape') { pin.el.remove(); pin = null; } });
+  sendBtn.addEventListener('pointerdown', (ev) => { ev.preventDefault(); go(); });
+  setTimeout(() => ta.focus(), 30);
+});
+
+/* ---- demo: a scripted person, until someone moves the pointer -------------- */
+async function demo(c) {
+  base();
+  const me = c.person(); me.mode('comment'); me.jump(1300, 1000);
+  await c.wait(500);
+  for (const p of [{ x: 600, y: 300 }, { x: 560, y: 560 }, { x: 960, y: 200 }, { x: 180, y: 640 }]) {
+    await me.move(p.x, p.y); showSlot(p); await c.wait(1000);
+  }
+  await me.click(); ghost.classList.remove('on');
+  const s = slot, pn = c.pin(180, 640, 1);
+  pn.compose({ near: 'Pricing card', sug: ['10 variations of this', 'The next screen', 'Same, at desktop size'] });
+  await me.move(330, 790, 500); await c.wait(500);
+  const sug = pn.composer.querySelector('.sug'); sug.style.background = 'var(--tint2)'; await c.wait(300);
+  pn.composer.querySelectorAll('.ctx')[1].remove();
+  await pn.type('Build 3 artboards with 6 variations of this', 30);
+  await c.wait(300); await pn.send(); me.hide(true);
+  await agentRun(pn, { ...s, w: 560, h: 360 }, 'Build 3 artboards');
+}
+const replay = document.getElementById('replay'); replay.innerHTML = ICON.replay;
+replay.onclick = (e) => { e.stopPropagation(); live = false; moved = 0; lastPt = null; busy = false; host.classList.remove('cmt'); ghost = null; hov = null; pin = null; count = 0; hint.innerHTML = '<span>Watching a demo.</span><span>Press <kbd>P</kbd> in the viewer, then click empty space next to an artboard to try it.</span>'; cv.play((c) => { ghost = null; return demo(c); }, { hold: 1600 }); };
+cv.play((c) => { ghost = null; return demo(c); }, { hold: 1600 });
+</script>
+</body></html>

@@ -1,0 +1,103 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>Agent protocol</title><link rel="stylesheet" href="kit.css"><script src="kit.js"></script>
+<style>
+  .seq { width: 100%; height: auto; margin: 12px 0 20px; }
+  .seq text { font: 12px var(--sans); fill: var(--soft); }
+  .seq .h { font-weight: 600; fill: var(--fg); font-size: 13px; }
+  .seq .ln { stroke: var(--line); stroke-width: 1.5; }
+  .seq .ar { stroke: var(--accent); stroke-width: 1.5; fill: none; marker-end: url(#a); }
+  .seq .ar.b { stroke: var(--muted); marker-end: url(#b); }
+  .seq .m { font: 11.5px var(--mono); fill: var(--fg); }
+  .seq .n { fill: var(--faint); font-size: 11.5px; }
+  .new { font-size: 11px; font-weight: 600; color: var(--accent); background: var(--accent-soft); padding: 1px 6px; border-radius: 5px; margin-left: 6px; vertical-align: 1px; }
+</style></head>
+<body class="doc"><main>
+  <div class="kick">Spec · agent side</div>
+  <h1>Plans, frames and the cursor</h1>
+  <p class="lede">The agent sends three kinds of thing: a <b>plan</b> (placeholder frames with sizes and places), <b>focus</b> (which frame it is on, which moves the cursor), and each frame's <b>result</b>. Everything else, the cursor, shimmer, counts and copy, the viewer works out.</p>
+
+  <svg class="seq" viewBox="0 0 1000 560" role="img" aria-label="Sequence: person, viewer, agent">
+    <defs>
+      <marker id="a" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0 8 4 0 8Z" fill="var(--accent)"/></marker>
+      <marker id="b" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0 8 4 0 8Z" fill="var(--muted)"/></marker>
+    </defs>
+    <text class="h" x="90" y="24" text-anchor="middle">Person</text>
+    <text class="h" x="470" y="24" text-anchor="middle">Viewer + store</text>
+    <text class="h" x="880" y="24" text-anchor="middle">Agent</text>
+    <line class="ln" x1="90" y1="36" x2="90" y2="550"/><line class="ln" x1="470" y1="36" x2="470" y2="550"/><line class="ln" x1="880" y1="36" x2="880" y2="550"/>
+    <path class="ar b" d="M90 64H466"/><text class="m" x="104" y="58">comment on empty space {page, x, y, near}</text>
+    <path class="ar" d="M470 104H876"/><text class="m" x="484" y="98">comment.posted (hook, wait, push)</text>
+    <path class="ar b" d="M880 144H474"/><text class="m" x="600" y="138">feedback working "Planning"</text>
+    <text class="n" x="104" y="138">cursor enters, aims at the pin</text>
+    <path class="ar b" d="M880 190H474"/><text class="m" x="640" y="184">board plan  (frames)</text>
+    <text class="n" x="104" y="184">placeholders pop in at final size, view fits</text>
+    <path class="ar b" d="M880 236H474"/><text class="m" x="640" y="230">board focus v2</text>
+    <text class="n" x="104" y="230">cursor glides to Variations 3–4</text>
+    <path class="ar b" d="M880 282H474"/><text class="m" x="560" y="276">write boards/v2.html + board ready v2</text>
+    <text class="n" x="104" y="276">v2 lands as a real artboard, “1 of 5 ready”</text>
+    <path class="ar b" d="M90 330H466"/><text class="m" x="104" y="324">drag v4's corner (resize)</text>
+    <path class="ar" d="M470 370H876"/><text class="m" x="484" y="364">plan.changed {frame: v4, by: person}</text>
+    <path class="ar b" d="M880 416H474"/><text class="m" x="640" y="410">board fail v3 "why"</text>
+    <text class="n" x="104" y="410">frame stops shimmering, offers Retry</text>
+    <path class="ar b" d="M880 462H474"/><text class="m" x="560" y="456">feedback reply --status addressed</text>
+    <text class="n" x="104" y="456">plan closes, pin green, toast</text>
+    <path class="ar b" d="M90 510H466"/><text class="m" x="104" y="504">Stop (any time)</text>
+    <path class="ar" d="M470 540H876"/><text class="m" x="484" y="534">plan.stopped: agent ends its turn</text>
+  </svg>
+
+  <h2>Where the plan lives</h2>
+  <p>A plan is <b>review state, not content</b>: it sits next to the comment thread (the same place as comments and history, outside the working tree), so a crashed agent never leaves half-made frames in <code>canvas.json</code>. A frame becomes content only when its result is saved: that save adds a normal artboard with the frame's id, place and size. Any tool that adds an artboard whose id matches a planned frame fills that frame, so agents that only know <code>exhibit_patch</code> still work.</p>
+  <pre><code>{
+  "plan": "p_7k2",                       // one per thread; a new plan replaces the old one
+  "thread": "t_91c",
+  "page": "variations",
+  "agent": "claude-code",
+  "summary": "10 variations across 5 artboards, two per board",
+  "frames": [
+    { "id": "v1", "name": "Variations 1–2", "x": 0,    "y": 700,  "width": 560, "height": 360, "status": "drafting" },
+    { "id": "v2", "name": "Variations 3–4", "x": 624,  "y": 700,  "width": 560, "height": 360, "status": "ready" },
+    { "id": "v3", "name": "Variations 5–6", "x": 1248, "y": 700,  "width": 560, "height": 360, "status": "failed", "reason": "The font file it needs is missing." }
+  ],
+  "focus": "v1",
+  "updatedAt": "2026-11-20T22:41:07Z"     // older than 120s while open: stalled
+}</code></pre>
+
+  <h2>Commands</h2>
+  <table>
+    <tr><th style="width:290px">CLI</th><th style="width:230px">MCP</th><th>What it does</th></tr>
+    <tr><td><code>feedback working &lt;id&gt; &lt;thread&gt; "Planning"</code></td><td><code>exhibit_feedback_working</code></td><td>Exists today. Brings the cursor in with that status.</td></tr>
+    <tr><td><code>board plan &lt;id&gt; --thread t --frames f.json</code><span class="new">new</span></td><td><code>exhibit_board_plan</code><span class="new">new</span></td><td>Posts or replaces the plan. Rejects frames that overlap artboards or another live plan, and the error names the nearest free spot.</td></tr>
+    <tr><td><code>board space &lt;id&gt; --near pricing --size 560x360 --count 5</code><span class="new">new</span></td><td>part of <code>exhibit_board_plan</code> (<code>near</code>, <code>count</code>, no frames)</td><td>Asks the viewer to lay frames out: a row or grid in the free space next to an artboard, the gap the page already uses.</td></tr>
+    <tr><td><code>board focus &lt;id&gt; v2</code><span class="new">new</span></td><td><code>exhibit_board_plan</code> with <code>focus</code></td><td>Moves the cursor. Optional: without it the cursor follows the last frame touched.</td></tr>
+    <tr><td><code>board ready &lt;id&gt; v2 --file boards/v2.html</code><span class="new">new</span></td><td><code>exhibit_patch</code> adding artboard <code>v2</code></td><td>Saves the frame's file and adds the artboard at the planned place, as one version.</td></tr>
+    <tr><td><code>board fail &lt;id&gt; v3 "why"</code><span class="new">new</span></td><td><code>exhibit_board_plan</code> with frame status</td><td>One sentence the person can act on.</td></tr>
+    <tr><td><code>feedback reply &lt;id&gt; &lt;thread&gt; "…" --status addressed</code></td><td><code>exhibit_feedback_reply</code></td><td>Exists today. Closes the plan; frames still drafting become failed with “Not drafted”.</td></tr>
+    <tr><td><code>feedback wait --type plan.stopped,plan.changed</code></td><td>channel push</td><td>How an agent hears Stop, Retry and a person's resize mid-turn.</td></tr>
+  </table>
+
+  <h2>Events</h2>
+  <p>New types for the event log (<code>arteffect tail</code>, <code>feedback wait --type</code>), next to <code>comment.posted</code> and <code>exhibit.saved</code>:</p>
+  <table>
+    <tr><th style="width:200px">Type</th><th>From</th><th>Carries</th></tr>
+    <tr><td>plan.posted</td><td>agent</td><td>plan id, thread, frames</td></tr>
+    <tr><td>plan.changed</td><td>agent or person</td><td>frames that moved, resized, appeared or went; <code>by</code></td></tr>
+    <tr><td>frame.ready</td><td>agent (via the save)</td><td>frame id, version</td></tr>
+    <tr><td>frame.failed</td><td>agent</td><td>frame id, reason</td></tr>
+    <tr><td>frame.retry</td><td>person</td><td>frame id</td></tr>
+    <tr><td>plan.stopped</td><td>person</td><td>frames kept, frames dropped</td></tr>
+    <tr><td>plan.closed</td><td>agent (reply addressed)</td><td>ready, failed counts</td></tr>
+  </table>
+
+  <h2>The comment's anchor</h2>
+  <p>Comments already anchor to <code>{page, artboard, x, y, element}</code>. A comment on empty space is <code>{page, x, y}</code> with no artboard, plus <b>near</b>: the closest artboard id, so “this” resolves without the agent guessing.</p>
+  <pre><code>{ "page": "variations", "x": 170, "y": 600, "near": "pricing" }</code></pre>
+
+  <h2>Rules for agents (goes in the agent skill)</h2>
+  <ol>
+    <li>Plan before drafting, even for one frame: the plan reply restates the ask as a layout.</li>
+    <li>Use the size of the nearest artboard unless asked otherwise; let <code>board space</code> place frames.</li>
+    <li>Land each frame as soon as it's done. Don't batch.</li>
+    <li>Changing the plan is fine. Shrinking it says so in a reply.</li>
+    <li>On <code>plan.stopped</code>, stop and end the turn. Keep what's landed.</li>
+  </ol>
+</main></body></html>
