@@ -12,6 +12,10 @@ default-members = ["desktop", "crates/session"]
 # the zlib fixes that stop `Compression yes` hosts from hanging, tty7 #997).
 russh = { git = "https://github.com/l0ng-ai/russh", rev = "34f73e68d875b6fc2529654102ee65bafc691c59" }
 
+# The VT parser runs on every output byte (the desktop's Term mirror); unoptimized it crawls.
+[profile.dev.package.alacritty_terminal]
+opt-level = 3
+
 [profile.release]
 codegen-units = 1
 lto = true

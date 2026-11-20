@@ -6,6 +6,7 @@
 //! opening links outside the app in the default browser.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod mirror;
 mod server;
 mod terminal;
 mod watch;

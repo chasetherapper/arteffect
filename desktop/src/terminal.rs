@@ -14,6 +14,9 @@
 use std::collections::HashMap;
 use std::sync::mpsc;
 use std::sync::Mutex;
+use std::time::{Duration, Instant};
+
+use crate::mirror::Mirror;
 
 use tauri::ipc::{Channel, InvokeResponseBody};
 use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindowBuilder};
@@ -159,7 +162,7 @@ pub async fn term_open(
         .map_err(|e| e.to_string())?;
     std::thread::Builder::new()
         .name(format!("term-ch-{pane}"))
-        .spawn(move || forward(orx, on_event))
+        .spawn(move || forward(orx, on_event, at))
         .map_err(|e| e.to_string())?;
 
     if let Some(old) = app.state::<Terms>().live.lock().unwrap().insert(label, tx) {
@@ -168,41 +171,110 @@ pub async fn term_open(
     Ok(serde_json::json!({ "pane": pane, "reattached": reattached }))
 }
 
-fn forward(orx: mpsc::Receiver<DaemonMsg>, ch: Channel<InvokeResponseBody>) {
+/// How long the attach replay may stay quiet before it counts as finished.
+const REPLAY_SETTLE: Duration = Duration::from_millis(60);
+/// How long output must pause before an owed redraw goes out…
+const DRAW_SETTLE: Duration = Duration::from_millis(30);
+/// …and the longest a redraw waits for that pause.
+const DRAW_LIMIT: Duration = Duration::from_millis(250);
+
+/// Pane messages → channel, with the Term mirror in the middle (TTY7-ARCH §2).
+///
+/// xterm.js can't replay the daemon's ring faithfully (each segment was recorded at the
+/// size the pane had then), and it reflows differently from alacritty on resize. So
+/// every byte also goes through an alacritty `Term`, and the page gets a fresh drawing
+/// of it instead of the raw bytes at three moments: when the attach replay is over,
+/// after a size change, and when a full-screen program gives the main screen back.
+/// Between those, output passes straight through, coalesced into big messages.
+fn forward(orx: mpsc::Receiver<DaemonMsg>, ch: Channel<InvokeResponseBody>, at: WinSize) {
+    let mut mirror = Mirror::new(at.cols, at.rows);
+    let mut replaying = true;
+    // A redraw is owed since this moment; live output is held back (the mirror has it).
+    let mut stale: Option<Instant> = Some(Instant::now());
     let mut batch: Vec<u8> = Vec::with_capacity(64 * 1024);
+    let send = |m: Vec<u8>| ch.send(InvokeResponseBody::Raw(m)).is_ok();
     let flush = |batch: &mut Vec<u8>| -> bool {
         if batch.len() <= 1 {
             return true;
         }
-        let out = std::mem::replace(batch, Vec::with_capacity(64 * 1024));
-        ch.send(InvokeResponseBody::Raw(out)).is_ok()
+        send(std::mem::replace(batch, Vec::with_capacity(64 * 1024)))
     };
-    while let Ok(first) = orx.recv() {
+    let draw = |mirror: &Mirror| -> bool {
+        let mut m = vec![0u8];
+        m.extend_from_slice(&mirror.draw());
+        send(m)
+    };
+    loop {
+        let first = if replaying || stale.is_some() {
+            match orx.recv_timeout(if replaying { REPLAY_SETTLE } else { DRAW_SETTLE }) {
+                Ok(m) => Some(m),
+                Err(mpsc::RecvTimeoutError::Timeout) => None,
+                Err(mpsc::RecvTimeoutError::Disconnected) => return,
+            }
+        } else {
+            match orx.recv() {
+                Ok(m) => Some(m),
+                Err(_) => return,
+            }
+        };
+        let Some(first) = first else {
+            // Quiet: the replay is over, and an owed drawing can go out.
+            replaying = false;
+            if stale.take().is_some() && !draw(&mirror) {
+                return;
+            }
+            continue;
+        };
         let mut next = Some(first);
         while let Some(msg) = next.take() {
             match msg {
-                DaemonMsg::Output(b) | DaemonMsg::Snapshot(b) => {
-                    if batch.is_empty() {
-                        batch.push(0);
-                    }
-                    batch.extend_from_slice(&b);
-                }
                 DaemonMsg::Size(s) => {
+                    mirror.resize(s.cols, s.rows);
+                    stale.get_or_insert_with(Instant::now);
                     if !flush(&mut batch) {
                         return;
                     }
                     let mut m = vec![1u8];
                     m.extend_from_slice(&s.cols.to_le_bytes());
                     m.extend_from_slice(&s.rows.to_le_bytes());
-                    let _ = ch.send(InvokeResponseBody::Raw(m));
+                    send(m);
+                }
+                DaemonMsg::Snapshot(b) => {
+                    mirror.feed(&b);
+                    stale.get_or_insert_with(Instant::now);
+                }
+                DaemonMsg::Output(b) => {
+                    replaying = false;
+                    if mirror.feed(&b) {
+                        stale.get_or_insert_with(Instant::now);
+                    }
+                    match stale {
+                        Some(since) if since.elapsed() >= DRAW_LIMIT => {
+                            stale = None;
+                            batch.clear();
+                            if !draw(&mirror) {
+                                return;
+                            }
+                        }
+                        Some(_) => {}
+                        None => {
+                            if batch.is_empty() {
+                                batch.push(0);
+                            }
+                            batch.extend_from_slice(&b);
+                        }
+                    }
                 }
                 DaemonMsg::Exited { code } => {
                     if !flush(&mut batch) {
                         return;
                     }
+                    if stale.take().is_some() && !draw(&mirror) {
+                        return;
+                    }
                     let mut m = vec![2u8];
                     m.extend_from_slice(&code.unwrap_or(-1).to_le_bytes());
-                    let _ = ch.send(InvokeResponseBody::Raw(m));
+                    send(m);
                 }
                 _ => {}
             }

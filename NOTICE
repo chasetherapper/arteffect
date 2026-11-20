@@ -15,3 +15,22 @@ tty7-core
   Changes:   Files in third_party/tty7 have been modified by arteffect
              contributors. The modifications are listed in
              third_party/tty7/UPSTREAM. See also third_party/tty7/NOTICE.
+
+tty7 terminal mirror
+  Location:  desktop/src/mirror.rs
+  Copyright: the tty7 authors
+  License:   Apache License, Version 2.0 (third_party/tty7/LICENSE)
+  Upstream:  https://github.com/l0ng-ai/tty7 (crates/tty7-gateway/src/mirror.rs)
+  Commit:    5cc39fd486becd36425691184f98beb56ec4d8a2
+  Changes:   Modified by arteffect contributors; see third_party/tty7/UPSTREAM.
+
+xterm.js and addons (@xterm/xterm, addon-webgl, addon-fit, addon-unicode11)
+  Location:  desktop/dist/terminal/terminal.js (bundled, minified; licenses in
+             desktop/dist/terminal/terminal.js.LEGAL.txt)
+  Copyright: The xterm.js authors
+  License:   MIT
+
+@tauri-apps/api (core IPC helpers)
+  Location:  desktop/dist/terminal/terminal.js (bundled)
+  Copyright: The Tauri Programme within The Commons Conservancy
+  License:   MIT OR Apache-2.0

@@ -12,3 +12,8 @@ Patches (keep this list small and current):
    serde, serde_json, smallvec, smol, lints) spelled out with upstream's values, so
    the crate builds inside arteffect's workspace. The russh [patch.crates-io] pin
    moved to arteffect's root Cargo.toml unchanged.
+
+Also copied (outside this directory, header kept and marked modified):
+- crates/tty7-gateway/src/mirror.rs -> desktop/src/mirror.rs (the alacritty Term mirror
+  that redraws a pane for xterm.js). Change: HISTORY 5000 -> 10000 to match the desktop
+  page's scrollback. Depends on l0ng-ai/alacritty at fe249ca (the rev tty7 pins).
