@@ -924,7 +924,7 @@ function agentsMenu() {
       (last.canReconnect ? '<button class="abtn" role="menuitem" data-reconnect><span>Reconnect</span><span class="k">Opens ' + esc(last.name) + ' in a terminal</span></button>' : '') : '') +
     '<div class="msep"></div>' +
     '<button role="menuitemcheckbox" aria-checked="' + !!o.watching + '" data-watch class="awatch"><span><b>Wake on new comments</b><span class="sub">' +
-      (o.agents.length ? 'When no agent is here, a comment resumes the last session' : 'A comment resumes ' + esc(who) + ' in the background') +
+      (o.agents.length ? 'When no agent is here, a comment resumes ' + esc(o.agents[0].name) : 'A comment resumes ' + esc(who) + ' in the background') +
     '</span></span><span class="tgl" aria-hidden="true"></span></button>' +
     '</div>';
 }
