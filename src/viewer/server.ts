@@ -18,7 +18,7 @@ import { reachesAgent } from '../comments.js';
 import { isWatched, readWatchConfig, setExhibitWatch, setWakeVisible, startWatcher, watchStatus } from '../watch.js';
 import { isFresh, readActivity } from '../activity.js';
 import { deliveries, exhibitRepos, isHeld } from '../delivery.js';
-import { isStopped, mentionsIn, MENTIONABLE, ownerOf, placeOf, procTable, readStopped, resumeSession, setOwner, stopSession, focusSession } from '../routing.js';
+import { isStopped, mentionsIn, MENTIONABLE, OWNER_HISTORY, ownerOf, readOwners, placeOf, procTable, readStopped, resumeSession, setOwner, stopSession, focusSession } from '../routing.js';
 import { agentDisplayName, agentKey } from '../agent-names.js';
 import { canonical, libraryRepos } from '../repos.js';
 import { gitIn } from '../git.js';
@@ -655,11 +655,11 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
     const table = summary.agents.length ? procTable() : new Map();
     const agents = summary.agents.map((a) => {
       const pid = a.pids?.[0];
-      const place = pid ? placeOf(pid, table) : {};
+      const place = pid ? placeOf(pid, table, a.folder) : {};
       const off = isStopped(stopped, { session: a.session }) || (a.pids ?? []).some((p) => isStopped(stopped, { pid: p }));
-      return { ...a, ...(off ? { stopped: true } : {}), place: { terminal: place.terminal, tty: place.tty, pid: place.agentPid, canQuit: !!place.agent } };
+      return { ...a, ...(off ? { stopped: true } : {}), place: { terminal: place.terminal, tty: place.tty, pid: place.agentPid, canQuit: !!place.agent && !place.viaFolder } };
     });
-    const owner = ownerOf(id, history);
+    const owner = ownerOf(id, readOwners()[id] ? [] : await store.history(id, OWNER_HISTORY));
     const live = new Set(agents.filter((a) => !a.stopped).map((a) => a.agent));
     return {
       ...summary,
