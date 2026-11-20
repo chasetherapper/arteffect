@@ -1,0 +1,189 @@
+//! arteffect's session daemon, as a library: where it lives and how to keep it
+//! apart from a real tty7 install.
+//!
+//! The daemon itself is tty7-core's (`tty7_core::daemon::server::run_daemon`);
+//! this crate decides the directory it runs in and makes sure nothing inherited
+//! from the environment can point it, or a client, at tty7's own sockets. Both
+//! the `arteffect-session` binary and the desktop app call [`isolate`] first.
+//!
+//! The rule (TTY7-ARCH §1, D15): every arteffect process that touches tty7-core
+//! pins the config dir explicitly, after scrubbing `TTY7*` variables, so that
+//! starting the app from inside a tty7 pane can never reach tty7's daemon.
+
+use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
+
+/// Overrides the session directory (tests, a second dev instance).
+pub const DIR_ENV: &str = "ARTEFFECT_SESSION_DIR";
+
+/// Overrides which `arteffect-session` binary a client starts.
+pub const BIN_ENV: &str = "ARTEFFECT_SESSION_BIN";
+
+static DIR: OnceLock<PathBuf> = OnceLock::new();
+
+/// The directory the daemon keeps its socket, pidfile, logs and scrollback in.
+///
+/// `$ARTEFFECT_SESSION_DIR`, else the platform data dir:
+/// Linux `$XDG_DATA_HOME/arteffect/session` (`~/.local/share/...`), macOS
+/// `~/Library/Application Support/arteffect/session`, Windows
+/// `%APPDATA%\arteffect\session`.
+pub fn default_dir() -> Option<PathBuf> {
+    if let Some(d) = std::env::var_os(DIR_ENV).filter(|d| !d.is_empty()) {
+        return Some(PathBuf::from(d));
+    }
+    platform_dir().map(|d| d.join("arteffect").join("session"))
+}
+
+#[cfg(target_os = "macos")]
+fn platform_dir() -> Option<PathBuf> {
+    home().map(|h| h.join("Library/Application Support"))
+}
+
+#[cfg(windows)]
+fn platform_dir() -> Option<PathBuf> {
+    std::env::var_os("APPDATA").filter(|d| !d.is_empty()).map(PathBuf::from)
+}
+
+#[cfg(all(unix, not(target_os = "macos")))]
+fn platform_dir() -> Option<PathBuf> {
+    std::env::var_os("XDG_DATA_HOME")
+        .filter(|d| !d.is_empty())
+        .map(PathBuf::from)
+        .filter(|d| d.is_absolute())
+        .or_else(|| home().map(|h| h.join(".local/share")))
+}
+
+fn home() -> Option<PathBuf> {
+    std::env::var_os("HOME").filter(|h| !h.is_empty()).map(PathBuf::from)
+}
+
+/// Whether `dir` is, or is inside, tty7's own default config dir. We refuse to
+/// run there: that is where a real tty7's daemon socket lives.
+pub fn is_tty7_dir(dir: &Path) -> bool {
+    match tty7_core::core::config::default_config_dir() {
+        Some(tty7) => dir.starts_with(&tty7),
+        None => false,
+    }
+}
+
+/// Environment variables tty7-core reads that could steer us at another
+/// daemon (a tty7 pane exports several of them). Everything starting with
+/// `TTY7` goes; nothing of ours uses that prefix.
+fn is_tty7_var(name: &str) -> bool {
+    name == "TTY7" || name.starts_with("TTY7_")
+}
+
+/// Scrub inherited `TTY7*` variables and pin tty7-core to our directory.
+///
+/// Call this at the very start of `main`, before any thread exists (removing
+/// environment variables is only sound while the process is single-threaded)
+/// and before any other tty7-core call. Calling it again returns the same dir.
+pub fn isolate(dir: Option<PathBuf>) -> anyhow::Result<PathBuf> {
+    if let Some(d) = DIR.get() {
+        return Ok(d.clone());
+    }
+    let dir = match dir.or_else(default_dir) {
+        Some(d) => d,
+        None => anyhow::bail!("no session directory: set {DIR_ENV} or HOME"),
+    };
+    let dir = if dir.is_absolute() { dir } else { std::env::current_dir()?.join(dir) };
+    if is_tty7_dir(&dir) {
+        anyhow::bail!(
+            "refusing to use {} as arteffect's session dir: it belongs to tty7",
+            dir.display()
+        );
+    }
+    let names: Vec<_> = std::env::vars_os()
+        .filter_map(|(k, _)| k.into_string().ok())
+        .filter(|k| is_tty7_var(k))
+        .collect();
+    for name in names {
+        // SAFETY: documented precondition: called before other threads start.
+        unsafe { std::env::remove_var(name) };
+    }
+    std::fs::create_dir_all(&dir)?;
+    tty7_core::core::config::set_config_dir(dir.clone());
+    let _ = DIR.set(dir.clone());
+    // If tty7-core had already fixed a different dir, set_config_dir was a no-op.
+    match tty7_core::core::config::config_dir_path() {
+        Some(seen) if seen == dir => Ok(dir),
+        other => anyhow::bail!("tty7-core config dir is {other:?}, expected {}", dir.display()),
+    }
+}
+
+/// The directory [`isolate`] pinned, if it has run.
+pub fn dir() -> Option<&'static Path> {
+    DIR.get().map(PathBuf::as_path)
+}
+
+/// Find the `arteffect-session` binary a client should start: `$ARTEFFECT_SESSION_BIN`,
+/// else next to the current executable (the desktop app and cargo's target dir
+/// both put it there).
+pub fn session_bin() -> Option<PathBuf> {
+    if let Some(p) = std::env::var_os(BIN_ENV).filter(|p| !p.is_empty()) {
+        return Some(PathBuf::from(p));
+    }
+    let exe = std::env::current_exe().ok()?;
+    let name = if cfg!(windows) { "arteffect-session.exe" } else { "arteffect-session" };
+    let beside = exe.parent()?.join(name);
+    beside.exists().then_some(beside)
+}
+
+/// Make sure a daemon answers in [`dir`], starting one with `bin` if not.
+/// Returns once the pane socket answers the version handshake.
+///
+/// Runs `bin start`, so the spawn happens inside the session binary (tty7-core
+/// re-executes its *own* executable with `--daemon`).
+pub fn ensure_daemon(bin: &Path) -> anyhow::Result<()> {
+    let dir = dir().ok_or_else(|| anyhow::anyhow!("isolate() has not run"))?;
+    if tty7_core::client::PaneClient::local().version().is_ok() {
+        return Ok(());
+    }
+    let out = std::process::Command::new(bin)
+        .arg("start")
+        .arg("--config-dir")
+        .arg(dir)
+        .env(DIR_ENV, dir)
+        .output()?;
+    if !out.status.success() {
+        anyhow::bail!(
+            "{} start failed: {}",
+            bin.display(),
+            String::from_utf8_lossy(&out.stderr).trim()
+        );
+    }
+    tty7_core::client::PaneClient::local().version()?;
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn tty7_vars_are_recognised() {
+        assert!(is_tty7_var("TTY7"));
+        assert!(is_tty7_var("TTY7_CONFIG_DIR"));
+        assert!(is_tty7_var("TTY7_CONTROL_SOCK"));
+        assert!(!is_tty7_var("TTY70"));
+        assert!(!is_tty7_var("ARTEFFECT_SESSION_DIR"));
+    }
+
+    #[test]
+    fn tty7s_default_dir_is_refused() {
+        if let Some(d) = tty7_core::core::config::default_config_dir() {
+            assert!(is_tty7_dir(&d));
+            assert!(is_tty7_dir(&d.join("sub")));
+            assert!(!is_tty7_dir(&d.parent().unwrap().join("arteffect")));
+        }
+    }
+
+    #[test]
+    fn default_dir_is_ours() {
+        if std::env::var_os(DIR_ENV).is_none() {
+            let d = default_dir().unwrap();
+            assert!(d.ends_with("arteffect/session"), "{d:?}");
+            assert!(!is_tty7_dir(&d));
+        }
+    }
+}

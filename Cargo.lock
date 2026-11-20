@@ -115,6 +115,7 @@ dependencies = [
 name = "arteffect-session"
 version = "0.1.0"
 dependencies = [
+ "anyhow",
  "tty7-core",
 ]
 

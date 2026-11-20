@@ -8,3 +8,4 @@ publish = false
 
 [dependencies]
 tty7-core = { path = "../../third_party/tty7/tty7-core" }
+anyhow = "1"
