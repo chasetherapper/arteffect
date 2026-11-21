@@ -14,7 +14,7 @@
     "updatedBy": {
       "agent": "opencode",
       "model": "google/gemini-4-neon",
-      "task": "Address feedback on state-working.html: create a new artboard with 3 more magical, refined, and polished working-state options"
+      "task": "Fix 35px vertical overflow detected by exhibit_check"
     }
   }
 }
