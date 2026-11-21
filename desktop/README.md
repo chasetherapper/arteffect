@@ -26,8 +26,11 @@ To build an installable app (`.app`/`.dmg` on macOS, `.deb`/AppImage on Linux, `
 
 ```sh
 cargo install tauri-cli --version "^2" --locked
-cargo tauri build
+cd desktop
+cargo tauri build --config tauri.bundle.conf.json     # add --target <triple> to cross-build
 ```
+
+`tauri.bundle.conf.json` adds the terminal's session daemon (`arteffect-session`, from `crates/session`) as a sidecar: its `beforeBuildCommand` runs `scripts/build-sidecar.mjs`, which builds the daemon in release mode and copies it to `desktop/binaries/arteffect-session-<target-triple>` (gitignored), and the bundle installs it next to `arteffect-desktop` (`usr/bin` in the `.deb`/AppImage, `Contents/MacOS` in the `.app`), where the app looks for it. It is a separate file because Tauri's build script requires every `externalBin` to exist on each `cargo build`, so plain `cargo run`/`cargo test` leave it out; without the flag the bundle has no daemon and the in-app terminal won't start. In development the app looks for the daemon next to itself in `target/debug/` (`npm run dev` builds it; by hand, `cargo build -p arteffect-session`), or wherever `ARTEFFECT_SESSION_BIN` points.
 
 `desktop/` is a member of the cargo workspace at the repo root, so builds land in `target/` there (bundles in `target/release/bundle/`), not `desktop/target/`.
 
