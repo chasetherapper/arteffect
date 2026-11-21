@@ -1,0 +1,33 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>0. New artboard (hover)</title>
+<link rel="stylesheet" href="kit.css"><script src="logos.js"></script><script src="kit.js"></script><script src="stories.js"></script></head>
+<body>
+<div class="sb">
+  <div class="mc" id="cv"></div>
+  <div class="cap">
+    <div class="l"><h2>0. New artboard (hover)</h2><p>Hovering empty space in comment mode summons a pure frosted-vellum prelude to Atmospheric Loom—soft iridescent light currents inside an uncluttered frame, with the label set in the native top-left artboard position.</p><div class="copy"><span><em>Slot</em>New artboard</span><span><em>Trigger</em>Hover empty space in Comment mode (C)</span></div></div>
+    <div class="r"><button class="ib" id="replay" title="Replay"></button><button class="ib" id="theme" title="Light or dark"></button></div>
+  </div>
+</div>
+<script>
+  const { Canvas, ICON, themeToggle, source } = AAB;
+  const cv = new Canvas(document.getElementById('cv'), { pad: { top: 36, right: 28, bottom: 28, left: 28 } });
+  const go = () => cv.play(async (c) => {
+    c.board({ id: 'src', name: 'Pricing card', x: 0, y: 0, w: 360, h: 440, html: source(), state: 'ready', pop: false });
+    c.fit({ x: -60, y: -50, w: 920, h: 560 }, 0);
+    const g = c.ghost();
+    g.querySelector('span').textContent = 'New artboard';
+    Object.assign(g.style, { left: '424px', top: '0px', width: '360px', height: '440px' });
+    const me = c.person();
+    me.mode('comment');
+    me.jump(220, 220);
+    await c.wait(400);
+    await me.move(580, 210, 650);
+    g.classList.add('on');
+    await c.wait(5000);
+  }, { hold: 2000 });
+  document.getElementById('replay').innerHTML = ICON.replay; document.getElementById('replay').onclick = go;
+  document.getElementById('theme').innerHTML = ICON.theme; themeToggle(document.getElementById('theme'));
+  go();
+</script>
+</body></html>

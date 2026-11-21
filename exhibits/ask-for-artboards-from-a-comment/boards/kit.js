@@ -86,7 +86,7 @@
     pin(x, y, n) { return new Pin(this, x, y, n); }
     agent(key) { const c = new AgentCursor(this, key); this.agentCursors.set(key, c); return c; }
     person() { return new PersonCursor(this); }
-    ghost() { const g = el('div', 'ghost', '<span></span>'); this.world.append(g); return g; }
+    ghost() { const g = el('div', 'ghost', '<div class="ghost-label"><span></span></div><div class="ghost-body"><div class="ghost-loom" aria-hidden="true"><i class="loom-orb o1"></i><i class="loom-orb o2"></i><i class="loom-orb o3"></i></div></div>'); this.world.append(g); return g; }
     toast(html) {
       const t = el('div', 'mc-toast', html); this.host.append(t);
       return { el: t, out: () => { t.classList.add('out'); setTimeout(() => t.remove(), 240); } };
@@ -130,7 +130,7 @@
     constructor(cv, o) {
       this.cv = cv; this.o = Object.assign({}, o);
       const n = this.el = el('div', 'mab');
-      n.innerHTML = '<div class="mab-label"><span class="nm"></span></div><div class="mab-body"><div class="scr"></div><i class="glint"></i></div>';
+      n.innerHTML = '<div class="mab-label"><span class="nm"></span></div><div class="mab-body"><div class="scr"></div><div class="loom" aria-hidden="true"><i class="loom-orb o1"></i><i class="loom-orb o2"></i><i class="loom-orb o3"></i></div></div>';
       this.label = n.querySelector('.mab-label'); this.body = n.querySelector('.mab-body'); this.scr = n.querySelector('.scr');
       this.label.querySelector('.nm').textContent = o.name;
       this.place(o);
