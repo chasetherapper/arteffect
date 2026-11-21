@@ -1,0 +1,34 @@
+{
+  "threads": [
+    {
+      "id": "3d0828f44349",
+      "status": "open",
+      "version": "22c8ba4a8510c3c77eeb502e55c9ed65b3d29d27",
+      "anchor": {
+        "page": "states",
+        "artboard": "state-working",
+        "x": 0.37386363636363634,
+        "y": 0.290625,
+        "element": {
+          "selector": "#cv > div > div:nth-of-type(4) > div:nth-of-type(2) > i:nth-of-type(1)",
+          "tag": "i.glint",
+          "html": "<i class=\"glint\"></i>",
+          "file": "boards/state-working.html"
+        }
+      },
+      "messages": [
+        {
+          "id": "3b4f4e224094",
+          "author": {
+            "kind": "person",
+            "name": "chasetherapper"
+          },
+          "body": "i dont really like this glimmer and shine. can you create a new artboard that gives me 3 options for something that feels more magical, refined, and polished. i don’t want more, i want a deeper task here",
+          "at": "2026-11-21T14:46:52.299Z"
+        }
+      ],
+      "createdAt": "2026-11-21T14:46:52.299Z",
+      "updatedAt": "2026-11-21T14:46:52.299Z"
+    }
+  ]
+}
