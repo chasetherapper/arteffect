@@ -110,8 +110,11 @@ export class Dock {
     this.bench.classList.toggle('dock-left', s.side === 'left');
     this.bench.classList.toggle('dock-open', s.open);
     this.bench.classList.toggle('dock-max', s.open && s.maximized);
-    this.el.style.flex = `${s.ratio} 1 0`;
-    document.getElementById('terms')!.style.flex = `${1 - s.ratio} 1 0`;
+    // Grow factors under 1 in total share out only that fraction of the space, so the
+    // ratio applies only while both sides show; alone, either one takes the whole width.
+    const both = s.open && !s.maximized;
+    this.el.style.flex = both ? `${s.ratio} 1 0` : '1 1 0';
+    document.getElementById('terms')!.style.flex = both ? `${1 - s.ratio} 1 0` : '1 1 0';
     this.toggleButton.classList.toggle('on', s.open);
     document.getElementById('dock-max')!.textContent = s.maximized ? '❐' : '□';
     try {
