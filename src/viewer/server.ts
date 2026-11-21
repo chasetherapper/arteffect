@@ -40,6 +40,7 @@ import { writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { exportCanvas } from '../export.js';
 import { EventReader } from '../events.js';
+import { listPlans, removeFrame, reshapeFrame, resumePlan, retryFrame, stopPlan } from '../plans.js';
 
 const INSPECT_TAG = '<script src="/__arteffect/inspect.js"></script>';
 
@@ -931,6 +932,8 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
           boardsKey: canvas ? boardsKey(snap.files, snap.manifest.entry) : undefined,
           comments: await withProgress(workspace.home.root, asMe(await store.comments(id)), history),
           liveData: await liveData(store, id, snap.manifest),
+          // Open plans of new artboards, plus ones stopped or closed in the last minute (for Undo and the toast).
+          plans: canvas ? (await listPlans(workspace, id, { all: true })).filter((pl) => pl.status === 'open' || Date.now() - Date.parse(pl.updatedAt) < 60_000) : [],
         });
       }
       const diff = p.match(/^\/api\/exhibits\/([a-z0-9-]+)\/diff$/);
@@ -1194,6 +1197,28 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
       }
     }
 
+    // A person acting on an agent's plan of new artboards: stop it, undo the stop, retry or remove a frame, resize one.
+    const pl = p.match(/^\/api\/exhibits\/([a-z0-9-]+)\/plans\/([A-Za-z0-9_-]+)\/(stop|resume)$/);
+    if (pl) {
+      try {
+        const plan = pl[3] === 'stop' ? await stopPlan(workspace, pl[1], { plan: pl[2] }, person) : await resumePlan(workspace, pl[1], pl[2], person);
+        return json(res, 200, { plan });
+      } catch (e) {
+        return json(res, 400, { error: (e as Error).message });
+      }
+    }
+    const fr = p.match(/^\/api\/exhibits\/([a-z0-9-]+)\/frames\/([A-Za-z0-9_-]+)\/(retry|remove|reshape)$/);
+    if (fr) {
+      try {
+        const [, id, frame, act] = fr;
+        const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : undefined);
+        const plan = act === 'retry' ? await retryFrame(workspace, id, frame, person) : act === 'remove' ? await removeFrame(workspace, id, frame, person) : await reshapeFrame(workspace, id, frame, { x: num(body.x), y: num(body.y), width: num(body.width), height: num(body.height) }, person);
+        return json(res, 200, { plan });
+      } catch (e) {
+        return json(res, 400, { error: (e as Error).message });
+      }
+    }
+
     const add = p.match(/^\/api\/exhibits\/([a-z0-9-]+)\/comments$/);
     if (add) {
       const a = body.anchor ?? {};
@@ -1204,6 +1229,9 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
         y: Number.isFinite(a.y) ? Math.min(1, Math.max(0, a.y)) : undefined,
         element: cleanElement(a.element),
         model: cleanModel(a.model),
+        // A point on a canvas page's empty space, in canvas units, and the artboard nearest it.
+        at: a.at && Number.isFinite(a.at.x) && Number.isFinite(a.at.y) && typeof a.page === 'string' ? { x: Math.round(a.at.x), y: Math.round(a.at.y) } : undefined,
+        near: typeof a.near === 'string' && /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(a.near) ? a.near : undefined,
       };
       let type;
       try { type = checkType(body.type); } catch (e) { return json(res, 400, { error: (e as Error).message }); }

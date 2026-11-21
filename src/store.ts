@@ -6,6 +6,7 @@ import { dirname, join, resolve } from 'node:path';
 import { kindOf, resolveFormat, type ExhibitKind } from './kinds.js';
 import { git, gitBytes, gitIn, gitInBytes, type GitInOptions } from './git.js';
 import { appendEvents, commentEvents, logFile, storeKey, type ExhibitEvent, type NewEvent } from './events.js';
+import type { Plan } from './plans.js';
 import {
   ID_PATTERN,
   MANIFEST_FILE,
@@ -152,7 +153,19 @@ export interface CommentThread {
   /** Exhibit version the thread was started on. */
   version: string;
   /** Where it is pinned: a canvas page and artboard, a point as fractions of the artboard (or page) size, and the element there. */
-  anchor?: { page?: string; artboard?: string; x?: number; y?: number; element?: ElementAnchor; model?: ModelAnchor; refresh?: RefreshAnchor };
+  anchor?: {
+    page?: string;
+    artboard?: string;
+    x?: number;
+    y?: number;
+    element?: ElementAnchor;
+    model?: ModelAnchor;
+    refresh?: RefreshAnchor;
+    /** A point on a canvas page's empty space, in canvas units (no artboard). */
+    at?: { x: number; y: number };
+    /** With at: the artboard nearest the point, which "this" in the comment means. */
+    near?: string;
+  };
   messages: CommentMessage[];
   /** Version that addressed it, when an agent marks it addressed. */
   addressedIn?: string;
@@ -878,6 +891,36 @@ export class Store {
         await this.commit(id, summary, provenance, [this.commentsRel(id)]);
       }
       if (opts.log !== false) await this.logEvents(commentEvents(id, version, before, threads));
+      return result;
+    });
+  }
+
+  // ---- plans ---------------------------------------------------------------
+
+  /** An exhibit's agent plans: placeholder frames for artboards being drafted (see plans.ts). Review state next to the event log, never committed. */
+  plansFile(id: string): string {
+    return join(this.gitDir, 'arteffect-plans', `${id}.json`);
+  }
+
+  async plans(id: string): Promise<Plan[]> {
+    try {
+      const v = JSON.parse(await readFile(this.plansFile(id), 'utf8'));
+      return Array.isArray(v?.plans) ? v.plans : [];
+    } catch {
+      return [];
+    }
+  }
+
+  /** Changes an exhibit's plans under the store lock and logs the events the change returns. */
+  updatePlans<T>(id: string, fn: (plans: Plan[]) => { result: T; events: NewEvent[] }): Promise<T> {
+    return this.locked(async () => {
+      this.mustHave(id);
+      const plans = await this.plans(id);
+      const { result, events } = fn(plans);
+      const file = this.plansFile(id);
+      await mkdir(dirname(file), { recursive: true });
+      await writeFile(file, JSON.stringify({ plans }, null, 2) + '\n');
+      await this.logEvents(events);
       return result;
     });
   }

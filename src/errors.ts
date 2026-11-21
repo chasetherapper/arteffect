@@ -17,6 +17,8 @@ export const ERROR_REASONS = [
   'invalid_arguments',
   'timeout',
   'failed',
+  'plan_not_found',
+  'plan_stopped',
 ] as const;
 export type ErrorReason = (typeof ERROR_REASONS)[number];
 

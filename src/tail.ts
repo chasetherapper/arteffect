@@ -27,6 +27,8 @@ export function formatEvent(e: ExhibitEvent, cursor: string): string {
   const parts = [e.at, e.type, e.exhibit];
   if (e.thread) parts.push(`thread ${e.thread}`);
   if (e.message) parts.push(`message ${e.message}`);
+  if (e.plan) parts.push(`plan ${e.plan}`);
+  if (e.frame) parts.push(`frame ${e.frame}`);
   if (e.author) parts.push(`by ${e.author.kind} ${e.author.name}`);
   if (e.outcome) parts.push(e.outcome);
   else if (e.status) parts.push(`now ${e.status}`);

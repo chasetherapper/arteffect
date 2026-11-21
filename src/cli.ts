@@ -26,6 +26,7 @@ import { matchExisting } from './paths.js';
 import { eventFilter, eventSources, formatEvent, tail } from './tail.js';
 import { EventReader, formatCursor, parseCursor, waitForEvent } from './events.js';
 import { markWorking } from './activity.js';
+import { failFrame, focusFrame, formatPlan, frameReady, listPlans, postPlan, stopPlan, type Plan } from './plans.js';
 import { buildModel } from './build.js';
 import { exportCanvas } from './export.js';
 import { checkExhibit, formatReport } from './check.js';
@@ -166,7 +167,26 @@ Agent comments (the person approves, rejects or replies in the viewer):
                                      Leave a comment; with --find/--replace it proposes that exact edit
                                      to --file, which the person can approve as a new version. --x/--y pin it
                                      to a point (fractions of the artboard or page). In a cloud or CI session
-                                     the comment is also written to exhibits/.comments/: commit and push it
+                                     the comment is also written to exhibits/.comments/: commit and push it.
+                                     --at x,y [--near <artboard>] pins it to empty canvas space instead
+
+New artboards (when someone comments on empty canvas space asking for them):
+  arteffect board plan <id> [--thread t] [--page p] (--near <artboard> --count n [--size WxH] [--name "Variation {n}"]
+                       | --frames frames.json) [--summary s] [--note "few words"] [--agent name]
+                                     Show placeholder frames at their final size before drafting. --near lays
+                                     them out in free space below that artboard; frames.json is
+                                     [{id, name, x, y, width, height}]. Run it again on the thread to change the plan
+  arteffect board focus <id> [frame] [--note "Switching to phone size"]
+                                     Move your cursor to the frame you're on (also tells the viewer you're alive)
+  arteffect board ready <id> <frame> --file <local.html | path in the exhibit> [--name n] [--summary s]
+                                     Land a frame: save its board and add it to the canvas at the planned place.
+                                     Land each one as soon as it's done. The plan closes when all have landed
+  arteffect board fail <id> <frame> "why"
+                                     Mark a frame that couldn't be made, in one sentence a person can act on
+  arteffect board show <id> [--all] [--json]
+                                     List open plans (--all: finished and stopped ones too)
+  arteffect board stop <id> [--thread t]
+                                     Stop a plan: frames still drafting go, landed ones stay
 
 Agent hooks (comments reach the agent on their own):
   arteffect hooks install [--agent claude-code|codex|cursor|opencode|agents-md|all] [--user] [--remove]
@@ -234,6 +254,14 @@ const OPTIONS = {
   selector: { type: 'string' },
   x: { type: 'string' },
   y: { type: 'string' },
+  at: { type: 'string' },
+  near: { type: 'string' },
+  count: { type: 'string' },
+  size: { type: 'string' },
+  frames: { type: 'string' },
+  thread: { type: 'string' },
+  note: { type: 'string' },
+  focus: { type: 'string' },
   file: { type: 'string' },
   find: { type: 'string' },
   replace: { type: 'string' },
@@ -632,8 +660,13 @@ async function main(argv: string[]) {
       const x = frac('x'), y = frac('y');
       if ((x === undefined) !== (y === undefined)) throw usage('Give --x and --y together');
       const element = selector ? { selector, tag: tagOf(selector), ...(file ? { file } : {}) } : undefined;
-      const anchor = element || page || board || x !== undefined
-        ? { ...(page ? { page } : {}), ...(board ? { artboard: board } : {}), ...(x !== undefined ? { x, y } : {}), ...(element ? { element } : {}) }
+      // --at x,y: a point on a canvas page's empty space, in canvas units; --near names the artboard it is about.
+      const atStr = str('at'), near = str('near');
+      const at = atStr !== undefined ? atStr.split(',').map(Number) : undefined;
+      if (at && (at.length !== 2 || !at.every(Number.isFinite))) throw usage('--at is a point on the canvas page, "x,y" in canvas units');
+      if (at && (board || x !== undefined)) throw usage('--at pins a comment to empty canvas space; leave out --board, --x and --y');
+      const anchor = element || page || board || x !== undefined || at
+        ? { ...(page ? { page } : {}), ...(board ? { artboard: board } : {}), ...(x !== undefined ? { x, y } : {}), ...(element ? { element } : {}), ...(at ? { at: { x: at[0], y: at[1] }, ...(near ? { near } : {}) } : {}) }
         : undefined;
       const t = await addComment(ws, id, {
         author: { kind: 'agent', name: provenance()?.agent ?? 'agent' },
@@ -651,6 +684,48 @@ async function main(argv: string[]) {
         console.log(`Also wrote ${relative(process.cwd(), store.branchCommentsFile(id)) || store.branchCommentsFile(id)}: commit and push it with your branch so the person sees this comment.`);
       }
       return;
+    }
+    case 'board': {
+      const [sub, id, a3, a4] = rest;
+      const agent = provenance()?.agent ?? detectAgent() ?? 'agent';
+      if (!id || !['plan', 'focus', 'ready', 'fail', 'show', 'stop'].includes(sub ?? '')) throw usage('Usage: arteffect board plan|focus|ready|fail|show|stop <id> ...');
+      const print = (plan: Plan) => (values.json ? console.log(JSON.stringify({ plan })) : console.log(formatPlan(plan)));
+      if (sub === 'show') {
+        const plans = await listPlans(ws, id, { all: !!values.all });
+        if (values.json) return console.log(JSON.stringify({ plans }));
+        return console.log(plans.length ? plans.map(formatPlan).join('\n\n') : `No ${values.all ? '' : 'open '}plans on ${id}.`);
+      }
+      if (sub === 'plan') {
+        const size = str('size');
+        const wh = size ? size.toLowerCase().split(/[x×]/).map(Number) : undefined;
+        if (wh && (wh.length !== 2 || !wh.every((n) => n > 0))) throw usage('--size is WIDTHxHEIGHT, e.g. 390x844');
+        const framesFile = str('frames');
+        const frames = framesFile ? JSON.parse(framesFile === '-' ? await readStdin() : await readFile(framesFile, 'utf8')) : undefined;
+        if (frames !== undefined && !Array.isArray(frames)) throw usage('--frames is a JSON file holding a list of {id, name, x, y, width, height}');
+        const count = str('count') !== undefined ? Number(str('count')) : undefined;
+        if (count !== undefined && !(Number.isInteger(count) && count > 0)) throw usage('--count must be a whole number');
+        return print(await postPlan(ws, id, { thread: str('thread'), page: str('page'), agent, summary: str('summary'), frames, near: str('near'), count, width: wh?.[0], height: wh?.[1], name: str('name'), note: str('note') }));
+      }
+      if (sub === 'focus') return print(await focusFrame(ws, id, a3, agent, str('note')));
+      if (sub === 'fail') {
+        if (!a3 || !a4) throw usage('Usage: arteffect board fail <id> <frame> "why"');
+        return print(await failFrame(ws, id, a3, a4, agent));
+      }
+      if (sub === 'stop') return print(await stopPlan(ws, id, { thread: str('thread') }, { kind: 'agent', name: agent }));
+      // ready: --file is a local file to save into the exhibit (as boards/<its name>), or a path already in it.
+      const file = str('file');
+      if (!a3 || !file) throw usage('Usage: arteffect board ready <id> <frame> --file <board.html>');
+      let content: FileContent | undefined, path = file;
+      if (existsSync(file) && (await stat(file)).isFile()) {
+        content = decodeFile(await readFile(file));
+        // A file already in the exhibit (edited in its folder) keeps its place; anything else goes under boards/.
+        const snap = await ws.read(id);
+        const abs = resolve(file).split('\\').join('/');
+        path = Object.keys(snap.files).find((p) => abs.endsWith('/' + p)) ?? `boards/${basename(file)}`;
+      }
+      const r = await frameReady(ws, id, a3, { file: path, content, name: str('name'), summary: str('summary'), provenance: provenance() ?? { agent } });
+      console.log(`Landed ${a3} as ${path} in version ${r.snap.version.slice(0, 12)}.`);
+      return print(r.plan);
     }
     case 'export': {
       need(1, 'export <id> [--board b | --page p] [--scale 2] [--out file.png]');
@@ -917,7 +992,7 @@ async function readStdin(): Promise<string> {
   return s;
 }
 
-const COMMANDS = ['setup', 'doctor', 'version', 'kinds', 'init', 'mcp', 'dev', 'ls', 'show', 'create', 'build', 'write', 'edit', 'set', 'export', 'check', 'log', 'diff', 'revert', 'move', 'history', 'migrate', 'feedback', 'comment', 'hooks', 'hook', 'watch', 'tail'];
+const COMMANDS = ['setup', 'doctor', 'version', 'kinds', 'init', 'mcp', 'dev', 'ls', 'show', 'create', 'build', 'write', 'edit', 'set', 'export', 'check', 'log', 'diff', 'revert', 'move', 'history', 'migrate', 'feedback', 'comment', 'board', 'hooks', 'hook', 'watch', 'tail'];
 
 function unknownCommand(cmd: string): ArteffectError {
   const near = closest(cmd, COMMANDS);
