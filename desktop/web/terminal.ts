@@ -1,229 +1,402 @@
-// The in-app terminal page (TTY7 spike, M0). Bundled by scripts/build-terminal.mjs into
-// desktop/dist/terminal/. Rust side: desktop/src/terminal.rs (channel tags documented there).
-import { Terminal } from '@xterm/xterm';
-import { FitAddon } from '@xterm/addon-fit';
-import { WebglAddon } from '@xterm/addon-webgl';
-import { Unicode11Addon } from '@xterm/addon-unicode11';
-import { Channel, invoke } from '@tauri-apps/api/core';
+// The in-app terminal page (M1): tabs of split panes. Bundled by scripts/build-terminal.mjs
+// into desktop/dist/terminal/. Rust side: desktop/src/terminal.rs.
+//
+// The page owns the layout (TTY7-ARCH §3). It's saved in localStorage as split trees of
+// daemon pane ids; on open, panes still alive are reattached where they were, and live
+// panes the layout doesn't know get a tab each, so no shell is ever unreachable.
+// Ctrl+Shift+W ends a pane's shell; closing the window only detaches.
+import { invoke } from '@tauri-apps/api/core';
+import { Pane, DEFAULT_FONT_SIZE } from './term/pane.js';
+import { binding, type Action } from './term/keys.js';
+import { clampRatio, leaf, leaves, mapLeaves, neighbor, parse, remove, splitAt, type Node, type Rect } from './term/layout.js';
+import { runBench } from './term/bench.js';
 
-type Bench = { file: string; rounds: number } | null;
+interface Tab {
+  root: Node<Pane>;
+  active: Pane;
+  zoomed: boolean;
+  body: HTMLDivElement;
+  button: HTMLDivElement;
+}
 
-const el = document.getElementById('term')!;
-const status = document.getElementById('status')!;
-const dark = matchMedia('(prefers-color-scheme: dark)').matches;
-const term = new Terminal({
-  allowProposedApi: true,
-  cursorBlink: true,
-  // Spike: the font stack from the user's tty7 config, plus the Nerd Font symbols
-  // (Doom's icons). A font setting comes with M1 settings.
-  fontFamily: 'Hack, "Symbols Nerd Font Mono", "Maple Mono NF CN", "DejaVu Sans Mono", "Noto Sans CJK SC", "Noto Color Emoji", monospace',
-  // Matches what tty7 draws on the user's screen, measured from a screenshot: 9px columns,
-  // 21px rows, i.e. Hack at 15px with tty7's 1.4 line height (its config says 17; the
-  // difference is a zoom or GPUI's sizing). xterm multiplies the font's own line height
-  // (Hack ≈ 1.16em → 18px at 15px), so 1.17 lands on 21px rows.
-  fontSize: 15,
-  lineHeight: 1.17,
-  scrollback: 10000,
-  theme: dark ? { background: '#141413', foreground: '#ececea' } : { background: '#fbfbfa', foreground: '#1f1f1e', cursor: '#1f1f1e', selectionBackground: '#c9cdf5' },
+// Keyed by session dir once known (pane ids are per daemon; a scratch daemon mustn't
+// overwrite the real layout).
+let layoutKey = 'arteffect.terminal.layout.v1';
+const FONT_KEY = 'arteffect.terminal.fontSize';
+const tabBar = document.getElementById('tabs')!;
+const newTabButton = document.getElementById('new-tab')!;
+const panesEl = document.getElementById('panes')!;
+
+const tabs: Tab[] = [];
+let current: Tab | null = null;
+let fontSize = loadNumber(FONT_KEY) ?? DEFAULT_FONT_SIZE;
+
+// Measure the grid with the real font: if it arrives after a terminal opens, the cell size
+// is wrong until the next resize. Local fonts load fast; don't wait long for a missing one.
+await Promise.race([document.fonts.load(`${fontSize}px Hack`), new Promise((r) => setTimeout(r, 500))]).catch(() => {});
+
+const hooks = {
+  key: (e: KeyboardEvent) => {
+    const a = binding(e);
+    if (!a) return false;
+    e.preventDefault();
+    run(a);
+    return true;
+  },
+  focus: (p: Pane) => {
+    const t = tabOf(p);
+    if (!t || t.active === p) return;
+    t.active = p;
+    markActive(t);
+    save();
+  },
+  title: (p: Pane) => {
+    const t = tabOf(p);
+    if (t) label(t);
+  },
+  exit: (p: Pane) => closePane(p, false),
+};
+
+// Keys pressed while no terminal has focus (after clicking the tab bar, say).
+window.addEventListener('keydown', (e) => {
+  if ((e.target as HTMLElement)?.closest?.('.xterm')) return; // the pane's own handler runs
+  hooks.key(e);
 });
-// Measure the grid with the real font: if it arrives after open(), the cell size is
-// wrong until the next resize. Local fonts load fast; don't wait long for a missing one.
-await Promise.race([document.fonts.load(`${term.options.fontSize}px Hack`), new Promise((r) => setTimeout(r, 500))]).catch(() => {});
-const fit = new FitAddon();
-term.loadAddon(fit);
-const unicode = new Unicode11Addon();
-term.loadAddon(unicode);
-term.unicode.activeVersion = '11';
-term.open(el);
+newTabButton.addEventListener('click', () => newTab());
 
-let renderer = 'dom';
-try {
-  const webgl = new WebglAddon();
-  webgl.onContextLoss(() => {
-    webgl.dispose();
-    renderer = 'dom (webgl lost)';
-    show();
-  });
-  term.loadAddon(webgl);
-  renderer = 'webgl';
-} catch (e) {
-  console.warn('WebGL renderer unavailable, using DOM', e);
-}
-fit.fit();
-
-let pane = 0;
-let reattached = false;
-let exited = false;
-function show(extra = '') {
-  status.textContent = `pane ${pane || '…'} · ${term.cols}×${term.rows} · ${renderer}${extra ? ' · ' + extra : ''}`;
+function tabOf(p: Pane): Tab | undefined {
+  return tabs.find((t) => leaves(t.root).includes(p));
 }
 
-// Output sink. Everything the channel delivers goes through here, so the bench can watch it.
-let onOutput: ((bytes: Uint8Array) => void) | null = null;
-const chan = new Channel<ArrayBuffer>();
-chan.onmessage = (buf) => {
-  const u8 = new Uint8Array(buf);
-  const view = new DataView(buf);
-  switch (u8[0]) {
-    case 0: {
-      const bytes = u8.subarray(1);
-      term.write(bytes);
-      onOutput?.(bytes);
-      break;
-    }
-    case 1:
-      show(`daemon size ${view.getUint16(1, true)}×${view.getUint16(3, true)}`);
-      break;
-    case 2:
-      exited = true;
-      term.write(`\r\n\x1b[2m[process exited with ${view.getInt32(1, true)}; close and reopen the window for a new shell]\x1b[0m\r\n`);
-      break;
-    case 3:
-      pane = Number(view.getBigUint64(1, true));
-      term.reset(); // the daemon replays the pane's ring next
-      show();
-      break;
+// --- Rendering -------------------------------------------------------------------------
+
+function render(t: Tab) {
+  const tree = t.zoomed ? leaf(t.active) : t.root;
+  t.body.replaceChildren(build(t, tree));
+  markActive(t);
+}
+
+function build(t: Tab, n: Node<Pane>): HTMLElement {
+  if (n.kind === 'leaf') {
+    n.pane.el.style.flex = '';
+    return n.pane.el;
   }
-};
+  const box = document.createElement('div');
+  box.className = `split ${n.dir}`;
+  const a = build(t, n.a);
+  const b = build(t, n.b);
+  const size = () => {
+    a.style.flex = `${n.ratio} 1 0`;
+    b.style.flex = `${1 - n.ratio} 1 0`;
+  };
+  size();
+  const divider = document.createElement('div');
+  divider.className = 'divider';
+  divider.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    divider.setPointerCapture(e.pointerId);
+    const move = (m: PointerEvent) => {
+      const r = box.getBoundingClientRect();
+      n.ratio = clampRatio(n.dir === 'row' ? (m.clientX - r.left) / r.width : (m.clientY - r.top) / r.height);
+      size();
+    };
+    const up = () => {
+      divider.removeEventListener('pointermove', move);
+      divider.removeEventListener('pointerup', up);
+      save();
+      t.active.focus();
+    };
+    divider.addEventListener('pointermove', move);
+    divider.addEventListener('pointerup', up);
+  });
+  box.append(a, divider, b);
+  return box;
+}
 
-const send = (data: string) => {
-  if (!exited) invoke('term_input', { data }).catch((e) => console.error(e));
-};
-term.onData(send);
-term.onBinary((s) => invoke('term_input_bytes', { bytes: Array.from(s, (c) => c.charCodeAt(0) & 0xff) }));
+function markActive(t: Tab) {
+  const many = leaves(t.root).length > 1;
+  for (const p of leaves(t.root)) p.el.classList.toggle('active', many && p === t.active && !t.zoomed);
+  label(t);
+}
 
-// Resize: refit on layout changes (debounced), tell the daemon the new grid.
-let fitTimer = 0;
-new ResizeObserver(() => {
-  clearTimeout(fitTimer);
-  fitTimer = window.setTimeout(() => fit.fit(), 30);
-}).observe(el);
-term.onResize(({ cols, rows }) => {
-  show();
-  invoke('term_resize', { cols, rows }).catch(() => {});
-});
+function label(t: Tab) {
+  const n = leaves(t.root).length;
+  const text = t.active.title || 'shell';
+  t.button.querySelector('.title')!.textContent = n > 1 ? `${text} (${n})` : text;
+  t.button.title = `${text} · pane ${t.active.pane || '…'} · ${t.active.renderer}${t.zoomed ? ' · maximized' : ''}`;
+}
 
-async function main() {
+function show(t: Tab) {
+  current = t;
+  for (const x of tabs) {
+    x.body.classList.toggle('current', x === t);
+    x.button.classList.toggle('current', x === t);
+  }
+  t.active.focus();
+  save();
+}
+
+// --- Tabs and panes ----------------------------------------------------------------------
+
+function makeTab(root: Node<Pane>, active: Pane): Tab {
+  const body = document.createElement('div');
+  body.className = 'tab-body';
+  const button = document.createElement('div');
+  button.className = 'tab';
+  button.draggable = true;
+  button.innerHTML = '<span class="title"></span><button class="close" title="Close tab (ends its shells)">×</button>';
+  const t: Tab = { root, active, zoomed: false, body, button };
+  button.addEventListener('mousedown', (e) => {
+    if (e.button === 1) e.preventDefault(); // no autoscroll on middle click
+  });
+  button.addEventListener('click', (e) => {
+    if ((e.target as HTMLElement).closest('.close')) closeTab(t);
+    else show(t);
+  });
+  button.addEventListener('auxclick', (e) => {
+    if (e.button === 1) closeTab(t);
+  });
+  // Reorder by dragging tabs.
+  button.addEventListener('dragstart', (e) => e.dataTransfer?.setData('text/x-arteffect-tab', String(tabs.indexOf(t))));
+  button.addEventListener('dragover', (e) => e.preventDefault());
+  button.addEventListener('drop', (e) => {
+    e.preventDefault();
+    const from = Number(e.dataTransfer?.getData('text/x-arteffect-tab'));
+    const to = tabs.indexOf(t);
+    if (!Number.isInteger(from) || from === to || !tabs[from]) return;
+    const [moved] = tabs.splice(from, 1);
+    tabs.splice(to, 0, moved);
+    tabBar.replaceChildren(...tabs.map((x) => x.button), newTabButton);
+    save();
+  });
+  tabs.push(t);
+  tabBar.insertBefore(button, newTabButton);
+  panesEl.append(body);
+  render(t);
+  return t;
+}
+
+async function openPane(p: Pane, pane?: number, cwdOf?: number) {
   try {
-    const r = await invoke<{ pane: number; reattached: boolean }>('term_open', { cols: term.cols, rows: term.rows, onEvent: chan });
-    pane = r.pane;
-    reattached = r.reattached;
-    show(r.reattached ? 'reattached' : 'new shell');
-    term.focus();
+    await p.open(pane, cwdOf);
   } catch (e) {
-    term.write(`\x1b[31mCouldn't open a terminal session:\x1b[0m\r\n${String(e).replace(/\n/g, '\r\n')}\r\n`);
+    if (pane !== undefined) {
+      // A saved pane that can't be reattached any more: drop it quietly.
+      console.warn(`pane ${pane}:`, e);
+      closePane(p, false);
+      return;
+    }
+    p.term.write(`\x1b[31mCouldn't open a terminal session:\x1b[0m\r\n${String(e).replace(/\n/g, '\r\n')}\r\n`);
     return;
   }
-  const bench = await invoke<Bench>('term_bench_config');
-  if (bench) runBench(bench).catch((e) => invoke('term_bench_report', { report: { error: String(e) } }));
+  const t = tabOf(p);
+  if (t) label(t);
+  save();
 }
 
-// --- Bench mode (ARTEFFECT_TERM_BENCH=<file>): measures what can be measured without a person.
-// Frame timing comes from requestAnimationFrame gaps while output floods in; latency is
-// input → shell echo → parsed by xterm → next frame.
-const enc = new TextEncoder();
-function waitFor(marker: string, timeoutMs: number): Promise<number> {
-  const m = enc.encode(marker);
-  return new Promise((resolve, reject) => {
-    let tail = new Uint8Array(0);
-    const timer = setTimeout(() => {
-      onOutput = null;
-      reject(new Error(`timed out waiting for ${marker}`));
-    }, timeoutMs);
-    onOutput = (b) => {
-      const joined = new Uint8Array(tail.length + b.length);
-      joined.set(tail);
-      joined.set(b, tail.length);
-      if (indexOf(joined, m) >= 0) {
-        clearTimeout(timer);
-        onOutput = null;
-        // Resolve once xterm has parsed everything queued so far (write callback), then one frame.
-        term.write('', () => requestAnimationFrame(() => resolve(performance.now())));
-      }
-      tail = joined.subarray(Math.max(0, joined.length - m.length));
-    };
-  });
+function newTab() {
+  const from = current?.active.pane || undefined;
+  const p = new Pane(hooks, fontSize);
+  const t = makeTab(leaf(p), p);
+  show(t);
+  // Open after layout so the first size is the real one.
+  requestAnimationFrame(() => void openPane(p, undefined, from));
 }
-function indexOf(h: Uint8Array, n: Uint8Array) {
-  outer: for (let i = 0; i + n.length <= h.length; i++) {
-    for (let j = 0; j < n.length; j++) if (h[i + j] !== n[j]) continue outer;
-    return i;
+
+function split(dir: 'row' | 'column') {
+  const t = current;
+  if (!t) return;
+  const from = t.active;
+  const p = new Pane(hooks, fontSize);
+  t.root = splitAt(t.root, from, dir, p);
+  t.active = p;
+  t.zoomed = false;
+  render(t);
+  p.focus();
+  requestAnimationFrame(() => void openPane(p, undefined, from.pane || undefined));
+}
+
+/** Remove a pane; `kill` ends its shell (on purpose), otherwise it exited or is gone. */
+function closePane(p: Pane, kill: boolean) {
+  const t = tabOf(p);
+  p.close(kill);
+  if (!t) return;
+  const rest = remove(t.root, p);
+  if (!rest) return dropTab(t);
+  t.root = rest;
+  if (t.active === p) t.active = leaves(rest)[0];
+  t.zoomed = false;
+  render(t);
+  if (t === current) t.active.focus();
+  save();
+}
+
+function closeTab(t: Tab) {
+  for (const p of leaves(t.root)) p.close(true);
+  dropTab(t);
+}
+
+function dropTab(t: Tab) {
+  const i = tabs.indexOf(t);
+  if (i < 0) return;
+  tabs.splice(i, 1);
+  t.button.remove();
+  t.body.remove();
+  if (!tabs.length) {
+    current = null;
+    save();
+    void invoke('term_close_window');
+    return;
   }
-  return -1;
+  if (t === current) show(tabs[Math.min(i, tabs.length - 1)]);
+  else save();
 }
-function frames() {
-  const gaps: number[] = [];
-  let last = performance.now();
-  let on = true;
-  const tick = (t: number) => {
-    gaps.push(t - last);
-    last = t;
-    if (on) requestAnimationFrame(tick);
+
+function rects(t: Tab): Map<Pane, Rect> {
+  return new Map(leaves(t.root).map((p) => [p, p.el.getBoundingClientRect()]));
+}
+
+function run(a: Action) {
+  const t = current;
+  switch (a.do) {
+    case 'newTab':
+      return newTab();
+    case 'closePane':
+      return t && closePane(t.active, true);
+    case 'split':
+      return split(a.dir);
+    case 'tab':
+      if (t && tabs.length > 1) show(tabs[(tabs.indexOf(t) + a.delta + tabs.length) % tabs.length]);
+      return;
+    case 'tabAt': {
+      // tty7: the 9th slot is always the last tab.
+      const to = a.index === 8 ? tabs[tabs.length - 1] : tabs[a.index];
+      if (to) show(to);
+      return;
+    }
+    case 'focus': {
+      if (!t || t.zoomed) return;
+      neighbor(rects(t), t.active, a.way)?.focus();
+      return;
+    }
+    case 'cyclePane': {
+      if (!t || t.zoomed) return;
+      const all = leaves(t.root);
+      all[(all.indexOf(t.active) + a.delta + all.length) % all.length].focus();
+      return;
+    }
+    case 'maximize':
+      if (!t || leaves(t.root).length < 2) return;
+      t.zoomed = !t.zoomed;
+      render(t);
+      t.active.focus();
+      return;
+    case 'copy': {
+      const text = t?.active.term.getSelection();
+      if (text) navigator.clipboard.writeText(text).catch((e) => console.error('copy failed', e));
+      return;
+    }
+    case 'paste':
+      if (t) navigator.clipboard.readText().then((text) => t.active.term.paste(text)).catch((e) => console.error('paste failed', e));
+      return;
+    case 'font':
+      fontSize = a.delta === null ? DEFAULT_FONT_SIZE : Math.min(40, Math.max(8, fontSize + a.delta));
+      try {
+        localStorage.setItem(FONT_KEY, String(fontSize));
+      } catch {}
+      for (const x of tabs) for (const p of leaves(x.root)) p.setFontSize(fontSize);
+      return;
+  }
+}
+
+// --- Saving and restoring ----------------------------------------------------------------
+
+interface Saved {
+  tabs: { root: unknown; active?: number }[];
+  current?: number;
+}
+
+function save() {
+  // Panes not open yet have no id; leave them out rather than save a hole.
+  const out: Saved = {
+    tabs: tabs.flatMap((t) => {
+      const root = mapLeaves(t.root, (p) => p.pane || null);
+      return root ? [{ root, active: t.active.pane }] : [];
+    }),
+    current: current ? tabs.indexOf(current) : 0,
   };
-  requestAnimationFrame(tick);
-  return () => {
-    on = false;
-    const s = [...gaps].sort((a, b) => a - b);
-    const pct = (p: number) => s[Math.min(s.length - 1, Math.floor((p / 100) * s.length))] ?? 0;
-    return { frames: gaps.length, p50: pct(50), p95: pct(95), p99: pct(99), max: s[s.length - 1] ?? 0, over50ms: gaps.filter((g) => g > 50).length, over100ms: gaps.filter((g) => g > 100).length };
-  };
+  try {
+    localStorage.setItem(layoutKey, JSON.stringify(out));
+  } catch {}
 }
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-async function runBench(b: { file: string; rounds: number }) {
-  await sleep(1500); // let the shell print its prompt
-  if (b.rounds === 0) return invoke('term_bench_report', { report: { pane, reattached } });
-  const report: Record<string, unknown> = { pane, reattached, renderer, cols: term.cols, rows: term.rows, ua: navigator.userAgent, dpr: devicePixelRatio };
-  // Keystroke round trip, 40 samples of one printable char + its erase.
-  const lat: number[] = [];
-  send('stty -echo; printf "\\033[2J\\033[H"; stty echo\r');
-  await sleep(500);
-  for (let i = 0; i < 40; i++) {
-    const ch = String.fromCharCode(97 + (i % 26));
-    const t0 = performance.now();
-    const done = waitFor(ch, 3000);
-    send(ch);
-    lat.push((await done) - t0);
-    send('\x7f');
-    await sleep(60);
+
+function loadSaved(): Saved {
+  try {
+    const s = JSON.parse(localStorage.getItem(layoutKey) ?? 'null');
+    if (s && Array.isArray(s.tabs)) return s;
+  } catch {}
+  return { tabs: [] };
+}
+
+function loadNumber(key: string): number | null {
+  try {
+    const n = Number(localStorage.getItem(key));
+    return Number.isFinite(n) && n > 0 ? n : null;
+  } catch {
+    return null;
   }
-  lat.sort((a, c) => a - c);
-  report.keystrokeMs = { p50: lat[20], p90: lat[36], max: lat[39], min: lat[0] };
-  // Throughput: cat the file, wait for a marker, record wall time and frame gaps.
-  const runs = [];
-  for (let r = 0; r < b.rounds; r++) {
-    const marker = `__BENCH_DONE_${r}_${Date.now()}__`;
-    const [a, z] = [marker.slice(0, 8), marker.slice(8)];
-    const stop = frames();
-    const t0 = performance.now();
-    const done = waitFor(marker, 600_000);
-    // Split the marker so the echoed command line doesn't match it.
-    send(`cat '${b.file}'; echo '${a}''${z}'\r`);
-    const t1 = await done;
-    runs.push({ ms: Math.round(t1 - t0), frames: stop() });
-    await sleep(1000);
+}
+
+async function main() {
+  let live: { pane: number; title: string }[] = [];
+  try {
+    const r = await invoke<{ dir: string; panes: typeof live }>('term_panes');
+    live = r.panes;
+    layoutKey = `arteffect.terminal.layout.v1:${r.dir}`;
+  } catch (e) {
+    console.error(e); // No daemon: the new tab below shows the error in its pane.
   }
-  report.cat = runs;
-  // Responsiveness under load: keystroke round trips while a flood is running.
-  send(`clear\r`);
-  await sleep(300);
-  const marker = `__FLOOD_${Date.now()}__`;
-  const flood = waitFor(marker, 600_000);
-  send(`for i in 1 2 3; do cat '${b.file}'; done; echo '${marker.slice(0, 6)}''${marker.slice(6)}'\r`);
-  await sleep(300);
-  const busy = frames();
-  const typed: number[] = [];
-  const tFlood = performance.now();
-  // An input event during the flood: time until the page's main thread runs our handler again
-  // (event-loop delay, a proxy for how sluggish typing would feel).
-  for (let i = 0; i < 20; i++) {
-    const t0 = performance.now();
-    await new Promise((r) => setTimeout(r, 0));
-    typed.push(performance.now() - t0);
-    await sleep(100);
+  const titles = new Map(live.map((l) => [l.pane, l.title]));
+  const used = new Set<number>();
+  const opening = new Map<Pane, number>();
+  const restore = (id: number) => {
+    if (!titles.has(id) || used.has(id)) return null;
+    used.add(id);
+    const p = new Pane(hooks, fontSize);
+    p.title = titles.get(id) ?? '';
+    p.pane = id; // known already, so a save before it attaches keeps it in the layout
+    opening.set(p, id);
+    return p;
+  };
+  const saved = loadSaved();
+  const kept: Tab[] = [];
+  for (const s of saved.tabs) {
+    const tree = parse(s.root);
+    const root = tree && mapLeaves(tree, restore);
+    if (!root) continue;
+    const all = leaves(root);
+    kept.push(makeTab(root, all.find((p) => opening.get(p) === s.active) ?? all[0]));
   }
-  await flood;
-  report.flood = { ms: Math.round(performance.now() - tFlood), frames: busy(), eventLoopDelayMs: { p50: typed.sort((a, c) => a - c)[10], max: typed[19] } };
-  await invoke('term_bench_report', { report });
+  // Live panes the layout doesn't know: a tab each.
+  for (const l of live) {
+    const p = restore(l.pane);
+    if (p) makeTab(leaf(p), p);
+  }
+  if (!tabs.length) {
+    newTab();
+  } else {
+    show(kept[saved.current ?? 0] ?? tabs[0]);
+    // Every tab body is laid out (hidden ones by visibility), so each pane opens at its real size.
+    await new Promise((r) => requestAnimationFrame(r));
+    await Promise.all([...opening].map(([p, id]) => openPane(p, id)));
+  }
+  const bench = await invoke<{ file: string; rounds: number } | null>('term_bench_config');
+  if (bench && current) {
+    const p = current.active;
+    await p.ready;
+    const layout = () => tabs.map((t) => mapLeaves(t.root, (x) => `${x.pane}${x.reattached ? '' : ' (new)'}${x.exited ? ' (exited)' : ''}`));
+    runBench(p, bench, layout).catch((e) => invoke('term_bench_report', { report: { error: String(e) } }));
+  }
 }
 
 main();

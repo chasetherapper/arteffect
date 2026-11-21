@@ -1,17 +1,20 @@
-//! In-app terminal (TTY7 spike, M0): one xterm.js pane in the `terminal` window,
-//! backed by a pane in the arteffect session daemon (`crates/session`).
+//! In-app terminal (M1): the `terminal` window holds tabs and splits of panes, each a
+//! pane in the arteffect session daemon (`crates/session`).
 //!
-//! Data path (TTY7-ARCH §2): the page calls `term_open` with an `ipc::Channel`;
-//! we find the pane this app owns (or spawn one), attach as its controller, and
-//! forward its output over the channel as raw bytes. Keystrokes and resizes come
-//! back through `term_input` / `term_resize`. Closing the window detaches; the
-//! shell keeps running in the daemon, and the next `term_open` reattaches to it.
+//! The page owns the layout (desktop/web/terminal/). Every pane on the page is a *view*,
+//! numbered by the page; this side keeps one daemon connection per (window, view).
+//! Data path (TTY7-ARCH §2): `term_open` with an `ipc::Channel` attaches to a pane (or
+//! spawns one) as its controller and forwards its output over the channel as raw bytes.
+//! Keystrokes and resizes come back through `term_input` / `term_resize`. Closing the
+//! window detaches every view; the shells keep running, and the page reattaches them
+//! next time. `term_close` with `kill` ends a pane's shell (closing a pane on purpose).
 //!
 //! Channel messages are one tag byte then a payload:
 //! `0` output bytes, `1` size echo (`cols:u16 rows:u16` LE), `2` exited
 //! (`code:i32` LE), `3` attached (`pane:u64` LE; the page resets before replay).
 
 use std::collections::HashMap;
+use std::path::PathBuf;
 use std::sync::mpsc;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
@@ -36,11 +39,13 @@ enum Cmd {
     Input(Vec<u8>),
     Resize(WinSize),
     Detach,
+    Kill,
 }
 
+/// Live views: (window label, view number) → the writer thread of its pane.
 #[derive(Default)]
 pub struct Terms {
-    live: Mutex<HashMap<String, mpsc::Sender<Cmd>>>,
+    live: Mutex<HashMap<(String, u32), mpsc::Sender<Cmd>>>,
 }
 
 /// Open (or focus) the terminal window.
@@ -61,10 +66,15 @@ pub fn open_window(app: &AppHandle) {
     }
 }
 
-/// The window closed: detach its pane, which keeps running in the daemon.
+/// The window closed: detach its panes, which keep running in the daemon.
 pub fn window_gone(app: &AppHandle, label: &str) {
-    if let Some(tx) = app.state::<Terms>().live.lock().unwrap().remove(label) {
-        let _ = tx.send(Cmd::Detach);
+    let terms = app.state::<Terms>();
+    let mut live = terms.live.lock().unwrap();
+    let gone: Vec<_> = live.keys().filter(|(l, _)| l == label).cloned().collect();
+    for key in gone {
+        if let Some(tx) = live.remove(&key) {
+            let _ = tx.send(Cmd::Detach);
+        }
     }
 }
 
@@ -76,34 +86,14 @@ fn check(label: &str) -> Result<(), String> {
     if label == WINDOW { Ok(()) } else { Err("terminal commands are only for the terminal window".into()) }
 }
 
-/// Make sure the daemon runs, then pick the pane to show: the newest live one
-/// this app owns, else a new one.
-fn find_or_spawn(client: &PaneClient, at: WinSize) -> Result<(PaneInput, PaneOutput, bool), String> {
+/// Start the daemon if it isn't running.
+fn ensure_daemon() -> Result<(), String> {
     let bin = arteffect_session::session_bin().ok_or_else(|| {
         "can't find the arteffect-session binary next to the app; build it with \
          `cargo build -p arteffect-session`, or set ARTEFFECT_SESSION_BIN"
             .to_string()
     })?;
-    arteffect_session::ensure_daemon(&bin).map_err(|e| format!("session daemon: {e:#}"))?;
-    let existing = client
-        .list()
-        .map_err(|e| format!("list panes: {e}"))?
-        .into_iter()
-        .filter(|p| p.alive && p.owner.as_deref() == Some(OWNER))
-        .map(|p| p.pane_id)
-        .max();
-    if let Some(id) = existing {
-        // Resizes too (the daemon keeps the old size otherwise); the Size echo makes
-        // the mirror redraw at the page's grid.
-        if let Ok(s) = arteffect_session::attach(client, id, at) {
-            let (i, o) = s.split();
-            return Ok((i, o, true));
-        }
-    }
-    let home = std::env::var_os("HOME").map(std::path::PathBuf::from);
-    let s = client.spawn(home, at, user_shell(), Some(OWNER.into()), None).map_err(|e| format!("spawn: {e}"))?;
-    let (i, o) = s.split();
-    Ok((i, o, false))
+    arteffect_session::ensure_daemon(&bin).map_err(|e| format!("session daemon: {e:#}"))
 }
 
 /// The shell to start: `$SHELL` when it names a file (D21). Left to itself the daemon
@@ -114,10 +104,61 @@ fn user_shell() -> Option<ShellSpec> {
     Some(ShellSpec { program: shell, args: vec![], args_are_tty7_defaults: false })
 }
 
+/// Attach to `pane` if given, else spawn a shell in `cwd_of`'s directory (a split or a
+/// new tab opens where the focused pane is), else in HOME.
+fn connect(pane: Option<u64>, cwd_of: Option<u64>, at: WinSize) -> Result<(PaneInput, PaneOutput, bool), String> {
+    ensure_daemon()?;
+    let client = PaneClient::local();
+    if let Some(id) = pane {
+        // Resizes too (the daemon keeps the old size otherwise, D23); the Size echo
+        // makes the mirror redraw at the page's grid.
+        let s = arteffect_session::attach(&client, id, at).map_err(|e| format!("attach pane {id}: {e}"))?;
+        let (i, o) = s.split();
+        return Ok((i, o, true));
+    }
+    let cwd = cwd_of
+        .and_then(|id| client.list().ok()?.into_iter().find(|p| p.pane_id == id)?.cwd)
+        .filter(|d| d.is_dir())
+        .or_else(|| std::env::var_os("HOME").map(PathBuf::from));
+    let s = client.spawn(cwd, at, user_shell(), Some(OWNER.into()), None).map_err(|e| format!("spawn: {e}"))?;
+    let (i, o) = s.split();
+    Ok((i, o, false))
+}
+
+/// The session dir, and the live panes this app owns in it, for the page to restore:
+/// those in its saved layout, and any others (they become tabs, so no shell is left
+/// unreachable). The page keys its saved layout by the dir: pane ids are per daemon.
 #[tauri::command]
+pub async fn term_panes(window: tauri::Window) -> Result<serde_json::Value, String> {
+    check(window.label())?;
+    tauri::async_runtime::spawn_blocking(|| {
+        ensure_daemon()?;
+        let panes = PaneClient::local().list().map_err(|e| format!("list panes: {e}"))?;
+        let panes: Vec<_> = panes
+            .into_iter()
+            .filter(|p| p.alive && p.owner.as_deref() == Some(OWNER))
+            .map(|p| {
+                serde_json::json!({
+                    "pane": p.pane_id,
+                    "title": p.osc_title.filter(|t| !t.is_empty()).unwrap_or(p.title),
+                    "cwd": p.cwd,
+                })
+            })
+            .collect();
+        Ok(serde_json::json!({ "dir": arteffect_session::dir(), "panes": panes }))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+#[allow(clippy::too_many_arguments)]
 pub async fn term_open(
     app: AppHandle,
     window: tauri::Window,
+    view: u32,
+    pane: Option<u64>,
+    cwd_of: Option<u64>,
     cols: u16,
     rows: u16,
     on_event: Channel<InvokeResponseBody>,
@@ -125,10 +166,9 @@ pub async fn term_open(
     let label = window.label().to_string();
     check(&label)?;
     let at = size(cols, rows);
-    let (input, output, reattached) =
-        tauri::async_runtime::spawn_blocking(move || find_or_spawn(&PaneClient::local(), at))
-            .await
-            .map_err(|e| e.to_string())??;
+    let (input, output, reattached) = tauri::async_runtime::spawn_blocking(move || connect(pane, cwd_of, at))
+        .await
+        .map_err(|e| e.to_string())??;
     let pane = input.pane_id();
 
     let mut hello = vec![3u8];
@@ -146,6 +186,10 @@ pub async fn term_open(
                     Cmd::Input(b) => input.input(&b),
                     Cmd::Resize(s) => input.resize(s),
                     Cmd::Detach => break,
+                    Cmd::Kill => {
+                        let _ = input.kill();
+                        return;
+                    }
                 };
                 if r.is_err() {
                     break;
@@ -178,10 +222,28 @@ pub async fn term_open(
         })
         .map_err(|e| e.to_string())?;
 
-    if let Some(old) = app.state::<Terms>().live.lock().unwrap().insert(label, tx) {
+    if let Some(old) = app.state::<Terms>().live.lock().unwrap().insert((label, view), tx) {
         let _ = old.send(Cmd::Detach); // The page reloaded: drop its old attachment.
     }
     Ok(serde_json::json!({ "pane": pane, "reattached": reattached }))
+}
+
+/// Drop a view: detach (the shell lives on), or with `kill`, end the pane's shell.
+#[tauri::command]
+pub fn term_close(app: AppHandle, window: tauri::Window, view: u32, kill: bool) -> Result<(), String> {
+    check(window.label())?;
+    let tx = app.state::<Terms>().live.lock().unwrap().remove(&(window.label().to_string(), view));
+    if let Some(tx) = tx {
+        let _ = tx.send(if kill { Cmd::Kill } else { Cmd::Detach });
+    }
+    Ok(())
+}
+
+/// The last pane closed: close the window (the page has no window permissions).
+#[tauri::command]
+pub fn term_close_window(window: tauri::WebviewWindow) -> Result<(), String> {
+    check(window.label())?;
+    window.close().map_err(|e| e.to_string())
 }
 
 /// How long the attach replay may stay quiet before it counts as finished.
@@ -311,29 +373,29 @@ fn forward(orx: mpsc::Receiver<DaemonMsg>, ch: Channel<InvokeResponseBody>, at: 
     }
 }
 
-fn send(app: &AppHandle, label: &str, cmd: Cmd) -> Result<(), String> {
+fn send(app: &AppHandle, label: &str, view: u32, cmd: Cmd) -> Result<(), String> {
     check(label)?;
     let live = app.state::<Terms>();
     let live = live.live.lock().unwrap();
-    let tx = live.get(label).ok_or("no pane attached")?;
+    let tx = live.get(&(label.to_string(), view)).ok_or("no pane attached")?;
     tx.send(cmd).map_err(|_| "pane connection closed".to_string())
 }
 
 // Sync commands run in the order the page sends them, which keeps typing in order.
 #[tauri::command]
-pub fn term_input(app: AppHandle, window: tauri::Window, data: String) -> Result<(), String> {
-    send(&app, window.label(), Cmd::Input(data.into_bytes()))
+pub fn term_input(app: AppHandle, window: tauri::Window, view: u32, data: String) -> Result<(), String> {
+    send(&app, window.label(), view, Cmd::Input(data.into_bytes()))
 }
 
 /// xterm's `onBinary` (some mouse reports): one byte per char code.
 #[tauri::command]
-pub fn term_input_bytes(app: AppHandle, window: tauri::Window, bytes: Vec<u8>) -> Result<(), String> {
-    send(&app, window.label(), Cmd::Input(bytes))
+pub fn term_input_bytes(app: AppHandle, window: tauri::Window, view: u32, bytes: Vec<u8>) -> Result<(), String> {
+    send(&app, window.label(), view, Cmd::Input(bytes))
 }
 
 #[tauri::command]
-pub fn term_resize(app: AppHandle, window: tauri::Window, cols: u16, rows: u16) -> Result<(), String> {
-    send(&app, window.label(), Cmd::Resize(size(cols, rows)))
+pub fn term_resize(app: AppHandle, window: tauri::Window, view: u32, cols: u16, rows: u16) -> Result<(), String> {
+    send(&app, window.label(), view, Cmd::Resize(size(cols, rows)))
 }
 
 /// Bench mode for the spike's measurements (TTY7-ARCH §10): with

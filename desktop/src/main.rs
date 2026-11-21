@@ -53,6 +53,9 @@ fn main() {
         .manage(terminal::Terms::default())
         .invoke_handler(tauri::generate_handler![
             terminal::term_open,
+            terminal::term_panes,
+            terminal::term_close,
+            terminal::term_close_window,
             terminal::term_input,
             terminal::term_input_bytes,
             terminal::term_resize,
