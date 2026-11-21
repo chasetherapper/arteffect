@@ -196,7 +196,7 @@
     },
     {
       "id": "f2bc24648d40",
-      "status": "open",
+      "status": "addressed",
       "version": "18199d1d0dcdfe82bd4e3d548e2dad4b81687580",
       "anchor": {
         "page": "states",
@@ -220,10 +220,20 @@
           },
           "body": "i don’t like the new artboard pill. i feel like we can make this much more refined and polished impelemtnation",
           "at": "2026-11-21T19:23:22.572Z"
+        },
+        {
+          "id": "9778b2ffb445",
+          "author": {
+            "kind": "agent",
+            "name": "opencode"
+          },
+          "body": "Removed the center pill completely. `New artboard` now sits in the **native top-left artboard label position** above the frame, leaving the frosted-vellum Atmospheric Loom surface completely pure and uncluttered inside.",
+          "at": "2026-11-21T19:24:07.978Z"
         }
       ],
       "createdAt": "2026-11-21T19:23:22.572Z",
-      "updatedAt": "2026-11-21T19:23:22.572Z"
+      "updatedAt": "2026-11-21T19:24:07.978Z",
+      "addressedIn": "fc26e244547aeeb957b9393b5de8267ebb7c4f4d"
     }
   ]
 }
