@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>When I'm ready</title>
+<link rel="stylesheet" href="../kit/kit.css"><script src="../kit/kit.js"></script>
+<style>
+  body { background: var(--bg); overflow: auto; }
+  .wrap { display: grid; grid-template-columns: 420px 1fr; gap: 20px; padding: 28px; }
+  h2 { font-size: 15px; font-weight: 600; margin: 0 0 4px; letter-spacing: -0.005em; }
+  .sub { color: var(--muted); font-size: 12.5px; margin: 0 0 16px; }
+  .panel { border-radius: 14px; background: var(--panel); box-shadow: var(--isle); padding: 6px 18px; }
+  .set { display: flex; gap: 14px; align-items: flex-start; padding: 14px 0; border-bottom: 1px solid var(--line); }
+  .set:last-child { border: 0; }
+  .set b { font-weight: 500; display: block; }
+  .set span.d { color: var(--muted); font-size: 12px; display: block; margin-top: 2px; }
+  .sw { flex: none; width: 32px; height: 20px; border-radius: 10px; background: var(--tint2); position: relative; border: 0; transition: background-color 180ms var(--fade); margin-top: 1px; }
+  .sw::after { content: ""; position: absolute; left: 2px; top: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgb(0 0 0 / 25%); transition: transform 240ms var(--move); }
+  .sw[aria-checked="true"] { background: var(--live); } .sw[aria-checked="true"]::after { transform: translateX(12px); }
+  .times { display: flex; gap: 6px; margin-top: 10px; flex-wrap: wrap; }
+  .tchip { height: 26px; border: 0; border-radius: 8px; padding: 0 10px; background: var(--tint); font-size: 12px; }
+  .tchip[aria-pressed="true"] { background: var(--ink); color: var(--on-ink); }
+  .day { position: relative; height: 260px; margin-top: 8px; }
+  .axis { position: absolute; left: 0; right: 0; top: 150px; height: 1px; background: var(--sep); }
+  .hr { position: absolute; top: 158px; font-size: 11px; color: var(--faint); transform: translateX(-50%); }
+  .ev { position: absolute; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 4px; transition: left 420ms var(--move), top 420ms var(--move), opacity 260ms; }
+  .ev .av { box-shadow: 0 0 0 2px var(--panel), 0 0 0 2.5px var(--sep); }
+  .ev.block .av { box-shadow: 0 0 0 2px var(--panel), 0 0 0 3.5px var(--warn); }
+  .bell { position: absolute; top: 34px; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 11px; color: var(--soft); }
+  .bell .b { width: 26px; height: 26px; border-radius: 8px; background: var(--ink); color: var(--on-ink); display: grid; place-items: center; }
+  .bell .b svg { width: 15px; height: 15px; }
+  .stem { position: absolute; top: 64px; width: 1px; height: 86px; background: linear-gradient(var(--sep), transparent); transform: translateX(-50%); }
+  .legend { display: flex; gap: 18px; font-size: 12px; color: var(--muted); margin-top: 6px; }
+  .count { font-size: 28px; font-weight: 600; letter-spacing: -0.02em; }
+  .stat { display: flex; gap: 28px; margin-top: 18px; }
+  .stat div span { display: block; font-size: 12px; color: var(--muted); }
+</style></head>
+<body><div class="wrap">
+  <div>
+    <h2>When I'm ready</h2>
+    <p class="sub">Agents never decide when you look. You do. These settings live in Settings › Review.</p>
+    <div class="panel" id="sets"></div>
+  </div>
+  <div>
+    <h2>Your day, with these settings</h2>
+    <p class="sub">Each face is an ask arriving. A bell is when you actually hear about it.</p>
+    <div class="panel" style="padding:18px 22px">
+      <div class="day" id="day"></div>
+      <div class="legend"><span><span class="chip block" style="height:16px;padding:0 5px"><span class="d"></span></span> Pauses an agent</span><span>${'bell'} Notification</span></div>
+      <div class="stat"><div><div class="count" id="c1"></div><span>interruptions today</span></div><div><div class="count" id="c2"></div><span>longest an agent waits</span></div><div><div class="count" id="c3"></div><span>asks reviewed in batches</span></div></div>
+    </div>
+  </div>
+</div>
+<script>
+  document.body.innerHTML = document.body.innerHTML.replace("${'bell'}", '<span style="display:inline-block;width:14px;height:14px;vertical-align:-3px;border-radius:4px;background:var(--ink)"></span>');
+  const $ = (id) => document.getElementById(id);
+  const S = { interrupt: true, sessions: ['10:00', '16:00'], focus: true, follow: true };
+  const ALL = ['9:00', '10:00', '12:00', '14:00', '16:00', '18:00'];
+  // Asks arriving through the day: hour (decimal), agent, blocking
+  const EV = [[9.4, 'cursor', 0], [10.6, 'claude', 1], [11.2, 'codex', 0], [12.5, 'opencode', 0], [13.1, 'codex', 1], [13.8, 'claude', 0], [14.6, 'cursor', 0], [15.2, 'claude', 0], [17.0, 'codex', 0]];
+  function sets() {
+    $('sets').innerHTML = `
+      <div class="set"><div class="grow"><b>Interrupt me when an agent is paused</b><span class="d">Only asks marked "waiting on you" notify right away. Everything else waits.</span></div><button class="sw" data-k="interrupt" aria-checked="${S.interrupt}"></button></div>
+      <div class="set"><div class="grow"><b>Review sessions</b><span class="d">Asks collect, then arrive together as one notification and digest.</span>
+        <div class="times">${ALL.map((t) => `<button class="tchip" data-t="${t}" aria-pressed="${S.sessions.includes(t)}">${fmt(t)}</button>`).join('')}</div></div></div>
+      <div class="set"><div class="grow"><b>Hold everything while I'm in Focus</b><span class="d">Follows macOS Focus. Even paused agents wait.</span></div><button class="sw" data-k="focus" aria-checked="${S.focus}"></button></div>
+      <div class="set"><div class="grow"><b>Skip review for follow ups I already approved</b><span class="d">If an agent only did what you asked, it lands in Answered, not here.</span></div><button class="sw" data-k="follow" aria-checked="${S.follow}"></button></div>`;
+    $('sets').querySelectorAll('.sw').forEach((b) => b.onclick = () => { S[b.dataset.k] = !S[b.dataset.k]; sets(); day(); });
+    $('sets').querySelectorAll('.tchip').forEach((b) => b.onclick = () => { const t = b.dataset.t; S.sessions = S.sessions.includes(t) ? S.sessions.filter((x) => x !== t) : [...S.sessions, t].sort((a, b) => h(a) - h(b)); sets(); day(); });
+  }
+  const h = (t) => +t.split(':')[0];
+  const fmt = (t) => { const n = h(t); return (n > 12 ? n - 12 : n) + (n >= 12 ? ' PM' : ' AM'); };
+  const X = (hr) => ((hr - 8.5) / 10) * 100;
+  function day() {
+    const bells = [];
+    const delivered = EV.map(([t, a, b]) => {
+      let at;
+      const inFocus = S.focus && t >= 13 && t < 15;
+      if (b && S.interrupt && !inFocus) { at = t; bells.push([t, 'Now']); }
+      else { const from = inFocus ? 15 : t; const next = S.sessions.map(h).find((s) => s >= from); at = next ?? 18.4; }
+      return { t, a, b, at };
+    });
+    S.sessions.forEach((s) => { if (delivered.some((d) => d.at === h(s))) bells.push([h(s), 'Review']); });
+    if (delivered.some((d) => d.at === 18.4)) bells.push([18.4, 'Digest']);
+    let html = (S.focus ? `<div style="position:absolute;left:${X(13)}%;width:${X(15) - X(13)}%;top:8px;height:142px;border-radius:8px 8px 0 0;background:var(--tint)"><span class="faint" style="position:absolute;left:8px;top:6px;font-size:11px">Focus</span></div>` : '') +
+      '<div class="axis"></div>' + [9, 10, 11, 12, 13, 14, 15, 16, 17, 18].map((n) => `<div class="hr" style="left:${X(n)}%">${n > 12 ? n - 12 : n}${n >= 12 ? 'p' : 'a'}</div>`).join('');
+    html += bells.map(([t, l]) => `<div class="stem" style="left:${X(t)}%"></div><div class="bell" style="left:${X(t)}%"><span class="b">${K.ICON.bell}</span>${l}</div>`).join('');
+    const stack = {};
+    html += delivered.map((d) => { const k = d.at; stack[k] = (stack[k] || 0) + 1; return `<div class="ev ${d.b ? 'block' : ''}" style="left:calc(${X(d.at)}% + ${(stack[k] - 1) * 20}px);top:112px;z-index:${stack[k]}" title="Asked at ${Math.floor(d.t)}:${String(Math.round((d.t % 1) * 60)).padStart(2, '0')}">${K.av(d.a, 'sm')}</div>`; }).join('');
+    $('day').innerHTML = html;
+    $('c1').textContent = bells.length;
+    const waits = delivered.filter((d) => d.b).map((d) => d.at - d.t);
+    const w = Math.max(0, ...waits); $('c2').textContent = w < 0.1 ? '0 min' : (w >= 1 ? w.toFixed(1) + ' h' : Math.round(w * 60) + ' min');
+    $('c3').textContent = delivered.filter((d) => !(d.b && S.interrupt)).length;
+  }
+  sets(); day();
+</script>
+</body></html>

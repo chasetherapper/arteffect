@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Spec</title>
+<link rel="stylesheet" href="../kit/kit.css">
+<style>
+  body { background: var(--panel); overflow: auto; }
+  .wrap { display: grid; grid-template-columns: repeat(3, 1fr); gap: 28px; padding: 32px 36px; }
+  h2 { font-size: 15px; font-weight: 600; margin: 0 0 14px; }
+  .k { display: flex; align-items: center; gap: 10px; padding: 7px 0; border-top: 1px solid var(--line); font-size: 12.5px; }
+  .k .kbd { min-width: 22px; }
+  .k span:last-child { margin-left: auto; color: var(--muted); }
+  .cp { padding: 9px 0; border-top: 1px solid var(--line); font-size: 12.5px; }
+  .cp .y { color: var(--fg); } .cp .n { color: var(--del-fg); text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--del-fg) 50%, transparent); font-size: 12px; margin-top: 2px; }
+  .m { padding: 9px 0; border-top: 1px solid var(--line); font-size: 12.5px; display: flex; gap: 10px; }
+  .m b { font-weight: 500; } .m span { color: var(--muted); margin-left: auto; text-align: right; }
+  .demo { margin-top: 14px; height: 40px; border-radius: 10px; background: var(--tint); position: relative; overflow: hidden; }
+  .demo i { position: absolute; top: 8px; left: 8px; width: 60px; height: 24px; border-radius: 7px; background: var(--panel); box-shadow: var(--lift); animation: glide 2.4s var(--move) infinite alternate; }
+  @keyframes glide { to { left: calc(100% - 68px); } }
+</style></head>
+<body><div class="wrap">
+  <div><h2>Keyboard</h2>
+    <div class="k"><span class="kbd">J</span><span class="kbd">K</span><span>Next, previous</span></div>
+    <div class="k"><span class="kbd">Space</span><span>Peek at the exhibit</span></div>
+    <div class="k"><span class="kbd">↵</span><span>Open in review mode</span></div>
+    <div class="k"><span class="kbd">E</span><span>Approve</span></div>
+    <div class="k"><span class="kbd">C</span><span>Request changes</span></div>
+    <div class="k"><span class="kbd">R</span><span>Reply</span></div>
+    <div class="k"><span class="kbd">H</span><span>Later</span></div>
+    <div class="k"><span class="kbd">X</span><span>Select</span></div>
+    <div class="k"><span class="kbd">⇧E</span><span>Approve selected</span></div>
+    <div class="k"><span class="kbd">1</span><span class="kbd">2</span><span class="kbd">3</span><span>Answer, in review mode</span></div>
+    <div class="k"><span class="kbd">⌘↵</span><span>Send to the agent</span></div>
+    <div class="k"><span class="kbd">⌘Z</span><span>Undo the last answer (5s, before the agent wakes)</span></div>
+    <p class="note" style="margin-top:10px">Keys live in tooltips and the ? sheet, not on buttons in the product. They're shown on these boards so you can try them.</p>
+  </div>
+  <div><h2>Copy</h2>
+    <div class="cp"><div class="y">Review</div><div class="n">Inbox, Notifications, Tasks</div></div>
+    <div class="cp"><div class="y">Claude Code asks: Which button reads better?</div><div class="n">claude-code requested feedback on exhibit checkout-3f9a1c</div></div>
+    <div class="cp"><div class="y">Waiting on you</div><div class="n">Blocked, Urgent, P0</div></div>
+    <div class="cp"><div class="y">Later</div><div class="n">Snooze, Remind me</div></div>
+    <div class="cp"><div class="y">Approved. Claude Code is back at work.</div><div class="n">Feedback submitted successfully!</div></div>
+    <div class="cp"><div class="y">You're all caught up</div><div class="n">Inbox zero! 🎉</div></div>
+    <div class="cp"><div class="y">Waiting for Codex to pick it up</div><div class="n">Agent offline (pid 4121)</div></div>
+    <p class="note" style="margin-top:10px">Agents by proper name, always. Say what happens next, not what the system did.</p>
+  </div>
+  <div><h2>Motion</h2>
+    <div class="m"><b>Row leaves after an answer</b><span>260ms fade + 24px slide right</span></div>
+    <div class="m"><b>Toast</b><span>320ms rise, holds 3.6s</span></div>
+    <div class="m"><b>Peek</b><span>180ms fade, card 0.96 → 1 on --move</span></div>
+    <div class="m"><b>Pin ↔ question link</b><span>Hover either, both light up</span></div>
+    <div class="m"><b>Agent working</b><span>Shimmer, same as canvas artboards</span></div>
+    <div class="m"><b>Easing</b><span>--move cubic-bezier(.32,.72,0,1)</span></div>
+    <div class="demo"><i></i></div>
+    <h2 style="margin-top:28px">Not in v1</h2>
+    <p class="note">Mobile app, email digest, the Desk view, people reviewing for other people, SLA analytics. Each can sit on the same <code class="mono">review@1</code> threads later.</p>
+  </div>
+</div></body></html>
