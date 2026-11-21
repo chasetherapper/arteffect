@@ -120,7 +120,9 @@ export function contentSecurityPolicy(manifest: Manifest, origin?: string): stri
     `media-src ${src} data: blob:`,
     "form-action 'none'",
     "base-uri 'none'",
-    'frame-ancestors *',
+    // `*` matches only network schemes, and the desktop workbench (D27) frames the viewer from
+    // its own tauri:// page (Linux, macOS), which is an ancestor of every exhibit frame.
+    'frame-ancestors * tauri:',
   ].join('; ');
 }
 

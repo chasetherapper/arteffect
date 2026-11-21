@@ -13,8 +13,8 @@ interface State {
   maximized: boolean;
 }
 
-const KEY = 'arteffect.dock.v1';
-const DEFAULT: State = { open: true, side: 'right', ratio: 0.45, maximized: false };
+const KEY = 'arteffect.dock.v2'; // v2: the default moved to the left, wide
+const DEFAULT: State = { open: true, side: 'left', ratio: 0.65, maximized: false };
 
 export class Dock {
   readonly enabled: Promise<boolean>;
@@ -150,7 +150,7 @@ function load(): State {
     if (s && typeof s === 'object') {
       return {
         open: s.open !== false,
-        side: s.side === 'left' ? 'left' : 'right',
+        side: s.side === 'right' ? 'right' : 'left',
         ratio: Number.isFinite(s.ratio) ? Math.min(0.85, Math.max(0.15, s.ratio)) : DEFAULT.ratio,
         maximized: s.maximized === true,
       };
