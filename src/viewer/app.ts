@@ -1739,7 +1739,7 @@ async function openSettings() {
 const AD_NAMES = { opencode: 'OpenCode', 'claude-code': 'Claude Code', codex: 'Codex' };
 const adName = (key) => AD_NAMES[key] || key;
 function adRows(key) {
-  return '<div class="sw" style="cursor:default"><span class="t"><span class="ad-name"><span class="av av-agent av-sm">' + agentMark(key) + '</span>' + esc(adName(key)) + '</span><span class="meta">Used when a comment wakes it or you reconnect</span></span><span data-admodel="' + esc(key) + '"></span></div>' +
+  return '<div class="sw" style="cursor:default"><span class="t"><span class="ad-name"><span class="av av-agent av-sm">' + agentMark(key) + '</span>' + esc(adName(key)) + '</span><span class="meta" data-admodelmeta="' + esc(key) + '">Used when a comment wakes it or you reconnect</span></span><span data-admodel="' + esc(key) + '"></span></div>' +
     '<div class="sw" style="cursor:default"><span class="t"><span>Effort</span><span class="meta" data-admeta="' + esc(key) + '">How hard it thinks</span></span><span data-adeffort="' + esc(key) + '"></span></div>';
 }
 function wireAgentDefaults(bg, key, ag) {
@@ -1775,7 +1775,10 @@ function wireAgentDefaults(bg, key, ag) {
   const paint = () => {
     // OpenCode 2 takes the effort on the model (provider/model#effort); OpenCode 1 only on background wakes.
     const onModel = key === 'opencode' && version >= 2;
-    if (meta) meta.textContent = key !== 'opencode' || version === null ? 'How hard it thinks' : onModel ? 'How hard it thinks. Goes with the model above.' : 'For background wakes. A reopened window keeps ' + adName(key) + '’s last pick.';
+    const mmeta = bg.querySelector('[data-admodelmeta="' + key + '"]');
+    // OpenCode 2's window (Reconnect, visible wakes) takes no model: it opens on OpenCode's own default.
+    if (mmeta) mmeta.textContent = onModel ? 'Used when a comment wakes it in the background' : 'Used when a comment wakes it or you reconnect';
+    if (meta) meta.textContent = key !== 'opencode' || version === null ? 'How hard it thinks' : onModel ? 'Goes with the model, for background wakes.' : 'For background wakes. A reopened window keeps ' + adName(key) + '’s last pick.';
     if (models && !models.length) {
       textInput(mBox, 'model', 'provider/model');
       textInput(eBox, 'effort', 'Default');

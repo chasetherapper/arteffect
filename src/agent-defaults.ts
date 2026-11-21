@@ -40,15 +40,16 @@ interface FlagStyle {
 }
 
 /**
- * OpenCode 2 takes the effort on the model: `-m provider/model#variant`, on the TUI and on
- * `opencode run`, so an effort needs a model. OpenCode 1: `-m provider/model` on both, and
+ * OpenCode 2 takes the effort on the model, `-m provider/model#variant`, and only on
+ * `opencode run` (its TUI has no model flag), so an effort needs a model. OpenCode 1: `-m provider/model` on both, and
  * `--variant <effort>` only on `opencode run` (its TUI remembers the last pick per model).
  */
 const OPENCODE: FlagStyle = {
   programs: /^\.?opencode$/,
   at: (argv) => (argv[1] === 'run' ? 2 : 1),
   flags: (argv, d, major) => {
-    if ((major ?? 1) >= 2) return d.model ? ['-m', d.effort ? `${d.model}#${d.effort}` : d.model] : [];
+    // OpenCode 2's TUI takes no model flag at all; only `run` does.
+    if ((major ?? 1) >= 2) return d.model && argv[1] === 'run' ? ['-m', d.effort ? `${d.model}#${d.effort}` : d.model] : [];
     return [...(d.model ? ['-m', d.model] : []), ...(d.effort && argv[1] === 'run' ? ['--variant', d.effort] : [])];
   },
   own: { model: ['-m', '--model'], effort: ['--variant'] },

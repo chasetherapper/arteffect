@@ -33,10 +33,10 @@ describe('agent defaults', () => {
     expect(withAgentDefaults('opencode', ['opencode', 'run'], {})).toEqual(['opencode', 'run']);
   });
 
-  it('puts the effort on the model for OpenCode 2, on the TUI and run alike', () => {
+  it('puts the effort on the model for OpenCode 2, and leaves its TUI alone', () => {
     const d = { opencode: { model: 'anthropic/claude-opus-5-5', effort: 'high' } };
     expect(withAgentDefaults('opencode', ['opencode', 'run', '-s', 'ses_1', 'hi'], d, 2)).toEqual(['opencode', 'run', '-m', 'anthropic/claude-opus-5-5#high', '-s', 'ses_1', 'hi']);
-    expect(withAgentDefaults('opencode', ['opencode', '-s', 'ses_1'], d, 2)).toEqual(['opencode', '-m', 'anthropic/claude-opus-5-5#high', '-s', 'ses_1']);
+    expect(withAgentDefaults('opencode', ['opencode', '-s', 'ses_1'], d, 2)).toEqual(['opencode', '-s', 'ses_1']);
     expect(withAgentDefaults('opencode', ['opencode', 'run'], { opencode: { model: 'a/b' } }, 2)).toEqual(['opencode', 'run', '-m', 'a/b']);
     // No model, no way to say the effort.
     expect(withAgentDefaults('opencode', ['opencode', 'run'], { opencode: { effort: 'high' } }, 2)).toEqual(['opencode', 'run']);
