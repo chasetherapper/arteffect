@@ -53,4 +53,6 @@ These codes are stable: new ones may be added, but none is renamed or reused.
 | `timeout` | 1 | Waiting ran out, e.g. `feedback wait` with no new comment | `arteffect feedback wait` to keep waiting (with `--after`, the next step carries the cursor reached) |
 | `unknown_command` | 2 | No such command | The closest command, then `arteffect --help` |
 | `invalid_arguments` | 2 | A required argument is missing or a flag's value is wrong | `arteffect --help` |
+| `plan_not_found` | 1 | No open plan of new artboards has that frame, thread or id | `arteffect board show <id>` / `exhibit_board` with `action: "show"` |
+| `plan_stopped` | 1 | A person stopped the plan: stop drafting and end your turn | |
 | `failed` | 1 | Anything else; the message says what | |

@@ -177,6 +177,9 @@ export async function updateThread(ws: Workspace, id: string, threadId: string, 
   // An agent's reply ends its "working on it" heartbeat and settles its hand-over.
   await clearWorking(threadId);
   await settleLease(personIds(thread), who);
+  // Marking the ask addressed ends its plan of new artboards, if it had one.
+  // Loaded on use: plans.ts imports errors.ts, which imports this file.
+  if (u.status === 'addressed') await import('./plans.js').then((m) => m.closePlansFor(ws, id, threadId, u.author.name)).catch(() => undefined);
   return thread;
 }
 

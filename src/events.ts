@@ -13,7 +13,21 @@ import type { CommentMessage, CommentStatus, CommentThread } from './store.js';
  * history/, a repo's .git), which is never committed. Appends happen under the store's
  * write lock, so sequence numbers are gap-free and in order even with several writers.
  */
-export const EVENT_TYPES = ['comment.posted', 'comment.replied', 'thread.status', 'exhibit.saved', 'proposal.decided'] as const;
+export const EVENT_TYPES = [
+  'comment.posted',
+  'comment.replied',
+  'thread.status',
+  'exhibit.saved',
+  'proposal.decided',
+  // An agent's plan of new artboards (see plans.ts).
+  'plan.posted',
+  'plan.changed',
+  'plan.stopped',
+  'plan.closed',
+  'frame.ready',
+  'frame.failed',
+  'frame.retry',
+] as const;
 export type EventType = (typeof EVENT_TYPES)[number];
 
 export interface ExhibitEvent {
@@ -32,6 +46,9 @@ export interface ExhibitEvent {
   status?: CommentStatus;
   /** For proposal.decided. */
   outcome?: 'approved' | 'rejected';
+  /** For plan.* and frame.* events: the plan, and the frame it is about. */
+  plan?: string;
+  frame?: string;
 }
 
 /** An event as written, before the log gives it its place. */

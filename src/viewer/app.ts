@@ -26,7 +26,7 @@ export const APP_HTML = /* html */ `<!doctype html>
     --tint: rgb(0 0 0 / 4.5%); --tint2: rgb(0 0 0 / 8.5%); --track: rgb(0 0 0 / 5%); --hair2: rgb(0 0 0 / 9%);
     --thumb: #ffffff; --thumb-ring: 0 0 0 0.5px rgb(0 0 0 / 10%), 0 1px 2px rgb(0 0 0 / 8%);
     --ink: #1f1f1e; --on-ink: #ffffff; --on-accent: #ffffff; --old: #9a3412; --old-bg: #fff1e6;
-    --move: cubic-bezier(.32, .72, 0, 1); --fade: cubic-bezier(.2, 0, 0, 1);
+    --move: cubic-bezier(.32, .72, 0, 1); --fade: cubic-bezier(.2, 0, 0, 1); --spring: cubic-bezier(.34, 1.36, .64, 1);
   }
   @media (prefers-color-scheme: dark) {
     :root:not([data-theme="light"]) {
@@ -512,6 +512,87 @@ export const APP_HTML = /* html */ `<!doctype html>
   /* A done comment whose thread is open in the sidebar: shown faintly so you can see where it was. */
   .pin.ghost { opacity: 0.5; pointer-events: none; box-shadow: none; animation: pin-ghost 220ms var(--fade); }
   @keyframes pin-ghost { from { opacity: 0; } }
+  /* ---- new artboards an agent is drafting (plans). Atmospheric Loom: light currents under frosted vellum, no fake progress. */
+  .wpins { position: absolute; left: 0; top: 0; width: 0; height: 0; z-index: 4; }
+  .wpins .pin { pointer-events: auto; }
+  .pf { position: absolute; pointer-events: none; transition: left 440ms var(--move), top 440ms var(--move), width 440ms var(--move), height 440ms var(--move), opacity 220ms var(--fade), transform 220ms var(--fade); }
+  .pf.enter { animation: pf-in 360ms var(--spring) both; animation-delay: var(--stagger, 0ms); }
+  @keyframes pf-in { from { opacity: 0; transform: scale(.94); } }
+  .pf.gone { opacity: 0; transform: scale(.98); }
+  .pf-label { position: absolute; left: 0; bottom: 100%; padding-bottom: calc(6px * var(--inv, 1)); display: flex; align-items: center; gap: calc(6px * var(--inv, 1)); font-size: calc(12px * var(--inv, 1)); color: var(--faint); white-space: nowrap; }
+  .pf-label .who { flex: none; display: inline-flex; align-items: center; justify-content: center; width: calc(14px * var(--inv, 1)); height: calc(14px * var(--inv, 1)); border-radius: calc(4px * var(--inv, 1)); background: #fff; box-shadow: 0 0 0 0.5px var(--hair); }
+  .pf-label .who img { width: 70%; height: 70%; }
+  .pf-body { position: absolute; inset: 0; overflow: hidden; border-radius: 4px; background: color-mix(in srgb, var(--panel) 88%, var(--bg)); box-shadow: inset 0 0 0 calc(1px * var(--inv, 1)) var(--hair); }
+  .pf-body::before { content: ''; position: absolute; inset: 0; z-index: 2; pointer-events: none; border-radius: inherit; background: radial-gradient(120% 90% at 50% 0%, rgb(255 255 255 / 42%), transparent 60%), radial-gradient(100% 80% at 50% 100%, rgb(0 0 0 / 2%), transparent 65%); box-shadow: inset 0 0 0 calc(1px * var(--inv, 1)) rgb(255 255 255 / 55%); }
+  .loom { position: absolute; inset: -32%; z-index: 1; filter: blur(34px) saturate(1.25); opacity: .92; pointer-events: none; }
+  .loom-orb { position: absolute; border-radius: 50%; will-change: transform, opacity; animation-delay: var(--phase, 0ms); }
+  .loom-orb.o1 { width: 66%; height: 60%; top: 4%; left: 4%; background: radial-gradient(circle at 45% 45%, color-mix(in srgb, #818cf8 38%, transparent) 0%, color-mix(in srgb, #c084fc 14%, transparent) 46%, transparent 72%); animation: loom-drift-1 6.4s cubic-bezier(.45, .05, .35, 1) infinite; }
+  .loom-orb.o2 { width: 62%; height: 64%; bottom: 2%; right: 2%; background: radial-gradient(circle at 50% 50%, color-mix(in srgb, #f472b6 26%, transparent) 0%, color-mix(in srgb, #fbbf24 14%, transparent) 46%, transparent 70%); animation: loom-drift-2 8.2s cubic-bezier(.45, .05, .35, 1) infinite; }
+  .loom-orb.o3 { width: 54%; height: 50%; top: 28%; left: 22%; background: radial-gradient(circle at 50% 50%, color-mix(in srgb, #2dd4bf 26%, transparent) 0%, color-mix(in srgb, #38bdf8 10%, transparent) 46%, transparent 70%); animation: loom-drift-3 9.7s cubic-bezier(.45, .05, .35, 1) infinite; }
+  @keyframes loom-drift-1 { 0%, 100% { transform: translate(0%, 0%) scale(1, .94) rotate(0deg); opacity: .78; } 35% { transform: translate(34%, 18%) scale(1.16, 1.02) rotate(14deg); opacity: 1; } 70% { transform: translate(14%, 36%) scale(.92, 1.14) rotate(-8deg); opacity: .85; } }
+  @keyframes loom-drift-2 { 0%, 100% { transform: translate(0%, 0%) scale(1.06, .96) rotate(0deg); opacity: .82; } 38% { transform: translate(-36%, -16%) scale(.9, 1.15) rotate(-16deg); opacity: 1; } 72% { transform: translate(-18%, -34%) scale(1.14, .94) rotate(10deg); opacity: .76; } }
+  @keyframes loom-drift-3 { 0%, 100% { transform: translate(-6%, 8%) scale(.92, 1.08) rotate(0deg); opacity: .68; } 42% { transform: translate(24%, -26%) scale(1.18, .92) rotate(18deg); opacity: .98; } 76% { transform: translate(-22%, -8%) scale(1.04, 1.14) rotate(-12deg); opacity: .78; } }
+  /* No word from the agent for a while: the light slows and greys. */
+  .pf.stall .loom { filter: blur(34px) grayscale(1); opacity: .45; }
+  .pf.stall .loom-orb { animation-duration: 18s; }
+  /* A frame the agent couldn't draft keeps its place and offers Retry. */
+  .pf.failed { pointer-events: auto; }
+  .pf.failed .pf-body { background: var(--ghost); box-shadow: none; outline: calc(1px * var(--inv, 1)) dashed var(--done); outline-offset: calc(-1px * var(--inv, 1)); }
+  .pf.failed .pf-body::before, .pf.failed .loom { display: none; }
+  .pf-fail { position: absolute; inset: 0; z-index: 3; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: calc(6px * var(--inv, 1)); padding: calc(12px * var(--inv, 1)); font-size: calc(12px * var(--inv, 1)); color: var(--muted); text-align: center; animation: pf-reveal 300ms var(--fade) both; }
+  .pf-fail b { color: var(--fg); font-weight: 600; font-size: calc(13px * var(--inv, 1)); }
+  .pf-fail .row { display: flex; gap: calc(6px * var(--inv, 1)); margin-top: calc(4px * var(--inv, 1)); }
+  .pf-fail button { height: calc(26px * var(--inv, 1)); padding: 0 calc(10px * var(--inv, 1)); border: 0; border-radius: calc(7px * var(--inv, 1)); background: var(--panel); box-shadow: 0 0 0 0.5px var(--hair2), 0 1px 2px rgb(0 0 0 / 6%); color: var(--fg); font-size: calc(12px * var(--inv, 1)); }
+  .pf-fail button.q { background: none; box-shadow: none; color: var(--muted); }
+  .pf-fail button:hover { background: var(--hover); }
+  /* An artboard that just landed: content clears from a soft blur, the frame settles, one accent ring fades. */
+  .ab.landed .ab-body { animation: pf-settle 380ms var(--spring); }
+  .ab.landed iframe { animation: pf-reveal 460ms var(--fade) both; }
+  .ab-ring { position: absolute; inset: 0; z-index: 2; border-radius: 4px; pointer-events: none; animation: pf-ring 1000ms var(--fade) both; }
+  @keyframes pf-reveal { from { opacity: 0; filter: blur(8px); transform: scale(1.015); } }
+  @keyframes pf-settle { 0% { transform: scale(.985); } }
+  @keyframes pf-ring { 0% { box-shadow: 0 0 0 calc(3px * var(--inv, 1)) var(--accent); } 100% { box-shadow: 0 0 0 calc(3px * var(--inv, 1)) transparent; } }
+  /* The agent's cursor: its mark and proper name, on the frame it is drafting. Hover shows Stop. */
+  .acur { position: absolute; left: 0; top: 0; z-index: 5; pointer-events: none; transition: transform 720ms var(--move), opacity 360ms var(--fade); will-change: transform; }
+  .acur.enter { animation: acur-in 360ms var(--fade) both; }
+  @keyframes acur-in { from { opacity: 0; } }
+  .acur.gone { opacity: 0; }
+  .acur > .in { transform: scale(var(--inv, 1)); transform-origin: 0 0; }
+  .acur .bob { animation: acur-bob 3200ms ease-in-out infinite; }
+  @keyframes acur-bob { 0%, 100% { transform: translate(0, 0); } 50% { transform: translate(1.5px, 2px); } }
+  .acur.idle { opacity: .6; }
+  .acur:has(.pill:hover) .bob { animation-play-state: paused; }
+  .acur.idle .bob { animation: none; }
+  .acur svg.arrow { display: block; width: 20px; height: 20px; filter: drop-shadow(0 1px 1.5px rgb(0 0 0 / 22%)); }
+  .acur .pill { position: absolute; left: 16px; top: 18px; display: flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px 0 4px; border-radius: 14px; background: var(--isle-bg); box-shadow: var(--isle); white-space: nowrap; font-size: 12px; pointer-events: auto; }
+  .acur .pill .lg { flex: none; display: flex; align-items: center; justify-content: center; width: 20px; height: 20px; border-radius: 10px; background: #fff; box-shadow: 0 0 0 0.5px var(--hair); }
+  .acur .pill .lg img { width: 12px; height: 12px; }
+  .acur .pill b { font-weight: 600; }
+  .acur .pill .st { color: var(--soft); max-width: 260px; overflow: hidden; text-overflow: ellipsis; }
+  .acur .pill .stop { display: none; margin-left: 2px; height: 20px; padding: 0 8px; border: 0; border-radius: 10px; background: var(--tint); color: var(--fg); font-size: 12px; }
+  .acur .pill .stop:hover { background: var(--tint2); }
+  .acur .pill:hover .stop, .acur .pill:focus-within .stop { display: inline-block; }
+  /* Comment mode over empty space: where a new artboard would go. */
+  .slot { position: absolute; z-index: 1; pointer-events: none; opacity: 0; transform: scale(.985); transition: opacity 220ms var(--fade), transform 260ms var(--move), left 260ms var(--move), top 260ms var(--move), width 260ms var(--move), height 260ms var(--move); }
+  .slot.on { opacity: 1; transform: scale(1); }
+  .slot-label { position: absolute; left: 0; bottom: calc(100% + 7px * var(--inv, 1)); font-size: calc(12px * var(--inv, 1)); font-weight: 500; letter-spacing: -0.005em; color: color-mix(in srgb, var(--accent) 55%, var(--muted)); white-space: nowrap; }
+  .slot-body { position: absolute; inset: 0; overflow: hidden; border-radius: calc(10px * var(--inv, 1)); background: color-mix(in srgb, var(--panel) 54%, transparent); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); box-shadow: inset 0 0 0 calc(1px * var(--inv, 1)) rgb(255 255 255 / 68%), 0 0 0 calc(0.5px * var(--inv, 1)) color-mix(in srgb, var(--accent) 18%, var(--hair)), 0 calc(10px * var(--inv, 1)) calc(28px * var(--inv, 1)) color-mix(in srgb, var(--accent) 9%, transparent); }
+  .slot .loom { inset: -34%; filter: blur(36px) saturate(1.2); opacity: .58; }
+  /* The new-comment box on empty space names the artboard "this" means. */
+  .nchip { display: inline-flex; align-items: center; gap: 5px; align-self: flex-start; height: 22px; margin: 2px 2px 0; padding: 0 8px; border-radius: 6px; background: var(--accent-soft); color: var(--accent); font-size: 12px; white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+  .nchip::before { content: ''; flex: none; width: 9px; height: 9px; border-radius: 2px; box-shadow: inset 0 0 0 1.5px currentColor; }
+  .pg .pf-x { margin-left: auto; align-self: center; height: 22px; padding: 0 8px; border: 0; border-radius: 6px; background: none; color: var(--muted); font-size: 12px; }
+  .pg .pf-x:hover { background: var(--hover); color: var(--fg); }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) .loom { opacity: .68; }
+    :root:not([data-theme="light"]) .slot .loom { opacity: .48; }
+    :root:not([data-theme="light"]) .pf-body::before { background: radial-gradient(120% 90% at 50% 0%, rgb(255 255 255 / 6%), transparent 60%), radial-gradient(100% 80% at 50% 100%, rgb(0 0 0 / 22%), transparent 65%); box-shadow: inset 0 0 0 calc(1px * var(--inv, 1)) rgb(255 255 255 / 8%); }
+    :root:not([data-theme="light"]) .slot-body { background: color-mix(in srgb, var(--panel) 48%, transparent); box-shadow: inset 0 0 0 calc(1px * var(--inv, 1)) rgb(255 255 255 / 12%), 0 0 0 calc(0.5px * var(--inv, 1)) color-mix(in srgb, var(--accent) 26%, transparent), 0 calc(10px * var(--inv, 1)) calc(32px * var(--inv, 1)) rgb(0 0 0 / 32%); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .loom-orb, .acur .bob, .pf.enter, .acur.enter, .ab.landed .ab-body, .ab.landed iframe, .pf-fail, .ab-ring { animation: none !important; }
+    .pf, .acur, .slot { transition: opacity 160ms var(--fade) !important; }
+  }
   .float { position: absolute; top: 16px; display: flex; align-items: center; gap: 2px; padding: 4px; background: var(--panel); border-radius: 12px; box-shadow: var(--float); z-index: 5; }
   .float.left { left: 16px; }
   .float.right { right: 16px; }
@@ -2082,7 +2163,7 @@ function barHtml() {
   const commenting = activeMode() === 'comment' && !readOnly() && !state.edit && state.tab !== 'history';
   return '<div class="isles cv-ui' + (fb ? ' fbon' : '') + (commenting ? ' commenting' : '') + '" id="isles">' +
     isle('tl', whereHtml(), 'Version') + isle('tc', showHtml(), 'Show') + (fb ? '' : isle('tr' + (state.edit ? ' dim' : ''), talkHtml(), 'Comments')) + isle('br', viewHtml(), 'View') +
-    '<div class="hint" aria-hidden="true"><i></i>' + (isCanvas() ? 'Click a board to comment' : 'Click anything to comment') + '<kbd>Esc</kbd></div>' + dockHtml() + '</div>';
+    '<div class="hint" aria-hidden="true"><i></i>' + (isCanvas() ? 'Click a board, or empty space for new artboards' : 'Click anything to comment') + '<kbd>Esc</kbd></div>' + dockHtml() + '</div>';
 }
 /** Agent replies in open threads that came in since you last had the comments open. */
 let seen = {};
@@ -2514,7 +2595,7 @@ function boardName(id) {
 }
 function threadMeta(t) {
   const last = t.messages[t.messages.length - 1];
-  const where = t.anchor && t.anchor.artboard ? boardName(t.anchor.artboard) : t.anchor && t.anchor.model ? modelPlace(t.anchor.model) : '';
+  const where = t.anchor && t.anchor.at ? (t.anchor.near ? 'Near ' + boardName(t.anchor.near) : 'On the canvas') : t.anchor && t.anchor.artboard ? boardName(t.anchor.artboard) : t.anchor && t.anchor.model ? modelPlace(t.anchor.model) : '';
   const replies = t.messages.length - 1;
   const who = replies ? replies + (replies === 1 ? ' reply' : ' replies') + ' · ' + ago(last.at) : ago(t.messages[0].at);
   return [where, who].filter(Boolean).map(esc).join(' · ');
@@ -2545,6 +2626,18 @@ function progressRow(t) {
   const av = p.state === 'waiting' ? '<span class="av av-wait" aria-hidden="true"></span>' : avatarHtml({ kind: 'agent', name: p.agent || '' });
   const note = p.state === 'working' && p.note ? '<span class="pg-note">' + esc(p.note) + '</span>' : '';
   return '<div class="pg ' + p.state + '" role="status">' + av + '<div class="pgb"><span class="st">' + esc(p.state === 'waiting' ? waitingWord(p) : progressWord(p.state)) + '</span>' + note + '</div></div>';
+}
+/** The progress row, plus the plan's count and Stop while an agent is drafting new artboards for this comment. */
+function planRow(t) {
+  const pl = isCanvas() ? lastPlanFor(t.id) : null;
+  if (pl && pl.status === 'stopped' && !(t.progress && t.progress.at && t.progress.at > pl.updatedAt)) {
+    const kept = pl.frames.filter((f) => f.status === 'ready').length;
+    return '<div class="pg" role="status">' + avatarHtml({ kind: 'agent', name: pl.agent }) + '<div class="pgb"><span class="st">Stopped</span><span class="pg-note">Kept ' + kept + ' of ' + pl.frames.length + '</span></div>' + (readOnly() ? '' : '<button class="pf-x" type="button" data-resumeplan="' + esc(pl.id) + '">Undo</button>') + '</div>';
+  }
+  if (!pl || pl.status !== 'open') return progressRow(t);
+  const s = planStatus(pl);
+  const stop = readOnly() ? '' : '<button class="pf-x" type="button" data-stopplan="' + esc(pl.id) + '">Stop</button>';
+  return '<div class="pg working" role="status">' + avatarHtml({ kind: 'agent', name: pl.agent }) + '<div class="pgb"><span class="st">' + esc(s.text) + '</span>' + (pl.summary ? '<span class="pg-note">' + esc(pl.summary) + '</span>' : '') + '</div>' + stop + '</div>';
 }
 /** Agent replies the person unfolded, by thread id + message index. */
 const unfolded = new Set();
@@ -2811,7 +2904,7 @@ async function setStatus(id, status) {
 }
 
 // ---- canvas -------------------------------------------------------------------
-const cv = { id: null, page: null, z: 1, tx: 0, ty: 0, tool: 'select', fitted: {}, act: null, stale: false, space: false, sel: null, live: null, pop: null, menu: null, located: {}, asked: {} };
+const cv = { id: null, page: null, z: 1, tx: 0, ty: 0, tool: 'select', fitted: {}, act: null, stale: false, space: false, sel: null, live: null, pop: null, menu: null, located: {}, asked: {}, plans: {} };
 /** Where a pin sits on its artboard: its stored point, else where its element was found in the board (see locatePins). */
 function pinAt(a) {
   if (typeof a.x === 'number' && typeof a.y === 'number') return { x: a.x, y: a.y };
@@ -2847,13 +2940,13 @@ function currentPage() {
   return pages.find((p) => p.id === cv.page) || pages[0];
 }
 function canvasHtml() {
-  return '<div class="cv tool-' + cv.tool + '" id="cv" tabindex="0" aria-label="Canvas"><div class="cv-world" id="world"></div>' +
+  return '<div class="cv tool-' + cv.tool + '" id="cv" tabindex="0" aria-label="Canvas"><div class="cv-world" id="world"><div class="wpins" id="wpins"></div></div>' +
     '<div id="pop"></div>' + barHtml() + (state.tab === 'comments' ? fbHtml() : '') + '</div>';
 }
 
 function mountCanvas() {
   const el = $('#cv');
-  if (cv.id !== state.current) { cv.id = state.current; cv.page = null; cv.fitted = {}; cv.sel = null; cv.live = null; cv.pop = null; }
+  if (cv.id !== state.current) { cv.id = state.current; cv.page = null; cv.fitted = {}; cv.sel = null; cv.live = null; cv.pop = null; cv.plans = {}; }
   if (!state.detail.canvas.pages.some((p) => p.id === cv.page)) cv.page = state.detail.canvas.pages[0].id;
   cv.menu = null;
   el.addEventListener('wheel', onWheel, { passive: false });
@@ -2861,6 +2954,7 @@ function mountCanvas() {
   el.addEventListener('pointermove', onMove);
   el.addEventListener('pointerup', onUp);
   el.addEventListener('pointercancel', onUp);
+  el.addEventListener('pointerleave', () => paintSlot(null));
   el.addEventListener('dblclick', onDouble);
   paintCanvas();
   paintMenus();
@@ -2983,26 +3077,266 @@ function paintCanvas() {
   }
   world.querySelectorAll('.ab').forEach((n) => { if (!keep.has(n.dataset.board)) n.remove(); });
   paintPins();
+  paintPlans();
   applyTransform();
 }
+
+// ---- new artboards from a comment on empty space ------------------------------------
+// A comment on empty canvas space can ask an agent for new artboards. The agent posts a plan
+// (frames with a name, a place and a size); they show here at that size with the Loom light,
+// its cursor sits on the one it is drafting, and each one becomes a real artboard when it lands.
+const LOOM = '<div class="loom" aria-hidden="true"><i class="loom-orb o1"></i><i class="loom-orb o2"></i><i class="loom-orb o3"></i></div>';
+const CURSOR_TINT = { 'claude-code': '#D97757', codex: '#5b5fe6', cursor: '#3a3a38', opencode: '#6b6b66' };
+const PLAN_STALL_MS = 120000;
+/** A point in canvas units for a comment anchor: its spot on empty space, or its spot on its artboard. */
+function anchorPoint(a) {
+  if (!a) return null;
+  if (a.at) return { x: a.at.x, y: a.at.y };
+  const b = a.artboard && currentPage().artboards.find((x) => x.id === a.artboard);
+  if (!b) return null;
+  const pt = pinAt(a);
+  return { x: b.x + pt.x * b.width, y: b.y + pt.y * b.height };
+}
+function toWorld(clientX, clientY) {
+  const r = $('#cv').getBoundingClientRect();
+  return { x: (clientX - r.left - cv.tx) / cv.z, y: (clientY - r.top - cv.ty) / cv.z };
+}
+function rectGap(b, p) {
+  const dx = Math.max(b.x - p.x, 0, p.x - (b.x + b.width)), dy = Math.max(b.y - p.y, 0, p.y - (b.y + b.height));
+  return Math.hypot(dx, dy);
+}
+/** The artboard nearest a point on empty space, if it is close enough to be what "this" means. */
+function nearBoard(p) {
+  let best = null, bestD = Infinity;
+  for (const b of currentPage().artboards) {
+    const d = rectGap(b, p);
+    if (d < bestD) { best = b; bestD = d; }
+  }
+  return best && bestD <= Math.max(480, Math.max(best.width, best.height) * 0.75) ? best : null;
+}
+function openPlans() { return ((state.detail && state.detail.plans) || []).filter((pl) => pl.status === 'open' && pl.page === cv.page); }
+function planFor(threadId) { return ((state.detail && state.detail.plans) || []).find((pl) => pl.thread === threadId && pl.status === 'open') || null; }
+/** The thread's newest plan in any state (stopped and closed ones stay in the detail for a minute). */
+function lastPlanFor(threadId) { return ((state.detail && state.detail.plans) || []).filter((pl) => pl.thread === threadId).sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : -1))[0] || null; }
+/** Where a new artboard would go next to the nearest one: below it or to its right, whichever side the pointer is on, clear of anything already there. */
+function slotFor(p) {
+  const b = nearBoard(p);
+  if (!b) return null;
+  const gap = 64;
+  const right = p.x > b.x + b.width && p.y < b.y + b.height;
+  const taken = currentPage().artboards.concat(...openPlans().map((pl) => pl.frames.filter((f) => f.status !== 'ready')));
+  const hit = (r) => taken.some((t) => r.x < t.x + t.width + 8 && r.x + r.width + 8 > t.x && r.y < t.y + t.height + 8 && r.y + r.height + 8 > t.y);
+  let r = { x: right ? b.x + b.width + gap : b.x, y: right ? b.y : b.y + b.height + gap, width: b.width, height: b.height };
+  for (let i = 0; i < 24 && hit(r); i++) {
+    if (right) r.y += b.height + gap; else r.x += b.width + gap;
+  }
+  return { rect: r, near: b };
+}
+function paintSlot(e) {
+  const world = $('#world');
+  if (!world) return;
+  let g = world.querySelector('.slot');
+  const show = e && cv.tool === 'comment' && !cv.act && !cv.space && !cv.pop && !readOnly() && !e.target.closest('.ab, .pf, .cv-ui, .fb, .pin, .acur');
+  const s = show ? slotFor(toWorld(e.clientX, e.clientY)) : null;
+  if (!s) { if (g) g.classList.remove('on'); return; }
+  if (!g) {
+    g = document.createElement('div');
+    g.className = 'slot';
+    g.setAttribute('aria-hidden', 'true');
+    g.innerHTML = '<div class="slot-label">New artboard</div><div class="slot-body">' + LOOM + '</div>';
+    world.appendChild(g);
+  }
+  // Appear in place the first time; glide between spots after that.
+  if (!g.classList.contains('on')) g.style.transition = 'none';
+  g.style.left = s.rect.x + 'px'; g.style.top = s.rect.y + 'px';
+  g.style.width = s.rect.width + 'px'; g.style.height = s.rect.height + 'px';
+  void g.offsetWidth;
+  g.style.transition = '';
+  g.classList.add('on');
+}
+/** A click on empty space in comment mode: a new comment there, naming the artboard nearest it. */
+function commentAt(clientX, clientY) {
+  if (readOnly()) return toast('Old versions are read only');
+  const p = toWorld(clientX, clientY);
+  const near = nearBoard(p);
+  cv.pop = { anchor: Object.assign({ page: cv.page, at: { x: Math.round(p.x), y: Math.round(p.y) } }, near ? { near: near.id } : {}) };
+  paintSlot(null);
+  paintPins();
+  paintPop();
+}
+function planStatus(pl) {
+  const n = pl.frames.length;
+  const ready = pl.frames.filter((f) => f.status === 'ready').length;
+  const failed = pl.frames.filter((f) => f.status === 'failed').length;
+  const drafting = n - ready - failed;
+  const quiet = Date.now() - Date.parse(pl.updatedAt);
+  if (quiet > PLAN_STALL_MS && drafting) return { text: 'No word for ' + Math.round(quiet / 60000) + ' min', idle: true };
+  if (pl.note) return { text: pl.note };
+  if (!drafting && failed) return { text: failed === 1 ? '1 couldn\\u2019t be drafted' : failed + ' couldn\\u2019t be drafted' };
+  if (ready) return { text: ready + ' of ' + n + ' ready' };
+  return { text: 'Drafting ' + n + (n === 1 ? ' artboard' : ' artboards') };
+}
+function cursorNode(world, key, au) {
+  let c = world.querySelector('.acur[data-cur="' + CSS.escape(key) + '"]');
+  if (c) { c.classList.remove('gone'); return c; }
+  const ag = agentOf(au);
+  c = document.createElement('div');
+  c.className = 'acur enter';
+  c.dataset.cur = key;
+  c.innerHTML = '<div class="in"><div class="bob"><svg class="arrow" viewBox="0 0 20 20" aria-hidden="true"><path d="M3 2.5 16.5 9.2 10.3 10.6 7.4 16.6Z" fill="' + ((ag && CURSOR_TINT[ag.kind]) || '#4f5bd5') + '" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/></svg>' +
+    '<div class="pill" role="status"><span class="lg">' + (ag ? '<img src="' + LOGO(ag.kind) + '" alt="">' : I.spark) + '</span><b>' + esc(agentLabel(au)) + '</b><span class="st"></span><button class="stop" type="button">Stop</button></div></div></div>';
+  world.appendChild(c);
+  return c;
+}
+function placeCursor(c, x, y, text, idle, plan) {
+  c.style.transform = 'translate(' + x + 'px,' + y + 'px)';
+  const st = c.querySelector('.st');
+  if (st.textContent !== text) st.textContent = text;
+  c.classList.toggle('idle', !!idle);
+  const stop = c.querySelector('.stop');
+  stop.style.display = plan && !readOnly() ? '' : 'none';
+  stop.onclick = plan ? () => stopPlanNow(plan) : null;
+  stop.setAttribute('aria-label', 'Stop ' + c.querySelector('b').textContent);
+}
+/** Paints every plan on this page: placeholders, failed frames, cursors, and the moment a board lands. */
+function paintPlans() {
+  const world = $('#world');
+  if (!world || !state.detail || !state.detail.canvas) return;
+  const plans = (state.detail.plans || []).filter((pl) => pl.page === cv.page);
+  const seen = cv.plans || (cv.plans = {});
+  const keepF = new Set(), keepC = new Set();
+  for (const pl of plans) {
+    const was = seen[pl.id];
+    if (pl.status === 'open') {
+      const quiet = Date.now() - Date.parse(pl.updatedAt) > PLAN_STALL_MS;
+      let i = 0;
+      for (const f of pl.frames) {
+        if (f.status === 'ready') continue;
+        const key = pl.id + '/' + f.id;
+        keepF.add(key);
+        let node = world.querySelector('.pf[data-pf="' + CSS.escape(key) + '"]');
+        if (!node) {
+          node = document.createElement('div');
+          node.className = 'pf enter';
+          node.dataset.pf = key;
+          node.style.setProperty('--stagger', (i * 60) + 'ms');
+          node.style.setProperty('--phase', (-(i * 1700) % 9000) + 'ms');
+          world.appendChild(node);
+        }
+        i++;
+        const k = f.status + '|' + f.name + '|' + (f.reason || '');
+        if (node.dataset.k !== k) {
+          node.dataset.k = k;
+          const ag = agentOf(pl.agent);
+          const label = '<div class="pf-label">' + (ag ? '<span class="who"><img src="' + LOGO(ag.kind) + '" alt=""></span>' : '') + '<span>' + esc(f.name) + '</span></div>';
+          node.innerHTML = label + '<div class="pf-body">' + (f.status === 'failed'
+            ? '<div class="pf-fail"><b>Couldn\\u2019t draft this one</b><span>' + esc(f.reason || 'The agent gave up on it.') + '</span>' + (readOnly() ? '' : '<div class="row"><button type="button" data-retry="' + esc(f.id) + '">Retry</button><button type="button" class="q" data-remove="' + esc(f.id) + '">Remove</button></div>') + '</div>'
+            : LOOM) + '</div>';
+          node.querySelectorAll('[data-retry]').forEach((b) => (b.onclick = () => frameAct(b.dataset.retry, 'retry')));
+          node.querySelectorAll('[data-remove]').forEach((b) => (b.onclick = () => frameAct(b.dataset.remove, 'remove')));
+          node.setAttribute('aria-label', f.status === 'failed' ? f.name + ': could not be drafted' : f.name + ': ' + agentLabel(pl.agent) + ' is drafting it');
+        }
+        node.classList.toggle('failed', f.status === 'failed');
+        node.classList.toggle('stall', quiet);
+        node.style.left = f.x + 'px'; node.style.top = f.y + 'px';
+        node.style.width = f.width + 'px'; node.style.height = f.height + 'px';
+      }
+      // The cursor sits on the frame it is drafting, else the next one still drafting, else the last to land.
+      const on = pl.frames.find((f) => f.id === pl.focus && f.status === 'drafting') || pl.frames.find((f) => f.status === 'drafting') || pl.frames.find((f) => f.status === 'failed') || pl.frames[pl.frames.length - 1];
+      if (on) {
+        keepC.add('plan:' + pl.id);
+        const s = planStatus(pl);
+        placeCursor(cursorNode(world, 'plan:' + pl.id, pl.agent), on.x + on.width * 0.62, on.y + on.height * 0.42, s.text, s.idle, pl);
+      }
+    }
+    // A board that was drafting a moment ago and now exists: reveal it.
+    if (was) {
+      for (const f of pl.frames) {
+        if (f.status === 'ready' && was.frames[f.id] === 'drafting') {
+          const ab = world.querySelector('[data-board="' + CSS.escape(f.id) + '"]');
+          if (ab) landBoard(ab);
+        }
+      }
+      if (was.status === 'open' && pl.status === 'stopped') {
+        const kept = pl.frames.filter((f) => f.status === 'ready').length;
+        toast('Stopped ' + agentLabel(pl.agent) + '. Kept ' + kept + ' of ' + pl.frames.length + '.', readOnly() ? null : { label: 'Undo', run: () => planAct('/plans/' + encodeURIComponent(pl.id) + '/resume') });
+      } else if (was.status === 'open' && pl.status === 'closed') {
+        const landed = pl.frames.filter((f) => f.status === 'ready');
+        if (landed.length) toast(landed.length === 1 ? '1 new artboard' : landed.length + ' new artboards', { label: 'Show', run: () => showBoards(landed.map((f) => f.id)) });
+      }
+    }
+    seen[pl.id] = { status: pl.status, frames: Object.fromEntries(pl.frames.map((f) => [f.id, f.status])) };
+  }
+  // An agent working on a comment on empty space, before it has posted a plan: its cursor waits at the pin.
+  for (const t of threads('open')) {
+    const a = t.anchor || {};
+    const p = t.progress;
+    const last = lastPlanFor(t.id);
+    if (!a.at || (a.page && a.page !== cv.page) || !p || (p.state !== 'picked' && p.state !== 'working') || (last && (last.status === 'open' || !p.at || p.at <= last.updatedAt))) continue;
+    keepC.add('thread:' + t.id);
+    placeCursor(cursorNode(world, 'thread:' + t.id, p.agent || ''), a.at.x + 12, a.at.y + 6, p.note || 'Planning', false, null);
+  }
+  world.querySelectorAll('.pf').forEach((n) => {
+    if (keepF.has(n.dataset.pf) || n.classList.contains('gone')) return;
+    n.classList.remove('enter');
+    n.classList.add('gone');
+    setTimeout(() => n.remove(), 240);
+  });
+  world.querySelectorAll('.acur').forEach((n) => {
+    if (keepC.has(n.dataset.cur) || n.classList.contains('gone')) return;
+    n.classList.add('gone');
+    setTimeout(() => { if (n.classList.contains('gone')) n.remove(); }, 380);
+  });
+}
+function landBoard(ab) {
+  ab.classList.remove('landed');
+  void ab.offsetWidth;
+  ab.classList.add('landed');
+  const old = ab.querySelector('.ab-ring');
+  if (old) old.remove();
+  const ring = document.createElement('div');
+  ring.className = 'ab-ring';
+  ab.appendChild(ring);
+  setTimeout(() => { ab.classList.remove('landed'); ring.remove(); }, 1100);
+}
+function showBoards(ids) {
+  const el = $('#cv');
+  const bs = currentPage().artboards.filter((b) => ids.includes(b.id));
+  if (!el || !bs.length) return;
+  const r = el.getBoundingClientRect();
+  const minX = Math.min(...bs.map((b) => b.x)), minY = Math.min(...bs.map((b) => b.y));
+  const maxX = Math.max(...bs.map((b) => b.x + b.width)), maxY = Math.max(...bs.map((b) => b.y + b.height));
+  const top = 64, pad = 64;
+  const z = Math.max(0.05, Math.min(1, (r.width - pad * 2) / (maxX - minX), (r.height - top - pad) / (maxY - minY)));
+  animateView({ z, tx: (r.width - (maxX - minX) * z) / 2 - minX * z, ty: top + (r.height - top - pad - (maxY - minY) * z) / 2 - minY * z });
+}
+async function planAct(path, body) {
+  try { await post('/api/exhibits/' + encodeURIComponent(state.current) + path, body || {}); } catch (e) { toast('Could not save: ' + e.message); }
+  refresh([]);
+}
+function stopPlanNow(pl) { return planAct('/plans/' + encodeURIComponent(pl.id) + '/stop'); }
+function frameAct(frame, act) { return planAct('/frames/' + encodeURIComponent(frame) + '/' + act); }
+// A plan that goes quiet shows it: repaint now and then so "No word for N min" stays true.
+setInterval(() => { if (isCanvas() && $('#world') && openPlans().length) paintPlans(); }, 15000);
 
 function paintPins() {
   const world = $('#world');
   if (!world || !state.detail.canvas) return;
-  world.querySelectorAll('.pins').forEach((p) => (p.innerHTML = ''));
+  world.querySelectorAll('.pins, .wpins').forEach((p) => (p.innerHTML = ''));
+  const wpins = world.querySelector('.wpins');
   const shown = threads('open');
   const ghost = state.tab === 'comments' && state.fbShow === 'done' && state.openThread ? threads('done').find((t) => t.id === state.openThread) : null;
   if (ghost) shown.push(ghost);
   for (const t of shown) {
     const a = t.anchor || {};
-    if (!a.artboard || (a.page && a.page !== cv.page)) continue;
-    const node = world.querySelector('[data-board="' + CSS.escape(a.artboard) + '"] .pins');
+    if ((!a.artboard && !a.at) || (a.page && a.page !== cv.page)) continue;
+    // A comment on empty space sits at its canvas point; one on an artboard rides with the board.
+    const node = a.at ? wpins : world.querySelector('[data-board="' + CSS.escape(a.artboard) + '"] .pins');
     if (!node) continue;
     const pin = document.createElement('button');
     pin.className = 'pin ' + t.status + (t === ghost ? ' ghost' : '') + (cv.pop && cv.pop.thread === t.id ? ' on' : '');
-    const pt = pinAt(a);
-    pin.style.left = (pt.x * 100) + '%';
-    pin.style.top = (pt.y * 100) + '%';
+    if (a.at) { pin.style.left = a.at.x + 'px'; pin.style.top = a.at.y + 'px'; }
+    else { const pt = pinAt(a); pin.style.left = (pt.x * 100) + '%'; pin.style.top = (pt.y * 100) + '%'; }
     const au = t.messages[0].author, ag = au.kind === 'agent' ? agentOf(au.name) : null;
     if (ag) pin.innerHTML = '<img src="' + LOGO(ag.kind) + '" alt="" style="width:13px;height:13px;vertical-align:-2px;filter:brightness(0) invert(1)">';
     else pin.textContent = authorName(au).charAt(0).toUpperCase();
@@ -3012,12 +3346,13 @@ function paintPins() {
     node.appendChild(pin);
   }
   if (cv.pop && cv.pop.anchor) {
-    const node = world.querySelector('[data-board="' + CSS.escape(cv.pop.anchor.artboard) + '"] .pins');
+    const pa = cv.pop.anchor;
+    const node = pa.at ? wpins : world.querySelector('[data-board="' + CSS.escape(pa.artboard) + '"] .pins');
     if (node) {
       const pin = document.createElement('span');
       pin.className = 'pin on';
-      pin.style.left = (cv.pop.anchor.x * 100) + '%';
-      pin.style.top = (cv.pop.anchor.y * 100) + '%';
+      pin.style.left = pa.at ? pa.at.x + 'px' : (pa.x * 100) + '%';
+      pin.style.top = pa.at ? pa.at.y + 'px' : (pa.y * 100) + '%';
       pin.textContent = '+';
       node.appendChild(pin);
     }
@@ -3028,14 +3363,13 @@ function paintPins() {
 /** Pans the canvas, keeping the zoom, when a thread's pin is out of view. */
 function revealPin(t) {
   const a = t.anchor || {};
-  const b = a.artboard && currentPage().artboards.find((x) => x.id === a.artboard);
+  const w = anchorPoint(a);
   const el = $('#cv');
-  if (!b || !el) return;
+  if (!w || !el) return;
   const r = el.getBoundingClientRect();
   const fb = $('#cv > .fb');
   const right = fb ? fb.getBoundingClientRect().left - r.left : r.width;
-  const pt = pinAt(a);
-  const wx = b.x + pt.x * b.width, wy = b.y + pt.y * b.height;
+  const wx = w.x, wy = w.y;
   const x = cv.tx + wx * cv.z, y = cv.ty + wy * cv.z;
   if (x > 48 && x < right - 48 && y > 72 && y < r.height - 48) return;
   animateView({ z: cv.z, tx: right / 2 - wx * cv.z, ty: r.height / 2 - wy * cv.z });
@@ -3046,11 +3380,10 @@ function popTarget() {
   const t = p.thread ? state.detail.comments.find((x) => x.id === p.thread) : null;
   if (p.thread && !t) return null;
   const a = t ? t.anchor : p.anchor;
-  if (!a || !a.artboard || (a.page && a.page !== cv.page)) return null;
-  const b = currentPage().artboards.find((x) => x.id === a.artboard);
-  if (!b) return null;
-  const pt = pinAt(a);
-  return { t, at: { x: cv.tx + (b.x + pt.x * b.width) * cv.z, y: cv.ty + (b.y + pt.y * b.height) * cv.z } };
+  if (!a || (!a.artboard && !a.at) || (a.page && a.page !== cv.page)) return null;
+  const w = anchorPoint(a);
+  if (!w) return null;
+  return { t, at: { x: cv.tx + w.x * cv.z, y: cv.ty + w.y * cv.z } };
 }
 function placePop(node, at) {
   const r = $('#cv').getBoundingClientRect();
@@ -3083,7 +3416,11 @@ function paintPop() {
       : '<button class="ib" data-status="resolved" data-t="' + t.id + '" aria-label="Resolve" title="Resolve">' + I.check + '</button>';
     inner = '<div class="acts">' + resolveBtn + '<button class="ib" data-closepop aria-label="Close" title="Close (Esc)">' + I.close + '</button></div>' +
       (tagsHtml(t) ? '<div style="padding:4px 56px 0 4px">' + tagsHtml(t) + '</div>' : '') +
-      '<div class="thread">' + msgsHtml(t, 0, seen) + proposalHtml(t) + '</div>' + progressRow(t) + (readOnly() || t.status === 'resolved' ? '' : sayHtml(t.id, 'Reply')) + decideHtml(t);
+      '<div class="thread">' + msgsHtml(t, 0, seen) + proposalHtml(t) + '</div>' + planRow(t) + (readOnly() || t.status === 'resolved' ? '' : sayHtml(t.id, 'Reply')) + decideHtml(t);
+  } else if (cv.pop.anchor && cv.pop.anchor.at) {
+    // On empty space: say which artboard "this" means, and that new artboards are fair game.
+    const near = cv.pop.anchor.near;
+    inner = (near ? '<span class="nchip" title="Near ' + esc(boardName(near)) + '">' + esc(boardName(near)) + '</span>' : '') + sayHtml('new', 'Ask for new artboards, or leave a note');
   } else {
     inner = sayHtml('new', 'Add a comment');
   }
@@ -3114,6 +3451,8 @@ function paintPop() {
   wireSay(host);
   host.querySelectorAll('[data-status]').forEach((b) => (b.onclick = () => setStatus(b.dataset.t, b.dataset.status)));
   host.querySelectorAll('[data-closepop]').forEach((b) => (b.onclick = () => closePop()));
+  host.querySelectorAll('[data-resumeplan]').forEach((b) => (b.onclick = () => planAct('/plans/' + encodeURIComponent(b.dataset.resumeplan) + '/resume')));
+  host.querySelectorAll('[data-stopplan]').forEach((b) => (b.onclick = () => planAct('/plans/' + encodeURIComponent(b.dataset.stopplan) + '/stop')));
   const inp = host.querySelector('[data-say]');
   if (inp) { inp.value = draft; inp.oninput(); if (!t || hadFocus) inp.focus({ preventScroll: true }); }
 }
@@ -3143,9 +3482,11 @@ function fit() {
   if (!el || !page) return;
   cv.fitted[cv.page] = true;
   const r = el.getBoundingClientRect();
-  if (!page.artboards.length) { cv.z = 1; cv.tx = r.width / 2; cv.ty = r.height / 2; return applyTransform(); }
-  const minX = Math.min(...page.artboards.map((b) => b.x)), minY = Math.min(...page.artboards.map((b) => b.y));
-  const maxX = Math.max(...page.artboards.map((b) => b.x + b.width)), maxY = Math.max(...page.artboards.map((b) => b.y + b.height));
+  // Frames an agent is drafting count too, so Fit shows where new artboards are coming.
+  const all = page.artboards.concat(...openPlans().map((pl) => pl.frames.filter((f) => f.status !== 'ready')));
+  if (!all.length) { cv.z = 1; cv.tx = r.width / 2; cv.ty = r.height / 2; return applyTransform(); }
+  const minX = Math.min(...all.map((b) => b.x)), minY = Math.min(...all.map((b) => b.y));
+  const maxX = Math.max(...all.map((b) => b.x + b.width)), maxY = Math.max(...all.map((b) => b.y + b.height));
   const padX = 64, top = 64, bottom = 80;
   cv.z = Math.max(0.05, Math.min(1, Math.min((r.width - padX * 2) / (maxX - minX), (r.height - top - bottom) / (maxY - minY))));
   cv.tx = (r.width - (maxX - minX) * cv.z) / 2 - minX * cv.z;
@@ -3171,6 +3512,7 @@ function setTool(t) {
   paintDock();
   syncInspect();
   if (cv.pop && !cv.pop.thread) closePop();
+  paintSlot(null);
   paintCanvas();
 }
 
@@ -3226,11 +3568,16 @@ function onDown(e) {
   el.focus({ preventScroll: true });
   const pin = e.target.closest('button.pin');
   if (pin) { openThread(pin.dataset.thread); return; }
+  if (e.target.closest('.pf.failed button, .acur .pill')) return;
   const board = boardAt(e.target);
   if (cv.space || e.button === 1 || !board) {
+    // In comment mode a click (not a drag) on empty space places a comment there.
+    const click = !board && !cv.space && e.button === 0 && cv.tool === 'comment' && !e.target.closest('.pf');
+    const hadPop = !!cv.pop;
     closePop();
     if (!board && (cv.sel || cv.live)) { cv.sel = null; cv.live = null; paintCanvas(); }
-    cv.act = { kind: 'pan', sx: e.clientX, sy: e.clientY, tx: cv.tx, ty: cv.ty };
+    cv.act = { kind: 'pan', sx: e.clientX, sy: e.clientY, tx: cv.tx, ty: cv.ty, click: click && !hadPop, moved: false };
+    paintSlot(null);
     el.classList.add('panning');
     el.setPointerCapture(e.pointerId);
     return;
@@ -3261,8 +3608,11 @@ function onDown(e) {
 
 function onMove(e) {
   const a = cv.act;
-  if (!a) return;
-  if (a.kind === 'pan') { cv.tx = a.tx + e.clientX - a.sx; cv.ty = a.ty + e.clientY - a.sy; applyTransform(); return; }
+  if (!a) { if (cv.tool === 'comment') paintSlot(e); return; }
+  if (a.kind === 'pan') {
+    if (Math.abs(e.clientX - a.sx) + Math.abs(e.clientY - a.sy) > 4) a.moved = true;
+    cv.tx = a.tx + e.clientX - a.sx; cv.ty = a.ty + e.clientY - a.sy; applyTransform(); return;
+  }
   const dx = (e.clientX - a.sx) / cv.z, dy = (e.clientY - a.sy) / cv.z;
   if (Math.abs(dx) + Math.abs(dy) > 3 / cv.z) a.moved = true;
   if (!a.moved) return;
@@ -3280,6 +3630,7 @@ async function onUp() {
   const el = $('#cv');
   if (el) el.classList.remove('panning', 'dragging');
   if (cv.stale) { cv.stale = false; if (!(a && a.kind === 'drag' && a.moved)) refresh([]); }
+  if (a && a.kind === 'pan' && a.click && !a.moved) return commentAt(a.sx, a.sy);
   if (!a || a.kind !== 'drag' || !a.moved) return;
   const b = currentPage().artboards.find((x) => x.id === a.board);
   try {
@@ -3308,7 +3659,8 @@ async function refresh(ids) {
   let detail;
   try { detail = await api(detailUrl()); } catch { return select(null); }
   loadExAgents();
-  const sig = (d) => d.version + '|' + (d.comments || []).map((t) => t.id + t.updatedAt + (t.progress ? t.progress.state + (t.progress.at || '') + (t.progress.note || '') : '')).join(',');
+  const sig = (d) => d.version + '|' + (d.comments || []).map((t) => t.id + t.updatedAt + (t.progress ? t.progress.state + (t.progress.at || '') + (t.progress.note || '') : '')).join(',') +
+    '|' + (d.plans || []).map((pl) => pl.id + pl.status + pl.updatedAt).join(',');
   if (state.detail && sig(detail) === sig(state.detail)) return;
   const sameVersion = state.detail && detail.version === state.detail.version;
   if (!state.version) state.diffFor = detail.version;

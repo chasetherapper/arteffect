@@ -108,6 +108,20 @@ element. Threads marked "started by an agent" are a person answering a comment a
 left (an approval, rejection or reply): take it into account; reply only if there is
 something to say.
 
+A comment on empty canvas space (the thread says "On empty canvas space ... near artboard
+X") that asks for new artboards: plan them first, so the person sees them at their final
+size, then land each one as soon as it is done, one version per board:
+
+```sh
+arteffect board plan <id> --thread <thread> --near <artboard> --count 5 --size 480x360 --name "Variation {n}"
+arteffect board focus <id> new-2 --note "Trying a serif price"   # your cursor moves to that frame
+arteffect board ready <id> new-1 --file v1.html                  # saves it and adds it to the canvas
+arteffect board fail <id> new-5 "One sentence the person can act on"
+```
+
+If a `board` command fails with `plan_stopped`, the person pressed Stop: stop drafting
+and end your turn.
+
 ### 7. Leave your own comments (optional)
 
 ```sh
@@ -173,3 +187,4 @@ contact anyone): ask the user first.
 | Feedback | `arteffect feedback`, `arteffect feedback check` |
 | Reply | `arteffect feedback reply <id> <thread> "..." --status addressed --agent <you>` |
 | Comment | `arteffect comment add <id> "..." --type question\|fix\|proposal` |
+| New artboards | `arteffect board plan <id> --thread <t> --near <b> --count n`, then `board ready` per frame |
