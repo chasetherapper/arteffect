@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>A · Roomier</title>
+<link rel="stylesheet" href="../kit/sb.css"><script src="../kit/sb.js"></script>
+<style>
+  .wrap { position: absolute; inset: 0; padding: 32px; display: flex; gap: 24px; }
+  .col { flex: none; }
+  .notes { width: 320px; margin-left: 8px; padding-top: 4px; }
+</style></head>
+<body class="paper"><div class="wrap">
+  <div class="col"><div class="cap">Light</div><div id="l"></div></div>
+  <div class="col"><div class="cap">Dark</div><div id="d"></div></div>
+  <div class="notes">
+<span class="pill">Direction A</span>
+<h2 style="margin-top:12px">Roomier</h2>
+<p class="lede">Same structure, set one size up with a real spacing scale. Smallest change.</p>
+<h3>What changes</h3>
+<ul>
+<li>Width <b>252 → 272</b>, padding 8 → 10</li>
+<li>Rows <b>30 → 34</b>, 2 apart, text <b>13 → 14</b>, icon 16, radius 9</li>
+<li>Group header 13 semibold, groups <b>13 → 20</b> apart</li>
+<li>Title row 44 → 52, so the traffic lights breathe</li>
+<li>Rescan becomes a normal 34px row</li>
+</ul>
+<h3>Good</h3>
+<ul><li>Fixes "too small" with no new behavior to learn; one CSS pass.</li></ul>
+<h3>Still missing</h3>
+<ul><li>Top and bottom still feel empty, so the balance problem mostly stays.</li><li>Loose still takes over the list.</li></ul></div>
+</div>
+<script>
+  SB.live(document.getElementById('l'), Object.assign({ v: 'a', theme: 'light' }, {}), 440, 950);
+  SB.live(document.getElementById('d'), Object.assign({ v: 'a', theme: 'dark' }, { sel: 'evals', hov: 'proto1' }), 440, 950);
+</script></body></html>

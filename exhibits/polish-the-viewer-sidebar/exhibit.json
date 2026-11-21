@@ -1,0 +1,20 @@
+{
+  "specVersion": "0.1",
+  "id": "polish-the-viewer-sidebar-fd6743",
+  "name": "Polish the viewer sidebar",
+  "description": "Design exploration: a bigger, calmer viewer sidebar. Today, three directions (Roomier, Anchored, One repo at a time) in light and dark, and a recommended one with states and spec. All clickable.",
+  "type": "canvas",
+  "entry": "canvas.json",
+  "tags": [
+    "design",
+    "sidebar"
+  ],
+  "provenance": {
+    "createdBy": {
+      "agent": "claude-code"
+    },
+    "updatedBy": {
+      "agent": "claude-code"
+    }
+  }
+}

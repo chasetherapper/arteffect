@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Start here</title>
+<link rel="stylesheet" href="../kit/sb.css"><script src="../kit/sb.js"></script>
+<style>
+  .wrap { position: absolute; inset: 0; padding: 32px; display: flex; gap: 28px; }
+  .col { flex: none; }
+  .notes { width: 360px; padding-top: 4px; }
+</style></head>
+<body class="paper"><div class="wrap">
+  <div class="notes">
+    <span class="pill">Sidebar, polished</span>
+    <h2 style="margin-top:12px">A bigger, calmer sidebar</h2>
+    <p class="lede">Chase: "too small, needs better balance and spacing." Inspiration: the Claude desktop sidebar (larger type and rows, labeled actions on top, quiet collapsible sections, an account row at the bottom). We borrow the patterns, not the look.</p>
+    <h3>On this Board</h3>
+    <ul>
+      <li><b>Start here:</b> today next to the recommended version, both at 1:1.</li>
+      <li><b>Three directions:</b> today, A Roomier, B Anchored, C One repo at a time. Light and dark, all clickable.</li>
+      <li><b>Recommended:</b> B as a full window in light and dark, every state, and the spec.</li>
+    </ul>
+    <h3>Recommendation: B, Anchored</h3>
+    <ul>
+      <li>Type <b>13 → 14</b>, rows <b>30 → 34</b>, width <b>252 → 272</b>.</li>
+      <li>One spacing scale: 2 between rows, 18 between groups, 14 under the top actions.</li>
+      <li>Labeled <b>Search</b> and <b>Agents</b> rows on top; <b>your name + Settings</b> at the bottom. Rescan moves into that menu.</li>
+      <li>Headers become quiet labels with a chevron. Long groups stop at 6 rows with "Show more".</li>
+      <li>Keeps pin, drag-reorder, repo groups, branch on hover, dimmed home-folder rows, ⌘K and ⌘1 to ⌘9.</li>
+    </ul>
+    <h3>How to answer</h3>
+    <p>Questions are pinned as comments on the artboards. Reply there, or just say "go with B" (or A or C) in the thread.</p>
+  </div>
+  <div class="col"><div class="cap">Today</div><div id="now"></div></div>
+  <div class="col"><div class="cap">Recommended (B)</div><div id="rec"></div></div>
+</div>
+<script>
+  SB.live(document.getElementById('now'), { v: 'now', theme: 'light', pinned: [] }, 640, 950);
+  SB.live(document.getElementById('rec'), { v: 'b', theme: 'light' }, 640, 950);
+</script></body></html>

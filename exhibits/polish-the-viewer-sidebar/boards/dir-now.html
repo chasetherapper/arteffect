@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Today</title>
+<link rel="stylesheet" href="../kit/sb.css"><script src="../kit/sb.js"></script>
+<style>
+  .wrap { position: absolute; inset: 0; padding: 32px; display: flex; gap: 24px; }
+  .col { flex: none; }
+  .notes { width: 320px; margin-left: 8px; padding-top: 4px; }
+</style></head>
+<body class="paper"><div class="wrap">
+  <div class="col"><div class="cap">Light</div><div id="l"></div></div>
+  <div class="col"><div class="cap">Dark</div><div id="d"></div></div>
+  <div class="notes">
+<span class="pill" style="background:#f1f1ef;color:#5c5c58">Today</span>
+<h2 style="margin-top:12px">What we have now</h2>
+<p class="lede">Measured from <b>src/viewer/app.ts</b>, drawn at 1:1.</p>
+<h3>Sizes</h3>
+<ul>
+<li>Sidebar <b>252</b> wide, 8 padding</li>
+<li>Rows <b>30</b> tall, 1 apart, text <b>13</b>, icon 15</li>
+<li>Group header <b>12</b> semibold, count on the right</li>
+<li>Groups <b>13</b> apart</li>
+<li>Search and Settings are two 28px icons in the title bar</li>
+<li>Rescan is a 12px line pinned to the very bottom</li>
+</ul>
+<h3>Why it reads small and unbalanced</h3>
+<ul>
+<li>13px text in a 252 column next to a big exhibit card: the sidebar looks like a footnote.</li>
+<li>Rows sit 1px apart while groups sit 13px apart, so there is almost no rhythm between "same group" and "new group".</li>
+<li>Bold group names compete with the rows they label.</li>
+<li>The top is empty except two tiny icons; the bottom has a lone Rescan line far from everything. Nothing anchors either end.</li>
+<li>The long Loose list (14) dominates, while the repos you work in every day get 1 or 2 rows each.</li>
+</ul></div>
+</div>
+<script>
+  SB.live(document.getElementById('l'), Object.assign({ v: 'now', theme: 'light' }, { pinned: [] }), 440, 950);
+  SB.live(document.getElementById('d'), Object.assign({ v: 'now', theme: 'dark' }, { pinned: [], hov: 'loop' }), 440, 950);
+</script></body></html>
