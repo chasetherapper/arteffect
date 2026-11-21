@@ -14,7 +14,7 @@
     "updatedBy": {
       "agent": "opencode",
       "model": "google/gemini-4-neon",
-      "task": "Address follow-up feedback on frame-loom: make it feel a little more whimsical"
+      "task": "Remove the little plus-shaped motes from frame-loom per user feedback"
     }
   }
 }
