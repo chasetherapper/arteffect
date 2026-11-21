@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { agentModels, openCodeMajor, parseModelIds, parseOpenCodeModels, readAgentDefaults, setAgentDefaults, withAgentDefaults } from '../src/agent-defaults.js';
+import { agentModels, CLAUDE_MODELS, openCodeMajor, parseCodexModels, parseModelIds, parseOpenCodeModels, readAgentDefaults, setAgentDefaults, withAgentDefaults } from '../src/agent-defaults.js';
 import { readConfig } from '../src/config.js';
 import { tempHome } from './helpers.js';
 
@@ -44,6 +44,27 @@ describe('agent defaults', () => {
     expect(openCodeMajor(() => '1.19.6', 1 + 11 * 60_000)).toBe(1);
   });
 
+  it('adds Claude Code and Codex flags in their own words', () => {
+    const d = { 'claude-code': { model: 'opus', effort: 'high' }, codex: { model: 'gpt-6.2-sol', effort: 'xhigh' } };
+    expect(withAgentDefaults('claude-code', ['claude', '--resume', 'abc', '-p', 'hi'], d)).toEqual(['claude', '--model', 'opus', '--effort', 'high', '--resume', 'abc', '-p', 'hi']);
+    expect(withAgentDefaults('claude-code', ['claude-p', '--resume', 'abc'], d)).toEqual(['claude-p', '--model', 'opus', '--effort', 'high', '--resume', 'abc']);
+    expect(withAgentDefaults('codex', ['codex', 'exec', 'resume', 'th_1', 'hi'], d)).toEqual(['codex', 'exec', 'resume', '-m', 'gpt-6.2-sol', '-c', 'model_reasoning_effort="xhigh"', 'th_1', 'hi']);
+    expect(withAgentDefaults('codex', ['codex', 'resume', 'th_1'], d)).toEqual(['codex', 'resume', '-m', 'gpt-6.2-sol', '-c', 'model_reasoning_effort="xhigh"', 'th_1']);
+    expect(withAgentDefaults('codex', ['codex', 'hi'], { codex: { effort: 'low' } })).toEqual(['codex', '-c', 'model_reasoning_effort="low"', 'hi']);
+    setAgentDefaults('claude-code', { model: 'claude-opus-5-5[1m]', effort: 'max' });
+    expect(readAgentDefaults()['claude-code']).toEqual({ model: 'claude-opus-5-5[1m]', effort: 'max' });
+  });
+
+  it('lists Codex models from its catalog, and Claude Code aliases', async () => {
+    const cat = JSON.stringify({ models: [
+      { slug: 'gpt-6.2-sol', display_name: 'GPT-6.2-Sol', visibility: 'list', supported_reasoning_levels: [{ effort: 'low' }, { effort: 'high' }] },
+      { slug: 'hidden-one', display_name: 'Hidden', visibility: 'hide', supported_reasoning_levels: [] },
+    ] });
+    expect(parseCodexModels(cat)).toEqual([{ id: 'gpt-6.2-sol', name: 'GPT-6.2-Sol', provider: 'openai', efforts: ['low', 'high'] }]);
+    expect(await agentModels('codex', async (c, a) => (expect([c, ...a]).toEqual(['codex', 'debug', 'models']), cat), 5)).toHaveLength(1);
+    expect(await agentModels('claude-code')).toBe(CLAUDE_MODELS);
+  });
+
   it("reads models and efforts from `opencode models --verbose`", async () => {
     const out = `opencode/beam-free\n{\n  "id": "beam-free",\n  "providerID": "opencode",\n  "name": "Beam Free",\n  "limit": {\n    "context": 1\n  },\n  "variants": {\n    "low": { "reasoningEffort": "low" },\n    "high": { "reasoningEffort": "high" }\n  }\n}\nanthropic/claude-x\n{\n  "id": "claude-x",\n  "providerID": "anthropic",\n  "name": "Claude X"\n}\n`;
     expect(parseOpenCodeModels(out)).toEqual([
@@ -54,7 +75,7 @@ describe('agent defaults', () => {
     const models = await agentModels('opencode', async (_c, a) => (calls.push(a), out), 1);
     expect(models).toHaveLength(2);
     expect(calls[0]).toEqual(['models', '--verbose', '--pure']);
-    expect(await agentModels('codex', async () => out)).toEqual([]);
+    expect(await agentModels('cursor', async () => out)).toEqual([]);
   });
 
   it('falls back to bare ids when OpenCode 2 refuses --verbose', async () => {
