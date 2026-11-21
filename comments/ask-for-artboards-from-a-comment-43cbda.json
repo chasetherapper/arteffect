@@ -193,6 +193,37 @@
       "createdAt": "2026-11-21T19:13:08.102Z",
       "updatedAt": "2026-11-21T19:16:54.178Z",
       "addressedIn": "18199d1d0dcdfe82bd4e3d548e2dad4b81687580"
+    },
+    {
+      "id": "f2bc24648d40",
+      "status": "open",
+      "version": "18199d1d0dcdfe82bd4e3d548e2dad4b81687580",
+      "anchor": {
+        "page": "states",
+        "artboard": "state-new-slot",
+        "x": 0.8681818181818182,
+        "y": 0.6,
+        "element": {
+          "selector": "#cv",
+          "tag": "div#cv",
+          "text": "Pricing card Pro $24 / month Unlimited exhibits Shared history Agent wake Priority support Start free trial New artboard",
+          "html": "<div class=\"mc\" id=\"cv\" style=\"transition: none; --inv: 1.330166270783848;\">Pricing card Pro $24 / month Unlimited exhibits Shared history Agent wake Priority support Start free trial New artboard…",
+          "file": "boards/state-new-slot.html"
+        }
+      },
+      "messages": [
+        {
+          "id": "6a0bedea998a",
+          "author": {
+            "kind": "person",
+            "name": "chasetherapper"
+          },
+          "body": "i don’t like the new artboard pill. i feel like we can make this much more refined and polished impelemtnation",
+          "at": "2026-11-21T19:23:22.572Z"
+        }
+      ],
+      "createdAt": "2026-11-21T19:23:22.572Z",
+      "updatedAt": "2026-11-21T19:23:22.572Z"
     }
   ]
 }
