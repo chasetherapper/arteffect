@@ -134,6 +134,37 @@
       "createdAt": "2026-11-21T14:49:32.765Z",
       "updatedAt": "2026-11-21T19:10:19.644Z",
       "addressedIn": "a17817c8dd9c15e9fed0ab70fd6f126eadabf5ef"
+    },
+    {
+      "id": "bcc9acdcdd16",
+      "status": "open",
+      "version": "a17817c8dd9c15e9fed0ab70fd6f126eadabf5ef",
+      "anchor": {
+        "page": "empty-space",
+        "artboard": "affordance",
+        "x": 0.3425,
+        "y": 0.6105263157894737,
+        "element": {
+          "selector": "#cv",
+          "tag": "div#cv",
+          "text": "Checkout Pricing card Pro $24 / month Unlimited exhibits Shared history Agent wake Priority support Start free trial New artboard",
+          "html": "<div id=\"cv\" class=\"mc cmt\" style=\"transition: none; --inv: 1.9867549668874174;\">Checkout Pricing card Pro $24 / month Unlimited exhibits Shared history Agent wake Priority support Start free trial New artboard…",
+          "file": "boards/affordance.html"
+        }
+      },
+      "messages": [
+        {
+          "id": "54cd68b99b86",
+          "author": {
+            "kind": "person",
+            "name": "chasetherapper"
+          },
+          "body": "i don’t love the “new artboard” with the lined border can we come up with a state that is more refined and creative. look at some of the updates we’ve made to the artboards on the loading state for inspiration",
+          "at": "2026-11-21T19:13:08.102Z"
+        }
+      ],
+      "createdAt": "2026-11-21T19:13:08.102Z",
+      "updatedAt": "2026-11-21T19:13:08.102Z"
     }
   ]
 }
