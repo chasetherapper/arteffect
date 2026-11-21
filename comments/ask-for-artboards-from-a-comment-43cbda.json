@@ -39,6 +39,37 @@
       "createdAt": "2026-11-21T14:46:52.299Z",
       "updatedAt": "2026-11-21T14:48:43.316Z",
       "addressedIn": "c2a13b5cc40ceedec02cc20ca2f786309ad6a6b8"
+    },
+    {
+      "id": "c82383f567b9",
+      "status": "open",
+      "version": "c2a13b5cc40ceedec02cc20ca2f786309ad6a6b8",
+      "anchor": {
+        "page": "states",
+        "artboard": "state-working-options",
+        "x": 0.23870967741935484,
+        "y": 0.46875,
+        "element": {
+          "selector": "body > div > div:nth-of-type(1) > section:nth-of-type(1) > div:nth-of-type(2) > div:nth-of-type(2)",
+          "tag": "div.frame.frame-loom",
+          "text": "Composing layout",
+          "html": "<div class=\"frame frame-loom\">\n          <div class=\"loom-field\">\n            <div class=\"loom-orb o1\"></div>\n            <div class=\"loom-orb o2\"></div>\n            <div class=\"loom-orb o3\"></div>\n          </div>\n          <div class=\"loom-veil\"></div>\n          <div class=\"loom-badge\">\n            <span class=\"loom-pulse\"></span>\n            <span>Composing layout</span>\n          </div>\n        </div>",
+          "file": "boards/state-working-options.html"
+        }
+      },
+      "messages": [
+        {
+          "id": "569b8417fe85",
+          "author": {
+            "kind": "person",
+            "name": "chasetherapper"
+          },
+          "body": "i like this one much better! but it doesn’t feel like htere is enough motion here. i don’t want too much but i like a breathing style thing but not breathing. know what i mean?",
+          "at": "2026-11-21T14:49:32.765Z"
+        }
+      ],
+      "createdAt": "2026-11-21T14:49:32.765Z",
+      "updatedAt": "2026-11-21T14:49:32.765Z"
     }
   ]
 }
