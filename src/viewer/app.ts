@@ -560,6 +560,16 @@ export const APP_HTML = /* html */ `<!doctype html>
   body.h #side { display: none; }
   /* Embedded in a desktop pane (D28): its one exhibit's name, which opens the picker. */
   body.embed .xtab .x, body.embed .xtab .num, body.embed .dragstrip, body.embed #addTab { display: none; }
+  /* The desktop workbench's sidebar (D29): the list alone, with the app's terminals on top. */
+  body.sidelist { grid-template-columns: minmax(0, 1fr); }
+  body.sidelist #main, body.sidelist #top, body.sidelist .dragstrip { display: none; }
+  body.sidelist #side { height: 100vh; max-height: none; }
+  /* No close button on an embedded pane's one tab, so no room kept for it. */
+  body.embed .xtab, body.embed .xtabs { max-width: 260px; }
+  body.embed .xtab { padding-right: 12px; }
+  .grp.terms a.shown:not([aria-current="true"]) .name { font-weight: 500; }
+  .grp.terms .addterm { width: 20px; height: 20px; padding: 0; border: 0; border-radius: 5px; background: none; color: var(--soft); font-size: 15px; line-height: 1; }
+  .grp.terms .addterm:hover { background: var(--hover); color: var(--fg); }
   body.h #top { display: flex; align-items: center; gap: 0; height: 44px; padding: 0 8px 0 14px; background: var(--bar); min-width: 0; user-select: none; -webkit-user-select: none; cursor: default; }
   body.h #main { padding: 0; }
   body.h .card { border-radius: 0; box-shadow: 0 -0.5px 0 var(--hair); }
@@ -807,11 +817,12 @@ const $ = (s) => document.querySelector(s);
 const QS = new URLSearchParams(location.search);
 const APP = QS.get('app') === 'desktop';
 const OVERLAY = APP && QS.get('chrome') === 'overlay';
-// ?embed=1 (the desktop workbench, D28): one exhibit in a pane of the app's own layout. With
-// tabs along the top it has one tab, its exhibit (the picker swaps it in place); with the
-// list on the side, picking from the list does. It tells the app which exhibit it shows and
-// passes on the app's layout keys.
+// The desktop workbench (D28, D29) frames the viewer two ways. ?embed=1: one exhibit in a
+// pane of the app's layout, with one tab, its exhibit (the picker swaps it in place).
+// ?embed=list: the window's sidebar, the library list only, plus the app's terminals; a
+// click asks the app to show that exhibit or terminal. Both pass on the app's layout keys.
 const EMBED = APP && QS.get('embed') === '1';
+const LIST = APP && QS.get('embed') === 'list';
 /** Per-viewer preferences, kept in this browser (or the app's webview). */
 const prefs = { tabs: APP ? 'horizontal' : 'vertical', open: [] };
 try { Object.assign(prefs, JSON.parse(localStorage.getItem('arteffect.prefs') || '{}')); } catch {}
@@ -820,21 +831,22 @@ if (!Array.isArray(prefs.collapsed)) prefs.collapsed = [];
 if (!Array.isArray(prefs.pinned)) prefs.pinned = [];
 if (!prefs.order || typeof prefs.order !== 'object' || Array.isArray(prefs.order)) prefs.order = {};
 // A pane's one exhibit isn't a tab, so an embedded viewer leaves the saved tabs as they are.
-if (EMBED) prefs.open = [];
+if (EMBED || LIST) prefs.open = [];
 function savePrefs() {
   try {
     let out = prefs;
-    if (EMBED) { let open = []; try { open = JSON.parse(localStorage.getItem('arteffect.prefs') || '{}').open || []; } catch {} out = Object.assign({}, prefs, { open }); }
+    if (EMBED || LIST) { let open = []; try { open = JSON.parse(localStorage.getItem('arteffect.prefs') || '{}').open || []; } catch {} out = Object.assign({}, prefs, { open }); }
     localStorage.setItem('arteffect.prefs', JSON.stringify(out));
   } catch {}
 }
-const horizontal = () => prefs.tabs === 'horizontal';
+const horizontal = () => EMBED || (!LIST && prefs.tabs === 'horizontal');
 /** To the app around an embedded viewer. */
-function toHost(m) { if (EMBED && window.parent !== window) window.parent.postMessage(Object.assign({ arteffectEmbed: 1 }, m), '*'); }
+function toHost(m) { if ((EMBED || LIST) && window.parent !== window) window.parent.postMessage(Object.assign({ arteffectEmbed: 1 }, m), '*'); }
 function applyLayout() {
   document.body.classList.toggle('h', horizontal());
   document.body.classList.toggle('overlay', OVERLAY);
   document.body.classList.toggle('embed', EMBED);
+  document.body.classList.toggle('sidelist', LIST);
 }
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const short = (v) => (v || '').slice(0, 7);
@@ -1157,13 +1169,26 @@ function numberList() {
 function sideRows() {
   return Array.from(document.querySelectorAll('#list a[href^="#/"]')).filter((a) => !a.closest('.grp.shut'));
 }
+/** The sidebar's Terminals group (?embed=list): the app's shells, from its 'terminals' messages. */
+const TERM_ICON = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4.5" width="18" height="15" rx="2.5"/><path d="M7.5 10l2.5 2-2.5 2M12.5 14h4"/></svg>';
+function termsHtml() {
+  if (!LIST) return '';
+  const q = state.q.toLowerCase();
+  const items = state.terms.filter((t) => !q || (t.title + ' ' + (t.cwd || '')).toLowerCase().includes(q));
+  const open = !prefs.collapsed.includes('#terms');
+  return '<li class="grp terms' + (open ? '' : ' shut') + '"><div class="gh"><button class="gn" data-collapse="#terms" title="Shells in this window"><span class="name">Terminals</span></button>' +
+    '<button class="gt" data-collapse="#terms" aria-expanded="' + open + '" aria-label="' + (open ? 'Collapse' : 'Expand') + ' Terminals">' + I.chev + '</button>' +
+    '<span class="gm"><button class="addterm" data-termmenu aria-label="New terminal, or a pane" title="New terminal, or a pane">+</button></span></div>' +
+    '<div class="gb"' + (open ? '' : ' inert') + '><ul>' + (items.length ? items.map((t) => '<li><a href="#" data-term="' + Number(t.pane) + '" draggable="false" aria-current="' + !!t.active + '" class="' + (t.shown ? 'shown' : '') + '" title="' + esc((t.cwd || '') + (t.shown ? ' · on screen' : ' · running')) + '"><span class="ti">' + TERM_ICON + '</span><span class="name">' + esc(t.title || 'shell') + '</span></a></li>').join('') : '<li class="side-empty">No shells</li>') + '</ul></div></li>';
+}
 function paintList() {
   const items = visible();
   const list = $('#list');
   closeRowMenu();
   delete list.dataset.g;
   if (!items.length) {
-    list.innerHTML = '<li class="side-empty">' + (state.exhibits.length ? 'No exhibits match.' : 'No exhibits yet.') + '</li>';
+    list.innerHTML = termsHtml() + '<li class="side-empty">' + (state.exhibits.length ? 'No exhibits match.' : 'No exhibits yet.') + '</li>';
+    wireTerms(list);
     return;
   }
   // Pinned exhibits leave their group for Pinned, in the order they were pinned or dragged to.
@@ -1174,8 +1199,8 @@ function paintList() {
   if (!state.repos.length) {
     // Nothing to group by: keep the plain list.
     const flat = arrange(rest, prefs.order['']);
-    if (!pins.length) { list.dataset.g = ''; list.innerHTML = flat.map(row).join(''); }
-    else list.innerHTML = pinGroup + (flat.length ? '<li class="grp"><ul data-g="">' + flat.map(row).join('') + '</ul></li>' : '');
+    if (!pins.length && !LIST) { list.dataset.g = ''; list.innerHTML = flat.map(row).join(''); }
+    else list.innerHTML = termsHtml() + pinGroup + (flat.length ? '<li class="grp">' + (LIST ? '<div class="gh"><span class="gn"><span class="name">Exhibits</span></span></div>' : '') + '<ul data-g="">' + flat.map(row).join('') + '</ul></li>' : '');
   } else {
     const gs = groups(rest).map((g) => Object.assign({}, g, {
       items: arrange(g.items, prefs.order[g.key]),
@@ -1183,9 +1208,10 @@ function paintList() {
       tip: g.repo ? g.repo.display + (g.repo.branch ? ' · ' + g.repo.branch : '') : 'Home-store exhibits not made from a repo',
     }));
     const shown = state.repoFilter ? gs.filter((g) => g.key === state.repoFilter) : gs;
-    list.innerHTML = (state.repoFilter ? '<li class="gfilter"><button data-allrepos>' + I.back + '<span>All repos</span></button></li>' : '') + pinGroup + shown.map(groupHtml).join('') +
+    list.innerHTML = termsHtml() + (state.repoFilter ? '<li class="gfilter"><button data-allrepos>' + I.back + '<span>All repos</span></button></li>' : '') + pinGroup + shown.map(groupHtml).join('') +
       '<li class="rescan"><button data-rescan title="Look for repos with exhibits in your code folders again">' + I.reload + '<span>Rescan code folders</span></button></li>';
   }
+  wireTerms(list);
   // Fold in place so the height can animate; a full repaint would jump.
   list.querySelectorAll('[data-collapse]').forEach((b) => (b.onclick = () => {
     const k = b.dataset.collapse;
@@ -1216,6 +1242,33 @@ function paintList() {
     } catch (e) { toast('Could not rescan: ' + e.message); }
     renderList();
   };
+}
+
+function wireTerms(list) {
+  const b = list.querySelector('[data-termmenu]');
+  if (b) b.onclick = (e) => { e.stopPropagation(); const r = b.getBoundingClientRect(); toHost({ type: 'menu', x: r.left, y: r.bottom + 4 }); };
+}
+// The sidebar asks the app to show what was clicked rather than showing it itself.
+if (LIST) {
+  state.terms = [];
+  $('#list').addEventListener('click', (e) => {
+    if (e.target.closest('[data-pin], [data-termmenu]')) return;
+    const a = e.target.closest('a[data-term], a[data-id]');
+    if (!a) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (a.dataset.term) toHost({ type: 'terminal', pane: Number(a.dataset.term) });
+    else toHost({ type: 'open', id: a.dataset.id });
+  }, true);
+  window.addEventListener('message', (e) => {
+    const m = e.data;
+    if (e.source !== window.parent || !m || m.arteffectHost !== 1) return;
+    if (m.type === 'terminals') {
+      state.terms = Array.isArray(m.items) ? m.items : [];
+      state.current = typeof m.exhibit === 'string' ? m.exhibit : null;
+      renderList();
+    }
+  });
 }
 
 // ---- pinning: the pin at a row's end, or the row's context menu
@@ -1714,13 +1767,6 @@ async function openSettings() {
   bg.querySelector('[data-tabs="' + prefs.tabs + '"]').focus();
 }
 function closeSettings() { $('#modal').innerHTML = ''; }
-// Embedded panes follow a change of tab style made in another pane (they share settings).
-if (EMBED) window.addEventListener('storage', (e) => {
-  if (e.key !== 'arteffect.prefs') return;
-  let t = null;
-  try { t = JSON.parse(e.newValue || '{}').tabs; } catch {}
-  if ((t === 'horizontal' || t === 'vertical') && t !== prefs.tabs) { prefs.tabs = t; relayout(); }
-});
 function relayout() {
   applyLayout();
   if (horizontal() && state.current && !prefs.open.includes(state.current)) { prefs.open.push(state.current); savePrefs(); }
@@ -1737,7 +1783,7 @@ async function select(id, version, tab) {
   const from = state.current;
   if (id !== state.current) { state.openThread = null; cv.pop = null; state.edit = null; state.pdf = null; state.onEx = null; if (cv.menu === 'agents') cv.menu = null; }
   state.current = id;
-  if (EMBED) prefs.open = id ? [id] : [];
+  if (EMBED) { prefs.open = id ? [id] : []; if (id && $('#finder')) closeSettings(); }
   else if (id && !prefs.open.includes(id)) {
     const at = prefs.open.indexOf(from);
     prefs.open.splice(at < 0 ? prefs.open.length : at + 1, 0, id);
@@ -3171,6 +3217,7 @@ function onDouble(e) {
 async function refresh(ids) {
   const before = new Set(state.exhibits.map((a) => a.id));
   await loadList();
+  if (LIST) return;
   const added = state.exhibits.find((a) => !before.has(a.id));
   if (!state.current && added) return select(added.id);
   if (!state.current) return renderEmpty();
@@ -3242,7 +3289,7 @@ function fitView(actual) {
 const editable = (t) => t && t.closest && !!t.closest('input, textarea, select, [contenteditable=""], [contenteditable="true"]');
 // Embedded: the app's own layout keys (new tab, split, move between panes, close; its
 // keymap is desktop/web/term/keys.ts) go to the app instead, so they work from any pane.
-if (EMBED) {
+if (EMBED || LIST) {
   const layoutKey = (e) => {
     const sec = e.ctrlKey || e.metaKey;
     if (/^(Control|Shift|Alt|Meta)/.test(e.key)) return false;
@@ -3440,8 +3487,9 @@ ${ONBOARDING_JS}
 
 (async () => {
   applyLayout();
-  if (!EMBED) await maybeOnboard();
+  if (!EMBED && !LIST) await maybeOnboard();
   await loadList();
+  if (LIST) { toHost({ type: 'ready' }); return connect(); }
   try { state.agents = (await api('/api/presence')).agents; } catch {}
   const h = readHash();
   // With tabs along the top, come back to the last open tab. A new pane asks what to show.

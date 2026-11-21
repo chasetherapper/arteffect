@@ -19,7 +19,8 @@ export type Action =
   | { do: 'exhibit'; dir: 'row' | 'column'; before?: boolean }
   /** Hide or show the tab's exhibit panes (tty7's side-panel toggle). */
   | { do: 'toggleExhibits' }
-  | { do: 'newExhibitTab' };
+  /** Show or hide the sidebar (D29). */
+  | { do: 'sidebar' };
 
 const mac = /Mac/.test(navigator.platform);
 
@@ -68,6 +69,7 @@ export function binding(e: Pick<KeyboardEvent, 'code' | 'ctrlKey' | 'shiftKey' |
   if (only(true, true, false) && code === 'Equal') return { do: 'font', delta: 1 }; // Ctrl++ on US layouts
   if (only(true, false, false) && code === 'Minus') return { do: 'font', delta: -1 };
   if (only(true, false, false) && code === 'Digit0') return { do: 'font', delta: null };
+  if (only(true, true, false) && code === 'KeyB') return { do: 'sidebar' };
   // Ours, not tty7's: write the page's state to a file in the session dir (desktop/src/terminal.rs).
   if (only(true, true, false) && code === 'F12') return { do: 'diagnose' };
   return null;

@@ -22,6 +22,12 @@ export function splitAt<P>(n: Node<P>, target: P, dir: Dir, added: P, before = f
   return { ...n, a: splitAt(n.a, target, dir, added, before, ratio), b: splitAt(n.b, target, dir, added, before, ratio) };
 }
 
+/** The tree with `added` where `target` was. */
+export function replace<P>(n: Node<P>, target: P, added: P): Node<P> {
+  if (n.kind === 'leaf') return n.pane === target ? leaf(added) : n;
+  return { ...n, a: replace(n.a, target, added), b: replace(n.b, target, added) };
+}
+
 /** The tree without `target`; its sibling takes the space. Null when it was the only leaf. */
 export function remove<P>(n: Node<P>, target: P): Node<P> | null {
   if (n.kind === 'leaf') return n.pane === target ? null : n;

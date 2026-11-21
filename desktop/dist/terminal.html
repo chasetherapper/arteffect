@@ -9,34 +9,21 @@
   :root { --bg: #fbfbfa; --bar: #f0f0ee; --fg: #1f1f1e; --muted: #74746f; --line: #e2e2df; --accent: #6b5bd6; }
   @media (prefers-color-scheme: dark) { :root { --bg: #141413; --bar: #1c1c1b; --fg: #ececea; --muted: #8f8f89; --line: #2c2c2a; --accent: #9d8ff0; } }
   html, body { height: 100%; margin: 0; background: var(--bg); overflow: hidden; }
-  body { display: flex; flex-direction: column; font: 12px/1 ui-sans-serif, system-ui, sans-serif; }
+  body { display: flex; flex-direction: row; font: 12px/1 ui-sans-serif, system-ui, sans-serif; }
 
-  #topbar { display: flex; flex: 0 0 auto; height: 30px; background: var(--bar); border-bottom: 1px solid var(--line); user-select: none; position: relative; }
-  #tabs { display: flex; flex: 1; min-width: 0; overflow-x: auto; scrollbar-width: none; }
-  /* The + menu: a new tab of either kind, or a pane of either kind beside the active one. */
-  #add-menu { position: absolute; top: 30px; z-index: 10; min-width: 220px; padding: 4px; background: var(--bg); border: 1px solid var(--line); border-radius: 7px; box-shadow: 0 6px 20px rgb(0 0 0 / 18%); }
+  /* The sidebar (D29): the viewer's list, with the shells on top. Ctrl+Shift+B hides it. */
+  #sidebar { flex: 0 0 252px; border: 0; border-right: 1px solid var(--line); background: var(--bar); }
+  body.no-sidebar #sidebar { display: none; }
+  /* The + menu (the sidebar's Terminals +): a new shell, a pane of either kind beside the active one, layout. */
+  #add-menu { position: fixed; z-index: 10; min-width: 240px; padding: 4px; background: var(--bg); border: 1px solid var(--line); border-radius: 7px; box-shadow: 0 6px 20px rgb(0 0 0 / 18%); }
   #add-menu[hidden] { display: none; }
   #add-menu .h { padding: 6px 8px 3px; color: var(--muted); font-size: 11px; }
   #add-menu button { display: flex; width: 100%; padding: 6px 8px; border: 0; border-radius: 4px; background: none; color: var(--fg); font: inherit; text-align: left; cursor: pointer; }
   #add-menu button:hover { background: var(--line); }
   #add-menu kbd { margin-left: auto; padding-left: 16px; color: var(--muted); font: inherit; }
   body.dragging iframe { pointer-events: none; }
-  .exhibit-pane iframe { flex: 1; border: 0; width: 100%; min-width: 0; background: var(--bg); }
-  .pane-msg { position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted); padding: 16px; text-align: center; line-height: 1.5; }
-  .pane-msg.error { color: #d0584f; }
-  .pane-msg[hidden] { display: none; }
-  .tab { display: flex; align-items: center; gap: 4px; min-width: 60px; max-width: 220px; padding: 0 4px 0 12px; color: var(--muted); border-right: 1px solid var(--line); cursor: default; }
-  .tab.current { color: var(--fg); background: var(--bg); box-shadow: inset 0 2px 0 var(--accent); }
-  .tab .title { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .tab .close, #new-tab { border: 0; background: none; color: inherit; font: inherit; font-size: 15px; line-height: 1; border-radius: 4px; cursor: pointer; }
-  .tab .close { width: 20px; height: 20px; opacity: 0; }
-  .tab:hover .close, .tab.current .close { opacity: .6; }
-  .tab .close:hover, #new-tab:hover { opacity: 1; background: var(--line); }
-  #new-tab { flex: 0 0 30px; color: var(--muted); }
 
-  #panes { position: relative; flex: 1; min-height: 0; }
-  .tab-body { position: absolute; inset: 0; display: flex; visibility: hidden; }
-  .tab-body.current { visibility: visible; }
+  #panes { position: relative; display: flex; flex: 1; min-width: 0; min-height: 0; }
   .split { display: flex; flex: 1 1 0; min-width: 0; min-height: 0; }
   .split.row { flex-direction: row; }
   .split.column { flex-direction: column; }
@@ -45,6 +32,10 @@
   .divider:hover { background-color: var(--accent); }
   .pane { position: relative; display: flex; flex: 1 1 0; min-width: 0; min-height: 0; }
   .pane.active::after { content: ''; position: absolute; inset: 0; border-top: 2px solid var(--accent); pointer-events: none; opacity: .7; }
+  .exhibit-pane iframe { flex: 1; border: 0; width: 100%; min-width: 0; background: var(--bg); }
+  .pane-msg { position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted); padding: 16px; text-align: center; line-height: 1.5; }
+  .pane-msg.error { color: #d0584f; }
+  .pane-msg[hidden] { display: none; }
   .xterm-host { flex: 1; min-width: 0; min-height: 0; padding: 4px 0 0 6px; box-sizing: border-box; overflow: hidden; }
   /* A terminal never scrolls sideways: a pane briefly narrower than its grid (mid-split,
      before the refit) mustn't grow a bar. */
@@ -55,24 +46,22 @@
 </style>
 </head>
 <body>
-  <div id="topbar">
-    <div id="tabs"><button id="new-tab" title="New tab or pane, swap sides, hide exhibits">+</button></div>
-    <div id="add-menu" hidden>
-      <button data-add="tab">New terminal tab<kbd>Ctrl+Shift+T</kbd></button>
-      <button data-add="exhibit-tab">New exhibit tab</button>
-      <div class="h">Beside this pane</div>
-      <button data-add="exhibit:left">Exhibit on the left</button>
-      <button data-add="exhibit:right">Exhibit on the right<kbd>Ctrl+Alt+Shift+E</kbd></button>
-      <button data-add="exhibit:up">Exhibit above</button>
-      <button data-add="exhibit:down">Exhibit below</button>
-      <button data-add="term:left">Terminal on the left</button>
-      <button data-add="term:right">Terminal on the right<kbd>Ctrl+Shift+D</kbd></button>
-      <button data-add="term:up">Terminal above</button>
-      <button data-add="term:down">Terminal below<kbd>Ctrl+Alt+Shift+D</kbd></button>
-      <div class="h">This tab</div>
-      <button data-add="swap">Swap left and right (or top and bottom)</button>
-      <button data-add="toggle">Hide or show exhibits<kbd>Ctrl+Shift+E</kbd></button>
-    </div>
+  <iframe id="sidebar" title="Terminals and exhibits"></iframe>
+  <div id="add-menu" hidden>
+    <button data-add="new">New terminal here<kbd>Ctrl+Shift+T</kbd></button>
+    <div class="h">Beside this pane</div>
+    <button data-add="term:left">Terminal on the left</button>
+    <button data-add="term:right">Terminal on the right<kbd>Ctrl+Shift+D</kbd></button>
+    <button data-add="term:up">Terminal above</button>
+    <button data-add="term:down">Terminal below<kbd>Ctrl+Alt+Shift+D</kbd></button>
+    <button data-add="exhibit:left">Exhibit on the left</button>
+    <button data-add="exhibit:right">Exhibit on the right<kbd>Ctrl+Alt+Shift+E</kbd></button>
+    <button data-add="exhibit:up">Exhibit above</button>
+    <button data-add="exhibit:down">Exhibit below</button>
+    <div class="h">Layout</div>
+    <button data-add="swap">Swap left and right (or top and bottom)</button>
+    <button data-add="toggle">Hide or show exhibits<kbd>Ctrl+Shift+E</kbd></button>
+    <button data-add="sidebar">Hide the sidebar<kbd>Ctrl+Shift+B</kbd></button>
   </div>
   <div id="panes"></div>
   <script type="module" src="terminal/terminal.js"></script>
