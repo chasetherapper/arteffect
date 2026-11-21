@@ -1,0 +1,576 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>2b. Working — 3 refined options</title>
+<link rel="stylesheet" href="kit.css">
+<script src="logos.js"></script>
+<script src="kit.js"></script>
+<style>
+  .stage {
+    flex: 1;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 28px;
+    padding: 24px 32px 20px;
+    background: var(--bg);
+    align-items: stretch;
+  }
+
+  .opt {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    min-width: 0;
+  }
+
+  .opt-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 0 2px;
+  }
+
+  .opt-label {
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+
+  .opt-name {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--fg);
+  }
+
+  .opt-meta {
+    font-size: 11px;
+    color: var(--faint);
+    font-family: var(--mono);
+  }
+
+  /* Artboard frame wrapper */
+  .frame-wrap {
+    position: relative;
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .board-tag {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 11px;
+    color: var(--faint);
+    padding: 0 2px;
+  }
+
+  .agent-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 2px 7px 2px 5px;
+    border-radius: 999px;
+    background: var(--panel);
+    box-shadow: 0 0 0 0.5px var(--hair), 0 1px 2px rgb(0 0 0 / 5%);
+    font-size: 10.5px;
+    font-weight: 500;
+    color: var(--soft);
+  }
+
+  .agent-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--accent);
+    animation: dot-breathe 3.6s ease-in-out infinite;
+  }
+
+  @keyframes dot-breathe {
+    0%, 100% { opacity: 0.45; transform: scale(0.88); }
+    50% { opacity: 1; transform: scale(1.1); }
+  }
+
+  .frame {
+    position: relative;
+    flex: 1;
+    border-radius: 10px;
+    background: var(--ph);
+    overflow: hidden;
+    box-shadow:
+      0 0 0 1px var(--ph-edge),
+      0 2px 10px rgb(0 0 0 / 4%),
+      0 12px 32px rgb(0 0 0 / 4%);
+    transition: transform 0.4s var(--move), box-shadow 0.4s var(--move);
+  }
+
+  :root[data-theme="dark"] .frame, :root.dark .frame {
+    box-shadow:
+      0 0 0 1px rgb(255 255 255 / 7%),
+      0 4px 16px rgb(0 0 0 / 35%),
+      0 16px 40px rgb(0 0 0 / 30%);
+  }
+
+  .opt-desc {
+    margin: 0;
+    font-size: 12px;
+    line-height: 1.5;
+    color: var(--soft);
+    padding: 0 2px;
+  }
+
+  .opt-desc strong {
+    color: var(--fg);
+    font-weight: 600;
+  }
+
+  /* =========================================================
+     OPTION A: ATMOSPHERIC LOOM (Refractive Vellum Caustics)
+     ========================================================= */
+  .frame-loom {
+    background: color-mix(in srgb, var(--panel) 88%, var(--bg));
+  }
+
+  .loom-field {
+    position: absolute;
+    inset: -32%;
+    filter: blur(34px) saturate(1.25);
+    opacity: 0.92;
+    pointer-events: none;
+  }
+
+  :root[data-theme="dark"] .loom-field, :root.dark .loom-field {
+    opacity: 0.68;
+  }
+
+  .loom-orb {
+    position: absolute;
+    border-radius: 50%;
+    will-change: transform, opacity;
+  }
+
+  .loom-orb.o1 {
+    width: 66%;
+    height: 60%;
+    top: 4%;
+    left: 4%;
+    background: radial-gradient(circle at 45% 45%, color-mix(in srgb, #818cf8 38%, transparent) 0%, color-mix(in srgb, #c084fc 14%, transparent) 46%, transparent 72%);
+    animation: loom-drift-1 6.4s cubic-bezier(.45, .05, .35, 1) infinite;
+  }
+
+  .loom-orb.o2 {
+    width: 62%;
+    height: 64%;
+    bottom: 2%;
+    right: 2%;
+    background: radial-gradient(circle at 50% 50%, color-mix(in srgb, #f472b6 26%, transparent) 0%, color-mix(in srgb, #fbbf24 14%, transparent) 46%, transparent 70%);
+    animation: loom-drift-2 8.2s cubic-bezier(.45, .05, .35, 1) infinite;
+  }
+
+  .loom-orb.o3 {
+    width: 54%;
+    height: 50%;
+    top: 28%;
+    left: 22%;
+    background: radial-gradient(circle at 50% 50%, color-mix(in srgb, #2dd4bf 26%, transparent) 0%, color-mix(in srgb, #38bdf8 10%, transparent) 46%, transparent 70%);
+    animation: loom-drift-3 9.7s cubic-bezier(.45, .05, .35, 1) infinite;
+  }
+
+  /* Organic non-repeating figure-8 / current motion: feels alive & swelling, not a mechanical breath */
+  @keyframes loom-drift-1 {
+    0%   { transform: translate(0%, 0%) scale(1, 0.94) rotate(0deg); opacity: 0.78; }
+    35%  { transform: translate(34%, 18%) scale(1.16, 1.02) rotate(14deg); opacity: 1; }
+    70%  { transform: translate(14%, 36%) scale(0.92, 1.14) rotate(-8deg); opacity: 0.85; }
+    100% { transform: translate(0%, 0%) scale(1, 0.94) rotate(0deg); opacity: 0.78; }
+  }
+  @keyframes loom-drift-2 {
+    0%   { transform: translate(0%, 0%) scale(1.06, 0.96) rotate(0deg); opacity: 0.82; }
+    38%  { transform: translate(-36%, -16%) scale(0.9, 1.15) rotate(-16deg); opacity: 1; }
+    72%  { transform: translate(-18%, -34%) scale(1.14, 0.94) rotate(10deg); opacity: 0.76; }
+    100% { transform: translate(0%, 0%) scale(1.06, 0.96) rotate(0deg); opacity: 0.82; }
+  }
+  @keyframes loom-drift-3 {
+    0%   { transform: translate(-6%, 8%) scale(0.92, 1.08) rotate(0deg); opacity: 0.68; }
+    42%  { transform: translate(24%, -26%) scale(1.18, 0.92) rotate(18deg); opacity: 0.98; }
+    76%  { transform: translate(-22%, -8%) scale(1.04, 1.14) rotate(-12deg); opacity: 0.78; }
+    100% { transform: translate(-6%, 8%) scale(0.92, 1.08) rotate(0deg); opacity: 0.68; }
+  }
+
+  /* Subtle frosted vellum veil + inner hairline */
+  .loom-veil {
+    position: absolute;
+    inset: 0;
+    background:
+      radial-gradient(120% 90% at 50% 0%, rgb(255 255 255 / 42%), transparent 60%),
+      radial-gradient(100% 80% at 50% 100%, rgb(0 0 0 / 2%), transparent 65%);
+    box-shadow: inset 0 0 0 1px rgb(255 255 255 / 55%);
+    border-radius: 10px;
+    pointer-events: none;
+  }
+
+  :root[data-theme="dark"] .loom-veil, :root.dark .loom-veil {
+    background:
+      radial-gradient(120% 90% at 50% 0%, rgb(255 255 255 / 6%), transparent 60%),
+      radial-gradient(100% 80% at 50% 100%, rgb(0 0 0 / 22%), transparent 65%);
+    box-shadow: inset 0 0 0 1px rgb(255 255 255 / 8%);
+  }
+
+  .loom-badge {
+    position: absolute;
+    left: 16px;
+    bottom: 16px;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 10px;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--panel) 78%, transparent);
+    backdrop-filter: blur(12px);
+    box-shadow: 0 0 0 0.5px var(--hair), 0 2px 8px rgb(0 0 0 / 5%);
+    font-size: 11px;
+    color: var(--soft);
+  }
+
+  .loom-pulse {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: radial-gradient(circle, var(--accent) 0%, color-mix(in srgb, var(--accent) 25%, transparent) 65%, transparent 100%);
+    animation: loom-core 3.2s ease-in-out infinite;
+  }
+
+  @keyframes loom-core {
+    0%, 100% { transform: scale(0.82); opacity: 0.65; }
+    50% { transform: scale(1.22); opacity: 1; }
+  }
+
+  /* =========================================================
+     OPTION B: DRAFTING FIELD (Architectural Precision)
+     ========================================================= */
+  .frame-draft {
+    background: var(--panel);
+  }
+
+  .draft-grid {
+    position: absolute;
+    inset: 0;
+    background-image: radial-gradient(circle, color-mix(in srgb, var(--fg) 15%, transparent) 0.9px, transparent 0.9px);
+    background-size: 18px 18px;
+    background-position: 9px 9px;
+    opacity: 0.55;
+  }
+
+  /* Soft roving illumination lens over the dot field */
+  .draft-lens {
+    position: absolute;
+    width: 240px;
+    height: 240px;
+    margin: -120px 0 0 -120px;
+    border-radius: 50%;
+    background: radial-gradient(circle, color-mix(in srgb, var(--accent) 16%, transparent) 0%, color-mix(in srgb, var(--accent) 5%, transparent) 42%, transparent 72%);
+    animation: draft-roam 10s cubic-bezier(.42, 0, .24, 1) infinite;
+    pointer-events: none;
+  }
+
+  @keyframes draft-roam {
+    0%   { left: 28%; top: 30%; }
+    33%  { left: 72%; top: 36%; }
+    66%  { left: 58%; top: 70%; }
+    100% { left: 28%; top: 30%; }
+  }
+
+  /* Hairline proportion guides that quietly appear and dissolve */
+  .draft-guides {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+  }
+
+  .draft-line-v {
+    position: absolute;
+    top: 18px;
+    bottom: 18px;
+    width: 1px;
+    background: linear-gradient(to bottom, transparent, color-mix(in srgb, var(--accent) 32%, transparent) 22%, color-mix(in srgb, var(--accent) 32%, transparent) 78%, transparent);
+    animation: guide-v 10s cubic-bezier(.42, 0, .24, 1) infinite;
+  }
+
+  .draft-line-h {
+    position: absolute;
+    left: 18px;
+    right: 18px;
+    height: 1px;
+    background: linear-gradient(to right, transparent, color-mix(in srgb, var(--accent) 32%, transparent) 22%, color-mix(in srgb, var(--accent) 32%, transparent) 78%, transparent);
+    animation: guide-h 10s cubic-bezier(.42, 0, .24, 1) infinite;
+  }
+
+  @keyframes guide-v {
+    0%   { left: 28%; opacity: 0.45; }
+    33%  { left: 72%; opacity: 0.85; }
+    66%  { left: 58%; opacity: 0.6; }
+    100% { left: 28%; opacity: 0.45; }
+  }
+
+  @keyframes guide-h {
+    0%   { top: 30%; opacity: 0.45; }
+    33%  { top: 36%; opacity: 0.85; }
+    66%  { top: 70%; opacity: 0.6; }
+    100% { top: 30%; opacity: 0.45; }
+  }
+
+  .draft-cross {
+    position: absolute;
+    width: 11px;
+    height: 11px;
+    margin: -5.5px 0 0 -5.5px;
+    border-radius: 50%;
+    border: 1px solid color-mix(in srgb, var(--accent) 65%, transparent);
+    background: var(--panel);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 12%, transparent);
+    animation: draft-roam 10s cubic-bezier(.42, 0, .24, 1) infinite;
+  }
+
+  .draft-corner {
+    position: absolute;
+    width: 10px;
+    height: 10px;
+    border-color: color-mix(in srgb, var(--fg) 18%, transparent);
+    border-style: solid;
+    border-width: 0;
+  }
+  .draft-corner.tl { top: 14px; left: 14px; border-top-width: 1px; border-left-width: 1px; }
+  .draft-corner.tr { top: 14px; right: 14px; border-top-width: 1px; border-right-width: 1px; }
+  .draft-corner.bl { bottom: 14px; left: 14px; border-bottom-width: 1px; border-left-width: 1px; }
+  .draft-corner.br { bottom: 14px; right: 14px; border-bottom-width: 1px; border-right-width: 1px; }
+
+  .draft-coord {
+    position: absolute;
+    right: 16px;
+    bottom: 14px;
+    font: 10px/1 var(--mono);
+    letter-spacing: 0.04em;
+    color: var(--faint);
+    background: color-mix(in srgb, var(--panel) 85%, transparent);
+    padding: 4px 7px;
+    border-radius: 5px;
+  }
+
+  /* =========================================================
+     OPTION C: PHOTOGRAM TIDE (Slow Developing Horizon)
+     ========================================================= */
+  .frame-tide {
+    background: var(--ph);
+  }
+
+  /* Ultra-fine paper grain via inline SVG data URI */
+  .tide-grain {
+    position: absolute;
+    inset: 0;
+    opacity: 0.035;
+    pointer-events: none;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='120' height='120' filter='url(%23n)' opacity='1'/%3E%3C/svg%3E");
+  }
+
+  :root[data-theme="dark"] .tide-grain, :root.dark .tide-grain {
+    opacity: 0.06;
+  }
+
+  .tide-wash {
+    position: absolute;
+    left: 0;
+    right: 0;
+    height: 52%;
+    background: linear-gradient(
+      to bottom,
+      transparent 0%,
+      color-mix(in srgb, var(--accent) 6%, transparent) 62%,
+      color-mix(in srgb, var(--accent) 14%, transparent) 97%,
+      color-mix(in srgb, var(--accent) 42%, white) 99%,
+      transparent 100%
+    );
+    animation: tide-sweep 7.5s cubic-bezier(.45, .05, .25, 1) infinite;
+    pointer-events: none;
+  }
+
+  :root[data-theme="dark"] .tide-wash, :root.dark .tide-wash {
+    background: linear-gradient(
+      to bottom,
+      transparent 0%,
+      color-mix(in srgb, var(--accent) 8%, transparent) 62%,
+      color-mix(in srgb, var(--accent) 18%, transparent) 97%,
+      color-mix(in srgb, var(--accent) 70%, white) 99%,
+      transparent 100%
+    );
+  }
+
+  @keyframes tide-sweep {
+    0%   { transform: translateY(-95%); opacity: 0; }
+    14%  { opacity: 1; }
+    78%  { opacity: 0.9; }
+    100% { transform: translateY(205%); opacity: 0; }
+  }
+
+  /* Quiet developing center mark */
+  .tide-mark {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    pointer-events: none;
+  }
+
+  .tide-ring {
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent);
+    display: grid;
+    place-items: center;
+    animation: tide-ring-pulse 7.5s ease-in-out infinite;
+  }
+
+  .tide-ring::after {
+    content: "";
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--accent);
+    opacity: 0.7;
+  }
+
+  @keyframes tide-ring-pulse {
+    0%, 100% { transform: scale(0.92); opacity: 0.45; }
+    50% { transform: scale(1.06); opacity: 0.95; }
+  }
+
+  .tide-label {
+    font-size: 11px;
+    letter-spacing: 0.02em;
+    color: var(--faint);
+  }
+</style>
+</head>
+<body>
+<div class="sb">
+  <div class="stage">
+    <!-- OPTION A -->
+    <section class="opt">
+      <div class="opt-head">
+        <div>
+          <div class="opt-label">Option A</div>
+          <div class="opt-name">Atmospheric Loom</div>
+        </div>
+        <span class="opt-meta">Refractive vellum</span>
+      </div>
+      <div class="frame-wrap">
+        <div class="board-tag">
+          <span>Variation 1</span>
+          <span class="agent-pill"><span class="agent-dot"></span>Claude Code</span>
+        </div>
+        <div class="frame frame-loom">
+          <div class="loom-field">
+            <div class="loom-orb o1"></div>
+            <div class="loom-orb o2"></div>
+            <div class="loom-orb o3"></div>
+          </div>
+          <div class="loom-veil"></div>
+          <div class="loom-badge">
+            <span class="loom-pulse"></span>
+            <span>Composing layout</span>
+          </div>
+        </div>
+      </div>
+      <p class="opt-desc">
+        <strong>Why it works:</strong> Replaces the diagonal sheen and racing border glint with slow, prime-ratio light caustics beneath frosted glass. Feels calm, organic, and alive without screaming "loading skeleton."
+      </p>
+    </section>
+
+    <!-- OPTION B -->
+    <section class="opt">
+      <div class="opt-head">
+        <div>
+          <div class="opt-label">Option B</div>
+          <div class="opt-name">Drafting Field</div>
+        </div>
+        <span class="opt-meta">Architectural craft</span>
+      </div>
+      <div class="frame-wrap">
+        <div class="board-tag">
+          <span>Variation 2</span>
+          <span class="agent-pill"><span class="agent-dot"></span>Claude Code</span>
+        </div>
+        <div class="frame frame-draft">
+          <div class="draft-grid"></div>
+          <div class="draft-lens"></div>
+          <div class="draft-guides">
+            <div class="draft-line-v"></div>
+            <div class="draft-line-h"></div>
+            <div class="draft-cross"></div>
+          </div>
+          <div class="draft-corner tl"></div>
+          <div class="draft-corner tr"></div>
+          <div class="draft-corner bl"></div>
+          <div class="draft-corner br"></div>
+          <div class="draft-coord">1280 × 800</div>
+        </div>
+      </div>
+      <p class="opt-desc">
+        <strong>Why it works:</strong> Signals real structural craft—hairline proportion guides and a soft illumination halo move deliberately across a fine dot grid, without faking wireframe progress.
+      </p>
+    </section>
+
+    <!-- OPTION C -->
+    <section class="opt">
+      <div class="opt-head">
+        <div>
+          <div class="opt-label">Option C</div>
+          <div class="opt-name">Photogram Tide</div>
+        </div>
+        <span class="opt-meta">Darkroom develop</span>
+      </div>
+      <div class="frame-wrap">
+        <div class="board-tag">
+          <span>Variation 3</span>
+          <span class="agent-pill"><span class="agent-dot"></span>Claude Code</span>
+        </div>
+        <div class="frame frame-tide">
+          <div class="tide-grain"></div>
+          <div class="tide-wash"></div>
+          <div class="tide-mark">
+            <div class="tide-ring"></div>
+            <span class="tide-label">Developing frame</span>
+          </div>
+        </div>
+      </div>
+      <p class="opt-desc">
+        <strong>Why it works:</strong> Inspired by a darkroom print emerging—an unhurried translucent wash with a razor-thin 1px meniscus and subtle paper grain. Tactile, quiet, and distinctly magical.
+      </p>
+    </section>
+  </div>
+
+  <div class="cap">
+    <div class="l">
+      <h2>2b. Working — 3 refined alternatives to glimmer &amp; shine</h2>
+      <p>Three quieter, more deliberate treatments that convey deep work in progress without generic shimmer or spinning border glints. Toggle light/dark to compare contrast in both themes.</p>
+    </div>
+    <div class="r">
+      <button class="ib" id="theme" title="Light or dark"></button>
+    </div>
+  </div>
+</div>
+<script>
+  document.getElementById('theme').innerHTML = AAB.ICON.theme;
+  AAB.themeToggle(document.getElementById('theme'));
+</script>
+</body>
+</html>

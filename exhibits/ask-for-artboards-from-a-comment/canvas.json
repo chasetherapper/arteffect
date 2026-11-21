@@ -56,6 +56,24 @@
           "height": 640
         },
         {
+          "id": "state-working-options",
+          "name": "2b. Working — 3 refined options",
+          "file": "boards/state-working-options.html",
+          "x": 2880,
+          "y": 0,
+          "width": 1240,
+          "height": 640
+        },
+        {
+          "id": "state-new-slot",
+          "name": "0. New artboard (hover)",
+          "file": "boards/state-new-slot.html",
+          "x": 2880,
+          "y": 720,
+          "width": 880,
+          "height": 640
+        },
+        {
           "id": "state-done",
           "name": "4. Done",
           "file": "boards/state-done.html",

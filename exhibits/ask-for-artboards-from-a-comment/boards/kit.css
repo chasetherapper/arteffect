@@ -61,27 +61,67 @@ button { font: inherit; color: inherit; cursor: pointer; }
 @keyframes plan-in { from { opacity: 0; } }
 .mab.plan .mab-label, .mab.ph .mab-label { color: var(--faint); }
 
-/* placeholder: final size, refined sheen, a glint travelling round the edge. No progress inside. */
-.mab.ph .mab-body { background: var(--ph); box-shadow: inset 0 0 0 calc(1px * var(--inv)) var(--ph-edge); }
+/* placeholder: Atmospheric Loom — iridescent opal light currents beneath frosted vellum. No fake progress inside. */
+.mab.ph .mab-body {
+  background: color-mix(in srgb, var(--panel) 88%, var(--bg));
+  box-shadow: inset 0 0 0 calc(1px * var(--inv)) var(--ph-edge);
+}
 .mab.ph.enter { animation: ph-in 360ms var(--spring) both; animation-delay: var(--stagger, 0ms); }
 @keyframes ph-in { from { opacity: 0; transform: scale(.94); } }
-.mab.ph .mab-body::before { content: ''; position: absolute; inset: 0; background:
-    linear-gradient(105deg, var(--sheen) 34%, var(--sheen-mid) 45%, var(--sheen-hi) 50%, var(--sheen-mid) 55%, var(--sheen) 66%),
-    radial-gradient(120% 90% at 0% 0%, var(--sheen-tint), transparent 60%);
-  background-size: 260% 100%, 100% 100%; background-repeat: no-repeat; background-position: 140% 0, 0 0;
-  animation: sheen 2600ms var(--sweep) infinite; animation-delay: var(--phase, 0ms); }
-@keyframes sheen { 0% { background-position: 140% 0, 0 0; } 64%, 100% { background-position: -40% 0, 0 0; } }
-.mab.ph .glint { position: absolute; inset: 0; border-radius: inherit; padding: calc(1.5px * var(--inv));
-  background: conic-gradient(from var(--ga), transparent 0deg 300deg, var(--glint) 340deg, transparent 360deg);
-  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude;
-  animation: glint 4800ms linear infinite; animation-delay: var(--phase, 0ms); opacity: .9; }
-@keyframes glint { to { --ga: 360deg; } }
-.glint { display: none; }
-.mab.ph .glint { display: block; }
-/* glitter: a few tiny four-point stars, very faint, that twinkle at their own pace */
-.spark { position: absolute; width: calc(7px * var(--inv)); height: calc(7px * var(--inv)); color: var(--glint); opacity: 0; display: none; }
-.mab.ph .spark { display: block; animation: twinkle 3200ms var(--fade) infinite; }
-@keyframes twinkle { 0%, 70%, 100% { opacity: 0; transform: scale(.4) rotate(0deg); } 80% { opacity: .8; transform: scale(1) rotate(45deg); } }
+.mab.ph .mab-body::before {
+  content: ''; position: absolute; inset: 0; z-index: 2; pointer-events: none; border-radius: inherit;
+  background:
+    radial-gradient(120% 90% at 50% 0%, rgb(255 255 255 / 42%), transparent 60%),
+    radial-gradient(100% 80% at 50% 100%, rgb(0 0 0 / 2%), transparent 65%);
+  box-shadow: inset 0 0 0 calc(1px * var(--inv)) rgb(255 255 255 / 55%);
+}
+:root[data-theme="dark"] .mab.ph .mab-body::before, :root.dark .mab.ph .mab-body::before {
+  background:
+    radial-gradient(120% 90% at 50% 0%, rgb(255 255 255 / 6%), transparent 60%),
+    radial-gradient(100% 80% at 50% 100%, rgb(0 0 0 / 22%), transparent 65%);
+  box-shadow: inset 0 0 0 calc(1px * var(--inv)) rgb(255 255 255 / 8%);
+}
+.loom { display: none; position: absolute; inset: -32%; z-index: 1; filter: blur(34px) saturate(1.25); opacity: .92; pointer-events: none; }
+:root[data-theme="dark"] .loom, :root.dark .loom { opacity: .68; }
+.mab.ph .loom { display: block; }
+.loom-orb { position: absolute; border-radius: 50%; will-change: transform, opacity; }
+.loom-orb.o1 {
+  width: 66%; height: 60%; top: 4%; left: 4%;
+  background: radial-gradient(circle at 45% 45%, color-mix(in srgb, #818cf8 38%, transparent) 0%, color-mix(in srgb, #c084fc 14%, transparent) 46%, transparent 72%);
+  animation: loom-drift-1 6.4s cubic-bezier(.45, .05, .35, 1) infinite;
+  animation-delay: var(--phase, 0ms);
+}
+.loom-orb.o2 {
+  width: 62%; height: 64%; bottom: 2%; right: 2%;
+  background: radial-gradient(circle at 50% 50%, color-mix(in srgb, #f472b6 26%, transparent) 0%, color-mix(in srgb, #fbbf24 14%, transparent) 46%, transparent 70%);
+  animation: loom-drift-2 8.2s cubic-bezier(.45, .05, .35, 1) infinite;
+  animation-delay: var(--phase, 0ms);
+}
+.loom-orb.o3 {
+  width: 54%; height: 50%; top: 28%; left: 22%;
+  background: radial-gradient(circle at 50% 50%, color-mix(in srgb, #2dd4bf 26%, transparent) 0%, color-mix(in srgb, #38bdf8 10%, transparent) 46%, transparent 70%);
+  animation: loom-drift-3 9.7s cubic-bezier(.45, .05, .35, 1) infinite;
+  animation-delay: var(--phase, 0ms);
+}
+@keyframes loom-drift-1 {
+  0%   { transform: translate(0%, 0%) scale(1, .94) rotate(0deg); opacity: .78; }
+  35%  { transform: translate(34%, 18%) scale(1.16, 1.02) rotate(14deg); opacity: 1; }
+  70%  { transform: translate(14%, 36%) scale(.92, 1.14) rotate(-8deg); opacity: .85; }
+  100% { transform: translate(0%, 0%) scale(1, .94) rotate(0deg); opacity: .78; }
+}
+@keyframes loom-drift-2 {
+  0%   { transform: translate(0%, 0%) scale(1.06, .96) rotate(0deg); opacity: .82; }
+  38%  { transform: translate(-36%, -16%) scale(.9, 1.15) rotate(-16deg); opacity: 1; }
+  72%  { transform: translate(-18%, -34%) scale(1.14, .94) rotate(10deg); opacity: .76; }
+  100% { transform: translate(0%, 0%) scale(1.06, .96) rotate(0deg); opacity: .82; }
+}
+@keyframes loom-drift-3 {
+  0%   { transform: translate(-6%, 8%) scale(.92, 1.08) rotate(0deg); opacity: .68; }
+  42%  { transform: translate(24%, -26%) scale(1.18, .92) rotate(18deg); opacity: .98; }
+  76%  { transform: translate(-22%, -8%) scale(1.04, 1.14) rotate(-12deg); opacity: .78; }
+  100% { transform: translate(-6%, 8%) scale(.92, 1.08) rotate(0deg); opacity: .68; }
+}
+.glint, .spark { display: none !important; }
 
 /* ready: content clears from a soft blur, the frame settles, one accent ring fades */
 .mab.ready .scr { animation: reveal 460ms var(--fade) both; }
@@ -109,9 +149,39 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .mab.sel .hnd { opacity: 1; }
 
 /* ---- ghost slot: where a new artboard would go, shown while hovering empty space in comment mode */
-.ghost { position: absolute; border-radius: 4px; outline: calc(1.5px * var(--inv)) dashed color-mix(in srgb, var(--accent) 45%, transparent); outline-offset: calc(-1.5px * var(--inv)); background: color-mix(in srgb, var(--accent) 3.5%, transparent); opacity: 0; transition: opacity 180ms var(--fade), left 260ms var(--move), top 260ms var(--move), width 260ms var(--move), height 260ms var(--move); pointer-events: none; }
-.ghost.on { opacity: 1; }
-.ghost span { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); font-size: calc(12px * var(--inv)); color: color-mix(in srgb, var(--accent) 80%, var(--fg)); white-space: nowrap; }
+/* empty-space slot preview: pure frosted-vellum prelude to Atmospheric Loom, with native artboard label above */
+.ghost {
+  position: absolute;
+  opacity: 0; transform: scale(.985);
+  transition: opacity 220ms var(--fade), transform 260ms var(--move), left 260ms var(--move), top 260ms var(--move), width 260ms var(--move), height 260ms var(--move);
+  pointer-events: none;
+}
+.ghost.on { opacity: 1; transform: scale(1); }
+.ghost-label {
+  position: absolute; left: 0; bottom: calc(100% + 7px * var(--inv));
+  display: flex; align-items: center; gap: calc(6px * var(--inv));
+  font-size: calc(12px * var(--inv)); font-weight: 500; letter-spacing: -0.005em;
+  color: color-mix(in srgb, var(--accent) 55%, var(--muted));
+  white-space: nowrap;
+}
+.ghost-body {
+  position: absolute; inset: 0; overflow: hidden; border-radius: calc(10px * var(--inv));
+  background: color-mix(in srgb, var(--panel) 54%, transparent);
+  backdrop-filter: blur(8px);
+  box-shadow:
+    inset 0 0 0 calc(1px * var(--inv)) rgb(255 255 255 / 68%),
+    0 0 0 calc(0.5px * var(--inv)) color-mix(in srgb, var(--accent) 18%, var(--hair)),
+    0 calc(10px * var(--inv)) calc(28px * var(--inv)) color-mix(in srgb, var(--accent) 9%, transparent);
+}
+:root[data-theme="dark"] .ghost-body, :root.dark .ghost-body {
+  background: color-mix(in srgb, var(--panel) 48%, transparent);
+  box-shadow:
+    inset 0 0 0 calc(1px * var(--inv)) rgb(255 255 255 / 12%),
+    0 0 0 calc(0.5px * var(--inv)) color-mix(in srgb, var(--accent) 26%, transparent),
+    0 calc(10px * var(--inv)) calc(32px * var(--inv)) rgb(0 0 0 / 32%);
+}
+.ghost-loom { position: absolute; inset: -34%; filter: blur(36px) saturate(1.2); opacity: .58; pointer-events: none; }
+:root[data-theme="dark"] .ghost-loom, :root.dark .ghost-loom { opacity: .48; }
 .link { position: absolute; height: 0; border-top: calc(1.5px * var(--inv)) dashed color-mix(in srgb, var(--accent) 50%, transparent); transform-origin: 0 0; opacity: 0; transition: opacity 200ms var(--fade); pointer-events: none; }
 .link.on { opacity: 1; }
 
