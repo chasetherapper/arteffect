@@ -1,0 +1,135 @@
+{
+  "exhibit": "polish-the-viewer-sidebar-fd6743",
+  "threads": [
+    {
+      "id": "8762fb881aae",
+      "status": "open",
+      "type": "question",
+      "schema": "question@1",
+      "version": "84245c2a5f44f819cc0604cc46848858a1785933",
+      "anchor": {
+        "page": "start",
+        "artboard": "start",
+        "x": 0.12,
+        "y": 0.42
+      },
+      "messages": [
+        {
+          "id": "e809cedd1d5c",
+          "author": {
+            "kind": "agent",
+            "name": "Claude Code"
+          },
+          "body": "Which direction: A Roomier, B Anchored (recommended), or C One repo at a time? Or mix, e.g. B with A's bold headers.",
+          "at": "2026-11-21T20:38:11.003Z"
+        }
+      ],
+      "createdAt": "2026-11-21T20:38:11.003Z",
+      "updatedAt": "2026-11-21T20:38:11.003Z"
+    },
+    {
+      "id": "a99baf69f19e",
+      "status": "open",
+      "type": "question",
+      "schema": "question@1",
+      "version": "84245c2a5f44f819cc0604cc46848858a1785933",
+      "anchor": {
+        "page": "directions",
+        "artboard": "b-anchored",
+        "x": 0.07,
+        "y": 0.15
+      },
+      "messages": [
+        {
+          "id": "e66b5e955b57",
+          "author": {
+            "kind": "agent",
+            "name": "Claude Code"
+          },
+          "body": "Top rows: is Search + Agents right? Once the review inbox ships, should a Review row with a count join them here?",
+          "at": "2026-11-21T20:38:11.294Z"
+        }
+      ],
+      "createdAt": "2026-11-21T20:38:11.294Z",
+      "updatedAt": "2026-11-21T20:38:11.294Z"
+    },
+    {
+      "id": "ee7f3453746e",
+      "status": "open",
+      "type": "question",
+      "schema": "question@1",
+      "version": "84245c2a5f44f819cc0604cc46848858a1785933",
+      "anchor": {
+        "page": "recommended",
+        "artboard": "states",
+        "x": 0.58,
+        "y": 0.42
+      },
+      "messages": [
+        {
+          "id": "9bb64f7464b3",
+          "author": {
+            "kind": "agent",
+            "name": "Claude Code"
+          },
+          "body": "Rescan code folders moves into the menu under your name. OK to hide it there, or do you use it often enough to keep it visible?",
+          "at": "2026-11-21T20:38:11.559Z"
+        }
+      ],
+      "createdAt": "2026-11-21T20:38:11.559Z",
+      "updatedAt": "2026-11-21T20:38:11.559Z"
+    },
+    {
+      "id": "dfb4a44668ba",
+      "status": "open",
+      "type": "question",
+      "schema": "question@1",
+      "version": "84245c2a5f44f819cc0604cc46848858a1785933",
+      "anchor": {
+        "page": "recommended",
+        "artboard": "rec-light",
+        "x": 0.06,
+        "y": 0.86
+      },
+      "messages": [
+        {
+          "id": "dd897d90b4ea",
+          "author": {
+            "kind": "agent",
+            "name": "Claude Code"
+          },
+          "body": "Long groups stop at 6 rows with 'Show N more'. Right cutoff, or would you rather keep every row and let the list scroll?",
+          "at": "2026-11-21T20:38:11.871Z"
+        }
+      ],
+      "createdAt": "2026-11-21T20:38:11.871Z",
+      "updatedAt": "2026-11-21T20:38:11.871Z"
+    },
+    {
+      "id": "5e1719143aa4",
+      "status": "open",
+      "type": "question",
+      "schema": "question@1",
+      "version": "84245c2a5f44f819cc0604cc46848858a1785933",
+      "anchor": {
+        "page": "recommended",
+        "artboard": "rec-light",
+        "x": 0.05,
+        "y": 0.96
+      },
+      "messages": [
+        {
+          "id": "0bd2a6311908",
+          "author": {
+            "kind": "agent",
+            "name": "Claude Code"
+          },
+          "body": "Footer shows your initial in a colored circle (from git user.name). Want a real avatar later (e.g. GitHub), or keep the initial?",
+          "at": "2026-11-21T20:38:12.169Z"
+        }
+      ],
+      "createdAt": "2026-11-21T20:38:12.169Z",
+      "updatedAt": "2026-11-21T20:38:12.169Z"
+    }
+  ]
+}

@@ -1,0 +1,103 @@
+{
+  "pages": [
+    {
+      "id": "start",
+      "name": "Start here",
+      "artboards": [
+        {
+          "id": "start",
+          "name": "Today vs recommended",
+          "file": "boards/start.html",
+          "x": 0,
+          "y": 0,
+          "width": 1760,
+          "height": 1040
+        }
+      ]
+    },
+    {
+      "id": "directions",
+      "name": "Three directions",
+      "artboards": [
+        {
+          "id": "today",
+          "name": "Today",
+          "file": "boards/dir-now.html",
+          "x": 0,
+          "y": 0,
+          "width": 1320,
+          "height": 1040
+        },
+        {
+          "id": "a-roomier",
+          "name": "A \u00b7 Roomier",
+          "file": "boards/dir-a.html",
+          "x": 1420,
+          "y": 0,
+          "width": 1320,
+          "height": 1040
+        },
+        {
+          "id": "b-anchored",
+          "name": "B \u00b7 Anchored",
+          "file": "boards/dir-b.html",
+          "x": 0,
+          "y": 1140,
+          "width": 1320,
+          "height": 1040
+        },
+        {
+          "id": "c-one-repo",
+          "name": "C \u00b7 One repo at a time",
+          "file": "boards/dir-c.html",
+          "x": 1420,
+          "y": 1140,
+          "width": 1320,
+          "height": 1040
+        }
+      ]
+    },
+    {
+      "id": "recommended",
+      "name": "Recommended",
+      "artboards": [
+        {
+          "id": "rec-light",
+          "name": "Recommended \u00b7 light",
+          "file": "boards/rec-light.html",
+          "x": 0,
+          "y": 0,
+          "width": 1280,
+          "height": 960
+        },
+        {
+          "id": "rec-dark",
+          "name": "Recommended \u00b7 dark",
+          "file": "boards/rec-dark.html",
+          "x": 1380,
+          "y": 0,
+          "width": 1280,
+          "height": 960
+        },
+        {
+          "id": "states",
+          "name": "States",
+          "file": "boards/states.html",
+          "x": 0,
+          "y": 1060,
+          "width": 1320,
+          "height": 2240
+        },
+        {
+          "id": "spec",
+          "name": "Spec",
+          "file": "boards/spec.html",
+          "x": 1420,
+          "y": 1060,
+          "width": 1264,
+          "height": 1100
+        }
+      ]
+    }
+  ]
+}

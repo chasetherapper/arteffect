@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Recommended · spec</title>
+<link rel="stylesheet" href="../kit/sb.css"><script src="../kit/sb.js"></script>
+<style>
+  .wrap { position: absolute; inset: 0; padding: 32px; display: flex; gap: 40px; }
+  .stage { position: relative; width: 560px; flex: none; }
+  .frame { position: absolute; left: 0; top: 30px; width: 272px; height: 920px; display: flex; border-radius: 12px; overflow: hidden; background: var(--bg); box-shadow: 0 0 0 0.5px rgb(0 0 0 / 14%), 0 8px 24px -12px rgb(0 0 0 / 20%); }
+  .frame .sb { height: 100%; }
+  .notes { width: 600px; }
+  table { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: 13px; margin-top: 4px; }
+  th, td { text-align: left; padding: 7px 10px 7px 0; border-bottom: 1px solid #e6e6e3; vertical-align: top; }
+  th { font-weight: 500; color: #8c8c86; font-size: 12px; }
+  td:first-child { color: #1f1f1e; font-weight: 500; }
+  td.n { font-variant-numeric: tabular-nums; color: #5c5c58; }
+  td.n b { color: #1f1f1e; }
+</style></head>
+<body class="paper"><div class="wrap">
+  <div class="stage">
+    <div class="cap">Direction B, light, 1:1</div>
+    <div class="frame lt" id="f"></div>
+    <div id="marks"></div>
+  </div>
+  <div class="notes">
+    <h2>Spec</h2>
+    <p class="lede">Every number, today → proposed. Tokens, colors and motion stay as they are in src/viewer/app.ts.</p>
+    <table><colgroup><col style="width:130px"><col style="width:170px"><col></colgroup>
+      <tr><th>Part</th><th>Today</th><th>Proposed</th></tr>
+      <tr><td>Sidebar width</td><td class="n">252</td><td class="n"><b>272</b> (body grid column)</td></tr>
+      <tr><td>Side padding</td><td class="n">8</td><td class="n"><b>10</b></td></tr>
+      <tr><td>Title row</td><td class="n">44, Search + Settings icons</td><td class="n"><b>52</b>, traffic lights only</td></tr>
+      <tr><td>Top actions</td><td class="n">none</td><td class="n"><b>Search</b>, <b>Agents</b>: 34 rows, 14 text, 16 icon; 14 below</td></tr>
+      <tr><td>Row</td><td class="n">30 tall, 1 gap, r7</td><td class="n"><b>34</b> tall, <b>2</b> gap, r<b>9</b></td></tr>
+      <tr><td>Row text</td><td class="n">13 / 400 soft</td><td class="n"><b>14</b> / 400 soft, −0.005em</td></tr>
+      <tr><td>Kind icon</td><td class="n">15, gap 9, inset 10</td><td class="n"><b>16</b>, gap <b>11</b>, inset <b>12</b></td></tr>
+      <tr><td>Group header</td><td class="n">28, 12 / 600, count</td><td class="n"><b>30</b>, <b>12.5 / 500 muted</b>, chevron always shown, count faint</td></tr>
+      <tr><td>Between groups</td><td class="n">13</td><td class="n"><b>18</b> (+4 above each header)</td></tr>
+      <tr><td>Long groups</td><td class="n">all rows</td><td class="n">first <b>6</b>, then "Show N more" (only when 8+); search shows all</td></tr>
+      <tr><td>Pin button</td><td class="n">20 at row end</td><td class="n"><b>22</b>, r6, same hover reveal</td></tr>
+      <tr><td>Footer</td><td class="n">Rescan line, 12 muted</td><td class="n">hairline, <b>40</b> row: avatar 24 + name 14/500 + Settings 30. Menu: Settings, Appearance, Rescan, Setup check</td></tr>
+      <tr><td>Selected row</td><td class="n">raised panel</td><td class="n">unchanged</td></tr>
+      <tr><td>Home-folder rows</td><td class="n">55% opacity</td><td class="n"><b>50%</b>, 80% on hover</td></tr>
+    </table>
+    <h3>Rhythm</h3>
+    <p>One 2 / 14 / 18 scale: 2 inside a group, 14 after the top actions, 18 between groups. Today it is 1 / 13, which is why groups blur together.</p>
+    <h3>Build notes</h3>
+    <ul>
+      <li>CSS only in #side, ul.list, .gh and .rescan, plus two new rows and a footer in the #side markup.</li>
+      <li>Search row opens the existing #search field in place; ⌘K keeps opening the search modal.</li>
+      <li>Agents row opens the existing agents menu (same data as the agents chip).</li>
+      <li>"Show more" state is per group in prefs, like prefs.collapsed.</li>
+      <li>Check in WKWebView: no position:fixed in the footer menu; it is absolute inside #side.</li>
+    </ul>
+  </div>
+</div>
+<script>
+  document.getElementById('f').innerHTML = SB.side({ v: 'b', hov: 'artboards' });
+  const M = [
+    [26, 'Title row 52'], [69, 'Top actions: 34 rows'], [129, '14 below actions'], [154, 'Header 30, quiet label + chevron'],
+    [189, 'Row 34, gap 2, text 14, icon 16'], [262, '18 between groups'], [869, 'Footer 40, name + Settings'],
+  ];
+  document.getElementById('marks').innerHTML = M.map(([y, t]) => '<div class="callout" style="left:284px;top:' + (30 + y - 8) + 'px">' + t + '</div>').join('');
+</script></body></html>

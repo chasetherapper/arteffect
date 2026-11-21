@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>B · Anchored</title>
+<link rel="stylesheet" href="../kit/sb.css"><script src="../kit/sb.js"></script>
+<style>
+  .wrap { position: absolute; inset: 0; padding: 32px; display: flex; gap: 24px; }
+  .col { flex: none; }
+  .notes { width: 320px; margin-left: 8px; padding-top: 4px; }
+</style></head>
+<body class="paper"><div class="wrap">
+  <div class="col"><div class="cap">Light</div><div id="l"></div></div>
+  <div class="col"><div class="cap">Dark · agents menu open</div><div id="d"></div></div>
+  <div class="notes">
+<span class="pill">Direction B</span>
+<h2 style="margin-top:12px">Anchored</h2>
+<p class="lede">A's sizes, plus a top and a bottom that hold the list in place.</p>
+<h3>What changes</h3>
+<ul>
+<li><b>Top:</b> Search and Agents become full rows with labels. Agents shows who is live with their logos.</li>
+<li><b>Headers</b> are quiet labels with a chevron, like "Pinned ⌄". Count on the right; the branch slides in on hover.</li>
+<li><b>Long groups</b> show 6 rows, then "Show 7 more".</li>
+<li><b>Bottom:</b> your name and Settings. Rescan moves into that menu.</li>
+</ul>
+<h3>Good</h3>
+<ul><li>The column has a clear top, middle and end, which is most of what "balance" means here.</li><li>Rows carry the weight; headers step back.</li></ul>
+<h3>Cost</h3>
+<ul><li>Two new rows (Search, Agents) and a footer to build. Agents row reuses the existing agents menu.</li></ul></div>
+</div>
+<script>
+  SB.live(document.getElementById('l'), Object.assign({ v: 'b', theme: 'light' }, { hovHead: 'arteffect' }), 440, 950);
+  SB.live(document.getElementById('d'), Object.assign({ v: 'b', theme: 'dark' }, { menu: 'agents' }), 440, 950);
+</script></body></html>

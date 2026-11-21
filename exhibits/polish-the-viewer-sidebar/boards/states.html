@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Recommended · states</title>
+<link rel="stylesheet" href="../kit/sb.css"><script src="../kit/sb.js"></script>
+<style>
+  .wrap { position: absolute; inset: 0; padding: 32px; }
+  h2 { margin: 0 0 4px; font-size: 22px; font-weight: 600; letter-spacing: -0.015em; }
+  .sub { color: #5c5c58; margin: 0 0 22px; font-size: 14px; }
+  .grid { display: grid; grid-template-columns: repeat(4, 296px); gap: 28px 24px; }
+  .grid + .grid { margin-top: 36px; }
+  .cell .cap { margin-bottom: 8px; }
+  .cell .cap b { color: #1f1f1e; font-weight: 600; }
+  .frame { position: relative; width: 296px; height: 470px; display: flex; justify-content: center; border-radius: 12px; overflow: hidden; background: var(--bg); box-shadow: 0 0 0 0.5px rgb(0 0 0 / 14%), 0 8px 24px -12px rgb(0 0 0 / 20%); }
+  .frame .sb { height: 100%; }
+</style></head>
+<body class="paper"><div class="wrap">
+  <h2>States</h2>
+  <p class="sub">Direction B at 1:1. Light on top, dark below. Everything here already exists in the viewer; only the look changes.</p>
+  <div class="grid" id="lt"></div>
+  <div class="grid" id="dk"></div>
+</div>
+<script>
+  const S = [
+    ['Hover', 'pin appears at the row end', { hov: 'artboards', sel: 'sidebar' }],
+    ['Header hover', 'branch slides in over the count', { hovHead: 'arteffect' }],
+    ['Drag to reorder', 'row lifts, line shows where it lands', { lift: 'inbox', dropAfter: 'ui', sel: 'sidebar' }],
+    ['Folded', 'arteffect and Pinned folded', { collapsed: ['arteffect', '#pinned'] }],
+    ['Search', 'Search row turns into the field; ⌘K too', { searching: true, q: 'proto' }],
+    ['⌘ held', '⌘1 to ⌘9 on the rows in view', { nums: true }],
+    ['Menu under your name', 'Rescan lives here now', { menu: 'me' }],
+    ['No match', 'quiet line, field stays', { searching: true, q: 'invoice' }],
+  ];
+  for (const th of ['lt', 'dk']) {
+    document.getElementById(th).innerHTML = S.map(([t, d, o]) =>
+      '<div class="cell"><div class="cap"><b>' + t + '</b> · ' + d + '</div><div class="frame ' + th + '">' + SB.side(Object.assign({ v: 'b' }, o)) + '</div></div>').join('');
+  }
+  document.querySelectorAll('.frame input').forEach((i) => i.removeAttribute('autofocus'));
+</script></body></html>
