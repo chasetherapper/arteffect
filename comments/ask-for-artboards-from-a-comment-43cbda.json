@@ -42,7 +42,7 @@
     },
     {
       "id": "c82383f567b9",
-      "status": "open",
+      "status": "addressed",
       "version": "c2a13b5cc40ceedec02cc20ca2f786309ad6a6b8",
       "anchor": {
         "page": "states",
@@ -120,10 +120,20 @@
           },
           "body": "can i see thsi on the states artboards here with a full implementation?",
           "at": "2026-11-21T19:09:32.857Z"
+        },
+        {
+          "id": "bca8f1f2e093",
+          "author": {
+            "kind": "agent",
+            "name": "opencode"
+          },
+          "body": "Implemented **Atmospheric Loom** directly in the shared kit (`boards/kit.js` and `boards/kit.css`) and updated `boards/state-working.html`'s caption. All States artboards (`2. Working`, `3. Partial results`, `7. Multiple agents`, `8. Resize mid-flight`, `9. Stalled`, etc.) now render the iridescent opal light currents beneath frosted vellum with staggered `--phase` offsets per frame.",
+          "at": "2026-11-21T19:10:19.644Z"
         }
       ],
       "createdAt": "2026-11-21T14:49:32.765Z",
-      "updatedAt": "2026-11-21T19:09:32.857Z"
+      "updatedAt": "2026-11-21T19:10:19.644Z",
+      "addressedIn": "a17817c8dd9c15e9fed0ab70fd6f126eadabf5ef"
     }
   ]
 }
