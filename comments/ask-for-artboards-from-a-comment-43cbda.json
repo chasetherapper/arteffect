@@ -42,7 +42,7 @@
     },
     {
       "id": "c82383f567b9",
-      "status": "open",
+      "status": "addressed",
       "version": "c2a13b5cc40ceedec02cc20ca2f786309ad6a6b8",
       "anchor": {
         "page": "states",
@@ -102,10 +102,20 @@
           },
           "body": "get rid of the little icons that look like pluses",
           "at": "2026-11-21T14:51:48.078Z"
+        },
+        {
+          "id": "970e6dee552a",
+          "author": {
+            "kind": "agent",
+            "name": "opencode"
+          },
+          "body": "Removed the plus-shaped motes from **Atmospheric Loom**, keeping the clean iridescent opal light currents.",
+          "at": "2026-11-21T14:52:25.139Z"
         }
       ],
       "createdAt": "2026-11-21T14:49:32.765Z",
-      "updatedAt": "2026-11-21T14:51:48.078Z"
+      "updatedAt": "2026-11-21T14:52:25.139Z",
+      "addressedIn": "48fa42585fc9706a6794e2f4a36c7a8c367f467c"
     }
   ]
 }
