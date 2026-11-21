@@ -28,8 +28,8 @@ struct State {
     unread: Mutex<i64>,
     agents: Mutex<Vec<watch::Agent>>,
     tray: Mutex<Option<TrayIcon>>,
-    /// The main window is the workbench (D27): the terminal page, with the viewer docked
-    /// in it. Otherwise it shows the viewer alone, as before.
+    /// The main window is the workbench (D27): the terminal page, with exhibits as panes
+    /// beside the terminals (D28). Otherwise it shows the viewer alone, as before.
     workbench: bool,
 }
 
@@ -60,7 +60,7 @@ fn main() {
             terminal::term_panes,
             terminal::term_close,
             terminal::term_close_window,
-            dock_viewer,
+            viewer_url,
             terminal::term_diagnose,
             terminal::term_input,
             terminal::term_input_bytes,
@@ -115,7 +115,7 @@ fn main() {
                     let state = handle.state::<State>();
                     *state.server.lock().unwrap() = Some(s);
                     *state.url.lock().unwrap() = Some(url.clone());
-                    // The workbench page asks for the viewer itself (dock_viewer).
+                    // The workbench page asks for the viewer itself (viewer_url).
                     if !state.workbench {
                         let hash = state.pending.lock().unwrap().take().map(|id| format!("#/{id}")).unwrap_or_default();
                         if let Ok(u) = Url::parse(&format!("{url}/{VIEWER_QUERY}{hash}")) {
@@ -246,17 +246,17 @@ fn wants_terminal(argv: &[String]) -> bool {
     argv.iter().skip(1).any(|a| a == "--terminal") || std::env::var_os("ARTEFFECT_TERMINAL").is_some_and(|v| v == "1")
 }
 
-/// The workbench page's exhibit dock: the viewer's URL once it's up (None while it
-/// starts), and an exhibit to open first (from the command line or a notification).
+/// For the terminal page's exhibit panes (D28): the viewer's single-exhibit URL once its
+/// server is up (None while it starts); whether this is the workbench; and, for the main
+/// window, an exhibit to open first (from the command line or a notification).
 #[tauri::command]
-fn dock_viewer(app: AppHandle, window: tauri::WebviewWindow) -> Result<serde_json::Value, String> {
+fn viewer_url(app: AppHandle, window: tauri::WebviewWindow) -> Result<serde_json::Value, String> {
+    terminal::check(&window)?;
     let state = app.state::<State>();
-    if !state.workbench || window.label() != "main" {
-        return Ok(serde_json::json!({ "workbench": false }));
-    }
-    let url = state.url.lock().unwrap().clone().map(|u| format!("{u}/?app=desktop&dock=1"));
-    let open = if url.is_some() { state.pending.lock().unwrap().take() } else { None };
-    Ok(serde_json::json!({ "workbench": true, "url": url, "open": open }))
+    let url = state.url.lock().unwrap().clone().map(|u| format!("{u}/?app=desktop&embed=1"));
+    let main = window.label() == "main" && state.workbench;
+    let open = if url.is_some() && main { state.pending.lock().unwrap().take() } else { None };
+    Ok(serde_json::json!({ "workbench": main, "url": url, "open": open }))
 }
 
 fn show(app: &AppHandle) {
@@ -273,7 +273,7 @@ fn open_exhibit(app: &AppHandle, id: &str) {
     if state.url.lock().unwrap().is_some() {
         let id = serde_json::to_string(id).unwrap();
         let _ = if state.workbench {
-            w.eval(format!("window.arteffectOpenExhibit?.({id})")) // shows the dock, then the exhibit
+            w.eval(format!("window.arteffectOpenExhibit?.({id})")) // in an exhibit pane (desktop/web/terminal.ts)
         } else {
             w.eval(format!("location.hash = '/' + {id}"))
         };

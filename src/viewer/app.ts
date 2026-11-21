@@ -558,6 +558,8 @@ export const APP_HTML = /* html */ `<!doctype html>
   #modal { display: contents; }
   body.h { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
   body.h #side { display: none; }
+  /* Embedded in a desktop pane (D28): its one exhibit's name, which opens the picker. */
+  body.embed .xtab .x, body.embed .xtab .num, body.embed .dragstrip { display: none; }
   body.h #top { display: flex; align-items: center; gap: 0; height: 44px; padding: 0 8px 0 14px; background: var(--bar); min-width: 0; user-select: none; -webkit-user-select: none; cursor: default; }
   body.h #main { padding: 0; }
   body.h .card { border-radius: 0; box-shadow: 0 -0.5px 0 var(--hair); }
@@ -805,6 +807,10 @@ const $ = (s) => document.querySelector(s);
 const QS = new URLSearchParams(location.search);
 const APP = QS.get('app') === 'desktop';
 const OVERLAY = APP && QS.get('chrome') === 'overlay';
+// ?embed=1 (the desktop workbench, D28): one exhibit in a pane of the app's own layout. No
+// library list and no tabs of its own (the picker swaps the exhibit in place); it tells the
+// app which exhibit it shows and passes on the app's layout keys.
+const EMBED = APP && QS.get('embed') === '1';
 /** Per-viewer preferences, kept in this browser (or the app's webview). */
 const prefs = { tabs: APP ? 'horizontal' : 'vertical', open: [] };
 try { Object.assign(prefs, JSON.parse(localStorage.getItem('arteffect.prefs') || '{}')); } catch {}
@@ -812,11 +818,22 @@ if (!Array.isArray(prefs.open)) prefs.open = [];
 if (!Array.isArray(prefs.collapsed)) prefs.collapsed = [];
 if (!Array.isArray(prefs.pinned)) prefs.pinned = [];
 if (!prefs.order || typeof prefs.order !== 'object' || Array.isArray(prefs.order)) prefs.order = {};
-function savePrefs() { try { localStorage.setItem('arteffect.prefs', JSON.stringify(prefs)); } catch {} }
-const horizontal = () => prefs.tabs === 'horizontal';
+// A pane's one exhibit isn't a tab, so an embedded viewer leaves the saved tabs as they are.
+if (EMBED) prefs.open = [];
+function savePrefs() {
+  try {
+    let out = prefs;
+    if (EMBED) { let open = []; try { open = JSON.parse(localStorage.getItem('arteffect.prefs') || '{}').open || []; } catch {} out = Object.assign({}, prefs, { open }); }
+    localStorage.setItem('arteffect.prefs', JSON.stringify(out));
+  } catch {}
+}
+const horizontal = () => EMBED || prefs.tabs === 'horizontal';
+/** To the app around an embedded viewer. */
+function toHost(m) { if (EMBED && window.parent !== window) window.parent.postMessage(Object.assign({ arteffectEmbed: 1 }, m), '*'); }
 function applyLayout() {
   document.body.classList.toggle('h', horizontal());
   document.body.classList.toggle('overlay', OVERLAY);
+  document.body.classList.toggle('embed', EMBED);
 }
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const short = (v) => (v || '').slice(0, 7);
@@ -1402,7 +1419,10 @@ function paintTabs() {
   }).join('');
   if (state.exhibits.length) paintedTabs = new Set(prefs.open);
   $('#xtabs').querySelectorAll('[data-close]').forEach((b) => (b.onclick = (e) => { e.preventDefault(); e.stopPropagation(); closeTab(b.dataset.close); }));
-  $('#xtabs').querySelectorAll('.xtab').forEach((t) => (t.onpointerdown = (e) => tabDown(e, t)));
+  $('#xtabs').querySelectorAll('.xtab').forEach((t) => {
+    if (EMBED) t.onclick = (e) => { e.preventDefault(); togglePicker(true); };
+    else t.onpointerdown = (e) => tabDown(e, t);
+  });
   placeInd(!indPlaced);
 }
 /** Moves the shared active-tab surface under the current tab (its layout spot plus any drag shift). */
@@ -1561,7 +1581,7 @@ function togglePicker(on) {
   bg.onclick = (e) => { if (e.target === bg) closeSettings(); };
   const q = $('#fq'), box = $('#finder'), list = $('#flist');
   finder.sel = 0;
-  const tip = (a) => !horizontal() ? 'Open' : a.id === state.current ? 'Current tab' : prefs.open.includes(a.id) ? 'Switch to tab' : 'Open in a new tab';
+  const tip = (a) => EMBED ? (a.id === state.current ? 'Shown here' : 'Show here') : !horizontal() ? 'Open' : a.id === state.current ? 'Current tab' : prefs.open.includes(a.id) ? 'Switch to tab' : 'Open in a new tab';
   const row = (a, i, words, dot) => '<li role="option" id="fo' + i + '" aria-selected="' + (i === finder.sel) + '"><button class="fi' + (i === finder.sel ? ' on' : '') + '" data-i="' + i + '" tabindex="-1" title="' + esc(tip(a)) + '">' +
     '<span class="ti" aria-label="' + esc(typeLabel(a)) + '">' + (TYPE_ICON[a.type] || '') + '</span><span class="name">' + markMatch(a.name, words) + '</span>' +
     (dot ? '<span class="dot" aria-hidden="true"></span>' : '') + '<span class="ret">' + RET + '</span></button></li>';
@@ -1709,7 +1729,8 @@ async function select(id, version, tab) {
   const from = state.current;
   if (id !== state.current) { state.openThread = null; cv.pop = null; state.edit = null; state.pdf = null; state.onEx = null; if (cv.menu === 'agents') cv.menu = null; }
   state.current = id;
-  if (id && !prefs.open.includes(id)) {
+  if (EMBED) prefs.open = id ? [id] : [];
+  else if (id && !prefs.open.includes(id)) {
     const at = prefs.open.indexOf(from);
     prefs.open.splice(at < 0 ? prefs.open.length : at + 1, 0, id);
     savePrefs();
@@ -1717,11 +1738,13 @@ async function select(id, version, tab) {
   state.version = version || null;
   state.tab = tab || 'preview';
   renderList();
-  if (!id) { state.detail = null; return renderEmpty(); }
+  if (!id) { state.detail = null; toHost({ type: 'exhibit', id: null, name: null }); return renderEmpty(); }
   try {
     state.detail = await api(detailUrl());
+    toHost({ type: 'exhibit', id, name: state.detail.manifest.name });
   } catch (e) {
     state.detail = null;
+    toHost({ type: 'exhibit', id, name: null, missing: true });
     paintTabs();
     $('#main').innerHTML = '<div class="card"><div class="empty"><h2>Not found</h2><p>' + esc(e.message) + '</p></div></div>';
     return;
@@ -1735,10 +1758,12 @@ function renderEmpty() {
   paintTabs();
   writeHash();
   $('#main').innerHTML = '<div class="card">' + (state.exhibits.length
-    ? '<div class="empty"><h2>Pick an exhibit</h2><p>Choose one from the list to see it, its history and its comments.</p></div>'
+    ? (EMBED ? '<div class="empty"><h2>Pick an exhibit</h2><p>Choose what this pane shows.</p><button class="ob-btn2" type="button" data-emptypick>Choose an exhibit</button></div>' : '<div class="empty"><h2>Pick an exhibit</h2><p>Choose one from the list to see it, its history and its comments.</p></div>')
     : '<div class="empty"><h2>No exhibits yet</h2><p>Ask a connected agent to make something, like "make an exhibit that explains this repo". It shows up here as soon as it exists.</p><button class="ob-btn2" type="button" data-emptysetup>Connect agents</button></div>') + '</div>';
   const b = $('#main [data-emptysetup]');
   if (b) b.onclick = () => openOnboarding(2, null, true);
+  const pk = $('#main [data-emptypick]');
+  if (pk) pk.onclick = () => togglePicker(true);
 }
 
 function frameSrc() {
@@ -3207,6 +3232,27 @@ function fitView(actual) {
 // WebKit (the macOS app) treats Backspace outside a text field as "go back", which would
 // step through previously opened tabs.
 const editable = (t) => t && t.closest && !!t.closest('input, textarea, select, [contenteditable=""], [contenteditable="true"]');
+// Embedded: the app's own layout keys (new tab, split, move between panes, close; its
+// keymap is desktop/web/term/keys.ts) go to the app instead, so they work from any pane.
+if (EMBED) {
+  const layoutKey = (e) => {
+    const sec = e.ctrlKey || e.metaKey;
+    if (/^(Control|Shift|Alt|Meta)/.test(e.key)) return false;
+    if (sec && e.shiftKey && !/^Key[ACVXZ]$/.test(e.code)) return true; // not copy, paste, cut, redo
+    if (e.altKey && !sec && (/^Arrow/.test(e.code) || /^Digit[1-9]$/.test(e.code))) return true;
+    if (e.ctrlKey && (e.code === 'Tab' || e.code === 'PageUp' || e.code === 'PageDown')) return true;
+    if (e.metaKey && e.altKey && /^Arrow/.test(e.code)) return true;
+    return /Mac/.test(navigator.platform) && e.metaKey && !e.altKey && /^(KeyT|KeyW|KeyD|KeyE|BracketLeft|BracketRight|Digit[1-9])$/.test(e.code);
+  };
+  window.addEventListener('keydown', (e) => {
+    if (!layoutKey(e)) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    toHost({ type: 'key', key: e.key, code: e.code, ctrlKey: e.ctrlKey, shiftKey: e.shiftKey, altKey: e.altKey, metaKey: e.metaKey });
+  }, true);
+  window.addEventListener('focus', () => toHost({ type: 'focus' }));
+  window.addEventListener('pointerdown', () => toHost({ type: 'focus' }), true);
+}
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Backspace' && !editable(e.target)) e.preventDefault();
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); return togglePicker(); }
@@ -3386,13 +3432,14 @@ ${ONBOARDING_JS}
 
 (async () => {
   applyLayout();
-  await maybeOnboard();
+  if (!EMBED) await maybeOnboard();
   await loadList();
   try { state.agents = (await api('/api/presence')).agents; } catch {}
   const h = readHash();
-  // With tabs along the top, come back to the last open tab.
+  // With tabs along the top, come back to the last open tab. A new pane asks what to show.
   const last = horizontal() && prefs.open.find((id) => state.exhibits.some((a) => a.id === id));
-  await select(h.id || last || (state.exhibits[0] && state.exhibits[0].id) || null, h.version, h.tab);
+  await select(h.id || (EMBED ? null : last || (state.exhibits[0] && state.exhibits[0].id)) || null, h.version, h.tab);
+  if (EMBED && !h.id && state.exhibits.length) togglePicker(true);
   connect();
 })();
 </script>

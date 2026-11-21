@@ -24,6 +24,17 @@ describe('terminal split tree', () => {
     expect(mapLeaves(saved, () => null)).toBeNull();
   });
 
+  it('splits before the target too (left of it, or above), with a given share', () => {
+    expect(splitAt(leaf(1), 1, 'row', 2, true, 0.65)).toEqual({ kind: 'split', dir: 'row', ratio: 0.65, a: leaf(2), b: leaf(1) });
+  });
+
+  it('restores exhibit panes beside terminals, dropping bad exhibit ids', () => {
+    const t = parse({ kind: 'split', dir: 'row', ratio: 0.65, a: { kind: 'leaf', pane: { exhibit: 'q3-plan' } }, b: { kind: 'leaf', pane: 7 } });
+    expect(t).toEqual({ kind: 'split', dir: 'row', ratio: 0.65, a: leaf({ exhibit: 'q3-plan' }), b: leaf(7) });
+    expect(parse({ kind: 'leaf', pane: { exhibit: '../x' } })).toEqual(leaf({ exhibit: null }));
+    expect(parse({ kind: 'leaf', pane: 'seven' })).toBeNull();
+  });
+
   it('parses saved layouts defensively', () => {
     expect(parse({ kind: 'leaf', pane: 4 })).toEqual(leaf(4));
     expect(parse({ kind: 'split', dir: 'row', ratio: 5, a: { kind: 'leaf', pane: 1 }, b: { kind: 'leaf', pane: 2 } })).toMatchObject({ ratio: 0.9 });

@@ -15,11 +15,13 @@ export type Action =
   | { do: 'paste' }
   | { do: 'font'; delta: number | null }
   | { do: 'diagnose' }
-  | { do: 'dock' };
+  /** An exhibit pane beside the active pane (D28); `before`: left of it or above. */
+  | { do: 'exhibit'; dir: 'row' | 'column'; before?: boolean }
+  | { do: 'newExhibitTab' };
 
 const mac = /Mac/.test(navigator.platform);
 
-export function binding(e: KeyboardEvent): Action | null {
+export function binding(e: Pick<KeyboardEvent, 'code' | 'ctrlKey' | 'shiftKey' | 'altKey' | 'metaKey'>): Action | null {
   const sec = mac ? e.metaKey : e.ctrlKey; // tty7's "secondary"
   const { shiftKey: shift, altKey: alt, code } = e;
   const only = (s: boolean, sh: boolean, al: boolean) => sec === s && shift === sh && alt === al && (mac ? !e.ctrlKey : !e.metaKey);
@@ -29,6 +31,8 @@ export function binding(e: KeyboardEvent): Action | null {
     if (only(true, false, false) && code === 'KeyW') return { do: 'closePane' };
     if (only(true, false, false) && code === 'KeyD') return { do: 'split', dir: 'row' };
     if (only(true, true, false) && code === 'KeyD') return { do: 'split', dir: 'column' };
+    if (only(true, false, false) && code === 'KeyE') return { do: 'exhibit', dir: 'row' };
+    if (only(true, true, false) && code === 'KeyE') return { do: 'exhibit', dir: 'column' };
     if (only(true, false, false) && code === 'BracketRight') return { do: 'cyclePane', delta: 1 };
     if (only(true, false, false) && code === 'BracketLeft') return { do: 'cyclePane', delta: -1 };
     if (only(true, true, false) && code === 'BracketRight') return { do: 'tab', delta: 1 };
@@ -42,6 +46,10 @@ export function binding(e: KeyboardEvent): Action | null {
     if (only(true, true, false) && code === 'KeyW') return { do: 'closePane' };
     if (only(true, true, false) && code === 'KeyD') return { do: 'split', dir: 'row' };
     if (only(true, true, true) && code === 'KeyD') return { do: 'split', dir: 'column' };
+    // Like split, for an exhibit pane. tty7 has Ctrl+Shift+E for its side panel; here exhibits
+    // are panes of their own (D28).
+    if (only(true, true, false) && code === 'KeyE') return { do: 'exhibit', dir: 'row' };
+    if (only(true, true, true) && code === 'KeyE') return { do: 'exhibit', dir: 'column' };
     if (only(true, true, false) && code === 'BracketRight') return { do: 'cyclePane', delta: 1 };
     if (only(true, true, false) && code === 'BracketLeft') return { do: 'cyclePane', delta: -1 };
     if (only(true, false, false) && code === 'PageDown') return { do: 'tab', delta: 1 };
@@ -58,8 +66,6 @@ export function binding(e: KeyboardEvent): Action | null {
   if (only(true, true, false) && code === 'Equal') return { do: 'font', delta: 1 }; // Ctrl++ on US layouts
   if (only(true, false, false) && code === 'Minus') return { do: 'font', delta: -1 };
   if (only(true, false, false) && code === 'Digit0') return { do: 'font', delta: null };
-  // tty7's ToggleCodePanel (its side panel); here, the exhibit dock.
-  if (only(true, true, false) && code === 'KeyE') return { do: 'dock' };
   // Ours, not tty7's: write the page's state to a file in the session dir (desktop/src/terminal.rs).
   if (only(true, true, false) && code === 'F12') return { do: 'diagnose' };
   return null;

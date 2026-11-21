@@ -29,6 +29,7 @@ const THEME = dark
 let nextView = 1;
 
 export class Pane {
+  readonly kind = 'term';
   readonly view = nextView++;
   /** The daemon's pane id, once open. */
   pane = 0;

@@ -1,20 +1,26 @@
 // The in-app terminal page (M1): tabs of split panes. Bundled by scripts/build-terminal.mjs
 // into desktop/dist/terminal/. Rust side: desktop/src/terminal.rs.
 //
+// A pane is a terminal or an exhibit (D28: an exhibit pane is the viewer showing one
+// exhibit, term/exhibit.ts), split and arranged the same way. In the workbench (the main
+// window with --terminal) this page is the whole app.
+//
 // The page owns the layout (TTY7-ARCH §3). It's saved in localStorage as split trees of
-// daemon pane ids; on open, panes still alive are reattached where they were, and live
-// panes the layout doesn't know get a tab each, so no shell is ever unreachable.
+// daemon pane ids and exhibit ids; on open, panes still alive are reattached where they were,
+// and live panes the layout doesn't know get a tab each, so no shell is ever unreachable.
 // Ctrl+Shift+W ends a pane's shell; closing the window only detaches.
 import { invoke } from '@tauri-apps/api/core';
 import { Pane, DEFAULT_FONT_SIZE } from './term/pane.js';
 import { binding, type Action } from './term/keys.js';
-import { clampRatio, leaf, leaves, mapLeaves, neighbor, parse, remove, splitAt, type Node, type Rect } from './term/layout.js';
+import { clampRatio, leaf, leaves, mapLeaves, neighbor, parse, remove, splitAt, type Dir, type Node, type Rect, type Saved as SavedLeaf } from './term/layout.js';
 import { runBench } from './term/bench.js';
-import { Dock } from './term/dock.js';
+import { ExhibitPane, viewer, type KeyLike } from './term/exhibit.js';
+
+type Leaf = Pane | ExhibitPane;
 
 interface Tab {
-  root: Node<Pane>;
-  active: Pane;
+  root: Node<Leaf>;
+  active: Leaf;
   zoomed: boolean;
   body: HTMLDivElement;
   button: HTMLDivElement;
@@ -23,14 +29,15 @@ interface Tab {
 // Keyed by session dir once known (pane ids are per daemon; a scratch daemon mustn't
 // overwrite the real layout).
 let layoutKey = 'arteffect.terminal.layout.v1';
+// The exhibits' share when the workbench first opens (exhibits left, most of the width).
+const FIRST_EXHIBIT_RATIO = 0.65;
 const FONT_KEY = 'arteffect.terminal.fontSize';
 const tabBar = document.getElementById('tabs')!;
 const newTabButton = document.getElementById('new-tab')!;
+const addMenu = document.getElementById('add-menu')!;
 const panesEl = document.getElementById('panes')!;
 
 const tabs: Tab[] = [];
-// The exhibit dock (workbench only). Panes refit themselves on layout changes.
-const dock = new Dock(() => {});
 declare global {
   interface Window {
     arteffectOpenExhibit?: (id: string) => void;
@@ -38,8 +45,10 @@ declare global {
   }
 }
 // Called from Rust: open an exhibit (a notification, a second launch); the viewer failed.
-window.arteffectOpenExhibit = (id) => dock.openExhibit(id);
-window.showError = (msg) => dock.message(`Couldn't start the viewer: ${msg}`, true);
+window.arteffectOpenExhibit = (id) => openExhibit(id);
+window.showError = (msg) => {
+  for (const p of allLeaves()) if (p.kind === 'exhibit') p.fail(`Couldn't start the viewer: ${msg}`);
+};
 let current: Tab | null = null;
 let fontSize = loadNumber(FONT_KEY) ?? DEFAULT_FONT_SIZE;
 
@@ -55,18 +64,28 @@ const hooks = {
     run(a);
     return true;
   },
-  focus: (p: Pane) => {
+  focus: (p: Leaf) => {
     const t = tabOf(p);
     if (!t || t.active === p) return;
     t.active = p;
     markActive(t);
     save();
   },
-  title: (p: Pane) => {
+  title: (p: Leaf) => {
     const t = tabOf(p);
     if (t) label(t);
+    if (p.kind === 'exhibit') save();
   },
   exit: (p: Pane) => closePane(p, false),
+};
+// Exhibit panes pass on the layout keys pressed in them.
+const exhibitHooks = {
+  focus: hooks.focus,
+  title: hooks.title,
+  key: (e: KeyLike) => {
+    const a = binding(e);
+    if (a) run(a);
+  },
 };
 
 // Keys pressed while no terminal has focus (after clicking the tab bar, say).
@@ -74,11 +93,31 @@ window.addEventListener('keydown', (e) => {
   if ((e.target as HTMLElement)?.closest?.('.xterm')) return; // the pane's own handler runs
   hooks.key(e);
 });
-newTabButton.addEventListener('click', () => newTab());
+newTabButton.addEventListener('click', (e) => {
+  e.stopPropagation();
+  addMenu.style.left = `${Math.min(newTabButton.getBoundingClientRect().left, innerWidth - 240)}px`;
+  addMenu.hidden = !addMenu.hidden;
+});
+addMenu.addEventListener('click', (e) => {
+  const b = (e.target as HTMLElement).closest<HTMLElement>('[data-add]');
+  if (!b) return;
+  addMenu.hidden = true;
+  const [what, where] = b.dataset.add!.split(':');
+  if (what === 'tab') return newTab();
+  if (what === 'exhibit-tab') return newExhibitTab();
+  const dir: Dir = where === 'right' || where === 'left' ? 'row' : 'column';
+  const before = where === 'left' || where === 'up';
+  if (what === 'term') split(dir, before);
+  else splitExhibit(dir, before);
+});
+document.addEventListener('click', () => (addMenu.hidden = true));
 
-function tabOf(p: Pane): Tab | undefined {
+function tabOf(p: Leaf): Tab | undefined {
   return tabs.find((t) => leaves(t.root).includes(p));
 }
+const allLeaves = () => tabs.flatMap((t) => leaves(t.root));
+/** The terminal a tab last had active (for copy, paste, the cwd of a new shell). */
+const termOf = (t: Tab | null) => (t ? (t.active.kind === 'term' ? t.active : leaves(t.root).find((p): p is Pane => p.kind === 'term')) : undefined);
 
 // --- Rendering -------------------------------------------------------------------------
 
@@ -88,7 +127,7 @@ function render(t: Tab) {
   markActive(t);
 }
 
-function build(t: Tab, n: Node<Pane>): HTMLElement {
+function build(t: Tab, n: Node<Leaf>): HTMLElement {
   if (n.kind === 'leaf') {
     n.pane.el.style.flex = '';
     return n.pane.el;
@@ -107,6 +146,7 @@ function build(t: Tab, n: Node<Pane>): HTMLElement {
   divider.addEventListener('pointerdown', (e) => {
     e.preventDefault();
     divider.setPointerCapture(e.pointerId);
+    document.body.classList.add('dragging'); // exhibit frames mustn't swallow the moves
     const move = (m: PointerEvent) => {
       const r = box.getBoundingClientRect();
       n.ratio = clampRatio(n.dir === 'row' ? (m.clientX - r.left) / r.width : (m.clientY - r.top) / r.height);
@@ -115,6 +155,7 @@ function build(t: Tab, n: Node<Pane>): HTMLElement {
     const up = () => {
       divider.removeEventListener('pointermove', move);
       divider.removeEventListener('pointerup', up);
+      document.body.classList.remove('dragging');
       save();
       t.active.focus();
     };
@@ -133,9 +174,11 @@ function markActive(t: Tab) {
 
 function label(t: Tab) {
   const n = leaves(t.root).length;
-  const text = t.active.title || 'shell';
+  const a = t.active;
+  const text = a.title || (a.kind === 'term' ? 'shell' : 'exhibit');
   t.button.querySelector('.title')!.textContent = n > 1 ? `${text} (${n})` : text;
-  t.button.title = `${text} · pane ${t.active.pane || '…'} · ${t.active.renderer}${t.zoomed ? ' · maximized' : ''}`;
+  const what = a.kind === 'term' ? `pane ${a.pane || '…'} · ${a.renderer}` : `exhibit ${a.exhibit ?? '(choosing)'}`;
+  t.button.title = `${text} · ${what}${t.zoomed ? ' · maximized' : ''}`;
 }
 
 function show(t: Tab) {
@@ -150,7 +193,7 @@ function show(t: Tab) {
 
 // --- Tabs and panes ----------------------------------------------------------------------
 
-function makeTab(root: Node<Pane>, active: Pane): Tab {
+function makeTab(root: Node<Leaf>, active: Leaf): Tab {
   const body = document.createElement('div');
   body.className = 'tab-body';
   const button = document.createElement('div');
@@ -207,31 +250,73 @@ async function openPane(p: Pane, pane?: number, cwdOf?: number) {
 }
 
 function newTab() {
-  const from = current?.active.pane || undefined;
+  const from = termOf(current)?.pane || undefined;
   const p = new Pane(hooks, fontSize);
   const t = makeTab(leaf(p), p);
   show(t);
   // Open after layout so the first size is the real one.
   requestAnimationFrame(() => void openPane(p, undefined, from));
+  return t;
 }
 
-function split(dir: 'row' | 'column') {
+function newExhibitTab(id: string | null = null) {
+  const p = new ExhibitPane(exhibitHooks, id);
+  show(makeTab(leaf(p), p));
+  return p;
+}
+
+/** Put `p` beside the active pane of the current tab (or in a new tab when there's none). */
+function place(p: Leaf, dir: Dir, before: boolean, ratio = 0.5) {
   const t = current;
-  if (!t) return;
-  const from = t.active;
-  const p = new Pane(hooks, fontSize);
-  t.root = splitAt(t.root, from, dir, p);
+  if (!t) {
+    show(makeTab(leaf(p), p));
+    return;
+  }
+  t.root = splitAt(t.root, t.active, dir, p, before, ratio);
   t.active = p;
   t.zoomed = false;
   render(t);
   p.focus();
-  requestAnimationFrame(() => void openPane(p, undefined, from.pane || undefined));
+  save();
+}
+
+function split(dir: Dir, before = false) {
+  const from = termOf(current)?.pane || undefined;
+  const p = new Pane(hooks, fontSize);
+  place(p, dir, before);
+  requestAnimationFrame(() => void openPane(p, undefined, from));
+}
+
+function splitExhibit(dir: Dir, before = false, id: string | null = null, ratio = 0.5) {
+  const p = new ExhibitPane(exhibitHooks, id);
+  place(p, dir, before, ratio);
+  return p;
+}
+
+/** From Rust (a notification, a second launch): show it in the exhibit pane of the current
+ * tab, or another tab's, or a new one left of the terminals. */
+function openExhibit(id: string) {
+  const inTab = (t: Tab) => (t.active.kind === 'exhibit' ? t.active : leaves(t.root).find((p): p is ExhibitPane => p.kind === 'exhibit'));
+  const t = (current && inTab(current) ? current : tabs.find(inTab)) ?? null;
+  const p = t && inTab(t);
+  if (t && p) {
+    if (t !== current) show(t);
+    if (t.zoomed && t.active !== p) {
+      t.zoomed = false;
+      render(t);
+    }
+    p.show(id);
+    p.focus();
+    return;
+  }
+  splitExhibit('row', true, id, FIRST_EXHIBIT_RATIO);
 }
 
 /** Remove a pane; `kill` ends its shell (on purpose), otherwise it exited or is gone. */
-function closePane(p: Pane, kill: boolean) {
+function closePane(p: Leaf, kill: boolean) {
   const t = tabOf(p);
-  p.close(kill);
+  if (p.kind === 'term') p.close(kill);
+  else p.close();
   if (!t) return;
   const rest = remove(t.root, p);
   if (!rest) return dropTab(t);
@@ -244,7 +329,10 @@ function closePane(p: Pane, kill: boolean) {
 }
 
 function closeTab(t: Tab) {
-  for (const p of leaves(t.root)) p.close(true);
+  for (const p of leaves(t.root)) {
+    if (p.kind === 'term') p.close(true);
+    else p.close();
+  }
   dropTab(t);
 }
 
@@ -264,7 +352,7 @@ function dropTab(t: Tab) {
   else save();
 }
 
-function rects(t: Tab): Map<Pane, Rect> {
+function rects(t: Tab): Map<Leaf, Rect> {
   return new Map(leaves(t.root).map((p) => [p, p.el.getBoundingClientRect()]));
 }
 
@@ -277,6 +365,10 @@ function run(a: Action) {
       return t && closePane(t.active, true);
     case 'split':
       return split(a.dir);
+    case 'exhibit':
+      return void splitExhibit(a.dir, a.before);
+    case 'newExhibitTab':
+      return void newExhibitTab();
     case 'tab':
       if (t && tabs.length > 1) show(tabs[(tabs.indexOf(t) + a.delta + tabs.length) % tabs.length]);
       return;
@@ -304,23 +396,19 @@ function run(a: Action) {
       t.active.focus();
       return;
     case 'copy': {
-      const text = t?.active.term.getSelection();
+      const text = t?.active.kind === 'term' ? t.active.term.getSelection() : '';
       if (text) navigator.clipboard.writeText(text).catch((e) => console.error('copy failed', e));
       return;
     }
     case 'paste':
-      if (t) navigator.clipboard.readText().then((text) => t.active.term.paste(text)).catch((e) => console.error('paste failed', e));
-      return;
-    case 'dock':
-      void dock.enabled.then((on) => {
-        if (!on) return;
-        dock.toggle();
-        if (!dock.open) current?.active.focus();
-      });
+      if (t?.active.kind === 'term') {
+        const p = t.active;
+        navigator.clipboard.readText().then((text) => p.term.paste(text)).catch((e) => console.error('paste failed', e));
+      }
       return;
     case 'diagnose':
       invoke<string>('term_diagnose', { report: { at: new Date().toISOString(), size: [innerWidth, innerHeight], dpr: devicePixelRatio, panes: edges() } })
-        .then((path) => t?.active.term.write(`\r\n\x1b[2m[diagnostics written to ${path}]\x1b[0m\r\n`))
+        .then((path) => termOf(t)?.term.write(`\r\n\x1b[2m[diagnostics written to ${path}]\x1b[0m\r\n`))
         .catch((e) => console.error(e));
       return;
     case 'font':
@@ -328,7 +416,7 @@ function run(a: Action) {
       try {
         localStorage.setItem(FONT_KEY, String(fontSize));
       } catch {}
-      for (const x of tabs) for (const p of leaves(x.root)) p.setFontSize(fontSize);
+      for (const p of allLeaves()) if (p.kind === 'term') p.setFontSize(fontSize);
       return;
   }
 }
@@ -340,12 +428,16 @@ interface Saved {
   current?: number;
 }
 
+/** What a leaf saves as: its daemon pane id (none until open), or its exhibit. */
+const toSaved = (p: Leaf): SavedLeaf | null => (p.kind === 'term' ? p.pane || null : { exhibit: p.exhibit });
+
 function save() {
   // Panes not open yet have no id; leave them out rather than save a hole.
   const out: Saved = {
     tabs: tabs.flatMap((t) => {
-      const root = mapLeaves(t.root, (p) => p.pane || null);
-      return root ? [{ root, active: t.active.pane }] : [];
+      const root = mapLeaves(t.root, toSaved);
+      // `active`: its index among the leaves (a terminal's id isn't known yet when restoring).
+      return root ? [{ root, active: leaves(t.root).indexOf(t.active) }] : [];
     }),
     current: current ? tabs.indexOf(current) : 0,
   };
@@ -354,12 +446,12 @@ function save() {
   } catch {}
 }
 
-function loadSaved(): Saved {
+function loadSaved(): Saved | null {
   try {
     const s = JSON.parse(localStorage.getItem(layoutKey) ?? 'null');
     if (s && Array.isArray(s.tabs)) return s;
   } catch {}
-  return { tabs: [] };
+  return null;
 }
 
 function loadNumber(key: string): number | null {
@@ -383,52 +475,58 @@ async function main() {
   const titles = new Map(live.map((l) => [l.pane, l.title]));
   const used = new Set<number>();
   const opening = new Map<Pane, number>();
-  const restore = (id: number) => {
-    if (!titles.has(id) || used.has(id)) return null;
-    used.add(id);
+  const restore = (s: SavedLeaf): Leaf | null => {
+    if (typeof s !== 'number') return new ExhibitPane(exhibitHooks, s.exhibit);
+    if (!titles.has(s) || used.has(s)) return null;
+    used.add(s);
     const p = new Pane(hooks, fontSize);
-    p.title = titles.get(id) ?? '';
-    p.pane = id; // known already, so a save before it attaches keeps it in the layout
-    opening.set(p, id);
+    p.title = titles.get(s) ?? '';
+    p.pane = s; // known already, so a save before it attaches keeps it in the layout
+    opening.set(p, s);
     return p;
   };
   const saved = loadSaved();
   const kept: Tab[] = [];
-  for (const s of saved.tabs) {
+  for (const s of saved?.tabs ?? []) {
     const tree = parse(s.root);
     const root = tree && mapLeaves(tree, restore);
     if (!root) continue;
     const all = leaves(root);
-    kept.push(makeTab(root, all.find((p) => opening.get(p) === s.active) ?? all[0]));
+    kept.push(makeTab(root, all[s.active ?? 0] ?? all[0]));
   }
   // Live panes the layout doesn't know: a tab each.
   for (const l of live) {
     const p = restore(l.pane);
     if (p) makeTab(leaf(p), p);
   }
+  const v = await viewer();
   if (!tabs.length) {
     newTab();
+    // The workbench's first run: exhibits on the left, most of the width.
+    if (v.workbench && !saved) splitExhibit('row', true, null, FIRST_EXHIBIT_RATIO);
   } else {
-    show(kept[saved.current ?? 0] ?? tabs[0]);
+    show(kept[saved?.current ?? 0] ?? tabs[0]);
     // Every tab body is laid out (hidden ones by visibility), so each pane opens at its real size.
     await new Promise((r) => requestAnimationFrame(r));
     await Promise.all([...opening].map(([p, id]) => openPane(p, id)));
   }
+  if (v.open) openExhibit(v.open);
   const bench = await invoke<{ file: string; rounds: number; split: boolean; hold: number } | null>('term_bench_config');
-  if (bench && current) {
+  const p = termOf(current);
+  if (bench && current && p) {
     if (bench.split) {
-      await current.active.ready;
+      await p.ready;
       await new Promise((r) => setTimeout(r, 800));
       split('row');
-      await current.active.ready;
+      await termOf(current)!.ready;
       await new Promise((r) => setTimeout(r, 1500 + bench.hold)); // hold: time for a screenshot
+    } else if (bench.hold) {
+      await new Promise((r) => setTimeout(r, bench.hold));
     }
-    const p = current.active;
     await p.ready;
     const layout = () => ({
-      tabs: tabs.map((t) => mapLeaves(t.root, (x) => `${x.pane}${x.reattached ? '' : ' (new)'}${x.exited ? ' (exited)' : ''}`)),
+      tabs: tabs.map((t) => mapLeaves(t.root, (x) => (x.kind === 'term' ? `${x.pane}${x.reattached ? '' : ' (new)'}${x.exited ? ' (exited)' : ''}` : `exhibit ${x.exhibit} "${x.title}" ${Math.round(x.el.getBoundingClientRect().width)}px`))),
       ...(bench.split ? { edges: edges() } : {}),
-      dock: dock.describe(),
     });
     runBench(p, bench, layout).catch((e) => invoke('term_bench_report', { report: { error: String(e) } }));
   }
@@ -437,7 +535,7 @@ async function main() {
 /** Per pane: whether it shows its end, and the scrollbars xterm drew and whether they show
  * (smoke tests of the chrome). */
 function edges() {
-  return leaves(current!.root).map((p) => ({
+  return leaves(current!.root).filter((p): p is Pane => p.kind === 'term').map((p) => ({
     pane: p.pane,
     atBottom: p.term.buffer.active.viewportY === p.term.buffer.active.baseY,
     viewportY: p.term.buffer.active.viewportY,

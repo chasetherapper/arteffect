@@ -12,10 +12,14 @@ export function leaves<P>(n: Node<P>): P[] {
   return n.kind === 'leaf' ? [n.pane] : [...leaves(n.a), ...leaves(n.b)];
 }
 
-/** Put `added` beside `target` (after it: right of it, or below it), splitting its space in half. */
-export function splitAt<P>(n: Node<P>, target: P, dir: Dir, added: P): Node<P> {
-  if (n.kind === 'leaf') return n.pane === target ? { kind: 'split', dir, ratio: 0.5, a: n, b: leaf(added) } : n;
-  return { ...n, a: splitAt(n.a, target, dir, added), b: splitAt(n.b, target, dir, added) };
+/** Put `added` beside `target`, splitting its space: after it (right of it, or below it),
+ * or `before` it (left, above). `ratio` is the first one's share. */
+export function splitAt<P>(n: Node<P>, target: P, dir: Dir, added: P, before = false, ratio = 0.5): Node<P> {
+  if (n.kind === 'leaf') {
+    if (n.pane !== target) return n;
+    return before ? { kind: 'split', dir, ratio, a: leaf(added), b: n } : { kind: 'split', dir, ratio, a: n, b: leaf(added) };
+  }
+  return { ...n, a: splitAt(n.a, target, dir, added, before, ratio), b: splitAt(n.b, target, dir, added, before, ratio) };
 }
 
 /** The tree without `target`; its sibling takes the space. Null when it was the only leaf. */
@@ -43,11 +47,26 @@ export function mapLeaves<P, Q>(n: Node<P>, f: (p: P) => Q | null): Node<Q> | nu
 
 export const clampRatio = (r: number) => (Number.isFinite(r) ? Math.min(0.9, Math.max(0.1, r)) : 0.5);
 
+/** A saved leaf: a terminal's daemon pane id, or an exhibit pane and the exhibit it shows (D28). */
+export type Saved = number | { exhibit: string | null };
+
+function savedLeaf(x: unknown): Saved | null {
+  if (typeof x === 'number') return x;
+  if (x && typeof x === 'object' && 'exhibit' in x) {
+    const id = (x as { exhibit: unknown }).exhibit;
+    return { exhibit: typeof id === 'string' && /^[a-z0-9-]+$/.test(id) ? id : null };
+  }
+  return null;
+}
+
 /** Read a saved tree back, refusing anything malformed (localStorage is user-editable). */
-export function parse(x: unknown): Node<number> | null {
+export function parse(x: unknown): Node<Saved> | null {
   if (!x || typeof x !== 'object') return null;
   const o = x as Record<string, unknown>;
-  if (o.kind === 'leaf') return typeof o.pane === 'number' ? leaf(o.pane) : null;
+  if (o.kind === 'leaf') {
+    const p = savedLeaf(o.pane);
+    return p === null ? null : leaf(p);
+  }
   if (o.kind !== 'split' || (o.dir !== 'row' && o.dir !== 'column')) return null;
   const a = parse(o.a);
   const b = parse(o.b);

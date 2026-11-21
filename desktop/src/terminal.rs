@@ -30,9 +30,9 @@ use tty7_core::client::{DaemonMsg, PaneClient, PaneInput, PaneOutput, ShellSpec,
 pub const WINDOW: &str = "terminal";
 
 /// Windows whose page may drive panes: the terminal window, and the main window when it
-/// is the workbench (terminals + exhibit dock, D27). Either way only the app's own page,
+/// is the workbench (terminal and exhibit panes, D27, D28). Either way only the app's own page,
 /// never the viewer's http origin.
-fn check(window: &tauri::WebviewWindow) -> Result<(), String> {
+pub fn check(window: &tauri::WebviewWindow) -> Result<(), String> {
     let own_page = window.url().is_ok_and(|u| u.scheme() == "tauri" || u.host_str() == Some("tauri.localhost"));
     if (window.label() == WINDOW || window.label() == "main") && own_page {
         Ok(())
