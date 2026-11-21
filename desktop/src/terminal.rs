@@ -406,7 +406,10 @@ pub fn term_bench_config(window: tauri::Window) -> Result<Option<serde_json::Val
     check(window.label())?;
     let Some(file) = std::env::var_os("ARTEFFECT_TERM_BENCH") else { return Ok(None) };
     let rounds: u32 = std::env::var("ARTEFFECT_TERM_BENCH_ROUNDS").ok().and_then(|r| r.parse().ok()).unwrap_or(3);
-    Ok(Some(serde_json::json!({ "file": file.to_string_lossy(), "rounds": rounds })))
+    // ARTEFFECT_TERM_BENCH_SPLIT=1: split first, and report what's drawn along each pane's edge.
+    let split = std::env::var_os("ARTEFFECT_TERM_BENCH_SPLIT").is_some_and(|v| v == "1");
+    let hold: u64 = std::env::var("ARTEFFECT_TERM_BENCH_HOLD_MS").ok().and_then(|r| r.parse().ok()).unwrap_or(0);
+    Ok(Some(serde_json::json!({ "file": file.to_string_lossy(), "rounds": rounds, "split": split, "hold": hold })))
 }
 
 /// Prints the report (and writes it to `ARTEFFECT_TERM_BENCH_OUT` if set), then quits.

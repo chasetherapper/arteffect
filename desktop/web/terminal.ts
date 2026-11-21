@@ -390,13 +390,38 @@ async function main() {
     await new Promise((r) => requestAnimationFrame(r));
     await Promise.all([...opening].map(([p, id]) => openPane(p, id)));
   }
-  const bench = await invoke<{ file: string; rounds: number } | null>('term_bench_config');
+  const bench = await invoke<{ file: string; rounds: number; split: boolean; hold: number } | null>('term_bench_config');
   if (bench && current) {
+    if (bench.split) {
+      await current.active.ready;
+      await new Promise((r) => setTimeout(r, 800));
+      current.active.send('seq 100\r'); // some scrollback, as a real shell has
+      await new Promise((r) => setTimeout(r, 500));
+      split('row');
+      await current.active.ready;
+      await new Promise((r) => setTimeout(r, 1500 + bench.hold)); // hold: time for a screenshot
+    }
     const p = current.active;
     await p.ready;
-    const layout = () => tabs.map((t) => mapLeaves(t.root, (x) => `${x.pane}${x.reattached ? '' : ' (new)'}${x.exited ? ' (exited)' : ''}`));
+    const layout = () => ({
+      tabs: tabs.map((t) => mapLeaves(t.root, (x) => `${x.pane}${x.reattached ? '' : ' (new)'}${x.exited ? ' (exited)' : ''}`)),
+      ...(bench.split ? { edges: edges() } : {}),
+    });
     runBench(p, bench, layout).catch((e) => invoke('term_bench_report', { report: { error: String(e) } }));
   }
+}
+
+/** The scrollbars xterm drew in each pane, and whether they show (smoke tests of the chrome). */
+function edges() {
+  return leaves(current!.root).map((p) => ({
+    pane: p.pane,
+    bars: [...p.el.querySelectorAll<HTMLElement>('.scrollbar, .xterm-viewport')].map((el) => {
+      const cs = getComputedStyle(el);
+      const r = el.getBoundingClientRect();
+      const slider = el.querySelector<HTMLElement>('.slider');
+      return { el: `${el.tagName.toLowerCase()}.${[...el.classList].join('.')}`, nativeBar: el.offsetWidth - el.clientWidth, scrollH: el.scrollHeight, clientH: el.clientHeight, opacity: cs.opacity, display: cs.display, visibility: cs.visibility, x: [r.left, r.right], h: r.height, slider: slider && { h: slider.getBoundingClientRect().height, bg: getComputedStyle(slider).backgroundColor }, overflowY: cs.overflowY };
+    }),
+  }));
 }
 
 main();
