@@ -10,6 +10,7 @@ import { livePresence, type Presence } from './presence.js';
 import { reconnectConfig, sessionResumable, shellLine, terminalArgv, WAKE_VISIBLE } from './reconnect.js';
 import { homeStorePath, type Workspace } from './workspace.js';
 import { agentKey } from './agent-names.js';
+import { readAgentDefaults, withAgentDefaults, type AgentDefaults } from './agent-defaults.js';
 import { isStopped, OWNER_HISTORY, ownerOf, readOwners, readStopped, targetOf, type StoppedSession } from './routing.js';
 
 /**
@@ -65,6 +66,7 @@ export function watchActive(cfg: WatchConfig): boolean {
 export const DEFAULT_RESUME: Record<string, string[]> = {
   'claude-code': ['claude', '--resume', '{session}', '-p', '{prompt}'],
   codex: ['codex', 'exec', 'resume', '{session}', '{prompt}'],
+  opencode: ['opencode', 'run', '-s', '{session}', '{prompt}'],
 };
 
 export const DEFAULT_GRACE_MS = 15_000;
@@ -182,6 +184,8 @@ export interface PlanInput {
   resume: Record<string, string[]>;
   /** Open wakes in a terminal window: the terminal setting, and the platform (for tests). */
   visible?: { terminal?: string | string[]; platform?: NodeJS.Platform };
+  /** Per agent, the model and effort picked in Settings (default: none). */
+  defaults?: Record<string, AgentDefaults>;
   /** Whether the agent still has a session (default: assume it does). */
   resumable?: (agent: string, session: string, cwd: string) => boolean;
   /** Each exhibit's owner (an agent key), picked by a person or the last agent that saved it. */
@@ -261,10 +265,10 @@ export function planWakes(input: PlanInput): WakePlan[] {
       agent: last.to,
       session: last.session!,
       repo,
-      argv: fillCommand(input.resume[last.to], { session: last.session!, prompt, exhibit, thread: ids[0], repo }),
+      argv: withAgentDefaults(agentKey(last.to) ?? last.to, fillCommand(input.resume[last.to], { session: last.session!, prompt, exhibit, thread: ids[0], repo }), input.defaults ?? {}),
     });
     if (input.visible && WAKE_VISIBLE[last.to]) {
-      const interactive = fillCommand(WAKE_VISIBLE[last.to], { session: last.session!, prompt, exhibit, thread: ids[0], repo });
+      const interactive = withAgentDefaults(agentKey(last.to) ?? last.to, fillCommand(WAKE_VISIBLE[last.to], { session: last.session!, prompt, exhibit, thread: ids[0], repo }), input.defaults ?? {});
       const term = terminalArgv(shellLine(interactive, repo), input.visible.platform, input.visible.terminal);
       if (term) Object.assign(plans[plans.length - 1], { argv: term, visible: true });
     }
@@ -440,6 +444,7 @@ export function startWatcher(
       watched: (exhibit) => isWatched(cfg, exhibit),
       resumable: (agent, session, cwd) => !cwd || sessionResumable(agent, session, cwd),
       visible: cfg.visible ? { terminal: reconnectConfig().terminal } : undefined,
+      defaults: readAgentDefaults(),
       graceMs: cfg.graceMs,
     }).filter((p) => !busy.has(p.session) && p.messageIds.some((id) => !tried.has(id)));
     for (const p of plans) {

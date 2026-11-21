@@ -14,6 +14,7 @@ import { FORMAT_INFO, capabilitiesOf, kindOf } from '../kinds.js';
 import { NotFoundError, VersionConflictError, type ElementAnchor, type ModelAnchor, type Vec3 } from '../store.js';
 import { livePresence, liveWaiters } from '../presence.js';
 import { fixIssue, healthCheck } from '../health.js';
+import { agentModels, DEFAULTS_AGENTS, readAgentDefaults, setAgentDefaults } from '../agent-defaults.js';
 import { claudeSessionsMentioning, freshPrompt, isScratchFolder, installedTerminals, reconnect, reconnectConfig, reconnectPrompt, sessionResumable, setTerminal, summarizeAgents, terminalId } from '../reconnect.js';
 import { reachesAgent } from '../comments.js';
 import { isWatched, readWatchConfig, setExhibitWatch, setWakeVisible, startWatcher, watchStatus } from '../watch.js';
@@ -649,7 +650,13 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
   /** The terminal Reconnect opens and whether comment wakes open one too, for Settings. */
   const agentSettings = () => {
     const t = reconnectConfig().terminal;
-    return { terminal: Array.isArray(t) ? 'custom' : (terminalId(t) ?? null), terminals: installedTerminals(), wakeVisible: !!readWatchConfig().visible };
+    return {
+      terminal: Array.isArray(t) ? 'custom' : (terminalId(t) ?? null),
+      terminals: installedTerminals(),
+      wakeVisible: !!readWatchConfig().visible,
+      // Model and effort per agent, for the agents that take them.
+      defaults: Object.fromEntries(DEFAULTS_AGENTS.map((a) => [a, readAgentDefaults()[a] ?? {}])),
+    };
   };
 
   /** Who is on one exhibit now, or who was last, plus its waiting comments and Watch state. */
@@ -886,6 +893,8 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
       }
       if (p === '/api/settings') return json(res, 200, await readSettings(workspace.home.root));
       if (p === '/api/agent-settings') return json(res, 200, agentSettings());
+      const am = p.match(/^\/api\/agent-models\/([a-z-]+)$/);
+      if (am) return json(res, 200, { models: DEFAULTS_AGENTS.includes(am[1]) ? await agentModels(am[1]) : [] });
       if (p === '/api/setup') return json(res, 200, setupState());
       const logo = p.match(/^\/__arteffect\/logos\/([a-z-]+)\.svg$/);
       if (logo && AGENT_LOGOS[logo[1]]) return send(res, 200, AGENT_LOGOS[logo[1]], { 'content-type': 'image/svg+xml', 'cache-control': 'max-age=86400' });
@@ -964,6 +973,17 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
         setTerminal(body.terminal ?? undefined);
       }
       if (typeof body.wakeVisible === 'boolean') setWakeVisible(body.wakeVisible);
+      const d = body.defaults;
+      if (d && typeof d === 'object') {
+        const { agent, model, effort } = d as Record<string, unknown>;
+        const field = (v: unknown) => (v === null || typeof v === 'string' ? v : undefined);
+        if (typeof agent !== 'string' || !DEFAULTS_AGENTS.includes(agent)) return json(res, 400, { error: 'Unknown agent' });
+        try {
+          setAgentDefaults(agent, { model: field(model), effort: field(effort) });
+        } catch (e) {
+          return json(res, 400, { error: (e as Error).message });
+        }
+      }
       return json(res, 200, agentSettings());
     }
     const rc = p.match(/^\/api\/exhibits\/([a-z0-9-]+)\/reconnect$/);

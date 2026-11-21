@@ -700,6 +700,10 @@ export const APP_HTML = /* html */ `<!doctype html>
   .sw input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   .sel { flex: none; height: 30px; padding: 0 26px 0 10px; border: 0; border-radius: 8px; background: var(--hover) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10' viewBox='0 0 24 24' fill='none' stroke='%23888' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat right 9px center; color: var(--fg); appearance: none; -webkit-appearance: none; cursor: pointer; }
   .sel:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .sel.ad-sel { max-width: 200px; text-overflow: ellipsis; }
+  .ad-inp { flex: none; width: 200px; height: 30px; box-sizing: border-box; padding: 0 10px; border: 0; border-radius: 8px; background: var(--hover); color: var(--fg); font: inherit; }
+  .ad-inp:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .ad-name { display: flex; align-items: center; gap: 8px; }
 
   @media (max-width: 760px) {
     body { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
@@ -1695,6 +1699,7 @@ async function openSettings() {
       '</select></div>' +
       '<label class="sw"><span class="t"><span>Open a window when a comment wakes an agent</span><span class="meta">Otherwise it picks up in the background. For exhibits set to wake on new comments.</span></span><input type="checkbox" role="switch" data-wakevisible' + (ag.wakeVisible ? ' checked' : '') + '></label>' +
     '</section>' : '') +
+    (ag && ag.defaults && Object.keys(ag.defaults).length ? '<section><h3>Agent defaults</h3>' + Object.keys(ag.defaults).map(adRows).join('') + '</section>' : '') +
     (APP && appSettings ? '<section><h3>Notifications</h3>' +
       sw('replies', 'When an agent replies to a comment', 'Only while the window is in the background') +
       sw('exhibits', 'When an agent makes a new exhibit', 'Opens it when you come back') +
@@ -1724,7 +1729,79 @@ async function openSettings() {
   if (wv) wv.onchange = async () => {
     try { ag = await post('/api/agent-settings', { wakeVisible: wv.checked }); } catch (e) { wv.checked = !wv.checked; toast('Could not save: ' + e.message); }
   };
+  if (ag && ag.defaults) for (const key of Object.keys(ag.defaults)) wireAgentDefaults(bg, key, ag);
   bg.querySelector('[data-tabs="' + prefs.tabs + '"]').focus();
+}
+
+// Agent defaults: the model and effort arteffect starts an agent with. Models come from the
+// agent itself (its signed-in providers), so they load after the dialog opens.
+const AD_NAMES = { opencode: 'OpenCode', 'claude-code': 'Claude Code', codex: 'Codex' };
+const adName = (key) => AD_NAMES[key] || key;
+function adRows(key) {
+  return '<div class="sw" style="cursor:default"><span class="t"><span class="ad-name"><span class="av av-agent av-sm">' + agentMark(key) + '</span>' + esc(adName(key)) + '</span><span class="meta">Used when a comment wakes it or you reconnect</span></span><span data-admodel="' + esc(key) + '"></span></div>' +
+    '<div class="sw" style="cursor:default"><span class="t"><span>Effort</span><span class="meta">For background wakes. A reopened window keeps ' + esc(adName(key)) + '’s last pick.</span></span><span data-adeffort="' + esc(key) + '"></span></div>';
+}
+function wireAgentDefaults(bg, key, ag) {
+  const mBox = bg.querySelector('[data-admodel="' + key + '"]');
+  const eBox = bg.querySelector('[data-adeffort="' + key + '"]');
+  if (!mBox || !eBox) return;
+  let cur = Object.assign({}, ag.defaults[key]);
+  let models = null; // null: loading; []: the agent didn't list any
+  const opt = (v, label, sel) => '<option value="' + esc(v) + '"' + (sel ? ' selected' : '') + '>' + esc(label) + '</option>';
+  const save = async (patch) => {
+    try {
+      const r = await post('/api/agent-settings', { defaults: Object.assign({ agent: key }, patch) });
+      cur = Object.assign({}, r.defaults[key]);
+      return true;
+    } catch (e) { toast('Could not save: ' + e.message); return false; }
+  };
+  // Efforts the chosen model offers; with the agent's own default model, any model's.
+  const efforts = () => {
+    if (!models) return [];
+    const m = cur.model && models.find((x) => x.id === cur.model);
+    if (m) return m.efforts;
+    const all = [];
+    for (const x of models) for (const e of x.efforts) if (!all.includes(e)) all.push(e);
+    return all;
+  };
+  const textInput = (box, field, ph) => {
+    box.innerHTML = '<input class="ad-inp" type="text" spellcheck="false" autocomplete="off" placeholder="' + ph + '" aria-label="' + (field === 'model' ? 'Model' : 'Effort') + '" value="' + esc(cur[field] || '') + '">';
+    const inp = box.firstChild;
+    inp.onchange = async () => { const v = inp.value.trim(); if (!(await save({ [field]: v || null }))) inp.value = cur[field] || ''; };
+  };
+  const paint = () => {
+    if (models && !models.length) {
+      textInput(mBox, 'model', 'provider/model');
+      textInput(eBox, 'effort', 'Default');
+      return;
+    }
+    const byProvider = {};
+    for (const m of models || []) (byProvider[m.provider] = byProvider[m.provider] || []).push(m);
+    const known = models && cur.model && models.some((m) => m.id === cur.model);
+    mBox.innerHTML = '<select class="sel ad-sel" aria-label="' + esc(adName(key)) + ' model">' +
+      opt('', adName(key) + '’s default', !cur.model) +
+      (cur.model && !known ? opt(cur.model, cur.model, true) : '') +
+      (models ? Object.keys(byProvider).map((p) => '<optgroup label="' + esc(p) + '">' + byProvider[p].map((m) => opt(m.id, m.name, m.id === cur.model)).join('') + '</optgroup>').join('') : '<option disabled>Loading models…</option>') +
+      '</select>';
+    const ef = efforts();
+    eBox.innerHTML = '<select class="sel ad-sel" aria-label="' + esc(adName(key)) + ' effort">' +
+      opt('', 'Model default', !cur.effort) +
+      (cur.effort && !ef.includes(cur.effort) ? opt(cur.effort, cur.effort, true) : '') +
+      ef.map((e) => opt(e, e.charAt(0).toUpperCase() + e.slice(1), e === cur.effort)).join('') +
+      '</select>';
+    const ms = mBox.firstChild, es = eBox.firstChild;
+    ms.onchange = async () => {
+      const patch = { model: ms.value || null };
+      // An effort the new model doesn't have would be ignored or refused; drop it.
+      const m = models && models.find((x) => x.id === ms.value);
+      if (cur.effort && m && !m.efforts.includes(cur.effort)) patch.effort = null;
+      await save(patch);
+      paint();
+    };
+    es.onchange = async () => { await save({ effort: es.value || null }); paint(); };
+  };
+  paint();
+  api('/api/agent-models/' + encodeURIComponent(key)).then((r) => { models = (r && r.models) || []; }, () => { models = []; }).then(() => { if (mBox.isConnected) paint(); });
 }
 function closeSettings() { $('#modal').innerHTML = ''; }
 function relayout() {

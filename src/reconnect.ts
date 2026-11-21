@@ -2,6 +2,7 @@ import { execFile } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { basename, delimiter, join } from 'node:path';
+import { withAgentDefaults } from './agent-defaults.js';
 import { agentDisplayName, agentKey } from './agent-names.js';
 import { readConfig, updateConfig } from './config.js';
 import type { DeliveryRecord } from './delivery.js';
@@ -473,7 +474,9 @@ export async function reconnect(
   deps: { launcher?: Launcher; platform?: NodeJS.Platform; fresh?: boolean } = {},
 ): Promise<ReconnectResult> {
   const cfg = reconnectConfig();
-  const argv = reconnectArgv(last, prompt, cfg, deps.fresh);
+  const bare = reconnectArgv(last, prompt, cfg, deps.fresh);
+  // The model and effort the person picked for this agent in Settings.
+  const argv = bare && withAgentDefaults(agentKey(last.agent) ?? last.agent, bare);
   if (!argv || !last.folder) return { ok: false, command: '', error: `Don't know how to ${deps.fresh ? 'start' : 'resume'} ${agentDisplayName(last.agent) || 'this agent'}` };
   if (!existsSync(last.folder)) return { ok: false, command: '', error: `The folder ${last.folder} is gone` };
   const command = shellLine(argv, last.folder);
