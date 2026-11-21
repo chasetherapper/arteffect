@@ -1,6 +1,7 @@
 // Copied from tty7 (https://github.com/l0ng-ai/tty7, Apache-2.0), crates/tty7-gateway/src/mirror.rs
 // at 5cc39fd4. Modified by arteffect contributors: HISTORY matches the desktop page's
-// scrollback, and the mirror collects its answers to terminal queries (`take_replies`);
+// scrollback, the mirror collects its answers to terminal queries (`take_replies`), and a
+// narrowing resize brings lines it pushed into history back when there's room below;
 // see third_party/tty7/UPSTREAM.
 
 //! A pane's screen as the desktop has it, drawn afresh for a phone.
@@ -84,8 +85,39 @@ impl Mirror {
         }
     }
 
+    /// Resizes, and when a narrowing pushed lines into history while the screen has
+    /// blank rows under the cursor, brings those lines back: a wrapped line takes its
+    /// extra rows from the empty space below, as xterm.js does, instead of hiding the
+    /// top of the screen (alacritty keeps the bottom fixed). The cursor moves down with
+    /// the content, so a shell's redraw relative to it still lands right.
     pub fn resize(&mut self, cols: u16, rows: u16) {
+        let before = self.term.grid().history_size();
         self.term.resize(size(cols, rows));
+        let grid = self.term.grid();
+        let pushed = grid.history_size().saturating_sub(before);
+        if pushed == 0 || self.alt() {
+            return;
+        }
+        let screen = grid.screen_lines() as i32;
+        let cursor = grid.cursor.point.line.0;
+        let blank_below = (cursor + 1..screen)
+            .rev()
+            .take_while(|&l| {
+                let row = &grid[Line(l)];
+                (0..grid.columns()).all(|c| blank(&row[Column(c)]))
+            })
+            .count();
+        let shift = pushed.min(blank_below);
+        if shift == 0 {
+            return;
+        }
+        // Rebuild from a drawing that leaves out the bottom `shift` blank rows: read
+        // back at the same height, everything lands `shift` rows lower.
+        let drawing = self.draw_without_bottom(shift as i32);
+        let mut fresh = Mirror::new(cols, rows);
+        fresh.feed(&drawing);
+        fresh.take_replies();
+        *self = fresh;
     }
 
     /// Reads output. True when it brought a full-screen program's exit: the
@@ -114,6 +146,12 @@ impl Mirror {
     /// and the cursor placed relative to its end, so a terminal taller than
     /// the pane shows it at the bottom with history above.
     pub fn draw(&self) -> Vec<u8> {
+        self.draw_without_bottom(0)
+    }
+
+    /// [`Self::draw`], leaving out the last `drop` screen rows (blank ones, from
+    /// [`Self::resize`]); the cursor is placed relative to the last row written.
+    fn draw_without_bottom(&self, drop: i32) -> Vec<u8> {
         let mut out = String::new();
         // Everything back to the start, scrollback too.
         out.push_str("\x1bc\x1b[3J");
@@ -123,7 +161,7 @@ impl Mirror {
         }
         let grid = self.term.grid();
         let cols = grid.columns();
-        let rows = grid.screen_lines() as i32;
+        let rows = grid.screen_lines() as i32 - drop;
         // The alternate screen keeps no history.
         let history = if alt { 0 } else { grid.history_size() as i32 };
         let mut pen = Pen::default();
@@ -323,6 +361,32 @@ mod tests {
         let mut copy = Mirror::new(grid.columns() as u16, grid.screen_lines() as u16);
         copy.feed(&mirror.draw());
         copy
+    }
+
+    #[test]
+    fn narrowing_keeps_lines_on_screen_when_there_is_room_below() {
+        // A line that wraps when the pane narrows takes a row from the empty space under
+        // the prompt, not from the top of the screen (alacritty alone pushes the top row
+        // into history, leaving the first half of the line out of sight).
+        let mut m = Mirror::new(20, 6);
+        m.feed(b"0123456789abcdefgh\r\nprompt> ");
+        m.resize(10, 6);
+        assert_eq!(m.term.grid().history_size(), 0, "{:?}", screen(&m));
+        assert_eq!(screen(&m)[..3], ["0123456789", "abcdefgh", "prompt>"]);
+        let cursor = m.term.grid().cursor.point;
+        assert_eq!((cursor.line.0, cursor.column.0), (2, 8));
+        // Typing lands after the prompt.
+        m.feed(b"x");
+        assert_eq!(screen(&m)[2], "prompt> x");
+    }
+
+    #[test]
+    fn narrowing_a_full_screen_still_scrolls_into_history() {
+        let mut m = Mirror::new(20, 3);
+        m.feed(b"0123456789abcdefgh\r\nline two\r\nprompt> ");
+        m.resize(10, 3);
+        assert_eq!(m.term.grid().history_size(), 1);
+        assert_eq!(screen(&m), ["0123456789", "abcdefgh", "line two", "prompt>"]);
     }
 
     #[test]
