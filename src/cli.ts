@@ -180,6 +180,8 @@ Waking stopped agents (off by default):
                                      last session that took comments on the exhibit. Defaults:
                                        claude-code: claude --resume {session} -p {prompt}
                                        codex:       codex exec resume {session} {prompt}
+                                       opencode:    opencode run -s {session} {prompt}
+                                     The model and effort picked in the viewer's Settings are added as the agent's flags
                                      The viewer (arteffect dev, the desktop app) watches while it is open
   arteffect watch enable|disable --exhibit <id>
                                      Watch one exhibit (or leave one out), like the viewer's Wake on new comments switch
