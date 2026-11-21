@@ -149,9 +149,46 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .mab.sel .hnd { opacity: 1; }
 
 /* ---- ghost slot: where a new artboard would go, shown while hovering empty space in comment mode */
-.ghost { position: absolute; border-radius: 4px; outline: calc(1.5px * var(--inv)) dashed color-mix(in srgb, var(--accent) 45%, transparent); outline-offset: calc(-1.5px * var(--inv)); background: color-mix(in srgb, var(--accent) 3.5%, transparent); opacity: 0; transition: opacity 180ms var(--fade), left 260ms var(--move), top 260ms var(--move), width 260ms var(--move), height 260ms var(--move); pointer-events: none; }
-.ghost.on { opacity: 1; }
-.ghost span { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); font-size: calc(12px * var(--inv)); color: color-mix(in srgb, var(--accent) 80%, var(--fg)); white-space: nowrap; }
+/* empty-space slot preview: a soft frosted-vellum prelude to Atmospheric Loom — no dashed box */
+.ghost {
+  position: absolute; overflow: hidden; border-radius: calc(10px * var(--inv));
+  background: color-mix(in srgb, var(--panel) 54%, transparent);
+  backdrop-filter: blur(8px);
+  box-shadow:
+    inset 0 0 0 calc(1px * var(--inv)) rgb(255 255 255 / 65%),
+    0 0 0 calc(0.5px * var(--inv)) color-mix(in srgb, var(--accent) 18%, var(--hair)),
+    0 calc(10px * var(--inv)) calc(28px * var(--inv)) color-mix(in srgb, var(--accent) 9%, transparent);
+  opacity: 0; transform: scale(.985);
+  transition: opacity 220ms var(--fade), transform 260ms var(--move), left 260ms var(--move), top 260ms var(--move), width 260ms var(--move), height 260ms var(--move);
+  pointer-events: none;
+}
+:root[data-theme="dark"] .ghost, :root.dark .ghost {
+  background: color-mix(in srgb, var(--panel) 48%, transparent);
+  box-shadow:
+    inset 0 0 0 calc(1px * var(--inv)) rgb(255 255 255 / 12%),
+    0 0 0 calc(0.5px * var(--inv)) color-mix(in srgb, var(--accent) 26%, transparent),
+    0 calc(10px * var(--inv)) calc(32px * var(--inv)) rgb(0 0 0 / 32%);
+}
+.ghost.on { opacity: 1; transform: scale(1); }
+.ghost-loom { position: absolute; inset: -34%; filter: blur(36px) saturate(1.2); opacity: .55; pointer-events: none; }
+:root[data-theme="dark"] .ghost-loom, :root.dark .ghost-loom { opacity: .45; }
+.ghost-pill {
+  position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%) scale(.96);
+  display: inline-flex; align-items: center; gap: calc(7px * var(--inv));
+  padding: calc(6px * var(--inv)) calc(12px * var(--inv)) calc(6px * var(--inv)) calc(10px * var(--inv));
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--panel) 84%, transparent);
+  backdrop-filter: blur(12px);
+  box-shadow: 0 0 0 calc(0.5px * var(--inv)) var(--hair), 0 calc(4px * var(--inv)) calc(14px * var(--inv)) rgb(0 0 0 / 7%);
+  transition: transform 240ms var(--spring);
+}
+.ghost.on .ghost-pill { transform: translate(-50%, -50%) scale(1); }
+.ghost-dot {
+  width: calc(7px * var(--inv)); height: calc(7px * var(--inv)); border-radius: 50%; flex: none;
+  background: linear-gradient(135deg, #818cf8, #f472b6 55%, #2dd4bf);
+  box-shadow: 0 0 calc(8px * var(--inv)) color-mix(in srgb, var(--accent) 55%, transparent);
+}
+.ghost span { font-size: calc(12px * var(--inv)); font-weight: 500; letter-spacing: -0.005em; color: var(--fg); white-space: nowrap; }
 .link { position: absolute; height: 0; border-top: calc(1.5px * var(--inv)) dashed color-mix(in srgb, var(--accent) 50%, transparent); transform-origin: 0 0; opacity: 0; transition: opacity 200ms var(--fade); pointer-events: none; }
 .link.on { opacity: 1; }
 

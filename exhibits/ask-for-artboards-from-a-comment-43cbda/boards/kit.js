@@ -86,7 +86,7 @@
     pin(x, y, n) { return new Pin(this, x, y, n); }
     agent(key) { const c = new AgentCursor(this, key); this.agentCursors.set(key, c); return c; }
     person() { return new PersonCursor(this); }
-    ghost() { const g = el('div', 'ghost', '<span></span>'); this.world.append(g); return g; }
+    ghost() { const g = el('div', 'ghost', '<div class="ghost-loom" aria-hidden="true"><i class="loom-orb o1"></i><i class="loom-orb o2"></i><i class="loom-orb o3"></i></div><div class="ghost-pill"><i class="ghost-dot"></i><span></span></div>'); this.world.append(g); return g; }
     toast(html) {
       const t = el('div', 'mc-toast', html); this.host.append(t);
       return { el: t, out: () => { t.classList.add('out'); setTimeout(() => t.remove(), 240); } };

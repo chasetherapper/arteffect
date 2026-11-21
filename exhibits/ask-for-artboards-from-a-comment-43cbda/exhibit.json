@@ -14,7 +14,7 @@
     "updatedBy": {
       "agent": "opencode",
       "model": "google/gemini-4-neon",
-      "task": "Roll out Atmospheric Loom working-state animation to kit.css, kit.js, and state-working.html so all States artboards use it"
+      "task": "Address feedback on affordance.html: redesign the 'New artboard' empty-space preview inspired by Atmospheric Loom"
     }
   }
 }
