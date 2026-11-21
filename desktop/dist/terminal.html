@@ -36,8 +36,9 @@
   /* A terminal never scrolls sideways: a pane briefly narrower than its grid (mid-split,
      before the refit) mustn't grow a bar. */
   .xterm .xterm-scrollable-element > .scrollbar.horizontal { display: none; }
-  /* Like tty7: the scrollbar shows only under the mouse. */
-  .pane:not(:hover) .xterm .xterm-scrollable-element > .scrollbar.vertical { opacity: 0; pointer-events: none; }
+  /* The scrollbar shows while scrolling (a moment after the wheel) and while scrolled up from
+     the end, or when pointed at to drag it; not merely because the mouse is over the pane. */
+  .pane:not(.scrolling):not(.scrolled-up) .xterm .xterm-scrollable-element > .scrollbar.vertical:not(:hover) { opacity: 0; }
 </style>
 </head>
 <body>

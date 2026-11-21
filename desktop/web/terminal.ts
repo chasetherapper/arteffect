@@ -299,6 +299,11 @@ function run(a: Action) {
     case 'paste':
       if (t) navigator.clipboard.readText().then((text) => t.active.term.paste(text)).catch((e) => console.error('paste failed', e));
       return;
+    case 'diagnose':
+      invoke<string>('term_diagnose', { report: { at: new Date().toISOString(), size: [innerWidth, innerHeight], dpr: devicePixelRatio, panes: edges() } })
+        .then((path) => t?.active.term.write(`\r\n\x1b[2m[diagnostics written to ${path}]\x1b[0m\r\n`))
+        .catch((e) => console.error(e));
+      return;
     case 'font':
       fontSize = a.delta === null ? DEFAULT_FONT_SIZE : Math.min(40, Math.max(8, fontSize + a.delta));
       try {
@@ -394,7 +399,6 @@ async function main() {
   if (bench && current) {
     if (bench.split) {
       await current.active.ready;
-      current.active.trace = [];
       await new Promise((r) => setTimeout(r, 800));
       split('row');
       await current.active.ready;
@@ -418,7 +422,10 @@ function edges() {
     atBottom: p.term.buffer.active.viewportY === p.term.buffer.active.baseY,
     viewportY: p.term.buffer.active.viewportY,
     baseY: p.term.buffer.active.baseY,
-    trace: [...(p.trace ?? []), `report @${Math.round(performance.now())}`],
+    focused: p === current!.active,
+    paneClass: p.el.className,
+    hovered: p.el.matches(':hover'),
+    trace: [...p.trace, `report @${Math.round(performance.now())}`],
     bars: [...p.el.querySelectorAll<HTMLElement>('.scrollbar, .xterm-viewport')].map((el) => {
       const cs = getComputedStyle(el);
       const r = el.getBoundingClientRect();

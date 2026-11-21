@@ -45,8 +45,9 @@ export class Pane {
   private markOpen!: () => void;
   /** Resolves once the pane is attached and taking input. */
   readonly ready = new Promise<void>((r) => (this.markOpen = r));
-  /** Bench mode: what arrived and where the view was after (tag, bytes, viewportY/baseY). */
-  trace: string[] | null = null;
+  /** The last few hundred events (messages, scrolls, resizes, wheel, pointer) with where
+   * the view was after each, for the bench's probe and Ctrl+Shift+F12 diagnostics. */
+  trace: string[] = [];
   /** Every output chunk also goes here (bench mode watches for markers). */
   onOutput: ((bytes: Uint8Array) => void) | null = null;
 
@@ -88,12 +89,28 @@ export class Pane {
       if (!this.exited) invoke('term_input_bytes', { view: this.view, bytes: Array.from(s, (c) => c.charCodeAt(0) & 0xff) }).catch(() => {});
     });
     this.term.onResize(({ cols, rows }) => {
-      this.trace?.push(`resize ${cols}x${rows} → ${this.term.buffer.active.viewportY}/${this.term.buffer.active.baseY}`);
+      this.log(`resize ${cols}x${rows} → ${this.term.buffer.active.viewportY}/${this.term.buffer.active.baseY}`);
       if (this.opened) invoke('term_resize', { view: this.view, cols, rows }).catch(() => {});
     });
-    this.el.addEventListener('wheel', (e) => this.trace?.push(`wheel dy=${e.deltaY} @${Math.round(performance.now())}`), { capture: true, passive: true });
-    this.el.addEventListener('pointerenter', () => this.trace?.push(`pointer enters @${Math.round(performance.now())}`));
-    this.term.onScroll((y) => this.trace?.push(`scroll → ${y}/${this.term.buffer.active.baseY} @${Math.round(performance.now())}`));
+    // The scrollbar shows while scrolling and while scrolled up, not merely under the mouse
+    // (terminal.html: .scrolling / .scrolled-up).
+    let wheelTimer = 0;
+    this.el.addEventListener(
+      'wheel',
+      (e) => {
+        this.log(`wheel dy=${e.deltaY} @${Math.round(performance.now())}`);
+        this.el.classList.add('scrolling');
+        clearTimeout(wheelTimer);
+        wheelTimer = window.setTimeout(() => this.el.classList.remove('scrolling'), 900);
+      },
+      { capture: true, passive: true },
+    );
+    this.el.addEventListener('pointerenter', () => this.log(`pointer enters @${Math.round(performance.now())}`));
+    this.term.onScroll((y) => {
+      const base = this.term.buffer.active.baseY;
+      this.el.classList.toggle('scrolled-up', y < base);
+      this.log(`scroll → ${y}/${base} @${Math.round(performance.now())}`);
+    });
     this.term.onTitleChange((t) => {
       this.title = t;
       this.hooks.title(this);
@@ -130,15 +147,15 @@ export class Pane {
   private message(buf: ArrayBuffer) {
     const u8 = new Uint8Array(buf);
     const view = new DataView(buf);
-    if (this.trace) {
+    {
       const b = () => this.term.buffer.active;
       const at = () => `${b().viewportY}/${b().baseY}`;
       const tag = u8[0];
       // Queued after this message's own write (below), so it sees the result; and a frame later.
       queueMicrotask(() =>
         this.term.write('', () => {
-          this.trace?.push(`tag${tag} ${u8.length - 1}B → ${at()} ${this.term.cols}x${this.term.rows} @${Math.round(performance.now())}`);
-          requestAnimationFrame(() => this.trace?.push(`  next frame → ${at()}`));
+          this.log(`tag${tag} ${u8.length - 1}B → ${at()} ${this.term.cols}x${this.term.rows} @${Math.round(performance.now())}`);
+          requestAnimationFrame(() => this.log(`  next frame → ${at()}`));
         }),
       );
     }
@@ -153,7 +170,10 @@ export class Pane {
         // A fresh drawing (after attach, a resize, a full-screen program's exit). It
         // rewrites history and screen from a reset; xterm can be left scrolled up
         // partway through it, so show the end, as the pane does.
-        this.term.write(u8.subarray(1), () => this.term.scrollToBottom());
+        this.term.write(u8.subarray(1), () => {
+          this.term.scrollToBottom();
+          this.el.classList.remove('scrolled-up');
+        });
         break;
       case 2:
         this.exited = true;
@@ -164,6 +184,11 @@ export class Pane {
         this.term.reset(); // the daemon replays the pane's ring next
         break;
     }
+  }
+
+  private log(line: string) {
+    this.trace.push(line);
+    if (this.trace.length > 400) this.trace.splice(0, 100);
   }
 
   send(data: string) {

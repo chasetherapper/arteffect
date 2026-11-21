@@ -399,6 +399,18 @@ pub fn term_resize(app: AppHandle, window: tauri::Window, view: u32, cols: u16, 
     send(&app, window.label(), view, Cmd::Resize(size(cols, rows)))
 }
 
+/// Ctrl+Shift+F12 on the page: save its state (scroll positions, scrollbars, recent
+/// events per pane) as `diagnostics-<unix time>.json` in the session dir; returns the path.
+#[tauri::command]
+pub fn term_diagnose(window: tauri::Window, report: serde_json::Value) -> Result<String, String> {
+    check(window.label())?;
+    let dir = arteffect_session::dir().ok_or("no session dir")?;
+    let secs = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
+    let path = dir.join(format!("diagnostics-{secs}.json"));
+    std::fs::write(&path, serde_json::to_string_pretty(&report).unwrap_or_default()).map_err(|e| e.to_string())?;
+    Ok(path.display().to_string())
+}
+
 /// Bench mode for the spike's measurements (TTY7-ARCH §10): with
 /// `ARTEFFECT_TERM_BENCH=<file>` the page times keystroke round trips and `cat <file>`
 /// (`ARTEFFECT_TERM_BENCH_ROUNDS`, default 3), then reports here.

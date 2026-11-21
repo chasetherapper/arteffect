@@ -56,6 +56,7 @@ fn main() {
             terminal::term_panes,
             terminal::term_close,
             terminal::term_close_window,
+            terminal::term_diagnose,
             terminal::term_input,
             terminal::term_input_bytes,
             terminal::term_resize,
