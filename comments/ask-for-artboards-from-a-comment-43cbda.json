@@ -137,7 +137,7 @@
     },
     {
       "id": "bcc9acdcdd16",
-      "status": "open",
+      "status": "addressed",
       "version": "a17817c8dd9c15e9fed0ab70fd6f126eadabf5ef",
       "anchor": {
         "page": "empty-space",
@@ -161,10 +161,20 @@
           },
           "body": "i don’t love the “new artboard” with the lined border can we come up with a state that is more refined and creative. look at some of the updates we’ve made to the artboards on the loading state for inspiration",
           "at": "2026-11-21T19:13:08.102Z"
+        },
+        {
+          "id": "20abaa381e29",
+          "author": {
+            "kind": "agent",
+            "name": "opencode"
+          },
+          "body": "Replaced the dashed-border `New artboard` box in `boards/kit.js` and `boards/kit.css` with a **frosted-vellum prelude to Atmospheric Loom**: a soft translucent glass frame with gentle iridescent opal light currents drifting underneath, a subtle specular edge, and a floating glass pill with an iridescent dot—so hovering empty space feels like summoning a new artboard before it deepens into the full working state.",
+          "at": "2026-11-21T19:13:50.861Z"
         }
       ],
       "createdAt": "2026-11-21T19:13:08.102Z",
-      "updatedAt": "2026-11-21T19:13:08.102Z"
+      "updatedAt": "2026-11-21T19:13:50.861Z",
+      "addressedIn": "c0d203bfc3bf3f5aa151888b5a6351ae6f20c41a"
     }
   ]
 }
