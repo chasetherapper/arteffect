@@ -8,6 +8,8 @@ export interface ExhibitHooks {
   focus(p: ExhibitPane): void;
   title(p: ExhibitPane): void;
   key(e: KeyLike): void;
+  /** Its × was clicked. */
+  close(p: ExhibitPane): void;
 }
 
 /** What binding() reads from a key event. */
@@ -47,6 +49,8 @@ window.addEventListener('message', (e) => {
     p.exhibit = typeof m.id === 'string' ? m.id : null;
     p.title = typeof m.name === 'string' ? m.name : p.exhibit ?? '';
     p.hooks.title(p);
+  } else if (m.type === 'close') {
+    p.hooks.close(p);
   } else if (m.type === 'focus') {
     p.hooks.focus(p);
   } else if (m.type === 'key') {

@@ -559,14 +559,15 @@ export const APP_HTML = /* html */ `<!doctype html>
   body.h { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
   body.h #side { display: none; }
   /* Embedded in a desktop pane (D28): its one exhibit's name, which opens the picker. */
-  body.embed .xtab .x, body.embed .xtab .num, body.embed .dragstrip, body.embed #addTab { display: none; }
+  body.embed .xtab .num, body.embed .dragstrip, body.embed #addTab { display: none; }
   /* The desktop workbench's sidebar (D29): the list alone, with the app's terminals on top. */
   body.sidelist { grid-template-columns: minmax(0, 1fr); }
   body.sidelist #main, body.sidelist #top, body.sidelist .dragstrip { display: none; }
   body.sidelist #side { height: 100vh; max-height: none; }
-  /* No close button on an embedded pane's one tab, so no room kept for it. */
+  /* An embedded pane's one tab: its × closes the pane (the app does), so it always shows. */
   body.embed .xtab, body.embed .xtabs { max-width: 260px; }
-  body.embed .xtab { padding-right: 12px; }
+  body.embed .xtab .x { opacity: .6; transform: none; }
+  body.embed .xtab:hover .x { opacity: 1; }
   .grp.terms a.shown:not([aria-current="true"]) .name { font-weight: 500; }
   .grp.terms .addterm { width: 20px; height: 20px; padding: 0; border: 0; border-radius: 5px; background: none; color: var(--soft); font-size: 15px; line-height: 1; }
   .grp.terms .addterm:hover { background: var(--hover); color: var(--fg); }
@@ -1470,9 +1471,9 @@ function paintTabs() {
     const a = known.get(id);
     const name = a ? a.name : id;
     return '<a class="xtab' + (fresh(id) ? ' new' : '') + '" href="#/' + esc(id) + '" data-id="' + esc(id) + '" draggable="false" aria-current="' + (id === state.current) + '" title="' + esc(name) + '">' + numBadge(i, prefs.open.length) + '<span class="ti" aria-hidden="true">' + (a ? TYPE_ICON[a.type] || '' : '') + '</span><span class="n">' + esc(name) + '</span><button class="x" data-close="' + esc(id) + '" aria-label="Close ' + esc(name) + '" title="Close">' + I.x + '</button></a>';
-  }).join('');
+  }).join('') + (EMBED && !prefs.open.length ? '<a class="xtab" href="#/" data-id="" draggable="false" aria-current="true"><span class="n">Choose an exhibit</span><button class="x" data-close="" aria-label="Close this pane" title="Close this pane">' + I.x + '</button></a>' : '');
   if (state.exhibits.length) paintedTabs = new Set(prefs.open);
-  $('#xtabs').querySelectorAll('[data-close]').forEach((b) => (b.onclick = (e) => { e.preventDefault(); e.stopPropagation(); closeTab(b.dataset.close); }));
+  $('#xtabs').querySelectorAll('[data-close]').forEach((b) => (b.onclick = (e) => { e.preventDefault(); e.stopPropagation(); if (EMBED) toHost({ type: 'close' }); else closeTab(b.dataset.close); }));
   $('#xtabs').querySelectorAll('.xtab').forEach((t) => {
     if (EMBED) t.onclick = (e) => { e.preventDefault(); togglePicker(true); };
     else t.onpointerdown = (e) => tabDown(e, t);

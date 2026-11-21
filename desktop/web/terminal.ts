@@ -93,7 +93,7 @@ const runKey = (e: KeyLike) => {
   const a = binding(e);
   if (a) run(a);
 };
-const exhibitHooks = { focus: hooks.focus, title: hooks.title, key: runKey };
+const exhibitHooks = { focus: hooks.focus, title: hooks.title, key: runKey, close: (p: ExhibitPane) => closePane(p, false) };
 
 // The layout; main() fills it before anything else uses it.
 const L: Layout = { root: null!, active: null!, zoomed: false, exhibitsHidden: false };
@@ -120,6 +120,7 @@ addMenu.addEventListener('click', (e) => {
   if (what === 'swap') return swap();
   if (what === 'toggle') return toggleExhibits();
   if (what === 'sidebar') return toggleSidebar();
+  if (what === 'close') return closePane(L.active, true);
   const dir: Dir = where === 'right' || where === 'left' ? 'row' : 'column';
   const before = where === 'left' || where === 'up';
   if (what === 'term') split(dir, before);
