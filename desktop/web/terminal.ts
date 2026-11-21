@@ -17,11 +17,12 @@ const term = new Terminal({
   // Spike: the font stack from the user's tty7 config, plus the Nerd Font symbols
   // (Doom's icons). A font setting comes with M1 settings.
   fontFamily: 'Hack, "Symbols Nerd Font Mono", "Maple Mono NF CN", "DejaVu Sans Mono", "Noto Sans CJK SC", "Noto Color Emoji", monospace',
-  // tty7's defaults as the user has them: 17 logical px (GPUI px, same unit as CSS px),
-  // rows 1.4 × font size ≈ 24px. xterm multiplies the font's own line height (Hack ≈ 1.16em),
-  // so 1.2 lands on the same row height.
-  fontSize: 17,
-  lineHeight: 1.2,
+  // Matches what tty7 draws on the user's screen, measured from a screenshot: 9px columns,
+  // 21px rows, i.e. Hack at 15px with tty7's 1.4 line height (its config says 17; the
+  // difference is a zoom or GPUI's sizing). xterm multiplies the font's own line height
+  // (Hack ≈ 1.16em → 18px at 15px), so 1.17 lands on 21px rows.
+  fontSize: 15,
+  lineHeight: 1.17,
   scrollback: 10000,
   theme: dark ? { background: '#141413', foreground: '#ececea' } : { background: '#fbfbfa', foreground: '#1f1f1e', cursor: '#1f1f1e', selectionBackground: '#c9cdf5' },
 });
