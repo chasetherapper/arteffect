@@ -14,7 +14,7 @@
     "updatedBy": {
       "agent": "opencode",
       "model": "google/gemini-4-neon",
-      "task": "Fix 35px vertical overflow detected by exhibit_check"
+      "task": "Address feedback on frame-loom: add more perceptible, organic living motion (like a gentle current/swell rather than mechanical breathing)"
     }
   }
 }
