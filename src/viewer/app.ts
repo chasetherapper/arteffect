@@ -2717,7 +2717,7 @@ async function setStatus(id, status) {
 }
 
 // ---- canvas -------------------------------------------------------------------
-const cv = { id: null, page: null, z: 1, tx: 0, ty: 0, tool: 'select', fitted: {}, act: null, space: false, sel: null, live: null, pop: null, menu: null, located: {}, asked: {} };
+const cv = { id: null, page: null, z: 1, tx: 0, ty: 0, tool: 'select', fitted: {}, act: null, stale: false, space: false, sel: null, live: null, pop: null, menu: null, located: {}, asked: {} };
 /** Where a pin sits on its artboard: its stored point, else where its element was found in the board (see locatePins). */
 function pinAt(a) {
   if (typeof a.x === 'number' && typeof a.y === 'number') return { x: a.x, y: a.y };
@@ -3185,11 +3185,13 @@ async function onUp() {
   cv.act = null;
   const el = $('#cv');
   if (el) el.classList.remove('panning', 'dragging');
+  if (cv.stale) { cv.stale = false; if (!(a && a.kind === 'drag' && a.moved)) refresh([]); }
   if (!a || a.kind !== 'drag' || !a.moved) return;
   const b = currentPage().artboards.find((x) => x.id === a.board);
   try {
     await post('/api/exhibits/' + encodeURIComponent(state.current) + '/layout', { moves: [{ artboard: b.id, x: b.x, y: b.y }] });
-  } catch (err) { toast('Could not save the move: ' + err.message); refresh([]); }
+  } catch (err) { toast('Could not save the move: ' + err.message); }
+  refresh([]);
 }
 
 function onDouble(e) {
@@ -3218,7 +3220,8 @@ async function refresh(ids) {
   if (!state.version) state.diffFor = detail.version;
   if (isCanvas() && $('#cv') && detail.manifest.type === 'canvas') {
     // Repaint in place so artboards keep their loaded pages and the view keeps its zoom.
-    if (cv.act) return;
+    // Mid pan or drag, hold the update and apply it on pointer up, so it is never dropped.
+    if (cv.act) { cv.stale = true; return; }
     state.detail = detail;
     if (!state.detail.canvas.pages.some((p) => p.id === cv.page)) cv.page = state.detail.canvas.pages[0].id;
     paintCanvas();
