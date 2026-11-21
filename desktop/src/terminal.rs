@@ -20,7 +20,7 @@ use crate::mirror::Mirror;
 
 use tauri::ipc::{Channel, InvokeResponseBody};
 use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindowBuilder};
-use tty7_core::client::{DaemonMsg, PaneClient, PaneInput, PaneOutput, WinSize};
+use tty7_core::client::{DaemonMsg, PaneClient, PaneInput, PaneOutput, ShellSpec, WinSize};
 
 /// The label of the terminal window, and the only webview allowed to drive panes.
 pub const WINDOW: &str = "terminal";
@@ -99,9 +99,17 @@ fn find_or_spawn(client: &PaneClient, at: WinSize) -> Result<(PaneInput, PaneOut
         }
     }
     let home = std::env::var_os("HOME").map(std::path::PathBuf::from);
-    let s = client.spawn(home, at, None, Some(OWNER.into()), None).map_err(|e| format!("spawn: {e}"))?;
+    let s = client.spawn(home, at, user_shell(), Some(OWNER.into()), None).map_err(|e| format!("spawn: {e}"))?;
     let (i, o) = s.split();
     Ok((i, o, false))
+}
+
+/// The shell to start: `$SHELL` when it names a file (D21). Left to itself the daemon
+/// picks the passwd login shell, which isn't always the one people use (tty7 users pick
+/// theirs in tty7's settings, which our session dir doesn't have). None: daemon default.
+fn user_shell() -> Option<ShellSpec> {
+    let shell = std::env::var("SHELL").ok().filter(|s| std::path::Path::new(s).is_file())?;
+    Some(ShellSpec { program: shell, args: vec![], args_are_tty7_defaults: false })
 }
 
 #[tauri::command]
@@ -162,7 +170,10 @@ pub async fn term_open(
         .map_err(|e| e.to_string())?;
     std::thread::Builder::new()
         .name(format!("term-ch-{pane}"))
-        .spawn(move || forward(orx, on_event, at))
+        .spawn({
+            let replies = tx.clone();
+            move || forward(orx, on_event, at, replies)
+        })
         .map_err(|e| e.to_string())?;
 
     if let Some(old) = app.state::<Terms>().live.lock().unwrap().insert(label, tx) {
@@ -186,7 +197,12 @@ const DRAW_LIMIT: Duration = Duration::from_millis(250);
 /// of it instead of the raw bytes at three moments: when the attach replay is over,
 /// after a size change, and when a full-screen program gives the main screen back.
 /// Between those, output passes straight through, coalesced into big messages.
-fn forward(orx: mpsc::Receiver<DaemonMsg>, ch: Channel<InvokeResponseBody>, at: WinSize) {
+///
+/// Output held back from the page can't be answered by xterm.js, so the mirror answers
+/// its queries (device attributes, cursor position) through `replies` instead. Without
+/// that, fish, which waits for `CSI c` at every prompt, stops reading keys after a resize.
+/// Replayed history is not answered: those queries are old.
+fn forward(orx: mpsc::Receiver<DaemonMsg>, ch: Channel<InvokeResponseBody>, at: WinSize, replies: mpsc::Sender<Cmd>) {
     let mut mirror = Mirror::new(at.cols, at.rows);
     let mut replaying = true;
     // A redraw is owed since this moment; live output is held back (the mirror has it).
@@ -241,12 +257,17 @@ fn forward(orx: mpsc::Receiver<DaemonMsg>, ch: Channel<InvokeResponseBody>, at: 
                 }
                 DaemonMsg::Snapshot(b) => {
                     mirror.feed(&b);
+                    mirror.take_replies();
                     stale.get_or_insert_with(Instant::now);
                 }
                 DaemonMsg::Output(b) => {
                     replaying = false;
                     if mirror.feed(&b) {
                         stale.get_or_insert_with(Instant::now);
+                    }
+                    let answers = mirror.take_replies();
+                    if stale.is_some() && !answers.is_empty() && replies.send(Cmd::Input(answers)).is_err() {
+                        return;
                     }
                     match stale {
                         Some(since) if since.elapsed() >= DRAW_LIMIT => {

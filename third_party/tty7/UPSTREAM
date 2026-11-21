@@ -16,4 +16,5 @@ Patches (keep this list small and current):
 Also copied (outside this directory, header kept and marked modified):
 - crates/tty7-gateway/src/mirror.rs -> desktop/src/mirror.rs (the alacritty Term mirror
   that redraws a pane for xterm.js). Change: HISTORY 5000 -> 10000 to match the desktop
-  page's scrollback. Depends on l0ng-ai/alacritty at fe249ca (the rev tty7 pins).
+  page's scrollback; a listener collects the Term's answers to
+  queries (take_replies) so the desktop can answer what the page never sees. Depends on l0ng-ai/alacritty at fe249ca (the rev tty7 pins).

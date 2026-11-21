@@ -1,6 +1,7 @@
 // Copied from tty7 (https://github.com/l0ng-ai/tty7, Apache-2.0), crates/tty7-gateway/src/mirror.rs
 // at 5cc39fd4. Modified by arteffect contributors: HISTORY matches the desktop page's
-// scrollback; see third_party/tty7/UPSTREAM.
+// scrollback, and the mirror collects its answers to terminal queries (`take_replies`);
+// see third_party/tty7/UPSTREAM.
 
 //! A pane's screen as the desktop has it, drawn afresh for a phone.
 //!
@@ -20,13 +21,14 @@
 //! changes size, and when a full-screen program gives the main screen back.
 //! Between those, output goes straight through, as before.
 
-use alacritty_terminal::event::VoidListener;
+use alacritty_terminal::event::{Event, EventListener};
 use alacritty_terminal::grid::Dimensions;
 use alacritty_terminal::index::{Column, Line};
 use alacritty_terminal::term::cell::{Cell, Flags};
 use alacritty_terminal::term::{Config, Term, TermMode};
 use alacritty_terminal::vte::ansi::{Color, NamedColor, Processor};
 use std::fmt::Write as _;
+use std::sync::{Arc, Mutex};
 
 /// How much history a fresh drawing carries: what the phone keeps itself
 /// (desktop/web/terminal.ts `scrollback`).
@@ -49,8 +51,22 @@ impl Dimensions for Size {
     }
 }
 
+/// Collects what the Term would write back to the pty: answers to queries
+/// such as device attributes (`CSI c`) and cursor position (`CSI 6n`).
+#[derive(Clone, Default)]
+struct Replies(Arc<Mutex<Vec<u8>>>);
+
+impl EventListener for Replies {
+    fn send_event(&self, event: Event) {
+        if let Event::PtyWrite(text) = event {
+            self.0.lock().unwrap().extend_from_slice(text.as_bytes());
+        }
+    }
+}
+
 pub struct Mirror {
-    term: Term<VoidListener>,
+    term: Term<Replies>,
+    replies: Replies,
     parser: Processor,
 }
 
@@ -60,8 +76,10 @@ impl Mirror {
             scrolling_history: HISTORY,
             ..Config::default()
         };
+        let replies = Replies::default();
         Mirror {
-            term: Term::new(config, &size(cols, rows), VoidListener),
+            term: Term::new(config, &size(cols, rows), replies.clone()),
+            replies,
             parser: Processor::new(),
         }
     }
@@ -77,6 +95,14 @@ impl Mirror {
         let was_alt = self.alt();
         self.parser.advance(&mut self.term, bytes);
         was_alt && !self.alt()
+    }
+
+    /// The Term's answers to queries in the output fed since the last call.
+    /// Whoever withholds output from the real terminal must send these to the
+    /// pane instead, or a program that waits for an answer (fish waits for
+    /// `CSI c` at every prompt) hangs.
+    pub fn take_replies(&mut self) -> Vec<u8> {
+        std::mem::take(&mut *self.replies.0.lock().unwrap())
     }
 
     fn alt(&self) -> bool {
@@ -297,6 +323,16 @@ mod tests {
         let mut copy = Mirror::new(grid.columns() as u16, grid.screen_lines() as u16);
         copy.feed(&mirror.draw());
         copy
+    }
+
+    #[test]
+    fn answers_queries() {
+        let mut m = Mirror::new(20, 4);
+        m.feed(b"ab\x1b[6n\x1b[0c");
+        let r = String::from_utf8(m.take_replies()).unwrap();
+        assert!(r.starts_with("\x1b[1;3R"), "{r:?}");
+        assert!(r.contains("\x1b[?6"), "{r:?}");
+        assert!(m.take_replies().is_empty());
     }
 
     #[test]
