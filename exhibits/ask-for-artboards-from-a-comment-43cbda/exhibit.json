@@ -14,7 +14,7 @@
     "updatedBy": {
       "agent": "opencode",
       "model": "google/gemini-4-neon",
-      "task": "Remove the little plus-shaped motes from frame-loom per user feedback"
+      "task": "Roll out Atmospheric Loom working-state animation to kit.css, kit.js, and state-working.html so all States artboards use it"
     }
   }
 }
