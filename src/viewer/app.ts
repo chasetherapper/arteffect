@@ -701,8 +701,9 @@ export const APP_HTML = /* html */ `<!doctype html>
   .sel { flex: none; height: 30px; padding: 0 26px 0 10px; border: 0; border-radius: 8px; background: var(--hover) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10' viewBox='0 0 24 24' fill='none' stroke='%23888' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat right 9px center; color: var(--fg); appearance: none; -webkit-appearance: none; cursor: pointer; }
   .sel:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   .sel.ad-sel { max-width: 200px; text-overflow: ellipsis; }
-  .ad-inp { flex: none; width: 200px; height: 30px; box-sizing: border-box; padding: 0 10px; border: 0; border-radius: 8px; background: var(--hover); color: var(--fg); font: inherit; }
-  .ad-inp:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .sw input.ad-inp { appearance: auto; -webkit-appearance: none; flex: none; width: 160px; height: 30px; box-sizing: border-box; padding: 0 10px; border: 0; border-radius: 8px; background: var(--hover); color: var(--fg); font: inherit; cursor: text; }
+  .sw input.ad-inp::after { content: none; }
+  .sw input.ad-inp:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   .ad-name { display: flex; align-items: center; gap: 8px; }
 
   @media (max-width: 760px) {
@@ -1739,7 +1740,7 @@ const AD_NAMES = { opencode: 'OpenCode', 'claude-code': 'Claude Code', codex: 'C
 const adName = (key) => AD_NAMES[key] || key;
 function adRows(key) {
   return '<div class="sw" style="cursor:default"><span class="t"><span class="ad-name"><span class="av av-agent av-sm">' + agentMark(key) + '</span>' + esc(adName(key)) + '</span><span class="meta">Used when a comment wakes it or you reconnect</span></span><span data-admodel="' + esc(key) + '"></span></div>' +
-    '<div class="sw" style="cursor:default"><span class="t"><span>Effort</span><span class="meta">For background wakes. A reopened window keeps ' + esc(adName(key)) + '’s last pick.</span></span><span data-adeffort="' + esc(key) + '"></span></div>';
+    '<div class="sw" style="cursor:default"><span class="t"><span>Effort</span><span class="meta" data-admeta="' + esc(key) + '">How hard it thinks</span></span><span data-adeffort="' + esc(key) + '"></span></div>';
 }
 function wireAgentDefaults(bg, key, ag) {
   const mBox = bg.querySelector('[data-admodel="' + key + '"]');
@@ -1747,6 +1748,8 @@ function wireAgentDefaults(bg, key, ag) {
   if (!mBox || !eBox) return;
   let cur = Object.assign({}, ag.defaults[key]);
   let models = null; // null: loading; []: the agent didn't list any
+  let version = null; // the agent's major version, when it changes how effort works
+  const meta = bg.querySelector('[data-admeta="' + key + '"]');
   const opt = (v, label, sel) => '<option value="' + esc(v) + '"' + (sel ? ' selected' : '') + '>' + esc(label) + '</option>';
   const save = async (patch) => {
     try {
@@ -1770,6 +1773,9 @@ function wireAgentDefaults(bg, key, ag) {
     inp.onchange = async () => { const v = inp.value.trim(); if (!(await save({ [field]: v || null }))) inp.value = cur[field] || ''; };
   };
   const paint = () => {
+    // OpenCode 2 takes the effort on the model (provider/model#effort); OpenCode 1 only on background wakes.
+    const onModel = key === 'opencode' && version >= 2;
+    if (meta) meta.textContent = key !== 'opencode' || version === null ? 'How hard it thinks' : onModel ? 'How hard it thinks. Goes with the model above.' : 'For background wakes. A reopened window keeps ' + adName(key) + '’s last pick.';
     if (models && !models.length) {
       textInput(mBox, 'model', 'provider/model');
       textInput(eBox, 'effort', 'Default');
@@ -1784,24 +1790,29 @@ function wireAgentDefaults(bg, key, ag) {
       (models ? Object.keys(byProvider).map((p) => '<optgroup label="' + esc(p) + '">' + byProvider[p].map((m) => opt(m.id, m.name, m.id === cur.model)).join('') + '</optgroup>').join('') : '<option disabled>Loading models…</option>') +
       '</select>';
     const ef = efforts();
-    eBox.innerHTML = '<select class="sel ad-sel" aria-label="' + esc(adName(key)) + ' effort">' +
+    if (models && onModel && !cur.model) {
+      eBox.innerHTML = '<select class="sel ad-sel" disabled aria-label="' + esc(adName(key)) + ' effort"><option>Pick a model first</option></select>';
+    } else if (models && !ef.length) {
+      // The agent doesn't say which efforts a model has: type one, as the agent names it.
+      textInput(eBox, 'effort', 'e.g. high');
+    } else eBox.innerHTML = '<select class="sel ad-sel" aria-label="' + esc(adName(key)) + ' effort">' +
       opt('', 'Model default', !cur.effort) +
       (cur.effort && !ef.includes(cur.effort) ? opt(cur.effort, cur.effort, true) : '') +
       ef.map((e) => opt(e, e.charAt(0).toUpperCase() + e.slice(1), e === cur.effort)).join('') +
       '</select>';
-    const ms = mBox.firstChild, es = eBox.firstChild;
+    const ms = mBox.firstChild, es = eBox.querySelector('select:not([disabled])');
     ms.onchange = async () => {
       const patch = { model: ms.value || null };
       // An effort the new model doesn't have would be ignored or refused; drop it.
       const m = models && models.find((x) => x.id === ms.value);
-      if (cur.effort && m && !m.efforts.includes(cur.effort)) patch.effort = null;
+      if (cur.effort && m && m.efforts.length && !m.efforts.includes(cur.effort)) patch.effort = null;
       await save(patch);
       paint();
     };
-    es.onchange = async () => { await save({ effort: es.value || null }); paint(); };
+    if (es) es.onchange = async () => { await save({ effort: es.value || null }); paint(); };
   };
   paint();
-  api('/api/agent-models/' + encodeURIComponent(key)).then((r) => { models = (r && r.models) || []; }, () => { models = []; }).then(() => { if (mBox.isConnected) paint(); });
+  api('/api/agent-models/' + encodeURIComponent(key)).then((r) => { models = (r && r.models) || []; version = r && typeof r.version === 'number' ? r.version : null; }, () => { models = []; }).then(() => { if (mBox.isConnected) paint(); });
 }
 function closeSettings() { $('#modal').innerHTML = ''; }
 function relayout() {

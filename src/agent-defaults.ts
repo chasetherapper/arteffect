@@ -1,4 +1,4 @@
-import { execFile } from 'node:child_process';
+import { execFile, execFileSync } from 'node:child_process';
 import { basename } from 'node:path';
 import { readConfig, updateConfig } from './config.js';
 
@@ -29,25 +29,44 @@ export interface AgentModel {
 interface FlagStyle {
   /** The agent's program names, as the first word of a command. */
   programs: RegExp;
-  /** The flags for `d` on this command, or [] where the command takes none. */
-  flags(argv: string[], d: AgentDefaults): string[];
+  /** The flags for `d` on this command, or [] where the command takes none. `major`: the agent's major version. */
+  flags(argv: string[], d: AgentDefaults, major: number | undefined): string[];
   /** Where in argv the flags go. */
   at(argv: string[]): number;
   /** Flags that mean the command already picks its own (a hand-written command wins). */
   own: { model: string[]; effort: string[] };
+  /** The installed version's major number, when it changes the flags. */
+  major?: () => number | undefined;
 }
 
 /**
- * OpenCode: `-m provider/model` works for the TUI (`opencode -s <id>`) and `opencode run`;
- * `--variant <effort>` only for `opencode run`. The TUI remembers the effort last picked for
- * each model, so a window opened by Reconnect keeps that.
+ * OpenCode 2 takes the effort on the model: `-m provider/model#variant`, on the TUI and on
+ * `opencode run`, so an effort needs a model. OpenCode 1: `-m provider/model` on both, and
+ * `--variant <effort>` only on `opencode run` (its TUI remembers the last pick per model).
  */
 const OPENCODE: FlagStyle = {
   programs: /^\.?opencode$/,
   at: (argv) => (argv[1] === 'run' ? 2 : 1),
-  flags: (argv, d) => [...(d.model ? ['-m', d.model] : []), ...(d.effort && argv[1] === 'run' ? ['--variant', d.effort] : [])],
+  flags: (argv, d, major) => {
+    if ((major ?? 1) >= 2) return d.model ? ['-m', d.effort ? `${d.model}#${d.effort}` : d.model] : [];
+    return [...(d.model ? ['-m', d.model] : []), ...(d.effort && argv[1] === 'run' ? ['--variant', d.effort] : [])];
+  },
   own: { model: ['-m', '--model'], effort: ['--variant'] },
+  major: () => openCodeMajor(),
 };
+
+let ocMajor: { v: number | undefined; at: number } | undefined;
+/** The installed OpenCode's major version ("opencode v2.3.2", "1.19.6"), cached for 10 minutes. */
+export function openCodeMajor(exec: (cmd: string, args: string[]) => string = (c, a) => execFileSync(c, a, { encoding: 'utf8', timeout: 10_000, stdio: ['ignore', 'pipe', 'ignore'] }), now = Date.now()): number | undefined {
+  if (ocMajor && now - ocMajor.at < CACHE_MS) return ocMajor.v;
+  let v: number | undefined;
+  try {
+    const m = exec('opencode', ['--version']).match(/(\d+)\.\d+\.\d+/);
+    if (m) v = Number(m[1]);
+  } catch {}
+  ocMajor = { v, at: now };
+  return v;
+}
 
 export const AGENT_FLAGS: Record<string, FlagStyle> = { opencode: OPENCODE };
 
@@ -56,6 +75,7 @@ export const DEFAULTS_AGENTS = Object.keys(AGENT_FLAGS);
 
 /** provider/model ids: letters, digits and . _ : @ + / -, never starting with a dash. */
 const MODEL_RE = /^[A-Za-z0-9][A-Za-z0-9._:@+/-]{0,199}$/;
+const CACHE_MS = 10 * 60_000;
 const EFFORT_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,39}$/;
 
 export function validModel(v: unknown): v is string {
@@ -105,13 +125,15 @@ export function setAgentDefaults(agent: string, patch: { model?: string | null; 
  * aren't the agent's own program (a wrapper script) and flags the command already sets are
  * left alone.
  */
-export function withAgentDefaults(agent: string, argv: string[], all: Record<string, AgentDefaults> = readAgentDefaults()): string[] {
+export function withAgentDefaults(agent: string, argv: string[], all: Record<string, AgentDefaults> = readAgentDefaults(), major?: number): string[] {
   const style = AGENT_FLAGS[agent];
   const d = all[agent];
   if (!style || !d || !argv.length || !style.programs.test(basename(argv[0]))) return argv;
   const has = (names: string[]) => argv.some((a) => names.includes(a) || names.some((n) => n.startsWith('--') && a.startsWith(n + '=')));
   const use: AgentDefaults = { ...(d.model && !has(style.own.model) ? { model: d.model } : {}), ...(d.effort && !has(style.own.effort) ? { effort: d.effort } : {}) };
-  const flags = style.flags(argv, use);
+  // OpenCode 2 carries the effort on -m, so a command that sets its own model keeps its own effort too.
+  if (has(style.own.model)) delete use.effort;
+  const flags = style.flags(argv, use, major ?? style.major?.());
   if (!flags.length) return argv;
   const at = style.at(argv);
   return [...argv.slice(0, at), ...flags, ...argv.slice(at)];
@@ -140,6 +162,15 @@ export function parseOpenCodeModels(out: string): AgentModel[] {
   return models;
 }
 
+/** `opencode models` on OpenCode 2: one provider/model id per line, efforts unknown. */
+export function parseModelIds(out: string): AgentModel[] {
+  return out
+    .split('\n')
+    .map((l) => l.trim())
+    .filter(validModel)
+    .map((id) => ({ id, name: id.slice(id.indexOf('/') + 1), provider: id.slice(0, id.indexOf('/')), efforts: [] }));
+}
+
 type Exec = (cmd: string, args: string[]) => Promise<string>;
 const run: Exec = (cmd, args) =>
   new Promise((resolve, reject) =>
@@ -147,7 +178,6 @@ const run: Exec = (cmd, args) =>
   );
 
 const cache = new Map<string, { at: number; models: AgentModel[] }>();
-const CACHE_MS = 10 * 60_000;
 
 /**
  * The models the agent can use now (its signed-in providers), asked of the agent itself.
@@ -157,14 +187,19 @@ export async function agentModels(agent: string, exec: Exec = run, now = Date.no
   if (agent !== 'opencode') return [];
   const hit = cache.get(agent);
   if (hit && now - hit.at < CACHE_MS) return hit.models;
+  // OpenCode 1 lists efforts with --verbose (--pure: don't load plugins, ours polls for
+  // comments, just to list models). OpenCode 2 refuses both flags and lists bare ids.
+  const tries: [string[], (out: string) => AgentModel[]][] = [
+    [['models', '--verbose', '--pure'], parseOpenCodeModels],
+    [['models', '--verbose'], parseOpenCodeModels],
+    [['models'], parseModelIds],
+  ];
   let models: AgentModel[] = [];
-  try {
-    // --pure: don't load plugins (ours polls for comments) just to list models.
-    models = parseOpenCodeModels(await exec('opencode', ['models', '--verbose', '--pure']));
-  } catch {
+  for (const [args, parse] of tries) {
     try {
-      models = parseOpenCodeModels(await exec('opencode', ['models', '--verbose']));
+      models = parse(await exec('opencode', args));
     } catch {}
+    if (models.length) break;
   }
   if (models.length) cache.set(agent, { at: now, models });
   return models;
