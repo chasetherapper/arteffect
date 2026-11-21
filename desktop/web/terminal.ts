@@ -14,7 +14,9 @@ const dark = matchMedia('(prefers-color-scheme: dark)').matches;
 const term = new Terminal({
   allowProposedApi: true,
   cursorBlink: true,
-  fontFamily: '"JetBrains Mono", "Fira Code", "DejaVu Sans Mono", ui-monospace, monospace',
+  // Spike: the font stack from the user's tty7 config, plus the Nerd Font symbols
+  // (Doom's icons). A font setting comes with M1 settings.
+  fontFamily: 'Hack, "Symbols Nerd Font Mono", "Maple Mono NF CN", "DejaVu Sans Mono", "Noto Sans CJK SC", "Noto Color Emoji", monospace',
   fontSize: 13,
   scrollback: 10000,
   theme: dark ? { background: '#141413', foreground: '#ececea' } : { background: '#fbfbfa', foreground: '#1f1f1e', cursor: '#1f1f1e', selectionBackground: '#c9cdf5' },
