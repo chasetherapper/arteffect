@@ -42,7 +42,7 @@
     },
     {
       "id": "c82383f567b9",
-      "status": "addressed",
+      "status": "open",
       "version": "c2a13b5cc40ceedec02cc20ca2f786309ad6a6b8",
       "anchor": {
         "page": "states",
@@ -75,11 +75,19 @@
           },
           "body": "Tuned **Atmospheric Loom** so the motion reads clearly within a second or two while staying calm and organic—switched from slow micro-drifts to wider, three-beat elliptical currents with subtle stretch, rotation, and opacity swell (6.4s / 8.2s / 9.7s) plus slightly crisper contrast beneath the frosted vellum.",
           "at": "2026-11-21T14:50:12.324Z"
+        },
+        {
+          "id": "755cfc29396d",
+          "author": {
+            "kind": "person",
+            "name": "chasetherapper"
+          },
+          "body": "okay, can we refine this to feel a little more whimsical",
+          "at": "2026-11-21T14:50:34.014Z"
         }
       ],
       "createdAt": "2026-11-21T14:49:32.765Z",
-      "updatedAt": "2026-11-21T14:50:12.324Z",
-      "addressedIn": "e444b673ce18bd7ee4bb8644fac3d30857920511"
+      "updatedAt": "2026-11-21T14:50:34.014Z"
     }
   ]
 }
