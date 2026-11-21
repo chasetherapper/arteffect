@@ -394,9 +394,8 @@ async function main() {
   if (bench && current) {
     if (bench.split) {
       await current.active.ready;
+      current.active.trace = [];
       await new Promise((r) => setTimeout(r, 800));
-      current.active.send('seq 100\r'); // some scrollback, as a real shell has
-      await new Promise((r) => setTimeout(r, 500));
       split('row');
       await current.active.ready;
       await new Promise((r) => setTimeout(r, 1500 + bench.hold)); // hold: time for a screenshot
@@ -411,10 +410,15 @@ async function main() {
   }
 }
 
-/** The scrollbars xterm drew in each pane, and whether they show (smoke tests of the chrome). */
+/** Per pane: whether it shows its end, and the scrollbars xterm drew and whether they show
+ * (smoke tests of the chrome). */
 function edges() {
   return leaves(current!.root).map((p) => ({
     pane: p.pane,
+    atBottom: p.term.buffer.active.viewportY === p.term.buffer.active.baseY,
+    viewportY: p.term.buffer.active.viewportY,
+    baseY: p.term.buffer.active.baseY,
+    trace: [...(p.trace ?? []), `report @${Math.round(performance.now())}`],
     bars: [...p.el.querySelectorAll<HTMLElement>('.scrollbar, .xterm-viewport')].map((el) => {
       const cs = getComputedStyle(el);
       const r = el.getBoundingClientRect();

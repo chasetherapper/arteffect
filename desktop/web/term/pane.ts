@@ -45,6 +45,8 @@ export class Pane {
   private markOpen!: () => void;
   /** Resolves once the pane is attached and taking input. */
   readonly ready = new Promise<void>((r) => (this.markOpen = r));
+  /** Bench mode: what arrived and where the view was after (tag, bytes, viewportY/baseY). */
+  trace: string[] | null = null;
   /** Every output chunk also goes here (bench mode watches for markers). */
   onOutput: ((bytes: Uint8Array) => void) | null = null;
 
@@ -86,8 +88,12 @@ export class Pane {
       if (!this.exited) invoke('term_input_bytes', { view: this.view, bytes: Array.from(s, (c) => c.charCodeAt(0) & 0xff) }).catch(() => {});
     });
     this.term.onResize(({ cols, rows }) => {
+      this.trace?.push(`resize ${cols}x${rows} → ${this.term.buffer.active.viewportY}/${this.term.buffer.active.baseY}`);
       if (this.opened) invoke('term_resize', { view: this.view, cols, rows }).catch(() => {});
     });
+    this.el.addEventListener('wheel', (e) => this.trace?.push(`wheel dy=${e.deltaY} @${Math.round(performance.now())}`), { capture: true, passive: true });
+    this.el.addEventListener('pointerenter', () => this.trace?.push(`pointer enters @${Math.round(performance.now())}`));
+    this.term.onScroll((y) => this.trace?.push(`scroll → ${y}/${this.term.buffer.active.baseY} @${Math.round(performance.now())}`));
     this.term.onTitleChange((t) => {
       this.title = t;
       this.hooks.title(this);
@@ -124,6 +130,18 @@ export class Pane {
   private message(buf: ArrayBuffer) {
     const u8 = new Uint8Array(buf);
     const view = new DataView(buf);
+    if (this.trace) {
+      const b = () => this.term.buffer.active;
+      const at = () => `${b().viewportY}/${b().baseY}`;
+      const tag = u8[0];
+      // Queued after this message's own write (below), so it sees the result; and a frame later.
+      queueMicrotask(() =>
+        this.term.write('', () => {
+          this.trace?.push(`tag${tag} ${u8.length - 1}B → ${at()} ${this.term.cols}x${this.term.rows} @${Math.round(performance.now())}`);
+          requestAnimationFrame(() => this.trace?.push(`  next frame → ${at()}`));
+        }),
+      );
+    }
     switch (u8[0]) {
       case 0: {
         const bytes = u8.subarray(1);
@@ -131,6 +149,12 @@ export class Pane {
         this.onOutput?.(bytes);
         break;
       }
+      case 4:
+        // A fresh drawing (after attach, a resize, a full-screen program's exit). It
+        // rewrites history and screen from a reset; xterm can be left scrolled up
+        // partway through it, so show the end, as the pane does.
+        this.term.write(u8.subarray(1), () => this.term.scrollToBottom());
+        break;
       case 2:
         this.exited = true;
         this.hooks.exit(this);

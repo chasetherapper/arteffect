@@ -11,7 +11,8 @@
 //!
 //! Channel messages are one tag byte then a payload:
 //! `0` output bytes, `1` size echo (`cols:u16 rows:u16` LE), `2` exited
-//! (`code:i32` LE), `3` attached (`pane:u64` LE; the page resets before replay).
+//! (`code:i32` LE), `3` attached (`pane:u64` LE; the page resets before replay),
+//! `4` a fresh drawing from the mirror (reset + history + screen; the page shows its end).
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -280,7 +281,7 @@ fn forward(orx: mpsc::Receiver<DaemonMsg>, ch: Channel<InvokeResponseBody>, at: 
         send(std::mem::replace(batch, Vec::with_capacity(64 * 1024)))
     };
     let draw = |mirror: &Mirror| -> bool {
-        let mut m = vec![0u8];
+        let mut m = vec![4u8];
         m.extend_from_slice(&mirror.draw());
         send(m)
     };

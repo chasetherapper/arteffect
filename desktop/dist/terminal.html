@@ -33,14 +33,10 @@
   .pane { position: relative; display: flex; flex: 1 1 0; min-width: 0; min-height: 0; }
   .pane.active::after { content: ''; position: absolute; inset: 0; border-top: 2px solid var(--accent); pointer-events: none; opacity: .7; }
   .xterm-host { flex: 1; min-width: 0; min-height: 0; padding: 4px 0 0 6px; box-sizing: border-box; overflow: hidden; }
-  /* xterm 6 scrolls with its own (fading) scrollbar; its native viewport is overflow-y: scroll,
-     which WebKitGTK draws as a permanent bar. And a terminal never scrolls sideways: a pane
-     briefly narrower than its grid (mid-split, before the refit) mustn't grow a bar. */
-  .xterm .xterm-viewport { scrollbar-width: none; }
-  .xterm .xterm-viewport::-webkit-scrollbar { display: none; }
+  /* A terminal never scrolls sideways: a pane briefly narrower than its grid (mid-split,
+     before the refit) mustn't grow a bar. */
   .xterm .xterm-scrollable-element > .scrollbar.horizontal { display: none; }
-  /* Like tty7: the scrollbar shows only under the mouse (xterm's own fade-out doesn't
-     always run in WebKitGTK, leaving a bar beside a pane with a line of history). */
+  /* Like tty7: the scrollbar shows only under the mouse. */
   .pane:not(:hover) .xterm .xterm-scrollable-element > .scrollbar.vertical { opacity: 0; pointer-events: none; }
 </style>
 </head>
