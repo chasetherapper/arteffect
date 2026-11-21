@@ -9,7 +9,8 @@ import { readConfig, updateConfig } from './config.js';
  * truth for everything else. Leaving a field unset keeps the agent's own default.
  *
  * Stored in the config file as `agents: { opencode: { model, effort } }`. Only agents in
- * AGENT_FLAGS can take them; adding Claude Code or Codex later means adding an entry there.
+ * AGENT_FLAGS can take them. Cursor isn't there: arteffect never starts a Cursor session
+ * (its hooks hand comments to the one already open), so Cursor keeps its own pick.
  */
 export interface AgentDefaults {
   /** The agent's model id, e.g. "anthropic/claude-sonnet-4-5" for OpenCode (provider/model). */
@@ -69,18 +70,42 @@ export function openCodeMajor(exec: (cmd: string, args: string[]) => string = (c
   return v;
 }
 
-export const AGENT_FLAGS: Record<string, FlagStyle> = { opencode: OPENCODE };
+/** Claude Code: `--model <alias or full name>` and `--effort <level>`, on every command. */
+const CLAUDE: FlagStyle = {
+  programs: /^claude(-[\w-]+)?$/,
+  at: () => 1,
+  flags: (_argv, d) => [...(d.model ? ['--model', d.model] : []), ...(d.effort ? ['--effort', d.effort] : [])],
+  own: { model: ['--model'], effort: ['--effort'] },
+};
+
+/**
+ * Codex: `-m <model>` and the effort as a config override, `-c model_reasoning_effort="high"`,
+ * after the subcommands (`codex exec resume <id>` takes them before the id).
+ */
+const CODEX: FlagStyle = {
+  programs: /^codex$/,
+  at: (argv) => {
+    let i = 1;
+    while (i < argv.length && ['exec', 'e', 'resume'].includes(argv[i])) i++;
+    return i;
+  },
+  flags: (_argv, d) => [...(d.model ? ['-m', d.model] : []), ...(d.effort ? ['-c', `model_reasoning_effort="${d.effort}"`] : [])],
+  own: { model: ['-m', '--model'], effort: [] },
+};
+
+export const AGENT_FLAGS: Record<string, FlagStyle> = { 'claude-code': CLAUDE, codex: CODEX, opencode: OPENCODE };
 
 /** Agents whose model and effort can be set, for Settings. */
 export const DEFAULTS_AGENTS = Object.keys(AGENT_FLAGS);
 
-/** provider/model ids: letters, digits and . _ : @ + / -, never starting with a dash. */
-const MODEL_RE = /^[A-Za-z0-9][A-Za-z0-9._:@+/-]{0,199}$/;
+/** Model ids: letters, digits and . _ : @ + / [ ] -, never starting with a dash. */
+const MODEL_RE = /^[A-Za-z0-9][A-Za-z0-9._:@+/[\]-]{0,199}$/;
 const CACHE_MS = 10 * 60_000;
 const EFFORT_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,39}$/;
 
-export function validModel(v: unknown): v is string {
-  return typeof v === 'string' && MODEL_RE.test(v) && v.includes('/');
+/** A model id `agent` could take; OpenCode's are provider/model. */
+export function validModel(v: unknown, agent = 'opencode'): v is string {
+  return typeof v === 'string' && MODEL_RE.test(v) && (agent !== 'opencode' || v.includes('/'));
 }
 export function validEffort(v: unknown): v is string {
   return typeof v === 'string' && EFFORT_RE.test(v);
@@ -95,7 +120,7 @@ export function readAgentDefaults(): Record<string, AgentDefaults> {
     if (!AGENT_FLAGS[agent] || !v || typeof v !== 'object') continue;
     const d: AgentDefaults = {};
     const { model, effort } = v as Record<string, unknown>;
-    if (validModel(model)) d.model = model;
+    if (validModel(model, agent)) d.model = model;
     if (validEffort(effort)) d.effort = effort;
     if (d.model || d.effort) out[agent] = d;
   }
@@ -105,7 +130,7 @@ export function readAgentDefaults(): Record<string, AgentDefaults> {
 /** Sets one agent's defaults. null or '' clears a field; undefined leaves it. */
 export function setAgentDefaults(agent: string, patch: { model?: string | null; effort?: string | null }): Record<string, AgentDefaults> {
   if (!AGENT_FLAGS[agent]) throw new Error(`Can't set a model for ${agent}`);
-  if (patch.model && !validModel(patch.model)) throw new Error('Model must look like provider/model');
+  if (patch.model && !validModel(patch.model, agent)) throw new Error(agent === 'opencode' ? 'Model must look like provider/model' : 'Not a model name');
   if (patch.effort && !validEffort(patch.effort)) throw new Error('Not an effort level');
   const all = readAgentDefaults();
   const cur: AgentDefaults = { ...all[agent] };
@@ -168,7 +193,7 @@ export function parseModelIds(out: string): AgentModel[] {
   return out
     .split('\n')
     .map((l) => l.trim())
-    .filter(validModel)
+    .filter((l) => validModel(l))
     .map((id) => ({ id, name: id.slice(id.indexOf('/') + 1), provider: id.slice(0, id.indexOf('/')), efforts: [] }));
 }
 
@@ -184,21 +209,52 @@ const cache = new Map<string, { at: number; models: AgentModel[] }>();
  * The models the agent can use now (its signed-in providers), asked of the agent itself.
  * [] when the agent isn't installed or won't say; Settings then takes a typed id.
  */
+/** Claude Code has no command that lists models: its aliases, which follow the latest of each. */
+const CLAUDE_EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
+export const CLAUDE_MODELS: AgentModel[] = [
+  { id: 'fable', name: 'Fable (latest)', provider: 'anthropic', efforts: CLAUDE_EFFORTS },
+  { id: 'opus', name: 'Opus (latest)', provider: 'anthropic', efforts: CLAUDE_EFFORTS },
+  { id: 'sonnet', name: 'Sonnet (latest)', provider: 'anthropic', efforts: CLAUDE_EFFORTS },
+  { id: 'haiku', name: 'Haiku (latest)', provider: 'anthropic', efforts: CLAUDE_EFFORTS },
+];
+
+/** `codex debug models`: the catalog as JSON; models it shows in its own picker, with their efforts. */
+export function parseCodexModels(out: string): AgentModel[] {
+  let d: unknown;
+  try {
+    d = JSON.parse(out);
+  } catch {
+    return [];
+  }
+  const list = d && typeof d === 'object' && Array.isArray((d as { models?: unknown }).models) ? (d as { models: unknown[] }).models : [];
+  const models: AgentModel[] = [];
+  for (const m of list as Record<string, unknown>[]) {
+    if (!m || typeof m !== 'object' || !validModel(m.slug, 'codex') || (m.visibility && m.visibility !== 'list')) continue;
+    const levels = Array.isArray(m.supported_reasoning_levels) ? (m.supported_reasoning_levels as { effort?: unknown }[]) : [];
+    models.push({ id: m.slug, name: typeof m.display_name === 'string' ? m.display_name : m.slug, provider: 'openai', efforts: levels.map((l) => l?.effort).filter(validEffort) });
+  }
+  return models;
+}
+
 export async function agentModels(agent: string, exec: Exec = run, now = Date.now()): Promise<AgentModel[]> {
-  if (agent !== 'opencode') return [];
+  if (agent === 'claude-code') return CLAUDE_MODELS;
+  if (agent !== 'opencode' && agent !== 'codex') return [];
   const hit = cache.get(agent);
   if (hit && now - hit.at < CACHE_MS) return hit.models;
   // OpenCode 1 lists efforts with --verbose (--pure: don't load plugins, ours polls for
   // comments, just to list models). OpenCode 2 refuses both flags and lists bare ids.
-  const tries: [string[], (out: string) => AgentModel[]][] = [
-    [['models', '--verbose', '--pure'], parseOpenCodeModels],
-    [['models', '--verbose'], parseOpenCodeModels],
-    [['models'], parseModelIds],
-  ];
+  const tries: [string, string[], (out: string) => AgentModel[]][] =
+    agent === 'codex'
+      ? [['codex', ['debug', 'models'], parseCodexModels]]
+      : [
+          ['opencode', ['models', '--verbose', '--pure'], parseOpenCodeModels],
+          ['opencode', ['models', '--verbose'], parseOpenCodeModels],
+          ['opencode', ['models'], parseModelIds],
+        ];
   let models: AgentModel[] = [];
-  for (const [args, parse] of tries) {
+  for (const [cmd, args, parse] of tries) {
     try {
-      models = parse(await exec('opencode', args));
+      models = parse(await exec(cmd, args));
     } catch {}
     if (models.length) break;
   }

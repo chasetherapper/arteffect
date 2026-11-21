@@ -705,6 +705,7 @@ export const APP_HTML = /* html */ `<!doctype html>
   .sw input.ad-inp::after { content: none; }
   .sw input.ad-inp:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   .ad-name { display: flex; align-items: center; gap: 8px; }
+  .ad-note { margin: 10px 0 0; color: var(--soft); font-size: 12px; line-height: 1.4; }
 
   @media (max-width: 760px) {
     body { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
@@ -1700,7 +1701,7 @@ async function openSettings() {
       '</select></div>' +
       '<label class="sw"><span class="t"><span>Open a window when a comment wakes an agent</span><span class="meta">Otherwise it picks up in the background. For exhibits set to wake on new comments.</span></span><input type="checkbox" role="switch" data-wakevisible' + (ag.wakeVisible ? ' checked' : '') + '></label>' +
     '</section>' : '') +
-    (ag && ag.defaults && Object.keys(ag.defaults).length ? '<section><h3>Agent defaults</h3>' + Object.keys(ag.defaults).map(adRows).join('') + '</section>' : '') +
+    (ag && ag.defaults && Object.keys(ag.defaults).length ? '<section><h3>Agent defaults</h3>' + Object.keys(ag.defaults).map(adRows).join('') + '<p class="ad-note">Cursor keeps the model you pick in Cursor: arteffect hands it comments in the session you have open and never starts one.</p></section>' : '') +
     (APP && appSettings ? '<section><h3>Notifications</h3>' +
       sw('replies', 'When an agent replies to a comment', 'Only while the window is in the background') +
       sw('exhibits', 'When an agent makes a new exhibit', 'Opens it when you come back') +
@@ -1790,7 +1791,7 @@ function wireAgentDefaults(bg, key, ag) {
     mBox.innerHTML = '<select class="sel ad-sel" aria-label="' + esc(adName(key)) + ' model">' +
       opt('', adName(key) + '’s default', !cur.model) +
       (cur.model && !known ? opt(cur.model, cur.model, true) : '') +
-      (models ? Object.keys(byProvider).map((p) => '<optgroup label="' + esc(p) + '">' + byProvider[p].map((m) => opt(m.id, m.name, m.id === cur.model)).join('') + '</optgroup>').join('') : '<option disabled>Loading models…</option>') +
+      (models ? Object.keys(byProvider).map((p) => '<optgroup label="' + esc(p) + '">' + byProvider[p].map((m) => opt(m.id, m.name, m.id === cur.model)).join('') + '</optgroup>').join('') + opt('__other', 'Other…', false) : '<option disabled>Loading models…</option>') +
       '</select>';
     const ef = efforts();
     if (models && onModel && !cur.model) {
@@ -1801,10 +1802,12 @@ function wireAgentDefaults(bg, key, ag) {
     } else eBox.innerHTML = '<select class="sel ad-sel" aria-label="' + esc(adName(key)) + ' effort">' +
       opt('', 'Model default', !cur.effort) +
       (cur.effort && !ef.includes(cur.effort) ? opt(cur.effort, cur.effort, true) : '') +
-      ef.map((e) => opt(e, e.charAt(0).toUpperCase() + e.slice(1), e === cur.effort)).join('') +
+      ef.map((e) => opt(e, e === 'xhigh' ? 'Extra high' : e.charAt(0).toUpperCase() + e.slice(1), e === cur.effort)).join('') +
       '</select>';
     const ms = mBox.firstChild, es = eBox.querySelector('select:not([disabled])');
     ms.onchange = async () => {
+      // A model the agent didn't list, by its full name.
+      if (ms.value === '__other') { textInput(mBox, 'model', key === 'opencode' ? 'provider/model' : 'Model name'); mBox.firstChild.focus(); return; }
       const patch = { model: ms.value || null };
       // An effort the new model doesn't have would be ignored or refused; drop it.
       const m = models && models.find((x) => x.id === ms.value);
