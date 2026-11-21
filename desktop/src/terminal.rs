@@ -26,8 +26,20 @@ use tauri::ipc::{Channel, InvokeResponseBody};
 use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindowBuilder};
 use tty7_core::client::{DaemonMsg, PaneClient, PaneInput, PaneOutput, ShellSpec, WinSize};
 
-/// The label of the terminal window, and the only webview allowed to drive panes.
+/// The label of the separate terminal window (when the main window shows only the viewer).
 pub const WINDOW: &str = "terminal";
+
+/// Windows whose page may drive panes: the terminal window, and the main window when it
+/// is the workbench (terminals + exhibit dock, D27). Either way only the app's own page,
+/// never the viewer's http origin.
+fn check(window: &tauri::WebviewWindow) -> Result<(), String> {
+    let own_page = window.url().is_ok_and(|u| u.scheme() == "tauri" || u.host_str() == Some("tauri.localhost"));
+    if (window.label() == WINDOW || window.label() == "main") && own_page {
+        Ok(())
+    } else {
+        Err("terminal commands are only for the app's terminal page".into())
+    }
+}
 
 /// Panes this app spawns carry this owner, so a relaunch finds them again.
 const OWNER: &str = "arteffect-desktop";
@@ -83,10 +95,6 @@ fn size(cols: u16, rows: u16) -> WinSize {
     WinSize { cols: cols.max(2), rows: rows.max(1), cell_w: 0, cell_h: 0 }
 }
 
-fn check(label: &str) -> Result<(), String> {
-    if label == WINDOW { Ok(()) } else { Err("terminal commands are only for the terminal window".into()) }
-}
-
 /// Start the daemon if it isn't running.
 fn ensure_daemon() -> Result<(), String> {
     let bin = arteffect_session::session_bin().ok_or_else(|| {
@@ -130,8 +138,8 @@ fn connect(pane: Option<u64>, cwd_of: Option<u64>, at: WinSize) -> Result<(PaneI
 /// those in its saved layout, and any others (they become tabs, so no shell is left
 /// unreachable). The page keys its saved layout by the dir: pane ids are per daemon.
 #[tauri::command]
-pub async fn term_panes(window: tauri::Window) -> Result<serde_json::Value, String> {
-    check(window.label())?;
+pub async fn term_panes(window: tauri::WebviewWindow) -> Result<serde_json::Value, String> {
+    check(&window)?;
     tauri::async_runtime::spawn_blocking(|| {
         ensure_daemon()?;
         let panes = PaneClient::local().list().map_err(|e| format!("list panes: {e}"))?;
@@ -156,7 +164,7 @@ pub async fn term_panes(window: tauri::Window) -> Result<serde_json::Value, Stri
 #[allow(clippy::too_many_arguments)]
 pub async fn term_open(
     app: AppHandle,
-    window: tauri::Window,
+    window: tauri::WebviewWindow,
     view: u32,
     pane: Option<u64>,
     cwd_of: Option<u64>,
@@ -164,8 +172,8 @@ pub async fn term_open(
     rows: u16,
     on_event: Channel<InvokeResponseBody>,
 ) -> Result<serde_json::Value, String> {
+    check(&window)?;
     let label = window.label().to_string();
-    check(&label)?;
     let at = size(cols, rows);
     let (input, output, reattached) = tauri::async_runtime::spawn_blocking(move || connect(pane, cwd_of, at))
         .await
@@ -231,8 +239,8 @@ pub async fn term_open(
 
 /// Drop a view: detach (the shell lives on), or with `kill`, end the pane's shell.
 #[tauri::command]
-pub fn term_close(app: AppHandle, window: tauri::Window, view: u32, kill: bool) -> Result<(), String> {
-    check(window.label())?;
+pub fn term_close(app: AppHandle, window: tauri::WebviewWindow, view: u32, kill: bool) -> Result<(), String> {
+    check(&window)?;
     let tx = app.state::<Terms>().live.lock().unwrap().remove(&(window.label().to_string(), view));
     if let Some(tx) = tx {
         let _ = tx.send(if kill { Cmd::Kill } else { Cmd::Detach });
@@ -243,7 +251,7 @@ pub fn term_close(app: AppHandle, window: tauri::Window, view: u32, kill: bool) 
 /// The last pane closed: close the window (the page has no window permissions).
 #[tauri::command]
 pub fn term_close_window(window: tauri::WebviewWindow) -> Result<(), String> {
-    check(window.label())?;
+    check(&window)?;
     window.close().map_err(|e| e.to_string())
 }
 
@@ -374,36 +382,36 @@ fn forward(orx: mpsc::Receiver<DaemonMsg>, ch: Channel<InvokeResponseBody>, at: 
     }
 }
 
-fn send(app: &AppHandle, label: &str, view: u32, cmd: Cmd) -> Result<(), String> {
-    check(label)?;
+fn send(app: &AppHandle, window: &tauri::WebviewWindow, view: u32, cmd: Cmd) -> Result<(), String> {
+    check(window)?;
     let live = app.state::<Terms>();
     let live = live.live.lock().unwrap();
-    let tx = live.get(&(label.to_string(), view)).ok_or("no pane attached")?;
+    let tx = live.get(&(window.label().to_string(), view)).ok_or("no pane attached")?;
     tx.send(cmd).map_err(|_| "pane connection closed".to_string())
 }
 
 // Sync commands run in the order the page sends them, which keeps typing in order.
 #[tauri::command]
-pub fn term_input(app: AppHandle, window: tauri::Window, view: u32, data: String) -> Result<(), String> {
-    send(&app, window.label(), view, Cmd::Input(data.into_bytes()))
+pub fn term_input(app: AppHandle, window: tauri::WebviewWindow, view: u32, data: String) -> Result<(), String> {
+    send(&app, &window, view, Cmd::Input(data.into_bytes()))
 }
 
 /// xterm's `onBinary` (some mouse reports): one byte per char code.
 #[tauri::command]
-pub fn term_input_bytes(app: AppHandle, window: tauri::Window, view: u32, bytes: Vec<u8>) -> Result<(), String> {
-    send(&app, window.label(), view, Cmd::Input(bytes))
+pub fn term_input_bytes(app: AppHandle, window: tauri::WebviewWindow, view: u32, bytes: Vec<u8>) -> Result<(), String> {
+    send(&app, &window, view, Cmd::Input(bytes))
 }
 
 #[tauri::command]
-pub fn term_resize(app: AppHandle, window: tauri::Window, view: u32, cols: u16, rows: u16) -> Result<(), String> {
-    send(&app, window.label(), view, Cmd::Resize(size(cols, rows)))
+pub fn term_resize(app: AppHandle, window: tauri::WebviewWindow, view: u32, cols: u16, rows: u16) -> Result<(), String> {
+    send(&app, &window, view, Cmd::Resize(size(cols, rows)))
 }
 
 /// Ctrl+Shift+F12 on the page: save its state (scroll positions, scrollbars, recent
 /// events per pane) as `diagnostics-<unix time>.json` in the session dir; returns the path.
 #[tauri::command]
-pub fn term_diagnose(window: tauri::Window, report: serde_json::Value) -> Result<String, String> {
-    check(window.label())?;
+pub fn term_diagnose(window: tauri::WebviewWindow, report: serde_json::Value) -> Result<String, String> {
+    check(&window)?;
     let dir = arteffect_session::dir().ok_or("no session dir")?;
     let secs = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
     let path = dir.join(format!("diagnostics-{secs}.json"));
@@ -415,8 +423,8 @@ pub fn term_diagnose(window: tauri::Window, report: serde_json::Value) -> Result
 /// `ARTEFFECT_TERM_BENCH=<file>` the page times keystroke round trips and `cat <file>`
 /// (`ARTEFFECT_TERM_BENCH_ROUNDS`, default 3), then reports here.
 #[tauri::command]
-pub fn term_bench_config(window: tauri::Window) -> Result<Option<serde_json::Value>, String> {
-    check(window.label())?;
+pub fn term_bench_config(window: tauri::WebviewWindow) -> Result<Option<serde_json::Value>, String> {
+    check(&window)?;
     let Some(file) = std::env::var_os("ARTEFFECT_TERM_BENCH") else { return Ok(None) };
     let rounds: u32 = std::env::var("ARTEFFECT_TERM_BENCH_ROUNDS").ok().and_then(|r| r.parse().ok()).unwrap_or(3);
     // ARTEFFECT_TERM_BENCH_SPLIT=1: split first, and report what's drawn along each pane's edge.
@@ -427,8 +435,8 @@ pub fn term_bench_config(window: tauri::Window) -> Result<Option<serde_json::Val
 
 /// Prints the report (and writes it to `ARTEFFECT_TERM_BENCH_OUT` if set), then quits.
 #[tauri::command]
-pub fn term_bench_report(app: AppHandle, window: tauri::Window, report: serde_json::Value) -> Result<(), String> {
-    check(window.label())?;
+pub fn term_bench_report(app: AppHandle, window: tauri::WebviewWindow, report: serde_json::Value) -> Result<(), String> {
+    check(&window)?;
     let text = serde_json::to_string_pretty(&report).unwrap_or_default();
     eprintln!("terminal bench: {text}");
     if let Some(out) = std::env::var_os("ARTEFFECT_TERM_BENCH_OUT") {

@@ -28,6 +28,9 @@ struct State {
     unread: Mutex<i64>,
     agents: Mutex<Vec<watch::Agent>>,
     tray: Mutex<Option<TrayIcon>>,
+    /// The main window is the workbench (D27): the terminal page, with the viewer docked
+    /// in it. Otherwise it shows the viewer alone, as before.
+    workbench: bool,
 }
 
 fn main() {
@@ -36,10 +39,11 @@ fn main() {
     if let Err(e) = arteffect_session::isolate(None) {
         eprintln!("terminal sessions unavailable: {e:#}");
     }
+    let workbench = wants_terminal(&std::env::args().collect::<Vec<_>>());
     tauri::Builder::default()
         // A second launch (e.g. `arteffect-desktop <exhibit>`) focuses this one instead.
         .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
-            if wants_terminal(&argv) {
+            if wants_terminal(&argv) && !app.state::<State>().workbench {
                 terminal::open_window(app);
                 return;
             }
@@ -49,13 +53,14 @@ fn main() {
             }
         }))
         .plugin(tauri_plugin_notification::init())
-        .manage(State::default())
+        .manage(State { workbench, ..State::default() })
         .manage(terminal::Terms::default())
         .invoke_handler(tauri::generate_handler![
             terminal::term_open,
             terminal::term_panes,
             terminal::term_close,
             terminal::term_close_window,
+            dock_viewer,
             terminal::term_diagnose,
             terminal::term_input,
             terminal::term_input_bytes,
@@ -63,21 +68,27 @@ fn main() {
             terminal::term_bench_config,
             terminal::term_bench_report
         ])
-        .setup(|app| {
+        .setup(move |app| {
             let handle = app.handle().clone();
             stop_server_on_signals(&handle);
             *app.state::<State>().pending.lock().unwrap() = exhibit_arg(&std::env::args().collect::<Vec<_>>());
-            let builder = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
+            let page = if workbench { "terminal.html" } else { "index.html" };
+            let builder = WebviewWindowBuilder::new(app, "main", WebviewUrl::App(page.into()))
                 .title("arteffect")
                 .inner_size(1280.0, 820.0)
                 .min_inner_size(640.0, 420.0);
             // On macOS the viewer draws its own top bar under the window buttons,
-            // so tabs and actions share one row (see VIEWER_QUERY).
+            // so tabs and actions share one row (see VIEWER_QUERY). The workbench
+            // has its own tab bar there, under a normal title bar.
             #[cfg(target_os = "macos")]
-            let builder = builder
-                .title_bar_style(tauri::TitleBarStyle::Overlay)
-                .hidden_title(true)
-                .traffic_light_position(tauri::LogicalPosition::new(16.0, 22.0));
+            let builder = if workbench {
+                builder
+            } else {
+                builder
+                    .title_bar_style(tauri::TitleBarStyle::Overlay)
+                    .hidden_title(true)
+                    .traffic_light_position(tauri::LogicalPosition::new(16.0, 22.0))
+            };
             let win = builder
                 .on_navigation(|url| {
                     if is_local(url) {
@@ -97,10 +108,6 @@ fn main() {
                 Ok(r) => r?,
                 Err(_) => eprintln!("No system tray available; continuing without it."),
             }
-            if wants_terminal(&std::env::args().collect::<Vec<_>>()) {
-                terminal::open_window(&handle);
-            }
-
             std::thread::spawn(move || match server::connect() {
                 Ok(s) => {
                     let url = s.url.clone();
@@ -108,9 +115,12 @@ fn main() {
                     let state = handle.state::<State>();
                     *state.server.lock().unwrap() = Some(s);
                     *state.url.lock().unwrap() = Some(url.clone());
-                    let hash = state.pending.lock().unwrap().take().map(|id| format!("#/{id}")).unwrap_or_default();
-                    if let Ok(u) = Url::parse(&format!("{url}/{VIEWER_QUERY}{hash}")) {
-                        let _ = win.navigate(u);
+                    // The workbench page asks for the viewer itself (dock_viewer).
+                    if !state.workbench {
+                        let hash = state.pending.lock().unwrap().take().map(|id| format!("#/{id}")).unwrap_or_default();
+                        if let Ok(u) = Url::parse(&format!("{url}/{VIEWER_QUERY}{hash}")) {
+                            let _ = win.navigate(u);
+                        }
                     }
                     let h = handle.clone();
                     watch::run(url, move |ev| on_event(&h, ev));
@@ -129,8 +139,8 @@ fn main() {
                 api.prevent_close();
                 let _ = window.hide();
             }
-            // The terminal window closing detaches its pane; the shell lives on.
-            WindowEvent::Destroyed if window.label() == terminal::WINDOW => {
+            // A window with terminals closing detaches its panes; the shells live on.
+            WindowEvent::Destroyed if window.label() == terminal::WINDOW || window.label() == "main" => {
                 terminal::window_gone(window.app_handle(), window.label());
             }
             WindowEvent::Focused(true) if window.label() == "main" => {
@@ -236,6 +246,19 @@ fn wants_terminal(argv: &[String]) -> bool {
     argv.iter().skip(1).any(|a| a == "--terminal") || std::env::var_os("ARTEFFECT_TERMINAL").is_some_and(|v| v == "1")
 }
 
+/// The workbench page's exhibit dock: the viewer's URL once it's up (None while it
+/// starts), and an exhibit to open first (from the command line or a notification).
+#[tauri::command]
+fn dock_viewer(app: AppHandle, window: tauri::WebviewWindow) -> Result<serde_json::Value, String> {
+    let state = app.state::<State>();
+    if !state.workbench || window.label() != "main" {
+        return Ok(serde_json::json!({ "workbench": false }));
+    }
+    let url = state.url.lock().unwrap().clone().map(|u| format!("{u}/?app=desktop&dock=1"));
+    let open = if url.is_some() { state.pending.lock().unwrap().take() } else { None };
+    Ok(serde_json::json!({ "workbench": true, "url": url, "open": open }))
+}
+
 fn show(app: &AppHandle) {
     if let Some(w) = app.get_webview_window("main") {
         let _ = w.show();
@@ -248,7 +271,12 @@ fn open_exhibit(app: &AppHandle, id: &str) {
     let state = app.state::<State>();
     let Some(w) = app.get_webview_window("main") else { return };
     if state.url.lock().unwrap().is_some() {
-        let _ = w.eval(format!("location.hash = {}", serde_json::to_string(&format!("/{id}")).unwrap()));
+        let id = serde_json::to_string(id).unwrap();
+        let _ = if state.workbench {
+            w.eval(format!("window.arteffectOpenExhibit?.({id})")) // shows the dock, then the exhibit
+        } else {
+            w.eval(format!("location.hash = '/' + {id}"))
+        };
     } else {
         *state.pending.lock().unwrap() = Some(id.to_string());
     }
@@ -332,6 +360,7 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
         .tooltip(tooltip(app))
         .on_menu_event(|app, e| match e.id().as_ref() {
             "open" => show(app),
+            "terminal" if app.state::<State>().workbench => show(app),
             "terminal" => terminal::open_window(app),
             "browser" => {
                 if let Some(url) = app.state::<State>().url.lock().unwrap().clone() {

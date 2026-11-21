@@ -14,7 +14,8 @@ export type Action =
   | { do: 'copy' }
   | { do: 'paste' }
   | { do: 'font'; delta: number | null }
-  | { do: 'diagnose' };
+  | { do: 'diagnose' }
+  | { do: 'dock' };
 
 const mac = /Mac/.test(navigator.platform);
 
@@ -57,6 +58,8 @@ export function binding(e: KeyboardEvent): Action | null {
   if (only(true, true, false) && code === 'Equal') return { do: 'font', delta: 1 }; // Ctrl++ on US layouts
   if (only(true, false, false) && code === 'Minus') return { do: 'font', delta: -1 };
   if (only(true, false, false) && code === 'Digit0') return { do: 'font', delta: null };
+  // tty7's ToggleCodePanel (its side panel); here, the exhibit dock.
+  if (only(true, true, false) && code === 'KeyE') return { do: 'dock' };
   // Ours, not tty7's: write the page's state to a file in the session dir (desktop/src/terminal.rs).
   if (only(true, true, false) && code === 'F12') return { do: 'diagnose' };
   return null;

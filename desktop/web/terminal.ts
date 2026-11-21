@@ -10,6 +10,7 @@ import { Pane, DEFAULT_FONT_SIZE } from './term/pane.js';
 import { binding, type Action } from './term/keys.js';
 import { clampRatio, leaf, leaves, mapLeaves, neighbor, parse, remove, splitAt, type Node, type Rect } from './term/layout.js';
 import { runBench } from './term/bench.js';
+import { Dock } from './term/dock.js';
 
 interface Tab {
   root: Node<Pane>;
@@ -28,6 +29,17 @@ const newTabButton = document.getElementById('new-tab')!;
 const panesEl = document.getElementById('panes')!;
 
 const tabs: Tab[] = [];
+// The exhibit dock (workbench only). Panes refit themselves on layout changes.
+const dock = new Dock(() => {});
+declare global {
+  interface Window {
+    arteffectOpenExhibit?: (id: string) => void;
+    showError?: (msg: string) => void;
+  }
+}
+// Called from Rust: open an exhibit (a notification, a second launch); the viewer failed.
+window.arteffectOpenExhibit = (id) => dock.openExhibit(id);
+window.showError = (msg) => dock.message(`Couldn't start the viewer: ${msg}`, true);
 let current: Tab | null = null;
 let fontSize = loadNumber(FONT_KEY) ?? DEFAULT_FONT_SIZE;
 
@@ -299,6 +311,13 @@ function run(a: Action) {
     case 'paste':
       if (t) navigator.clipboard.readText().then((text) => t.active.term.paste(text)).catch((e) => console.error('paste failed', e));
       return;
+    case 'dock':
+      void dock.enabled.then((on) => {
+        if (!on) return;
+        dock.toggle();
+        if (!dock.open) current?.active.focus();
+      });
+      return;
     case 'diagnose':
       invoke<string>('term_diagnose', { report: { at: new Date().toISOString(), size: [innerWidth, innerHeight], dpr: devicePixelRatio, panes: edges() } })
         .then((path) => t?.active.term.write(`\r\n\x1b[2m[diagnostics written to ${path}]\x1b[0m\r\n`))
@@ -409,6 +428,7 @@ async function main() {
     const layout = () => ({
       tabs: tabs.map((t) => mapLeaves(t.root, (x) => `${x.pane}${x.reattached ? '' : ' (new)'}${x.exited ? ' (exited)' : ''}`)),
       ...(bench.split ? { edges: edges() } : {}),
+      dock: dock.describe(),
     });
     runBench(p, bench, layout).catch((e) => invoke('term_bench_report', { report: { error: String(e) } }));
   }

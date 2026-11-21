@@ -11,7 +11,28 @@
   html, body { height: 100%; margin: 0; background: var(--bg); overflow: hidden; }
   body { display: flex; flex-direction: column; font: 12px/1 ui-sans-serif, system-ui, sans-serif; }
 
-  #tabs { display: flex; flex: 0 0 auto; height: 30px; background: var(--bar); border-bottom: 1px solid var(--line); overflow-x: auto; scrollbar-width: none; user-select: none; }
+  #workbench { display: flex; flex: 1; min-height: 0; }
+  #workbench.dock-left { flex-direction: row-reverse; }
+  #terms { display: flex; flex-direction: column; flex: 1 1 0; min-width: 0; }
+  #topbar { display: flex; flex: 0 0 auto; height: 30px; background: var(--bar); border-bottom: 1px solid var(--line); user-select: none; }
+  #tabs { display: flex; flex: 1; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+  #dock-toggle { display: none; flex: 0 0 auto; margin: 4px 6px; padding: 0 10px; border: 1px solid var(--line); border-radius: 5px; background: none; color: var(--muted); font: inherit; cursor: pointer; }
+  body.workbench #dock-toggle { display: block; }
+  #dock-toggle.on { color: var(--fg); border-color: var(--accent); }
+  #dock-divider, #dock { display: none; }
+  #workbench.dock-open #dock-divider { display: block; flex: 0 0 5px; background: var(--line); background-clip: content-box; padding: 0 2px; box-sizing: border-box; cursor: col-resize; }
+  #workbench.dock-open #dock-divider:hover { background-color: var(--accent); }
+  #workbench.dock-open #dock { display: flex; flex-direction: column; min-width: 0; position: relative; background: var(--bg); }
+  #workbench.dock-max #terms, #workbench.dock-max #dock-divider { display: none; }
+  #workbench.dragging iframe { pointer-events: none; }
+  #dock-bar { display: flex; align-items: center; gap: 2px; height: 30px; flex: 0 0 auto; padding: 0 4px 0 12px; background: var(--bar); border-bottom: 1px solid var(--line); color: var(--muted); user-select: none; }
+  #dock-bar .label { flex: 1; }
+  #dock-bar button { width: 24px; height: 22px; border: 0; border-radius: 4px; background: none; color: inherit; font: inherit; font-size: 14px; cursor: pointer; }
+  #dock-bar button:hover { background: var(--line); color: var(--fg); }
+  #viewer { flex: 1; border: 0; width: 100%; min-height: 0; background: var(--bg); }
+  #dock-msg { position: absolute; inset: 30px 0 0; display: grid; place-items: center; color: var(--muted); padding: 16px; text-align: center; line-height: 1.5; }
+  #dock-msg.error { color: #d0584f; }
+  #dock-msg[hidden] { display: none; }
   .tab { display: flex; align-items: center; gap: 4px; min-width: 60px; max-width: 220px; padding: 0 4px 0 12px; color: var(--muted); border-right: 1px solid var(--line); cursor: default; }
   .tab.current { color: var(--fg); background: var(--bg); box-shadow: inset 0 2px 0 var(--accent); }
   .tab .title { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -42,8 +63,26 @@
 </style>
 </head>
 <body>
-  <div id="tabs"><button id="new-tab" title="New tab (Ctrl+Shift+T)">+</button></div>
-  <div id="panes"></div>
+  <div id="workbench">
+    <div id="terms">
+      <div id="topbar">
+        <div id="tabs"><button id="new-tab" title="New tab (Ctrl+Shift+T)">+</button></div>
+        <button id="dock-toggle" title="Show or hide exhibits (Ctrl+Shift+E)">Exhibits</button>
+      </div>
+      <div id="panes"></div>
+    </div>
+    <div id="dock-divider"></div>
+    <div id="dock">
+      <div id="dock-bar">
+        <span class="label">Exhibits</span>
+        <button id="dock-swap" title="Move to the other side">⇄</button>
+        <button id="dock-max" title="Maximize">□</button>
+        <button id="dock-hide" title="Hide (Ctrl+Shift+E)">×</button>
+      </div>
+      <iframe id="viewer" title="arteffect viewer"></iframe>
+      <div id="dock-msg" hidden></div>
+    </div>
+  </div>
   <script type="module" src="terminal/terminal.js"></script>
 </body>
 </html>
