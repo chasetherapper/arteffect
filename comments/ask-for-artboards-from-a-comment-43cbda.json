@@ -42,7 +42,7 @@
     },
     {
       "id": "c82383f567b9",
-      "status": "addressed",
+      "status": "open",
       "version": "c2a13b5cc40ceedec02cc20ca2f786309ad6a6b8",
       "anchor": {
         "page": "states",
@@ -93,11 +93,19 @@
           },
           "body": "Refined **Atmospheric Loom** to feel more whimsical: warmed the palette into an iridescent opal blend (periwinkle, rose-peach/gold, and soft seafoam) and added delicate four-point starlight motes that gently drift and twinkle behind the frosted glass.",
           "at": "2026-11-21T14:51:08.521Z"
+        },
+        {
+          "id": "dd21890db0a6",
+          "author": {
+            "kind": "person",
+            "name": "chasetherapper"
+          },
+          "body": "get rid of the little icons that look like pluses",
+          "at": "2026-11-21T14:51:48.078Z"
         }
       ],
       "createdAt": "2026-11-21T14:49:32.765Z",
-      "updatedAt": "2026-11-21T14:51:08.521Z",
-      "addressedIn": "13b6ca487512eb55b48fcb050602d1788f4ea197"
+      "updatedAt": "2026-11-21T14:51:48.078Z"
     }
   ]
 }
