@@ -137,7 +137,7 @@
     },
     {
       "id": "bcc9acdcdd16",
-      "status": "addressed",
+      "status": "resolved",
       "version": "a17817c8dd9c15e9fed0ab70fd6f126eadabf5ef",
       "anchor": {
         "page": "empty-space",
@@ -173,7 +173,7 @@
         }
       ],
       "createdAt": "2026-11-21T19:13:08.102Z",
-      "updatedAt": "2026-11-21T19:13:50.861Z",
+      "updatedAt": "2026-11-21T19:15:27.725Z",
       "addressedIn": "c0d203bfc3bf3f5aa151888b5a6351ae6f20c41a"
     }
   ]
