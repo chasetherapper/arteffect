@@ -25,6 +25,9 @@ const term = new Terminal({
   scrollback: 10000,
   theme: dark ? { background: '#141413', foreground: '#ececea' } : { background: '#fbfbfa', foreground: '#1f1f1e', cursor: '#1f1f1e', selectionBackground: '#c9cdf5' },
 });
+// Measure the grid with the real font: if it arrives after open(), the cell size is
+// wrong until the next resize. Local fonts load fast; don't wait long for a missing one.
+await Promise.race([document.fonts.load(`${term.options.fontSize}px Hack`), new Promise((r) => setTimeout(r, 500))]).catch(() => {});
 const fit = new FitAddon();
 term.loadAddon(fit);
 const unicode = new Unicode11Addon();

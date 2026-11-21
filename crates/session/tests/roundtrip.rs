@@ -93,11 +93,13 @@ fn one_pane_round_trips() {
     assert!(info.alive);
     assert_eq!(info.owner.as_deref(), Some("arteffect-test"));
 
-    // Attach again: the ring replays what was on screen, and it is the same shell.
-    let mut s = client.attach(pane, size(100, 30)).unwrap();
+    // Attach again at another size: the ring replays what was on screen, it is the
+    // same shell, and the pty has the new size (the daemon alone would keep 100x30).
+    let mut s = arteffect_session::attach(&client, pane, size(90, 20)).unwrap();
     read_until(&mut s, "hello-42", &mut seen);
-    s.input(b"echo again-$MARK\n").unwrap();
+    s.input(b"echo again-$MARK; stty size\n").unwrap();
     read_until(&mut s, "again-kept-42", &mut seen);
+    read_until(&mut s, "20 90", &mut seen);
 
     // Kill: the pane goes away.
     s.kill().unwrap();

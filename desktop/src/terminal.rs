@@ -93,7 +93,9 @@ fn find_or_spawn(client: &PaneClient, at: WinSize) -> Result<(PaneInput, PaneOut
         .map(|p| p.pane_id)
         .max();
     if let Some(id) = existing {
-        if let Ok(s) = client.attach(id, at) {
+        // Resizes too (the daemon keeps the old size otherwise); the Size echo makes
+        // the mirror redraw at the page's grid.
+        if let Ok(s) = arteffect_session::attach(client, id, at) {
             let (i, o) = s.split();
             return Ok((i, o, true));
         }

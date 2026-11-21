@@ -134,6 +134,19 @@ pub fn session_bin() -> Option<PathBuf> {
 ///
 /// Runs `bin start`, so the spawn happens inside the session binary (tty7-core
 /// re-executes its *own* executable with `--daemon`).
+/// Attach as the pane's controller at `size`. The daemon ignores the size in Attach
+/// and keeps the pane's last one (tty7-core `server.rs`), which is wrong whenever the
+/// client comes back at another size; so resize right away. The `Size` echo follows.
+pub fn attach(
+    client: &tty7_core::client::PaneClient,
+    pane: u64,
+    size: tty7_core::client::WinSize,
+) -> std::io::Result<tty7_core::client::PaneSession> {
+    let mut s = client.attach(pane, size)?;
+    s.resize(size)?;
+    Ok(s)
+}
+
 pub fn ensure_daemon(bin: &Path) -> anyhow::Result<()> {
     let dir = dir().ok_or_else(|| anyhow::anyhow!("isolate() has not run"))?;
     if tty7_core::client::PaneClient::local().version().is_ok() {
