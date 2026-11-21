@@ -14,7 +14,7 @@
     "updatedBy": {
       "agent": "opencode",
       "model": "google/gemini-4-neon",
-      "task": "Address feedback on frame-loom: add more perceptible, organic living motion (like a gentle current/swell rather than mechanical breathing)"
+      "task": "Address follow-up feedback on frame-loom: make it feel a little more whimsical"
     }
   }
 }
