@@ -137,7 +137,7 @@
     },
     {
       "id": "bcc9acdcdd16",
-      "status": "open",
+      "status": "addressed",
       "version": "a17817c8dd9c15e9fed0ab70fd6f126eadabf5ef",
       "anchor": {
         "page": "empty-space",
@@ -179,10 +179,20 @@
           },
           "body": "can you create this state on the ‘states’ board so we can iterate on it/",
           "at": "2026-11-21T19:16:24.023Z"
+        },
+        {
+          "id": "31632d2c0508",
+          "author": {
+            "kind": "agent",
+            "name": "opencode"
+          },
+          "body": "Added **`0. New artboard (hover)`** (`boards/state-new-slot.html`) to the **States** page right below `2b. Working — 3 refined options`, showing the frosted-vellum hover slot next to an existing artboard with Replay and Light/Dark toggles so you can iterate on it directly.",
+          "at": "2026-11-21T19:16:54.178Z"
         }
       ],
       "createdAt": "2026-11-21T19:13:08.102Z",
-      "updatedAt": "2026-11-21T19:16:24.023Z"
+      "updatedAt": "2026-11-21T19:16:54.178Z",
+      "addressedIn": "18199d1d0dcdfe82bd4e3d548e2dad4b81687580"
     }
   ]
 }
