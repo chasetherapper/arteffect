@@ -12,7 +12,7 @@
 import { invoke } from '@tauri-apps/api/core';
 import { Pane, DEFAULT_FONT_SIZE } from './term/pane.js';
 import { binding, type Action } from './term/keys.js';
-import { clampRatio, leaf, leaves, mapLeaves, neighbor, parse, remove, splitAt, swapAround, type Dir, type Node, type Rect, type Saved as SavedLeaf } from './term/layout.js';
+import { clampRatio, leaf, leaves, mapLeaves, neighbor, parse, remove, splitAt, type Dir, type Node, type Rect, type Saved as SavedLeaf } from './term/layout.js';
 import { runBench } from './term/bench.js';
 import { ExhibitPane, viewer, type KeyLike } from './term/exhibit.js';
 
@@ -22,6 +22,8 @@ interface Tab {
   root: Node<Leaf>;
   active: Leaf;
   zoomed: boolean;
+  /** Ctrl+Shift+E hid this tab's exhibit panes; they come back where they were. */
+  exhibitsHidden: boolean;
   body: HTMLDivElement;
   button: HTMLDivElement;
 }
@@ -106,6 +108,7 @@ addMenu.addEventListener('click', (e) => {
   if (what === 'tab') return newTab();
   if (what === 'exhibit-tab') return newExhibitTab();
   if (what === 'swap') return swap();
+  if (what === 'toggle') return toggleExhibits();
   const dir: Dir = where === 'right' || where === 'left' ? 'row' : 'column';
   const before = where === 'left' || where === 'up';
   if (what === 'term') split(dir, before);
@@ -117,13 +120,16 @@ function tabOf(p: Leaf): Tab | undefined {
   return tabs.find((t) => leaves(t.root).includes(p));
 }
 const allLeaves = () => tabs.flatMap((t) => leaves(t.root));
+/** The part of a tab on screen: without its exhibit panes while they're hidden. */
+const shownTree = (t: Tab) => (t.exhibitsHidden ? mapLeaves(t.root, (p) => (p.kind === 'exhibit' ? null : p)) : t.root) ?? t.root;
+const shown = (t: Tab) => leaves(shownTree(t));
 /** The terminal a tab last had active (for copy, paste, the cwd of a new shell). */
 const termOf = (t: Tab | null) => (t ? (t.active.kind === 'term' ? t.active : leaves(t.root).find((p): p is Pane => p.kind === 'term')) : undefined);
 
 // --- Rendering -------------------------------------------------------------------------
 
 function render(t: Tab) {
-  const tree = t.zoomed ? leaf(t.active) : t.root;
+  const tree = t.zoomed ? leaf(t.active) : shownTree(t);
   t.body.replaceChildren(build(t, tree));
   markActive(t);
 }
@@ -168,13 +174,13 @@ function build(t: Tab, n: Node<Leaf>): HTMLElement {
 }
 
 function markActive(t: Tab) {
-  const many = leaves(t.root).length > 1;
-  for (const p of leaves(t.root)) p.el.classList.toggle('active', many && p === t.active && !t.zoomed);
+  const many = shown(t).length > 1;
+  for (const p of shown(t)) p.el.classList.toggle('active', many && p === t.active && !t.zoomed);
   label(t);
 }
 
 function label(t: Tab) {
-  const n = leaves(t.root).length;
+  const n = shown(t).length;
   const a = t.active;
   const text = a.title || (a.kind === 'term' ? 'shell' : 'exhibit');
   t.button.querySelector('.title')!.textContent = n > 1 ? `${text} (${n})` : text;
@@ -201,7 +207,7 @@ function makeTab(root: Node<Leaf>, active: Leaf): Tab {
   button.className = 'tab';
   button.draggable = true;
   button.innerHTML = '<span class="title"></span><button class="close" title="Close tab (ends its shells)">×</button>';
-  const t: Tab = { root, active, zoomed: false, body, button };
+  const t: Tab = { root, active, zoomed: false, exhibitsHidden: false, body, button };
   button.addEventListener('mousedown', (e) => {
     if (e.button === 1) e.preventDefault(); // no autoscroll on middle click
   });
@@ -281,11 +287,11 @@ function place(p: Leaf, dir: Dir, before: boolean, ratio = 0.5) {
   save();
 }
 
-/** Swap the active pane with what's on the other side of its divider. */
+/** Swap the tab's two halves (exhibits left ⇄ right of the terminals), sizes going with them. */
 function swap() {
   const t = current;
   if (!t || t.root.kind === 'leaf') return;
-  t.root = swapAround(t.root, t.active);
+  t.root = { ...t.root, a: t.root.b, b: t.root.a, ratio: 1 - t.root.ratio };
   t.zoomed = false;
   render(t);
   t.active.focus();
@@ -299,7 +305,33 @@ function split(dir: Dir, before = false) {
   requestAnimationFrame(() => void openPane(p, undefined, from));
 }
 
+/** Ctrl+Shift+E, like tty7's side panel: hide this tab's exhibit panes, or bring them back
+ * where they were; with none, open one on the left. */
+function toggleExhibits() {
+  const t = current;
+  if (!t) return;
+  const all = leaves(t.root);
+  const ex = all.filter((p): p is ExhibitPane => p.kind === 'exhibit');
+  if (!ex.length) return void splitExhibit('row', true, null, FIRST_EXHIBIT_RATIO);
+  if (!t.exhibitsHidden && ex.length === all.length) return; // nothing would be left to show
+  t.exhibitsHidden = !t.exhibitsHidden;
+  t.zoomed = false;
+  if (t.exhibitsHidden && t.active.kind === 'exhibit') t.active = termOf(t)!;
+  if (!t.exhibitsHidden) t.active = ex[0];
+  render(t);
+  t.active.focus();
+  save();
+}
+
+/** Show a tab's hidden exhibit panes again (before adding or opening one). */
+function unhide(t: Tab | null) {
+  if (!t?.exhibitsHidden) return;
+  t.exhibitsHidden = false;
+  render(t);
+}
+
 function splitExhibit(dir: Dir, before = false, id: string | null = null, ratio = 0.5) {
+  unhide(current);
   const p = new ExhibitPane(exhibitHooks, id);
   place(p, dir, before, ratio);
   return p;
@@ -313,6 +345,7 @@ function openExhibit(id: string) {
   const p = t && inTab(t);
   if (t && p) {
     if (t !== current) show(t);
+    unhide(t);
     if (t.zoomed && t.active !== p) {
       t.zoomed = false;
       render(t);
@@ -365,7 +398,7 @@ function dropTab(t: Tab) {
 }
 
 function rects(t: Tab): Map<Leaf, Rect> {
-  return new Map(leaves(t.root).map((p) => [p, p.el.getBoundingClientRect()]));
+  return new Map(shown(t).map((p) => [p, p.el.getBoundingClientRect()]));
 }
 
 function run(a: Action) {
@@ -379,6 +412,8 @@ function run(a: Action) {
       return split(a.dir);
     case 'exhibit':
       return void splitExhibit(a.dir, a.before);
+    case 'toggleExhibits':
+      return toggleExhibits();
     case 'newExhibitTab':
       return void newExhibitTab();
     case 'tab':
@@ -397,12 +432,12 @@ function run(a: Action) {
     }
     case 'cyclePane': {
       if (!t || t.zoomed) return;
-      const all = leaves(t.root);
+      const all = shown(t);
       all[(all.indexOf(t.active) + a.delta + all.length) % all.length].focus();
       return;
     }
     case 'maximize':
-      if (!t || leaves(t.root).length < 2) return;
+      if (!t || shown(t).length < 2) return;
       t.zoomed = !t.zoomed;
       render(t);
       t.active.focus();
@@ -436,7 +471,7 @@ function run(a: Action) {
 // --- Saving and restoring ----------------------------------------------------------------
 
 interface Saved {
-  tabs: { root: unknown; active?: number }[];
+  tabs: { root: unknown; active?: number; exhibitsHidden?: boolean }[];
   current?: number;
 }
 
@@ -449,7 +484,7 @@ function save() {
     tabs: tabs.flatMap((t) => {
       const root = mapLeaves(t.root, toSaved);
       // `active`: its index among the leaves (a terminal's id isn't known yet when restoring).
-      return root ? [{ root, active: leaves(t.root).indexOf(t.active) }] : [];
+      return root ? [{ root, active: leaves(t.root).indexOf(t.active), ...(t.exhibitsHidden ? { exhibitsHidden: true } : {}) }] : [];
     }),
     current: current ? tabs.indexOf(current) : 0,
   };
@@ -504,7 +539,13 @@ async function main() {
     const root = tree && mapLeaves(tree, restore);
     if (!root) continue;
     const all = leaves(root);
-    kept.push(makeTab(root, all[s.active ?? 0] ?? all[0]));
+    const t = makeTab(root, all[s.active ?? 0] ?? all[0]);
+    if (s.exhibitsHidden && all.some((p) => p.kind === 'term')) {
+      t.exhibitsHidden = true;
+      if (t.active.kind === 'exhibit') t.active = termOf(t)!;
+      render(t);
+    }
+    kept.push(t);
   }
   // Live panes the layout doesn't know: a tab each.
   for (const l of live) {

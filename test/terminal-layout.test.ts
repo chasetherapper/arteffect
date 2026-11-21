@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { leaf, leaves, mapLeaves, neighbor, parse, remove, splitAt, swapAround, type Node, type Rect } from '../desktop/web/term/layout.js';
+import { leaf, leaves, mapLeaves, neighbor, parse, remove, splitAt, type Node, type Rect } from '../desktop/web/term/layout.js';
 
 describe('terminal split tree', () => {
   it('splits a leaf in half, the new pane after it', () => {
@@ -33,13 +33,6 @@ describe('terminal split tree', () => {
     expect(t).toEqual({ kind: 'split', dir: 'row', ratio: 0.65, a: leaf({ exhibit: 'q3-plan' }), b: leaf(7) });
     expect(parse({ kind: 'leaf', pane: { exhibit: '../x' } })).toEqual(leaf({ exhibit: null }));
     expect(parse({ kind: 'leaf', pane: 'seven' })).toBeNull();
-  });
-
-  it('swaps a pane with its neighbor, sizes going with them', () => {
-    const t = splitAt(leaf(1), 1, 'row', 2, false, 0.35);
-    expect(swapAround(t, 1)).toEqual({ kind: 'split', dir: 'row', ratio: 0.65, a: leaf(2), b: leaf(1) });
-    const u = splitAt(t, 2, 'column', 3);
-    expect(leaves(swapAround(u, 3))).toEqual([1, 3, 2]);
   });
 
   it('parses saved layouts defensively', () => {

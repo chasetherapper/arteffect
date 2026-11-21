@@ -56,21 +56,22 @@
 </head>
 <body>
   <div id="topbar">
-    <div id="tabs"><button id="new-tab" title="New tab or pane">+</button></div>
+    <div id="tabs"><button id="new-tab" title="New tab or pane, swap sides, hide exhibits">+</button></div>
     <div id="add-menu" hidden>
       <button data-add="tab">New terminal tab<kbd>Ctrl+Shift+T</kbd></button>
       <button data-add="exhibit-tab">New exhibit tab</button>
       <div class="h">Beside this pane</div>
       <button data-add="exhibit:left">Exhibit on the left</button>
-      <button data-add="exhibit:right">Exhibit on the right<kbd>Ctrl+Shift+E</kbd></button>
+      <button data-add="exhibit:right">Exhibit on the right<kbd>Ctrl+Alt+Shift+E</kbd></button>
       <button data-add="exhibit:up">Exhibit above</button>
-      <button data-add="exhibit:down">Exhibit below<kbd>Ctrl+Alt+Shift+E</kbd></button>
+      <button data-add="exhibit:down">Exhibit below</button>
       <button data-add="term:left">Terminal on the left</button>
       <button data-add="term:right">Terminal on the right<kbd>Ctrl+Shift+D</kbd></button>
       <button data-add="term:up">Terminal above</button>
       <button data-add="term:down">Terminal below<kbd>Ctrl+Alt+Shift+D</kbd></button>
-      <div class="h">This pane</div>
-      <button data-add="swap">Swap sides with its neighbor</button>
+      <div class="h">This tab</div>
+      <button data-add="swap">Swap left and right (or top and bottom)</button>
+      <button data-add="toggle">Hide or show exhibits<kbd>Ctrl+Shift+E</kbd></button>
     </div>
   </div>
   <div id="panes"></div>

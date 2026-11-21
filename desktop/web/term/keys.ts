@@ -17,6 +17,8 @@ export type Action =
   | { do: 'diagnose' }
   /** An exhibit pane beside the active pane (D28); `before`: left of it or above. */
   | { do: 'exhibit'; dir: 'row' | 'column'; before?: boolean }
+  /** Hide or show the tab's exhibit panes (tty7's side-panel toggle). */
+  | { do: 'toggleExhibits' }
   | { do: 'newExhibitTab' };
 
 const mac = /Mac/.test(navigator.platform);
@@ -31,8 +33,8 @@ export function binding(e: Pick<KeyboardEvent, 'code' | 'ctrlKey' | 'shiftKey' |
     if (only(true, false, false) && code === 'KeyW') return { do: 'closePane' };
     if (only(true, false, false) && code === 'KeyD') return { do: 'split', dir: 'row' };
     if (only(true, true, false) && code === 'KeyD') return { do: 'split', dir: 'column' };
-    if (only(true, false, false) && code === 'KeyE') return { do: 'exhibit', dir: 'row' };
-    if (only(true, true, false) && code === 'KeyE') return { do: 'exhibit', dir: 'column' };
+    if (only(true, false, false) && code === 'KeyE') return { do: 'toggleExhibits' };
+    if (only(true, true, false) && code === 'KeyE') return { do: 'exhibit', dir: 'row' };
     if (only(true, false, false) && code === 'BracketRight') return { do: 'cyclePane', delta: 1 };
     if (only(true, false, false) && code === 'BracketLeft') return { do: 'cyclePane', delta: -1 };
     if (only(true, true, false) && code === 'BracketRight') return { do: 'tab', delta: 1 };
@@ -46,10 +48,10 @@ export function binding(e: Pick<KeyboardEvent, 'code' | 'ctrlKey' | 'shiftKey' |
     if (only(true, true, false) && code === 'KeyW') return { do: 'closePane' };
     if (only(true, true, false) && code === 'KeyD') return { do: 'split', dir: 'row' };
     if (only(true, true, true) && code === 'KeyD') return { do: 'split', dir: 'column' };
-    // Like split, for an exhibit pane. tty7 has Ctrl+Shift+E for its side panel; here exhibits
-    // are panes of their own (D28).
-    if (only(true, true, false) && code === 'KeyE') return { do: 'exhibit', dir: 'row' };
-    if (only(true, true, true) && code === 'KeyE') return { do: 'exhibit', dir: 'column' };
+    // tty7's side-panel toggle; here it hides and shows the tab's exhibit panes (D28). With
+    // Alt, another exhibit pane beside this one.
+    if (only(true, true, false) && code === 'KeyE') return { do: 'toggleExhibits' };
+    if (only(true, true, true) && code === 'KeyE') return { do: 'exhibit', dir: 'row' };
     if (only(true, true, false) && code === 'BracketRight') return { do: 'cyclePane', delta: 1 };
     if (only(true, true, false) && code === 'BracketLeft') return { do: 'cyclePane', delta: -1 };
     if (only(true, false, false) && code === 'PageDown') return { do: 'tab', delta: 1 };

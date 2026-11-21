@@ -559,7 +559,7 @@ export const APP_HTML = /* html */ `<!doctype html>
   body.h { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
   body.h #side { display: none; }
   /* Embedded in a desktop pane (D28): its one exhibit's name, which opens the picker. */
-  body.embed .xtab .x, body.embed .xtab .num, body.embed .dragstrip { display: none; }
+  body.embed .xtab .x, body.embed .xtab .num, body.embed .dragstrip, body.embed #addTab { display: none; }
   body.h #top { display: flex; align-items: center; gap: 0; height: 44px; padding: 0 8px 0 14px; background: var(--bar); min-width: 0; user-select: none; -webkit-user-select: none; cursor: default; }
   body.h #main { padding: 0; }
   body.h .card { border-radius: 0; box-shadow: 0 -0.5px 0 var(--hair); }
