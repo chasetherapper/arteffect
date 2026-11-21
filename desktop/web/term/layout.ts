@@ -22,6 +22,13 @@ export function splitAt<P>(n: Node<P>, target: P, dir: Dir, added: P, before = f
   return { ...n, a: splitAt(n.a, target, dir, added, before, ratio), b: splitAt(n.b, target, dir, added, before, ratio) };
 }
 
+/** The split holding `target` with its two sides swapped, the sizes kept with them. */
+export function swapAround<P>(n: Node<P>, target: P): Node<P> {
+  if (n.kind === 'leaf') return n;
+  if ((n.a.kind === 'leaf' && n.a.pane === target) || (n.b.kind === 'leaf' && n.b.pane === target)) return { ...n, a: n.b, b: n.a, ratio: 1 - n.ratio };
+  return { ...n, a: swapAround(n.a, target), b: swapAround(n.b, target) };
+}
+
 /** The tree without `target`; its sibling takes the space. Null when it was the only leaf. */
 export function remove<P>(n: Node<P>, target: P): Node<P> | null {
   if (n.kind === 'leaf') return n.pane === target ? null : n;

@@ -807,9 +807,10 @@ const $ = (s) => document.querySelector(s);
 const QS = new URLSearchParams(location.search);
 const APP = QS.get('app') === 'desktop';
 const OVERLAY = APP && QS.get('chrome') === 'overlay';
-// ?embed=1 (the desktop workbench, D28): one exhibit in a pane of the app's own layout. No
-// library list and no tabs of its own (the picker swaps the exhibit in place); it tells the
-// app which exhibit it shows and passes on the app's layout keys.
+// ?embed=1 (the desktop workbench, D28): one exhibit in a pane of the app's own layout. With
+// tabs along the top it has one tab, its exhibit (the picker swaps it in place); with the
+// list on the side, picking from the list does. It tells the app which exhibit it shows and
+// passes on the app's layout keys.
 const EMBED = APP && QS.get('embed') === '1';
 /** Per-viewer preferences, kept in this browser (or the app's webview). */
 const prefs = { tabs: APP ? 'horizontal' : 'vertical', open: [] };
@@ -827,7 +828,7 @@ function savePrefs() {
     localStorage.setItem('arteffect.prefs', JSON.stringify(out));
   } catch {}
 }
-const horizontal = () => EMBED || prefs.tabs === 'horizontal';
+const horizontal = () => prefs.tabs === 'horizontal';
 /** To the app around an embedded viewer. */
 function toHost(m) { if (EMBED && window.parent !== window) window.parent.postMessage(Object.assign({ arteffectEmbed: 1 }, m), '*'); }
 function applyLayout() {
@@ -1713,6 +1714,13 @@ async function openSettings() {
   bg.querySelector('[data-tabs="' + prefs.tabs + '"]').focus();
 }
 function closeSettings() { $('#modal').innerHTML = ''; }
+// Embedded panes follow a change of tab style made in another pane (they share settings).
+if (EMBED) window.addEventListener('storage', (e) => {
+  if (e.key !== 'arteffect.prefs') return;
+  let t = null;
+  try { t = JSON.parse(e.newValue || '{}').tabs; } catch {}
+  if ((t === 'horizontal' || t === 'vertical') && t !== prefs.tabs) { prefs.tabs = t; relayout(); }
+});
 function relayout() {
   applyLayout();
   if (horizontal() && state.current && !prefs.open.includes(state.current)) { prefs.open.push(state.current); savePrefs(); }
@@ -3439,7 +3447,7 @@ ${ONBOARDING_JS}
   // With tabs along the top, come back to the last open tab. A new pane asks what to show.
   const last = horizontal() && prefs.open.find((id) => state.exhibits.some((a) => a.id === id));
   await select(h.id || (EMBED ? null : last || (state.exhibits[0] && state.exhibits[0].id)) || null, h.version, h.tab);
-  if (EMBED && !h.id && state.exhibits.length) togglePicker(true);
+  if (EMBED && !h.id && horizontal() && state.exhibits.length) togglePicker(true);
   connect();
 })();
 </script>

@@ -12,7 +12,7 @@
 import { invoke } from '@tauri-apps/api/core';
 import { Pane, DEFAULT_FONT_SIZE } from './term/pane.js';
 import { binding, type Action } from './term/keys.js';
-import { clampRatio, leaf, leaves, mapLeaves, neighbor, parse, remove, splitAt, type Dir, type Node, type Rect, type Saved as SavedLeaf } from './term/layout.js';
+import { clampRatio, leaf, leaves, mapLeaves, neighbor, parse, remove, splitAt, swapAround, type Dir, type Node, type Rect, type Saved as SavedLeaf } from './term/layout.js';
 import { runBench } from './term/bench.js';
 import { ExhibitPane, viewer, type KeyLike } from './term/exhibit.js';
 
@@ -105,6 +105,7 @@ addMenu.addEventListener('click', (e) => {
   const [what, where] = b.dataset.add!.split(':');
   if (what === 'tab') return newTab();
   if (what === 'exhibit-tab') return newExhibitTab();
+  if (what === 'swap') return swap();
   const dir: Dir = where === 'right' || where === 'left' ? 'row' : 'column';
   const before = where === 'left' || where === 'up';
   if (what === 'term') split(dir, before);
@@ -277,6 +278,17 @@ function place(p: Leaf, dir: Dir, before: boolean, ratio = 0.5) {
   t.zoomed = false;
   render(t);
   p.focus();
+  save();
+}
+
+/** Swap the active pane with what's on the other side of its divider. */
+function swap() {
+  const t = current;
+  if (!t || t.root.kind === 'leaf') return;
+  t.root = swapAround(t.root, t.active);
+  t.zoomed = false;
+  render(t);
+  t.active.focus();
   save();
 }
 
