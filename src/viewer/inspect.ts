@@ -175,13 +175,19 @@ export const INSPECT_JS = String.raw`(() => {
       else window.addEventListener('load', () => locate(sels, 5), { once: true });
       return;
     }
+    // The viewer cleared this board's outline (the pointer is on another board or the
+    // canvas). Forget what was last sent so coming back to the same element shows it again.
+    if (e.data.type === 'unhover') { last = null; sent = JSON.stringify(null); if (box) box.style.display = 'none'; return; }
     if (e.data.type === 'mode') { play = !!e.data.play; boards = e.data.boards && typeof e.data.boards === 'object' ? e.data.boards : {}; setMode(e.data.comment, e.data.wheel, e.data.overlay); }
   });
 
   const block = (e) => { if (!on || ours(e.target)) return; e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation(); };
   for (const t of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'dblclick', 'submit', 'contextmenu', 'touchstart']) window.addEventListener(t, block, true);
   window.addEventListener('mousemove', (e) => { if (on) show(at(e)); }, true);
-  window.addEventListener('mouseleave', () => { if (on) show(null); }, true);
+  // Leaving the page clears its outline. mouseout with no element to go to is the
+  // reliable signal; a fast move out of a frame can skip mouseleave.
+  document.addEventListener('mouseout', (e) => { if (on && !e.relatedTarget) show(null); }, true);
+  document.documentElement.addEventListener('mouseleave', () => { if (on) show(null); });
   window.addEventListener('scroll', () => { if (on && last) show(last); }, true);
   window.addEventListener('click', (e) => {
     if (!on || ours(e.target)) return;

@@ -2954,7 +2954,9 @@ function mountCanvas() {
   el.addEventListener('pointermove', onMove);
   el.addEventListener('pointerup', onUp);
   el.addEventListener('pointercancel', onUp);
-  el.addEventListener('pointerleave', () => paintSlot(null));
+  el.addEventListener('pointerleave', () => { clearHovers(null); paintSlot(null); });
+  // Moving straight from empty space into a board's frame sends the canvas no more moves.
+  el.addEventListener('pointerover', (e) => { if (e.target.tagName === 'IFRAME') paintSlot(null); });
   el.addEventListener('dblclick', onDouble);
   paintCanvas();
   paintMenus();
@@ -3608,7 +3610,8 @@ function onDown(e) {
 
 function onMove(e) {
   const a = cv.act;
-  if (!a) { if (cv.tool === 'comment') paintSlot(e); return; }
+  // The canvas only sees moves outside the boards' frames, so no board is under the pointer.
+  if (!a) { if (cv.tool === 'comment') { clearHovers(null); paintSlot(e); } return; }
   if (a.kind === 'pan') {
     if (Math.abs(e.clientX - a.sx) + Math.abs(e.clientY - a.sy) > 4) a.moved = true;
     cv.tx = a.tx + e.clientX - a.sx; cv.ty = a.ty + e.clientY - a.sy; applyTransform(); return;
@@ -3833,6 +3836,9 @@ function showHover(frame, r) {
   if (!hl) return;
   const ok = r && [r.x, r.y, r.w, r.h].every((n) => typeof n === 'number' && isFinite(n));
   if (!ok || cv.tool !== 'comment') { hl.classList.remove('on'); return; }
+  // Only the board under the pointer shows an outline, and the New artboard slot hides.
+  clearHovers(frame);
+  paintSlot(null);
   const pad = 3 / cv.z;
   // Slide from element to element, but appear in place.
   hl.classList.toggle('snap', !hl.classList.contains('on'));
@@ -3841,6 +3847,16 @@ function showHover(frame, r) {
   hl.style.width = (Math.max(r.w, 0) + pad * 2) + 'px';
   hl.style.height = (Math.max(r.h, 0) + pad * 2) + 'px';
   hl.classList.add('on');
+}
+/** Takes comment mode's hover outline off every board but the one holding keep, and tells
+ * those frames, so they show it again when the pointer comes back to the same element. */
+function clearHovers(keep) {
+  for (const h of document.querySelectorAll('#world .hl.on')) {
+    const f = h.closest('.ab') && h.closest('.ab').querySelector('iframe');
+    if (f && f === keep) continue;
+    h.classList.remove('on');
+    if (f && f.contentWindow) f.contentWindow.postMessage({ arteffect: 1, type: 'unhover' }, '*');
+  }
 }
 function syncInspect() {
   if (cv.tool !== 'comment') document.querySelectorAll('#world .hl').forEach((h) => h.classList.remove('on'));
