@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { agentModels, parseOpenCodeModels, readAgentDefaults, setAgentDefaults, withAgentDefaults } from '../src/agent-defaults.js';
+import { agentModels, openCodeMajor, parseModelIds, parseOpenCodeModels, readAgentDefaults, setAgentDefaults, withAgentDefaults } from '../src/agent-defaults.js';
 import { readConfig } from '../src/config.js';
 import { tempHome } from './helpers.js';
 
@@ -24,13 +24,24 @@ describe('agent defaults', () => {
 
   it('adds OpenCode flags: model everywhere, variant only for opencode run', () => {
     const d = { opencode: { model: 'openai/gpt-5.1', effort: 'high' } };
-    expect(withAgentDefaults('opencode', ['opencode', 'run', '-s', 'ses_1', 'hi'], d)).toEqual(['opencode', 'run', '-m', 'openai/gpt-5.1', '--variant', 'high', '-s', 'ses_1', 'hi']);
-    expect(withAgentDefaults('opencode', ['/usr/local/bin/opencode', '-s', 'ses_1'], d)).toEqual(['/usr/local/bin/opencode', '-m', 'openai/gpt-5.1', '-s', 'ses_1']);
+    expect(withAgentDefaults('opencode', ['opencode', 'run', '-s', 'ses_1', 'hi'], d, 1)).toEqual(['opencode', 'run', '-m', 'openai/gpt-5.1', '--variant', 'high', '-s', 'ses_1', 'hi']);
+    expect(withAgentDefaults('opencode', ['/usr/local/bin/opencode', '-s', 'ses_1'], d, 1)).toEqual(['/usr/local/bin/opencode', '-m', 'openai/gpt-5.1', '-s', 'ses_1']);
     // A hand-written command that picks its own wins; wrappers and other agents are left alone.
-    expect(withAgentDefaults('opencode', ['opencode', 'run', '--model=x/y', '-s', 's'], d)).toEqual(['opencode', 'run', '--variant', 'high', '--model=x/y', '-s', 's']);
+    expect(withAgentDefaults('opencode', ['opencode', 'run', '--model=x/y', '-s', 's'], d, 1)).toEqual(['opencode', 'run', '--model=x/y', '-s', 's']);
     expect(withAgentDefaults('opencode', ['my-wrapper', 'run'], d)).toEqual(['my-wrapper', 'run']);
     expect(withAgentDefaults('codex', ['codex', 'exec'], d)).toEqual(['codex', 'exec']);
     expect(withAgentDefaults('opencode', ['opencode', 'run'], {})).toEqual(['opencode', 'run']);
+  });
+
+  it('puts the effort on the model for OpenCode 2, and leaves its TUI alone', () => {
+    const d = { opencode: { model: 'anthropic/claude-opus-5-5', effort: 'high' } };
+    expect(withAgentDefaults('opencode', ['opencode', 'run', '-s', 'ses_1', 'hi'], d, 2)).toEqual(['opencode', 'run', '-m', 'anthropic/claude-opus-5-5#high', '-s', 'ses_1', 'hi']);
+    expect(withAgentDefaults('opencode', ['opencode', '-s', 'ses_1'], d, 2)).toEqual(['opencode', '-s', 'ses_1']);
+    expect(withAgentDefaults('opencode', ['opencode', 'run'], { opencode: { model: 'a/b' } }, 2)).toEqual(['opencode', 'run', '-m', 'a/b']);
+    // No model, no way to say the effort.
+    expect(withAgentDefaults('opencode', ['opencode', 'run'], { opencode: { effort: 'high' } }, 2)).toEqual(['opencode', 'run']);
+    expect(openCodeMajor(() => 'opencode v2.3.2\n', 1)).toBe(2);
+    expect(openCodeMajor(() => '1.19.6', 1 + 11 * 60_000)).toBe(1);
   });
 
   it("reads models and efforts from `opencode models --verbose`", async () => {
@@ -44,5 +55,17 @@ describe('agent defaults', () => {
     expect(models).toHaveLength(2);
     expect(calls[0]).toEqual(['models', '--verbose', '--pure']);
     expect(await agentModels('codex', async () => out)).toEqual([]);
+  });
+
+  it('falls back to bare ids when OpenCode 2 refuses --verbose', async () => {
+    const tried: string[] = [];
+    const models = await agentModels('opencode', async (_c, a) => {
+      tried.push(a.join(' '));
+      if (a.includes('--verbose')) throw new Error('Unrecognized flag: --verbose');
+      return 'anthropic/claude-opus-5-5\nopenai/gpt-6\n';
+    }, 10 ** 13);
+    expect(tried).toEqual(['models --verbose --pure', 'models --verbose', 'models']);
+    expect(models).toEqual(parseModelIds('anthropic/claude-opus-5-5\nopenai/gpt-6'));
+    expect(models[0]).toEqual({ id: 'anthropic/claude-opus-5-5', name: 'claude-opus-5-5', provider: 'anthropic', efforts: [] });
   });
 });
