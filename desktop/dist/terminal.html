@@ -39,6 +39,9 @@
   .xterm .xterm-viewport { scrollbar-width: none; }
   .xterm .xterm-viewport::-webkit-scrollbar { display: none; }
   .xterm .xterm-scrollable-element > .scrollbar.horizontal { display: none; }
+  /* Like tty7: the scrollbar shows only under the mouse (xterm's own fade-out doesn't
+     always run in WebKitGTK, leaving a bar beside a pane with a line of history). */
+  .pane:not(:hover) .xterm .xterm-scrollable-element > .scrollbar.vertical { opacity: 0; pointer-events: none; }
 </style>
 </head>
 <body>
