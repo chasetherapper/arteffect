@@ -14,7 +14,7 @@
     "updatedBy": {
       "agent": "opencode",
       "model": "google/gemini-4-neon",
-      "task": "Address feedback on affordance.html: redesign the 'New artboard' empty-space preview inspired by Atmospheric Loom"
+      "task": "Add dedicated empty-space New artboard hover state to the States page per user feedback"
     }
   }
 }
