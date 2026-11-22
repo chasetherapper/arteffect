@@ -303,6 +303,10 @@ const sha256 = (s: string) => createHash('sha256').update(s).digest('hex');
  */
 export type StoreLayout = 'store' | 'repo';
 
+/** How much exhibit content the snapshot cache keeps in memory, and how many versions. */
+const SNAPSHOT_CACHE_BYTES = 64 * 1024 * 1024;
+const SNAPSHOT_CACHE_COUNT = 32;
+
 /**
  * A folder of exhibits with its own version history.
  */
@@ -322,6 +326,12 @@ export class Store {
   private queue: Promise<unknown> = Promise.resolve();
   private branchCommentsChecked = new Map<string, number>();
   private folderCache = new Map<string, { mtime: number; id?: string }>();
+  /**
+   * Snapshots by exhibit and full version. A version never changes, so a board whose
+   * artboards ask for the same version dozens of times reads it from git once.
+   */
+  private snapshots = new Map<string, { snap: ExhibitSnapshot; bytes: number }>();
+  private snapshotBytes = 0;
 
   private constructor(
     readonly root: string,
@@ -399,8 +409,31 @@ export class Store {
     return this.layout === 'repo' ? gitIn(this.root, args, opts) : git(this.gitDir, this.root, args);
   }
 
-  private gitBytes(args: string[]): Promise<Buffer> {
-    return this.layout === 'repo' ? gitInBytes(this.root, args) : gitBytes(this.gitDir, this.root, args);
+  private gitBytes(args: string[], opts?: GitInOptions): Promise<Buffer> {
+    return this.layout === 'repo' ? gitInBytes(this.root, args, opts) : gitBytes(this.gitDir, this.root, args, opts);
+  }
+
+  /** Several blobs in one git process (`cat-file --batch`), in the order asked; undefined for a missing one. */
+  private async blobs(specs: string[]): Promise<(Buffer | undefined)[]> {
+    if (!specs.length) return [];
+    const out = await this.gitBytes(['cat-file', '--batch'], { input: specs.join('\n') + '\n' });
+    const res: (Buffer | undefined)[] = [];
+    let at = 0;
+    for (let i = 0; i < specs.length; i++) {
+      const nl = out.indexOf(0x0a, at);
+      if (nl < 0) throw new Error('git cat-file ended early');
+      const header = out.subarray(at, nl).toString('utf8');
+      at = nl + 1;
+      if (header.endsWith(' missing') || header.endsWith(' ambiguous')) {
+        res.push(undefined);
+        continue;
+      }
+      const size = Number(header.slice(header.lastIndexOf(' ') + 1));
+      if (!Number.isFinite(size)) throw new Error(`Unexpected git cat-file header: ${header}`);
+      res.push(Buffer.from(out.subarray(at, at + size)));
+      at += size + 1;
+    }
+    return res;
   }
 
   /** Exhibit id to folder name, read from each folder's exhibit.json. */
@@ -530,20 +563,68 @@ export class Store {
     await this.commitExternalEdits(id);
     const latest = await this.latestVersion(id);
     const ref = version ? await this.resolveVersion(id, version) : latest;
+    const cached = this.cachedSnapshot(id, ref);
+    if (cached) return cached;
     const prefix = `${this.rel(id)}/`;
     const paths = (await this.git(['ls-tree', '-r', '--name-only', ref, '--', prefix])).split('\n').filter(Boolean);
     if (paths.length === 0) throw new NotFoundError(`Exhibit ${id} has no files at version ${version}`, 'version', id);
     const files: Record<string, FileContent> = {};
     let manifest: Manifest | undefined;
-    for (const p of paths) {
-      const bytes = await this.gitBytes(['show', `${ref}:${p}`]);
+    const blobs = await this.blobs(paths.map((p) => `${ref}:${p}`));
+    paths.forEach((p, i) => {
+      const bytes = blobs[i];
+      if (!bytes) throw new Error(`Exhibit ${id} is missing ${p} at ${ref}`);
       const name = p.slice(prefix.length);
       if (name === MANIFEST_FILE) manifest = withFormat(JSON.parse(bytes.toString('utf8')));
       else files[name] = decodeFile(bytes);
-    }
+    });
     if (!manifest) throw new Error(`Exhibit ${id} has no ${MANIFEST_FILE} at ${ref}`);
     if (!manifest.id) manifest.id = id;
-    return { manifest, files, version: ref, store: this.kind };
+    const snap: ExhibitSnapshot = { manifest, files, version: ref, store: this.kind };
+    this.cacheSnapshot(id, snap);
+    return this.cachedSnapshot(id, ref) ?? snap;
+  }
+
+  /**
+   * Reads one version of an exhibit the fast way when it has been read before: no lock and no
+   * git, since a full version id always names the same files. Falls back to read() otherwise.
+   * For callers that serve many files of one version, like the viewer's artboard frames.
+   */
+  async readVersion(id: string, version: string): Promise<ExhibitSnapshot> {
+    if (/^[0-9a-f]{40}$/.test(version)) {
+      this.mustHave(id);
+      const hit = this.cachedSnapshot(id, version);
+      if (hit) return hit;
+    }
+    return this.read(id, version);
+  }
+
+  /** A copy of a cached snapshot, so callers can't change the cached one. */
+  private cachedSnapshot(id: string, version: string): ExhibitSnapshot | undefined {
+    const key = `${id}@${version}`;
+    const hit = this.snapshots.get(key);
+    if (!hit) return undefined;
+    // Most recently used last.
+    this.snapshots.delete(key);
+    this.snapshots.set(key, hit);
+    const { snap } = hit;
+    return { ...snap, manifest: structuredClone(snap.manifest), files: { ...snap.files } };
+  }
+
+  private cacheSnapshot(id: string, snap: ExhibitSnapshot) {
+    const bytes = Object.values(snap.files).reduce((n, f) => n + (typeof f === 'string' ? f.length * 2 : f.byteLength), 0);
+    if (bytes > SNAPSHOT_CACHE_BYTES / 4) return;
+    const key = `${id}@${snap.version}`;
+    const had = this.snapshots.get(key);
+    if (had) this.snapshotBytes -= had.bytes;
+    this.snapshots.delete(key);
+    this.snapshots.set(key, { snap: { ...snap, files: { ...snap.files } }, bytes });
+    this.snapshotBytes += bytes;
+    for (const [k, v] of this.snapshots) {
+      if (this.snapshotBytes <= SNAPSHOT_CACHE_BYTES && this.snapshots.size <= SNAPSHOT_CACHE_COUNT) break;
+      this.snapshots.delete(k);
+      this.snapshotBytes -= v.bytes;
+    }
   }
 
   async history(id: string, limit = 50): Promise<HistoryEntry[]> {

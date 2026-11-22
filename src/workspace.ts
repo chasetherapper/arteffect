@@ -178,6 +178,11 @@ export class Workspace {
     return this.storeFor(id).read(id, version);
   }
 
+  /** read() for one exact version, from memory when it was read before (see Store.readVersion). */
+  readVersion(id: string, version: string) {
+    return this.storeFor(id).readVersion(id, version);
+  }
+
   /**
    * Moves an exhibit between the home store and the repo store (the current repo's, or
    * the library repo at `repoRoot`). The latest version moves; earlier history stays in

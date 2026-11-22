@@ -218,6 +218,7 @@ arteffect tail                          # Print comments, replies, and saves as 
 arteffect watch enable | disable | status   # Wake stopped agents on new comments
 arteffect hooks install                 # Add comment hooks to this repo's agents
 arteffect history share | unshare       # Push the repo's exhibit history with the repo
+arteffect perf dump | clear             # Board load timings, kept on this machine only
 ```
 
 Errors say what went wrong and the commands that fix it; with `--json` they're one JSON line on stderr. Reason codes are in [docs/errors.md](docs/errors.md).
