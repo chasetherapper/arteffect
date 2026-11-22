@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>States</title>
+<link rel="stylesheet" href="../kit/tb.css"><script src="../kit/tb.js"></script>
+<style>
+  .wrap { position: absolute; inset: 0; padding: 32px 36px; }
+  .cols { display: flex; gap: 36px; }
+  .col { width: 700px; }
+  .st { margin-bottom: 20px; }
+  .st .cap { margin-bottom: 6px; }
+  .st .why { font-size: 12px; color: #8c8c86; margin: -2px 0 8px 2px; }
+</style></head>
+<body class="paper"><div class="wrap">
+  <div class="notes" style="margin-bottom:18px"><h2>States (recommended A)</h2><p class="lede" style="margin:0">Light viewer on the left, dark on the right. Each strip is live.</p></div>
+  <div class="cols">
+    <div class="col" id="L"></div>
+    <div class="col" id="R"></div>
+  </div>
+</div>
+<script>
+  const ON = { id: 'next', label: 'Next step', icon: 'arrow-right' };
+  const STATES = [
+    ['At rest', 'Only the name, as today.', { name: 'Onboarding, animated', content: 'onboard', controls: ['replay', 'pause', 'theme'] }],
+    ['Hover or selected', 'Controls fade in (70ms in, 120ms out). Selected boards keep them.', { name: 'Onboarding, animated', content: 'onboard', controls: ['replay', 'pause', 'theme'], sel: true }],
+    ['Not at rest, pointer away', 'Paused and Dark stay visible in place, tinted, so the board never looks normal when it isn\'t.', { name: 'Onboarding, animated', content: 'onboard', controls: ['replay', 'pause', 'theme'], state: { paused: true, dark: true } }],
+    ['Tooltip', 'Label after 400ms, like every viewer control. No hotkey letters.', { name: 'Weekly reviews chart', content: 'chart', controls: ['replay', 'theme', { id: 'shuffle', label: 'Shuffle data', icon: 'shuffle' }], force: true, tip: 'shuffle' }],
+    ['Agent helpers', 'A helper without an icon shows its label. A choice is a small segmented control.', { name: 'Checkout flow', content: 'checkout', controls: ['replay', { id: 'next', label: 'Next step' }, { id: 'billing', label: 'Billing', options: ['Monthly', 'Yearly'] }], force: true }],
+    ['More than five', 'The rest fold into More. Stock first, then the agent\'s, in the order declared.', { name: 'Checkout flow', content: 'checkout', controls: ['replay', 'pause', 'theme', ON, { id: 'empty', label: 'Empty state', icon: 'layers' }, { id: 'errors', label: 'Show errors', icon: 'eye' }, { id: 'billing', label: 'Billing', options: ['Monthly', 'Yearly'] }], force: true, menu: true }],
+    ['Zoomed out', 'When the board is under ~240px on screen, everything folds into More so the name keeps its room.', { name: 'Onboarding, animated', content: 'onboard', controls: ['replay', 'pause', 'theme'], force: true, collapse: true, w: 230 }],
+  ];
+  function col(el, theme) {
+    for (const [t, why, b] of STATES) {
+      const d = document.createElement('div'); d.className = 'st';
+      d.innerHTML = '<div class="cap"><b>' + t + '</b></div><div class="why">' + why + '</div><div></div>';
+      el.appendChild(d);
+      const h = b.menu ? 196 : b.tip ? 120 : 96;
+      TB.canvas(d.lastChild, { dir: 'a', theme, w: 700, h, boards: [Object.assign({ x: 24, y: 38, w: b.w || 420, h: 300 }, JSON.parse(JSON.stringify(b)))] });
+    }
+  }
+  col(document.getElementById('L'), 'lt');
+  col(document.getElementById('R'), 'dk');
+</script></body></html>

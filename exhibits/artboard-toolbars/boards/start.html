@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Start here</title>
+<link rel="stylesheet" href="../kit/tb.css"><script src="../kit/tb.js"></script>
+<style>
+  .wrap { position: absolute; inset: 0; padding: 36px; display: flex; gap: 36px; }
+  .notes { width: 400px; flex: none; }
+  .demos { display: flex; flex-direction: column; gap: 22px; }
+</style></head>
+<body class="paper"><div class="wrap">
+  <div class="notes">
+    <span class="pill">Artboard toolbars</span>
+    <h2 style="margin-top:12px">Controls above each artboard, declared by the agent</h2>
+    <p class="lede">Chase: animated artboards needed a Replay button and a dark mode switch, and the agent had to build them into the board itself. Instead, the board's agent lists the controls it wants in <code>canvas.json</code> and the viewer draws them above the board.</p>
+    <h3>What an agent declares</h3>
+    <ul>
+      <li><b>Stock controls</b> that need no code in the board: <b>Replay</b> (reloads the board), <b>Pause</b> (freezes CSS animations, transitions and video), <b>Theme</b> (flips <code>prefers-color-scheme</code> and sets <code>data-theme</code>).</li>
+      <li><b>Its own helpers:</b> a button (Next step, Shuffle data), a toggle, or a small choice (Monthly / Yearly). The viewer sends the board a message; one line of script handles it.</li>
+    </ul>
+    <h3>Recommendation: A, in the name row</h3>
+    <ul>
+      <li>Controls sit on the right of the board's name row, which is already there. Nothing covers the board; the canvas layout doesn't move.</li>
+      <li>They fade in on hover or when the board is selected. A control that isn't at rest (paused, dark, Yearly) stays visible, so a board never looks normal when it isn't.</li>
+      <li>Icons with tooltips; a helper with no icon shows its label. More than five fold into a More menu.</li>
+      <li>They work in every mode, including Comment, because they are viewer UI, not board content.</li>
+    </ul>
+    <h3>Try it</h3>
+    <p>Hover a board on the right and press its controls. Every page of this Board is clickable.</p>
+    <h3>How to answer</h3>
+    <p>Questions are pinned as comments. Reply there, or just say "go with A" (or B or C) in the thread.</p>
+  </div>
+  <div class="demos">
+    <div><div class="cap"><b>Recommended (A)</b> · light viewer</div><div id="l"></div></div>
+    <div><div class="cap"><b>Recommended (A)</b> · dark viewer</div><div id="d"></div></div>
+  </div>
+</div>
+<script>
+  TB.canvas(document.getElementById('l'), { dir: 'a', theme: 'lt', w: 1080, h: 440, boards: TB.demo(40, 60, 310, 340, 40, { a: { force: true } }) });
+  TB.canvas(document.getElementById('d'), { dir: 'a', theme: 'dk', w: 1080, h: 440, boards: TB.demo(40, 60, 310, 340, 40, { b: { force: true, state: { dark: true, choice: { billing: 'Yearly' } } } }) });
+</script></body></html>

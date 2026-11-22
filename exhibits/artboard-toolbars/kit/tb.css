@@ -1,0 +1,143 @@
+/* Artboard toolbars design kit. Tokens match the arteffect viewer (src/viewer/app.ts).
+   Themes are classes (.lt / .dk) so light and dark can sit side by side on one board.
+   Nothing here uses position:fixed (WebKit board frames). */
+.lt {
+  color-scheme: light;
+  --bg: #efefed; --panel: #ffffff; --fg: #1f1f1e; --soft: #5c5c58; --muted: #64645f; --faint: #8c8c86; --line: #e6e6e3;
+  --accent: #4f5bd5; --accent-soft: #eef0fd; --live: #1f9d55;
+  --tint: rgb(0 0 0 / 4.5%); --tint2: rgb(0 0 0 / 8.5%); --hair: rgb(0 0 0 / 8%);
+  --isle: 0 0 0 0.5px rgb(0 0 0 / 8%), 0 1px 2px rgb(0 0 0 / 4%), 0 4px 12px -4px rgb(0 0 0 / 10%);
+  --pop: 0 0 0 0.5px rgb(0 0 0 / 8%), 0 10px 30px rgb(0 0 0 / 14%);
+  --tip: #1f1f1e; --tip-fg: #fff; --board-shadow: 0 1px 3px rgb(0 0 0 / 8%);
+}
+.dk {
+  color-scheme: dark;
+  --bg: #141413; --panel: #1f1f1e; --fg: #ececea; --soft: #b4b4ae; --muted: #9a9a94; --faint: #76766f; --line: #2c2c2a;
+  --accent: #8d96f0; --accent-soft: #262a4a; --live: #3fbf75;
+  --tint: rgb(255 255 255 / 6%); --tint2: rgb(255 255 255 / 10%); --hair: rgb(255 255 255 / 7%);
+  --isle: 0 0 0 0.5px rgb(255 255 255 / 9%), 0 1px 2px rgb(0 0 0 / 40%), 0 6px 16px -6px rgb(0 0 0 / 60%);
+  --pop: 0 0 0 0.5px rgb(255 255 255 / 10%), 0 10px 30px rgb(0 0 0 / 55%);
+  --tip: #ececea; --tip-fg: #141413; --board-shadow: 0 1px 3px rgb(0 0 0 / 40%);
+}
+:root { --fade: cubic-bezier(.2, 0, 0, 1); --move: cubic-bezier(.32, .72, 0, 1); }
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body { font: 13px/1.45 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; -webkit-font-smoothing: antialiased; overflow: hidden; }
+body.paper { background: #f7f7f5; color: #1f1f1e; }
+button { font: inherit; color: inherit; }
+svg { display: block; flex: none; }
+
+/* ---------- notes ---------- */
+.notes h2 { margin: 0 0 4px; font-size: 22px; font-weight: 600; letter-spacing: -0.015em; }
+.notes h3 { margin: 22px 0 6px; font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; color: #8c8c86; }
+.notes p, .notes li { font-size: 13.5px; color: #3a3a37; }
+.notes ul { margin: 0; padding-left: 18px; }
+.notes li { margin: 3px 0; }
+.notes .lede { font-size: 15px; color: #5c5c58; margin-bottom: 14px; }
+.notes code, .spec code { font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; background: #ececea; padding: 1px 4px; border-radius: 4px; }
+.pill { display: inline-flex; align-items: center; height: 22px; padding: 0 9px; border-radius: 11px; background: #eef0fd; color: #4f5bd5; font-size: 12px; font-weight: 600; }
+.pill.rec { background: #e7f5ec; color: #1f7a46; }
+.cap { font-size: 12px; color: #8c8c86; margin: 0 0 10px 2px; font-weight: 500; }
+.cap b { color: #1f1f1e; font-weight: 600; }
+
+/* ---------- mock canvas (the viewer's canvas, at 1:1) ---------- */
+.cvs { position: relative; background: var(--bg); color: var(--fg); border-radius: 12px; overflow: hidden; box-shadow: 0 0 0 0.5px rgb(0 0 0 / 12%), 0 12px 40px -14px rgb(0 0 0 / 22%); }
+.cvs .dots { position: absolute; inset: 0; background-image: radial-gradient(var(--hair) 1px, transparent 1px); background-size: 20px 20px; opacity: .9; }
+.mab { position: absolute; }
+.mab-body { position: absolute; inset: 0; border-radius: 4px; overflow: hidden; box-shadow: var(--board-shadow); background: #fff; }
+.mab.sel .mab-body { outline: 2px solid var(--accent); }
+
+/* The header row above a board: the name on the left (as today), controls on the right. */
+.mhead { position: absolute; left: 0; right: 0; bottom: 100%; height: 30px; display: flex; align-items: center; gap: 8px; padding-bottom: 6px; }
+.mlabel { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 0 1 auto; cursor: grab; }
+.mab.sel .mlabel { color: var(--accent); font-weight: 600; }
+.spacer { flex: 1; }
+
+/* ---------- controls ---------- */
+.tbar { display: flex; align-items: center; gap: 1px; flex: none; }
+.tb { position: relative; height: 24px; min-width: 24px; padding: 0 5px; border: 0; border-radius: 6px; background: transparent; color: var(--muted); display: inline-flex; align-items: center; justify-content: center; gap: 5px; cursor: default; font-size: 12px; font-weight: 500; transition: background 70ms, color 70ms, transform 120ms var(--fade); }
+.tb svg { width: 14px; height: 14px; }
+.tb:hover { background: var(--tint); color: var(--fg); transition-duration: 180ms; }
+.tb:active { background: var(--tint2); transform: scale(.94); }
+.tb:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.tb.on { color: var(--accent); background: var(--accent-soft); }
+.tb.txt { padding: 0 8px; }
+.tsep { width: 1px; height: 14px; background: var(--hair); margin: 0 4px; }
+/* A choice: a tiny segmented control. */
+.seg { display: inline-flex; height: 24px; padding: 2px; border-radius: 7px; background: var(--tint); gap: 1px; }
+.seg button { border: 0; background: transparent; color: var(--muted); font-size: 11.5px; font-weight: 500; padding: 0 7px; border-radius: 5px; cursor: default; }
+.seg button[aria-pressed="true"] { background: var(--panel); color: var(--fg); box-shadow: 0 0 0 0.5px var(--hair), 0 1px 2px rgb(0 0 0 / 8%); }
+/* Tooltip: label, then a quiet hint. 400ms in, like the viewer. */
+.tb[data-tip]::after { content: attr(data-tip); position: absolute; top: calc(100% + 6px); left: 50%; transform: translate(-50%, -2px); white-space: nowrap; background: var(--tip); color: var(--tip-fg); font-size: 11.5px; font-weight: 500; padding: 3px 7px; border-radius: 6px; opacity: 0; pointer-events: none; transition: opacity 90ms, transform 90ms; z-index: 9; }
+.tb[data-tip]:hover::after { opacity: 1; transform: translate(-50%, 0); transition-delay: 400ms; }
+.tb.show-tip::after { opacity: 1 !important; transform: translate(-50%, 0) !important; transition: none !important; }
+/* Overflow menu. */
+.menu { position: absolute; top: calc(100% + 4px); right: 0; min-width: 170px; padding: 4px; border-radius: 10px; background: var(--panel); box-shadow: var(--pop); z-index: 8; display: none; }
+.menu.open { display: block; }
+.menu button { display: flex; width: 100%; align-items: center; gap: 8px; height: 30px; padding: 0 8px; border: 0; border-radius: 6px; background: transparent; color: var(--fg); font-size: 13px; text-align: left; cursor: default; }
+.menu button:hover { background: var(--tint); }
+.menu button svg { width: 15px; height: 15px; color: var(--muted); }
+.menu .k { margin-left: auto; color: var(--faint); font-size: 12px; }
+.menu hr { border: 0; height: 1px; background: var(--hair); margin: 4px 6px; }
+
+/* ---------- direction A: in the name row, shown on hover ---------- */
+.dir-a .tbar > * { opacity: 0; transition: opacity 120ms var(--fade); }
+/* A control that isn't at rest (paused, dark, a choice off its default) stays visible, in place, so a board never looks normal when it isn't. */
+.dir-a .tbar > .on, .dir-a .tbar > .moved { opacity: 1; }
+.dir-a .mab:hover .tbar > *, .dir-a .mab.sel .tbar > *, .dir-a .mab.force .tbar > *, .dir-a .tbar:focus-within > * { opacity: 1; transition-duration: 70ms; }
+
+/* ---------- direction B: a floating island over the top-right corner ---------- */
+.dir-b .mhead .tbar { display: none; }
+.dir-b .isle { position: absolute; top: 10px; right: 10px; z-index: 4; display: flex; align-items: center; gap: 1px; padding: 3px; border-radius: 10px; background: var(--panel); box-shadow: var(--isle); opacity: 0; transform: translateY(-3px); transition: opacity 140ms var(--fade), transform 180ms var(--move); }
+.dir-b .mab:hover .isle, .dir-b .mab.force .isle { opacity: 1; transform: none; }
+.dir-b .isle .tb { height: 26px; min-width: 26px; border-radius: 7px; }
+
+/* ---------- direction C: an always-on strip with labels ---------- */
+.dir-c .mhead { height: 38px; padding-bottom: 0; bottom: calc(100% - 4px); }
+.dir-c .strip { flex: 1; display: flex; align-items: center; gap: 2px; height: 34px; padding: 0 6px 4px 10px; background: var(--panel); border-radius: 8px 8px 0 0; box-shadow: 0 0 0 0.5px var(--hair); }
+.dir-c .strip .mlabel { color: var(--fg); font-weight: 600; }
+.dir-c .tb { padding: 0 7px; }
+.dir-c .mab-body { border-radius: 0 0 4px 4px; }
+
+/* ---------- the demo board contents (the agent's own HTML; no controls baked in) ---------- */
+.ac { --c-bg: #ffffff; --c-fg: #1d1d1f; --c-soft: #6e6e73; --c-line: #ececef; --c-card: #f6f6f8; --c-acc: #ff6b3d; --c-acc2: #2f6bff;
+  position: absolute; inset: 0; background: var(--c-bg); color: var(--c-fg); font: 13px/1.4 ui-sans-serif, system-ui, -apple-system, sans-serif; padding: 22px; transition: background 200ms, color 200ms; }
+.ac.dark { --c-bg: #121214; --c-fg: #f2f2f4; --c-soft: #9a9aa2; --c-line: #26262b; --c-card: #1c1c20; --c-acc: #ff8a63; --c-acc2: #6d96ff; }
+.ac.paused, .ac.paused * { animation-play-state: paused !important; }
+.ac h4 { margin: 0 0 2px; font-size: 17px; letter-spacing: -.01em; }
+.ac .sub { color: var(--c-soft); font-size: 12.5px; margin-bottom: 16px; }
+.ac .row { display: flex; align-items: center; gap: 10px; padding: 9px 10px; border-radius: 10px; background: var(--c-card); margin-bottom: 7px; opacity: 0; animation: ac-in 520ms cubic-bezier(.2,.8,.2,1) forwards; }
+.ac .row i { width: 18px; height: 18px; border-radius: 50%; border: 1.5px solid var(--c-line); flex: none; position: relative; }
+.ac .row.done i { background: var(--c-acc); border-color: var(--c-acc); }
+.ac .row.done i::after { content: ""; position: absolute; left: 5px; top: 2px; width: 4px; height: 8px; border: solid #fff; border-width: 0 1.6px 1.6px 0; transform: rotate(45deg); }
+.ac .bar { height: 6px; border-radius: 3px; background: var(--c-line); overflow: hidden; margin: 14px 0 6px; }
+.ac .bar b { display: block; height: 100%; width: 0; background: var(--c-acc); border-radius: 3px; animation: ac-fill 2.4s 600ms cubic-bezier(.3,.7,.2,1) forwards; }
+.ac .pulse { position: absolute; right: 22px; top: 22px; width: 34px; height: 34px; border-radius: 50%; background: linear-gradient(135deg, var(--c-acc), var(--c-acc2)); }
+.ac .pulse::before { content: ""; position: absolute; inset: -6px; border-radius: 50%; border: 2px solid var(--c-acc); opacity: 0; animation: ac-pulse 1.8s ease-out infinite; }
+@keyframes ac-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@keyframes ac-fill { to { width: 62%; } }
+@keyframes ac-pulse { 0% { transform: scale(.8); opacity: .7; } 100% { transform: scale(1.35); opacity: 0; } }
+@keyframes ac-grow { from { transform: scaleY(0); } }
+.ac .steps { display: flex; gap: 6px; margin-bottom: 16px; }
+.ac .steps span { flex: 1; height: 4px; border-radius: 2px; background: var(--c-line); transition: background 300ms; }
+.ac .steps span.on { background: var(--c-acc2); }
+.ac .plan { border: 1px solid var(--c-line); border-radius: 12px; padding: 14px; }
+.ac .price { font-size: 30px; font-weight: 650; letter-spacing: -.02em; }
+.ac .price small { font-size: 13px; color: var(--c-soft); font-weight: 500; }
+.ac .cta { margin-top: 14px; height: 36px; border-radius: 9px; background: var(--c-acc2); color: #fff; display: flex; align-items: center; justify-content: center; font-weight: 600; }
+.ac .chart { display: flex; align-items: flex-end; gap: 8px; height: 150px; padding-top: 10px; border-bottom: 1px solid var(--c-line); }
+.ac .chart span { flex: 1; border-radius: 5px 5px 0 0; background: var(--c-acc2); transform-origin: bottom; animation: ac-grow 900ms cubic-bezier(.2,.8,.2,1) backwards; transition: height 500ms cubic-bezier(.2,.8,.2,1); }
+.ac .chart span:nth-child(3n) { background: var(--c-acc); }
+.ac .legend { display: flex; gap: 14px; margin-top: 10px; color: var(--c-soft); font-size: 12px; }
+
+/* ---------- spec / states boards ---------- */
+.spec { position: absolute; inset: 0; padding: 36px 40px; overflow: hidden; }
+.spec pre { margin: 0; font: 12px/1.55 ui-monospace, SFMono-Regular, Menlo, monospace; background: #1c1c1b; color: #e6e6e1; border-radius: 10px; padding: 14px 16px; white-space: pre; }
+.spec pre .c { color: #8c8c86; } .spec pre .s { color: #b5d68a; } .spec pre .k { color: #9fb1ff; }
+.spec table { border-collapse: collapse; width: 100%; font-size: 13px; }
+.spec th { text-align: left; font-size: 11.5px; color: #8c8c86; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; padding: 6px 10px 6px 0; border-bottom: 1px solid #e6e6e3; }
+.spec td { padding: 8px 10px 8px 0; border-bottom: 1px solid #efefed; vertical-align: top; color: #3a3a37; }
+.spec td:first-child { white-space: nowrap; }
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 36px; }
+.statecell { margin-bottom: 26px; }
+.statecell .cap { margin-bottom: 8px; }

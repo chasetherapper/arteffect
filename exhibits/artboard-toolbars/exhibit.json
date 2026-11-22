@@ -1,0 +1,10 @@
+{
+  "specVersion": "0.1",
+  "id": "artboard-toolbars-4c81e2",
+  "name": "Artboard toolbars",
+  "description": "Design exploration: controls above each Board artboard that the agent declares in canvas.json (stock Replay, Pause, Theme, plus its own helpers). Three directions, states in light and dark, and the format and message protocol. All clickable.",
+  "type": "canvas",
+  "entry": "canvas.json",
+  "tags": ["design", "board", "toolbar"],
+  "provenance": { "createdBy": { "agent": "claude-code" }, "updatedBy": { "agent": "claude-code" } }
+}
