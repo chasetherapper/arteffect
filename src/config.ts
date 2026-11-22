@@ -33,6 +33,8 @@ export interface Config {
   reconnect?: { resume?: Record<string, string[]>; fresh?: Record<string, string[]>; terminal?: string | string[] };
   /** Per agent, the model and effort arteffect starts it with (wakes, Reconnect). See agent-defaults.ts. */
   agents?: Record<string, { model?: string; effort?: string }>;
+  /** `arteffect dev --tailscale`: tailnet logins let in besides this computer's own. See tailscale.ts. */
+  tailscale?: { allow?: string[] };
 }
 
 /** `$ARTEFFECT_CONFIG`, else `$XDG_CONFIG_HOME/arteffect/config.json` (~/.config by default). */
