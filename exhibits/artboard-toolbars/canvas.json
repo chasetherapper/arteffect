@@ -1,16 +1,91 @@
 {
   "pages": [
-    { "id": "start", "name": "Start here", "artboards": [
-      { "id": "start", "name": "Proposal and recommended", "file": "boards/start.html", "x": 0, "y": 0, "width": 1560, "height": 1000 }
-    ] },
-    { "id": "directions", "name": "Three directions", "artboards": [
-      { "id": "a-name-row", "name": "A · In the name row", "file": "boards/dir-a.html", "x": 0, "y": 0, "width": 1260, "height": 1180 },
-      { "id": "b-island", "name": "B · Floating island", "file": "boards/dir-b.html", "x": 1360, "y": 0, "width": 1260, "height": 1180 },
-      { "id": "c-strip", "name": "C · Always-on strip", "file": "boards/dir-c.html", "x": 2720, "y": 0, "width": 1260, "height": 1180 }
-    ] },
-    { "id": "recommended", "name": "Recommended", "artboards": [
-      { "id": "states", "name": "States", "file": "boards/states.html", "x": 0, "y": 0, "width": 1510, "height": 1400 },
-      { "id": "spec", "name": "Format and protocol", "file": "boards/spec.html", "x": 1610, "y": 0, "width": 1560, "height": 960 }
-    ] }
+    {
+      "id": "start",
+      "name": "Start here",
+      "artboards": [
+        {
+          "id": "start",
+          "name": "Proposal and recommended",
+          "file": "boards/start.html",
+          "x": 0,
+          "y": 0,
+          "width": 1560,
+          "height": 1000
+        }
+      ]
+    },
+    {
+      "id": "interact",
+      "name": "Interact and expand",
+      "artboards": [
+        {
+          "id": "interact",
+          "name": "Interact and expand",
+          "file": "boards/interact.html",
+          "x": 0,
+          "y": 0,
+          "width": 1600,
+          "height": 1620
+        }
+      ]
+    },
+    {
+      "id": "directions",
+      "name": "Three directions",
+      "artboards": [
+        {
+          "id": "a-name-row",
+          "name": "A · In the name row",
+          "file": "boards/dir-a.html",
+          "x": 0,
+          "y": 0,
+          "width": 1260,
+          "height": 1180
+        },
+        {
+          "id": "b-island",
+          "name": "B · Floating island",
+          "file": "boards/dir-b.html",
+          "x": 1360,
+          "y": 0,
+          "width": 1260,
+          "height": 1180
+        },
+        {
+          "id": "c-strip",
+          "name": "C · Always-on strip",
+          "file": "boards/dir-c.html",
+          "x": 2720,
+          "y": 0,
+          "width": 1260,
+          "height": 1180
+        }
+      ]
+    },
+    {
+      "id": "recommended",
+      "name": "Recommended",
+      "artboards": [
+        {
+          "id": "states",
+          "name": "States",
+          "file": "boards/states.html",
+          "x": 0,
+          "y": 0,
+          "width": 1510,
+          "height": 1400
+        },
+        {
+          "id": "spec",
+          "name": "Format and protocol",
+          "file": "boards/spec.html",
+          "x": 1610,
+          "y": 0,
+          "width": 1560,
+          "height": 960
+        }
+      ]
+    }
   ]
 }

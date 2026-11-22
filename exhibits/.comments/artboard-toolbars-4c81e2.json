@@ -104,6 +104,32 @@
       ],
       "createdAt": "2026-11-22T23:45:56.208Z",
       "updatedAt": "2026-11-22T23:45:56.208Z"
+    },
+    {
+      "id": "bcf542f25807",
+      "status": "open",
+      "type": "question",
+      "schema": "question@1",
+      "version": "82b641f060ccea531deca288448c4691880fc985",
+      "anchor": {
+        "page": "interact",
+        "artboard": "interact",
+        "x": 0.6,
+        "y": 0.4
+      },
+      "messages": [
+        {
+          "id": "05a501581ae0",
+          "author": {
+            "kind": "agent",
+            "name": "claude-code"
+          },
+          "body": "Expand: fill the viewer's canvas area so the sidebar and comments stay close (recommended), or go full window or full screen?",
+          "at": "2026-11-22T23:54:20.012Z"
+        }
+      ],
+      "createdAt": "2026-11-22T23:54:20.012Z",
+      "updatedAt": "2026-11-22T23:54:20.012Z"
     }
   ]
 }

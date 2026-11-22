@@ -16,6 +16,11 @@
     layers: '<path d="M8 2l6 3.2-6 3.2-6-3.2z"/><path d="M2 8.2l6 3.2 6-3.2"/>',
     maximize: '<path d="M10 2.5h3.5V6M6 13.5H2.5V10M13.5 2.5 9.5 6.5M2.5 13.5l4-4"/>',
     check: '<path d="M3 8.5l3 3 7-7"/>',
+    pointer: '<path d="M6.5 6.5l7 2.6-3 1-1 3z"/><path d="M3.8 1.8l.5 1.8M1.8 3.8l1.8.5M7.7 2.4l-1 1.2M2.4 7.7l1.2-1"/>',
+    minimize: '<path d="M13.5 2.5 9.5 6.5M9.5 3v3.5H13M2.5 13.5l4-4M3 9.5h3.5V13"/>',
+    x: '<path d="M4 4l8 8M12 4l-8 8"/>',
+    'chev-l': '<path d="M10 3.5 5.5 8l4.5 4.5"/>',
+    'chev-r': '<path d="M6 3.5 10.5 8 6 12.5"/>',
     reset: '<path d="M3 3v4h4"/><path d="M3.3 7A5 5 0 1 1 4 10.5"/>',
   };
   const icon = (n) => '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">' + (I[n] || '') + '</svg>';
@@ -26,15 +31,23 @@
     pause: { id: 'pause', label: 'Pause', icon: 'pause', kind: 'toggle' },
     theme: { id: 'theme', label: 'Dark', icon: 'moon', kind: 'toggle' },
   };
+  // How you look at a board, not what is in it: the viewer adds these to every board on its own.
+  // Interact is there only when the board is interactive (its scripts run); Expand is always there.
+  const VIEW = {
+    interact: { id: 'interact', label: 'Interact', icon: 'pointer', kind: 'toggle' },
+    expand: { id: 'expand', label: 'Expand', icon: 'maximize', kind: 'button' },
+  };
+  const viewCtls = (b) => (b.view === false ? [] : (b.mode === 'static' ? ['expand'] : ['interact', 'expand']).map((k) => VIEW[k]));
   const norm = (c) => (typeof c === 'string' ? Object.assign({}, STOCK[c]) : Object.assign({ kind: c.options ? 'choice' : 'button' }, c));
 
   // ---- board contents: the agent's own HTML, with no controls baked in ----
   const CONTENT = {
     onboard(s) {
       const rows = ['Create your workspace', 'Invite your team', 'Connect a repo', 'Ship your first exhibit'];
+      const done = s.done || 2;
       return '<div class="pulse"></div><h4>Welcome to Loop</h4><div class="sub">Four steps and you are in.</div>' +
-        rows.map((r, i) => '<div class="row' + (i < 2 ? ' done' : '') + '" style="animation-delay:' + (180 + i * 160) + 'ms"><i></i>' + r + '</div>').join('') +
-        '<div class="bar"><b></b></div><div class="sub" style="margin:0">2 of 4 done</div>';
+        rows.map((r, i) => '<div class="row' + (i < done ? ' done' : '') + '" style="animation-delay:' + (180 + i * 160) + 'ms"><i></i>' + r + '</div>').join('') +
+        '<div class="bar"><b style="--to:' + done * 25 + '%"></b></div><div class="sub" style="margin:0">' + done + ' of 4 done</div>';
     },
     checkout(s) {
       const yearly = (s.choice && s.choice.billing) === 'Yearly';
@@ -70,19 +83,21 @@
     let ic = c.icon, label = c.label, on = false;
     if (c.id === 'pause') { on = !!s.paused; ic = s.paused ? 'play' : 'pause'; label = s.paused ? 'Play' : 'Pause'; }
     if (c.id === 'theme') { on = !!s.dark; ic = s.dark ? 'sun' : 'moon'; label = s.dark ? 'Light' : 'Dark'; }
-    if (c.kind === 'toggle' && c.id !== 'pause' && c.id !== 'theme') on = !!(s.toggles && s.toggles[c.id]);
-    const withText = dir === 'c' || !ic;
+    if (c.id === 'interact') { on = !!s.live; label = s.live ? 'Stop interacting' : 'Interact'; }
+    if (c.kind === 'toggle' && c.id !== 'pause' && c.id !== 'theme' && c.id !== 'interact') on = !!(s.toggles && s.toggles[c.id]);
+    const withText = (dir === 'c' && !VIEW[c.id]) || !ic;
     return '<button class="tb' + (on ? ' on' : '') + (withText ? ' txt' : '') + '" data-c="' + esc(c.id) + '"' + (withText ? '' : ' data-tip="' + esc(label) + '"') + ' aria-label="' + esc(label) + '"' + (c.kind === 'toggle' ? ' aria-pressed="' + on + '"' : '') + '>' +
       (ic ? icon(ic) : '') + (withText ? '<span>' + esc(label) + '</span>' : '') + '</button>';
   }
 
-  function barHtml(b, dir) {
+  function barHtml(b, dir, noView) {
     const ctls = (b.controls || []).map(norm);
-    const max = dir === 'c' ? 4 : 5;
+    const view = noView ? [] : viewCtls(b);
+    const max = dir === 'c' ? 3 : 5;
     // A board too small on screen to hold its controls folds them all into More.
     const cut = b.collapse ? 0 : ctls.length > max ? max - 1 : ctls.length;
     const shown = ctls.slice(0, cut);
-    const rest = ctls.slice(cut);
+    const rest = ctls.slice(cut).concat(b.collapse ? view : []);
     // Stock controls first, then the agent's own, with a hairline between them.
     let html = '', prevStock = null;
     for (const c of shown) {
@@ -91,9 +106,14 @@
       prevStock = stock;
       html += ctlHtml(c, b.state, dir);
     }
+    // View controls sit last, after a hairline, and never fold into More (except zoomed out).
+    if (view.length && !b.collapse) {
+      if (shown.length) html += '<span class="tsep"></span>';
+      html += view.map((c) => ctlHtml(c, b.state, dir)).join('');
+    }
     if (rest.length) {
       html += '<span style="position:relative"><button class="tb" data-more aria-label="More" data-tip="More">' + icon('more') + '</button><div class="menu">' +
-        rest.map((c) => c.kind === 'choice' ? '<hr>' + c.options.map((o) => '<button data-c="' + esc(c.id) + '" data-v="' + esc(o) + '">' + (o === ((b.state.choice || {})[c.id] || c.options[0]) ? icon('check') : '<svg viewBox="0 0 16 16"></svg>') + esc(o) + '</button>').join('') : '<button data-c="' + esc(c.id) + '">' + icon(c.id === 'pause' && b.state.paused ? 'play' : c.id === 'theme' && b.state.dark ? 'sun' : c.icon || 'layers') + esc(c.id === 'pause' && b.state.paused ? 'Play' : c.id === 'theme' && b.state.dark ? 'Light' : c.label) + '</button>').join('') + '</div></span>';
+        rest.map((c) => c.kind === 'choice' ? '<hr>' + c.options.map((o) => '<button data-c="' + esc(c.id) + '" data-v="' + esc(o) + '">' + (o === ((b.state.choice || {})[c.id] || c.options[0]) ? icon('check') : '<svg viewBox="0 0 16 16"></svg>') + esc(o) + '</button>').join('') : '<button data-c="' + esc(c.id) + '">' + icon(c.id === 'pause' && b.state.paused ? 'play' : c.id === 'theme' && b.state.dark ? 'sun' : c.icon || 'layers') + esc(c.id === 'pause' && b.state.paused ? 'Play' : c.id === 'theme' && b.state.dark ? 'Light' : c.id === 'interact' && b.state.live ? 'Stop interacting' : c.label) + '</button>').join('') + '</div></span>';
     }
     return '<div class="tbar">' + html + '</div>';
   }
@@ -102,11 +122,14 @@
     const s = b.state;
     const head = node.querySelector('.mhead');
     const bar = barHtml(b, dir);
-    if (dir === 'c') head.innerHTML = '<div class="strip"><span class="mlabel">' + esc(b.name) + '</span><span class="spacer"></span>' + bar + '</div>';
-    else head.innerHTML = '<span class="mlabel">' + esc(b.name) + '</span><span class="spacer"></span>' + (dir === 'a' ? bar : '');
+    // Interactive boards say so next to their name, at rest too.
+    const name = (b.mode !== 'static' ? '<span class="lv" title="Interactive: Interact or double-click to use it">' + icon('pointer') + '</span>' : '') + esc(b.name);
+    node.classList.toggle('live', !!s.live);
+    if (dir === 'c') head.innerHTML = '<div class="strip"><span class="mlabel">' + name + '</span><span class="spacer"></span>' + bar + '</div>';
+    else head.innerHTML = '<span class="mlabel">' + name + '</span><span class="spacer"></span>' + (dir === 'a' ? bar : '');
     const isle = node.querySelector('.isle');
     if (isle) isle.innerHTML = dir === 'b' && (b.controls || []).length ? bar.replace('<div class="tbar">', '').replace(/<\/div>$/, '') : '';
-    if (isle && !(b.controls || []).length) isle.style.display = 'none';
+
     const ac = node.querySelector('.ac');
     ac.classList.toggle('dark', !!s.dark);
     ac.classList.toggle('paused', !!s.paused);
@@ -134,23 +157,93 @@
       paintBoard(node, b, dir);
       if (b.tip) setTimeout(() => { const t = node.querySelector('[data-c="' + b.tip + '"]'); if (t) t.classList.add('show-tip'); }, 0);
       if (b.menu) setTimeout(() => { const m = node.querySelector('.menu'); if (m) m.classList.add('open'); }, 0);
+      b.node = node;
       node.addEventListener('click', (e) => {
         const more = e.target.closest('[data-more]');
         if (more) { more.nextElementSibling.classList.toggle('open'); return; }
         const t = e.target.closest('[data-c]');
-        if (!t) return;
-        const id = t.dataset.c, s = b.state;
-        const c = (b.controls || []).map(norm).find((x) => x.id === id) || {};
-        if (id === 'replay') { s.paused = false; s.step = 0; paintContent(node, b); }
-        else if (id === 'pause') s.paused = !s.paused;
-        else if (id === 'theme') s.dark = !s.dark;
-        else if (c.kind === 'choice') { s.choice[id] = t.dataset.v; paintContent(node, b); }
-        else if (c.kind === 'toggle') { s.toggles[id] = !s.toggles[id]; }
-        else if (HANDLERS[id]) { HANDLERS[id](s); paintContent(node, b); }
-        paintBoard(node, b, dir);
+        if (t) return act(el, opts, b, t.dataset.c, t.dataset.v);
+        // Using the board itself: only while it is live, as in the viewer.
+        if (b.state.live && e.target.closest('.ac')) return use(el, opts, b, e);
+      });
+      node.addEventListener('dblclick', (e) => { if (!e.target.closest('.mhead, .isle') && b.mode !== 'static' && !b.state.live) act(el, opts, b, 'interact'); });
+    }
+    if (opts.focus) setTimeout(() => openFocus(el, opts, opts.boards[opts.focus.index || 0], opts.focus), 0);
+    return el;
+  }
+
+  function repaint(el, opts, b) {
+    paintBoard(b.node, b, opts.dir || 'a');
+    if (el.__fx && el.__fx.b === b) paintFocus(el, opts);
+  }
+
+  function act(el, opts, b, id, v) {
+    const s = b.state;
+    const c = (b.controls || []).map(norm).find((x) => x.id === id) || {};
+    if (id === 'expand') return openFocus(el, opts, b, {});
+    if (id === 'interact') {
+      const on = !s.live;
+      for (const o of opts.boards) if (o.state.live) { o.state.live = false; paintBoard(o.node, o, opts.dir || 'a'); }
+      s.live = on;
+    } else if (id === 'replay') { s.paused = false; s.step = 0; paintContent(b.node, b); }
+    else if (id === 'pause') s.paused = !s.paused;
+    else if (id === 'theme') s.dark = !s.dark;
+    else if (c.kind === 'choice') { s.choice[id] = v; paintContent(b.node, b); }
+    else if (c.kind === 'toggle') s.toggles[id] = !s.toggles[id];
+    else if (HANDLERS[id]) { HANDLERS[id](s); paintContent(b.node, b); }
+    repaint(el, opts, b);
+  }
+
+  // What a click inside a live demo board does (the board's own behaviour).
+  function use(el, opts, b, e) {
+    const s = b.state;
+    if (b.content === 'checkout' && e.target.closest('.cta')) { HANDLERS.next(s); }
+    else if (b.content === 'chart' && e.target.closest('.chart')) { HANDLERS.shuffle(s); }
+    else if (b.content === 'onboard' && e.target.closest('.row')) { s.done = (s.done || 2) % 4 + 1; }
+    else return;
+    paintContent(b.node, b);
+    repaint(el, opts, b);
+  }
+
+  // ---- Expand: the board fills the canvas area (not the window; no position:fixed) ----
+  function openFocus(el, opts, b, f) {
+    el.__fx = { b, fit: f.fill ? 'Fill' : 'Fit' };
+    let fx = el.querySelector('.fx');
+    if (!fx) {
+      fx = document.createElement('div');
+      fx.className = 'fx';
+      el.appendChild(fx);
+      fx.addEventListener('click', (e) => {
+        const st = el.__fx; if (!st) return;
+        const t = e.target.closest('[data-f]');
+        if (t) {
+          const k = t.dataset.f, i = opts.boards.indexOf(st.b);
+          if (k === 'close') return closeFocus(el);
+          if (k === 'prev' || k === 'next') { st.b = opts.boards[(i + (k === 'next' ? 1 : -1) + opts.boards.length) % opts.boards.length]; return paintFocus(el, opts); }
+          if (k === 'fit') { st.fit = t.dataset.v; return paintFocus(el, opts); }
+        }
+        const c = e.target.closest('[data-c]');
+        if (c) return act(el, opts, st.b, c.dataset.c, c.dataset.v);
+        if (st.b.mode !== 'static' && e.target.closest('.ac')) use(el, opts, st.b, e);
       });
     }
-    return el;
+    paintFocus(el, opts);
+  }
+  function closeFocus(el) { const fx = el.querySelector('.fx'); if (fx) fx.remove(); el.__fx = null; }
+  function paintFocus(el, opts) {
+    const st = el.__fx, b = st.b, fx = el.querySelector('.fx');
+    const i = opts.boards.indexOf(b), n = opts.boards.length;
+    const W = el.clientWidth || opts.w, H = (el.clientHeight || opts.h) - 48;
+    // Demo boards stand in for full-size screens: lay them out at a real screen size, then scale.
+    const bw = 860, bh = 540;
+    const sc = st.fit === 'Fill' ? (W - 48) / bw : Math.min((W - 48) / bw, (H - 24) / bh);
+    fx.innerHTML = '<div class="fx-bar">' +
+      '<button class="tb" data-f="close" data-tip="Back to the canvas" aria-label="Back to the canvas">' + icon('minimize') + '</button>' +
+      '<span class="fx-name">' + (b.mode !== 'static' ? '<span class="lv on">' + icon('pointer') + '</span>' : '') + esc(b.name) + '</span>' +
+      '<span class="fx-nav"><button class="tb" data-f="prev" aria-label="Previous board">' + icon('chev-l') + '</button><span>' + (i + 1) + ' of ' + n + '</span><button class="tb" data-f="next" aria-label="Next board">' + icon('chev-r') + '</button></span>' +
+      '<span class="spacer"></span>' + barHtml(b, 'a', true) + ((b.controls || []).length ? '<span class="tsep"></span>' : '') +
+      '<span class="seg">' + ['Fit', 'Fill'].map((o) => '<button data-f="fit" data-v="' + o + '" aria-pressed="' + (st.fit === o) + '">' + o + '</button>').join('') + '</span>' +
+      '</div><div class="fx-stage' + (st.fit === 'Fill' ? ' fill' : '') + '"><div class="fx-board" style="width:' + bw * sc + 'px;height:' + bh * sc + 'px"><div class="ac' + (b.state.dark ? ' dark' : '') + (b.state.paused ? ' paused' : '') + '" style="width:' + bw + 'px;height:' + bh + 'px;padding:40px 56px;transform:scale(' + sc + ');transform-origin:0 0;right:auto;bottom:auto">' + CONTENT[b.content](b.state) + '</div></div></div>';
   }
 
   // The three demo boards used on every page, with the controls an agent would declare.
