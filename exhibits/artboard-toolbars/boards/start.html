@@ -17,24 +17,24 @@
       <li><b>Always there:</b> a mark showing the board is interactive, <b>Interact</b> (use it in place) and <b>Expand</b> (fill the canvas area, Fit or Fill). See the "Interact and expand" page.</li>
       <li><b>Its own helpers:</b> a button (Next step, Shuffle data), a toggle, or a small choice (Monthly / Yearly). The viewer sends the board a message; one line of script handles it.</li>
     </ul>
-    <h3>Recommendation: A, in the name row</h3>
+    <h3>Chosen: D, an island in the name row</h3>
     <ul>
-      <li>Controls sit on the right of the board's name row, which is already there. Nothing covers the board; the canvas layout doesn't move.</li>
-      <li>They fade in on hover or when the board is selected. A control that isn't at rest (paused, dark, Yearly) stays visible, so a board never looks normal when it isn't.</li>
+      <li>Chase's pick: A's place, B's island, always visible. Controls sit in a small island on the right of the board's name row. Nothing covers the board, and nothing hides on hover.</li>
+      <li>A control that isn't at rest (paused, dark, Yearly, interacting) is tinted, so a board never looks normal when it isn't.</li>
       <li>Icons with tooltips; a helper with no icon shows its label. More than five fold into a More menu.</li>
       <li>They work in every mode, including Comment, because they are viewer UI, not board content.</li>
     </ul>
     <h3>Try it</h3>
     <p>Hover a board on the right and press its controls. Every page of this Board is clickable.</p>
     <h3>How to answer</h3>
-    <p>Questions are pinned as comments. Reply there, or just say "go with A" (or B or C) in the thread.</p>
+    <p>Questions are pinned as comments. Reply there or in the thread.</p>
   </div>
   <div class="demos">
-    <div><div class="cap"><b>Recommended (A)</b> · light viewer</div><div id="l"></div></div>
-    <div><div class="cap"><b>Recommended (A)</b> · dark viewer</div><div id="d"></div></div>
+    <div><div class="cap"><b>Chosen (D)</b> · light viewer</div><div id="l"></div></div>
+    <div><div class="cap"><b>Chosen (D)</b> · dark viewer</div><div id="d"></div></div>
   </div>
 </div>
 <script>
-  TB.canvas(document.getElementById('l'), { dir: 'a', theme: 'lt', w: 1080, h: 440, boards: TB.demo(40, 60, 310, 340, 40, { a: { force: true } }) });
-  TB.canvas(document.getElementById('d'), { dir: 'a', theme: 'dk', w: 1080, h: 440, boards: TB.demo(40, 60, 310, 340, 40, { b: { force: true, state: { dark: true, choice: { billing: 'Yearly' } } } }) });
+  TB.canvas(document.getElementById('l'), { dir: 'd', theme: 'lt', w: 1080, h: 440, boards: TB.demo(40, 60, 310, 340, 40, { a: { force: true } }) });
+  TB.canvas(document.getElementById('d'), { dir: 'd', theme: 'dk', w: 1080, h: 440, boards: TB.demo(40, 60, 310, 340, 40, { b: { force: true, state: { dark: true, choice: { billing: 'Yearly' } } } }) });
 </script></body></html>
