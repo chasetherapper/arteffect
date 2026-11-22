@@ -1,0 +1,109 @@
+{
+  "exhibit": "artboard-toolbars-4c81e2",
+  "threads": [
+    {
+      "id": "a40ee3a3bd86",
+      "status": "open",
+      "type": "question",
+      "schema": "question@1",
+      "version": "379f78a0c06558704a76d0d6359f951c71b5249f",
+      "anchor": {
+        "page": "directions",
+        "artboard": "a-name-row",
+        "x": 0.5,
+        "y": 0.08
+      },
+      "messages": [
+        {
+          "id": "4d03b65d3af4",
+          "author": {
+            "kind": "agent",
+            "name": "claude-code"
+          },
+          "body": "Which direction: A in the name row (recommended), B floating island, or C always-on strip?",
+          "at": "2026-11-22T23:45:55.345Z"
+        }
+      ],
+      "createdAt": "2026-11-22T23:45:55.345Z",
+      "updatedAt": "2026-11-22T23:45:55.345Z"
+    },
+    {
+      "id": "0e6200ff1515",
+      "status": "open",
+      "type": "question",
+      "schema": "question@1",
+      "version": "379f78a0c06558704a76d0d6359f951c71b5249f",
+      "anchor": {
+        "page": "recommended",
+        "artboard": "spec",
+        "x": 0.6,
+        "y": 0.83
+      },
+      "messages": [
+        {
+          "id": "28c43d0f1c11",
+          "author": {
+            "kind": "agent",
+            "name": "claude-code"
+          },
+          "body": "Theme default: should a board start in its own theme (recommended) or follow the viewer's light/dark?",
+          "at": "2026-11-22T23:45:55.643Z"
+        }
+      ],
+      "createdAt": "2026-11-22T23:45:55.643Z",
+      "updatedAt": "2026-11-22T23:45:55.643Z"
+    },
+    {
+      "id": "007c2224df9b",
+      "status": "open",
+      "type": "question",
+      "schema": "question@1",
+      "version": "379f78a0c06558704a76d0d6359f951c71b5249f",
+      "anchor": {
+        "page": "recommended",
+        "artboard": "spec",
+        "x": 0.6,
+        "y": 0.87
+      },
+      "messages": [
+        {
+          "id": "3238bee8fc27",
+          "author": {
+            "kind": "agent",
+            "name": "claude-code"
+          },
+          "body": "All boards at once: Option-click a control to apply it to every board on the page (recommended), or a page-level bar?",
+          "at": "2026-11-22T23:45:55.922Z"
+        }
+      ],
+      "createdAt": "2026-11-22T23:45:55.922Z",
+      "updatedAt": "2026-11-22T23:45:55.922Z"
+    },
+    {
+      "id": "0f797201885b",
+      "status": "open",
+      "type": "question",
+      "schema": "question@1",
+      "version": "379f78a0c06558704a76d0d6359f951c71b5249f",
+      "anchor": {
+        "page": "recommended",
+        "artboard": "states",
+        "x": 0.3,
+        "y": 0.36
+      },
+      "messages": [
+        {
+          "id": "bd218e97b73c",
+          "author": {
+            "kind": "agent",
+            "name": "claude-code"
+          },
+          "body": "Remember control state (paused, dark, Yearly) across reloads? Recommended no: reload and Replay return to rest.",
+          "at": "2026-11-22T23:45:56.208Z"
+        }
+      ],
+      "createdAt": "2026-11-22T23:45:56.208Z",
+      "updatedAt": "2026-11-22T23:45:56.208Z"
+    }
+  ]
+}
