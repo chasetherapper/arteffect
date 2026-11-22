@@ -49,7 +49,7 @@ svg { display: block; flex: none; }
 
 /* The header row above a board: the name on the left (as today), controls on the right. */
 .mhead { position: absolute; left: 0; right: 0; bottom: 100%; height: 30px; display: flex; align-items: center; gap: 8px; padding-bottom: 6px; }
-.mlabel { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 0 1 auto; cursor: grab; }
+.mlabel { min-width: 64px; font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 0 1 auto; cursor: grab; }
 .mab.sel .mlabel { color: var(--accent); font-weight: 600; }
 .spacer { flex: 1; }
 
@@ -82,6 +82,8 @@ svg { display: block; flex: none; }
 
 /* ---------- direction A: in the name row, shown on hover ---------- */
 .dir-a .tbar > * { opacity: 0; transition: opacity 120ms var(--fade); }
+/* At rest, hidden controls take no room, so the name gets the whole row. */
+.dir-a .mab:not(:hover):not(.sel):not(.force):not(:focus-within) .tbar > :not(.on):not(.moved) { display: none; }
 /* A control that isn't at rest (paused, dark, a choice off its default) stays visible, in place, so a board never looks normal when it isn't. */
 .dir-a .tbar > .on, .dir-a .tbar > .moved { opacity: 1; }
 .dir-a .mab:hover .tbar > *, .dir-a .mab.sel .tbar > *, .dir-a .mab.force .tbar > *, .dir-a .tbar:focus-within > * { opacity: 1; transition-duration: 70ms; }
@@ -115,7 +117,7 @@ svg { display: block; flex: none; }
 .ac .pulse { position: absolute; right: 22px; top: 22px; width: 34px; height: 34px; border-radius: 50%; background: linear-gradient(135deg, var(--c-acc), var(--c-acc2)); }
 .ac .pulse::before { content: ""; position: absolute; inset: -6px; border-radius: 50%; border: 2px solid var(--c-acc); opacity: 0; animation: ac-pulse 1.8s ease-out infinite; }
 @keyframes ac-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
-@keyframes ac-fill { to { width: 62%; } }
+@keyframes ac-fill { to { width: var(--to, 50%); } }
 @keyframes ac-pulse { 0% { transform: scale(.8); opacity: .7; } 100% { transform: scale(1.35); opacity: 0; } }
 @keyframes ac-grow { from { transform: scaleY(0); } }
 .ac .steps { display: flex; gap: 6px; margin-bottom: 16px; }
@@ -141,3 +143,26 @@ svg { display: block; flex: none; }
 .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 36px; }
 .statecell { margin-bottom: 26px; }
 .statecell .cap { margin-bottom: 8px; }
+
+/* ---------- interactive boards: the indicator, Interact in place, Expand ---------- */
+.lv { display: inline-flex; vertical-align: -2px; margin-right: 5px; color: var(--faint); }
+.lv svg { width: 13px; height: 13px; }
+.mab.live .lv, .lv.on { color: var(--accent); }
+.mab.live .mlabel { color: var(--accent); font-weight: 600; }
+.mab.live .mab-body { outline: 2px dashed var(--accent); outline-offset: 0; }
+.mab.live .ac { cursor: pointer; }
+.mab.live .ac .cta, .mab.live .ac .row, .mab.live .ac .chart { cursor: pointer; }
+.dir-a .tbar > [data-c="interact"].on { opacity: 1; }
+.fx { position: absolute; inset: 0; z-index: 20; background: var(--bg); color: var(--fg); display: flex; flex-direction: column; animation: fx-in 240ms var(--move); }
+@keyframes fx-in { from { opacity: 0; transform: scale(.985); } }
+.fx-bar { height: 48px; flex: none; display: flex; align-items: center; gap: 6px; padding: 0 12px; }
+.fx-name { font-size: 13px; font-weight: 600; white-space: nowrap; margin-left: 4px; }
+.fx-nav { display: inline-flex; align-items: center; gap: 2px; color: var(--muted); font-size: 12px; margin-left: 6px; }
+.fx-nav span { min-width: 40px; text-align: center; font-variant-numeric: tabular-nums; }
+.fx-stage { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; padding: 0 24px 24px; overflow: hidden; }
+.fx-stage.fill { align-items: flex-start; overflow-y: auto; }
+.fx-board { position: relative; flex: none; border-radius: 6px; overflow: hidden; box-shadow: var(--board-shadow), 0 0 0 0.5px var(--hair); }
+.fx-board .ac { position: absolute; left: 0; top: 0; cursor: pointer; }
+.fx .tb[data-tip]::after { top: calc(100% + 6px); }
+.dir-a .fx .tbar > * { opacity: 1; }
+.dir-c .strip { min-width: 0; }

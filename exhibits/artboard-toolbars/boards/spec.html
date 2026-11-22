@@ -25,6 +25,7 @@
         <tr><td><b>replay</b></td><td>Reloads the board, then re-applies Theme and choices. A board that handles <code>replay</code> itself is sent the message instead of being reloaded.</td></tr>
         <tr><td><b>pause</b></td><td>Pauses every CSS animation and transition (<code>document.getAnimations()</code>), video and audio, and sends <code>pause</code> with true/false for script-driven animation.</td></tr>
         <tr><td><b>theme</b></td><td>Flips <code>prefers-color-scheme</code> media rules in the board's own stylesheets, sets <code>color-scheme</code> and <code>data-theme="dark"</code> on <code>&lt;html&gt;</code>, and sends <code>theme</code>.</td></tr>
+        <tr><td><b>interact</b> · <b>expand</b></td><td>Added by the viewer to every board, not declared. Interact uses the board in place (interactive boards only); Expand fills the canvas area with Fit or Fill. See "Interact and expand".</td></tr>
       </table>
       <p style="margin-top:8px">Done by the script the viewer already loads into every board (<code>inspect.js</code>), so it works in boards made before this existed. Static boards get Theme only, since their scripts don't run.</p>
     </div>
