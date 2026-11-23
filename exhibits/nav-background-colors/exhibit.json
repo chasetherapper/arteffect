@@ -1,0 +1,21 @@
+{
+  "specVersion": "0.1",
+  "id": "nav-background-colors-3b9e41",
+  "name": "Nav background colors",
+  "description": "Design exploration: five subtle background colors for the viewer's side and top nav (Oat, Mist, Sage, Iris, Dawn) against today's gray, each in light and dark, with drop-in tokens. Mist recommended.",
+  "type": "canvas",
+  "entry": "canvas.json",
+  "tags": [
+    "design",
+    "color",
+    "nav"
+  ],
+  "provenance": {
+    "createdBy": {
+      "agent": "claude-code"
+    },
+    "updatedBy": {
+      "agent": "claude-code"
+    }
+  }
+}
