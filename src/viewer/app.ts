@@ -285,7 +285,7 @@ export const APP_HTML = /* html */ `<!doctype html>
   .msg.cont .mh { display: none; }
   .msg.arrive { animation: msg-in 260ms var(--move); }
   @keyframes msg-in { from { opacity: 0; transform: translateY(4px); } }
-  /* Long agent replies fold at six lines. */
+  /* Long comments fold at six lines, with Show more. */
   .msg .mt.fold { display: -webkit-box; -webkit-line-clamp: 6; -webkit-box-orient: vertical; overflow: hidden; -webkit-mask-image: linear-gradient(180deg, #000 calc(100% - 20px), transparent); mask-image: linear-gradient(180deg, #000 calc(100% - 20px), transparent); }
   .msg .more { margin: 1px 0 0 -5px; padding: 1px 5px; border: 0; border-radius: 5px; background: none; color: var(--soft); font-size: 12px; font-weight: 500; transition: background-color 180ms var(--fade), color 180ms var(--fade); }
   .msg .more:hover { background: var(--hover); color: var(--fg); transition-duration: 70ms; }
@@ -693,8 +693,12 @@ export const APP_HTML = /* html */ `<!doctype html>
   .cv-pop:hover .acts, .cv-pop:focus-within .acts { opacity: 1; }
   .cv-pop .acts .ib { width: 26px; height: 26px; border-radius: 6px; }
   .cv-pop .acts .ib svg { width: 14px; height: 14px; }
-  .cv-pop .thread { display: flex; flex-direction: column; gap: 12px; padding: 6px 4px 8px; max-height: 320px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+  .cv-pop .thread { display: flex; flex-direction: column; gap: 12px; padding: 6px 4px 8px; max-height: min(400px, calc(100vh - 240px)); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
   .cv-pop .thread > * { flex: none; }
+  /* When the thread scrolls, its clipped edges fade so it's clear there's more above or below. */
+  .cv-pop .thread.cvth-up { -webkit-mask-image: linear-gradient(180deg, transparent, #000 28px); mask-image: linear-gradient(180deg, transparent, #000 28px); }
+  .cv-pop .thread.cvth-down { -webkit-mask-image: linear-gradient(0deg, transparent, #000 28px); mask-image: linear-gradient(0deg, transparent, #000 28px); }
+  .cv-pop .thread.cvth-up.cvth-down { -webkit-mask-image: linear-gradient(180deg, transparent, #000 28px, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(180deg, transparent, #000 28px, #000 calc(100% - 28px), transparent); }
   .cv-pop .thread .msg:first-child .mh { padding-right: 52px; }
   .cv-pop .say { margin-top: 2px; }
   /* Switching pins moves the open popover instead of closing and reopening it. */
@@ -3018,9 +3022,10 @@ function planRow(t) {
   const stop = readOnly() ? '' : '<button class="pf-x" type="button" data-stopplan="' + esc(pl.id) + '">Stop</button>';
   return '<div class="pg working" role="status">' + avatarHtml({ kind: 'agent', name: pl.agent }) + '<div class="pgb"><span class="st">' + esc(s.text) + '</span>' + (pl.summary ? '<span class="pg-note">' + esc(pl.summary) + '</span>' : '') + '</div>' + stop + '</div>';
 }
-/** Agent replies the person unfolded, by thread id + message index. */
+/** Long comments the person unfolded, by thread id + message index. */
 const unfolded = new Set();
-function isLong(m) { return m.author.kind === 'agent' && (m.body.length > 280 || m.body.split('\\n').length > 6); }
+/** Any long comment folds, a person's or an agent's, and always with Show more. */
+function isLong(m) { return m.body.length > 280 || m.body.split('\\n').length > 6; }
 function msgsHtml(t, from, arriveFrom) {
   return t.messages.slice(from).map((m, j) => {
     const i = from + j, prev = t.messages[i - 1];
@@ -4114,8 +4119,13 @@ function placePop(node, at) {
   const w = node.offsetWidth;
   let x = at.x + 22;
   if (x + w > right) x = at.x - w - 10;
-  node.style.left = Math.max(8, Math.min(right - w, x)) + 'px';
-  node.style.top = Math.max(8, Math.min(r.height - node.offsetHeight - 8, at.y - 34)) + 'px';
+  const left = Math.max(8, Math.min(right - w, x));
+  node.style.left = left + 'px';
+  // Keep the Reply box clear of the tool dock along the bottom edge.
+  const dock = $('#isles .dock');
+  const dr = dock && dock.getBoundingClientRect();
+  const under = dr && dr.height && dr.right > r.left + left && dr.left < r.left + left + w ? dr.top - r.top - 8 : r.height - 8;
+  node.style.top = Math.max(8, Math.min(under - node.offsetHeight, at.y - 34)) + 'px';
 }
 function paintPop() {
   const host = $('#pop');
@@ -4166,8 +4176,17 @@ function paintPop() {
   }
   placePop(node, target.at);
   const th = host.querySelector('.thread');
-  // Keep the reader's place on live repaints; follow new messages when they were at the bottom.
-  if (th) th.scrollTop = fresh ? 0 : pinned && seen != null && t.messages.length > seen ? th.scrollHeight : scroll;
+  // A thread opens on its newest message, right above Reply. Live repaints keep the reader's place
+  // and follow new messages when they were at the bottom.
+  if (th) {
+    th.scrollTop = fresh ? th.scrollHeight : pinned && seen != null && t.messages.length > seen ? th.scrollHeight : scroll;
+    const edges = () => {
+      th.classList.toggle('cvth-up', th.scrollTop > 2);
+      th.classList.toggle('cvth-down', th.scrollHeight - th.scrollTop - th.clientHeight > 2);
+    };
+    th.onscroll = edges;
+    edges();
+  }
   wireMore(host, paintPop);
   wireSay(host);
   host.querySelectorAll('[data-status]').forEach((b) => (b.onclick = () => setStatus(b.dataset.t, b.dataset.status)));
