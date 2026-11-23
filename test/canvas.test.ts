@@ -20,6 +20,22 @@ describe('canvas exhibits', () => {
     expect(() => parseCanvas('nope', {})).toThrow(/not valid JSON/);
   });
 
+  it('reads artboard and page controls, and rejects bad ones', () => {
+    const withControls = (controls: unknown, page?: unknown) =>
+      JSON.stringify({ pages: [{ id: 'main', name: 'Main', ...(page ? { controls: page } : {}), artboards: [{ id: 'a', name: 'A', file: 'a.html', controls }] }] });
+    const files = { 'a.html': '' };
+    const c = parseCanvas(withControls(['replay', 'pause', 'theme', { id: 'next', label: 'Next step', icon: 'arrow-right' }, { id: 'billing', label: 'Billing', options: ['Monthly', 'Yearly'] }], ['theme']), files);
+    expect(c.pages[0].controls).toEqual(['theme']);
+    expect(c.pages[0].artboards[0].controls).toHaveLength(5);
+    // Saved back as read (a move rewrites canvas.json from the parsed copy).
+    expect(JSON.parse(JSON.stringify(c)).pages[0].artboards[0].controls[3]).toEqual({ id: 'next', label: 'Next step', icon: 'arrow-right' });
+    expect(() => parseCanvas(withControls(['replay', 'replay']), files)).toThrow(/Duplicate control "replay"/);
+    expect(() => parseCanvas(withControls([{ id: 'pause', label: 'Pause' }]), files)).toThrow(/built in/);
+    expect(() => parseCanvas(withControls([{ id: 'expand', label: 'Big' }]), files)).toThrow(/built in/);
+    expect(() => parseCanvas(withControls([{ id: 'x', label: 'X', toggle: true, options: ['a', 'b'] }]), files)).toThrow(/toggle or has options/);
+    expect(() => parseCanvas(withControls(['zoom']), files)).toThrow();
+  });
+
   let home: Awaited<ReturnType<typeof tempHome>>;
   let ws: Workspace;
   beforeEach(async () => {
@@ -164,7 +180,11 @@ describe('viewer writes', () => {
     expect(inspected).toContain('<script src="/__arteffect/inspect.js?v=');
     const js = await fetch(`${viewer.contentOrigin}/__arteffect/inspect.js`);
     expect(js.headers.get('content-type')).toContain('javascript');
-    expect(await js.text()).toContain("type: 'pick'");
+    const code = await js.text();
+    expect(code).toContain("type: 'pick'");
+    // Board controls: stock ones run in here, custom ones go to the board's window.arteffectControls.
+    expect(code).toContain('arteffectControls');
+    expect(() => new Function(code)).not.toThrow();
     const element = { selector: 'body > h1', tag: 'h1', text: 'Home', html: '<h1>Home</h1>' + 'x'.repeat(5000), file: 'boards/home.html', extra: 'dropped' };
     const { thread } = await (await post(`/api/exhibits/${c.manifest.id}/comments`, { body: 'Bigger title', anchor: { page: 'main', artboard: 'home', x: 0.2, y: 0.1, element } })).json();
     expect(thread.anchor.element).toMatchObject({ selector: 'body > h1', tag: 'h1', text: 'Home', file: 'boards/home.html' });

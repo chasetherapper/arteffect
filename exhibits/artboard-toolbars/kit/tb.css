@@ -166,3 +166,11 @@ svg { display: block; flex: none; }
 .fx .tb[data-tip]::after { top: calc(100% + 6px); }
 .dir-a .fx .tbar > * { opacity: 1; }
 .dir-c .strip { min-width: 0; }
+
+/* ---------- direction D (Chase's pick): A's place, always visible, as a quiet island ---------- */
+.dir-d .mhead { height: 36px; }
+.dir-d .mhead .tbar { gap: 1px; padding: 2px; border-radius: 9px; background: var(--panel); box-shadow: var(--isle); }
+.dir-d .mhead .tbar .tb { height: 24px; min-width: 24px; border-radius: 7px; }
+.dir-d .mhead .tbar .seg { height: 24px; border-radius: 7px; background: transparent; padding: 1px; }
+.dir-d .mhead .tbar .seg button[aria-pressed="true"] { background: var(--tint2); box-shadow: none; }
+.dir-d .mhead .tbar .tsep { margin: 0 3px; }

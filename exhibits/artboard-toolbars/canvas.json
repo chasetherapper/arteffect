@@ -35,6 +35,15 @@
       "name": "Three directions",
       "artboards": [
         {
+          "id": "d-island-row",
+          "name": "D · Island in the name row (chosen)",
+          "file": "boards/dir-d.html",
+          "x": 0,
+          "y": -1280,
+          "width": 1260,
+          "height": 1180
+        },
+        {
           "id": "a-name-row",
           "name": "A · In the name row",
           "file": "boards/dir-a.html",
@@ -65,7 +74,7 @@
     },
     {
       "id": "recommended",
-      "name": "Recommended",
+      "name": "Chosen",
       "artboards": [
         {
           "id": "states",

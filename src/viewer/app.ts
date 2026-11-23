@@ -486,7 +486,59 @@ export const APP_HTML = /* html */ `<!doctype html>
   .pv-pop { position: absolute; z-index: 6; }
   .cv-world { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
   .ab { position: absolute; }
-  .ab-label { position: absolute; left: 0; bottom: 100%; padding: 0 0 6px; font-size: calc(12px * var(--inv, 1)); color: var(--muted); white-space: nowrap; cursor: grab; transform-origin: 0 100%; }
+  .ab-label { position: absolute; left: 0; bottom: 100%; padding: 0 0 6px; font-size: calc(12px * var(--inv, 1)); color: var(--muted); white-space: nowrap; cursor: grab; transform-origin: 0 100%; max-width: calc(100% - (var(--tw, 0px) + 10px) * var(--inv, 1)); overflow: hidden; text-overflow: ellipsis; }
+  .ab.tight .ab-label { max-width: calc(100% - 36px * var(--inv, 1)); }
+  /* An interactive board's mark, before its name. */
+  .ab-lv { display: inline-flex; vertical-align: -0.18em; margin-right: 0.35em; color: var(--faint); }
+  .ab-lv svg { width: 1.1em; height: 1.1em; }
+  .ab.live .ab-lv { color: var(--accent); }
+  /* Board controls: a small island on the right of the name row, always visible, never over the board.
+     Drawn at screen size at any zoom (scaled by --inv), like the name. */
+  .ab-tools { position: absolute; right: 0; bottom: 100%; margin-bottom: calc(3px * var(--inv, 1)); transform: scale(var(--inv, 1)); transform-origin: 100% 100%; display: flex; align-items: center; gap: 1px; padding: 2px; border-radius: 9px; background: var(--isle-bg); box-shadow: 0 0 0 0.5px var(--hair2), 0 1px 2px rgb(0 0 0 / 5%); white-space: nowrap; z-index: 4; }
+  .ab-tools .abi { display: contents; }
+  .ab-tools .sep { flex: none; width: 1px; height: 14px; margin: 0 3px; background: var(--hair2); }
+  .abt { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 5px; height: 24px; min-width: 24px; padding: 0 5px; border: 0; border-radius: 7px; background: transparent; color: var(--soft); font-size: 12px; font-weight: 500; cursor: default; transition: background-color 180ms var(--fade), color 180ms var(--fade), transform 90ms var(--fade); }
+  .abt.txt { padding: 0 8px; }
+  .abt:hover { background: var(--tint); color: var(--fg); transition-duration: 70ms; }
+  .abt:active { background: var(--tint2); transform: scale(.94); }
+  .abt:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--accent); }
+  .abt.on { color: var(--accent); background: var(--accent-soft); }
+  .abt:disabled { opacity: .35; background: transparent; transform: none; }
+  .abseg { display: inline-flex; height: 24px; padding: 1px; gap: 1px; border-radius: 7px; }
+  .abseg button { height: 22px; padding: 0 7px; border: 0; border-radius: 6px; background: transparent; color: var(--muted); font-size: 11.5px; font-weight: 500; cursor: default; transition: background-color 180ms var(--fade), color 160ms var(--fade); }
+  .abseg button:hover { color: var(--fg); }
+  .abseg button[aria-pressed="true"] { background: var(--tint2); color: var(--fg); }
+  .abseg button:disabled { opacity: .35; }
+  .abmore { position: relative; display: none; }
+  .abmore.has, .ab.tight .abmore { display: inline-flex; }
+  .ab.tight .ab-tools .abi { display: none; }
+  .abm { position: absolute; top: calc(100% + 6px); right: -2px; min-width: 180px; padding: 4px; border-radius: 10px; background: var(--isle-bg); box-shadow: var(--pop); z-index: 9; }
+  .abm button { display: flex; width: 100%; align-items: center; gap: 8px; height: 30px; padding: 0 8px; border: 0; border-radius: 6px; background: transparent; color: var(--fg); font-size: 13px; text-align: left; cursor: default; }
+  .abm button:hover { background: var(--tint); }
+  .abm button:disabled { opacity: .4; }
+  .abm button svg, .abm button i { width: 14px; height: 14px; flex: none; color: var(--muted); }
+  .abm button.on svg { color: var(--accent); }
+  .abm .abm-h { padding: 6px 8px 2px; font-size: 11.5px; color: var(--faint); }
+  .abm hr { border: 0; height: 1px; margin: 4px 6px; background: var(--hair2); }
+  .abm .fit { display: none; }
+  .ab.tight .abm .fit { display: flex; }
+  .ab.tight .abm hr.fit, .ab.tight .abm .abm-grp.fit { display: block; }
+  /* Expand: the canvas zooms to one board and hides the rest. */
+  .cv.focusing .ab:not(.focus), .cv.focusing .pf, .cv.focusing .slot, .cv.focusing .acur, .cv.focusing #wpins, .cv.focusing .ab.focus .ab-label, .cv.focusing .ab.focus .ab-tools { visibility: hidden; }
+  .cv.focusing .isl.tl, .cv.focusing .isl.tc { visibility: hidden; }
+  .cv.focusing .ab.focus .ab-body { outline: none; box-shadow: 0 0 0 0.5px var(--hair2), 0 8px 30px rgb(0 0 0 / 10%); }
+  .fxbar { position: absolute; inset: 0 0 auto 0; height: 0; z-index: 9; }
+  .fxbar .isl { top: 10px; }
+  .fxbar .fx-l { left: 12px; }
+  .fxbar .fx-r { left: 50%; transform: translateX(-50%); }
+  .fxbar .ib { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border: 0; border-radius: 8px; background: transparent; color: var(--soft); cursor: default; }
+  .fxbar .ib:hover { background: var(--tint); color: var(--fg); }
+  .fxbar .fx-name { padding: 0 8px 0 4px; font-size: 13px; font-weight: 600; color: var(--fg); max-width: 320px; overflow: hidden; text-overflow: ellipsis; }
+  .fxbar .fx-n { min-width: 44px; text-align: center; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .fxbar .ab-tools.in { position: static; transform: none; margin: 0; padding: 0; box-shadow: none; background: transparent; }
+  .fxbar .segs { display: inline-flex; padding: 2px; border-radius: 9px; background: var(--track); }
+  .fxbar .segs button { height: 24px; padding: 0 10px; border: 0; border-radius: 7px; background: transparent; color: var(--muted); font-size: 12.5px; font-weight: 500; cursor: default; }
+  .fxbar .segs button[aria-pressed="true"] { background: var(--thumb); color: var(--fg); box-shadow: var(--thumb-ring); }
   .cv.tool-comment .ab-label { cursor: default; }
   .ab.sel .ab-label, .ab.live .ab-label { color: var(--accent); font-weight: 600; }
   .ab-body { position: absolute; inset: 0; background: #fff; border-radius: 4px; box-shadow: 0 1px 3px rgb(0 0 0 / 8%); overflow: hidden; }
@@ -2906,7 +2958,7 @@ async function setStatus(id, status) {
 }
 
 // ---- canvas -------------------------------------------------------------------
-const cv = { id: null, page: null, z: 1, tx: 0, ty: 0, tool: 'select', fitted: {}, act: null, stale: false, space: false, sel: null, live: null, pop: null, menu: null, located: {}, asked: {}, plans: {} };
+const cv = { id: null, page: null, z: 1, tx: 0, ty: 0, tool: 'select', fitted: {}, act: null, stale: false, space: false, sel: null, live: null, pop: null, menu: null, located: {}, asked: {}, plans: {}, ctl: {}, ctlMenu: null, focus: null };
 /** Where a pin sits on its artboard: its stored point, else where its element was found in the board (see locatePins). */
 function pinAt(a) {
   if (typeof a.x === 'number' && typeof a.y === 'number') return { x: a.x, y: a.y };
@@ -2948,7 +3000,7 @@ function canvasHtml() {
 
 function mountCanvas() {
   const el = $('#cv');
-  if (cv.id !== state.current) { cv.id = state.current; cv.page = null; cv.fitted = {}; cv.sel = null; cv.live = null; cv.pop = null; cv.plans = {}; }
+  if (cv.id !== state.current) { cv.id = state.current; cv.page = null; cv.fitted = {}; cv.sel = null; cv.live = null; cv.pop = null; cv.plans = {}; cv.ctl = {}; cv.ctlMenu = null; cv.focus = null; }
   if (!state.detail.canvas.pages.some((p) => p.id === cv.page)) cv.page = state.detail.canvas.pages[0].id;
   cv.menu = null;
   el.addEventListener('wheel', onWheel, { passive: false });
@@ -2960,6 +3012,7 @@ function mountCanvas() {
   // Moving straight from empty space into a board's frame sends the canvas no more moves.
   el.addEventListener('pointerover', (e) => { if (e.target.tagName === 'IFRAME') paintSlot(null); });
   el.addEventListener('dblclick', onDouble);
+  $('#world').addEventListener('click', onToolsClick);
   paintCanvas();
   paintMenus();
   if (state.tab === 'comments') paintFeedback();
@@ -3059,7 +3112,7 @@ function paintCanvas() {
       node = document.createElement('div');
       node.className = 'ab';
       node.dataset.board = b.id;
-      node.innerHTML = '<div class="ab-label"></div><div class="ab-body"><iframe sandbox="allow-scripts allow-popups allow-forms"></iframe><div class="ab-hit"></div></div><div class="hl"></div><div class="pins"></div>';
+      node.innerHTML = '<div class="ab-label"></div><div class="ab-tools cv-ui" role="toolbar" aria-label="Board controls"></div><div class="ab-body"><iframe sandbox="allow-scripts allow-popups allow-forms"></iframe><div class="ab-hit"></div></div><div class="hl"></div><div class="pins"></div>';
       world.appendChild(node);
     }
     const src = base + b.file.split('/').map(encodeURIComponent).join('/') + '?inspect=1' + (b.mode === 'static' ? '&static=1' : '');
@@ -3075,15 +3128,240 @@ function paintCanvas() {
     if (!(cv.act && cv.act.kind === 'drag' && cv.act.board === b.id)) { node.style.left = b.x + 'px'; node.style.top = b.y + 'px'; }
     node.style.width = b.width + 'px';
     node.style.height = b.height + 'px';
-    node.querySelector('.ab-label').textContent = b.name;
     node.classList.toggle('sel', cv.sel === b.id && cv.live !== b.id);
     node.classList.toggle('live', cv.live === b.id);
     node.classList.toggle('static', b.mode === 'static');
+    node.classList.toggle('focus', !!cv.focus && cv.focus.board === b.id);
+    // Interactive boards say so by their name, at rest too.
+    node.querySelector('.ab-label').innerHTML = (b.mode === 'static' ? '' : '<span class="ab-lv" title="Interactive">' + CTL_ICON.hand + '</span>') + esc(b.name);
+    paintTools(node, b);
   }
   world.querySelectorAll('.ab').forEach((n) => { if (!keep.has(n.dataset.board)) n.remove(); });
   paintPins();
   paintPlans();
+  paintFocus();
   applyTransform();
+}
+
+// ---- artboard controls -----------------------------------------------------------------
+// canvas.json lists controls per board (or per page). The viewer draws them in a small island
+// on the right of the board's name row, always visible. Stock ones (replay, pause, theme) are
+// done by inspect.js inside the board with no code there; custom ones are sent to the board.
+// Interact and Expand are added to every board. Their state lives here, for this session only.
+const STOCK_CTL = {
+  replay: { id: 'replay', label: 'Replay', icon: 'replay' },
+  pause: { id: 'pause', label: 'Pause', icon: 'pause', toggle: true },
+  theme: { id: 'theme', label: 'Dark', icon: 'moon', toggle: true },
+};
+const CI = (d) => sv(d, 14);
+const CTL_ICON = {
+  replay: CI('<path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3"/><path d="M4.5 4.5v4h4"/>'),
+  play: CI('<path d="M8 5.5v13l10-6.5z" fill="currentColor"/>'),
+  pause: CI('<path d="M9 5.5v13M15 5.5v13"/>'),
+  sun: CI('<circle cx="12" cy="12" r="3.8"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.4 1.4M5.6 18.4 7 17M17 7l1.4-1.4"/>'),
+  moon: CI('<path d="M19.5 14.5A8 8 0 0 1 9.5 4.5a8 8 0 1 0 10 10z"/>'),
+  'arrow-right': CI('<path d="M5 12h14M13 6l6 6-6 6"/>'),
+  'arrow-left': CI('<path d="M19 12H5M11 6l-6 6 6 6"/>'),
+  'arrow-up': CI('<path d="M12 19V5M6 11l6-6 6 6"/>'),
+  'arrow-down': CI('<path d="M12 5v14M6 13l6 6 6-6"/>'),
+  shuffle: CI('<path d="M3.5 7h3c4.5 0 6.5 10 11 10H20M3.5 17h3c1.7 0 3-1.4 4-3.2M13.5 10.2c1-1.8 2.3-3.2 4-3.2H20"/><path d="M17.5 4.5 20 7l-2.5 2.5M17.5 14.5 20 17l-2.5 2.5"/>'),
+  grid: CI('<rect x="4" y="4" width="6.5" height="6.5" rx="1.2"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.2"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.2"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.2"/>'),
+  eye: CI('<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.7"/>'),
+  layers: CI('<path d="M12 3.5 21 8.5l-9 5-9-5z"/><path d="M3 12.5l9 5 9-5"/>'),
+  maximize: CI('<path d="M14.5 4.5h5v5M9.5 19.5h-5v-5M19.5 4.5l-6 6M4.5 19.5l6-6"/>'),
+  minimize: CI('<path d="M19.5 4.5l-6 6M13.5 5.5v5h5M4.5 19.5l6-6M5.5 13.5h5v5"/>'),
+  reset: CI('<path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3"/><path d="M4.5 4.5v4h4"/>'),
+  refresh: CI('<path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3"/><path d="M19.5 4.5v4h-4"/>'),
+  plus: CI('<path d="M12 6v12M6 12h12"/>'),
+  minus: CI('<path d="M6 12h12"/>'),
+  check: CI('<path d="M5 12.5l4.5 4.5L19 7.5"/>'),
+  star: CI('<path d="M12 4l2.5 5.2 5.5.8-4 3.9.9 5.6L12 16.9 7.1 19.5l.9-5.6-4-3.9 5.5-.8z"/>'),
+  list: CI('<path d="M9 6.5h11M9 12h11M9 17.5h11"/><circle cx="4.8" cy="6.5" r=".9" fill="currentColor"/><circle cx="4.8" cy="12" r=".9" fill="currentColor"/><circle cx="4.8" cy="17.5" r=".9" fill="currentColor"/>'),
+  type: CI('<path d="M5 6.5V5h14v1.5M12 5v14M9 19h6"/>'),
+  image: CI('<rect x="3.5" y="4.5" width="17" height="15" rx="2"/><circle cx="9" cy="10" r="1.8"/><path d="M20.5 16l-5-5-9 8.5"/>'),
+  zap: CI('<path d="M13 3 5 13.5h6L10 21l8-10.5h-6z"/>'),
+  hand: sv('<path d="M8.5 12.5V6a1.5 1.5 0 0 1 3 0v5"/><path d="M11.5 10.5V4.8a1.5 1.5 0 0 1 3 0v5.7"/><path d="M14.5 10.5V6.3a1.5 1.5 0 0 1 3 0v7.2a6.5 6.5 0 0 1-6.5 6.5h-.6a5 5 0 0 1-4.2-2.3l-2.4-3.8a1.4 1.4 0 0 1 2.2-1.7l2 2"/>', 14),
+  more: CI('<circle cx="6" cy="12" r="1.1" fill="currentColor"/><circle cx="12" cy="12" r="1.1" fill="currentColor"/><circle cx="18" cy="12" r="1.1" fill="currentColor"/>'),
+};
+/** Declared controls that fit before the rest fold into More. */
+const CTL_SHOWN = 5;
+
+function boardControls(b) {
+  const list = b.controls || currentPage().controls || [];
+  return list.map((c) => (typeof c === 'string' ? STOCK_CTL[c] : c)).filter(Boolean);
+}
+function ctlState(id) {
+  return (cv.ctl[id] = cv.ctl[id] || { paused: false, theme: null, dark: false, choice: {}, toggles: {}, disabled: {} });
+}
+/** A control's icon, label and whether it is on, right now. */
+function ctlLook(c, s, boardId) {
+  let icon = c.icon, label = c.label, on = false;
+  if (c.id === 'pause') { on = s.paused; icon = on ? 'play' : 'pause'; label = on ? 'Play' : 'Pause'; }
+  else if (c.id === 'theme') { const dark = s.theme ? s.theme === 'dark' : s.dark; on = !!s.theme; icon = dark ? 'sun' : 'moon'; label = dark ? 'Light' : 'Dark'; }
+  else if (c.id === 'interact') { on = cv.live === boardId; label = on ? 'Stop interacting' : 'Interact'; }
+  else if (c.toggle) on = !!s.toggles[c.id];
+  return { icon, label, on };
+}
+/** One control as a button (or a small choice), as it looks right now. */
+function ctlHtml(c, s, boardId) {
+  const dis = s.disabled[c.id] ? ' disabled' : '';
+  const at = ' data-ctl="' + esc(c.id) + '" data-for="' + esc(boardId) + '"';
+  if (c.options) {
+    const val = s.choice[c.id] || c.options[0];
+    return '<span class="abseg" role="group" aria-label="' + esc(c.label) + '">' + c.options.map((o) => '<button' + at + ' data-v="' + esc(o) + '" aria-pressed="' + (o === val) + '"' + dis + '>' + esc(o) + '</button>').join('') + '</span>';
+  }
+  const { icon, label, on } = ctlLook(c, s, boardId);
+  const svg = icon && CTL_ICON[icon];
+  return '<button class="abt' + (on ? ' on' : '') + (svg ? '' : ' txt') + '"' + at + (svg ? ' data-tip="' + esc(label) + '" aria-label="' + esc(label) + '"' : '') + (c.toggle ? ' aria-pressed="' + on + '"' : '') + dis + '>' + (svg || '<span>' + esc(label) + '</span>') + '</button>';
+}
+function menuRow(c, s, boardId, cls) {
+  const at = ' data-ctl="' + esc(c.id) + '" data-for="' + esc(boardId) + '"' + (s.disabled[c.id] ? ' disabled' : '');
+  if (c.options) {
+    const val = s.choice[c.id] || c.options[0];
+    return '<div class="abm-grp ' + cls + '"><div class="abm-h">' + esc(c.label) + '</div>' + c.options.map((o) => '<button role="menuitemradio" aria-checked="' + (o === val) + '"' + at + ' data-v="' + esc(o) + '">' + (o === val ? CTL_ICON.check : '<i></i>') + esc(o) + '</button>').join('') + '</div>';
+  }
+  const { icon, label, on } = ctlLook(c, s, boardId);
+  return '<button role="menuitem" class="' + cls + (on ? ' on' : '') + '"' + at + '>' + ((icon && CTL_ICON[icon]) || '<i></i>') + esc(label) + '</button>';
+}
+/** The island above a board: its declared controls, then Interact and Expand. */
+function toolsHtml(b) {
+  const s = ctlState(b.id);
+  const ctls = boardControls(b);
+  const cut = ctls.length > CTL_SHOWN ? CTL_SHOWN - 1 : ctls.length;
+  const view = (b.mode === 'static' ? [] : [{ id: 'interact', label: 'Interact', icon: 'hand', toggle: true }]).concat([{ id: 'expand', label: 'Expand', icon: 'maximize' }]);
+  let html = '', stock = null;
+  ctls.slice(0, cut).forEach((c) => {
+    const isStock = !!STOCK_CTL[c.id];
+    if (stock === true && !isStock) html += '<span class="sep abi"></span>';
+    stock = isStock;
+    html += '<span class="abi">' + ctlHtml(c, s, b.id) + '</span>';
+  });
+  if (cut) html += '<span class="sep abi"></span>';
+  html += view.map((c) => '<span class="abi">' + ctlHtml(c, s, b.id) + '</span>').join('');
+  // More holds what didn't fit; when the board is too small on screen it holds everything.
+  const rows = ctls.map((c, i) => menuRow(c, s, b.id, i < cut ? 'fit' : 'over')).join('') + '<hr class="fit">' + view.map((c) => menuRow(c, s, b.id, 'fit')).join('');
+  const open = cv.ctlMenu === b.id;
+  html += '<span class="abmore' + (cut < ctls.length ? ' has' : '') + '"><button class="abt" data-ctl-more="' + esc(b.id) + '" data-tip="More" aria-label="More" aria-expanded="' + open + '">' + CTL_ICON.more + '</button>' +
+    (open ? '<div class="abm" role="menu">' + rows + '</div>' : '') + '</span>';
+  return html;
+}
+function paintTools(node, b) {
+  const tools = node.querySelector('.ab-tools');
+  const html = toolsHtml(b);
+  if (tools.dataset.html !== html) { tools.innerHTML = html; tools.dataset.html = html; node.style.setProperty('--tw', tools.offsetWidth + 'px'); }
+  fitTools(node, b);
+}
+/** A board too small on screen to hold its island folds everything into More. */
+function fitTools(node, b) {
+  const tw = parseFloat(node.style.getPropertyValue('--tw')) || 0;
+  node.classList.toggle('tight', b.width * cv.z < tw + 72);
+}
+function sendControl(boardId, id, value) {
+  const f = $('#world [data-board="' + CSS.escape(boardId) + '"] iframe');
+  if (f && f.contentWindow) f.contentWindow.postMessage({ arteffect: 1, type: 'control', id, value }, '*');
+}
+/** After a board (re)loads, put back what its controls had set. */
+function restoreControls(boardId) {
+  const s = cv.ctl[boardId];
+  if (!s) return;
+  if (s.theme) sendControl(boardId, 'theme', s.theme);
+  if (s.paused) sendControl(boardId, 'pause', true);
+  for (const [id, v] of Object.entries(s.choice)) sendControl(boardId, id, v);
+  for (const [id, v] of Object.entries(s.toggles)) if (v) sendControl(boardId, id, true);
+}
+function pressControl(boardId, id, v, all) {
+  const b = currentPage().artboards.find((x) => x.id === boardId);
+  if (!b) return;
+  if (id === 'interact') { cv.live = cv.live === boardId ? null : boardId; cv.sel = boardId; return paintCanvas(); }
+  if (id === 'expand') return expandBoard(boardId);
+  const s = ctlState(boardId);
+  const c = boardControls(b).find((x) => x.id === id);
+  if (!c) return;
+  // ⌥-click a stock control: the same on every board on the page that has it.
+  const others = all && STOCK_CTL[id] ? currentPage().artboards.filter((x) => x.id !== boardId && boardControls(x).some((y) => y.id === id)) : [];
+  if (id === 'replay') { s.paused = false; sendControl(boardId, 'replay'); for (const o of others) { ctlState(o.id).paused = false; sendControl(o.id, 'replay'); } }
+  else if (id === 'pause') { s.paused = !s.paused; sendControl(boardId, 'pause', s.paused); for (const o of others) { ctlState(o.id).paused = s.paused; sendControl(o.id, 'pause', s.paused); } }
+  else if (id === 'theme') {
+    const to = s.theme ? null : s.dark ? 'light' : 'dark';
+    s.theme = to;
+    sendControl(boardId, 'theme', to);
+    // Every other board ends up showing the same theme as this one.
+    for (const o of others) { const os = ctlState(o.id); const want = to || (s.dark ? 'dark' : 'light'); os.theme = (want === 'dark') === os.dark ? null : want; sendControl(o.id, 'theme', os.theme); }
+  } else if (c.options) { s.choice[id] = v; sendControl(boardId, id, v); }
+  else if (c.toggle) { s.toggles[id] = !s.toggles[id]; sendControl(boardId, id, s.toggles[id]); }
+  else sendControl(boardId, id);
+  cv.ctlMenu = null;
+  paintCanvas();
+}
+function onToolsClick(e) {
+  const more = e.target.closest('[data-ctl-more]');
+  if (more) { cv.ctlMenu = cv.ctlMenu === more.dataset.ctlMore ? null : more.dataset.ctlMore; return paintCanvas(); }
+  const t = e.target.closest('[data-ctl]');
+  if (!t || t.disabled) return;
+  e.stopPropagation();
+  pressControl(t.dataset.for, t.dataset.ctl, t.dataset.v, e.altKey);
+}
+
+// ---- Expand: one board fills the canvas, ready to use ---------------------------------------
+// The board keeps its frame (and whatever state it is in): the canvas zooms to it and hides
+// the rest, so nothing reloads. Esc or the collapse button puts the canvas back.
+function expandBoard(id, fill) {
+  const b = currentPage().artboards.find((x) => x.id === id);
+  if (!b) return;
+  if (!cv.focus) cv.focus = { prev: { z: cv.z, tx: cv.tx, ty: cv.ty } };
+  cv.focus.board = id;
+  cv.focus.fill = fill === undefined ? !!cv.focus.fill : fill;
+  cv.sel = id;
+  cv.live = b.mode === 'static' ? null : id;
+  cv.ctlMenu = null;
+  paintCanvas();
+  animateView(focusView(b));
+}
+function focusView(b) {
+  const r = $('#cv').getBoundingClientRect();
+  // Clear of the bar on top and the mode dock at the bottom.
+  const top = 60, pad = 24, bottom = 76;
+  const z = Math.min(4, cv.focus.fill ? (r.width - pad * 2) / b.width : Math.min((r.width - pad * 2) / b.width, (r.height - top - bottom) / b.height));
+  return { z, tx: (r.width - b.width * z) / 2 - b.x * z, ty: (cv.focus.fill ? top : top + (r.height - top - bottom - b.height * z) / 2) - b.y * z };
+}
+function collapseBoard(quiet) {
+  if (!cv.focus) return;
+  const prev = cv.focus.prev;
+  cv.focus = null;
+  cv.live = null;
+  paintCanvas();
+  if (!quiet) animateView(prev);
+}
+function paintFocus() {
+  const el = $('#cv');
+  if (!el) return;
+  const page = currentPage();
+  const b = cv.focus && page.artboards.find((x) => x.id === cv.focus.board);
+  if (cv.focus && !b) { cv.focus = null; cv.live = null; }
+  el.classList.toggle('focusing', !!b);
+  let bar = $('#fxbar');
+  if (!b) { if (bar) bar.remove(); return; }
+  if (!bar) { bar = document.createElement('div'); bar.id = 'fxbar'; bar.className = 'fxbar cv-ui'; el.appendChild(bar); bar.addEventListener('click', onFocusClick); }
+  const i = page.artboards.indexOf(b), n = page.artboards.length, s = ctlState(b.id);
+  const ctls = boardControls(b);
+  const html = '<div class="isl fx-l" role="toolbar" aria-label="Expanded board">' +
+    '<button class="ib" data-fx="close" data-tip="Back to the canvas   Esc" aria-label="Back to the canvas">' + CTL_ICON.minimize + '</button>' +
+    '<span class="fx-name">' + esc(b.name) + '</span>' +
+    (n > 1 ? '<span class="sep"></span><button class="ib" data-fx="prev" data-tip="Previous board" aria-label="Previous board">' + J.prev + '</button><span class="fx-n">' + (i + 1) + ' of ' + n + '</span><button class="ib" data-fx="next" data-tip="Next board" aria-label="Next board">' + J.next + '</button>' : '') +
+    '</div><div class="isl fx-r" role="toolbar" aria-label="Board controls">' +
+    (ctls.length ? '<span class="ab-tools in">' + ctls.map((c) => ctlHtml(c, s, b.id)).join('') + '</span><span class="sep"></span>' : '') +
+    '<span class="segs">' + ['Fit', 'Fill'].map((o) => '<button data-fx="fit" data-v="' + o + '" aria-pressed="' + ((o === 'Fill') === !!cv.focus.fill) + '" data-tip="' + (o === 'Fit' ? 'Whole board in view' : 'Full width, scroll for the rest') + '">' + o + '</button>').join('') + '</span></div>';
+  if (bar.dataset.html !== html) { bar.innerHTML = html; bar.dataset.html = html; }
+}
+function onFocusClick(e) {
+  const t = e.target.closest('[data-fx]');
+  if (t) {
+    const page = currentPage(), i = page.artboards.findIndex((x) => x.id === cv.focus.board), n = page.artboards.length;
+    if (t.dataset.fx === 'close') return collapseBoard();
+    if (t.dataset.fx === 'prev' || t.dataset.fx === 'next') return expandBoard(page.artboards[(i + (t.dataset.fx === 'next' ? 1 : n - 1)) % n].id);
+    if (t.dataset.fx === 'fit') return expandBoard(cv.focus.board, t.dataset.v === 'Fill');
+  }
+  onToolsClick(e);
 }
 
 // ---- loading artboards ----------------------------------------------------------------
@@ -3586,6 +3864,7 @@ function applyTransform() {
   world.style.transform = 'translate(' + cv.tx + 'px,' + cv.ty + 'px) scale(' + cv.z + ')';
   scheduleFrames();
   el.style.setProperty('--inv', 1 / cv.z);
+  for (const node of world.querySelectorAll('.ab')) { const b = currentPage().artboards.find((x) => x.id === node.dataset.board); if (b) fitTools(node, b); }
   const zoom = $('#zoom');
   if (zoom) zoom.textContent = Math.round(cv.z * 100) + '%';
   const pop = $('#pop .cv-pop');
@@ -3622,7 +3901,8 @@ function zoomAt(factor, cx, cy) {
 
 function setTool(t) {
   cv.tool = t;
-  cv.live = null;
+  // An expanded board stays in use; anywhere else a tool change ends Interact.
+  if (!cv.focus) cv.live = null;
   const el = $('#cv');
   if (!el) return;
   el.className = 'cv tool-' + t + (cv.space ? ' space' : '');
@@ -3881,6 +4161,8 @@ document.addEventListener('keydown', (e) => {
   if (k === 'escape') {
     if (cv.menu) { cv.menu = null; return paintMenus(); }
     if (cv.pop) return closePop();
+    if (cv.ctlMenu) { cv.ctlMenu = null; return paintCanvas(); }
+    if (cv.focus) return collapseBoard();
     if (cv.live) { cv.live = null; return paintCanvas(); }
     cv.sel = null;
     return paintCanvas();
@@ -3992,7 +4274,15 @@ window.addEventListener('message', (e) => {
     frame.contentWindow.postMessage(Object.assign({ arteffect: 1, type: 'mode' }, inspectMode(frame)), '*');
     // A board's page (re)loaded: ask it again where its pinned elements are.
     const ab = frame.id !== 'frame' && frame.closest('.ab');
-    if (ab) { delete cv.asked[state.current + '|' + ab.dataset.board]; locatePins(); }
+    if (ab) {
+      delete cv.asked[state.current + '|' + ab.dataset.board]; locatePins();
+      const s = ctlState(ab.dataset.board);
+      // A fresh page reports its own state again; forget what the last one said.
+      const stale = Object.keys(s.disabled).length > 0;
+      s.disabled = {};
+      if (s.dark !== !!m.dark || stale) { s.dark = !!m.dark; paintCanvas(); }
+      restoreControls(ab.dataset.board);
+    }
     return sendPins();
   }
   if (m.type === 'located' && frame.id !== 'frame' && m.at && typeof m.at === 'object') {
@@ -4014,9 +4304,21 @@ window.addEventListener('message', (e) => {
     if (state.tab !== 'comments') return go('comments');
     return paintFeedback();
   }
+  if (m.type === 'control-state' && frame.id !== 'frame' && typeof m.id === 'string') {
+    const ab = frame.closest('.ab');
+    const b = ab && currentPage().artboards.find((x) => x.id === ab.dataset.board);
+    const c = b && boardControls(b).find((x) => x.id === m.id);
+    if (!c) return;
+    const s = ctlState(b.id);
+    if ('disabled' in m && m.disabled !== undefined) s.disabled[c.id] = !!m.disabled;
+    if (m.value !== undefined) { if (c.options && c.options.includes(m.value)) s.choice[c.id] = m.value; else if (c.toggle) s.toggles[c.id] = !!m.value; }
+    return paintCanvas();
+  }
   if (m.type === 'key') {
     if (m.key === 'find') return togglePicker();
     if (/^tab[1-9]$/.test(m.key)) return goTab(Number(m.key.slice(3)));
+    // Esc inside a board the viewer is letting you use (Interact or Expand), that the board didn't take for itself.
+    if (m.key === 'board-escape') { if (frame.id === 'frame') return; if (cv.focus) return collapseBoard(); if (cv.live) { cv.live = null; paintCanvas(); } return; }
     if (m.key === 'escape') { if (frame.id === 'frame') return state.pick ? closePick() : setPicking(false); return cv.pop ? closePop() : setTool('select'); }
     if (frame.id === 'frame') return m.key === 'c' ? setPicking(!state.picking) : setPicking(false);
     return setTool(m.key === 'c' ? 'comment' : m.key === 'p' ? 'play' : 'select');

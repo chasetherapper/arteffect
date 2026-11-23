@@ -21,7 +21,7 @@
     <ul>
       <li>Agents don't declare these; every board gets them. Interact only on interactive boards, Expand on all.</li>
       <li>They sit last, after a hairline: what's in the board on the left, how you look at it on the right.</li>
-      <li>In Direction A, Interact stays visible while it's on, like Paused and Dark.</li>
+      <li>Interact is tinted while it's on, like Paused and Dark.</li>
       <li>Expand fills the viewer's canvas area, not the OS window, so the sidebar and comments stay one click away. ⌃⌘F could go full screen later.</li>
     </ul>
     <h3>Try it</h3>
@@ -34,7 +34,7 @@
   </div>
 </div>
 <script>
-  TB.canvas(document.getElementById('a'), { dir: 'a', theme: 'lt', w: 1100, h: 430, boards: TB.demo(40, 56, 320, 340, 40, { b: { state: { live: true } } }) });
-  TB.canvas(document.getElementById('b'), { dir: 'a', theme: 'lt', w: 1100, h: 520, boards: TB.demo(40, 56, 320, 340, 40), focus: { index: 1 } });
-  TB.canvas(document.getElementById('c'), { dir: 'a', theme: 'dk', w: 1100, h: 520, boards: TB.demo(40, 56, 320, 340, 40, { a: { state: { dark: true } } }), focus: { index: 0, fill: true } });
+  TB.canvas(document.getElementById('a'), { dir: 'd', theme: 'lt', w: 1100, h: 430, boards: TB.demo(40, 56, 320, 340, 40, { b: { state: { live: true } } }) });
+  TB.canvas(document.getElementById('b'), { dir: 'd', theme: 'lt', w: 1100, h: 520, boards: TB.demo(40, 56, 320, 340, 40), focus: { index: 1 } });
+  TB.canvas(document.getElementById('c'), { dir: 'd', theme: 'dk', w: 1100, h: 520, boards: TB.demo(40, 56, 320, 340, 40, { a: { state: { dark: true } } }), focus: { index: 0, fill: true } });
 </script></body></html>

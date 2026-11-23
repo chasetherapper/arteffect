@@ -126,7 +126,7 @@
     const name = (b.mode !== 'static' ? '<span class="lv" title="Interactive: Interact or double-click to use it">' + icon('pointer') + '</span>' : '') + esc(b.name);
     node.classList.toggle('live', !!s.live);
     if (dir === 'c') head.innerHTML = '<div class="strip"><span class="mlabel">' + name + '</span><span class="spacer"></span>' + bar + '</div>';
-    else head.innerHTML = '<span class="mlabel">' + name + '</span><span class="spacer"></span>' + (dir === 'a' ? bar : '');
+    else head.innerHTML = '<span class="mlabel">' + name + '</span><span class="spacer"></span>' + (dir === 'a' || dir === 'd' ? bar : '');
     const isle = node.querySelector('.isle');
     if (isle) isle.innerHTML = dir === 'b' && (b.controls || []).length ? bar.replace('<div class="tbar">', '').replace(/<\/div>$/, '') : '';
 
