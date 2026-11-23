@@ -934,6 +934,7 @@ const J = {
   commentSm: sv('<path d="M5 5.5h14a1 1 0 0 1 1 1V15a1 1 0 0 1-1 1H10l-4.5 3.5V16H5a1 1 0 0 1-1-1V6.5a1 1 0 0 1 1-1z"/>', 15),
   pencil: sv('<path d="M5 19l1-4L16 5l3 3L9 18z"/><path d="M14 7l3 3"/>', 18),
   hand: sv('<path d="M8.5 12.5V6a1.5 1.5 0 0 1 3 0v5"/><path d="M11.5 10.5V4.8a1.5 1.5 0 0 1 3 0v5.7"/><path d="M14.5 10.5V6.3a1.5 1.5 0 0 1 3 0v7.2a6.5 6.5 0 0 1-6.5 6.5h-.6a5 5 0 0 1-4.2-2.3l-2.4-3.8a1.4 1.4 0 0 1 2.2-1.7l2 2"/>', 18),
+  click: sv('<path d="M9.5 9.5l10 3.8-4.4 1.5-1.5 4.4z"/><path d="M5.6 3.6l.7 2.5M3.6 5.6l2.5.7M10.6 4l-1.1 2.2M4 10.6l2.2-1.1"/>', 18),
   orbit: sv('<circle cx="12" cy="12" r="2.5"/><path d="M3.5 12c0-2.5 3.8-4.5 8.5-4.5s8.5 2 8.5 4.5-3.8 4.5-8.5 4.5"/><path d="M15 14.5l-3 2 3 2"/>', 18),
   more: sv('<circle cx="6" cy="12" r="1.1" fill="currentColor"/><circle cx="12" cy="12" r="1.1" fill="currentColor"/><circle cx="18" cy="12" r="1.1" fill="currentColor"/>'),
   desktop: sv('<rect x="3.5" y="4.5" width="17" height="11.5" rx="1.5"/><path d="M9 20h6M12 16v4"/>', 15),
@@ -2165,7 +2166,7 @@ function viewHtml() {
 // 4, bottom center: the dock. The pointer modes this type has, in a fixed order.
 function modes() {
   const t = state.detail.manifest.type;
-  if (t === 'canvas') return [['select', J.pointer, 'Select and move', 'V'], ['play', J.hand, 'Interact: click through like a prototype', 'P'], ['comment', J.comment, 'Comment', 'C']];
+  if (t === 'canvas') return [['select', J.pointer, 'Select and move', 'V'], ['play', J.click, 'Interact: click through like a prototype', 'P'], ['comment', J.comment, 'Comment', 'C']];
   const model = t === 'cad' && !codeShown();
   const p = isPicture() ? [J.hand, 'Pan'] : model ? [J.orbit, 'Orbit'] : [J.pointer, 'Pointer'];
   const out = [['pointer', p[0], p[1], 'V'], ['comment', J.comment, model ? 'Comment on a face or edge' : codeShown() ? 'Comment on a line' : 'Comment', 'C']];
@@ -3133,7 +3134,7 @@ function paintCanvas() {
     node.classList.toggle('static', b.mode === 'static');
     node.classList.toggle('focus', !!cv.focus && cv.focus.board === b.id);
     // Interactive boards say so by their name, at rest too.
-    node.querySelector('.ab-label').innerHTML = (b.mode === 'static' ? '' : '<span class="ab-lv" title="Interactive">' + CTL_ICON.hand + '</span>') + esc(b.name);
+    node.querySelector('.ab-label').innerHTML = (b.mode === 'static' ? '' : '<span class="ab-lv" title="Interactive: press Interact or double-click to use it">' + CTL_ICON.click + '</span>') + esc(b.name);
     paintTools(node, b);
   }
   world.querySelectorAll('.ab').forEach((n) => { if (!keep.has(n.dataset.board)) n.remove(); });
@@ -3181,6 +3182,8 @@ const CTL_ICON = {
   image: CI('<rect x="3.5" y="4.5" width="17" height="15" rx="2"/><circle cx="9" cy="10" r="1.8"/><path d="M20.5 16l-5-5-9 8.5"/>'),
   zap: CI('<path d="M13 3 5 13.5h6L10 21l8-10.5h-6z"/>'),
   hand: sv('<path d="M8.5 12.5V6a1.5 1.5 0 0 1 3 0v5"/><path d="M11.5 10.5V4.8a1.5 1.5 0 0 1 3 0v5.7"/><path d="M14.5 10.5V6.3a1.5 1.5 0 0 1 3 0v7.2a6.5 6.5 0 0 1-6.5 6.5h-.6a5 5 0 0 1-4.2-2.3l-2.4-3.8a1.4 1.4 0 0 1 2.2-1.7l2 2"/>', 14),
+  // A cursor clicking: "you can use this", for interactive boards and the Interact control.
+  click: CI('<path d="M9.5 9.5l10 3.8-4.4 1.5-1.5 4.4z"/><path d="M5.6 3.6l.7 2.5M3.6 5.6l2.5.7M10.6 4l-1.1 2.2M4 10.6l2.2-1.1"/>'),
   more: CI('<circle cx="6" cy="12" r="1.1" fill="currentColor"/><circle cx="12" cy="12" r="1.1" fill="currentColor"/><circle cx="18" cy="12" r="1.1" fill="currentColor"/>'),
 };
 /** Declared controls that fit before the rest fold into More. */
@@ -3228,7 +3231,7 @@ function toolsHtml(b) {
   const s = ctlState(b.id);
   const ctls = boardControls(b);
   const cut = ctls.length > CTL_SHOWN ? CTL_SHOWN - 1 : ctls.length;
-  const view = (b.mode === 'static' ? [] : [{ id: 'interact', label: 'Interact', icon: 'hand', toggle: true }]).concat([{ id: 'expand', label: 'Expand', icon: 'maximize' }]);
+  const view = (b.mode === 'static' ? [] : [{ id: 'interact', label: 'Interact', icon: 'click', toggle: true }]).concat([{ id: 'expand', label: 'Expand', icon: 'maximize' }]);
   let html = '', stock = null;
   ctls.slice(0, cut).forEach((c) => {
     const isStock = !!STOCK_CTL[c.id];
