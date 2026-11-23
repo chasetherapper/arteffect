@@ -21,8 +21,8 @@ export function git(gitDir: string, workTree: string, args: string[]): Promise<s
 }
 
 /** Like git(), but returns stdout as bytes, for files that may be binary. */
-export function gitBytes(gitDir: string, workTree: string, args: string[]): Promise<Buffer> {
-  return run(workTree, ['--git-dir', gitDir, '--work-tree', workTree, ...args], 'buffer') as Promise<Buffer>;
+export function gitBytes(gitDir: string, workTree: string, args: string[], opts: GitInOptions = {}): Promise<Buffer> {
+  return run(workTree, ['--git-dir', gitDir, '--work-tree', workTree, ...args], 'buffer', opts) as Promise<Buffer>;
 }
 
 export interface GitInOptions {

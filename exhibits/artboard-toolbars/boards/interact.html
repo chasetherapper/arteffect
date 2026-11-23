@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Interact and expand</title>
+<link rel="stylesheet" href="../kit/tb.css"><script src="../kit/tb.js"></script>
+<style>
+  .wrap { position: absolute; inset: 0; padding: 36px; display: flex; gap: 36px; }
+  .notes { width: 380px; flex: none; }
+  .demos { display: flex; flex-direction: column; gap: 22px; }
+</style></head>
+<body class="paper"><div class="wrap">
+  <div class="notes">
+    <span class="pill">Stock, on every board</span>
+    <h2 style="margin-top:12px">See that a board is interactive, then use it in place or expanded</h2>
+    <p class="lede">Chase: show that you can interact with a board, and let you either use it right on the canvas or have it fill the screen to look at and use it.</p>
+    <h3>Three pieces, added by the viewer</h3>
+    <ul>
+      <li><b>Indicator:</b> a small pointer mark before the name of every interactive board, visible at rest. Static boards (pictures of a screen) don't get it.</li>
+      <li><b>Interact</b> (pointer button): use the board where it is. Same as double-clicking today: dashed accent outline, clicks go to the board. Press again, Esc, or click elsewhere to stop.</li>
+      <li><b>Expand</b> (corner arrows): the board fills the canvas area, already interactive. Bar on top: back to canvas, name, ‹ 2 of 3 › to step through the page's boards, the board's own controls, and <b>Fit</b> (whole board in view) or <b>Fill</b> (full width, scroll). Esc goes back.</li>
+    </ul>
+    <h3>Rules</h3>
+    <ul>
+      <li>Agents don't declare these; every board gets them. Interact only on interactive boards, Expand on all.</li>
+      <li>They sit last, after a hairline: what's in the board on the left, how you look at it on the right.</li>
+      <li>Interact is tinted while it's on, like Paused and Dark.</li>
+      <li>Expand fills the viewer's canvas area, not the OS window, so the sidebar and comments stay one click away. ⌃⌘F could go full screen later.</li>
+    </ul>
+    <h3>Try it</h3>
+    <p>Press Interact on Checkout and click Continue. Press Expand on any board. Double-click a board to interact too.</p>
+  </div>
+  <div class="demos">
+    <div><div class="cap"><b>Interact in place</b> · Checkout is live</div><div id="a"></div></div>
+    <div><div class="cap"><b>Expanded, Fit</b> · light viewer</div><div id="b"></div></div>
+    <div><div class="cap"><b>Expanded, Fill</b> · dark viewer, board in dark</div><div id="c"></div></div>
+  </div>
+</div>
+<script>
+  TB.canvas(document.getElementById('a'), { dir: 'd', theme: 'lt', w: 1100, h: 430, boards: TB.demo(40, 56, 320, 340, 40, { b: { state: { live: true } } }) });
+  TB.canvas(document.getElementById('b'), { dir: 'd', theme: 'lt', w: 1100, h: 520, boards: TB.demo(40, 56, 320, 340, 40), focus: { index: 1 } });
+  TB.canvas(document.getElementById('c'), { dir: 'd', theme: 'dk', w: 1100, h: 520, boards: TB.demo(40, 56, 320, 340, 40, { a: { state: { dark: true } } }), focus: { index: 0, fill: true } });
+</script></body></html>

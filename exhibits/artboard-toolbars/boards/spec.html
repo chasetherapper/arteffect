@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Format and protocol</title>
+<link rel="stylesheet" href="../kit/tb.css">
+<style> .spec h3 { margin-top: 26px; } .spec h3:first-of-type { margin-top: 14px; } </style>
+</head>
+<body class="paper"><div class="spec notes">
+  <h2>Format and protocol</h2>
+  <p class="lede">Controls live in <code>canvas.json</code>, next to the board they belong to, so <code>arteffect kinds</code> and the agent skill can teach them and any other viewer can read them.</p>
+  <div class="grid2">
+    <div>
+      <h3>canvas.json</h3>
+<pre>{ <span class="k">"id"</span>: <span class="s">"checkout"</span>, <span class="k">"name"</span>: <span class="s">"Checkout flow"</span>,
+  <span class="k">"file"</span>: <span class="s">"boards/checkout.html"</span>,
+  <span class="k">"controls"</span>: [
+    <span class="s">"replay"</span>, <span class="s">"theme"</span>,                     <span class="c">// stock</span>
+    { <span class="k">"id"</span>: <span class="s">"next"</span>, <span class="k">"label"</span>: <span class="s">"Next step"</span>, <span class="k">"icon"</span>: <span class="s">"arrow-right"</span> },
+    { <span class="k">"id"</span>: <span class="s">"grid"</span>, <span class="k">"label"</span>: <span class="s">"Show grid"</span>, <span class="k">"icon"</span>: <span class="s">"grid"</span>, <span class="k">"toggle"</span>: true },
+    { <span class="k">"id"</span>: <span class="s">"billing"</span>, <span class="k">"label"</span>: <span class="s">"Billing"</span>,
+      <span class="k">"options"</span>: [<span class="s">"Monthly"</span>, <span class="s">"Yearly"</span>] }
+  ] }</pre>
+      <p style="margin-top:10px">A page can set <code>"controls"</code> too; its boards use it unless they list their own. Icons come from a small fixed set (replay, play, pause, sun, moon, arrow-right, arrow-left, shuffle, grid, eye, layers, maximize, reset, plus a few more); an unknown or missing icon shows the label instead.</p>
+      <h3>Stock controls, no board code needed</h3>
+      <table>
+        <tr><th>Control</th><th>What the viewer does</th></tr>
+        <tr><td><b>replay</b></td><td>Reloads the board, then re-applies Theme and choices. A board that handles <code>replay</code> itself is sent the message instead of being reloaded.</td></tr>
+        <tr><td><b>pause</b></td><td>Pauses every CSS animation and transition (<code>document.getAnimations()</code>), video and audio, and sends <code>pause</code> with true/false for script-driven animation.</td></tr>
+        <tr><td><b>theme</b></td><td>Flips <code>prefers-color-scheme</code> media rules in the board's own stylesheets, sets <code>color-scheme</code> and <code>data-theme="dark"</code> on <code>&lt;html&gt;</code>, and sends <code>theme</code>.</td></tr>
+        <tr><td><b>interact</b> · <b>expand</b></td><td>Added by the viewer to every board, not declared. Interact uses the board in place (interactive boards only); Expand fills the canvas area with Fit or Fill. See "Interact and expand".</td></tr>
+      </table>
+      <p style="margin-top:8px">Done by the script the viewer already loads into every board (<code>inspect.js</code>), so it works in boards made before this existed. Static boards get Theme only, since their scripts don't run.</p>
+    </div>
+    <div>
+      <h3>Agent helpers: a few lines in the board</h3>
+<pre><span class="c">// The board's own controls. Works wherever the script sits;</span>
+<span class="c">// outside the viewer nothing calls it.</span>
+window.arteffectControls = {
+  next() { goTo(step + 1); },
+  billing(v) { setBilling(v); },            <span class="c">// "Yearly"</span>
+  grid(on) { document.body.classList.toggle(<span class="s">'grid'</span>, on); },
+};
+
+<span class="c">// Optional: tell the viewer about state the board changed itself.</span>
+window.arteffect?.set(<span class="s">'next'</span>, { disabled: step === 2 });
+
+<span class="c">// Or a plain message (null origin, so '*'):</span>
+addEventListener(<span class="s">'message'</span>, (e) =&gt; {
+  <span class="k">const</span> m = e.data;
+  <span class="k">if</span> (m?.arteffect &amp;&amp; m.type === <span class="s">'control'</span>) handle(m.id, m.value);
+});</pre>
+      <table style="margin-top:12px">
+        <tr><th>Message</th><th>Direction</th><th>Shape</th></tr>
+        <tr><td>control</td><td>viewer → board</td><td><code>{ arteffect: 1, type: "control", id, value }</code>; value is absent for a button, true/false for a toggle, the option for a choice</td></tr>
+        <tr><td>control-state</td><td>board → viewer</td><td><code>{ arteffect: 1, type: "control-state", id, value?, disabled? }</code></td></tr>
+      </table>
+      <h3>Teaching agents</h3>
+      <ul>
+        <li><code>arteffect kinds show prototype</code> (and <code>mockups</code>) get a Controls section: "don't build replay or theme buttons into a board; declare them".</li>
+        <li><code>exhibit_check</code> warns about controls baked into board HTML it can recognise, unknown icons, and duplicate ids.</li>
+        <li>A comment left while a board is paused, dark or on Yearly records that, so the agent sees what you saw.</li>
+      </ul>
+      <h3>Open questions</h3>
+      <ol style="padding-left:18px;margin:0">
+        <li><b>Direction:</b> A (recommended), B or C?</li>
+        <li><b>Theme default:</b> board starts in its own theme (recommended), or follows the viewer's?</li>
+        <li><b>All boards at once:</b> ⌥-click a control to apply it to every board on the page (recommended), or a page-level bar?</li>
+        <li><b>Remember state</b> across reloads? Recommended no: Replay and reload return to rest.</li>
+      </ol>
+    </div>
+  </div>
+</div></body></html>

@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>A · Every page</title>
+<link rel="stylesheet" href="../kit/st.css"><script src="../kit/st.js"></script>
+<style>
+  .wrap { position: absolute; inset: 0; padding: 32px; display: grid; grid-template-columns: 780px 780px; gap: 36px 40px; }
+  .lt, .dk { }
+</style></head>
+<body class="paper"><div class="wrap">
+  <div><div class="cap">General</div><div class="lt" id="g"></div></div>
+  <div><div class="cap">Exhibits · settings that were config-only</div><div class="lt" id="e"></div></div>
+  <div><div class="cap">Notifications · dark</div><div class="dk" id="n"></div></div>
+  <div><div class="cap">Health · dark, with a problem (dot in the nav)</div><div class="dk" id="h"></div></div>
+</div>
+<script>
+  const put = (id, o) => { document.getElementById(id).innerHTML = ST.dlgA(o); document.getElementById(id).firstChild.style.boxShadow = '0 0 0 0.5px rgb(0 0 0 / 14%), 0 12px 40px -12px rgb(0 0 0 / 22%)'; };
+  put('g', { page: 'general', tiles: true });
+  put('e', { page: 'exhibits' });
+  put('n', { page: 'notify' });
+  put('h', { page: 'health', bad: true });
+</script></body></html>

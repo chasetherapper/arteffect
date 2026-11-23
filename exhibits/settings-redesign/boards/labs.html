@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Experimental</title>
+<link rel="stylesheet" href="../kit/st.css"><script src="../kit/st.js"></script>
+<style>
+  .wrap { position: absolute; inset: 0; padding: 32px; display: flex; gap: 40px; }
+  .col { flex: none; display: flex; flex-direction: column; gap: 28px; }
+  .notes { width: 520px; padding-top: 4px; }
+  .notes pre { margin: 6px 0 10px; padding: 12px 14px; border-radius: 10px; background: #efefed; font: 11.5px/1.55 ui-monospace, Menlo, monospace; color: #3a3a37; white-space: pre; overflow: hidden; }
+  .stages { display: grid; grid-template-columns: auto 1fr; gap: 8px 12px; align-items: center; margin: 8px 0 4px; }
+</style></head>
+<body class="paper"><div class="wrap">
+  <div class="col">
+    <div><div class="cap">Light · the full page</div><div class="lt" id="l"></div></div>
+  </div>
+  <div class="notes">
+    <span class="pill" style="background:#7a5af5">Experimental</span>
+    <h2 style="margin-top:12px">A home for experiments</h2>
+    <p class="lede">One list of opt-in flags, clearly labeled, that are cheap to add, easy to graduate, and easy to delete.</p>
+    <h3>Stages</h3>
+    <div class="stages lt">
+      <span class="st-exp-badge new">New</span><span>Added in the last two weeks. Off.</span>
+      <span class="st-exp-badge">Experimental</span><span>Works, may change shape or go away. Off by default.</span>
+      <span class="st-exp-badge beta">Beta</span><span>Close to final; we’d like more people on it.</span>
+      <span class="st-exp-badge grad">Graduating</span><span>Turning on for everyone next release. The switch goes away then.</span>
+    </div>
+    <h3>One registry in code</h3>
+<pre>// src/experiments.ts
+export const EXPERIMENTS = [
+  { id: 'wake-stopped', name: 'Wake stopped agents',
+    stage: 'beta', since: '2026-11-20',
+    description: 'When someone comments and …' },
+  …
+];
+experiment('wake-stopped')   // true when on</pre>
+    <ul>
+      <li><b>Stored</b> in config.json as <code>experiments: { "wake-stopped": true }</code>. Ids not in the registry are ignored, so removing one never breaks anyone’s config.</li>
+      <li><b>Graduate:</b> delete the entry and the checks for it. The feature is just on.</li>
+      <li><b>Remove:</b> delete the entry and the feature code. Saved flags are ignored.</li>
+      <li><b>Agents and CLI:</b> <code>arteffect experiments</code> lists them; <code>on/off &lt;id&gt;</code> toggles. <code>--json</code> so agents can check before using a feature.</li>
+      <li><b>Viewer:</b> “2 on” beside Experimental in the nav. A feature that’s on can show a small Experimental badge where it appears.</li>
+    </ul>
+    <h3>What moves in first</h3>
+    <ul>
+      <li><b>Wake stopped agents</b> (today <code>watch.enabled</code>, config only). The per-exhibit Wake switch stays where it is.</li>
+      <li><b>Open a window on wake</b> (today in Reconnecting). You asked for it opt-in, default off.</li>
+      <li>Next ones land here first: Review inbox, Tinted sidebar if it ships as a trial.</li>
+    </ul>
+    <p style="margin-top:12px;color:#8c8c86;font-size:12px">Artboards from a comment and Review inbox are shown as examples of the stages; they aren’t flagged today.</p>
+  </div>
+</div>
+<script>
+  document.getElementById('l').innerHTML = ST.dlgA({ page: 'labs', dh: 860 });
+  document.getElementById('l').firstChild.style.boxShadow = '0 0 0 0.5px rgb(0 0 0 / 14%), 0 12px 40px -12px rgb(0 0 0 / 22%)';
+</script></body></html>

@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>All six, side by side</title>
+<link rel="stylesheet" href="../kit/sb.css"><link rel="stylesheet" href="../kit/nc.css">
+<script src="../kit/sb.js"></script><script src="../kit/nc.js"></script></head>
+<body class="paper"><div class="nc-ov" id="ov"></div>
+<script>
+  const W = 370;
+  let h = '<span class="pill">Nav background colors</span><h2>Five subtle directions, against today</h2>' +
+    '<p class="nc-note">Only the surfaces change: the sidebar and window background, the top tab bar, and the grays that sit on them. ' +
+    'Accent, type, sizes and shadows stay as they are, so this compares color and nothing else. Each direction has its own board with bigger windows.</p><div class="nc-row">';
+  for (const k of NC.ORDER) {
+    const p = NC.P[k];
+    h += '<div class="nc-cell"><div class="cap">' + p.name + '<i>' + p.tag + '</i>' + (k === NC.REC ? '<span class="rec">Recommended</span>' : '') + '</div>' +
+      '<div class="nc-clip">' + NC.sideWin(k, 'light', W, 300, { sel: 'artboards' }) + '</div>' +
+      '<div class="nc-clip">' + NC.sideWin(k, 'dark', W, 300, { sel: 'artboards' }) + '</div>' +
+      '<div class="nc-clip">' + NC.topWin(k, 'light', W, 120) + '</div>' +
+      '<div class="nc-clip">' + NC.topWin(k, 'dark', W, 120) + '</div></div>';
+  }
+  document.getElementById('ov').innerHTML = h + '</div>';
+</script></body></html>

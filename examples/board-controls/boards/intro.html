@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Onboarding</title>
+<style>
+  :root { --bg: #fff; --fg: #1d1d1f; --soft: #6e6e73; --card: #f5f5f7; --acc: #ff6b3d; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #121214; --fg: #f2f2f4; --soft: #9a9aa2; --card: #1c1c20; --acc: #ff8a63; } }
+  body { margin: 0; padding: 40px; background: var(--bg); color: var(--fg); font: 15px/1.4 system-ui, sans-serif; }
+  h1 { margin: 0 0 4px; font-size: 26px; }
+  p { margin: 0 0 24px; color: var(--soft); }
+  .row { padding: 14px 16px; margin-bottom: 10px; border-radius: 12px; background: var(--card); opacity: 0; animation: in 600ms cubic-bezier(.2,.8,.2,1) forwards; }
+  .row:nth-child(2) { animation-delay: 200ms; } .row:nth-child(3) { animation-delay: 400ms; } .row:nth-child(4) { animation-delay: 600ms; }
+  .bar { height: 8px; border-radius: 4px; background: var(--card); overflow: hidden; margin-top: 24px; }
+  .bar b { display: block; height: 100%; width: 0; background: var(--acc); animation: fill 3s 800ms ease-out forwards; }
+  .dot { position: absolute; top: 40px; right: 40px; width: 44px; height: 44px; border-radius: 50%; background: var(--acc); animation: pulse 1.6s ease-in-out infinite; }
+  @keyframes in { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+  @keyframes fill { to { width: 70%; } }
+  @keyframes pulse { 50% { transform: scale(.8); } }
+</style></head>
+<body>
+  <div class="dot"></div>
+  <h1>Welcome to Loop</h1>
+  <p>Four steps and you are in.</p>
+  <div><div class="row">Create your workspace</div><div class="row">Invite your team</div><div class="row">Connect a repo</div><div class="row">Ship your first exhibit</div></div>
+  <div class="bar"><b></b></div>
+</body></html>

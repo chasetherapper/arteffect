@@ -13,7 +13,8 @@ import { renderReact } from '../react.js';
 import { FORMAT_INFO, capabilitiesOf, kindOf } from '../kinds.js';
 import { NotFoundError, VersionConflictError, type ElementAnchor, type ModelAnchor, type Vec3 } from '../store.js';
 import { livePresence, liveWaiters } from '../presence.js';
-import { fixIssue, healthCheck } from '../health.js';
+import { buildInfo, fixIssue, healthCheck } from '../health.js';
+import { setExperiment, listExperiments } from '../experiments.js';
 import { agentModels, DEFAULTS_AGENTS, openCodeMajor, readAgentDefaults, setAgentDefaults } from '../agent-defaults.js';
 import { claudeSessionsMentioning, freshPrompt, isScratchFolder, installedTerminals, reconnect, reconnectConfig, reconnectPrompt, sessionResumable, setTerminal, summarizeAgents, terminalId } from '../reconnect.js';
 import { reachesAgent } from '../comments.js';
@@ -24,6 +25,7 @@ import { agentOfArgs, isStopped, mentionsIn, MENTIONABLE, OWNER_HISTORY, ownerOf
 import { agentDisplayName, agentKey } from '../agent-names.js';
 import { canonical, libraryRepos } from '../repos.js';
 import { gitIn } from '../git.js';
+import { appendPerf, cleanRecord, ContentTimings } from '../perf.js';
 import type { Store } from '../store.js';
 import { readSettings, updateSettings } from '../settings.js';
 import type { CommentMessage, CommentThread, HistoryEntry } from '../store.js';
@@ -32,7 +34,7 @@ import { APP_HTML } from './app.js';
 import { INSPECT_JS } from './inspect.js';
 import { AGENT_LOGOS } from './logos.js';
 import { editTable, tableRows } from './table.js';
-import { expandHome, readConfig, tildify, updateConfig } from '../config.js';
+import { configPath, expandHome, readConfig, tildify, updateConfig } from '../config.js';
 import { canPickFolder, connectAgent, detectAgents, doctor, isConnected, pickFolder, scanRoot, suggestRoots } from '../setup.js';
 import { defaultHomeStorePath, homeStorePath } from '../workspace.js';
 import { existsSync, statSync } from 'node:fs';
@@ -44,7 +46,8 @@ import { listPlans, removeFrame, reshapeFrame, resumePlan, retryFrame, stopPlan 
 
 import { tailnetAccess, type Tailnet } from '../tailscale.js';
 
-const INSPECT_TAG = '<script src="/__arteffect/inspect.js"></script>';
+const INSPECT_VERSION = createHash('sha256').update(INSPECT_JS).digest('hex').slice(0, 12);
+const INSPECT_TAG = `<script src="/__arteffect/inspect.js?v=${INSPECT_VERSION}"></script>`;
 
 export interface ViewerOptions {
   /** Port for the app. The sandboxed content is served on its own port. 0 picks free ports. */
@@ -654,6 +657,8 @@ export { editTable, tableRows };
 export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}): Promise<Viewer> {
   const host = opts.host ?? '127.0.0.1';
   const clients = new Set<ServerResponse>();
+  /** How long exhibit file requests take, for the load timings the page posts (see perf.ts). */
+  const perf = new ContentTimings();
   /** Connected agents, as the viewer shows them. */
   const agents = () => livePresence(workspace.home.root).map((a) => ({ agent: a.agent ?? 'agent', repo: a.repo ?? null, since: a.startedAt }));
 
@@ -666,6 +671,23 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
       wakeVisible: !!readWatchConfig().visible,
       // Model and effort per agent, for the agents that take them.
       defaults: Object.fromEntries(DEFAULTS_AGENTS.map((a) => [a, readAgentDefaults()[a] ?? {}])),
+    };
+  };
+
+  /** Settings: this build, the config file, and the settings that used to be config-only. */
+  const appConfig = () => {
+    const c = readConfig();
+    const b = buildInfo();
+    return {
+      version: b.version,
+      commit: b.commit ? b.commit.slice(0, 7) : null,
+      configPath: tildify(configPath()),
+      home: tildify(workspace.home.root),
+      defaultStore: c.defaultStore === 'home' ? 'home' : 'repo',
+      commentsOnBranch: typeof c.commentsOnBranch === 'boolean' ? c.commentsOnBranch : null,
+      // What Automatic means on this machine (on in cloud sessions, Actions and Codespaces).
+      commentsOnBranchAuto: process.env.CLAUDE_CODE_REMOTE === 'true' || process.env.GITHUB_ACTIONS === 'true' || process.env.CODESPACES === 'true',
+      experiments: listExperiments(c),
     };
   };
 
@@ -749,12 +771,16 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
         return send(res, 200, file.body, { 'content-type': file.type, 'x-content-type-options': 'nosniff', 'access-control-allow-origin': '*', 'cross-origin-resource-policy': 'cross-origin', 'cache-control': 'max-age=86400' });
       }
       if (url.pathname === '/__arteffect/inspect.js') {
-        return send(res, 200, INSPECT_JS, { 'content-type': MIME.js, 'x-content-type-options': 'nosniff', 'cross-origin-resource-policy': 'cross-origin' });
+        // Every artboard loads it; the ?v= in INSPECT_TAG changes with its content, so it can be kept.
+        return send(res, 200, INSPECT_JS, { 'content-type': MIME.js, 'x-content-type-options': 'nosniff', 'cross-origin-resource-policy': 'cross-origin', ...(url.searchParams.get('v') === INSPECT_VERSION ? { 'cache-control': 'max-age=86400, immutable' } : {}) });
       }
       const match = url.pathname.match(/^\/a\/([a-z0-9-]+)\/([0-9a-f]{4,64}|latest)(?:\/(.*))?$/);
       if (!match) return send(res, 404, 'Not found');
       const [, id, versionParam, rawPath] = match;
-      const snap = await workspace.read(id, versionParam === 'latest' ? undefined : versionParam);
+      const started = performance.now();
+      // A board's artboards ask for many files of one version: read it from git once.
+      const snap = versionParam === 'latest' ? await workspace.read(id) : await workspace.readVersion(id, versionParam);
+      perf.content(id, performance.now() - started);
       // A static artboard (?static=1) is a picture of a screen: only arteffect's own inspect.js
       // may run in it, so the page's scripts don't, and people comment instead of clicking.
       const csp = url.searchParams.has('static') ? staticPolicy(contentSecurityPolicy(snap.manifest, contentOrigin), contentOrigin) : contentSecurityPolicy(snap.manifest, contentOrigin);
@@ -764,6 +790,8 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
         'access-control-allow-origin': '*',
         'cross-origin-resource-policy': 'cross-origin',
         'referrer-policy': 'no-referrer',
+        // A full version id always names the same files, so the browser can keep them.
+        ...(/^[0-9a-f]{40}$/.test(versionParam) ? { 'cache-control': 'private, max-age=3600' } : {}),
       };
       // The viewer asks for ?inspect=1 so people can point comments at elements.
       const inspect = url.searchParams.has('inspect');
@@ -916,9 +944,10 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
       const am = p.match(/^\/api\/agent-models\/([a-z-]+)$/);
       if (am) return json(res, 200, DEFAULTS_AGENTS.includes(am[1]) ? { models: await agentModels(am[1]), version: am[1] === 'opencode' ? (openCodeMajor() ?? null) : null } : { models: [], version: null });
       if (p === '/api/setup') return json(res, 200, setupState());
+      if (p === '/api/app-config') return json(res, 200, appConfig());
       const logo = p.match(/^\/__arteffect\/logos\/([a-z-]+)\.svg$/);
       if (logo && AGENT_LOGOS[logo[1]]) return send(res, 200, AGENT_LOGOS[logo[1]], { 'content-type': 'image/svg+xml', 'cache-control': 'max-age=86400' });
-      if (p === '/api/exhibits') return json(res, 200, { contentOrigin, repo: workspace.repo ? workspace.repoPath : null, ...(await library()) });
+      if (p === '/api/exhibits') return json(res, 200, { contentOrigin, me: userName(), repo: workspace.repo ? workspace.repoPath : null, ...(await library()) });
       const src = p.match(/^\/api\/exhibits\/([a-z0-9-]+)\/source$/);
       if (src) {
         const snap = await workspace.storeFor(src[1]).read(src[1]);
@@ -985,6 +1014,15 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
       body = JSON.parse(await readBody(req));
     } catch {
       return json(res, 400, { error: 'Invalid JSON' });
+    }
+    // Load timings for a Board, kept on this machine only (`arteffect perf dump`).
+    if (p === '/api/perf') {
+      const record = cleanRecord(body);
+      if (!record) return json(res, 400, { error: 'Invalid timing record' });
+      const started = typeof body.startedAt === 'number' ? body.startedAt : Date.now() - (record.allMs ?? 0);
+      record.server = perf.since(record.exhibit, started - 1000);
+      appendPerf(workspace.home.root, record);
+      return json(res, 200, { ok: true });
     }
     const person = { kind: 'person' as const, name: typeof body.name === 'string' && body.name.trim() ? body.name.trim().slice(0, 100) : userName() };
 
@@ -1066,6 +1104,30 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
       if (typeof body.on !== 'boolean') return json(res, 400, { error: 'on is required' });
       setExhibitWatch(wt[1], body.on);
       return json(res, 200, { watching: isWatched(readWatchConfig(), wt[1]) });
+    }
+    // Settings > Exhibits: where new exhibits go, and whether comments travel with the branch.
+    if (p === '/api/app-config') {
+      const patch: Record<string, unknown> = {};
+      if ('defaultStore' in body) {
+        if (body.defaultStore !== 'repo' && body.defaultStore !== 'home') return json(res, 400, { error: 'defaultStore is "repo" or "home"' });
+        // "repo" is the default, so it's stored as no setting.
+        patch.defaultStore = body.defaultStore === 'home' ? 'home' : undefined;
+      }
+      if ('commentsOnBranch' in body) {
+        if (body.commentsOnBranch !== null && typeof body.commentsOnBranch !== 'boolean') return json(res, 400, { error: 'commentsOnBranch is true, false or null (automatic)' });
+        patch.commentsOnBranch = body.commentsOnBranch ?? undefined;
+      }
+      if (Object.keys(patch).length) updateConfig(patch);
+      return json(res, 200, appConfig());
+    }
+    if (p === '/api/experiments') {
+      if (typeof body.id !== 'string' || typeof body.on !== 'boolean') return json(res, 400, { error: 'id and on are required' });
+      try {
+        setExperiment(body.id, body.on);
+      } catch (e) {
+        return json(res, 404, { error: (e as Error).message });
+      }
+      return json(res, 200, appConfig());
     }
     if (p === '/api/repos/rescan') {
       const added = await refreshRepos();

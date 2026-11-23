@@ -258,6 +258,7 @@ export const GUIDES: Guide[] = [
       'Write each option as its own HTML file under boards/.',
       'List them in canvas.json as artboards in a row, each with "mode": "static".',
       'To iterate, add a new artboard and file at x + width + 80 instead of overwriting, so people can compare.',
+      'To let people see a static board in light and dark, add "controls": ["theme"] to it instead of drawing both.',
     ],
     rules: [
       'A static artboard is a picture of a screen: its own scripts don\'t run, and clicks pin comments instead of pressing buttons.',
@@ -278,22 +279,26 @@ export const GUIDES: Guide[] = [
     kind: 'board',
     format: 'canvas',
     summary: 'Interactive artboards people click through: a flow of live screens that link to each other.',
-    intents: ['prototype', 'click through', 'clickable', 'flow', 'user flow', 'onboarding', 'signup', 'checkout', 'journey', 'interactive', 'live', 'navigate', 'wizard', 'screens'],
+    intents: ['prototype', 'click through', 'clickable', 'flow', 'user flow', 'onboarding', 'signup', 'checkout', 'journey', 'interactive', 'live', 'navigate', 'wizard', 'screens', 'animation', 'animated', 'replay', 'dark mode', 'controls'],
     useWhen: ['People walk through a flow screen by screen', 'Hover, state or animation matters'],
     avoidWhen: ['One screen that changes with state (web-page: a small app)', 'Options to compare, not a flow (mockups)'],
     steps: [
       'Write one HTML file per screen under boards/.',
       'List them in canvas.json as artboards; "mode": "interactive" is the default.',
+      'Whether a board counts as interactive (the pointer mark, the Interact button, the Interact tool) depends on its content: the viewer looks for buttons, fields and links people can use. Don\'t set "interactive" by default. Set "interactive": true only when clicks are handled from script with nothing button-like on screen (a canvas game), and false for a board whose links are incidental. Controls alone don\'t make a board interactive: a chart with Replay and Shuffle is not.',
       'Link screens with <a href="b.html"> (another board\'s file) or href="#board:<id>"; in the Play tool the canvas moves there.',
+      'Don\'t build Replay, Pause or dark mode buttons into a board. Declare them: "controls": ["replay", "pause", "theme"] on the artboard (or on the page for all its boards). The viewer draws them above the board and they need no code: replay reloads it, pause freezes CSS animations and video, theme flips its prefers-color-scheme styles and sets data-theme on <html>.',
+      'For the board\'s own helpers, add {"id": "next", "label": "Next step", "icon": "arrow-right"} (a button), with "toggle": true (on/off) or "options": ["Monthly", "Yearly"] (a choice), and handle them in the board: window.arteffectControls = { next() {...}, billing(v) {...} }. window.arteffect.set("next", { disabled: true }) greys one out.',
     ],
     rules: [
       'Scripts run inside each board, sandboxed, with no network unless listed.',
       'Every artboard file must exist; artboard ids are unique across the board.',
       'Give inline <svg> icons a width and height (or CSS size): unsized, they fill the whole width.',
+      'Control icons: replay, play, pause, sun, moon, arrow-right, arrow-left, arrow-up, arrow-down, shuffle, grid, eye, layers, maximize, reset, plus, minus, check, star, refresh, list, type, image, zap. Without an icon the label shows. Up to 5 show; the rest fold into More. Expand is added to every board on its own, and Interact to boards whose content people use.',
     ],
     example: {
       files: {
-        'canvas.json': JSON.stringify({ pages: [{ id: 'main', name: 'Signup', artboards: [board('start', 'Start', 'boards/start.html', 0, 'interactive'), board('done', 'Done', 'boards/done.html', 720, 'interactive')] }] }, null, 2) + '\n',
+        'canvas.json': JSON.stringify({ pages: [{ id: 'main', name: 'Signup', artboards: [{ ...board('start', 'Start', 'boards/start.html', 0, 'interactive'), controls: ['replay', 'theme'] }, board('done', 'Done', 'boards/done.html', 720, 'interactive')] }] }, null, 2) + '\n',
         'boards/start.html': '<!doctype html><body style="font:16px system-ui;padding:2rem"><h1>Create account</h1><a href="#board:done">Continue</a></body>\n',
         'boards/done.html': '<!doctype html><body style="font:16px system-ui;padding:2rem"><h1>You\'re in</h1><a href="start.html">Back</a></body>\n',
       },

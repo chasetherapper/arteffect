@@ -3,6 +3,7 @@ import { parseArgs } from 'node:util';
 import { agentDisplayName } from './agent-names.js';
 import { runDoctor, runSetup } from './setup-cli.js';
 import { buildInfo } from './health.js';
+import { EXPERIMENT_STAGES, EXPERIMENTS, listExperiments, setExperiment } from './experiments.js';
 import { mkdir, readFile, readdir, stat, writeFile } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { StdioServerTransport } from '@modelcontextprotocol/server/stdio';
@@ -10,6 +11,7 @@ import { createServer, notifyFeedback, SERVER_VERSION } from './mcp.js';
 import { watchFeedback } from './channel.js';
 import { findRepoRoot } from './git.js';
 import { homeStorePath, STORE_DIR, Workspace } from './workspace.js';
+import { clearPerf, formatPerf, perfLogPath, readPerf } from './perf.js';
 import { announce } from './presence.js';
 import { detectAgent } from './routing.js';
 import { HISTORY_REF, REPO_README } from './store.js';
@@ -164,6 +166,12 @@ Event log (comments, replies, status changes, saves and decisions, in order):
                                      proposal.decided. Each line ends with the cursor that resumes after it
   arteffect tail --cursor            Print the cursor for "now" and exit
 
+Load timings (kept on this machine; nothing is sent anywhere):
+  arteffect perf dump [--limit 20] [--json]
+                                     Print how long the viewer took to load each Board you opened:
+                                     fetch, first and last artboard, and the slowest artboards
+  arteffect perf clear               Delete the recorded timings
+
 Agent comments (the person approves, rejects or replies in the viewer):
   arteffect comment add <id> "message" [--type question|fix|proposal|approve|data-change]
                         [--severity low|medium|high] [--target "what it is about"]
@@ -214,6 +222,10 @@ Waking stopped agents (off by default):
   arteffect watch disable            Turn it off
   arteffect watch status [--json]    Show the resume commands and what the watcher last did
   arteffect watch                    Watch in this terminal instead of the viewer
+
+Experimental features (off by default; also in the viewer's Settings > Experimental):
+  arteffect experiments [--json]     List them, with whether each is on
+  arteffect experiments on|off <id>  Turn one on or off for this computer
 
 Inside a git repo, new exhibits go to its exhibits/ folder (docs/exhibits-folder.md); elsewhere, to the home store.
 Set "defaultStore": "home" in ~/.config/arteffect/config.json to keep them home unless --store repo is passed.
@@ -339,6 +351,16 @@ async function main(argv: string[]) {
     if (!(await runDoctor({ fix: values.fix ? (rest[0] ?? true) : undefined, json: !!values.json }))) process.exitCode = 1;
     return;
   }
+  if (cmd === 'experiments') {
+    const [act, id] = rest;
+    if (act && act !== 'on' && act !== 'off') throw usage('Usage: arteffect experiments [on|off <id>] [--json]');
+    if (act && !id) throw usage(`Usage: arteffect experiments ${act} <id>. Ids: ${EXPERIMENTS.map((e) => e.id).join(', ')}`);
+    const list = act ? setExperiment(id, act === 'on') : listExperiments();
+    if (values.json) return console.log(JSON.stringify(list, null, 2));
+    for (const e of list) console.log(`${e.on ? 'on ' : 'off'}  ${e.id.padEnd(16)} ${e.name} (${EXPERIMENT_STAGES[e.stage]})`);
+    if (!act) console.log('\nTurn one on with: arteffect experiments on <id>');
+    return;
+  }
   if (cmd === 'version' || cmd === '--version') return console.log(values.json ? JSON.stringify(buildInfo()) : SERVER_VERSION);
   if (cmd === 'conformance') {
     // Reads files and git only: no store is opened or created.
@@ -418,6 +440,19 @@ async function main(argv: string[]) {
       announce(homeStorePath(), { agent: () => current.server.getClientVersion()?.name, repo: repoPath });
       return;
     }
+  }
+
+  if (cmd === 'perf') {
+    const [sub] = rest;
+    const home = homeStorePath();
+    if (sub === 'clear') return (clearPerf(home), console.log('Cleared the load timings.'));
+    if (sub !== 'dump' && sub !== undefined) throw usage('Usage: arteffect perf dump [--limit n] [--json] | arteffect perf clear');
+    const limit = str('limit') ? Number(str('limit')) : 20;
+    if (!Number.isInteger(limit) || limit < 1) throw usage('--limit takes a whole number, 1 or more');
+    const records = readPerf(home).slice(-limit);
+    if (values.json) return console.log(JSON.stringify(records, null, 2));
+    console.log(formatPerf(records));
+    return console.log(`\n(${perfLogPath(home)})`);
   }
 
   const ws = await Workspace.open({ repoPath });
@@ -1011,7 +1046,7 @@ async function readStdin(): Promise<string> {
   return s;
 }
 
-const COMMANDS = ['setup', 'doctor', 'version', 'kinds', 'init', 'mcp', 'dev', 'ls', 'show', 'create', 'build', 'write', 'edit', 'set', 'export', 'check', 'log', 'diff', 'revert', 'move', 'history', 'migrate', 'feedback', 'comment', 'board', 'hooks', 'hook', 'watch', 'tail'];
+const COMMANDS = ['setup', 'doctor', 'version', 'kinds', 'init', 'mcp', 'dev', 'ls', 'show', 'create', 'build', 'write', 'edit', 'set', 'export', 'check', 'log', 'diff', 'revert', 'move', 'history', 'migrate', 'feedback', 'comment', 'board', 'hooks', 'hook', 'watch', 'tail', 'perf'];
 
 function unknownCommand(cmd: string): ArteffectError {
   const near = closest(cmd, COMMANDS);

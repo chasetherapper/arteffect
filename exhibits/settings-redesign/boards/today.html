@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Today</title>
+<link rel="stylesheet" href="../kit/st.css"><script src="../kit/st.js"></script>
+<style>
+  .wrap { position: absolute; inset: 0; padding: 32px; display: flex; gap: 40px; }
+  .old { position: relative; flex: none; }
+  .notes { width: 560px; }
+</style></head>
+<body class="paper"><div class="wrap">
+  <div><div class="cap">Today · the whole dialog, unscrolled</div><div class="old" id="old"></div></div>
+  <div class="notes">
+    <span class="pill">Start here</span>
+    <h2 style="margin-top:12px">What’s in Settings today</h2>
+    <p class="lede">Five sections in one 520px scroll, and about as many settings again that only live in <code>config.json</code>.</p>
+    <h3>What makes it confusing</h3>
+    <ul>
+      <li><b>1 · Agent settings are split three ways.</b> “Agents and folders”, “Reconnecting agents” and “Agent defaults” all talk about agents, under different words.</li>
+      <li><b>2 · “Open setup” leaves Settings.</b> It closes the dialog and runs onboarding again, and it’s also the only way to change folders.</li>
+      <li><b>3 · Agent defaults are six rows.</b> Model and Effort each get a full row per agent, so this one section is half the dialog, and it grows with every agent.</li>
+      <li><b>4 · An experiment sits with the basics.</b> “Open a window when a comment wakes an agent” is an opt-in trial, but it reads like any other setting.</li>
+      <li><b>5 · Sections come and go.</b> Notifications only shows in the Mac app; Reconnecting only when a terminal is found. The dialog looks different each time.</li>
+      <li><b>6 · No place for what’s next.</b> Wake stopped agents, comments on the branch, store location, the health check: real settings, but only in config or elsewhere in the UI.</li>
+    </ul>
+    <h3>Every setting</h3>
+    <table class="inv">
+      <tr><th>Setting</th><th>Where today</th><th>Stored</th></tr>
+      <tr><td>Exhibit list layout (sidebar / tabs)</td><td><span class="tag">Settings</span> Tabs</td><td><code>localStorage prefs.tabs</code></td></tr>
+      <tr><td>Connect agents, where exhibits live</td><td><span class="tag">Settings</span> Open setup</td><td>onboarding flow</td></tr>
+      <tr><td>Terminal for Reconnect</td><td><span class="tag">Settings</span> Reconnecting</td><td><code>reconnect.terminal</code></td></tr>
+      <tr><td>Open a window on wake</td><td><span class="tag">Settings</span> Reconnecting</td><td><code>watch.visible</code></td></tr>
+      <tr><td>Model + effort per agent (×3)</td><td><span class="tag">Settings</span> Agent defaults</td><td><code>agents.&lt;id&gt;</code></td></tr>
+      <tr><td>Notify on reply / new exhibit / badge</td><td><span class="tag">Settings</span> Mac app only</td><td><code>settings.json notify</code></td></tr>
+      <tr><td>Theme (system / light / dark)</td><td><span class="tag hid">nowhere</span> follows system</td><td>—</td></tr>
+      <tr><td>Where new exhibits go</td><td><span class="tag hid">config only</span></td><td><code>defaultStore</code></td></tr>
+      <tr><td>Home folder</td><td><span class="tag hid">setup only</span></td><td><code>home</code></td></tr>
+      <tr><td>Repo folders to scan</td><td><span class="tag hid">setup only</span> + sidebar Rescan</td><td><code>scanRoots</code></td></tr>
+      <tr><td>Wake stopped agents</td><td><span class="tag hid">config only</span> + per-exhibit Wake switch</td><td><code>watch.enabled</code></td></tr>
+      <tr><td>Comments on the branch</td><td><span class="tag hid">config only</span></td><td><code>commentsOnBranch</code></td></tr>
+      <tr><td>Custom reconnect commands</td><td><span class="tag hid">config only</span></td><td><code>reconnect.resume / fresh</code></td></tr>
+      <tr><td>Health checks + Fix</td><td>card, bottom left, only when broken</td><td><code>arteffect doctor</code></td></tr>
+      <tr><td>Version, config file</td><td><span class="tag hid">nowhere</span></td><td>—</td></tr>
+    </table>
+  </div>
+</div>
+<script>
+  const I = ST.I;
+  const sw = (on) => '<span class="st-sw' + (on ? ' on' : '') + '" style="width:36px;height:22px;border-radius:11px"></span>';
+  const o = (t, m, c) => '<div class="orow"><span class="t"><span>' + t + '</span><span class="m">' + m + '</span></span>' + (c || '') + '</div>';
+  const choice = (on, b, d, h) => '<div class="st-tile' + (on ? ' on' : '') + '" style="padding:10px"><span class="mini' + (h ? ' h' : '') + '" style="height:64px">' + (h ? '<span style="display:flex;gap:3px;height:12px"><i style="width:28%;background:var(--panel)"></i><i style="width:22%"></i><i style="width:22%"></i></span><span class="p"></span>' : '<span style="width:30%;display:flex;flex-direction:column;gap:4px"><i style="height:8px"></i><i style="height:8px"></i><i style="height:8px"></i></span><span class="p"></span>') + '</span><b>' + b + '</b><span style="color:var(--soft);font-size:12px;line-height:1.4">' + d + '</span></div>';
+  const ad = (id, name, model, eff, meta) => o('<span style="display:flex;align-items:center;gap:8px">' + ST.LOGO(id, true) + name + '</span>', 'Used when a comment wakes it or you reconnect', ST.sel(model)) + o('Effort', meta || 'How hard it thinks', ST.sel(eff));
+  const ann = (n, x, y) => '<span class="st-ann" style="left:' + x + 'px;top:' + y + 'px">' + n + '</span>';
+  document.getElementById('old').innerHTML = '<div class="lt st-old" style="position:relative"><div class="st-dlg modal-like" style="display:flex;flex-direction:column;box-shadow:0 0 0 0.5px rgb(0 0 0 / 12%), 0 12px 40px -12px rgb(0 0 0 / 22%)">' +
+    '<header style="display:flex;align-items:center"><h2 style="margin:0;font-size:15px;font-weight:600;flex:1">Settings</h2><span style="color:var(--muted)">' + I('x', 15) + '</span></header>' +
+    '<section><h3>Tabs</h3><div class="st-tiles">' + choice(true, 'Vertical', 'Exhibits in a sidebar, newest first. Best for long lists.') + choice(false, 'Horizontal', 'Open exhibits as tabs along the top, with the actions beside them. More room for the exhibit.', true) + '</div></section>' +
+    '<section><h3>Agents and folders</h3>' + o('Connect agents, or change where exhibits live', 'Runs setup again. Same as arteffect setup in a terminal.', '<span class="st-btn">Open setup</span>') + '</section>' +
+    '<section><h3>Reconnecting agents</h3>' + o('Terminal', 'Where Reconnect opens an agent’s session', ST.sel('Ghostty')) + o('Open a window when a comment wakes an agent', 'Otherwise it picks up in the background. For exhibits set to wake on new comments.', sw(false)) + '</section>' +
+    '<section><h3>Agent defaults</h3>' + ad('opencode', 'OpenCode', 'anthropic/claude-sonnet', 'Medium', 'Goes with the model, for background wakes.') + ad('claude-code', 'Claude Code', 'Opus', 'High') + ad('codex', 'Codex', 'Codex’s default', 'Model default') + '<p style="margin:10px 0 0;color:var(--soft);font-size:12px;line-height:1.4">Cursor keeps the model you pick in Cursor: arteffect hands it comments in the session you have open and never starts one.</p></section>' +
+    '<section><h3>Notifications</h3>' + o('When an agent replies to a comment', 'Only while the window is in the background', sw(true)) + o('When an agent makes a new exhibit', 'Opens it when you come back', sw(true)) + o('Show a count on the dock icon', 'Clears when you focus the window', sw(true)) + '</section>' +
+    '</div>' + ann(1, -11, 262) + ann(2, 400, 296) + ann(3, -11, 572) + ann(4, -11, 500) + ann(5, -11, 960) + '</div>';
+</script></body></html>

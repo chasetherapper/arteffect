@@ -35,6 +35,8 @@ export interface Config {
   agents?: Record<string, { model?: string; effort?: string }>;
   /** `arteffect dev --tailscale`: tailnet logins let in besides this computer's own. See tailscale.ts. */
   tailscale?: { allow?: string[] };
+  /** Experimental features turned on, by id. See experiments.ts. */
+  experiments?: Record<string, boolean>;
 }
 
 /** `$ARTEFFECT_CONFIG`, else `$XDG_CONFIG_HOME/arteffect/config.json` (~/.config by default). */

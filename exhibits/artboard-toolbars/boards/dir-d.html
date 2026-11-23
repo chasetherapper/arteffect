@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>D · Island in the name row</title>
+<link rel="stylesheet" href="../kit/tb.css"><script src="../kit/tb.js"></script>
+<style>
+  .wrap { position: absolute; inset: 0; padding: 32px 36px; }
+  .notes { width: 1080px; margin-bottom: 18px; }
+  .notes .cols { display: flex; gap: 40px; }
+  .notes .cols > div { flex: 1; }
+  .notes h3 { margin-top: 12px; }
+</style></head>
+<body class="paper"><div class="wrap">
+  <div class="notes">
+    <span class="pill rec">Chosen</span>
+    <h2 style="margin-top:10px">D · Island in the name row</h2>
+    <p class="lede" style="margin-bottom:4px">Chase's pick: A's place, B's look, always visible. A compact island on the right of the name row.</p>
+    <div class="cols"><div><h3>Good</h3><ul><li>Always there: you can see a board has controls without hovering.</li><li>Never covers the board; uses the row that already holds its name.</li><li>Compact icons in an island, not a full labeled bar.</li></ul></div><div><h3>Costs</h3><ul><li>A page of many boards shows many small islands (they stay quiet: no labels, soft shadow).</li><li>Long names get less room; the name truncates first.</li></ul></div></div>
+  </div>
+  <div class="cap">Light viewer</div><div id="l" style="margin-bottom:18px"></div>
+  <div class="cap">Dark viewer</div><div id="d"></div>
+</div>
+<script>
+  TB.canvas(document.getElementById('l'), { dir: 'd', theme: 'lt', w: 1180, h: 400, boards: TB.demo(40, 54, 340, 310, 40, { a: { force: true } }) });
+  TB.canvas(document.getElementById('d'), { dir: 'd', theme: 'dk', w: 1180, h: 400, boards: TB.demo(40, 54, 340, 310, 40, { b: { force: true, state: { dark: true } } }) });
+</script></body></html>

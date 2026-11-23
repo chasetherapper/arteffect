@@ -1,0 +1,20 @@
+{
+  "pages": [
+    {
+      "id": "main",
+      "name": "Controls",
+      "artboards": [
+        { "id": "intro", "name": "Onboarding, animated", "file": "boards/intro.html", "x": 0, "y": 0, "width": 640, "height": 480,
+          "controls": ["replay", "pause", "theme"] },
+        { "id": "checkout", "name": "Checkout flow", "file": "boards/checkout.html", "x": 720, "y": 0, "width": 640, "height": 480,
+          "controls": [
+            "replay", "theme",
+            { "id": "next", "label": "Next step", "icon": "arrow-right" },
+            { "id": "billing", "label": "Billing", "options": ["Monthly", "Yearly"] }
+          ] },
+        { "id": "still", "name": "Static picture", "file": "boards/intro.html", "x": 1440, "y": 0, "width": 640, "height": 480, "mode": "static",
+          "controls": ["theme"] }
+      ]
+    }
+  ]
+}
