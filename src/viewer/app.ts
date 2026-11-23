@@ -46,6 +46,23 @@ export const APP_HTML = /* html */ `<!doctype html>
       --ink: #ececea; --on-ink: #141413; --on-accent: #141413; --old: #fdba74; --old-bg: #3a2414;
     }
   }
+  /* Settings > Theme > Dark: the same tokens, without the system asking for them */
+  :root[data-theme="dark"] {
+      color-scheme: dark;
+      --bg: #141413; --panel: #1c1c1b; --fg: #ececea; --soft: #b4b4ae; --muted: #9a9a94; --faint: #76766f; --line: #2c2c2a;
+      --hover: #262624; --sel: #2e2e2b; --ghost: #20201f; --bar: #0e0e0d;
+      --accent: #8d96f0; --accent-soft: #262a4a; --live: #3fbf75; --done: #5a5a56;
+      --add: #12261a; --add-fg: #6fdd8b; --del: #2d1517; --del-fg: #ff8a8a;
+      --ring: 0 0 0 1px rgb(255 255 255 / 7%); --float: 0 0 0 1px rgb(255 255 255 / 8%), 0 2px 8px rgb(0 0 0 / 40%); --pop: 0 0 0 1px rgb(255 255 255 / 8%), 0 8px 24px rgb(0 0 0 / 50%);
+      --tab-hover: rgb(255 255 255 / 5%); --row-hover: rgb(255 255 255 / 5%); --press: rgb(255 255 255 / 9%); --sep: rgb(255 255 255 / 9%); --hair: rgb(255 255 255 / 7%);
+      --lift: 0 0 0 0.5px rgb(255 255 255 / 10%), 0 1px 2px rgb(0 0 0 / 50%), 0 4px 10px -4px rgb(0 0 0 / 60%);
+      --drag: 0 0 0 0.5px rgb(255 255 255 / 12%), 0 10px 24px -6px rgb(0 0 0 / 70%);
+      --tip: #ececea; --tip-fg: #141413;
+      --isle-bg: #232322; --isle: 0 0 0 0.5px rgb(255 255 255 / 9%), 0 8px 24px rgb(0 0 0 / 50%);
+      --tint: rgb(255 255 255 / 6%); --tint2: rgb(255 255 255 / 11%); --track: rgb(255 255 255 / 6%); --hair2: rgb(255 255 255 / 9%);
+      --thumb: #3b3b39; --thumb-ring: 0 0 0 0.5px rgb(255 255 255 / 10%), 0 1px 2px rgb(0 0 0 / 50%);
+      --ink: #ececea; --on-ink: #141413; --on-accent: #141413; --old: #fdba74; --old-bg: #3a2414;
+  }
   * { box-sizing: border-box; }
   html, body { height: 100%; margin: 0; }
   body { font: 13px/1.45 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--fg); background: var(--bg); display: grid; grid-template-columns: 252px minmax(0, 1fr); -webkit-font-smoothing: antialiased; }
@@ -641,6 +658,10 @@ export const APP_HTML = /* html */ `<!doctype html>
     :root:not([data-theme="light"]) .pf-body::before { background: radial-gradient(120% 90% at 50% 0%, rgb(255 255 255 / 6%), transparent 60%), radial-gradient(100% 80% at 50% 100%, rgb(0 0 0 / 22%), transparent 65%); box-shadow: inset 0 0 0 calc(1px * var(--inv, 1)) rgb(255 255 255 / 8%); }
     :root:not([data-theme="light"]) .slot-body { background: color-mix(in srgb, var(--panel) 48%, transparent); box-shadow: inset 0 0 0 calc(1px * var(--inv, 1)) rgb(255 255 255 / 12%), 0 0 0 calc(0.5px * var(--inv, 1)) color-mix(in srgb, var(--accent) 26%, transparent), 0 calc(10px * var(--inv, 1)) calc(32px * var(--inv, 1)) rgb(0 0 0 / 32%); }
   }
+  :root[data-theme="dark"] .loom { opacity: .68; }
+  :root[data-theme="dark"] .slot .loom { opacity: .48; }
+  :root[data-theme="dark"] .pf-body::before { background: radial-gradient(120% 90% at 50% 0%, rgb(255 255 255 / 6%), transparent 60%), radial-gradient(100% 80% at 50% 100%, rgb(0 0 0 / 22%), transparent 65%); box-shadow: inset 0 0 0 calc(1px * var(--inv, 1)) rgb(255 255 255 / 8%); }
+  :root[data-theme="dark"] .slot-body { background: color-mix(in srgb, var(--panel) 48%, transparent); box-shadow: inset 0 0 0 calc(1px * var(--inv, 1)) rgb(255 255 255 / 12%), 0 0 0 calc(0.5px * var(--inv, 1)) color-mix(in srgb, var(--accent) 26%, transparent), 0 calc(10px * var(--inv, 1)) calc(32px * var(--inv, 1)) rgb(0 0 0 / 32%); }
   @media (prefers-reduced-motion: reduce) {
     .loom-orb, .acur .bob, .pf.enter, .acur.enter, .ab.landed .ab-body, .ab.landed iframe, .pf-fail, .ab-ring { animation: none !important; }
     .pf, .acur, .slot { transition: opacity 160ms var(--fade) !important; }
@@ -807,38 +828,117 @@ export const APP_HTML = /* html */ `<!doctype html>
   body.overlay:not(.h) .dragstrip { display: block; position: fixed; left: 252px; right: 0; top: 0; height: 8px; z-index: 40; }
   body.overlay.h #top { padding-left: 84px; }
 
-  /* settings */
+  /* settings: a page per topic, nav on the left */
   .modal-bg { position: fixed; inset: 0; background: rgb(0 0 0 / 28%); display: flex; align-items: center; justify-content: center; padding: 16px; z-index: 50; }
-  .modal { width: 520px; max-width: 100%; max-height: calc(100vh - 32px); overflow: auto; background: var(--panel); border-radius: 14px; box-shadow: var(--pop); padding: 16px 24px 24px; display: flex; flex-direction: column; gap: 20px; }
-  .modal header { display: flex; align-items: center; }
-  .modal h2 { margin: 0; font-size: 15px; font-weight: 600; flex: 1; }
-  .modal h3 { margin: 0 0 8px; font-size: 13px; font-weight: 600; }
-  .choices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-  .choice { all: unset; box-sizing: border-box; display: flex; flex-direction: column; gap: 6px; padding: 10px; border-radius: 10px; box-shadow: 0 0 0 1px var(--line); cursor: pointer; }
-  .choice[aria-checked="true"] { box-shadow: 0 0 0 2px var(--accent); }
-  .choice:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-  .choice b { font-weight: 600; }
-  .choice > span:last-child { color: var(--soft); font-size: 12px; line-height: 1.4; }
-  .mini { display: flex; gap: 5px; height: 64px; padding: 6px; border-radius: 6px; background: var(--bg); }
-  .mini.h { flex-direction: column; gap: 0; }
-  .mini i { display: block; border-radius: 3px; background: var(--sel); }
-  .mini .p { flex: 1; background: var(--panel); border-radius: 4px; }
-  .sw { display: flex; align-items: center; gap: 12px; min-height: 48px; border-bottom: 1px solid var(--line); cursor: pointer; }
-  .sw:last-child { border-bottom: 0; }
-  .sw .t { flex: 1; display: flex; flex-direction: column; gap: 1px; }
-  .sw input { appearance: none; -webkit-appearance: none; flex: none; position: relative; width: 36px; height: 22px; margin: 0; border-radius: 11px; background: var(--done); cursor: pointer; transition: background 120ms; }
-  .sw input::after { content: ""; position: absolute; top: 2px; left: 2px; width: 18px; height: 18px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgb(0 0 0 / 20%); transition: left 120ms; }
-  .sw input:checked { background: var(--accent); }
-  .sw input:checked::after { left: 16px; }
-  .sw input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .set-dlg { --set-nav: #f7f7f5; --set-card: #fafaf9; --set-exp: #7a5af5; --set-exp-soft: #f1edfe; --set-warn: #b45309; position: relative; display: flex; width: 780px; max-width: 100%; height: 580px; max-height: calc(100vh - 32px); background: var(--panel); border-radius: 14px; box-shadow: var(--pop); overflow: hidden; animation: set-in 160ms var(--fade); }
+  @keyframes set-in { from { opacity: 0; transform: scale(.985); } }
+  .set-nav { flex: none; width: 196px; display: flex; flex-direction: column; gap: 1px; padding: 14px 10px 12px; background: var(--set-nav); border-right: 1px solid var(--hair); }
+  .set-nav h2 { margin: 0; padding: 2px 8px 12px; font-size: 15px; font-weight: 600; }
+  .set-find { display: flex; align-items: center; gap: 7px; height: 30px; padding: 0 9px; margin: 0 0 10px; border-radius: 8px; background: var(--panel); box-shadow: 0 0 0 0.5px var(--hair); color: var(--faint); }
+  .set-find:focus-within { box-shadow: 0 0 0 2px var(--accent); }
+  .set-find input { flex: 1; min-width: 0; height: 100%; border: 0; padding: 0; background: none; outline: none; font-size: 12.5px; color: var(--fg); -webkit-appearance: none; appearance: none; }
+  .set-find input::placeholder { color: var(--faint); }
+  .set-find input::-webkit-search-cancel-button { display: none; }
+  .set-items { display: flex; flex-direction: column; gap: 1px; }
+  .set-ni { display: flex; align-items: center; gap: 9px; height: 32px; padding: 0 9px; border: 0; border-radius: 8px; background: none; color: var(--soft); font-size: 13px; text-align: left; }
+  .set-ni svg { color: var(--muted); }
+  .set-ni:hover { background: var(--row-hover); }
+  .set-ni[aria-selected="true"] { background: var(--sel); color: var(--fg); font-weight: 500; }
+  .set-ni[aria-selected="true"] svg { color: var(--fg); }
+  .set-ni.dim { opacity: .45; }
+  .set-ni:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+  .set-ni > span:first-of-type { flex: 1; }
+  .set-ct { font-size: 11px; font-weight: 600; color: var(--set-exp); font-variant-numeric: tabular-nums; }
+  .set-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--set-warn); }
+  .set-sep { height: 1px; margin: 8px 6px; background: var(--hair); }
+  .set-ver { margin-top: auto; padding: 8px 9px 0; font-size: 11.5px; color: var(--faint); }
+  .set-x { position: absolute; top: 10px; right: 10px; width: 28px; height: 28px; }
+  .set-main { flex: 1; min-width: 0; overflow: auto; padding: 22px 28px 28px; }
+  .set-main section[hidden] { display: none; }
+  .set-main h3 { margin: 0 0 2px; font-size: 17px; font-weight: 600; letter-spacing: -.01em; }
+  .set-sub { margin: 0 0 18px; color: var(--muted); font-size: 12.5px; }
+  .set-main.searching h3 { font-size: 13px; margin-bottom: 8px; }
+  .set-main.searching .set-sub { display: none; }
+  .set-main.searching section + section { margin-top: 18px; }
+  .set-none { color: var(--muted); }
+  .set-g { margin: 0 0 18px; }
+  .set-g[hidden], .set-row[hidden], .set-flag[hidden], .set-agrid[hidden] { display: none; }
+  .set-g > h4 { margin: 0 0 6px; font-size: 11.5px; font-weight: 600; color: var(--muted); }
+  .set-card { border-radius: 10px; background: var(--set-card); box-shadow: 0 0 0 0.5px var(--hair); }
+  .set-row { display: flex; align-items: center; gap: 12px; min-height: 46px; padding: 8px 14px; border-top: 1px solid var(--sep); }
+  .set-row:first-child, .set-card > [hidden] + .set-row { border-top: 0; }
+  .set-t { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+  .set-t > span:first-child { display: flex; align-items: center; gap: 7px; }
+  .set-m { color: var(--muted); font-size: 12px; line-height: 1.4; }
+  .set-path { font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--soft); overflow-wrap: anywhere; }
+  .set-ic { display: inline-flex; }
+  .set-ok { color: var(--live); }
+  .set-bad { color: var(--set-warn); }
+  .set-acts { display: flex; gap: 8px; }
+  .set-seg { flex: none; display: inline-flex; padding: 2px; border-radius: 8px; background: var(--hover); box-shadow: 0 0 0 0.5px var(--hair); }
+  .set-seg button { display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 10px; border: 0; border-radius: 6px; background: none; color: var(--soft); font-size: 12.5px; }
+  .set-seg button[aria-checked="true"] { background: var(--panel); color: var(--fg); font-weight: 500; box-shadow: 0 0 0 0.5px var(--hair), 0 1px 2px rgb(0 0 0 / 8%); }
+  .set-seg button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .set-btn { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 11px; border: 0; border-radius: 7px; background: var(--hover); box-shadow: 0 0 0 0.5px var(--hair); font-size: 12.5px; font-weight: 500; white-space: nowrap; }
+  .set-btn:hover { background: var(--sel); }
+  .set-btn:disabled { opacity: .6; cursor: default; }
+  .set-btn.pri { background: var(--ink); color: var(--on-ink); box-shadow: none; }
+  .set-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .set-row > .set-t > span > .set-btn { margin-left: -11px; background: none; box-shadow: none; color: var(--accent); font-weight: 400; }
+  .set-sw { appearance: none; -webkit-appearance: none; flex: none; position: relative; width: 32px; height: 19px; margin: 0; border-radius: 10px; background: var(--done); cursor: pointer; transition: background 120ms; }
+  .set-sw::after { content: ""; position: absolute; top: 2px; left: 2px; width: 15px; height: 15px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgb(0 0 0 / 22%); transition: left 120ms var(--fade); }
+  .set-sw:checked { background: var(--accent); }
+  .set-sw.exp:checked { background: var(--set-exp); }
+  .set-sw:checked::after { left: 15px; }
+  .set-sw:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .set-agrid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 200px) minmax(0, 144px); }
+  .set-hd { padding: 9px 0 3px; font-size: 11px; color: var(--faint); }
+  .set-hd:first-child { padding-left: 14px; }
+  .set-acell { display: flex; align-items: center; min-width: 0; padding: 9px 10px 9px 0; border-top: 1px solid var(--sep); }
+  .set-aname { gap: 10px; padding-left: 14px; }
+  .set-acell .sel { max-width: 100%; text-overflow: ellipsis; }
+  .set-acell input.ad-inp { width: 100%; height: 30px; padding: 0 10px; border: 0; border-radius: 8px; background: var(--hover); color: var(--fg); font: inherit; }
+  .set-acell input.ad-inp:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .set-afix { grid-column: span 2; color: var(--faint); font-size: 12px; }
+  .set-agrid + .set-row { border-top: 1px solid var(--sep); min-height: 40px; }
+  .set-stat { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--muted); }
+  .set-stat i { width: 6px; height: 6px; border-radius: 50%; background: var(--live); }
+  .set-stat.off i { background: var(--done); }
+  .set-flag { display: flex; gap: 12px; align-items: flex-start; padding: 13px 14px; border-top: 1px solid var(--sep); }
+  .set-flag:first-child { border-top: 0; }
+  .set-flag .set-t { gap: 3px; }
+  .set-fn { font-weight: 500; }
+  .set-flag .set-sw { margin-top: 1px; }
+  .set-badge { display: inline-flex; align-items: center; height: 18px; padding: 0 7px; border-radius: 99px; background: var(--set-exp-soft); color: var(--set-exp); font-size: 10.5px; font-weight: 600; letter-spacing: .02em; }
+  .set-badge.beta { background: var(--accent-soft); color: var(--accent); }
+  .set-badge.grad { background: color-mix(in srgb, var(--live) 14%, transparent); color: var(--live); }
+  .set-badge.new { background: var(--old-bg); color: var(--old); }
+  .set-banner { display: flex; gap: 10px; align-items: flex-start; margin: 0 0 16px; padding: 11px 13px; border-radius: 10px; background: var(--set-exp-soft); font-size: 12.5px; line-height: 1.45; }
+  .set-banner svg { color: var(--set-exp); margin-top: 1px; }
   .sel { flex: none; height: 30px; padding: 0 26px 0 10px; border: 0; border-radius: 8px; background: var(--hover) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10' viewBox='0 0 24 24' fill='none' stroke='%23888' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat right 9px center; color: var(--fg); appearance: none; -webkit-appearance: none; cursor: pointer; }
   .sel:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .sel:disabled { color: var(--faint); cursor: default; }
   .sel.ad-sel { max-width: 200px; text-overflow: ellipsis; }
-  .sw input.ad-inp { appearance: auto; -webkit-appearance: none; flex: none; width: 160px; height: 30px; box-sizing: border-box; padding: 0 10px; border: 0; border-radius: 8px; background: var(--hover); color: var(--fg); font: inherit; cursor: text; }
-  .sw input.ad-inp::after { content: none; }
-  .sw input.ad-inp:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-  .ad-name { display: flex; align-items: center; gap: 8px; }
-  .ad-note { margin: 10px 0 0; color: var(--soft); font-size: 12px; line-height: 1.4; }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .set-dlg { --set-nav: #191918; --set-card: #20201f; --set-exp: #a995ff; --set-exp-soft: #2a2442; --set-warn: #fbbf24; } }
+  :root[data-theme="dark"] .set-dlg { --set-nav: #191918; --set-card: #20201f; --set-exp: #a995ff; --set-exp-soft: #2a2442; --set-warn: #fbbf24; }
+  @media (max-width: 700px) {
+    .set-dlg { flex-direction: column; height: calc(100vh - 32px); }
+    .set-nav { width: auto; border-right: 0; border-bottom: 1px solid var(--hair); padding: 12px 12px 8px; }
+    .set-nav h2 { padding: 0 4px 10px; }
+    .set-items { flex-direction: row; overflow-x: auto; }
+    .set-ni { flex: none; }
+    .set-sep, .set-ver { display: none; }
+    .set-main { padding: 16px; }
+    .set-agrid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+    .set-agrid .set-hd:first-child { grid-column: span 2; }
+    .set-agrid .set-hd:not(:first-child) { display: none; }
+    .set-aname { grid-column: span 2; }
+    .set-aname + .set-acell { padding-left: 14px; border-top: 0; }
+    .set-aname + .set-acell + .set-acell { border-top: 0; }
+    .set-acell .sel { width: 100%; }
+    .set-row { flex-wrap: wrap; }
+  }
+  @media (prefers-reduced-motion: reduce) { .set-dlg { animation: none; } .set-sw, .set-sw::after { transition: none; } }
 
   @media (max-width: 760px) {
     body { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
@@ -1813,70 +1913,294 @@ function togglePicker(on) {
 }
 
 // ---- settings ---------------------------------------------------------------------
+// One dialog, a page per topic: General, Agents, Exhibits, Notifications, Health, and
+// Experimental below a divider. Every page is drawn once; the nav shows one at a time, and
+// search shows the matching rows from all of them.
 let appSettings = null;
-async function openSettings() {
-  if (APP && !appSettings) { try { appSettings = await api('/api/settings'); } catch { appSettings = null; } }
-  let ag = null;
-  try { ag = await api('/api/agent-settings'); } catch {}
+const SV = (p, s) => '<svg width="' + (s || 15) + '" height="' + (s || 15) + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + p + '</svg>';
+const SET_ICON = {
+  general: SV('<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-2.7 1.1V21a2 2 0 1 1-4 0v-.1a1.6 1.6 0 0 0-2.7-1.1l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.6 1.6 0 0 0-1.1-2.7H3a2 2 0 1 1 0-4h.1a1.6 1.6 0 0 0 1.1-2.7l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.6 1.6 0 0 0 2.7-1.1V3a2 2 0 1 1 4 0v.1a1.6 1.6 0 0 0 2.7 1.1l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.6 1.6 0 0 0 1.1 2.7H21a2 2 0 1 1 0 4h-.1a1.6 1.6 0 0 0-1.5 1z"/>'),
+  agents: SV('<circle cx="9" cy="9" r="3.2"/><path d="M3.5 19c.8-3 3-4.6 5.5-4.6s4.7 1.6 5.5 4.6"/><path d="M16 6.2a3 3 0 0 1 0 5.6M17.5 14.6c1.6.6 2.6 2 3 4.4"/>'),
+  exhibits: SV('<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>'),
+  notify: SV('<path d="M6 16V11a6 6 0 1 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/>'),
+  health: SV('<path d="M3 12h4l2.5-6 5 12 2.5-6h4"/>'),
+  labs: SV('<path d="M9 3h6M10 3v6.5L4.6 18.4A1.7 1.7 0 0 0 6 21h12a1.7 1.7 0 0 0 1.4-2.6L14 9.5V3"/><path d="M7.5 14h9"/>'),
+  search: SV('<circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/>', 13),
+  ok: SV('<path d="M5 12l5 5 9-10"/>', 14),
+  warn: SV('<path d="M12 4l9 16H3z"/><path d="M12 10v4M12 17h.01"/>', 14),
+  system: SV('<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>', 13),
+  light: SV('<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>', 13),
+  dark: SV('<path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/>', 13),
+};
+const SET_PAGES = [['general', 'General', 'How the viewer looks.'], ['agents', 'Agents', 'Who arteffect works with, and how it starts them when a comment wakes one or you reconnect.'], ['exhibits', 'Exhibits', 'Where exhibits are saved and found.'], ['notify', 'Notifications', 'While the window is in the background.'], ['health', 'Health', 'Checks that your agents can reach arteffect. Same as arteffect doctor.'], ['labs', 'Experimental', 'Early features. Try them, and they may change or go away.']];
+const SET_STAGE = { new: ['New', 'new'], experimental: ['Experimental', ''], beta: ['Beta', 'beta'], graduating: ['Graduating', 'grad'] };
+// What the health check looks at, for the all-clear list (src/health.ts).
+const SET_CHECKS = [['Agent hooks and MCP', 'Each connected agent has arteffect’s tools and hooks'], ['OpenCode plugin', 'Loads in OpenCode’s latest session'], ['arteffect build', 'Hooks call a build that starts and is up to date'], ['Comment leases', 'No comment stuck with an agent that went away']];
+const set = { page: 'general', q: '', ag: null, cfg: null, setup: null, busy: null };
+
+// Theme: System follows the computer; Light or Dark pins the viewer (not the exhibits).
+function applyTheme() {
+  const t = prefs.theme === 'light' || prefs.theme === 'dark' ? prefs.theme : null;
+  if (t) document.documentElement.dataset.theme = t;
+  else delete document.documentElement.dataset.theme;
+}
+applyTheme();
+
+const setRow = (title, meta, ctl, attrs) => '<div class="set-row"' + (attrs || '') + '><span class="set-t"><span>' + title + '</span>' + (meta ? '<span class="set-m">' + meta + '</span>' : '') + '</span>' + (ctl || '') + '</div>';
+const setGroup = (h, inner) => '<div class="set-g">' + (h ? '<h4>' + h + '</h4>' : '') + '<div class="set-card">' + inner + '</div></div>';
+const setSeg = (name, opts, cur, label) => '<span class="set-seg" role="radiogroup" aria-label="' + label + '">' + opts.map(([v, l]) => '<button type="button" role="radio" data-' + name + '="' + v + '" aria-checked="' + (v === cur) + '">' + l + '</button>').join('') + '</span>';
+const setSwitch = (attr, on, label, exp) => '<input type="checkbox" role="switch" class="set-sw' + (exp ? ' exp' : '') + '" ' + attr + (on ? ' checked' : '') + ' aria-label="' + esc(label) + '">';
+const setBtn = (attr, text, pri) => '<button type="button" class="set-btn' + (pri ? ' pri' : '') + '" ' + attr + '>' + text + '</button>';
+
+function setPageGeneral() {
+  const cfg = set.cfg;
+  return setGroup('Appearance',
+    setRow('Theme', 'Exhibits keep their own colors', setSeg('settheme', [['system', SET_ICON.system + 'System'], ['light', SET_ICON.light + 'Light'], ['dark', SET_ICON.dark + 'Dark']], prefs.theme === 'light' || prefs.theme === 'dark' ? prefs.theme : 'system', 'Theme')) +
+    setRow('Exhibit list', 'Where open exhibits sit', setSeg('settabs', [['vertical', 'Sidebar'], ['horizontal', 'Tabs on top']], prefs.tabs, 'Exhibit list'))) +
+    (cfg ? setGroup('About',
+      setRow('arteffect ' + esc(cfg.version), cfg.commit ? 'Build ' + esc(cfg.commit) : '') +
+      setRow('Config file', '<span class="set-path">' + esc(cfg.configPath) + '</span>', setBtn('data-setcopy="' + esc(cfg.configPath) + '"', 'Copy path'))) : '');
+}
+
+function setPageAgents() {
+  const ag = set.ag, s = set.setup;
+  // One row per agent kind found on this computer; its profiles share the row.
+  const kinds = [];
+  for (const a of (s && s.agents) || []) {
+    if (!a.installed) continue;
+    let k = kinds.find((x) => x.kind === a.kind);
+    if (!k) kinds.push((k = { kind: a.kind, name: a.name, profiles: 0, connected: 0 }));
+    k.profiles++;
+    if (a.connected) k.connected++;
+  }
+  // An agent that isn't on this computer still shows if it has defaults saved, so they can be cleared.
+  for (const [key, d] of Object.entries((ag && ag.defaults) || {})) if ((d.model || d.effort) && !kinds.some((k) => k.kind === key)) kinds.push({ kind: key, name: adName(key), profiles: 0, connected: 0 });
+  const status = (k) => !k.profiles ? '<span class="set-stat off"><i></i>Not found</span>' : k.connected ? '<span class="set-stat"><i></i>Connected' + (k.connected > 1 ? ' · ' + k.connected + ' profiles' : '') + '</span>' : '<span class="set-stat off"><i></i>Not connected</span>';
+  const rows = kinds.map((k) => {
+    const name = '<span class="set-acell set-aname"><span class="av av-agent">' + agentMark(k.kind) + '</span><span class="set-t"><span>' + esc(k.name || adName(k.kind)) + '</span>' + status(k) + '</span></span>';
+    if (ag && ag.defaults && k.kind in ag.defaults) return name + '<span class="set-acell" data-admodel="' + esc(k.kind) + '"></span><span class="set-acell" data-adeffort="' + esc(k.kind) + '"></span>';
+    if (k.kind === 'cursor') return name + '<span class="set-acell set-afix">Uses the model picked in Cursor</span>';
+    return name + '<span class="set-acell set-afix">Starts with its own defaults</span>';
+  }).join('');
+  const none = kinds.length ? '' : setRow('No agents found on this computer', 'arteffect works with Claude Code, Codex, Cursor and OpenCode');
+  return '<div class="set-g"><div class="set-card">' + none + (kinds.length ? '<div class="set-agrid" role="group" aria-label="Agents"><span class="set-hd">Agent</span><span class="set-hd">Model</span><span class="set-hd">Effort</span>' + rows + '</div>' : '') +
+    setRow(setBtn('data-opensetup', 'Set up another agent or profile…'), '') + '</div></div>' +
+    (ag && ag.terminals.length ? setGroup('Reconnect', setRow('Terminal', 'Where Reconnect opens an agent’s session', '<select class="sel" data-terminal aria-label="Terminal">' +
+      (ag.terminal === 'custom' ? '<option value="custom" selected>Custom (from config)</option>' : '') +
+      ag.terminals.map((t, i) => '<option value="' + esc(t.id) + '"' + (ag.terminal === t.id || (!ag.terminal && i === 0) ? ' selected' : '') + '>' + esc(t.name) + '</option>').join('') +
+      (ag.terminal && ag.terminal !== 'custom' && !ag.terminals.some((t) => t.id === ag.terminal) ? '<option value="' + esc(ag.terminal) + '" selected>' + esc(ag.terminal) + '</option>' : '') +
+      '</select>')) : '');
+}
+
+function setPageExhibits() {
+  const cfg = set.cfg, s = set.setup;
+  if (!cfg) return '<p class="set-m">Could not load these settings.</p>';
+  const roots = ((s && s.roots) || []).filter((r) => r.selected);
+  const cob = cfg.commentsOnBranch === null ? 'auto' : cfg.commentsOnBranch ? 'on' : 'off';
+  return setGroup('Saving',
+    setRow('New exhibits go to', 'When an agent doesn’t say. Outside a repo they always go home.', setSeg('setstore', [['repo', 'The repo'], ['home', 'Home']], cfg.defaultStore, 'New exhibits go to')) +
+    setRow('Home folder', '<span class="set-path">' + esc(cfg.home) + '</span> · for work outside a repo', setBtn('data-setfolders', 'Change…'))) +
+    setGroup('Library',
+      (roots.length ? roots.map((r) => setRow('<span class="set-path">' + esc(r.path) + '</span>', r.repos + ' repo' + (r.repos === 1 ? '' : 's'))).join('') : setRow('No repo folders yet', 'Add the folder that holds your repos to see their exhibits')) +
+      setRow(setBtn('data-setfolders', 'Add or remove folders…'), '', setBtn('data-setrescan', I.reload + '<span>Rescan</span>'))) +
+    setGroup('Comments',
+      setRow('Keep comments on the branch', 'Also writes them to exhibits/.comments/ so cloud agents see them', '<select class="sel" data-setcob aria-label="Keep comments on the branch">' +
+        [['auto', 'Automatic (' + (cfg.commentsOnBranchAuto ? 'on' : 'off') + ' here)'], ['on', 'On'], ['off', 'Off']].map(([v, l]) => '<option value="' + v + '"' + (v === cob ? ' selected' : '') + '>' + l + '</option>').join('') + '</select>'));
+}
+
+function setPageNotify() {
   const n = (appSettings && appSettings.notify) || {};
-  const sw = (key, label, hint) => '<label class="sw"><span class="t"><span>' + label + '</span><span class="meta">' + hint + '</span></span><input type="checkbox" role="switch" data-notify="' + key + '"' + (n[key] !== false ? ' checked' : '') + '></label>';
-  $('#modal').innerHTML = '<div class="modal-bg" id="modalbg"><div class="modal" role="dialog" aria-modal="true" aria-labelledby="settings-h">' +
-    '<header><h2 id="settings-h">Settings</h2><button class="ib" data-closemodal aria-label="Close" title="Close">' + I.close + '</button></header>' +
-    '<section><h3 id="tabs-h">Tabs</h3><div class="choices" role="radiogroup" aria-labelledby="tabs-h">' +
-      '<button class="choice" role="radio" data-tabs="vertical" aria-checked="' + !horizontal() + '"><span class="mini" aria-hidden="true"><span style="width:30%;display:flex;flex-direction:column;gap:4px"><i style="height:8px"></i><i style="height:8px"></i><i style="height:8px"></i></span><span class="p"></span></span><b>Vertical</b><span>Exhibits in a sidebar, newest first. Best for long lists.</span></button>' +
-      '<button class="choice" role="radio" data-tabs="horizontal" aria-checked="' + horizontal() + '"><span class="mini h" aria-hidden="true"><span style="display:flex;gap:3px;height:12px"><i style="width:28%;background:var(--panel);border-radius:3px 3px 0 0"></i><i style="width:22%;margin-bottom:3px"></i><i style="width:22%;margin-bottom:3px"></i></span><span class="p" style="border-radius:0 4px 4px 4px"></span></span><b>Horizontal</b><span>Open exhibits as tabs along the top, with the actions beside them. More room for the exhibit.</span></button>' +
-    '</div></section>' +
-    '<section><h3>Agents and folders</h3><div class="sw" style="cursor:default"><span class="t"><span>Connect agents, or change where exhibits live</span><span class="meta">Runs setup again. Same as arteffect setup in a terminal.</span></span><button class="ob-btn2" type="button" data-opensetup>Open setup</button></div></section>' +
-    (ag && ag.terminals.length ? '<section><h3>Reconnecting agents</h3>' +
-      '<div class="sw" style="cursor:default"><span class="t"><span>Terminal</span><span class="meta">Where Reconnect opens an agent’s session</span></span><select class="sel" data-terminal aria-label="Terminal">' +
-        (ag.terminal === 'custom' ? '<option value="custom" selected>Custom (from config)</option>' : '') +
-        ag.terminals.map((t, i) => '<option value="' + esc(t.id) + '"' + (ag.terminal === t.id || (!ag.terminal && i === 0) ? ' selected' : '') + '>' + esc(t.name) + '</option>').join('') +
-        (ag.terminal && ag.terminal !== 'custom' && !ag.terminals.some((t) => t.id === ag.terminal) ? '<option value="' + esc(ag.terminal) + '" selected>' + esc(ag.terminal) + '</option>' : '') +
-      '</select></div>' +
-      '<label class="sw"><span class="t"><span>Open a window when a comment wakes an agent</span><span class="meta">Otherwise it picks up in the background. For exhibits set to wake on new comments.</span></span><input type="checkbox" role="switch" data-wakevisible' + (ag.wakeVisible ? ' checked' : '') + '></label>' +
-    '</section>' : '') +
-    (ag && ag.defaults && Object.keys(ag.defaults).length ? '<section><h3>Agent defaults</h3>' + Object.keys(ag.defaults).map(adRows).join('') + '<p class="ad-note">Cursor keeps the model you pick in Cursor: arteffect hands it comments in the session you have open and never starts one.</p></section>' : '') +
-    (APP && appSettings ? '<section><h3>Notifications</h3>' +
-      sw('replies', 'When an agent replies to a comment', 'Only while the window is in the background') +
-      sw('exhibits', 'When an agent makes a new exhibit', 'Opens it when you come back') +
-      sw('badge', 'Show a count on the dock icon', 'Clears when you focus the window') + '</section>' : '') +
-    '</div></div>';
+  if (!(APP && appSettings)) return setGroup('', setRow('Notifications are in the Mac app', 'Open arteffect from the app to get a notification when an agent replies or makes an exhibit.'));
+  const sw = (key, label, hint) => setRow(label, hint, setSwitch('data-notify="' + key + '"', n[key] !== false, label));
+  return setGroup('', sw('replies', 'When an agent replies to a comment', '') + sw('exhibits', 'When an agent makes a new exhibit', 'Opens it when you come back') + sw('badge', 'Show a count on the dock icon', 'Clears when you focus the window'));
+}
+
+function setPageHealth() {
+  const issues = health.issues || [];
+  const bad = issues.map((i) => setRow('<span class="set-ic set-bad">' + SET_ICON.warn + '</span>' + esc(i.title), esc(i.detail || ''),
+    i.fixable ? setBtn('data-setfix="' + esc(i.id) + '"' + (set.busy === i.id ? ' disabled' : ''), set.busy === i.id ? 'Fixing…' : 'Fix', true) : setBtn('data-setcopy="' + esc(i.command) + '"', 'Copy fix'))).join('');
+  const ok = issues.length ? '' : SET_CHECKS.map(([t, m]) => setRow('<span class="set-ic set-ok">' + SET_ICON.ok + '</span>' + t, m)).join('');
+  return setGroup(issues.length ? issues.length + ' problem' + (issues.length === 1 ? '' : 's') : 'All good', bad + ok) +
+    '<div class="set-acts">' + setBtn('data-setrecheck', I.reload + '<span>Check again</span>') + '</div>';
+}
+
+function setPageLabs() {
+  const list = (set.cfg && set.cfg.experiments) || [];
+  const on = list.filter((e) => e.on).length;
+  return '<div class="set-banner">' + SET_ICON.labs + '<span>Off by default, and only for this computer. Agents can see which are on with <span class="set-path">arteffect experiments</span>.</span></div>' +
+    (list.length ? setGroup('', list.map((e) => '<div class="set-flag"><span class="set-t"><span class="set-fn">' + esc(e.name) + '<span class="set-badge ' + SET_STAGE[e.stage][1] + '">' + SET_STAGE[e.stage][0] + '</span></span><span class="set-m">' + esc(e.description) + '</span></span>' + setSwitch('data-setexp="' + esc(e.id) + '"', e.on, e.name, true) + '</div>').join('')) : setGroup('', setRow('Nothing to try right now', 'New experiments show up here.'))) +
+    (on ? '<div class="set-acts">' + setBtn('data-setexpoff', 'Turn all off') + '</div>' : '');
+}
+
+const SET_BODY = { general: setPageGeneral, agents: setPageAgents, exhibits: setPageExhibits, notify: setPageNotify, health: setPageHealth, labs: setPageLabs };
+
+async function openSettings(page) {
+  if (page) set.page = page;
+  const [as, ag, cfg, setup] = await Promise.all([
+    APP && !appSettings ? api('/api/settings').catch(() => null) : Promise.resolve(appSettings),
+    api('/api/agent-settings').catch(() => null), api('/api/app-config').catch(() => null), api('/api/setup').catch(() => null),
+  ]);
+  appSettings = as; set.ag = ag; set.cfg = cfg; set.setup = setup; set.q = '';
+  $('#modal').innerHTML = '<div class="modal-bg" id="modalbg"><div class="set-dlg" role="dialog" aria-modal="true" aria-labelledby="set-h">' +
+    '<nav class="set-nav"><h2 id="set-h">Settings</h2><label class="set-find">' + SET_ICON.search + '<input type="search" data-setq placeholder="Search settings" aria-label="Search settings" autocomplete="off" spellcheck="false"></label>' +
+    '<div class="set-items" role="tablist" aria-orientation="vertical"></div><span class="set-ver">' + (cfg ? 'arteffect ' + esc(cfg.version) : '') + '</span></nav>' +
+    '<div class="set-main"><div class="set-pages"></div><p class="set-none" hidden>No settings match.</p></div>' +
+    '<button class="ib set-x" data-closemodal aria-label="Close" data-tip="Close">' + I.close + '</button></div></div>';
   const bg = $('#modalbg');
+  SET_PAGES.forEach(([k]) => setPaint(k));
+  setNav();
+  setShow();
   bg.onclick = (e) => { if (e.target === bg || e.target.closest('[data-closemodal]')) closeSettings(); };
-  bg.querySelectorAll('[data-tabs]').forEach((b) => (b.onclick = () => {
-    prefs.tabs = b.dataset.tabs;
-    savePrefs();
-    bg.querySelectorAll('[data-tabs]').forEach((x) => x.setAttribute('aria-checked', String(x === b)));
-    relayout();
-  }));
-  bg.querySelectorAll('[data-notify]').forEach((inp) => (inp.onchange = async () => {
-    const next = { notify: Object.assign({}, appSettings.notify, { [inp.dataset.notify]: inp.checked }) };
-    try { appSettings = await post('/api/settings', next); } catch (e) { inp.checked = !inp.checked; toast('Could not save: ' + e.message); }
-  }));
-  bg.querySelector('[data-opensetup]').onclick = () => { closeSettings(); openOnboarding(2, null, true); };
-  const tsel = bg.querySelector('[data-terminal]');
-  if (tsel) tsel.onchange = async () => {
-    if (tsel.value === 'custom') return;
+  bg.querySelector('[data-setq]').oninput = (e) => { set.q = e.target.value.trim().toLowerCase(); setShow(); };
+  bg.querySelector('.set-items').onclick = (e) => {
+    const b = e.target.closest('[data-setpage]');
+    if (!b) return;
+    set.page = b.dataset.setpage;
+    const q = bg.querySelector('[data-setq]');
+    if (set.q) { q.value = ''; set.q = ''; }
+    setNav(); setShow();
+  };
+  bg.querySelector('.set-items').onkeydown = (e) => {
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+    e.preventDefault();
+    const i = SET_PAGES.findIndex(([k]) => k === set.page);
+    set.page = SET_PAGES[(i + (e.key === 'ArrowDown' ? 1 : SET_PAGES.length - 1)) % SET_PAGES.length][0];
+    setNav(); setShow();
+    bg.querySelector('[data-setpage="' + set.page + '"]').focus();
+  };
+  bg.querySelector('.set-pages').addEventListener('click', setClick);
+  bg.querySelector('.set-pages').addEventListener('change', setChange);
+  bg.querySelector('[data-setpage="' + set.page + '"]').focus();
+}
+
+function setNav() {
+  const box = document.querySelector('#modalbg .set-items');
+  if (!box) return;
+  const on = ((set.cfg && set.cfg.experiments) || []).filter((e) => e.on).length;
+  const item = ([k, name]) => '<button type="button" role="tab" class="set-ni" data-setpage="' + k + '" aria-selected="' + (k === set.page && !set.q) + '" tabindex="' + (k === set.page ? 0 : -1) + '">' + SET_ICON[k] + '<span>' + name + '</span>' +
+    (k === 'labs' && on ? '<span class="set-ct">' + on + ' on</span>' : k === 'health' && health.issues.length ? '<span class="set-dot" aria-label="Needs attention"></span>' : '') + '</button>';
+  box.innerHTML = SET_PAGES.slice(0, 5).map(item).join('') + '<span class="set-sep"></span>' + item(SET_PAGES[5]);
+}
+
+// Draws one page into its section (kept between page switches, so selects keep their state).
+function setPaint(k) {
+  const host = document.querySelector('#modalbg .set-pages');
+  if (!host) return;
+  const [, name, sub] = SET_PAGES.find(([x]) => x === k);
+  let sec = host.querySelector('[data-setsec="' + k + '"]');
+  if (!sec) { sec = document.createElement('section'); sec.dataset.setsec = k; sec.setAttribute('role', 'tabpanel'); host.appendChild(sec); }
+  sec.innerHTML = '<h3>' + name + '</h3><p class="set-sub">' + sub + '</p>' + SET_BODY[k]();
+  if (k === 'agents' && set.ag && set.ag.defaults) for (const key of Object.keys(set.ag.defaults)) wireAgentDefaults(sec, key, set.ag);
+  if (set.q) setShow();
+}
+
+// One page, or with a search, every row that matches on any page.
+function setShow() {
+  const bg = $('#modalbg');
+  if (!bg) return;
+  const q = set.q;
+  let any = false;
+  bg.querySelectorAll('[data-setsec]').forEach((sec) => {
+    if (!q) {
+      sec.hidden = sec.dataset.setsec !== set.page;
+      sec.querySelectorAll('[data-setmiss]').forEach((r) => { r.hidden = false; delete r.dataset.setmiss; });
+      return;
+    }
+    const title = sec.querySelector('h3').textContent.toLowerCase();
+    let hits = 0;
+    sec.querySelectorAll('.set-row, .set-flag, .set-agrid').forEach((r) => {
+      const hit = title.includes(q) || r.textContent.toLowerCase().includes(q);
+      r.hidden = !hit;
+      if (hit) { hits++; delete r.dataset.setmiss; } else r.dataset.setmiss = '1';
+    });
+    sec.querySelectorAll('.set-g').forEach((g) => { g.hidden = !g.querySelector('.set-row:not([hidden]), .set-flag:not([hidden]), .set-agrid:not([hidden])'); });
+    sec.hidden = !hits;
+    if (hits) any = true;
+  });
+  if (!q) bg.querySelectorAll('.set-g[hidden]').forEach((g) => (g.hidden = false));
+  bg.querySelector('.set-main').classList.toggle('searching', !!q);
+  bg.querySelector('.set-none').hidden = !q || any;
+  bg.querySelectorAll('.set-ni').forEach((b) => {
+    const k = b.dataset.setpage;
+    b.setAttribute('aria-selected', String(!q && k === set.page));
+    b.classList.toggle('dim', !!q && bg.querySelector('[data-setsec="' + k + '"]').hidden);
+  });
+  bg.querySelector('.set-main').scrollTop = 0;
+}
+
+async function setClick(e) {
+  const b = e.target.closest('button');
+  if (!b) return;
+  const d = b.dataset;
+  if (d.settheme) {
+    prefs.theme = d.settheme === 'system' ? undefined : d.settheme;
+    savePrefs(); applyTheme(); setPaint('general');
+  } else if (d.settabs) {
+    prefs.tabs = d.settabs;
+    savePrefs(); relayout(); setPaint('general');
+  } else if (d.setcopy) {
+    try { await navigator.clipboard.writeText(d.setcopy); toast('Copied'); } catch { toast('Could not copy'); }
+  } else if ('opensetup' in d) {
+    closeSettings(); openOnboarding(2, null, true);
+  } else if ('setfolders' in d) {
+    closeSettings(); openOnboarding(1, null, true);
+  } else if (d.setstore) {
+    try { set.cfg = await post('/api/app-config', { defaultStore: d.setstore }); } catch (err) { toast('Could not save: ' + err.message); }
+    setPaint('exhibits');
+  } else if ('setrescan' in d) {
+    b.disabled = true;
+    b.lastChild.textContent = 'Looking…';
+    try {
+      const out = await post('/api/repos/rescan', {});
+      state.exhibits = out.exhibits; state.repos = out.repos || [];
+      renderList();
+      toast(out.added ? 'Found ' + out.added + ' more repo' + (out.added === 1 ? '' : 's') + ' with exhibits' : 'No new repos with exhibits');
+      set.setup = await api('/api/setup').catch(() => set.setup);
+    } catch (err) { toast('Could not rescan: ' + err.message); }
+    setPaint('exhibits');
+  } else if (d.setfix) {
+    set.busy = d.setfix; setPaint('health');
+    try {
+      const r = await post('/api/health/fix', { id: d.setfix });
+      health.issues = r.issues || [];
+      if (!(r.ok && r.fixed)) toast(r.error || 'Still not right after the fix. Try the command in a terminal.');
+    } catch (err) { toast('Could not run the fix: ' + err.message); }
+    set.busy = null; paintHealth(); setPaint('health'); setNav();
+  } else if ('setrecheck' in d) {
+    b.disabled = true;
+    await checkHealth();
+    setPaint('health'); setNav();
+  } else if ('setexpoff' in d) {
+    for (const x of set.cfg.experiments.filter((x) => x.on)) {
+      try { set.cfg = await post('/api/experiments', { id: x.id, on: false }); } catch (err) { toast('Could not save: ' + err.message); }
+    }
+    setPaint('labs'); setNav();
+  }
+}
+
+async function setChange(e) {
+  const t = e.target;
+  const d = t.dataset;
+  if (d.notify) {
+    const next = { notify: Object.assign({}, appSettings.notify, { [d.notify]: t.checked }) };
+    try { appSettings = await post('/api/settings', next); } catch (err) { t.checked = !t.checked; toast('Could not save: ' + err.message); }
+  } else if ('terminal' in d) {
+    if (t.value === 'custom') return;
     // The first choice is the default, so picking it clears the setting.
-    const first = ag.terminals[0] && ag.terminals[0].id;
-    try { ag = await post('/api/agent-settings', { terminal: tsel.value === first ? null : tsel.value }); } catch (e) { toast('Could not save: ' + e.message); }
-  };
-  const wv = bg.querySelector('[data-wakevisible]');
-  if (wv) wv.onchange = async () => {
-    try { ag = await post('/api/agent-settings', { wakeVisible: wv.checked }); } catch (e) { wv.checked = !wv.checked; toast('Could not save: ' + e.message); }
-  };
-  if (ag && ag.defaults) for (const key of Object.keys(ag.defaults)) wireAgentDefaults(bg, key, ag);
-  bg.querySelector('[data-tabs="' + prefs.tabs + '"]').focus();
+    const first = set.ag.terminals[0] && set.ag.terminals[0].id;
+    try { set.ag = await post('/api/agent-settings', { terminal: t.value === first ? null : t.value }); } catch (err) { toast('Could not save: ' + err.message); }
+  } else if ('setcob' in d) {
+    try { set.cfg = await post('/api/app-config', { commentsOnBranch: t.value === 'auto' ? null : t.value === 'on' }); } catch (err) { toast('Could not save: ' + err.message); }
+  } else if (d.setexp) {
+    try { set.cfg = await post('/api/experiments', { id: d.setexp, on: t.checked }); } catch (err) { t.checked = !t.checked; toast('Could not save: ' + err.message); }
+    setNav();
+  }
 }
 
 // Agent defaults: the model and effort arteffect starts an agent with. Models come from the
 // agent itself (its signed-in providers), so they load after the dialog opens.
 const AD_NAMES = { opencode: 'OpenCode', 'claude-code': 'Claude Code', codex: 'Codex' };
 const adName = (key) => AD_NAMES[key] || key;
-function adRows(key) {
-  return '<div class="sw" style="cursor:default"><span class="t"><span class="ad-name"><span class="av av-agent av-sm">' + agentMark(key) + '</span>' + esc(adName(key)) + '</span><span class="meta" data-admodelmeta="' + esc(key) + '">Used when a comment wakes it or you reconnect</span></span><span data-admodel="' + esc(key) + '"></span></div>' +
-    '<div class="sw" style="cursor:default"><span class="t"><span>Effort</span><span class="meta" data-admeta="' + esc(key) + '">How hard it thinks</span></span><span data-adeffort="' + esc(key) + '"></span></div>';
-}
 function wireAgentDefaults(bg, key, ag) {
   const mBox = bg.querySelector('[data-admodel="' + key + '"]');
   const eBox = bg.querySelector('[data-adeffort="' + key + '"]');

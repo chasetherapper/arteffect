@@ -33,6 +33,8 @@ export interface Config {
   reconnect?: { resume?: Record<string, string[]>; fresh?: Record<string, string[]>; terminal?: string | string[] };
   /** Per agent, the model and effort arteffect starts it with (wakes, Reconnect). See agent-defaults.ts. */
   agents?: Record<string, { model?: string; effort?: string }>;
+  /** Experimental features turned on, by id. See experiments.ts. */
+  experiments?: Record<string, boolean>;
 }
 
 /** `$ARTEFFECT_CONFIG`, else `$XDG_CONFIG_HOME/arteffect/config.json` (~/.config by default). */
