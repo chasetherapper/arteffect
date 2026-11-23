@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>A · Sections</title>
+<link rel="stylesheet" href="../kit/st.css"><script src="../kit/st.js"></script>
+<style>
+  .wrap { position: absolute; inset: 0; padding: 32px; display: flex; gap: 40px; }
+  .col { flex: none; display: flex; flex-direction: column; gap: 28px; }
+  .notes { width: 340px; padding-top: 4px; }
+</style></head>
+<body class="paper"><div class="wrap">
+  <div class="col"><div><div class="cap">Light · Agents</div><div id="l"></div></div><div><div class="cap">Dark · Experimental</div><div id="d"></div></div></div>
+  <div class="notes">
+    <span class="pill rec">Direction A · recommended</span>
+    <h2 style="margin-top:12px">Sections</h2>
+    <p class="lede">A wider dialog with a sidebar, like System Settings. One topic per page, and Experimental sits apart at the bottom.</p>
+    <h3>What changes</h3>
+    <ul>
+      <li><b>Six pages:</b> General, Agents, Exhibits, Notifications, Health, and Experimental below a divider.</li>
+      <li><b>All agent settings on one page:</b> who’s connected, their model and effort as one compact table (one row per agent, not two), and the Reconnect terminal.</li>
+      <li><b>Config-only settings get a home:</b> where new exhibits go, home folder, repo folders with Rescan, comments on the branch.</li>
+      <li><b>Health</b> lists every check with a tick, not only problems. A dot on its nav item when something’s wrong.</li>
+      <li><b>Search</b> filters pages and highlights the row.</li>
+      <li>Notifications stays in the list in the browser, with a line saying it’s for the Mac app, so the nav never shifts.</li>
+    </ul>
+    <h3>Good</h3>
+    <ul><li>Room to grow: a new setting has an obvious page.</li><li>Each page is short enough to read at a glance.</li><li>Experimental is visible but clearly separate, with a count of what’s on.</li></ul>
+    <h3>Cost</h3>
+    <ul><li>The most to build: nav, pages, search. 780 × 560 needs a narrow-window fallback (nav becomes a top menu under 700px).</li></ul>
+  </div>
+</div>
+<script>
+  ST.a(document.getElementById('l'), { theme: 'light', page: 'agents' });
+  ST.a(document.getElementById('d'), { theme: 'dark', page: 'labs' });
+</script></body></html>

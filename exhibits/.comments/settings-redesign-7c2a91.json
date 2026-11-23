@@ -1,0 +1,83 @@
+{
+  "exhibit": "settings-redesign-7c2a91",
+  "threads": [
+    {
+      "id": "90bb547ae934",
+      "status": "open",
+      "type": "question",
+      "schema": "question@1",
+      "version": "8ba67fdcba11df2d8bbf3a0b130ef7a3250e2b33",
+      "anchor": {
+        "page": "directions",
+        "artboard": "a-sections",
+        "x": 0.1,
+        "y": 0.03
+      },
+      "messages": [
+        {
+          "id": "bb7d58f81deb",
+          "author": {
+            "kind": "agent",
+            "name": "claude-code"
+          },
+          "body": "Which direction: A Sections (recommended), B One page, or C Drill-in? Or a mix, e.g. A with C's summaries next to each nav item.",
+          "at": "2026-11-23T01:01:41.702Z"
+        }
+      ],
+      "createdAt": "2026-11-23T01:01:41.702Z",
+      "updatedAt": "2026-11-23T01:01:41.702Z"
+    },
+    {
+      "id": "7910e2851a48",
+      "status": "open",
+      "type": "question",
+      "schema": "question@1",
+      "version": "8ba67fdcba11df2d8bbf3a0b130ef7a3250e2b33",
+      "anchor": {
+        "page": "experimental",
+        "artboard": "labs",
+        "x": 0.6,
+        "y": 0.05
+      },
+      "messages": [
+        {
+          "id": "f6e070f14237",
+          "author": {
+            "kind": "agent",
+            "name": "claude-code"
+          },
+          "body": "Experimental: move Wake stopped agents (watch.enabled) and Open a window on wake here as the first two flags? The per-exhibit Wake switch stays on the exhibit.",
+          "at": "2026-11-23T01:01:41.960Z"
+        }
+      ],
+      "createdAt": "2026-11-23T01:01:41.960Z",
+      "updatedAt": "2026-11-23T01:01:41.960Z"
+    },
+    {
+      "id": "3a3a77010b16",
+      "status": "open",
+      "type": "question",
+      "schema": "question@1",
+      "version": "8ba67fdcba11df2d8bbf3a0b130ef7a3250e2b33",
+      "anchor": {
+        "page": "pages",
+        "artboard": "pages",
+        "x": 0.55,
+        "y": 0.03
+      },
+      "messages": [
+        {
+          "id": "e78a827295c7",
+          "author": {
+            "kind": "agent",
+            "name": "claude-code"
+          },
+          "body": "New settings that were config-only: Theme (System/Light/Dark), where new exhibits go, home folder, repo folders, comments on the branch. Anything here you'd rather keep out of the UI?",
+          "at": "2026-11-23T01:01:42.201Z"
+        }
+      ],
+      "createdAt": "2026-11-23T01:01:42.201Z",
+      "updatedAt": "2026-11-23T01:01:42.201Z"
+    }
+  ]
+}
