@@ -476,12 +476,6 @@ export const APP_HTML = /* html */ `<!doctype html>
   .pb:disabled { opacity: .28; transform: none; }
   .pb .k { opacity: .6; font-weight: 500; font-size: 12px; }
   .dock button:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--isle-bg), 0 0 0 3.5px var(--accent); }
-  /* Comment mode says so once, above the dock. */
-  .hint { position: absolute; bottom: 72px; left: 50%; display: inline-flex; align-items: center; gap: 8px; height: 30px; padding: 0 10px 0 12px; border-radius: 10px; background: var(--isle-bg); box-shadow: var(--isle); font-size: 12.5px; white-space: nowrap; opacity: 0; transform: translate(-50%, 4px); pointer-events: none !important; transition: opacity 160ms var(--fade), transform 220ms var(--move); }
-  .isles.commenting .hint { opacity: 1; transform: translate(-50%, 0); }
-  .isles.commenting:has(.dock:hover) .hint { opacity: 0; }
-  .hint i { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
-  .hint kbd { font: inherit; font-size: 11px; color: var(--muted); padding: 1px 5px; border-radius: 5px; background: var(--track); box-shadow: inset 0 0 0 0.5px var(--hair2); }
   /* Tooltips on the bottom islands open upward. */
   [data-tip].tip-up::after { top: auto; bottom: calc(100% + 8px); transform: translate(-50%, 3px); }
   [data-tip].tip-up:hover::after { transform: translate(-50%, 0); }
@@ -999,7 +993,7 @@ export const APP_HTML = /* html */ `<!doctype html>
     .xtab { max-width: 120px; }
   }
   @media (prefers-reduced-motion: reduce) {
-    .isles, .isl, .isl.enter, .dock .thumb, .dock .m, .hint, .stage, .body > .fb, .cv > .fb, .cbtn .dot.on::after, .xind, .xtab, .xtab .x, .xtab .ti, ul.list a, .gh, .gh .gn .chev svg, .gh .gn, .gh .cnt, .gh .br, .gb, ul.list li, ul.list a .rpin, .scope, .sact, .sfoot .who, .conn, [data-tip]::after { transition: none !important; animation: none !important; }
+    .isles, .isl, .isl.enter, .dock .thumb, .dock .m, .stage, .body > .fb, .cv > .fb, .cbtn .dot.on::after, .xind, .xtab, .xtab .x, .xtab .ti, ul.list a, .gh, .gh .gn .chev svg, .gh .gn, .gh .cnt, .gh .br, .gb, ul.list li, ul.list a .rpin, .scope, .sact, .sfoot .who, .conn, [data-tip]::after { transition: none !important; animation: none !important; }
   }
 ${ONBOARDING_CSS}
 </style>
@@ -2650,8 +2644,6 @@ function editDockHtml() {
 }
 /** Moves the dock's thumb to the active mode in place, so it glides. */
 function paintDock() {
-  const isles = $('#isles');
-  if (isles) isles.classList.toggle('commenting', activeMode() === 'comment' && !readOnly() && !state.edit && state.tab !== 'history');
   const dock = document.querySelector('#isles .dock:not(.bar)');
   if (!dock) return;
   const a = activeMode();
@@ -2672,10 +2664,9 @@ function setMode(m) {
 function barHtml() {
   const isle = (cls, inner, label) => inner ? '<div class="isl ' + cls + '" role="toolbar" aria-label="' + label + '">' + inner + '</div>' : '';
   const fb = state.tab === 'comments';
-  const commenting = activeMode() === 'comment' && !readOnly() && !state.edit && state.tab !== 'history';
-  return '<div class="isles cv-ui' + (fb ? ' fbon' : '') + (commenting ? ' commenting' : '') + '" id="isles">' +
+  return '<div class="isles cv-ui' + (fb ? ' fbon' : '') + '" id="isles">' +
     isle('tl', whereHtml(), 'Version') + isle('tc', showHtml(), 'Show') + (fb ? '' : isle('tr' + (state.edit ? ' dim' : ''), talkHtml(), 'Comments')) + isle('br', viewHtml(), 'View') +
-    '<div class="hint" aria-hidden="true"><i></i>' + (isCanvas() ? 'Click a board, or empty space for new artboards' : 'Click anything to comment') + '<kbd>Esc</kbd></div>' + dockHtml() + '</div>';
+    dockHtml() + '</div>';
 }
 /** Agent replies in open threads that came in since you last had the comments open. */
 let seen = {};
@@ -4407,6 +4398,18 @@ function zoomAt(factor, cx, cy) {
   applyTransform();
 }
 
+/** Esc on a Board, innermost first: a menu, the comment popover, a control's menu, the comment
+ * tool (back to select and move), an expanded board, Interact, then the selection. */
+function canvasEscape() {
+  if (cv.menu) { cv.menu = null; return paintMenus(); }
+  if (cv.pop) return closePop();
+  if (cv.ctlMenu) { cv.ctlMenu = null; return paintCanvas(); }
+  if (cv.tool === 'comment') return setTool('select');
+  if (cv.focus) return collapseBoard();
+  if (cv.live) { cv.live = null; return paintCanvas(); }
+  cv.sel = null;
+  return paintCanvas();
+}
 function setTool(t) {
   cv.tool = t;
   // An expanded board stays in use; anywhere else a tool change ends Interact.
@@ -4643,7 +4646,9 @@ document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') { const c = document.querySelector('[data-edcancel]'); if (c) c.click(); }
     return;
   }
-  if (e.target.closest('textarea, input, select')) return;
+  // A native select (the comment type picker) keeps focus after use; Esc still belongs to the viewer.
+  if (e.key === 'Escape' && e.target.tagName === 'SELECT') e.target.blur();
+  else if (e.target.closest('textarea, input, select')) return;
   if (e.key === 'Escape' && cv.menu === 'agents' && cv.ownerOpen) { cv.ownerOpen = false; return paintMenus(); }
   if (e.key === 'Escape' && cv.menu) { cv.menu = null; return paintMenus(); }
   const k = e.key.toLowerCase();
@@ -4668,15 +4673,7 @@ document.addEventListener('keydown', (e) => {
   if (e.shiftKey && (k === ')' || k === '0')) return zoomCmd('100');
   if (k === '=' || k === '+') return zoomCmd('in');
   if (k === '-') return zoomCmd('out');
-  if (k === 'escape') {
-    if (cv.menu) { cv.menu = null; return paintMenus(); }
-    if (cv.pop) return closePop();
-    if (cv.ctlMenu) { cv.ctlMenu = null; return paintCanvas(); }
-    if (cv.focus) return collapseBoard();
-    if (cv.live) { cv.live = null; return paintCanvas(); }
-    cv.sel = null;
-    return paintCanvas();
-  }
+  if (k === 'escape') return canvasEscape();
   if (e.metaKey || e.ctrlKey || e.altKey) return;
   if (k === 'v') setTool('select');
   if (k === 'c') setTool('comment');
@@ -4826,7 +4823,7 @@ window.addEventListener('message', (e) => {
     if (/^tab[1-9]$/.test(m.key)) return goTab(Number(m.key.slice(3)));
     // Esc inside a board the viewer is letting you use (Interact or Expand), that the board didn't take for itself.
     if (m.key === 'board-escape') { if (frame.id === 'frame') return; if (cv.focus) return collapseBoard(); if (cv.live) { cv.live = null; paintCanvas(); } return; }
-    if (m.key === 'escape') { if (frame.id === 'frame') return state.pick ? closePick() : setPicking(false); return cv.pop ? closePop() : setTool('select'); }
+    if (m.key === 'escape') { if (frame.id === 'frame') return state.pick ? closePick() : setPicking(false); return canvasEscape(); }
     if (frame.id === 'frame') return m.key === 'c' ? setPicking(!state.picking) : setPicking(false);
     return setTool(m.key === 'c' ? 'comment' : m.key === 'p' ? 'play' : 'select');
   }
