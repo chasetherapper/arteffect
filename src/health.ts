@@ -11,6 +11,7 @@ import { SERVER_VERSION } from './mcp.js';
 import { livePresence, liveWaiters } from './presence.js';
 import { configuredArgv, connectAgent, detectAgents, type AgentInstall } from './setup.js';
 import { homeStorePath } from './workspace.js';
+import { tailscaleBinary } from './tailscale.js';
 
 /**
  * The startup health check behind `arteffect doctor` and the viewer's fix row. Each
@@ -222,6 +223,8 @@ export interface HealthOptions {
   viewerUrl?: string;
   /** Run each hook command to check the arteffect build it calls (default true). */
   builds?: boolean;
+  /** Finds the Tailscale CLI, for the `notes` check (default: tailscale.ts). */
+  tailscaleBinary?: () => string | undefined;
 }
 
 async function find(o: HealthOptions = {}): Promise<Found[]> {
@@ -322,6 +325,11 @@ async function find(o: HealthOptions = {}): Promise<Found[]> {
     const n = stuck.ids.length;
     const until = new Date(stuck.until).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
     out.push({ id: 'leases', level: 'problem', title: `${n} comment${n === 1 ? ' is' : 's are'} held by an agent that's gone`, detail: `${stuck.who.join(', ')} took ${n === 1 ? 'it' : 'them'} and stopped answering. ${n === 1 ? 'It frees' : 'They free'} itself at ${until}.`, changes: [`Hand ${n === 1 ? 'it' : 'them'} to the next agent now`], command: fixCmd('leases'), fixable: true, run: () => releaseFeedback(stuck.ids) });
+  }
+
+  // Only `arteffect dev --tailscale` needs it, so a missing CLI is a note, not a problem.
+  if (o.notes && !(o.tailscaleBinary ?? tailscaleBinary)()) {
+    out.push({ id: 'tailscale', level: 'note', title: `Tailscale CLI not found`, detail: `arteffect dev --tailscale needs it to put the viewer on your tailnet. Install Tailscale, or put its CLI on PATH.`, changes: [], command: 'https://tailscale.com/download', fixable: false });
   }
 
   if (o.notes && o.viewerUrl && !(await reachable(o.viewerUrl))) {

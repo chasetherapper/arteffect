@@ -44,6 +44,8 @@ import { exportCanvas } from '../export.js';
 import { EventReader } from '../events.js';
 import { listPlans, removeFrame, reshapeFrame, resumePlan, retryFrame, stopPlan } from '../plans.js';
 
+import { tailnetAccess, type Tailnet } from '../tailscale.js';
+
 const INSPECT_VERSION = createHash('sha256').update(INSPECT_JS).digest('hex').slice(0, 12);
 const INSPECT_TAG = `<script src="/__arteffect/inspect.js?v=${INSPECT_VERSION}"></script>`;
 
@@ -59,11 +61,18 @@ export interface ViewerOptions {
   live?: boolean;
   /** Run the comment watcher here when the config turns it on (default: when live). See watch.ts. */
   watch?: boolean;
+  /**
+   * Also answer through `tailscale serve` at these HTTPS origins, for these tailnet logins
+   * only (see tailscale.ts). Requests from this computer are let in as before.
+   */
+  tailnet?: Tailnet;
 }
 
 export interface Viewer {
   url: string;
   contentOrigin: string;
+  appPort: number;
+  contentPort: number;
   close(): Promise<void>;
 }
 
@@ -745,10 +754,16 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
     return agents.find((a) => a.pids?.includes(pid));
   }
 
+  /** Who may in: everyone local; over the tailnet, only allowed logins. */
+  const gate = (req: IncomingMessage): ReturnType<typeof tailnetAccess> => (opts.tailnet ? tailnetAccess(req, opts.tailnet) : { ok: true, remote: false });
+
   // ---- sandboxed content origin ---------------------------------------------
   const content = createServer(async (req, res) => {
     try {
       await drainBody(req);
+      const access = gate(req);
+      if (!access.ok) return send(res, 403, access.reason);
+      const contentOrigin = access.remote ? opts.tailnet!.contentOrigin : localContentOrigin;
       const url = new URL(req.url ?? '/', 'http://x');
       if (url.pathname.startsWith('/__arteffect/vendor/')) {
         const file = await vendorFile(url.pathname.slice('/__arteffect/vendor/'.length));
@@ -887,10 +902,14 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
   }
 
   // ---- app origin ---------------------------------------------------------
-  let contentOrigin = '';
+  let localContentOrigin = '';
   let appOrigins: string[] = [];
   const app = createServer(async (req, res) => {
     try {
+      const access = gate(req);
+      if (!access.ok) return send(res, 403, access.reason);
+      // Pages opened over the tailnet frame exhibits from the tailnet content origin.
+      const contentOrigin = access.remote ? opts.tailnet!.contentOrigin : localContentOrigin;
       const url = new URL(req.url ?? '/', 'http://x');
       const p = url.pathname;
       if (req.method === 'POST') return await handlePost(req, res, p);
@@ -1445,12 +1464,14 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
     });
   const appPort = await listen(app, opts.port ?? 4400);
   const contentPort = await listen(content, opts.contentPort ?? (opts.port === 0 ? 0 : appPort + 1));
-  contentOrigin = `http://${host}:${contentPort}`;
-  appOrigins = [`http://${host}:${appPort}`, `http://localhost:${appPort}`, `http://127.0.0.1:${appPort}`];
+  localContentOrigin = `http://${host}:${contentPort}`;
+  appOrigins = [`http://${host}:${appPort}`, `http://localhost:${appPort}`, `http://127.0.0.1:${appPort}`, ...(opts.tailnet ? [opts.tailnet.origin] : [])];
 
   return {
     url: `http://${host}:${appPort}`,
-    contentOrigin,
+    contentOrigin: localContentOrigin,
+    appPort,
+    contentPort,
     async close() {
       clearInterval(heartbeat);
       clearInterval(presencePoll);

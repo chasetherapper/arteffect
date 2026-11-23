@@ -19,6 +19,8 @@ import { migrateRepo, share, shareStatus, unshare } from './repo-history.js';
 import { existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { startViewer } from './viewer/server.js';
+import { startServe, tailnetFor, tailnetSelf, tailscaleBinary } from './tailscale.js';
+import { readConfig } from './config.js';
 import { DEFAULT_RESUME, readWatchConfig, setExhibitWatch, setWatch, startWatcher, watchActive, watchStatus } from './watch.js';
 import { addComment, checkType, listFeedback, ThreadNotFoundError, updateThread } from './comments.js';
 import { ArteffectError, closest, describeError, exitCodeFor, EXIT, formatError, step, usage } from './errors.js';
@@ -81,6 +83,10 @@ Usage:
   arteffect init [--repo]            Set up the home store (and this repo's exhibits/ folder with --repo)
   arteffect mcp [--repo <path>]      Start the MCP server over stdio
   arteffect dev [--port 4400]        Open the viewer: browse, preview and diff exhibits live
+  arteffect dev --tailscale [--allow login]...
+                                     Also serve it over HTTPS at this computer's tailnet name (tailscale serve),
+                                     for your own tailnet login only unless --allow (or "tailscale": {"allow": [...]}
+                                     in the config) names others. Stopping the viewer stops the serve
   arteffect ls [query] [--tag t] [--kind page|picture|3d|board] [--type t] [--store home|repo]
                                      List exhibits, newest first
   arteffect show <id> [--version v] [--out dir]
@@ -296,6 +302,8 @@ const OPTIONS = {
   after: { type: 'string' },
   by: { type: 'string' },
   cursor: { type: 'boolean' },
+  tailscale: { type: 'boolean' },
+  allow: { type: 'string', multiple: true },
 } as const satisfies NonNullable<Parameters<typeof parseArgs>[0]>['options'];
 
 async function main(argv: string[]) {
@@ -451,9 +459,20 @@ async function main(argv: string[]) {
 
   if (cmd === 'dev') {
     const port = typeof values.port === 'string' ? Number(values.port) : 4400;
-    const viewer = await startViewer(ws, { port });
+    // --tailscale: also reach it from the person's other devices, at this computer's tailnet name.
+    const extra = [...((values.allow as string[] | undefined) ?? []), ...(readConfig().tailscale?.allow ?? [])];
+    const bin = values.tailscale ? tailscaleBinary() : undefined;
+    if (values.tailscale && !bin) throw new Error('The Tailscale CLI was not found. Install Tailscale (https://tailscale.com/download), then try again.');
+    const tailnet = bin ? tailnetFor(await tailnetSelf(bin), extra) : undefined;
+    const viewer = await startViewer(ws, { port, tailnet });
     console.log(`arteffect viewer running at ${viewer.url}`);
     console.log(`Exhibits are sandboxed on ${viewer.contentOrigin}. Press Ctrl+C to stop.`);
+    if (bin && tailnet) {
+      const serve = await startServe(bin, { app: viewer.appPort, content: viewer.contentPort });
+      console.log(`On your tailnet at ${tailnet.origin} (exhibits on ${tailnet.contentOrigin}), for ${tailnet.allow.join(', ')} only.`);
+      // Stopping the viewer takes it off the tailnet.
+      for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) process.once(sig, () => void serve.stop().finally(() => process.exit(0)));
+    }
     return;
   }
 

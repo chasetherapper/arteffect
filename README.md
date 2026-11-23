@@ -207,6 +207,7 @@ The CLI covers everything the MCP tools do, so any agent with a shell can make e
 ```sh
 arteffect setup | doctor                # Connect your agents and check them
 arteffect dev [--port 4400]             # Open the viewer
+arteffect dev --tailscale               # ...and reach it from your other devices over your tailnet
 arteffect kinds ["what you're making"]  # Find the right kind of exhibit
 arteffect create --name <n> <files>...  # Make an exhibit from local files
 arteffect edit | write | set <id> ...   # Edit, replace files, or change the manifest (--base v for conflicts)
@@ -220,6 +221,8 @@ arteffect hooks install                 # Add comment hooks to this repo's agent
 arteffect history share | unshare       # Push the repo's exhibit history with the repo
 arteffect perf dump | clear             # Board load timings, kept on this machine only
 ```
+
+`arteffect dev --tailscale` runs `tailscale serve` so the viewer answers at `https://<this-computer>.<tailnet>.ts.net` (exhibits on port 8443). It only lets in your own tailnet login, from the `Tailscale-User-Login` header Serve adds; name others with `--allow login` or `"tailscale": {"allow": [...]}` in the config. Stopping the viewer stops the serve. The tailnet needs MagicDNS and HTTPS certificates turned on.
 
 Errors say what went wrong and the commands that fix it; with `--json` they're one JSON line on stderr. Reason codes are in [docs/errors.md](docs/errors.md).
 
