@@ -566,6 +566,8 @@ export const APP_HTML = /* html */ `<!doctype html>
   /* Expand: the canvas zooms to one board and hides the rest. */
   .cv.focusing .ab:not(.focus), .cv.focusing .pf, .cv.focusing .slot, .cv.focusing .acur, .cv.focusing #wpins, .cv.focusing .ab.focus .ab-label, .cv.focusing .ab.focus .ab-tools { visibility: hidden; }
   .cv.focusing .isl.tl, .cv.focusing .isl.tc { visibility: hidden; }
+  /* Expand is a focus mode: no zoom, and the mode dock only for a board people use. */
+  .cv.focusing .isl.br, .cv.focusing:not(.fx-int) .dock:not(.bar) { visibility: hidden; }
   .cv.focusing .ab.focus .ab-body { outline: none; box-shadow: 0 0 0 0.5px var(--hair2), 0 8px 30px rgb(0 0 0 / 10%); }
   .fxbar { position: absolute; inset: 0 0 auto 0; height: 0; z-index: 9; }
   .fxbar .isl { top: 10px; }
@@ -3829,10 +3831,20 @@ function expandBoard(id, fill) {
 }
 function focusView(b) {
   const r = $('#cv').getBoundingClientRect();
-  // Clear of the bar on top and the mode dock at the bottom.
-  const top = 60, pad = 24, bottom = 76;
+  // Clear of the bar on top, and of the mode dock at the bottom when the board shows it.
+  const top = 60, pad = 24, bottom = isInteractive(b) ? 76 : 24;
   const z = Math.min(4, cv.focus.fill ? (r.width - pad * 2) / b.width : Math.min((r.width - pad * 2) / b.width, (r.height - top - bottom) / b.height));
   return { z, tx: (r.width - b.width * z) / 2 - b.x * z, ty: (cv.focus.fill ? top : top + (r.height - top - bottom - b.height * z) / 2) - b.y * z };
+}
+/** Expand pins the board: in Fill, the wheel scrolls through a board taller than the screen,
+ *  and that's the only way it moves. Returns the allowed range for cv.ty. */
+function focusScroll() {
+  const b = cv.focus && currentPage().artboards.find((x) => x.id === cv.focus.board);
+  if (!b || !cv.focus.fill) return null;
+  const r = $('#cv').getBoundingClientRect();
+  const top = 60, bottom = isInteractive(b) ? 76 : 24;
+  const max = top - b.y * cv.z, min = Math.min(max, r.height - bottom - (b.y + b.height) * cv.z);
+  return { min, max };
 }
 function collapseBoard(quiet) {
   if (!cv.focus) return;
@@ -3849,6 +3861,7 @@ function paintFocus() {
   const b = cv.focus && page.artboards.find((x) => x.id === cv.focus.board);
   if (cv.focus && !b) { cv.focus = null; cv.live = null; }
   el.classList.toggle('focusing', !!b);
+  el.classList.toggle('fx-int', !!b && isInteractive(b));
   let bar = $('#fxbar');
   if (!b) { if (bar) bar.remove(); return; }
   if (!bar) { bar = document.createElement('div'); bar.id = 'fxbar'; bar.className = 'fxbar cv-ui'; el.appendChild(bar); bar.addEventListener('click', onFocusClick); }
@@ -4415,6 +4428,7 @@ function fit() {
 }
 
 function zoomAt(factor, cx, cy) {
+  if (cv.focus) return;
   const z = Math.max(0.05, Math.min(4, cv.z * factor));
   const wx = (cx - cv.tx) / cv.z, wy = (cy - cv.ty) / cv.z;
   cv.z = z;
@@ -4455,6 +4469,12 @@ function onWheel(e) {
   // The comment popover scrolls its own thread: leave the wheel to it. Pinch still must not zoom the page.
   if (e.target.closest('.cv-pop')) { if (e.ctrlKey || e.metaKey) e.preventDefault(); return; }
   e.preventDefault();
+  if (cv.focus) {
+    // Pinned: no zoom, no sideways; Fill scrolls a tall board.
+    const sc = !(e.ctrlKey || e.metaKey) && focusScroll();
+    if (sc) { cv.ty = Math.max(sc.min, Math.min(sc.max, cv.ty - e.deltaY)); applyTransform(); }
+    return;
+  }
   const r = $('#cv').getBoundingClientRect();
   if (e.ctrlKey || e.metaKey) zoomAt(Math.exp(-e.deltaY * 0.01), e.clientX - r.left, e.clientY - r.top);
   else { cv.tx -= e.deltaX; cv.ty -= e.deltaY; applyTransform(); }
@@ -4506,6 +4526,8 @@ function onDown(e) {
   if (pin) { openThread(pin.dataset.thread); return; }
   if (e.target.closest('.pf.failed button, .acur .pill')) return;
   const board = boardAt(e.target);
+  // Expand pins the board: the space around it doesn't drag.
+  if (cv.focus && (cv.space || e.button === 1 || !board)) { closePop(); return; }
   if (cv.space || e.button === 1 || !board) {
     // In comment mode a click (not a drag) on empty space places a comment there.
     const click = !board && !cv.space && e.button === 0 && cv.tool === 'comment' && !e.target.closest('.pf');
@@ -4694,6 +4716,8 @@ document.addEventListener('keydown', (e) => {
   }
   // ⇧⌘E: export the selected board, or the whole page when none is selected.
   if (k === 'e' && e.shiftKey && (e.metaKey || e.ctrlKey)) { e.preventDefault(); return exportPng(cv.sel || undefined); }
+  if (cv.focus && k !== 'escape' && (k === ' ' || k === '=' || k === '+' || k === '-' || (e.shiftKey && (k === ')' || k === '0')))) { e.preventDefault(); return; }
+  if (cv.focus && e.shiftKey && (k === '!' || k === '1')) return expandBoard(cv.focus.board, false);
   if (k === ' ') { if (!cv.space) { cv.space = true; $('#cv').classList.add('space'); } e.preventDefault(); return; }
   if (e.shiftKey && (k === '!' || k === '1')) return fit();
   if (e.shiftKey && (k === ')' || k === '0')) return zoomCmd('100');
@@ -4716,7 +4740,15 @@ document.querySelectorAll('[data-find]').forEach((b) => (b.onclick = () => toggl
 document.querySelectorAll('[data-settings]').forEach((b) => (b.onclick = () => openSettings()));
 
 window.addEventListener('hashchange', () => { const h = readHash(); if (h.id !== state.current || h.version !== state.version || h.tab !== state.tab) select(h.id, h.version, h.tab); });
-window.addEventListener('resize', () => { if ($('#cv')) applyTransform(); if (state.pick) paintPick(); });
+window.addEventListener('resize', () => {
+  if ($('#cv')) {
+    // An expanded board stays fitted to the window.
+    const b = cv.focus && currentPage().artboards.find((x) => x.id === cv.focus.board);
+    if (b) Object.assign(cv, focusView(b));
+    applyTransform();
+  }
+  if (state.pick) paintPick();
+});
 
 // ---- element picking inside exhibit frames ------------------------------------------
 function inspectMode(frame) {
