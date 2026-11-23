@@ -13,7 +13,8 @@ import { renderReact } from '../react.js';
 import { FORMAT_INFO, capabilitiesOf, kindOf } from '../kinds.js';
 import { NotFoundError, VersionConflictError, type ElementAnchor, type ModelAnchor, type Vec3 } from '../store.js';
 import { livePresence, liveWaiters } from '../presence.js';
-import { fixIssue, healthCheck } from '../health.js';
+import { buildInfo, fixIssue, healthCheck } from '../health.js';
+import { setExperiment, listExperiments } from '../experiments.js';
 import { agentModels, DEFAULTS_AGENTS, openCodeMajor, readAgentDefaults, setAgentDefaults } from '../agent-defaults.js';
 import { claudeSessionsMentioning, freshPrompt, isScratchFolder, installedTerminals, reconnect, reconnectConfig, reconnectPrompt, sessionResumable, setTerminal, summarizeAgents, terminalId } from '../reconnect.js';
 import { reachesAgent } from '../comments.js';
@@ -33,7 +34,7 @@ import { APP_HTML } from './app.js';
 import { INSPECT_JS } from './inspect.js';
 import { AGENT_LOGOS } from './logos.js';
 import { editTable, tableRows } from './table.js';
-import { expandHome, readConfig, tildify, updateConfig } from '../config.js';
+import { configPath, expandHome, readConfig, tildify, updateConfig } from '../config.js';
 import { canPickFolder, connectAgent, detectAgents, doctor, isConnected, pickFolder, scanRoot, suggestRoots } from '../setup.js';
 import { defaultHomeStorePath, homeStorePath } from '../workspace.js';
 import { existsSync, statSync } from 'node:fs';
@@ -664,6 +665,23 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
     };
   };
 
+  /** Settings: this build, the config file, and the settings that used to be config-only. */
+  const appConfig = () => {
+    const c = readConfig();
+    const b = buildInfo();
+    return {
+      version: b.version,
+      commit: b.commit ? b.commit.slice(0, 7) : null,
+      configPath: tildify(configPath()),
+      home: tildify(workspace.home.root),
+      defaultStore: c.defaultStore === 'home' ? 'home' : 'repo',
+      commentsOnBranch: typeof c.commentsOnBranch === 'boolean' ? c.commentsOnBranch : null,
+      // What Automatic means on this machine (on in cloud sessions, Actions and Codespaces).
+      commentsOnBranchAuto: process.env.CLAUDE_CODE_REMOTE === 'true' || process.env.GITHUB_ACTIONS === 'true' || process.env.CODESPACES === 'true',
+      experiments: listExperiments(c),
+    };
+  };
+
   /** Who is on one exhibit now, or who was last, plus its waiting comments and Watch state. */
   async function exhibitAgents(id: string) {
     const store = workspace.storeFor(id);
@@ -907,6 +925,7 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
       const am = p.match(/^\/api\/agent-models\/([a-z-]+)$/);
       if (am) return json(res, 200, DEFAULTS_AGENTS.includes(am[1]) ? { models: await agentModels(am[1]), version: am[1] === 'opencode' ? (openCodeMajor() ?? null) : null } : { models: [], version: null });
       if (p === '/api/setup') return json(res, 200, setupState());
+      if (p === '/api/app-config') return json(res, 200, appConfig());
       const logo = p.match(/^\/__arteffect\/logos\/([a-z-]+)\.svg$/);
       if (logo && AGENT_LOGOS[logo[1]]) return send(res, 200, AGENT_LOGOS[logo[1]], { 'content-type': 'image/svg+xml', 'cache-control': 'max-age=86400' });
       if (p === '/api/exhibits') return json(res, 200, { contentOrigin, repo: workspace.repo ? workspace.repoPath : null, ...(await library()) });
@@ -1066,6 +1085,30 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
       if (typeof body.on !== 'boolean') return json(res, 400, { error: 'on is required' });
       setExhibitWatch(wt[1], body.on);
       return json(res, 200, { watching: isWatched(readWatchConfig(), wt[1]) });
+    }
+    // Settings > Exhibits: where new exhibits go, and whether comments travel with the branch.
+    if (p === '/api/app-config') {
+      const patch: Record<string, unknown> = {};
+      if ('defaultStore' in body) {
+        if (body.defaultStore !== 'repo' && body.defaultStore !== 'home') return json(res, 400, { error: 'defaultStore is "repo" or "home"' });
+        // "repo" is the default, so it's stored as no setting.
+        patch.defaultStore = body.defaultStore === 'home' ? 'home' : undefined;
+      }
+      if ('commentsOnBranch' in body) {
+        if (body.commentsOnBranch !== null && typeof body.commentsOnBranch !== 'boolean') return json(res, 400, { error: 'commentsOnBranch is true, false or null (automatic)' });
+        patch.commentsOnBranch = body.commentsOnBranch ?? undefined;
+      }
+      if (Object.keys(patch).length) updateConfig(patch);
+      return json(res, 200, appConfig());
+    }
+    if (p === '/api/experiments') {
+      if (typeof body.id !== 'string' || typeof body.on !== 'boolean') return json(res, 400, { error: 'id and on are required' });
+      try {
+        setExperiment(body.id, body.on);
+      } catch (e) {
+        return json(res, 404, { error: (e as Error).message });
+      }
+      return json(res, 200, appConfig());
     }
     if (p === '/api/repos/rescan') {
       const added = await refreshRepos();

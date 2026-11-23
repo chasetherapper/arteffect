@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { readConfig } from '../src/config.js';
 import { Workspace } from '../src/workspace.js';
 import { editTable, startViewer, tableRows, type Viewer } from '../src/viewer/server.js';
 import { tempHome } from './helpers.js';
@@ -190,6 +191,24 @@ describe('viewer', () => {
     const res = await save({ notify: { badge: false, replies: 'no', sneaky: true }, other: 1 });
     expect(await res.json()).toEqual({ notify: { replies: true, exhibits: true, badge: false } });
     expect(await get()).toEqual({ notify: { replies: true, exhibits: true, badge: false } });
+  });
+
+  it('reads and saves the settings that used to be config-only, and experiments', async () => {
+    const get = async () => (await fetch(`${viewer.url}/api/app-config`)).json();
+    const save = (path: string, body: unknown) =>
+      fetch(`${viewer.url}${path}`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-arteffect': '1' }, body: JSON.stringify(body) });
+    const first = await get();
+    expect(first).toMatchObject({ defaultStore: 'repo', commentsOnBranch: null });
+    expect(first.experiments.map((e: { id: string }) => e.id)).toContain('wake-stopped');
+    expect(await (await save('/api/app-config', { defaultStore: 'home', commentsOnBranch: false })).json()).toMatchObject({ defaultStore: 'home', commentsOnBranch: false });
+    expect(readConfig()).toMatchObject({ defaultStore: 'home', commentsOnBranch: false });
+    await save('/api/app-config', { defaultStore: 'repo', commentsOnBranch: null });
+    expect(readConfig().defaultStore).toBeUndefined();
+    expect(readConfig().commentsOnBranch).toBeUndefined();
+    expect((await save('/api/app-config', { defaultStore: 'cloud' })).status).toBe(400);
+    const on = await (await save('/api/experiments', { id: 'wake-window', on: true })).json();
+    expect(on.experiments.find((e: { id: string }) => e.id === 'wake-window').on).toBe(true);
+    expect((await save('/api/experiments', { id: 'nope', on: true })).status).toBe(404);
   });
 
   it('pushes a change event when an exhibit is edited', async () => {

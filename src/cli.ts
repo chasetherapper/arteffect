@@ -3,6 +3,7 @@ import { parseArgs } from 'node:util';
 import { agentDisplayName } from './agent-names.js';
 import { runDoctor, runSetup } from './setup-cli.js';
 import { buildInfo } from './health.js';
+import { EXPERIMENT_STAGES, EXPERIMENTS, listExperiments, setExperiment } from './experiments.js';
 import { mkdir, readFile, readdir, stat, writeFile } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { StdioServerTransport } from '@modelcontextprotocol/server/stdio';
@@ -216,6 +217,10 @@ Waking stopped agents (off by default):
   arteffect watch status [--json]    Show the resume commands and what the watcher last did
   arteffect watch                    Watch in this terminal instead of the viewer
 
+Experimental features (off by default; also in the viewer's Settings > Experimental):
+  arteffect experiments [--json]     List them, with whether each is on
+  arteffect experiments on|off <id>  Turn one on or off for this computer
+
 Inside a git repo, new exhibits go to its exhibits/ folder (docs/exhibits-folder.md); elsewhere, to the home store.
 Set "defaultStore": "home" in ~/.config/arteffect/config.json to keep them home unless --store repo is passed.
 The home store is ~/${STORE_DIR}, or what setup saved in ~/.config/arteffect/config.json; ARTEFFECT_HOME overrides both.
@@ -336,6 +341,16 @@ async function main(argv: string[]) {
   if (cmd === 'watch' && rest[0]) return watchCommand(rest[0], { agent: str('agent'), command: str('command'), json: !!values.json, exhibit: str('exhibit') });
   if (cmd === 'doctor') {
     if (!(await runDoctor({ fix: values.fix ? (rest[0] ?? true) : undefined, json: !!values.json }))) process.exitCode = 1;
+    return;
+  }
+  if (cmd === 'experiments') {
+    const [act, id] = rest;
+    if (act && act !== 'on' && act !== 'off') throw usage('Usage: arteffect experiments [on|off <id>] [--json]');
+    if (act && !id) throw usage(`Usage: arteffect experiments ${act} <id>. Ids: ${EXPERIMENTS.map((e) => e.id).join(', ')}`);
+    const list = act ? setExperiment(id, act === 'on') : listExperiments();
+    if (values.json) return console.log(JSON.stringify(list, null, 2));
+    for (const e of list) console.log(`${e.on ? 'on ' : 'off'}  ${e.id.padEnd(16)} ${e.name} (${EXPERIMENT_STAGES[e.stage]})`);
+    if (!act) console.log('\nTurn one on with: arteffect experiments on <id>');
     return;
   }
   if (cmd === 'version' || cmd === '--version') return console.log(values.json ? JSON.stringify(buildInfo()) : SERVER_VERSION);
