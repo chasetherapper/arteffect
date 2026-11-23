@@ -928,7 +928,7 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
       if (p === '/api/app-config') return json(res, 200, appConfig());
       const logo = p.match(/^\/__arteffect\/logos\/([a-z-]+)\.svg$/);
       if (logo && AGENT_LOGOS[logo[1]]) return send(res, 200, AGENT_LOGOS[logo[1]], { 'content-type': 'image/svg+xml', 'cache-control': 'max-age=86400' });
-      if (p === '/api/exhibits') return json(res, 200, { contentOrigin, repo: workspace.repo ? workspace.repoPath : null, ...(await library()) });
+      if (p === '/api/exhibits') return json(res, 200, { contentOrigin, me: userName(), repo: workspace.repo ? workspace.repoPath : null, ...(await library()) });
       const src = p.match(/^\/api\/exhibits\/([a-z0-9-]+)\/source$/);
       if (src) {
         const snap = await workspace.storeFor(src[1]).read(src[1]);
