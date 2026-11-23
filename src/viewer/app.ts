@@ -88,16 +88,18 @@ export const APP_HTML = /* html */ `<!doctype html>
   #side { display: flex; flex-direction: column; min-height: 0; padding: 0 10px; font-size: 14px; letter-spacing: -0.005em; }
   .brand { flex: none; display: flex; align-items: center; height: 52px; user-select: none; -webkit-user-select: none; }
   .conn { display: none; }
-  .scope { all: unset; box-sizing: border-box; cursor: default; flex: none; display: flex; align-items: center; gap: 10px; width: 100%; height: 48px; padding: 0 12px 0 10px; border-radius: 11px; background: var(--panel); box-shadow: var(--lift); transition: box-shadow 180ms var(--fade); user-select: none; -webkit-user-select: none; }
-  .scope:focus-visible { box-shadow: var(--lift), 0 0 0 1.5px var(--accent); }
-  .scope .rp { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 8px; background: var(--tint); color: var(--soft); }
-  .scope .st { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: center; }
-  .scope .t { font-weight: 600; line-height: 1.25; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .scope .s { display: flex; align-items: center; gap: 4px; min-width: 0; color: var(--muted); font-size: 12px; line-height: 1.25; }
+  .scope { all: unset; box-sizing: border-box; cursor: default; flex: none; display: flex; align-items: center; gap: 11px; width: 100%; height: 34px; padding: 0 10px 0 12px; border-radius: 9px; color: var(--fg); transition: background-color 180ms var(--fade); user-select: none; -webkit-user-select: none; }
+  .scope:hover, .scope[aria-expanded="true"] { background: var(--row-hover); transition-duration: 70ms; }
+  .scope:focus-visible { box-shadow: 0 0 0 1.5px var(--accent); }
+  .scope .rp { flex: none; display: flex; color: var(--soft); }
+  .scope .st { flex: 1; min-width: 0; display: flex; align-items: center; gap: 7px; }
+  .scope .t { flex: none; max-width: 100%; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .scope .s { flex: 0 1 auto; display: flex; align-items: center; gap: 4px; min-width: 0; color: var(--muted); font-size: 12.5px; }
   .scope .s span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .scope .ud { flex: none; color: var(--muted); }
-  .sscope { position: relative; flex: none; margin-bottom: 10px; }
-  .sscope .menu { top: calc(100% + 6px); left: 0; right: 0; min-width: 0; padding: 5px; border-radius: 12px; z-index: 30; }
+  .scope .s svg { align-self: center; }
+  .scope .ud { flex: none; display: flex; color: var(--faint); }
+  .sscope { position: relative; flex: none; margin-bottom: 2px; }
+  .sscope .menu { top: calc(100% + 4px); left: 0; right: 0; min-width: 0; padding: 5px; border-radius: 12px; z-index: 30; }
   .sscope .menu .mh { padding: 6px 10px 4px; font-size: 11.5px; color: var(--muted); }
   .sscope .menu button { height: 32px; gap: 10px; border-radius: 8px; font-size: 13.5px; }
   .sscope .menu button svg { color: var(--soft); }
@@ -108,7 +110,7 @@ export const APP_HTML = /* html */ `<!doctype html>
   .sact:hover { background: var(--row-hover); transition-duration: 70ms; }
   .sact:active { background: var(--press); }
   .sact:focus-visible { box-shadow: 0 0 0 1.5px var(--accent); }
-  ul.list { list-style: none; margin: 0; padding: 0 0 12px; overflow: auto; flex: 1; display: flex; flex-direction: column; gap: 2px; scrollbar-width: none; -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent); }
+  ul.list { list-style: none; margin: 0 -10px; padding: 0 10px 12px; overflow: auto; flex: 1; display: flex; flex-direction: column; gap: 2px; scrollbar-width: none; -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent); }
   ul.list::-webkit-scrollbar { display: none; }
   ul.list a { display: flex; align-items: center; gap: 11px; height: 34px; padding: 0 0 0 12px; border-radius: 9px; color: var(--soft); text-decoration: none; transition: background-color 180ms var(--fade), box-shadow 220ms var(--fade), color 180ms var(--fade), opacity 180ms var(--fade); }
   ul.list a .ti { flex: none; display: flex; color: var(--faint); transition: color 180ms var(--fade); }
@@ -146,6 +148,8 @@ export const APP_HTML = /* html */ `<!doctype html>
   .gh:hover .br { opacity: 1; transform: none; transition-delay: 120ms; }
   .gb { display: grid; grid-template-rows: 1fr; transition: grid-template-rows 280ms var(--move), opacity 200ms var(--fade); }
   .gb > ul { min-height: 0; overflow: hidden; }
+  /* Room for the selected row's shadow, which the folding wrapper would otherwise clip. */
+  ul.list .gb > ul { margin: 0 -10px -6px; padding: 2px 10px 6px; }
   .grp.shut .gb { grid-template-rows: 0fr; opacity: 0; }
   .sfoot { flex: none; display: flex; align-items: center; gap: 4px; margin: 0 -10px; padding: 8px 10px 10px; border-top: 1px solid var(--sep); }
   .sfoot .who { all: unset; box-sizing: border-box; cursor: default; flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; height: 40px; padding: 0 8px; border-radius: 10px; transition: background-color 180ms var(--fade); }
@@ -174,7 +178,7 @@ export const APP_HTML = /* html */ `<!doctype html>
   ul.list li.lifted > a { background: var(--panel); color: var(--fg); box-shadow: var(--drag); transition: background-color 180ms var(--fade), box-shadow 180ms var(--fade); }
   ul.list li.lifted > a .rpin { opacity: 0; }
   ul.list.settle li { transition: none !important; }
-  ul.list .dropline { position: absolute; left: 10px; right: 6px; height: 2px; margin-top: -1px; border-radius: 1px; background: var(--accent); pointer-events: none; opacity: 0; transition: opacity 120ms var(--fade); }
+  ul.list .dropline { position: absolute; left: 20px; right: 16px; height: 2px; margin-top: -1px; border-radius: 1px; background: var(--accent); pointer-events: none; opacity: 0; transition: opacity 120ms var(--fade); }
   ul.list .dropline.on { opacity: 1; }
   ul.list.dragging .grp.drop > .gh { background: var(--row-hover); }
   #side { position: relative; }
@@ -1005,7 +1009,7 @@ ${ONBOARDING_CSS}
 <nav id="side" aria-label="Exhibits">
   <div class="brand" data-tauri-drag-region><span class="conn" id="conn" hidden></span></div>
   <div class="sscope" id="sscope" hidden>
-    <button class="scope" id="scopeBtn" aria-haspopup="menu" aria-expanded="false"><span class="rp" id="scopeIcon"></span><span class="st"><span class="t" id="scopeName">All exhibits</span><span class="s" id="scopeSub" hidden></span></span><span class="ud"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 9l4-4 4 4M8 15l4 4 4-4"/></svg></span></button>
+    <button class="scope" id="scopeBtn" aria-haspopup="menu" aria-expanded="false"><span class="rp" id="scopeIcon"></span><span class="st"><span class="t" id="scopeName">All exhibits</span><span class="s" id="scopeSub" hidden></span></span><span class="ud"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 9l4-4 4 4M8 15l4 4 4-4"/></svg></span></button>
   </div>
   <button class="sact" data-find aria-label="Search exhibits"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></svg><span>Search</span></button>
   <ul class="list" id="list"></ul>
