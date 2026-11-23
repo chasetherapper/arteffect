@@ -12,6 +12,25 @@ export const INSPECT_JS = String.raw`(() => {
   const post = (m) => window.parent.postMessage(Object.assign({ arteffect: 1 }, m), '*');
   const clip = (s, n) => { s = String(s || '').replace(/\s+/g, ' ').trim(); return s.length > n ? s.slice(0, n - 1) + '…' : s; };
   const ours = (el) => el && el.closest && el.closest('[data-arteffect-ui]');
+  // Sharp zoom (see sharpenBoards in app.ts): the viewer may draw this board k times bigger
+  // and ask the page to zoom k times. Positions sent to the viewer stay in board pixels:
+  // zk turns the frame's size back into the board's, and rs undoes what the engine adds to
+  // element boxes (Chromium reports them zoomed, WebKit already in the page's own units).
+  let zk = 1, rs = 1;
+  function setZoom(k) {
+    zk = k > 0 && isFinite(k) ? k : 1;
+    document.documentElement.style.zoom = zk === 1 ? '' : String(zk);
+    rs = 1;
+    if (zk !== 1) {
+      const p = document.createElement('div');
+      p.setAttribute('data-arteffect-ui', '');
+      p.style.cssText = 'position:fixed;left:0;top:0;width:100px;height:1px;visibility:hidden;pointer-events:none';
+      document.documentElement.appendChild(p);
+      rs = p.getBoundingClientRect().width / 100 || 1;
+      p.remove();
+    }
+    sent = '';
+  }
 
   function ensure() {
     if (box) return;
@@ -131,7 +150,7 @@ export const INSPECT_JS = String.raw`(() => {
     // The page itself gets no outline: a tint over the whole board is just noise.
     if (el && el !== document.body && el !== document.documentElement) {
       const b = el.getBoundingClientRect();
-      r = { x: b.left, y: b.top, w: b.width, h: b.height };
+      r = { x: b.left / rs, y: b.top / rs, w: b.width / rs, h: b.height / rs };
     }
     const key = JSON.stringify(r);
     if (key === sent) return;
@@ -160,8 +179,9 @@ export const INSPECT_JS = String.raw`(() => {
       try { el = document.querySelector(sel); } catch {}
       const r = el && el.getBoundingClientRect();
       if (!r || (!r.width && !r.height)) { missing.push(sel); continue; }
-      const w = innerWidth || 1, h = innerHeight || 1;
-      at[sel] = { x: Math.max(0, Math.min(1, (r.left + Math.min(r.width / 2, 18)) / w)), y: Math.max(0, Math.min(1, (r.top + Math.min(r.height / 2, 18)) / h)) };
+      const w = (innerWidth || 1) / zk, h = (innerHeight || 1) / zk;
+      const left = r.left / rs, top = r.top / rs, rw = r.width / rs, rh = r.height / rs;
+      at[sel] = { x: Math.max(0, Math.min(1, (left + Math.min(rw / 2, 18)) / w)), y: Math.max(0, Math.min(1, (top + Math.min(rh / 2, 18)) / h)) };
     }
     if (Object.keys(at).length) post({ type: 'located', at });
     if (missing.length && tries > 0) setTimeout(() => locate(missing, tries - 1), 600);
@@ -179,6 +199,7 @@ export const INSPECT_JS = String.raw`(() => {
     // canvas). Forget what was last sent so coming back to the same element shows it again.
     if (e.data.type === 'unhover') { last = null; sent = JSON.stringify(null); if (box) box.style.display = 'none'; return; }
     if (e.data.type === 'control' && typeof e.data.id === 'string') return control(e.data.id, e.data.value);
+    if (e.data.type === 'zoom') return setZoom(Number(e.data.k));
     if (e.data.type === 'mode') { play = !!e.data.play; boards = e.data.boards && typeof e.data.boards === 'object' ? e.data.boards : {}; setMode(e.data.comment, e.data.wheel, e.data.overlay); }
   });
 

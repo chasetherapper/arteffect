@@ -4387,6 +4387,7 @@ function applyTransform() {
   if (!el || !world) return;
   world.style.transform = 'translate(' + cv.tx + 'px,' + cv.ty + 'px) scale(' + cv.z + ')';
   scheduleFrames();
+  scheduleSharpen();
   el.style.setProperty('--inv', 1 / cv.z);
   for (const node of world.querySelectorAll('.ab')) { const b = currentPage().artboards.find((x) => x.id === node.dataset.board); if (b) fitTools(node, b); }
   const zoom = $('#zoom');
@@ -4394,6 +4395,49 @@ function applyTransform() {
   const pop = $('#pop .cv-pop');
   const target = pop && popTarget();
   if (target) placePop(pop, target.at);
+}
+
+// ---- sharp boards when zoomed in (Safari's engine: the Mac app and Safari) ----
+// WebKit draws a board's frame at its own size and stretches the picture when the canvas
+// scales it up, so zoomed-in boards go soft. Chromium redraws them sharp on its own. Once
+// zooming stops, a board on screen is drawn k times bigger and its page zoomed k times
+// (inspect.ts "zoom"), then scaled back by 1/k, so it lands at the same size but drawn
+// at the zoom it is shown at.
+const SHARPEN = perfBrowser() === 'webkit';
+let sharpenTimer = 0;
+function scheduleSharpen() {
+  if (!SHARPEN) return;
+  clearTimeout(sharpenTimer);
+  sharpenTimer = setTimeout(sharpenBoards, 180);
+}
+/** How much bigger to draw a board: the zoom, capped by a pixel budget per board. */
+function sharpScale(b) {
+  if (cv.z <= 1.05) return 1;
+  const budget = Math.sqrt(16e6 / Math.max(1, b.width * b.height));
+  return Math.round(Math.max(1, Math.min(cv.z, 4, budget)) * 100) / 100;
+}
+function sharpenBoards() {
+  const world = $('#world');
+  if (!world || !state.detail || !state.detail.canvas) return;
+  const v = nearView();
+  for (const b of currentPage().artboards) {
+    const f = world.querySelector('[data-board="' + CSS.escape(b.id) + '"] iframe');
+    if (!f) continue;
+    const near = !(b.x + b.width < v.x0 || b.x > v.x1 || b.y + b.height < v.y0 || b.y > v.y1);
+    setSharp(f, near ? sharpScale(b) : 1);
+  }
+}
+function setSharp(f, k) {
+  if (Number(f.dataset.zk || 1) === k) return;
+  f.dataset.zk = String(k);
+  if (k === 1) { f.style.width = f.style.height = f.style.transform = f.style.transformOrigin = ''; }
+  else {
+    f.style.width = (100 * k) + '%';
+    f.style.height = (100 * k) + '%';
+    f.style.transform = 'scale(' + (1 / k) + ')';
+    f.style.transformOrigin = '0 0';
+  }
+  if (f.contentWindow) f.contentWindow.postMessage({ arteffect: 1, type: 'zoom', k }, '*');
 }
 
 function fit() {
@@ -4807,6 +4851,8 @@ window.addEventListener('message', (e) => {
   }
   if (m.type === 'ready') {
     frame.contentWindow.postMessage(Object.assign({ arteffect: 1, type: 'mode' }, inspectMode(frame)), '*');
+    // A board that (re)loaded while drawn bigger needs its page zoomed again.
+    if (Number(frame.dataset.zk || 1) !== 1) frame.contentWindow.postMessage({ arteffect: 1, type: 'zoom', k: Number(frame.dataset.zk) }, '*');
     // A board's page (re)loaded: ask it again where its pinned elements are.
     const ab = frame.id !== 'frame' && frame.closest('.ab');
     if (ab) {
