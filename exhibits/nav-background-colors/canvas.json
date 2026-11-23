@@ -1,0 +1,94 @@
+{
+  "pages": [
+    {
+      "id": "start",
+      "name": "Start here",
+      "artboards": [
+        {
+          "id": "overview",
+          "name": "All six, side by side",
+          "file": "boards/overview.html",
+          "x": 0,
+          "y": 0,
+          "width": 2400,
+          "height": 1120
+        }
+      ]
+    },
+    {
+      "id": "directions",
+      "name": "Directions",
+      "artboards": [
+        {
+          "id": "today",
+          "name": "Today",
+          "file": "boards/dir-today.html",
+          "x": 0,
+          "y": 0,
+          "width": 1440,
+          "height": 1020
+        },
+        {
+          "id": "oat",
+          "name": "Oat · Warm paper",
+          "file": "boards/dir-oat.html",
+          "x": 1540,
+          "y": 0,
+          "width": 1440,
+          "height": 1020
+        },
+        {
+          "id": "mist",
+          "name": "Mist · Cool slate (recommended)",
+          "file": "boards/dir-mist.html",
+          "x": 0,
+          "y": 1120,
+          "width": 1440,
+          "height": 1020
+        },
+        {
+          "id": "sage",
+          "name": "Sage · Soft green-gray",
+          "file": "boards/dir-sage.html",
+          "x": 1540,
+          "y": 1120,
+          "width": 1440,
+          "height": 1020
+        },
+        {
+          "id": "iris",
+          "name": "Iris · Accent wash",
+          "file": "boards/dir-iris.html",
+          "x": 0,
+          "y": 2240,
+          "width": 1440,
+          "height": 1020
+        },
+        {
+          "id": "dawn",
+          "name": "Dawn · Oat into Mist",
+          "file": "boards/dir-dawn.html",
+          "x": 1540,
+          "y": 2240,
+          "width": 1440,
+          "height": 1020
+        }
+      ]
+    },
+    {
+      "id": "spec",
+      "name": "Tokens",
+      "artboards": [
+        {
+          "id": "spec",
+          "name": "Tokens",
+          "file": "boards/spec.html",
+          "x": 0,
+          "y": 0,
+          "width": 1120,
+          "height": 760
+        }
+      ]
+    }
+  ]
+}
