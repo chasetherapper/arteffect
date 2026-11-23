@@ -329,5 +329,21 @@ export const INSPECT_JS = String.raw`(() => {
   // Stylesheets that arrive later (a board that builds itself) are flipped too.
   window.addEventListener('load', () => { if (want) applyTheme(); });
 
-  post({ type: 'ready', dark: !!(window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches) });
+  // Does the page take clicks or typing? Things a person can press or type into, shown on screen.
+  // Click handlers added from script can't be seen, so a board that only has those should
+  // declare "interactive": true. Unsure means no.
+  const TAKES = 'button, a[href], input:not([type="hidden"]), select, textarea, summary, [contenteditable=""], [contenteditable="true"], [onclick], [role="button"], [role="link"], [role="tab"], [role="checkbox"], [role="switch"], [role="slider"], [role="menuitem"], [role="textbox"]';
+  const takesInput = () => {
+    try {
+      for (const el of document.querySelectorAll(TAKES)) if (!ours(el) && !el.disabled && el.getClientRects().length) return true;
+    } catch (e) {}
+    return false;
+  };
+  let said = takesInput();
+  const recheck = () => { const now = takesInput(); if (now !== said) { said = now; post({ type: 'interactive', value: now }); } };
+  // A page that builds itself (React, a script) may add its buttons after this runs.
+  window.addEventListener('load', () => { recheck(); setTimeout(recheck, 600); });
+  setTimeout(recheck, 1500);
+
+  post({ type: 'ready', dark: !!(window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches), interactive: said });
 })();`;

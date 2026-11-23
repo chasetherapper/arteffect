@@ -209,7 +209,11 @@ export const ArtboardSchema = z.object({
   mode: z
     .enum(['static', 'interactive'])
     .optional()
-    .describe('"static": a picture of a screen to compare and comment on; its own scripts don\'t run. "interactive" (the default): a live screen people click through.'),
+    .describe('"static": a picture of a screen to compare and comment on; its own scripts don\'t run. "interactive" (the default): its scripts run, so it can animate and answer controls.'),
+  interactive: z
+    .boolean()
+    .optional()
+    .describe('Whether people use the board\'s content: buttons to press, fields to type in, links to follow. Leave it out and the viewer looks for those itself; set true when clicks are handled only from script (e.g. a canvas game), false to stop a board with incidental links being treated as usable. Controls don\'t make a board interactive. Ignored for "static" boards.'),
   controls: ControlsSchema.optional(),
 });
 export type Artboard = z.infer<typeof ArtboardSchema>;
