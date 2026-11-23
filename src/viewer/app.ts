@@ -1,5 +1,6 @@
 /** The viewer's single-page app. Self-contained: no network access beyond its own API. */
 import { ONBOARDING_CSS, ONBOARDING_HTML, ONBOARDING_JS } from './onboarding.js';
+import { LAST_PAGE_JS } from './last-page.js';
 import { ORDER_JS } from './order.js';
 
 export const APP_HTML = /* html */ `<!doctype html>
@@ -1046,6 +1047,7 @@ ${ONBOARDING_CSS}
 ${ONBOARDING_HTML}
 <script>
 ${ORDER_JS}
+${LAST_PAGE_JS}
 const I = {
   back: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>',
   down: '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>',
@@ -1143,6 +1145,12 @@ if (!Array.isArray(prefs.pinned)) prefs.pinned = [];
 if (!prefs.order || typeof prefs.order !== 'object' || Array.isArray(prefs.order)) prefs.order = {};
 if (!Array.isArray(prefs.more)) prefs.more = [];
 if (typeof prefs.scope === 'string' && prefs.scope) state.repoFilter = prefs.scope;
+/** Remembers the board page in view as this exhibit's last page (prefs.lastPage), so it reopens there. */
+function rememberPage(page) {
+  if (!state.current || !page || (prefs.lastPage && prefs.lastPage[state.current] === page)) return;
+  prefs.lastPage = notePage(prefs.lastPage, state.current, page);
+  savePrefs();
+}
 function savePrefs() { try { localStorage.setItem('arteffect.prefs', JSON.stringify(prefs)); } catch {} }
 const horizontal = () => prefs.tabs === 'horizontal';
 function applyLayout() {
@@ -3472,8 +3480,8 @@ function canvasHtml() {
 
 function mountCanvas() {
   const el = $('#cv');
-  if (cv.id !== state.current) { cv.id = state.current; cv.page = null; cv.fitted = {}; cv.sel = null; cv.live = null; cv.pop = null; cv.plans = {}; cv.ctl = {}; cv.inter = {}; cv.ctlMenu = null; cv.focus = null; }
-  if (!state.detail.canvas.pages.some((p) => p.id === cv.page)) cv.page = state.detail.canvas.pages[0].id;
+  if (cv.id !== state.current) { cv.id = state.current; cv.page = (prefs.lastPage || {})[state.current] || null; cv.fitted = {}; cv.sel = null; cv.live = null; cv.pop = null; cv.plans = {}; cv.ctl = {}; cv.inter = {}; cv.ctlMenu = null; cv.focus = null; }
+  cv.page = pickPage(state.detail.canvas.pages, cv.page);
   cv.menu = null;
   el.addEventListener('wheel', onWheel, { passive: false });
   el.addEventListener('pointerdown', onDown);
@@ -3575,6 +3583,7 @@ function paintCanvas() {
   if (!el || !state.detail.canvas) return;
   const world = $('#world');
   const page = currentPage();
+  rememberPage(page.id);
   const keep = new Set();
   const base = state.contentOrigin + '/a/' + encodeURIComponent(state.current) + '/' + (state.detail.shownVersion || state.detail.version) + '/';
   for (const b of page.artboards) {
