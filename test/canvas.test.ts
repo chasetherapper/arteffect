@@ -161,7 +161,7 @@ describe('viewer writes', () => {
     const plain = await (await fetch(`${viewer.contentOrigin}/a/${c.manifest.id}/latest/boards/home.html`)).text();
     expect(plain).not.toContain('inspect.js');
     const inspected = await (await fetch(`${viewer.contentOrigin}/a/${c.manifest.id}/latest/boards/home.html?inspect=1`)).text();
-    expect(inspected).toContain('<script src="/__arteffect/inspect.js"></script>');
+    expect(inspected).toContain('<script src="/__arteffect/inspect.js?v=');
     const js = await fetch(`${viewer.contentOrigin}/__arteffect/inspect.js`);
     expect(js.headers.get('content-type')).toContain('javascript');
     expect(await js.text()).toContain("type: 'pick'");
