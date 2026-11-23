@@ -526,14 +526,14 @@ export const APP_HTML = /* html */ `<!doctype html>
   .pv-pop { position: absolute; z-index: 6; }
   .cv-world { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
   .ab { position: absolute; }
-  .ab-label { position: absolute; left: 0; bottom: 100%; padding: 0 0 calc(5px * var(--inv, 1)); font-size: calc(12px * var(--inv, 1)); line-height: calc(22px * var(--inv, 1)); color: var(--muted); white-space: nowrap; cursor: grab; transform-origin: 0 100%; max-width: calc(100% - (var(--tw, 0px) * var(--tk, 1) + 8px) * var(--inv, 1)); overflow: hidden; text-overflow: ellipsis; }
+  .ab-label { position: absolute; left: 0; bottom: 100%; padding: 0 0 calc(5px * var(--inv, 1) * var(--lk, 1)); font-size: calc(12px * var(--inv, 1) * var(--lk, 1)); line-height: calc(22px * var(--inv, 1) * var(--lk, 1)); color: var(--muted); white-space: nowrap; cursor: grab; transform-origin: 0 100%; max-width: calc(100% - (var(--tw, 0px) * var(--tk, 1) + 8px) * var(--inv, 1)); overflow: hidden; text-overflow: ellipsis; }
   /* An interactive board's mark, before its name. */
   .ab-lv { display: inline-flex; vertical-align: -0.18em; margin-right: 0.35em; color: var(--faint); }
   .ab-lv svg { width: 1.1em; height: 1.1em; }
   .ab.live .ab-lv { color: var(--accent); }
   /* Board controls: a small island on the right of the name row, always visible, never over the board.
      Drawn at screen size at any zoom (scaled by --inv), like the name. */
-  .ab-tools { position: absolute; right: 0; bottom: 100%; margin-bottom: calc((5px + 11px * (1 - var(--tk, 1))) * var(--inv, 1)); transform: scale(calc(var(--inv, 1) * var(--tk, 1))); transform-origin: 100% 100%; display: flex; align-items: center; gap: 1px; padding: 1px; border-radius: 8px; background: color-mix(in srgb, var(--isle-bg) 82%, transparent); box-shadow: 0 0 0 0.5px var(--hair2); white-space: nowrap; z-index: 4; }
+  .ab-tools { position: absolute; right: 0; bottom: 100%; margin-bottom: calc((5px * var(--lk, 1) + 11px * (var(--lk, 1) - var(--tk, 1))) * var(--inv, 1)); transform: scale(calc(var(--inv, 1) * var(--tk, 1))); transform-origin: 100% 100%; display: flex; align-items: center; gap: 1px; padding: 1px; border-radius: 8px; background: color-mix(in srgb, var(--isle-bg) 82%, transparent); box-shadow: 0 0 0 0.5px var(--hair2); white-space: nowrap; z-index: 4; }
   .ab > .ab-tools .abt { height: 20px; min-width: 20px; padding: 0 4px; border-radius: 6px; font-size: 11.5px; }
   .ab > .ab-tools .abt.txt { padding: 0 6px; }
   .ab > .ab-tools .abt svg { width: 13px; height: 13px; }
@@ -3729,8 +3729,9 @@ function paintTools(node, b) {
   }
   fitTools(node, b);
 }
-/** The island's size on screen: full size from 100% zoom up, a little smaller below. */
-function toolsScale() { return Math.max(0.78, Math.min(1, 0.7 + 0.3 * cv.z)); }
+/** The island's size on screen: a little smaller below 100% zoom, about 12% larger at 100% and growing above it
+ *  (up to 1.4x), so it stays in proportion with the board without ever getting huge. */
+function toolsScale() { return Math.max(0.78, Math.min(1.4, 0.6 + 0.52 * cv.z)); }
 /** Declared controls fold into More one at a time as the board gets small on screen, and
  *  come back as you zoom in. Too small for even Interact and Expand: everything folds. */
 function fitTools(node, b) {
@@ -3745,6 +3746,7 @@ function fitTools(node, b) {
   const tight = width(n) > room;
   node.classList.toggle('tight', tight);
   node.style.setProperty('--tk', k);
+  node.style.setProperty('--lk', Math.max(1, k)); // the name grows with the island, never shrinks
   node.style.setProperty('--tw', (tight ? 2 + m.more : width(n)) + 'px');
   if (node._fit !== n) { node._fit = n; node.querySelector('.ab-tools').innerHTML = toolsHtml(b, n); }
 }
