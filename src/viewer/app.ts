@@ -1980,7 +1980,9 @@ async function select(id, version, tab) {
   renderList();
   if (!id) { state.detail = null; return renderEmpty(); }
   try {
+    const t = performance.now();
     state.detail = await api(detailUrl());
+    state.fetched = { id, ms: performance.now() - t };
   } catch (e) {
     state.detail = null;
     paintTabs();
@@ -3118,7 +3120,8 @@ function paintCanvas() {
     // Keep a board's page when only the layout changed (a move saves a new version, but the
     // board's files are the same), so moving one board doesn't reload every other one.
     const same = frame.dataset.file === b.file && frame.dataset.key && frame.dataset.key === state.detail.boardsKey;
-    if (frame.dataset.src !== src && !same) { frame.dataset.src = src; frame.src = src; }
+    // The frame loads when its turn comes (see loadFrames), not here.
+    if (frame.dataset.src !== src && !same) { frame.dataset.src = src; perfMark(frame, 'queued'); }
     frame.dataset.file = b.file;
     frame.dataset.key = state.detail.boardsKey || '';
     frame.title = b.name;
@@ -3359,6 +3362,117 @@ function onFocusClick(e) {
     if (t.dataset.fx === 'fit') return expandBoard(cv.focus.board, t.dataset.v === 'Fill');
   }
   onToolsClick(e);
+}
+
+// ---- loading artboards ----------------------------------------------------------------
+// A board with many artboards would start every frame at once, and the ones on screen would
+// wait behind the rest. Frames load a few at a time instead, nearest the middle of the screen
+// first, and only once they are on screen or close to it; one that has loaded stays loaded.
+const FRAME_SLOTS = 4;
+const ld = { busy: new Set(), raf: 0 };
+
+function scheduleFrames() {
+  if (!ld.raf) ld.raf = requestAnimationFrame(() => { ld.raf = 0; loadFrames(); });
+}
+
+/** The screen in canvas units, grown by half a screen on every side. */
+function nearView() {
+  const el = $('#cv');
+  const r = el.getBoundingClientRect();
+  const w = (r.width || innerWidth) / cv.z, h = (r.height || innerHeight) / cv.z;
+  const x = -cv.tx / cv.z, y = -cv.ty / cv.z;
+  return { x0: x - w / 2, y0: y - h / 2, x1: x + w * 1.5, y1: y + h * 1.5, cx: x + w / 2, cy: y + h / 2 };
+}
+
+function loadFrames() {
+  const world = $('#world');
+  if (!world || !$('#cv') || !state.detail || !state.detail.canvas) return;
+  // Wait for the first Fit, so "on screen" means what the person will see.
+  if (!cv.fitted[cv.page]) return;
+  for (const f of ld.busy) if (!f.isConnected) ld.busy.delete(f);
+  if (ld.busy.size >= FRAME_SLOTS) return;
+  const v = nearView();
+  const want = [];
+  for (const b of currentPage().artboards) {
+    const node = world.querySelector('[data-board="' + CSS.escape(b.id) + '"]');
+    const f = node && node.querySelector('iframe');
+    if (!f || !f.dataset.src || f.dataset.set === f.dataset.src || ld.busy.has(f)) continue;
+    if (b.x + b.width < v.x0 || b.x > v.x1 || b.y + b.height < v.y0 || b.y > v.y1) continue;
+    want.push({ f, d: Math.hypot(b.x + b.width / 2 - v.cx, b.y + b.height / 2 - v.cy) });
+  }
+  want.sort((a, b) => a.d - b.d);
+  for (const { f } of want) {
+    if (ld.busy.size >= FRAME_SLOTS) break;
+    startFrame(f);
+  }
+  perfMaybeSend();
+}
+
+function startFrame(f) {
+  ld.busy.add(f);
+  f.dataset.set = f.dataset.src;
+  perfMark(f, 'started');
+  let timer = 0;
+  const done = (loaded) => {
+    clearTimeout(timer);
+    f.removeEventListener('load', onLoad);
+    perfMark(f, loaded ? 'loaded' : 'gaveUp');
+    ld.busy.delete(f);
+    scheduleFrames();
+  };
+  const onLoad = () => done(true);
+  // A page that never finishes loading gives its slot to the next one after a while.
+  timer = setTimeout(() => done(false), 8000);
+  f.addEventListener('load', onLoad);
+  f.src = f.dataset.src;
+}
+
+// ---- load timings (local only: posted to this viewer's server, see "arteffect perf dump") ----
+let perfRec = null;
+
+function perfBrowser() {
+  const ua = navigator.userAgent;
+  return ua.includes('Chrome/') ? 'chromium' : ua.includes('Firefox/') ? 'firefox' : ua.includes('AppleWebKit/') ? 'webkit' : 'other';
+}
+
+/** Notes when an artboard frame was queued, started or loaded, for the current board load. */
+function perfMark(frame, what) {
+  const ab = frame.closest('.ab');
+  if (!ab || !state.detail) return;
+  const page = cv.page, version = state.detail.shownVersion || state.detail.version;
+  if (what === 'queued' && (!perfRec || perfRec.exhibit !== state.current || perfRec.page !== page || perfRec.version !== version)) {
+    perfSend();
+    const f = state.fetched && state.fetched.id === state.current ? state.fetched.ms : undefined;
+    state.fetched = null;
+    perfRec = { exhibit: state.current, page, version, t0: performance.now(), startedAt: Date.now(), fetchMs: f, timings: {}, sent: false };
+  }
+  if (!perfRec || perfRec.sent || perfRec.exhibit !== state.current) return;
+  const t = perfRec.timings[ab.dataset.board] || (perfRec.timings[ab.dataset.board] = { id: ab.dataset.board });
+  t[what] = performance.now() - perfRec.t0;
+  if (what === 'started' && ab.classList.contains('static')) t.static = true;
+  if (what === 'loaded') perfMaybeSend();
+}
+
+/** Sends the record once every artboard on or near the screen has loaded. */
+function perfMaybeSend() {
+  if (!perfRec || perfRec.sent || ld.busy.size) return;
+  const ts = Object.values(perfRec.timings);
+  if (!ts.some((t) => t.loaded !== undefined)) return;
+  // Something near the screen still waiting means more loads are coming.
+  if (ts.some((t) => t.started !== undefined && t.loaded === undefined && t.gaveUp === undefined)) return;
+  perfSend();
+}
+
+function perfSend() {
+  if (!perfRec || perfRec.sent) return;
+  perfRec.sent = true;
+  const ts = Object.values(perfRec.timings);
+  const loaded = ts.map((t) => t.loaded).filter((n) => n !== undefined);
+  if (!loaded.length) return;
+  post('/api/perf', {
+    exhibit: perfRec.exhibit, page: perfRec.page, version: perfRec.version, browser: perfBrowser(), startedAt: perfRec.startedAt,
+    fetchMs: perfRec.fetchMs, firstMs: Math.min(...loaded), allMs: Math.max(...loaded), boards: ts.length, loadedBoards: loaded.length, zoom: cv.z, timings: ts,
+  }).catch(() => {});
 }
 
 // ---- new artboards from a comment on empty space ------------------------------------
@@ -3748,6 +3862,7 @@ function applyTransform() {
   const world = $('#world');
   if (!el || !world) return;
   world.style.transform = 'translate(' + cv.tx + 'px,' + cv.ty + 'px) scale(' + cv.z + ')';
+  scheduleFrames();
   el.style.setProperty('--inv', 1 / cv.z);
   for (const node of world.querySelectorAll('.ab')) { const b = currentPage().artboards.find((x) => x.id === node.dataset.board); if (b) fitTools(node, b); }
   const zoom = $('#zoom');

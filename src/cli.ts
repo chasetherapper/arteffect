@@ -10,6 +10,7 @@ import { createServer, notifyFeedback, SERVER_VERSION } from './mcp.js';
 import { watchFeedback } from './channel.js';
 import { findRepoRoot } from './git.js';
 import { homeStorePath, STORE_DIR, Workspace } from './workspace.js';
+import { clearPerf, formatPerf, perfLogPath, readPerf } from './perf.js';
 import { announce } from './presence.js';
 import { detectAgent } from './routing.js';
 import { HISTORY_REF, REPO_README } from './store.js';
@@ -157,6 +158,12 @@ Event log (comments, replies, status changes, saves and decisions, in order):
                                      Types: comment.posted, comment.replied, thread.status, exhibit.saved,
                                      proposal.decided. Each line ends with the cursor that resumes after it
   arteffect tail --cursor            Print the cursor for "now" and exit
+
+Load timings (kept on this machine; nothing is sent anywhere):
+  arteffect perf dump [--limit 20] [--json]
+                                     Print how long the viewer took to load each Board you opened:
+                                     fetch, first and last artboard, and the slowest artboards
+  arteffect perf clear               Delete the recorded timings
 
 Agent comments (the person approves, rejects or replies in the viewer):
   arteffect comment add <id> "message" [--type question|fix|proposal|approve|data-change]
@@ -410,6 +417,19 @@ async function main(argv: string[]) {
       announce(homeStorePath(), { agent: () => current.server.getClientVersion()?.name, repo: repoPath });
       return;
     }
+  }
+
+  if (cmd === 'perf') {
+    const [sub] = rest;
+    const home = homeStorePath();
+    if (sub === 'clear') return (clearPerf(home), console.log('Cleared the load timings.'));
+    if (sub !== 'dump' && sub !== undefined) throw usage('Usage: arteffect perf dump [--limit n] [--json] | arteffect perf clear');
+    const limit = str('limit') ? Number(str('limit')) : 20;
+    if (!Number.isInteger(limit) || limit < 1) throw usage('--limit takes a whole number, 1 or more');
+    const records = readPerf(home).slice(-limit);
+    if (values.json) return console.log(JSON.stringify(records, null, 2));
+    console.log(formatPerf(records));
+    return console.log(`\n(${perfLogPath(home)})`);
   }
 
   const ws = await Workspace.open({ repoPath });
@@ -992,7 +1012,7 @@ async function readStdin(): Promise<string> {
   return s;
 }
 
-const COMMANDS = ['setup', 'doctor', 'version', 'kinds', 'init', 'mcp', 'dev', 'ls', 'show', 'create', 'build', 'write', 'edit', 'set', 'export', 'check', 'log', 'diff', 'revert', 'move', 'history', 'migrate', 'feedback', 'comment', 'board', 'hooks', 'hook', 'watch', 'tail'];
+const COMMANDS = ['setup', 'doctor', 'version', 'kinds', 'init', 'mcp', 'dev', 'ls', 'show', 'create', 'build', 'write', 'edit', 'set', 'export', 'check', 'log', 'diff', 'revert', 'move', 'history', 'migrate', 'feedback', 'comment', 'board', 'hooks', 'hook', 'watch', 'tail', 'perf'];
 
 function unknownCommand(cmd: string): ArteffectError {
   const near = closest(cmd, COMMANDS);
