@@ -728,7 +728,14 @@ export const APP_HTML = /* html */ `<!doctype html>
   .cv-pop:hover .acts, .cv-pop:focus-within .acts { opacity: 1; }
   .cv-pop .acts .ib { width: 26px; height: 26px; border-radius: 6px; }
   .cv-pop .acts .ib svg { width: 14px; height: 14px; }
-  .cv-pop .thread { display: flex; flex-direction: column; gap: 12px; padding: 6px 4px 8px; max-height: min(400px, calc(100vh - 240px)); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+  .cv-pop .thread { display: flex; flex-direction: column; gap: 12px; padding: 6px 0 8px 4px; margin-right: -8px; max-height: min(400px, calc(100vh - 240px)); overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; }
+  /* A real (non-overlay) scrollbar in its own reserved gutter, so it never sits over the text: a 4px pill inset in a 12px track.
+     WebKit (the Mac app) and Chromium both take ::-webkit-scrollbar as long as scrollbar-width/-color aren't set; Firefox gets thin. */
+  .cv-pop .thread::-webkit-scrollbar { width: 12px; background: transparent; }
+  .cv-pop .thread::-webkit-scrollbar-track { background: transparent; }
+  .cv-pop .thread::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--fg) 18%, transparent); background-clip: padding-box; border: 4px solid transparent; border-radius: 6px; min-height: 32px; }
+  .cv-pop .thread::-webkit-scrollbar-thumb:hover { background-color: color-mix(in srgb, var(--fg) 34%, transparent); }
+  @supports not selector(::-webkit-scrollbar) { .cv-pop .thread { scrollbar-width: thin; } }
   .cv-pop .thread > * { flex: none; }
   /* When the thread scrolls, its clipped edges fade so it's clear there's more above or below. */
   .cv-pop .thread.cvth-up { -webkit-mask-image: linear-gradient(180deg, transparent, #000 28px); mask-image: linear-gradient(180deg, transparent, #000 28px); }
