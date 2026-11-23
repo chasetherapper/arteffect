@@ -152,7 +152,7 @@ export const APP_HTML = /* html */ `<!doctype html>
   /* Room for the selected row's shadow, which the folding wrapper would otherwise clip. */
   ul.list .gb > ul { margin: 0 -10px -6px; padding: 2px 10px 6px; }
   .grp.shut .gb { grid-template-rows: 0fr; opacity: 0; }
-  .sfoot { flex: none; display: flex; align-items: center; gap: 4px; margin: 0 -10px; padding: 8px 10px 10px; border-top: 1px solid var(--sep); }
+  .sfoot { flex: none; display: flex; align-items: center; gap: 4px; margin: 0 -10px; padding: 4px 10px 10px; }
   .sfoot .who { all: unset; box-sizing: border-box; cursor: default; flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; height: 40px; padding: 0 8px; border-radius: 10px; transition: background-color 180ms var(--fade); }
   .sfoot .who:hover { background: var(--row-hover); transition-duration: 70ms; }
   .sfoot .who:focus-visible { box-shadow: 0 0 0 1.5px var(--accent); }
