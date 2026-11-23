@@ -4261,6 +4261,8 @@ function setTool(t) {
 
 function onWheel(e) {
   if (e.target.closest('.fb, .menu')) return;
+  // The comment popover scrolls its own thread: leave the wheel to it. Pinch still must not zoom the page.
+  if (e.target.closest('.cv-pop')) { if (e.ctrlKey || e.metaKey) e.preventDefault(); return; }
   e.preventDefault();
   const r = $('#cv').getBoundingClientRect();
   if (e.ctrlKey || e.metaKey) zoomAt(Math.exp(-e.deltaY * 0.01), e.clientX - r.left, e.clientY - r.top);
