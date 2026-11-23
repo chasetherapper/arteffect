@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>C · Drill-in</title>
+<link rel="stylesheet" href="../kit/st.css"><script src="../kit/st.js"></script>
+<style>
+  .wrap { position: absolute; inset: 0; padding: 32px; display: flex; gap: 40px; }
+  .col { flex: none; display: flex; flex-direction: column; gap: 28px; }
+  .notes { width: 340px; padding-top: 4px; }
+</style></head>
+<body class="paper"><div class="wrap">
+  <div class="col"><div><div class="cap">Light · the list</div><div id="l"></div></div><div><div class="cap">Dark · Agents, pushed in</div><div id="d"></div></div></div>
+  <div class="notes">
+    <span class="pill">Direction C</span>
+    <h2 style="margin-top:12px">Drill-in</h2>
+    <p class="lede">A narrow list, like iOS Settings. Each row shows its current value; click one to slide its page in, with Back.</p>
+    <h3>What changes</h3>
+    <ul>
+      <li><b>The first screen is a summary:</b> six rows, each with what’s set today (“4 connected · Ghostty”, “All good”, “2 on”).</li>
+      <li><b>Pages</b> hold the same content as A, sized for 460px.</li>
+      <li><b>Experimental</b> is its own row at the bottom with a purple mark.</li>
+    </ul>
+    <h3>Good</h3>
+    <ul><li>The first look is calm: six rows, no controls.</li><li>Fits the current dialog width and narrow windows.</li><li>Summaries answer “what’s set?” without opening anything.</li></ul>
+    <h3>Cost</h3>
+    <ul><li>Every change is two clicks, and you can’t see two pages at once.</li><li>The agents table is tight at 460px (status line drops).</li><li>Feels more phone than desktop app.</li></ul>
+  </div>
+</div>
+<script>
+  ST.c(document.getElementById('l'), { theme: 'light', hot: 'agents' });
+  ST.c(document.getElementById('d'), { theme: 'dark', page: 'agents' });
+</script></body></html>

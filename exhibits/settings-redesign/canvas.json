@@ -1,0 +1,18 @@
+{
+  "pages": [
+    { "id": "start", "name": "Start here", "artboards": [
+      { "id": "today", "name": "Today, and every setting", "file": "boards/today.html", "x": 0, "y": 0, "width": 1240, "height": 1200 }
+    ] },
+    { "id": "directions", "name": "Three directions", "artboards": [
+      { "id": "a-sections", "name": "A · Sections (recommended)", "file": "boards/dir-a.html", "x": 0, "y": 0, "width": 1480, "height": 1510 },
+      { "id": "b-one-page", "name": "B · One page, tidied", "file": "boards/dir-b.html", "x": 1580, "y": 0, "width": 1480, "height": 1630 },
+      { "id": "c-drill-in", "name": "C · Drill-in", "file": "boards/dir-c.html", "x": 3160, "y": 0, "width": 1480, "height": 1520 }
+    ] },
+    { "id": "experimental", "name": "Experimental", "artboards": [
+      { "id": "labs", "name": "Experimental features", "file": "boards/labs.html", "x": 0, "y": 0, "width": 1440, "height": 960 }
+    ] },
+    { "id": "pages", "name": "A · every page", "artboards": [
+      { "id": "pages", "name": "General, Exhibits, Notifications, Health", "file": "boards/pages.html", "x": 0, "y": 0, "width": 1680, "height": 1300 }
+    ] }
+  ]
+}
