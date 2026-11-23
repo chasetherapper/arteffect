@@ -577,7 +577,14 @@ export const APP_HTML = /* html */ `<!doctype html>
   .fxbar .fx-n { min-width: 44px; text-align: center; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
   .fxbar .ab-tools.in { position: static; transform: none; margin: 0; padding: 0; box-shadow: none; background: transparent; }
   .fxbar .segs { display: inline-flex; padding: 2px; border-radius: 9px; background: var(--track); }
-  .fxbar .segs button { height: 24px; padding: 0 10px; border: 0; border-radius: 7px; background: transparent; color: var(--muted); font-size: 12.5px; font-weight: 500; cursor: default; }
+  .fxbar .segs button { display: inline-flex; align-items: center; height: 24px; line-height: 1; padding: 0 10px; border: 0; border-radius: 7px; background: transparent; color: var(--muted); font-size: 12.5px; font-weight: 500; cursor: default; }
+  /* All three islands of the Expand bar share one shape: 36px tall, 28px controls, 4px inset. */
+  .fxbar .isl { box-sizing: border-box; height: 36px; padding: 0 4px; border-radius: 12px; }
+  .fxbar .ab-tools.in { display: inline-flex; align-items: center; height: 28px; gap: 2px; }
+  .fxbar .abt { height: 28px; min-width: 28px; border-radius: 8px; }
+  .fxbar .abseg { height: 28px; padding: 2px; border-radius: 9px; background: var(--track); }
+  .fxbar .abseg button { display: inline-flex; align-items: center; height: 24px; line-height: 1; padding: 0 10px; border-radius: 7px; font-size: 12.5px; }
+  .fxbar .abseg button[aria-pressed="true"] { background: var(--thumb); color: var(--fg); box-shadow: var(--thumb-ring); }
   .fxbar .segs button[aria-pressed="true"] { background: var(--thumb); color: var(--fg); box-shadow: var(--thumb-ring); }
   .cv.tool-comment .ab-label { cursor: default; }
   .ab.sel .ab-label, .ab.live .ab-label { color: var(--accent); font-weight: 600; }
