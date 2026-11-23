@@ -12,8 +12,9 @@ export const APP_HTML = /* html */ `<!doctype html>
 <style>
   :root {
     color-scheme: light;
-    --bg: #efefed; --panel: #ffffff; --fg: #1f1f1e; --soft: #5c5c58; --muted: #64645f; --faint: #8c8c86; --line: #e6e6e3;
-    --hover: #f4f4f2; --sel: #e4e4e1; --ghost: #fafaf9; --bar: #e6e6e3;
+    /* Mist palette: cool slate surfaces (exhibits/nav-background-colors) */
+    --bg: #edf0f4; --panel: #ffffff; --fg: #1f1f1e; --soft: #56606b; --muted: #5e6772; --faint: #87909c; --line: #e1e6ec;
+    --hover: #f3f5f8; --sel: #dfe4eb; --ghost: #f9fafc; --bar: #e4e8ee;
     --accent: #4f5bd5; --accent-soft: #eef0fd; --live: #1f9d55; --done: #b9b9b4;
     --add: #e7f5ea; --add-fg: #145c2c; --del: #fdecec; --del-fg: #a40e26;
     --ring: 0 0 0 1px rgb(0 0 0 / 6%); --float: 0 0 0 1px rgb(0 0 0 / 6%), 0 2px 8px rgb(0 0 0 / 6%); --pop: 0 0 0 1px rgb(0 0 0 / 6%), 0 8px 24px rgb(0 0 0 / 12%);
@@ -32,8 +33,8 @@ export const APP_HTML = /* html */ `<!doctype html>
   @media (prefers-color-scheme: dark) {
     :root:not([data-theme="light"]) {
       color-scheme: dark;
-      --bg: #141413; --panel: #1c1c1b; --fg: #ececea; --soft: #b4b4ae; --muted: #9a9a94; --faint: #76766f; --line: #2c2c2a;
-      --hover: #262624; --sel: #2e2e2b; --ghost: #20201f; --bar: #0e0e0d;
+      --bg: #121419; --panel: #1a1d23; --fg: #ececea; --soft: #aeb5c1; --muted: #959cab; --faint: #727987; --line: #2a2e35;
+      --hover: #22252c; --sel: #2a2e36; --ghost: #1e2127; --bar: #0d0e12;
       --accent: #8d96f0; --accent-soft: #262a4a; --live: #3fbf75; --done: #5a5a56;
       --add: #12261a; --add-fg: #6fdd8b; --del: #2d1517; --del-fg: #ff8a8a;
       --ring: 0 0 0 1px rgb(255 255 255 / 7%); --float: 0 0 0 1px rgb(255 255 255 / 8%), 0 2px 8px rgb(0 0 0 / 40%); --pop: 0 0 0 1px rgb(255 255 255 / 8%), 0 8px 24px rgb(0 0 0 / 50%);
@@ -50,8 +51,8 @@ export const APP_HTML = /* html */ `<!doctype html>
   /* Settings > Theme > Dark: the same tokens, without the system asking for them */
   :root[data-theme="dark"] {
       color-scheme: dark;
-      --bg: #141413; --panel: #1c1c1b; --fg: #ececea; --soft: #b4b4ae; --muted: #9a9a94; --faint: #76766f; --line: #2c2c2a;
-      --hover: #262624; --sel: #2e2e2b; --ghost: #20201f; --bar: #0e0e0d;
+      --bg: #121419; --panel: #1a1d23; --fg: #ececea; --soft: #aeb5c1; --muted: #959cab; --faint: #727987; --line: #2a2e35;
+      --hover: #22252c; --sel: #2a2e36; --ghost: #1e2127; --bar: #0d0e12;
       --accent: #8d96f0; --accent-soft: #262a4a; --live: #3fbf75; --done: #5a5a56;
       --add: #12261a; --add-fg: #6fdd8b; --del: #2d1517; --del-fg: #ff8a8a;
       --ring: 0 0 0 1px rgb(255 255 255 / 7%); --float: 0 0 0 1px rgb(255 255 255 / 8%), 0 2px 8px rgb(0 0 0 / 40%); --pop: 0 0 0 1px rgb(255 255 255 / 8%), 0 8px 24px rgb(0 0 0 / 50%);
@@ -66,7 +67,7 @@ export const APP_HTML = /* html */ `<!doctype html>
   }
   * { box-sizing: border-box; }
   html, body { height: 100%; margin: 0; }
-  body { font: 13px/1.45 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--fg); background: var(--bg); display: grid; grid-template-columns: 252px minmax(0, 1fr); -webkit-font-smoothing: antialiased; }
+  body { font: 13px/1.45 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--fg); background: var(--bg); display: grid; grid-template-columns: 272px minmax(0, 1fr); -webkit-font-smoothing: antialiased; }
   body.focus { grid-template-columns: minmax(0, 1fr); }
   body.focus #side { display: none; }
   button, input, textarea { font: inherit; color: inherit; }
@@ -85,23 +86,38 @@ export const APP_HTML = /* html */ `<!doctype html>
   .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--done); flex: none; }
   .dot.on { background: var(--live); box-shadow: 0 0 0 3px color-mix(in srgb, var(--live) 20%, transparent); }
 
-  /* sidebar */
-  #side { display: flex; flex-direction: column; min-height: 0; padding: 0 8px 10px; }
-  .brand { flex: none; display: flex; align-items: center; gap: 2px; height: 44px; padding: 0 0 0 10px; user-select: none; -webkit-user-select: none; }
-  .brand .grow { flex: 1; align-self: stretch; }
-  .brand .ib { width: 28px; height: 28px; border-radius: 7px; }
+  /* sidebar: a scope card and Search on top, the library in the middle, you and Settings at the bottom */
+  #side { display: flex; flex-direction: column; min-height: 0; padding: 0 10px; font-size: 14px; letter-spacing: -0.005em; }
+  .brand { flex: none; display: flex; align-items: center; height: 52px; user-select: none; -webkit-user-select: none; }
   .conn { display: none; }
-  #search { display: grid; grid-template-rows: 0fr; visibility: hidden; transition: grid-template-rows 260ms var(--move), visibility 0s 260ms; }
-  #search.on { grid-template-rows: 1fr; visibility: visible; transition: grid-template-rows 260ms var(--move); }
-  #search .sin { position: relative; min-height: 0; overflow: hidden; }
-  #search .sin > svg { position: absolute; left: 10px; top: 10px; color: var(--muted); pointer-events: none; }
-  #search input { display: block; width: 100%; height: 30px; margin: 2px 0 10px; padding: 0 10px 0 30px; border: 0; border-radius: 7px; background: var(--panel); box-shadow: var(--lift); outline: none; font-size: 13px; }
-  #search input:focus-visible { box-shadow: var(--lift), 0 0 0 1.5px var(--accent); }
-  #search input::placeholder { color: var(--muted); }
-  ul.list { list-style: none; margin: 0; padding: 2px 0 0; overflow: auto; flex: 1; display: flex; flex-direction: column; gap: 1px; }
-  ul.list a { display: flex; align-items: center; gap: 9px; height: 30px; padding: 0 0 0 10px; border-radius: 7px; color: var(--soft); text-decoration: none; letter-spacing: -0.003em; transition: background-color 180ms var(--fade), box-shadow 220ms var(--fade), color 180ms var(--fade); }
+  .scope { all: unset; box-sizing: border-box; cursor: default; flex: none; display: flex; align-items: center; gap: 11px; width: 100%; height: 34px; padding: 0 10px 0 12px; border-radius: 9px; color: var(--fg); transition: background-color 180ms var(--fade); user-select: none; -webkit-user-select: none; }
+  .scope:hover, .scope[aria-expanded="true"] { background: var(--row-hover); transition-duration: 70ms; }
+  .scope:focus-visible { box-shadow: 0 0 0 1.5px var(--accent); }
+  .scope .rp { flex: none; display: flex; color: var(--soft); }
+  .scope .st { flex: 1; min-width: 0; display: flex; align-items: center; gap: 7px; }
+  .scope .t { flex: none; max-width: 100%; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .scope .s { flex: 0 1 auto; display: flex; align-items: center; gap: 4px; min-width: 0; color: var(--muted); font-size: 12.5px; }
+  .scope .s span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .scope .s svg { align-self: center; }
+  .scope .ud { flex: none; display: flex; color: var(--faint); }
+  .sscope { position: relative; flex: none; margin-bottom: 2px; }
+  .sscope .menu { top: calc(100% + 4px); left: 0; right: 0; min-width: 0; padding: 5px; border-radius: 12px; z-index: 30; }
+  .sscope .menu .mh { padding: 6px 10px 4px; font-size: 11.5px; color: var(--muted); }
+  .sscope .menu button { height: 32px; gap: 10px; border-radius: 8px; font-size: 13.5px; }
+  .sscope .menu button svg { color: var(--soft); }
+  .sscope .menu button .k { margin-left: auto; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+  .sscope .menu .sepl { height: 1px; margin: 5px 8px; background: var(--sep); }
+  .sact { all: unset; box-sizing: border-box; cursor: default; flex: none; display: flex; align-items: center; gap: 11px; height: 34px; padding: 0 12px; margin-bottom: 14px; border-radius: 9px; color: var(--fg); transition: background-color 180ms var(--fade); }
+  .sact svg { color: var(--soft); }
+  .sact:hover { background: var(--row-hover); transition-duration: 70ms; }
+  .sact:active { background: var(--press); }
+  .sact:focus-visible { box-shadow: 0 0 0 1.5px var(--accent); }
+  ul.list { list-style: none; margin: 0 -10px; padding: 0 10px 12px; overflow: auto; flex: 1; display: flex; flex-direction: column; gap: 2px; scrollbar-width: none; -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent); }
+  ul.list::-webkit-scrollbar { display: none; }
+  ul.list a { display: flex; align-items: center; gap: 11px; height: 34px; padding: 0 0 0 12px; border-radius: 9px; color: var(--soft); text-decoration: none; transition: background-color 180ms var(--fade), box-shadow 220ms var(--fade), color 180ms var(--fade), opacity 180ms var(--fade); }
   ul.list a .ti { flex: none; display: flex; color: var(--faint); transition: color 180ms var(--fade); }
-  ul.list a .name { flex: 0 1 auto; min-width: 0; margin-right: 10px; font-weight: 400; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  ul.list a .ti svg { width: 16px; height: 16px; }
+  ul.list a .name { flex: 0 1 auto; min-width: 0; margin-right: 12px; font-weight: 400; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   ul.list a:hover { background: var(--row-hover); color: var(--fg); transition-duration: 70ms; }
   ul.list a:hover .ti { color: var(--soft); }
   ul.list a[aria-current="true"] { background: var(--panel); color: var(--fg); box-shadow: var(--lift); }
@@ -109,41 +125,48 @@ export const APP_HTML = /* html */ `<!doctype html>
   ul.list a:focus-visible { outline: none; box-shadow: 0 0 0 1.5px var(--accent); }
   .name { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .meta { color: var(--muted); font-size: 12px; }
-  .side-empty { color: var(--muted); padding: 6px 10px; font-size: 12px; }
-  ul.list ul { list-style: none; margin: 0; padding: 2px 0 0; display: flex; flex-direction: column; gap: 1px; }
-  ul.list a.away { opacity: .55; }
-  .grp + .grp { margin-top: 13px; }
-  .gh { display: flex; align-items: center; gap: 2px; height: 28px; padding: 0 8px 0 0; border-radius: 7px; color: var(--soft); transition: background-color 180ms var(--fade); }
-  .gh:hover { background: var(--row-hover); transition-duration: 70ms; }
-  .gh button { all: unset; box-sizing: border-box; cursor: default; display: flex; align-items: center; height: 28px; border-radius: 7px; }
+  .side-empty { color: var(--muted); padding: 6px 12px; font-size: 13px; }
+  ul.list ul { list-style: none; margin: 0; padding: 2px 0 0; display: flex; flex-direction: column; gap: 2px; }
+  ul.list a.away { opacity: .5; }
+  ul.list a.away:hover, ul.list a.away[aria-current="true"] { opacity: .8; }
+  ul.list a.more { color: var(--muted); font-size: 13px; }
+  ul.list a.more .ti { width: 16px; justify-content: center; }
+  .grp { padding-top: 4px; }
+  .grp + .grp { margin-top: 18px; }
+  .gh { display: flex; align-items: center; height: 30px; padding: 0 8px 0 0; border-radius: 8px; color: var(--muted); }
+  .gh button { all: unset; box-sizing: border-box; cursor: default; display: flex; align-items: center; height: 30px; border-radius: 8px; }
   .gh button:focus-visible { box-shadow: 0 0 0 1.5px var(--accent); }
-  .gh .gn { flex: 0 1 auto; min-width: 0; padding-left: 10px; font-size: 12px; letter-spacing: 0.005em; }
-  .gh .gn .name { font-weight: 600; }
-  .gh .gt { flex: none; width: 18px; justify-content: center; color: var(--muted); opacity: 0; transition: opacity 160ms var(--fade); }
-  .gh .gt svg { transition: transform 280ms var(--move); }
-  .gh:hover .gt, .gh .gt:focus-visible, .gh .gt[aria-expanded="false"] { opacity: 1; }
-  .gh .gt[aria-expanded="false"] svg { transform: rotate(-90deg); }
-  .gh .gm { position: relative; flex: 1; min-width: 24px; display: flex; justify-content: flex-end; align-items: center; height: 28px; overflow: hidden; color: var(--muted); font-size: 11.5px; font-variant-numeric: tabular-nums; }
-  .gh .cnt { flex: none; transition: opacity 160ms var(--fade), transform 220ms var(--move); }
-  .gh .br { position: absolute; right: 0; display: flex; align-items: center; gap: 4px; max-width: 100%; white-space: nowrap; opacity: 0; transform: translateX(4px); transition: opacity 160ms var(--fade), transform 220ms var(--move); }
+  .gh .gn { flex: 0 1 auto; min-width: 0; gap: 4px; padding: 0 6px 0 12px; font-size: 12.5px; letter-spacing: 0; transition: color 180ms var(--fade); }
+  .gh .gn .name { font-weight: 500; }
+  .gh:hover .gn { color: var(--soft); transition-duration: 70ms; }
+  .gh .gn .chev { flex: none; display: flex; color: var(--faint); }
+  .gh .gn .chev svg { transition: transform 280ms var(--move); }
+  .gh .gn[aria-expanded="false"] .chev svg { transform: rotate(-90deg); }
+  .gh .gm { position: relative; flex: 1; min-width: 24px; display: flex; justify-content: flex-end; align-items: center; height: 30px; overflow: hidden; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+  .gh .cnt { flex: none; color: var(--faint); transition: opacity 160ms var(--fade), transform 220ms var(--move); }
+  .gh .br { position: absolute; right: 0; display: flex; align-items: center; gap: 5px; max-width: 100%; white-space: nowrap; opacity: 0; transform: translateX(4px); transition: opacity 160ms var(--fade), transform 220ms var(--move); }
   .gh .br span { overflow: hidden; text-overflow: ellipsis; }
   .gh:hover .gm:has(.br) .cnt { opacity: 0; transform: translateX(-4px); }
   .gh:hover .br { opacity: 1; transform: none; transition-delay: 120ms; }
   .gb { display: grid; grid-template-rows: 1fr; transition: grid-template-rows 280ms var(--move), opacity 200ms var(--fade); }
   .gb > ul { min-height: 0; overflow: hidden; }
+  /* Room for the selected row's shadow, which the folding wrapper would otherwise clip. */
+  ul.list .gb > ul { margin: 0 -10px -6px; padding: 2px 10px 6px; }
   .grp.shut .gb { grid-template-rows: 0fr; opacity: 0; }
-  .gfilter button, .rescan button { all: unset; box-sizing: border-box; cursor: default; display: flex; align-items: center; gap: 8px; width: 100%; height: 28px; padding: 0 10px; border-radius: 7px; color: var(--muted); font-size: 12px; transition: background-color 180ms var(--fade), color 180ms var(--fade); }
-  .gfilter button:hover, .rescan button:hover { background: var(--row-hover); color: var(--soft); transition-duration: 70ms; }
-  .gfilter button:focus-visible, .rescan button:focus-visible { box-shadow: 0 0 0 1.5px var(--accent); }
-  .gfilter { margin-bottom: 6px; }
-  .rescan { margin-top: auto; padding-top: 14px; }
+  .sfoot { flex: none; display: flex; align-items: center; gap: 4px; margin: 0 -10px; padding: 4px 10px 10px; }
+  .sfoot .who { all: unset; box-sizing: border-box; cursor: default; flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; height: 40px; padding: 0 8px; border-radius: 10px; transition: background-color 180ms var(--fade); }
+  .sfoot .who:hover { background: var(--row-hover); transition-duration: 70ms; }
+  .sfoot .who:focus-visible { box-shadow: 0 0 0 1.5px var(--accent); }
+  .sfoot .me { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 50%; background: #c96442; color: #fff; font-size: 12px; font-weight: 600; letter-spacing: 0; }
+  .sfoot .who span:last-child { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .sfoot .ib { flex: none; width: 30px; height: 30px; border-radius: 8px; }
   /* Pin a row from its end; it sits over the name, which gives it room on hover. */
   ul.list { position: relative; }
   ul.list li { position: relative; }
   ul.list a { position: relative; -webkit-user-drag: none; user-select: none; -webkit-user-select: none; }
-  ul.list a .rpin { position: absolute; right: 5px; top: 5px; display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 5px; background: none; color: var(--muted); opacity: 0; transform: scale(.8); transition: opacity 140ms var(--fade), transform 200ms var(--move), background-color 120ms var(--fade), color 120ms var(--fade); }
+  ul.list a .rpin { position: absolute; right: 6px; top: 6px; display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--muted); opacity: 0; transform: scale(.8); transition: opacity 140ms var(--fade), transform 200ms var(--move), background-color 120ms var(--fade), color 120ms var(--fade); }
   ul.list a:hover .rpin, ul.list a .rpin:focus-visible { opacity: 1; transform: none; transition-duration: 70ms, 200ms, 70ms, 70ms; }
-  ul.list a:hover .name, ul.list a:focus-within .name { margin-right: 30px; }
+  ul.list a:hover .name, ul.list a:focus-within .name { margin-right: 34px; }
   ul.list a .rpin:hover { background: var(--press); color: var(--fg); }
   ul.list a .rpin:active { transform: scale(.9); }
   ul.list a .rpin:focus-visible { outline: none; box-shadow: 0 0 0 1.5px var(--accent); }
@@ -157,7 +180,7 @@ export const APP_HTML = /* html */ `<!doctype html>
   ul.list li.lifted > a { background: var(--panel); color: var(--fg); box-shadow: var(--drag); transition: background-color 180ms var(--fade), box-shadow 180ms var(--fade); }
   ul.list li.lifted > a .rpin { opacity: 0; }
   ul.list.settle li { transition: none !important; }
-  ul.list .dropline { position: absolute; left: 8px; right: 4px; height: 2px; margin-top: -1px; border-radius: 1px; background: var(--accent); pointer-events: none; opacity: 0; transition: opacity 120ms var(--fade); }
+  ul.list .dropline { position: absolute; left: 20px; right: 16px; height: 2px; margin-top: -1px; border-radius: 1px; background: var(--accent); pointer-events: none; opacity: 0; transition: opacity 120ms var(--fade); }
   ul.list .dropline.on { opacity: 1; }
   ul.list.dragging .grp.drop > .gh { background: var(--row-hover); }
   #side { position: relative; }
@@ -286,7 +309,7 @@ export const APP_HTML = /* html */ `<!doctype html>
   .msg.cont .mh { display: none; }
   .msg.arrive { animation: msg-in 260ms var(--move); }
   @keyframes msg-in { from { opacity: 0; transform: translateY(4px); } }
-  /* Long agent replies fold at six lines. */
+  /* Long comments fold at six lines, with Show more. */
   .msg .mt.fold { display: -webkit-box; -webkit-line-clamp: 6; -webkit-box-orient: vertical; overflow: hidden; -webkit-mask-image: linear-gradient(180deg, #000 calc(100% - 20px), transparent); mask-image: linear-gradient(180deg, #000 calc(100% - 20px), transparent); }
   .msg .more { margin: 1px 0 0 -5px; padding: 1px 5px; border: 0; border-radius: 5px; background: none; color: var(--soft); font-size: 12px; font-weight: 500; transition: background-color 180ms var(--fade), color 180ms var(--fade); }
   .msg .more:hover { background: var(--hover); color: var(--fg); transition-duration: 70ms; }
@@ -454,12 +477,6 @@ export const APP_HTML = /* html */ `<!doctype html>
   .pb:disabled { opacity: .28; transform: none; }
   .pb .k { opacity: .6; font-weight: 500; font-size: 12px; }
   .dock button:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--isle-bg), 0 0 0 3.5px var(--accent); }
-  /* Comment mode says so once, above the dock. */
-  .hint { position: absolute; bottom: 72px; left: 50%; display: inline-flex; align-items: center; gap: 8px; height: 30px; padding: 0 10px 0 12px; border-radius: 10px; background: var(--isle-bg); box-shadow: var(--isle); font-size: 12.5px; white-space: nowrap; opacity: 0; transform: translate(-50%, 4px); pointer-events: none !important; transition: opacity 160ms var(--fade), transform 220ms var(--move); }
-  .isles.commenting .hint { opacity: 1; transform: translate(-50%, 0); }
-  .isles.commenting:has(.dock:hover) .hint { opacity: 0; }
-  .hint i { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
-  .hint kbd { font: inherit; font-size: 11px; color: var(--muted); padding: 1px 5px; border-radius: 5px; background: var(--track); box-shadow: inset 0 0 0 0.5px var(--hair2); }
   /* Tooltips on the bottom islands open upward. */
   [data-tip].tip-up::after { top: auto; bottom: calc(100% + 8px); transform: translate(-50%, 3px); }
   [data-tip].tip-up:hover::after { transform: translate(-50%, 0); }
@@ -504,15 +521,21 @@ export const APP_HTML = /* html */ `<!doctype html>
   .pv-pop { position: absolute; z-index: 6; }
   .cv-world { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
   .ab { position: absolute; }
-  .ab-label { position: absolute; left: 0; bottom: 100%; padding: 0 0 6px; font-size: calc(12px * var(--inv, 1)); color: var(--muted); white-space: nowrap; cursor: grab; transform-origin: 0 100%; max-width: calc(100% - (var(--tw, 0px) + 10px) * var(--inv, 1)); overflow: hidden; text-overflow: ellipsis; }
-  .ab.tight .ab-label { max-width: calc(100% - 36px * var(--inv, 1)); }
+  .ab-label { position: absolute; left: 0; bottom: 100%; padding: 0 0 calc(5px * var(--inv, 1) * var(--lk, 1)); font-size: calc(12px * var(--inv, 1) * var(--lk, 1)); line-height: calc(22px * var(--inv, 1) * var(--lk, 1)); color: var(--muted); white-space: nowrap; cursor: grab; transform-origin: 0 100%; max-width: calc(100% - (var(--tw, 0px) * var(--tk, 1) + 8px) * var(--inv, 1)); overflow: hidden; text-overflow: ellipsis; }
   /* An interactive board's mark, before its name. */
   .ab-lv { display: inline-flex; vertical-align: -0.18em; margin-right: 0.35em; color: var(--faint); }
   .ab-lv svg { width: 1.1em; height: 1.1em; }
   .ab.live .ab-lv { color: var(--accent); }
   /* Board controls: a small island on the right of the name row, always visible, never over the board.
      Drawn at screen size at any zoom (scaled by --inv), like the name. */
-  .ab-tools { position: absolute; right: 0; bottom: 100%; margin-bottom: calc(3px * var(--inv, 1)); transform: scale(var(--inv, 1)); transform-origin: 100% 100%; display: flex; align-items: center; gap: 1px; padding: 2px; border-radius: 9px; background: var(--isle-bg); box-shadow: 0 0 0 0.5px var(--hair2), 0 1px 2px rgb(0 0 0 / 5%); white-space: nowrap; z-index: 4; }
+  .ab-tools { position: absolute; right: 0; bottom: 100%; margin-bottom: calc((5px * var(--lk, 1) + 11px * (var(--lk, 1) - var(--tk, 1))) * var(--inv, 1)); transform: scale(calc(var(--inv, 1) * var(--tk, 1))); transform-origin: 100% 100%; display: flex; align-items: center; gap: 1px; padding: 1px; border-radius: 8px; background: color-mix(in srgb, var(--isle-bg) 82%, transparent); box-shadow: 0 0 0 0.5px var(--hair2); white-space: nowrap; z-index: 4; }
+  .ab > .ab-tools .abt { height: 20px; min-width: 20px; padding: 0 4px; border-radius: 6px; font-size: 11.5px; }
+  .ab > .ab-tools .abt.txt { padding: 0 6px; }
+  .ab > .ab-tools .abt svg { width: 13px; height: 13px; }
+  .ab > .ab-tools .abseg { height: 20px; border-radius: 6px; }
+  .ab > .ab-tools .abseg button { height: 18px; padding: 0 6px; border-radius: 5px; font-size: 11px; }
+  .ab > .ab-tools .sep { height: 12px; margin: 0 2px; }
+  .ab > .ab-tools .out { display: none; }
   .ab-tools .abi { display: contents; }
   .ab-tools .sep { flex: none; width: 1px; height: 14px; margin: 0 3px; background: var(--hair2); }
   .abt { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 5px; height: 24px; min-width: 24px; padding: 0 5px; border: 0; border-radius: 7px; background: transparent; color: var(--soft); font-size: 12px; font-weight: 500; cursor: default; transition: background-color 180ms var(--fade), color 180ms var(--fade), transform 90ms var(--fade); }
@@ -544,6 +567,8 @@ export const APP_HTML = /* html */ `<!doctype html>
   /* Expand: the canvas zooms to one board and hides the rest. */
   .cv.focusing .ab:not(.focus), .cv.focusing .pf, .cv.focusing .slot, .cv.focusing .acur, .cv.focusing #wpins, .cv.focusing .ab.focus .ab-label, .cv.focusing .ab.focus .ab-tools { visibility: hidden; }
   .cv.focusing .isl.tl, .cv.focusing .isl.tc { visibility: hidden; }
+  /* Expand is a focus mode: no zoom, and the mode dock only for a board people use. */
+  .cv.focusing .isl.br, .cv.focusing:not(.fx-int) .dock:not(.bar) { visibility: hidden; }
   .cv.focusing .ab.focus .ab-body { outline: none; box-shadow: 0 0 0 0.5px var(--hair2), 0 8px 30px rgb(0 0 0 / 10%); }
   .fxbar { position: absolute; inset: 0 0 auto 0; height: 0; z-index: 9; }
   .fxbar .isl { top: 10px; }
@@ -555,7 +580,14 @@ export const APP_HTML = /* html */ `<!doctype html>
   .fxbar .fx-n { min-width: 44px; text-align: center; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
   .fxbar .ab-tools.in { position: static; transform: none; margin: 0; padding: 0; box-shadow: none; background: transparent; }
   .fxbar .segs { display: inline-flex; padding: 2px; border-radius: 9px; background: var(--track); }
-  .fxbar .segs button { height: 24px; padding: 0 10px; border: 0; border-radius: 7px; background: transparent; color: var(--muted); font-size: 12.5px; font-weight: 500; cursor: default; }
+  .fxbar .segs button { display: inline-flex; align-items: center; height: 24px; line-height: 1; padding: 0 10px; border: 0; border-radius: 7px; background: transparent; color: var(--muted); font-size: 12.5px; font-weight: 500; cursor: default; }
+  /* All three islands of the Expand bar share one shape: 36px tall, 28px controls, 4px inset. */
+  .fxbar .isl { box-sizing: border-box; height: 36px; padding: 0 4px; border-radius: 12px; }
+  .fxbar .ab-tools.in { display: inline-flex; align-items: center; height: 28px; gap: 2px; }
+  .fxbar .abt { height: 28px; min-width: 28px; border-radius: 8px; }
+  .fxbar .abseg { height: 28px; padding: 2px; border-radius: 9px; background: var(--track); }
+  .fxbar .abseg button { display: inline-flex; align-items: center; height: 24px; line-height: 1; padding: 0 10px; border-radius: 7px; font-size: 12.5px; }
+  .fxbar .abseg button[aria-pressed="true"] { background: var(--thumb); color: var(--fg); box-shadow: var(--thumb-ring); }
   .fxbar .segs button[aria-pressed="true"] { background: var(--thumb); color: var(--fg); box-shadow: var(--thumb-ring); }
   .cv.tool-comment .ab-label { cursor: default; }
   .ab.sel .ab-label, .ab.live .ab-label { color: var(--accent); font-weight: 600; }
@@ -572,8 +604,11 @@ export const APP_HTML = /* html */ `<!doctype html>
   .hl.on { opacity: 1; }
   .hl.snap { transition: opacity 120ms; }
   .ab.live .ab-hit { display: none; }
-  /* A static artboard is a picture of a screen: it never takes clicks, even in Play. */
-  .cv.tool-play .ab.static .ab-hit { display: block; cursor: default; }
+  /* A static artboard is a picture of a screen, and a board with nothing to press doesn't need
+     clicks: neither takes them, even in Interact. */
+  .cv.tool-play .ab.static .ab-hit, .cv.tool-play .ab.inert .ab-hit { display: block; cursor: default; }
+  /* One board in use while the dock is on View: the dock's Interact shows as partly on. */
+  .dock .m.part, .dock .m.part:hover { color: var(--accent); background: var(--accent-soft); }
   .cv.panning iframe, .cv.dragging iframe { pointer-events: none; }
   .pin { position: absolute; width: 28px; height: 28px; margin: -28px 0 0 0; padding: 0; border: 2px solid #fff; border-radius: 50% 50% 50% 0; background: var(--accent); color: #fff; font-size: 12px; font-weight: 600; line-height: 24px; text-align: center; transform: scale(var(--inv, 1)); transform-origin: 0 100%; box-shadow: 0 2px 6px rgb(0 0 0 / 18%); z-index: 2; }
   .pin.addressed { background: var(--live); }
@@ -694,8 +729,19 @@ export const APP_HTML = /* html */ `<!doctype html>
   .cv-pop:hover .acts, .cv-pop:focus-within .acts { opacity: 1; }
   .cv-pop .acts .ib { width: 26px; height: 26px; border-radius: 6px; }
   .cv-pop .acts .ib svg { width: 14px; height: 14px; }
-  .cv-pop .thread { display: flex; flex-direction: column; gap: 12px; padding: 6px 4px 8px; max-height: 320px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+  .cv-pop .thread { display: flex; flex-direction: column; gap: 12px; padding: 6px 0 8px 4px; margin-right: -8px; max-height: min(400px, calc(100vh - 240px)); overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; }
+  /* A real (non-overlay) scrollbar in its own reserved gutter, so it never sits over the text: a 4px pill inset in a 12px track.
+     WebKit (the Mac app) and Chromium both take ::-webkit-scrollbar as long as scrollbar-width/-color aren't set; Firefox gets thin. */
+  .cv-pop .thread::-webkit-scrollbar { width: 12px; background: transparent; }
+  .cv-pop .thread::-webkit-scrollbar-track { background: transparent; }
+  .cv-pop .thread::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--fg) 18%, transparent); background-clip: padding-box; border: 4px solid transparent; border-radius: 6px; min-height: 32px; }
+  .cv-pop .thread::-webkit-scrollbar-thumb:hover { background-color: color-mix(in srgb, var(--fg) 34%, transparent); }
+  @supports not selector(::-webkit-scrollbar) { .cv-pop .thread { scrollbar-width: thin; } }
   .cv-pop .thread > * { flex: none; }
+  /* When the thread scrolls, its clipped edges fade so it's clear there's more above or below. */
+  .cv-pop .thread.cvth-up { -webkit-mask-image: linear-gradient(180deg, transparent, #000 28px); mask-image: linear-gradient(180deg, transparent, #000 28px); }
+  .cv-pop .thread.cvth-down { -webkit-mask-image: linear-gradient(0deg, transparent, #000 28px); mask-image: linear-gradient(0deg, transparent, #000 28px); }
+  .cv-pop .thread.cvth-up.cvth-down { -webkit-mask-image: linear-gradient(180deg, transparent, #000 28px, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(180deg, transparent, #000 28px, #000 calc(100% - 28px), transparent); }
   .cv-pop .thread .msg:first-child .mh { padding-right: 52px; }
   .cv-pop .say { margin-top: 2px; }
   /* Switching pins moves the open popover instead of closing and reopening it. */
@@ -831,7 +877,7 @@ export const APP_HTML = /* html */ `<!doctype html>
 
   /* settings: a page per topic, nav on the left */
   .modal-bg { position: fixed; inset: 0; background: rgb(0 0 0 / 28%); display: flex; align-items: center; justify-content: center; padding: 16px; z-index: 50; }
-  .set-dlg { --set-nav: #f7f7f5; --set-card: #fafaf9; --set-exp: #7a5af5; --set-exp-soft: #f1edfe; --set-warn: #b45309; position: relative; display: flex; width: 780px; max-width: 100%; height: 580px; max-height: calc(100vh - 32px); background: var(--panel); border-radius: 14px; box-shadow: var(--pop); overflow: hidden; animation: set-in 160ms var(--fade); }
+  .set-dlg { --set-nav: #f5f7fa; --set-card: #f9fafc; --set-exp: #7a5af5; --set-exp-soft: #f1edfe; --set-warn: #b45309; position: relative; display: flex; width: 780px; max-width: 100%; height: 580px; max-height: calc(100vh - 32px); background: var(--panel); border-radius: 14px; box-shadow: var(--pop); overflow: hidden; animation: set-in 160ms var(--fade); }
   @keyframes set-in { from { opacity: 0; transform: scale(.985); } }
   .set-nav { flex: none; width: 196px; display: flex; flex-direction: column; gap: 1px; padding: 14px 10px 12px; background: var(--set-nav); border-right: 1px solid var(--hair); }
   .set-nav h2 { margin: 0; padding: 2px 8px 12px; font-size: 15px; font-weight: 600; }
@@ -892,18 +938,18 @@ export const APP_HTML = /* html */ `<!doctype html>
   .set-sw.exp:checked { background: var(--set-exp); }
   .set-sw:checked::after { left: 15px; }
   .set-sw:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-  .set-agrid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 200px) minmax(0, 144px); }
+  .set-agrid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 184px) minmax(0, 132px); }
   .set-hd { padding: 9px 0 3px; font-size: 11px; color: var(--faint); }
   .set-hd:first-child { padding-left: 14px; }
   .set-acell { display: flex; align-items: center; min-width: 0; padding: 9px 10px 9px 0; border-top: 1px solid var(--sep); }
   .set-aname { gap: 10px; padding-left: 14px; }
-  .set-acell .sel { max-width: 100%; text-overflow: ellipsis; }
+  .set-acell .sel { width: 100%; max-width: 100%; min-width: 0; text-overflow: ellipsis; }
   .set-acell input.ad-inp { width: 100%; height: 30px; padding: 0 10px; border: 0; border-radius: 8px; background: var(--hover); color: var(--fg); font: inherit; }
   .set-acell input.ad-inp:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   .set-afix { grid-column: span 2; color: var(--faint); font-size: 12px; }
   .set-agrid + .set-row { border-top: 1px solid var(--sep); min-height: 40px; }
-  .set-stat { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--muted); }
-  .set-stat i { width: 6px; height: 6px; border-radius: 50%; background: var(--live); }
+  .set-stat { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--muted); white-space: nowrap; }
+  .set-stat i { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--live); }
   .set-stat.off i { background: var(--done); }
   .set-flag { display: flex; gap: 12px; align-items: flex-start; padding: 13px 14px; border-top: 1px solid var(--sep); }
   .set-flag:first-child { border-top: 0; }
@@ -920,8 +966,9 @@ export const APP_HTML = /* html */ `<!doctype html>
   .sel:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   .sel:disabled { color: var(--faint); cursor: default; }
   .sel.ad-sel { max-width: 200px; text-overflow: ellipsis; }
-  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .set-dlg { --set-nav: #191918; --set-card: #20201f; --set-exp: #a995ff; --set-exp-soft: #2a2442; --set-warn: #fbbf24; } }
-  :root[data-theme="dark"] .set-dlg { --set-nav: #191918; --set-card: #20201f; --set-exp: #a995ff; --set-exp-soft: #2a2442; --set-warn: #fbbf24; }
+  .set-acell .sel.ad-sel { max-width: 100%; }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .set-dlg { --set-nav: #16181d; --set-card: #1e2127; --set-exp: #a995ff; --set-exp-soft: #2a2442; --set-warn: #fbbf24; } }
+  :root[data-theme="dark"] .set-dlg { --set-nav: #16181d; --set-card: #1e2127; --set-exp: #a995ff; --set-exp-soft: #2a2442; --set-warn: #fbbf24; }
   @media (max-width: 700px) {
     .set-dlg { flex-direction: column; height: calc(100vh - 32px); }
     .set-nav { width: auto; border-right: 0; border-bottom: 1px solid var(--hair); padding: 12px 12px 8px; }
@@ -967,7 +1014,7 @@ export const APP_HTML = /* html */ `<!doctype html>
     .xtab { max-width: 120px; }
   }
   @media (prefers-reduced-motion: reduce) {
-    .isles, .isl, .isl.enter, .dock .thumb, .dock .m, .hint, .stage, .body > .fb, .cv > .fb, .cbtn .dot.on::after, .xind, .xtab, .xtab .x, .xtab .ti, ul.list a, .gh, .gh .gt svg, .gh .cnt, .gh .br, .gb, ul.list li, ul.list a .rpin, #search, .conn, [data-tip]::after { transition: none !important; animation: none !important; }
+    .isles, .isl, .isl.enter, .dock .thumb, .dock .m, .stage, .body > .fb, .cv > .fb, .cbtn .dot.on::after, .xind, .xtab, .xtab .x, .xtab .ti, ul.list a, .gh, .gh .gn .chev svg, .gh .gn, .gh .cnt, .gh .br, .gb, ul.list li, ul.list a .rpin, .scope, .sact, .sfoot .who, .conn, [data-tip]::after { transition: none !important; animation: none !important; }
   }
 ${ONBOARDING_CSS}
 </style>
@@ -982,14 +1029,16 @@ ${ONBOARDING_CSS}
   <button class="ib tip-end" data-settings aria-label="Settings" data-tip="Settings"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg></button>
 </header>
 <nav id="side" aria-label="Exhibits">
-  <div class="brand" data-tauri-drag-region>
-    <span class="conn" id="conn" hidden></span>
-    <span class="grow" data-tauri-drag-region></span>
-    <button class="ib tip-end" id="searchBtn" aria-label="Search exhibits" aria-expanded="false" aria-controls="search" data-tip="Search (/)"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></svg></button>
-    <button class="ib tip-end" data-settings aria-label="Settings" data-tip="Settings"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg></button>
+  <div class="brand" data-tauri-drag-region><span class="conn" id="conn" hidden></span></div>
+  <div class="sscope" id="sscope" hidden>
+    <button class="scope" id="scopeBtn" aria-haspopup="menu" aria-expanded="false"><span class="rp" id="scopeIcon"></span><span class="st"><span class="t" id="scopeName">All exhibits</span><span class="s" id="scopeSub" hidden></span></span><span class="ud"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 9l4-4 4 4M8 15l4 4 4-4"/></svg></span></button>
   </div>
-  <div id="search"><div class="sin"><label class="sr" for="q">Search exhibits</label><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></svg><input id="q" type="search" placeholder="Find an exhibit" autocomplete="off" spellcheck="false"></div></div>
+  <button class="sact" data-find aria-label="Search exhibits"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></svg><span>Search</span></button>
   <ul class="list" id="list"></ul>
+  <div class="sfoot">
+    <button class="who" id="meBtn" data-settings aria-label="Settings"><span class="me" id="meInit" aria-hidden="true"></span><span id="meName"></span></button>
+    <button class="ib tip-up tip-end" data-settings aria-label="Settings" data-tip="Settings"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg></button>
+  </div>
 </nav>
 <main id="main"></main>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
@@ -1020,6 +1069,12 @@ const I = {
   spark: '<svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg>',
   close: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>',
   x: '<svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" aria-hidden="true"><path d="M2 2l6 6M8 2l-6 6"/></svg>',
+  folder: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>',
+  home: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11l8-6 8 6v8a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z"/></svg>',
+  stack: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l9 5-9 5-9-5z"/><path d="M3 13l9 5 9-5"/></svg>',
+  tick: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>',
+  dots: '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="19" cy="12" r="1.4"/></svg>',
+  hchev: '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 10l5 5 5-5"/></svg>',
   chev: '<svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 4l2.5 2.5L7.5 4"/></svg>',
   pin: '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4h6l-1 6 3 3v2H7v-2l3-3z"/><path d="M12 15v5"/></svg>',
   pinned: '<svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4h6l-1 6 3 3v2H7v-2l3-3z"/><path d="M12 15v5" fill="none"/></svg>',
@@ -1088,6 +1143,8 @@ if (!Array.isArray(prefs.open)) prefs.open = [];
 if (!Array.isArray(prefs.collapsed)) prefs.collapsed = [];
 if (!Array.isArray(prefs.pinned)) prefs.pinned = [];
 if (!prefs.order || typeof prefs.order !== 'object' || Array.isArray(prefs.order)) prefs.order = {};
+if (!Array.isArray(prefs.more)) prefs.more = [];
+if (typeof prefs.scope === 'string' && prefs.scope) state.repoFilter = prefs.scope;
 /** Remembers the board page in view as this exhibit's last page (prefs.lastPage), so it reopens there. */
 function rememberPage(page) {
   if (!state.current || !page || (prefs.lastPage && prefs.lastPage[state.current] === page)) return;
@@ -1365,7 +1422,8 @@ async function loadList() {
   state.exhibits = data.exhibits;
   state.repos = data.repos || [];
   state.contentOrigin = data.contentOrigin;
-  if (state.repoFilter && !state.repos.some((r) => r.path === state.repoFilter)) state.repoFilter = null;
+  if (data.me) state.me = data.me;
+  if (state.repoFilter && state.repoFilter !== LOOSE && !state.repos.some((r) => r.path === state.repoFilter)) state.repoFilter = null;
   renderList();
   paintTabs();
 }
@@ -1398,18 +1456,25 @@ function row(a) {
   return '<li><a href="#/' + esc(a.id) + '" data-id="' + esc(a.id) + '" draggable="false" aria-current="' + (a.id === state.current) + '" title="' + esc(title) + '"' + (away ? ' class="away"' : '') + '><span class="ti">' + (TYPE_ICON[a.type] || '') + '</span><span class="name">' + esc(a.name) + '</span>' +
     '<button class="rpin tip-l" data-pin="' + esc(a.id) + '" aria-label="' + (pinned ? 'Unpin ' : 'Pin ') + esc(a.name) + '" data-tip="' + (pinned ? 'Unpin' : 'Pin') + '" title="">' + (pinned ? I.pinned : I.pin) + '</button></a></li>';
 }
+/** Long groups show their first rows and a "Show N more" row, until it's clicked (remembered per group). */
+const MORE_AT = 8, MORE_SHOW = 6;
 function groupHtml(g) {
-  const open = state.q || state.repoFilter || !prefs.collapsed.includes(g.key);
-  // Folder name and count; the branch slides in over the count on hover.
+  const open = state.q || !prefs.collapsed.includes(g.key);
+  const capped = g.key !== PINNED && !state.q && !state.repoFilter && g.items.length >= MORE_AT && !prefs.more.includes(g.key);
+  const items = capped ? g.items.slice(0, MORE_SHOW) : g.items;
+  const more = capped ? '<li><a class="more" href="#" role="button" data-more="' + esc(g.key) + '"><span class="ti">' + I.dots + '</span><span class="name">Show ' + (g.items.length - MORE_SHOW) + ' more</span></a></li>' : '';
+  const rest = capped ? ' data-rest="' + esc(g.items.slice(MORE_SHOW).map((a) => a.id).join(' ')) + '"' : '';
+  // A quiet label with a chevron folds the group; the branch slides in over the count on hover.
   return '<li class="grp' + (g.key === PINNED ? ' pinned' : '') + (open ? '' : ' shut') + '"><div class="gh">' +
-    '<button class="gn" ' + (g.repo ? 'data-filter="' + esc(g.key) + '"' : 'data-collapse="' + esc(g.key) + '"') + ' title="' + esc(g.tip) + '"><span class="name">' + esc(g.name) + '</span></button>' +
-    '<button class="gt" data-collapse="' + esc(g.key) + '" aria-expanded="' + !!open + '" aria-label="' + (open ? 'Collapse ' : 'Expand ') + esc(g.name) + '">' + I.chev + '</button>' +
+    '<button class="gn" data-collapse="' + esc(g.key) + '" aria-expanded="' + !!open + '" title="' + esc(g.tip) + '"><span class="name">' + esc(g.name) + '</span><span class="chev">' + I.hchev + '</span></button>' +
     '<span class="gm"><span class="cnt">' + g.items.length + '</span>' + (g.repo && g.repo.branch ? '<span class="br" aria-hidden="true">' + I.branch + '<span>' + esc(g.repo.branch) + '</span></span>' : '') + '</span></div>' +
-    '<div class="gb"' + (open ? '' : ' inert') + '><ul data-g="' + esc(g.key) + '">' + (g.items.length ? g.items.map(row).join('') : '<li class="side-empty">No exhibits yet</li>') + '</ul></div></li>';
+    '<div class="gb"' + (open ? '' : ' inert') + '><ul data-g="' + esc(g.key) + '"' + rest + '>' + (g.items.length ? items.map(row).join('') + more : '<li class="side-empty">No exhibits yet</li>') + '</ul></div></li>';
 }
 function renderList() {
   // A drag holds the rows still; it repaints when it lands.
   if (rowDrag && rowDrag.on) { rowDrag.stale = true; return; }
+  paintScope();
+  paintMe();
   paintList();
   numberList();
 }
@@ -1432,7 +1497,7 @@ function paintList() {
   }
   // Pinned exhibits leave their group for Pinned, in the order they were pinned or dragged to.
   const pinnedIds = new Set(prefs.pinned);
-  const pins = arrange(items.filter((a) => pinnedIds.has(a.id) && (!state.repoFilter || repoOf(a) === state.repoFilter)), prefs.pinned);
+  const pins = arrange(items.filter((a) => pinnedIds.has(a.id) && inScope(a)), prefs.pinned);
   const rest = items.filter((a) => !pinnedIds.has(a.id));
   const pinGroup = pins.length ? groupHtml({ key: PINNED, repo: null, name: 'Pinned', tip: 'Exhibits you pinned', items: pins }) : '';
   if (!state.repos.length) {
@@ -1446,9 +1511,9 @@ function paintList() {
       name: g.repo ? g.repo.name : 'Loose',
       tip: g.repo ? g.repo.display + (g.repo.branch ? ' · ' + g.repo.branch : '') : 'Home-store exhibits not made from a repo',
     }));
-    const shown = state.repoFilter ? gs.filter((g) => g.key === state.repoFilter) : gs;
-    list.innerHTML = (state.repoFilter ? '<li class="gfilter"><button data-allrepos>' + I.back + '<span>All repos</span></button></li>' : '') + pinGroup + shown.map(groupHtml).join('') +
-      '<li class="rescan"><button data-rescan title="Look for repos with exhibits in your code folders again">' + I.reload + '<span>Rescan code folders</span></button></li>';
+    const fk = state.repoFilter === LOOSE ? '' : state.repoFilter;
+    const shown = state.repoFilter ? gs.filter((g) => g.key === fk) : gs;
+    list.innerHTML = pinGroup + shown.map(groupHtml).join('') || '<li class="side-empty">No exhibits here yet.</li>';
   }
   // Fold in place so the height can animate; a full repaint would jump.
   list.querySelectorAll('[data-collapse]').forEach((b) => (b.onclick = () => {
@@ -1458,28 +1523,108 @@ function paintList() {
     if (shut) prefs.collapsed.push(k); else prefs.collapsed.splice(i, 1);
     savePrefs();
     const grp = b.closest('.grp');
-    const name = grp.querySelector('.gn .name').textContent;
     grp.classList.toggle('shut', shut);
     grp.querySelector('.gb').inert = shut;
-    const gt = grp.querySelector('.gt');
-    gt.setAttribute('aria-expanded', String(!shut));
-    gt.setAttribute('aria-label', (shut ? 'Expand ' : 'Collapse ') + name);
+    b.setAttribute('aria-expanded', String(!shut));
     numberList();
   }));
-  list.querySelectorAll('[data-filter]').forEach((b) => (b.onclick = () => { state.repoFilter = state.repoFilter === b.dataset.filter ? null : b.dataset.filter; renderList(); }));
-  const all = list.querySelector('[data-allrepos]');
-  if (all) all.onclick = () => { state.repoFilter = null; renderList(); };
-  const rs = list.querySelector('[data-rescan]');
-  if (rs) rs.onclick = async () => {
-    rs.disabled = true;
-    rs.lastChild.textContent = 'Looking…';
-    try {
-      const out = await post('/api/repos/rescan', {});
-      state.exhibits = out.exhibits; state.repos = out.repos || [];
-      toast(out.added ? 'Found ' + out.added + ' more repo' + (out.added === 1 ? '' : 's') + ' with exhibits' : 'No new repos with exhibits');
-    } catch (e) { toast('Could not rescan: ' + e.message); }
+  list.querySelectorAll('[data-more]').forEach((b) => (b.onclick = (e) => {
+    e.preventDefault();
+    if (!prefs.more.includes(b.dataset.more)) prefs.more.push(b.dataset.more);
+    savePrefs();
     renderList();
+  }));
+}
+
+// ---- scope: the card on top picks which exhibits the sidebar shows (all, one repo, or Loose)
+const LOOSE = '#loose';
+function inScope(a) {
+  const f = state.repoFilter;
+  if (!f) return true;
+  const r = repoOf(a);
+  const known = !!r && state.repos.some((x) => x.path === r);
+  return f === LOOSE ? !known : known && r === f;
+}
+function paintScope() {
+  const box = $('#sscope');
+  box.hidden = !state.repos.length;
+  const f = state.repoFilter;
+  const repo = f && f !== LOOSE ? state.repos.find((r) => r.path === f) : null;
+  $('#scopeIcon').innerHTML = f === LOOSE ? I.home : I.folder;
+  $('#scopeName').textContent = repo ? repo.name : f === LOOSE ? 'Loose' : 'All exhibits';
+  const sub = $('#scopeSub');
+  sub.hidden = !(repo && repo.branch);
+  sub.innerHTML = repo && repo.branch ? I.branch + '<span>' + esc(repo.branch) + '</span>' : '';
+  $('#scopeBtn').title = repo ? repo.display + (repo.branch ? ' · ' + repo.branch : '') : f === LOOSE ? 'Exhibits in your home folder, not made from a repo' : 'Every exhibit, grouped by repo';
+}
+let scopeMenu = null;
+function closeScope(focus) {
+  if (!scopeMenu) return;
+  scopeMenu.remove();
+  scopeMenu = null;
+  $('#scopeBtn').setAttribute('aria-expanded', 'false');
+  if (focus) $('#scopeBtn').focus();
+}
+function setScope(f) {
+  state.repoFilter = f || null;
+  prefs.scope = state.repoFilter;
+  savePrefs();
+  renderList();
+}
+function openScope() {
+  closeScope();
+  const count = (key) => state.exhibits.filter((a) => { const r = repoOf(a); const known = !!r && state.repos.some((x) => x.path === r); return key === LOOSE ? !known : known && r === key; }).length;
+  const cur = state.repoFilter || '';
+  const item = (key, icon, name, n) => '<button role="menuitemradio" aria-checked="' + (cur === key) + '" data-scope="' + esc(key) + '">' + icon + '<span>' + esc(name) + '</span><span class="k">' + (cur === key ? I.tick : n) + '</span></button>';
+  const loose = count(LOOSE);
+  const m = document.createElement('div');
+  m.className = 'menu';
+  m.setAttribute('role', 'menu');
+  m.innerHTML = '<div class="mh">Show exhibits from</div>' + item('', I.stack, 'All exhibits', state.exhibits.length) + '<div class="sepl" role="separator"></div>' +
+    state.repos.map((r) => item(r.path, I.folder, r.name, count(r.path))).join('') + (loose ? item(LOOSE, I.home, 'Loose', loose) : '') +
+    '<div class="sepl" role="separator"></div><button role="menuitem" data-rescan>' + I.reload + '<span>Rescan code folders</span></button>';
+  $('#sscope').appendChild(m);
+  scopeMenu = m;
+  $('#scopeBtn').setAttribute('aria-expanded', 'true');
+  m.onclick = (ev) => {
+    const b = ev.target.closest('button');
+    if (!b) return;
+    if (b.dataset.rescan != null) return rescan(b);
+    closeScope(true);
+    setScope(b.dataset.scope);
   };
+  m.onkeydown = (ev) => {
+    const bs = [...m.querySelectorAll('button')];
+    const i = bs.indexOf(document.activeElement);
+    if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') { ev.preventDefault(); bs[(i + (ev.key === 'ArrowDown' ? 1 : bs.length - 1)) % bs.length].focus(); }
+    if (ev.key === 'Tab') closeScope();
+  };
+  (m.querySelector('[aria-checked="true"]') || m.querySelector('button')).focus({ preventScroll: true });
+}
+async function rescan(b) {
+  b.disabled = true;
+  b.querySelector('span').textContent = 'Looking…';
+  try {
+    const out = await post('/api/repos/rescan', {});
+    state.exhibits = out.exhibits; state.repos = out.repos || [];
+    if (state.repoFilter && state.repoFilter !== LOOSE && !state.repos.some((r) => r.path === state.repoFilter)) state.repoFilter = null;
+    toast(out.added ? 'Found ' + out.added + ' more repo' + (out.added === 1 ? '' : 's') + ' with exhibits' : 'No new repos with exhibits');
+  } catch (e) { toast('Could not rescan: ' + e.message); }
+  closeScope(true);
+  renderList();
+}
+$('#scopeBtn').onclick = () => (scopeMenu ? closeScope() : openScope());
+document.addEventListener('pointerdown', (e) => { if (scopeMenu && !$('#sscope').contains(e.target)) closeScope(); }, true);
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape' || !scopeMenu) return;
+  e.stopImmediatePropagation();
+  closeScope(true);
+}, true);
+function paintMe() {
+  const n = state.me || '';
+  $('#meName').textContent = n;
+  $('#meInit').textContent = (n.trim().charAt(0) || '·').toUpperCase();
+  $('#meBtn').hidden = !n;
 }
 
 // ---- pinning: the pin at a row's end, or the row's context menu
@@ -1651,14 +1796,16 @@ function rowUp(e) {
       prefs.pinned = putBefore(prefs.pinned, id, d.pin < d.pinIds.length ? d.pinIds[d.pin] : null);
       savePrefs();
     } else if (d.to !== d.from) {
-      const ids = d.lis.map((x) => x.firstElementChild.dataset.id);
-      const rest = ids.filter((x) => x !== id);
-      const before = d.to < rest.length ? rest[d.to] : null;
+      // Rows behind "Show N more" keep their place after the ones in view.
+      const hidden = (d.ul.dataset.rest || '').split(' ').filter(Boolean);
+      const ids = d.lis.map((x) => x.firstElementChild.dataset.id).concat(hidden);
+      const rest = d.lis.map((x) => x.firstElementChild.dataset.id).filter((x) => x !== id);
+      const before = d.to < rest.length ? rest[d.to] : hidden[0] || null;
       if (d.key === PINNED) prefs.pinned = putBefore(prefs.pinned, id, before);
       else prefs.order[d.key] = putBefore(ids, id, before);
       savePrefs();
       // Move the row itself so nothing repaints: drop the shifts and put it in its new place in one frame.
-      if (d.li.isConnected) d.ul.insertBefore(d.li, before ? d.lis.find((x) => x.firstElementChild.dataset.id === before) : null);
+      if (d.li.isConnected) { const more = d.ul.querySelector('a.more'); d.ul.insertBefore(d.li, (before && d.lis.find((x) => x.firstElementChild.dataset.id === before)) || (more ? more.parentElement : null)); }
     }
     d.list.classList.add('settle');
     d.lis.forEach((x) => { x.style.transform = ''; x.style.transition = ''; });
@@ -2525,8 +2672,6 @@ function editDockHtml() {
 }
 /** Moves the dock's thumb to the active mode in place, so it glides. */
 function paintDock() {
-  const isles = $('#isles');
-  if (isles) isles.classList.toggle('commenting', activeMode() === 'comment' && !readOnly() && !state.edit && state.tab !== 'history');
   const dock = document.querySelector('#isles .dock:not(.bar)');
   if (!dock) return;
   const a = activeMode();
@@ -2537,6 +2682,8 @@ function paintDock() {
   th.style.transform = 'translateX(' + Math.max(i, 0) * 38 + 'px)';
   th.style.opacity = i < 0 ? '0' : '';
   th.classList.toggle('c', a === 'comment');
+  const play = dock.querySelector('[data-mode="play"]');
+  if (play) play.classList.toggle('part', isCanvas() && cv.tool !== 'play' && !!cv.live);
 }
 function setMode(m) {
   if (isCanvas()) return setTool(m);
@@ -2547,10 +2694,9 @@ function setMode(m) {
 function barHtml() {
   const isle = (cls, inner, label) => inner ? '<div class="isl ' + cls + '" role="toolbar" aria-label="' + label + '">' + inner + '</div>' : '';
   const fb = state.tab === 'comments';
-  const commenting = activeMode() === 'comment' && !readOnly() && !state.edit && state.tab !== 'history';
-  return '<div class="isles cv-ui' + (fb ? ' fbon' : '') + (commenting ? ' commenting' : '') + '" id="isles">' +
+  return '<div class="isles cv-ui' + (fb ? ' fbon' : '') + '" id="isles">' +
     isle('tl', whereHtml(), 'Version') + isle('tc', showHtml(), 'Show') + (fb ? '' : isle('tr' + (state.edit ? ' dim' : ''), talkHtml(), 'Comments')) + isle('br', viewHtml(), 'View') +
-    '<div class="hint" aria-hidden="true"><i></i>' + (isCanvas() ? 'Click a board, or empty space for new artboards' : 'Click anything to comment') + '<kbd>Esc</kbd></div>' + dockHtml() + '</div>';
+    dockHtml() + '</div>';
 }
 /** Agent replies in open threads that came in since you last had the comments open. */
 let seen = {};
@@ -3026,9 +3172,10 @@ function planRow(t) {
   const stop = readOnly() ? '' : '<button class="pf-x" type="button" data-stopplan="' + esc(pl.id) + '">Stop</button>';
   return '<div class="pg working" role="status">' + avatarHtml({ kind: 'agent', name: pl.agent }) + '<div class="pgb"><span class="st">' + esc(s.text) + '</span>' + (pl.summary ? '<span class="pg-note">' + esc(pl.summary) + '</span>' : '') + '</div>' + stop + '</div>';
 }
-/** Agent replies the person unfolded, by thread id + message index. */
+/** Long comments the person unfolded, by thread id + message index. */
 const unfolded = new Set();
-function isLong(m) { return m.author.kind === 'agent' && (m.body.length > 280 || m.body.split('\\n').length > 6); }
+/** Any long comment folds, a person's or an agent's, and always with Show more. */
+function isLong(m) { return m.body.length > 280 || m.body.split('\\n').length > 6; }
 function msgsHtml(t, from, arriveFrom) {
   return t.messages.slice(from).map((m, j) => {
     const i = from + j, prev = t.messages[i - 1];
@@ -3291,7 +3438,7 @@ async function setStatus(id, status) {
 }
 
 // ---- canvas -------------------------------------------------------------------
-const cv = { id: null, page: null, z: 1, tx: 0, ty: 0, tool: 'select', fitted: {}, act: null, stale: false, space: false, sel: null, live: null, pop: null, menu: null, located: {}, asked: {}, plans: {}, ctl: {}, ctlMenu: null, focus: null };
+const cv = { id: null, page: null, z: 1, tx: 0, ty: 0, tool: 'select', fitted: {}, act: null, stale: false, space: false, sel: null, live: null, pop: null, menu: null, located: {}, asked: {}, plans: {}, ctl: {}, inter: {}, ctlMenu: null, focus: null };
 /** Where a pin sits on its artboard: its stored point, else where its element was found in the board (see locatePins). */
 function pinAt(a) {
   if (typeof a.x === 'number' && typeof a.y === 'number') return { x: a.x, y: a.y };
@@ -3333,7 +3480,7 @@ function canvasHtml() {
 
 function mountCanvas() {
   const el = $('#cv');
-  if (cv.id !== state.current) { cv.id = state.current; cv.page = (prefs.lastPage || {})[state.current] || null; cv.fitted = {}; cv.sel = null; cv.live = null; cv.pop = null; cv.plans = {}; cv.ctl = {}; cv.ctlMenu = null; cv.focus = null; }
+  if (cv.id !== state.current) { cv.id = state.current; cv.page = (prefs.lastPage || {})[state.current] || null; cv.fitted = {}; cv.sel = null; cv.live = null; cv.pop = null; cv.plans = {}; cv.ctl = {}; cv.inter = {}; cv.ctlMenu = null; cv.focus = null; }
   cv.page = pickPage(state.detail.canvas.pages, cv.page);
   cv.menu = null;
   el.addEventListener('wheel', onWheel, { passive: false });
@@ -3465,15 +3612,17 @@ function paintCanvas() {
     node.classList.toggle('sel', cv.sel === b.id && cv.live !== b.id);
     node.classList.toggle('live', cv.live === b.id);
     node.classList.toggle('static', b.mode === 'static');
+    node.classList.toggle('inert', !isInteractive(b));
     node.classList.toggle('focus', !!cv.focus && cv.focus.board === b.id);
     // Interactive boards say so by their name, at rest too.
-    node.querySelector('.ab-label').innerHTML = (b.mode === 'static' ? '' : '<span class="ab-lv" title="Interactive: press Interact or double-click to use it">' + CTL_ICON.click + '</span>') + esc(b.name);
+    node.querySelector('.ab-label').innerHTML = (!isInteractive(b) ? '' : '<span class="ab-lv" title="Interactive: press Interact or double-click to use it">' + CTL_ICON.click + '</span>') + esc(b.name);
     paintTools(node, b);
   }
   world.querySelectorAll('.ab').forEach((n) => { if (!keep.has(n.dataset.board)) n.remove(); });
   paintPins();
   paintPlans();
   paintFocus();
+  paintDock();
   applyTransform();
 }
 
@@ -3522,6 +3671,13 @@ const CTL_ICON = {
 /** Declared controls that fit before the rest fold into More. */
 const CTL_SHOWN = 5;
 
+/** Does this board's content take clicks or typing? Declared in canvas.json, else what the board's
+ *  page showed (buttons, fields, links), else no. Controls alone don't make a board interactive. */
+function isInteractive(b) {
+  if (!b || b.mode === 'static') return false;
+  if (typeof b.interactive === 'boolean') return b.interactive;
+  return !!cv.inter[b.id];
+}
 function boardControls(b) {
   const list = b.controls || currentPage().controls || [];
   return list.map((c) => (typeof c === 'string' ? STOCK_CTL[c] : c)).filter(Boolean);
@@ -3534,7 +3690,7 @@ function ctlLook(c, s, boardId) {
   let icon = c.icon, label = c.label, on = false;
   if (c.id === 'pause') { on = s.paused; icon = on ? 'play' : 'pause'; label = on ? 'Play' : 'Pause'; }
   else if (c.id === 'theme') { const dark = s.theme ? s.theme === 'dark' : s.dark; on = !!s.theme; icon = dark ? 'sun' : 'moon'; label = dark ? 'Light' : 'Dark'; }
-  else if (c.id === 'interact') { on = cv.live === boardId; label = on ? 'Stop interacting' : 'Interact'; }
+  else if (c.id === 'interact') { on = cv.live === boardId || cv.tool === 'play'; label = on ? 'Stop interacting' : 'Interact'; }
   else if (c.toggle) on = !!s.toggles[c.id];
   return { icon, label, on };
 }
@@ -3560,37 +3716,70 @@ function menuRow(c, s, boardId, cls) {
   return '<button role="menuitem" class="' + cls + (on ? ' on' : '') + '"' + at + '>' + ((icon && CTL_ICON[icon]) || '<i></i>') + esc(label) + '</button>';
 }
 /** The island above a board: its declared controls, then Interact and Expand. */
-function toolsHtml(b) {
+function toolsHtml(b, fit) {
   const s = ctlState(b.id);
   const ctls = boardControls(b);
   const cut = ctls.length > CTL_SHOWN ? CTL_SHOWN - 1 : ctls.length;
-  const view = (b.mode === 'static' ? [] : [{ id: 'interact', label: 'Interact', icon: 'click', toggle: true }]).concat([{ id: 'expand', label: 'Expand', icon: 'maximize' }]);
+  const n = Math.min(cut, fit == null ? cut : fit);
+  const view = (!isInteractive(b) ? [] : [{ id: 'interact', label: 'Interact', icon: 'click', toggle: true }]).concat([{ id: 'expand', label: 'Expand', icon: 'maximize' }]);
   let html = '', stock = null;
-  ctls.slice(0, cut).forEach((c) => {
+  ctls.slice(0, cut).forEach((c, i) => {
     const isStock = !!STOCK_CTL[c.id];
-    if (stock === true && !isStock) html += '<span class="sep abi"></span>';
+    const out = i >= n ? ' out' : '';
+    if (stock === true && !isStock) html += '<span class="sep abi' + out + '"></span>';
     stock = isStock;
-    html += '<span class="abi">' + ctlHtml(c, s, b.id) + '</span>';
+    html += '<span class="abi' + out + '" data-i="' + i + '">' + ctlHtml(c, s, b.id) + '</span>';
   });
-  if (cut) html += '<span class="sep abi"></span>';
+  if (n) html += '<span class="sep abi"></span>';
   html += view.map((c) => '<span class="abi">' + ctlHtml(c, s, b.id) + '</span>').join('');
   // More holds what didn't fit; when the board is too small on screen it holds everything.
-  const rows = ctls.map((c, i) => menuRow(c, s, b.id, i < cut ? 'fit' : 'over')).join('') + '<hr class="fit">' + view.map((c) => menuRow(c, s, b.id, 'fit')).join('');
+  const rows = ctls.map((c, i) => menuRow(c, s, b.id, i < n ? 'fit' : 'over')).join('') + '<hr class="fit">' + view.map((c) => menuRow(c, s, b.id, 'fit')).join('');
   const open = cv.ctlMenu === b.id;
-  html += '<span class="abmore' + (cut < ctls.length ? ' has' : '') + '"><button class="abt" data-ctl-more="' + esc(b.id) + '" data-tip="More" aria-label="More" aria-expanded="' + open + '">' + CTL_ICON.more + '</button>' +
+  html += '<span class="abmore' + (n < ctls.length ? ' has' : '') + '"><button class="abt" data-ctl-more="' + esc(b.id) + '" data-tip="More" aria-label="More" aria-expanded="' + open + '">' + CTL_ICON.more + '</button>' +
     (open ? '<div class="abm" role="menu">' + rows + '</div>' : '') + '</span>';
   return html;
 }
 function paintTools(node, b) {
   const tools = node.querySelector('.ab-tools');
-  const html = toolsHtml(b);
-  if (tools.dataset.html !== html) { tools.innerHTML = html; tools.dataset.html = html; node.style.setProperty('--tw', tools.offsetWidth + 'px'); }
+  const full = toolsHtml(b);
+  if (tools.dataset.html !== full) {
+    // Measure every piece once, all shown, so zooming only does arithmetic.
+    tools.dataset.html = full;
+    tools.innerHTML = full;
+    node.classList.remove('tight');
+    const more = tools.querySelector('.abmore');
+    more.classList.add('has');
+    const ow = (x) => (x ? x.offsetWidth : 0);
+    const items = [...tools.querySelectorAll('.abi[data-i]')];
+    node._tw = {
+      items: items.map((x) => ow(x.firstElementChild) + 1 + (x.previousElementSibling && x.previousElementSibling.classList.contains('sep') ? 7 : 0)),
+      view: [...tools.querySelectorAll('.abi:not([data-i]):not(.sep)')].reduce((t, x) => t + ow(x.firstElementChild) + 1, 0),
+      more: ow(more) + 1,
+    };
+    node._fit = null;
+  }
   fitTools(node, b);
 }
-/** A board too small on screen to hold its island folds everything into More. */
+/** The island's size on screen: a little smaller below 100% zoom, about 12% larger at 100% and growing above it
+ *  (up to 1.4x), so it stays in proportion with the board without ever getting huge. */
+function toolsScale() { return Math.max(0.78, Math.min(1.4, 0.6 + 0.52 * cv.z)); }
+/** Declared controls fold into More one at a time as the board gets small on screen, and
+ *  come back as you zoom in. Too small for even Interact and Expand: everything folds. */
 function fitTools(node, b) {
-  const tw = parseFloat(node.style.getPropertyValue('--tw')) || 0;
-  node.classList.toggle('tight', b.width * cv.z < tw + 72);
+  const m = node._tw;
+  if (!m) return;
+  const k = toolsScale();
+  const room = Math.min(b.width * cv.z - 88, b.width * cv.z * 0.6) / k; // the name keeps at least 40%
+  const all = boardControls(b).length;
+  const width = (n) => 2 + m.view + m.items.slice(0, n).reduce((t, x) => t + x, 0) + (n ? 7 : 0) + (n < all ? m.more : 0);
+  let n = m.items.length;
+  while (n > 0 && width(n) > room) n--;
+  const tight = width(n) > room;
+  node.classList.toggle('tight', tight);
+  node.style.setProperty('--tk', k);
+  node.style.setProperty('--lk', Math.max(1, k)); // the name grows with the island, never shrinks
+  node.style.setProperty('--tw', (tight ? 2 + m.more : width(n)) + 'px');
+  if (node._fit !== n) { node._fit = n; node.querySelector('.ab-tools').innerHTML = toolsHtml(b, n); }
 }
 function sendControl(boardId, id, value) {
   const f = $('#world [data-board="' + CSS.escape(boardId) + '"] iframe');
@@ -3608,7 +3797,11 @@ function restoreControls(boardId) {
 function pressControl(boardId, id, v, all) {
   const b = currentPage().artboards.find((x) => x.id === boardId);
   if (!b) return;
-  if (id === 'interact') { cv.live = cv.live === boardId ? null : boardId; cv.sel = boardId; return paintCanvas(); }
+  if (id === 'interact') {
+    // With the dock's Interact on, every interactive board is in use: stopping one stops them all.
+    if (cv.tool === 'play') return setTool('select');
+    cv.live = cv.live === boardId ? null : boardId; cv.sel = boardId; return paintCanvas();
+  }
   if (id === 'expand') return expandBoard(boardId);
   const s = ctlState(boardId);
   const c = boardControls(b).find((x) => x.id === id);
@@ -3648,17 +3841,27 @@ function expandBoard(id, fill) {
   cv.focus.board = id;
   cv.focus.fill = fill === undefined ? !!cv.focus.fill : fill;
   cv.sel = id;
-  cv.live = b.mode === 'static' ? null : id;
+  cv.live = isInteractive(b) ? id : null;
   cv.ctlMenu = null;
   paintCanvas();
   animateView(focusView(b));
 }
 function focusView(b) {
   const r = $('#cv').getBoundingClientRect();
-  // Clear of the bar on top and the mode dock at the bottom.
-  const top = 60, pad = 24, bottom = 76;
+  // Clear of the bar on top, and of the mode dock at the bottom when the board shows it.
+  const top = 60, pad = 24, bottom = isInteractive(b) ? 76 : 24;
   const z = Math.min(4, cv.focus.fill ? (r.width - pad * 2) / b.width : Math.min((r.width - pad * 2) / b.width, (r.height - top - bottom) / b.height));
   return { z, tx: (r.width - b.width * z) / 2 - b.x * z, ty: (cv.focus.fill ? top : top + (r.height - top - bottom - b.height * z) / 2) - b.y * z };
+}
+/** Expand pins the board: in Fill, the wheel scrolls through a board taller than the screen,
+ *  and that's the only way it moves. Returns the allowed range for cv.ty. */
+function focusScroll() {
+  const b = cv.focus && currentPage().artboards.find((x) => x.id === cv.focus.board);
+  if (!b || !cv.focus.fill) return null;
+  const r = $('#cv').getBoundingClientRect();
+  const top = 60, bottom = isInteractive(b) ? 76 : 24;
+  const max = top - b.y * cv.z, min = Math.min(max, r.height - bottom - (b.y + b.height) * cv.z);
+  return { min, max };
 }
 function collapseBoard(quiet) {
   if (!cv.focus) return;
@@ -3675,6 +3878,7 @@ function paintFocus() {
   const b = cv.focus && page.artboards.find((x) => x.id === cv.focus.board);
   if (cv.focus && !b) { cv.focus = null; cv.live = null; }
   el.classList.toggle('focusing', !!b);
+  el.classList.toggle('fx-int', !!b && isInteractive(b));
   let bar = $('#fxbar');
   if (!b) { if (bar) bar.remove(); return; }
   if (!bar) { bar = document.createElement('div'); bar.id = 'fxbar'; bar.className = 'fxbar cv-ui'; el.appendChild(bar); bar.addEventListener('click', onFocusClick); }
@@ -4123,8 +4327,13 @@ function placePop(node, at) {
   const w = node.offsetWidth;
   let x = at.x + 22;
   if (x + w > right) x = at.x - w - 10;
-  node.style.left = Math.max(8, Math.min(right - w, x)) + 'px';
-  node.style.top = Math.max(8, Math.min(r.height - node.offsetHeight - 8, at.y - 34)) + 'px';
+  const left = Math.max(8, Math.min(right - w, x));
+  node.style.left = left + 'px';
+  // Keep the Reply box clear of the tool dock along the bottom edge.
+  const dock = $('#isles .dock');
+  const dr = dock && dock.getBoundingClientRect();
+  const under = dr && dr.height && dr.right > r.left + left && dr.left < r.left + left + w ? dr.top - r.top - 8 : r.height - 8;
+  node.style.top = Math.max(8, Math.min(under - node.offsetHeight, at.y - 34)) + 'px';
 }
 function paintPop() {
   const host = $('#pop');
@@ -4175,8 +4384,17 @@ function paintPop() {
   }
   placePop(node, target.at);
   const th = host.querySelector('.thread');
-  // Keep the reader's place on live repaints; follow new messages when they were at the bottom.
-  if (th) th.scrollTop = fresh ? 0 : pinned && seen != null && t.messages.length > seen ? th.scrollHeight : scroll;
+  // A thread opens on its newest message, right above Reply. Live repaints keep the reader's place
+  // and follow new messages when they were at the bottom.
+  if (th) {
+    th.scrollTop = fresh ? th.scrollHeight : pinned && seen != null && t.messages.length > seen ? th.scrollHeight : scroll;
+    const edges = () => {
+      th.classList.toggle('cvth-up', th.scrollTop > 2);
+      th.classList.toggle('cvth-down', th.scrollHeight - th.scrollTop - th.clientHeight > 2);
+    };
+    th.onscroll = edges;
+    edges();
+  }
   wireMore(host, paintPop);
   wireSay(host);
   host.querySelectorAll('[data-status]').forEach((b) => (b.onclick = () => setStatus(b.dataset.t, b.dataset.status)));
@@ -4227,6 +4445,7 @@ function fit() {
 }
 
 function zoomAt(factor, cx, cy) {
+  if (cv.focus) return;
   const z = Math.max(0.05, Math.min(4, cv.z * factor));
   const wx = (cx - cv.tx) / cv.z, wy = (cy - cv.ty) / cv.z;
   cv.z = z;
@@ -4235,6 +4454,19 @@ function zoomAt(factor, cx, cy) {
   applyTransform();
 }
 
+/** Esc on a Board, innermost first: a menu, the comment popover, a control's menu, the comment
+ * tool (back to select and move), an expanded board, Interact, then the selection. */
+function canvasEscape() {
+  if (cv.menu) { cv.menu = null; return paintMenus(); }
+  if (cv.pop) return closePop();
+  if (cv.ctlMenu) { cv.ctlMenu = null; return paintCanvas(); }
+  if (cv.tool === 'comment') return setTool('select');
+  if (cv.focus) return collapseBoard();
+  if (cv.tool === 'play') return setTool('select');
+  if (cv.live) { cv.live = null; return paintCanvas(); }
+  cv.sel = null;
+  return paintCanvas();
+}
 function setTool(t) {
   cv.tool = t;
   // An expanded board stays in use; anywhere else a tool change ends Interact.
@@ -4251,7 +4483,15 @@ function setTool(t) {
 
 function onWheel(e) {
   if (e.target.closest('.fb, .menu')) return;
+  // The comment popover scrolls its own thread: leave the wheel to it. Pinch still must not zoom the page.
+  if (e.target.closest('.cv-pop')) { if (e.ctrlKey || e.metaKey) e.preventDefault(); return; }
   e.preventDefault();
+  if (cv.focus) {
+    // Pinned: no zoom, no sideways; Fill scrolls a tall board.
+    const sc = !(e.ctrlKey || e.metaKey) && focusScroll();
+    if (sc) { cv.ty = Math.max(sc.min, Math.min(sc.max, cv.ty - e.deltaY)); applyTransform(); }
+    return;
+  }
   const r = $('#cv').getBoundingClientRect();
   if (e.ctrlKey || e.metaKey) zoomAt(Math.exp(-e.deltaY * 0.01), e.clientX - r.left, e.clientY - r.top);
   else { cv.tx -= e.deltaX; cv.ty -= e.deltaY; applyTransform(); }
@@ -4303,6 +4543,8 @@ function onDown(e) {
   if (pin) { openThread(pin.dataset.thread); return; }
   if (e.target.closest('.pf.failed button, .acur .pill')) return;
   const board = boardAt(e.target);
+  // Expand pins the board: the space around it doesn't drag.
+  if (cv.focus && (cv.space || e.button === 1 || !board)) { closePop(); return; }
   if (cv.space || e.button === 1 || !board) {
     // In comment mode a click (not a drag) on empty space places a comment there.
     const click = !board && !cv.space && e.button === 0 && cv.tool === 'comment' && !e.target.closest('.pf');
@@ -4376,7 +4618,7 @@ async function onUp() {
 function onDouble(e) {
   if (cv.tool !== 'select' || e.target.closest('.cv-ui, .fb, .pin, .ab-label')) return;
   const board = boardAt(e.target);
-  if (!board || board.mode === 'static') return;
+  if (!isInteractive(board)) return;
   cv.live = board.id;
   cv.sel = board.id;
   paintCanvas();
@@ -4469,12 +4711,14 @@ document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') { const c = document.querySelector('[data-edcancel]'); if (c) c.click(); }
     return;
   }
-  if (e.target.closest('textarea, input, select')) return;
+  // A native select (the comment type picker) keeps focus after use; Esc still belongs to the viewer.
+  if (e.key === 'Escape' && e.target.tagName === 'SELECT') e.target.blur();
+  else if (e.target.closest('textarea, input, select')) return;
   if (e.key === 'Escape' && cv.menu === 'agents' && cv.ownerOpen) { cv.ownerOpen = false; return paintMenus(); }
   if (e.key === 'Escape' && cv.menu) { cv.menu = null; return paintMenus(); }
   const k = e.key.toLowerCase();
   if (k === '/' && horizontal()) { e.preventDefault(); togglePicker(true); return; }
-  if (k === '/' && !$('#cv')) { e.preventDefault(); $('#search').classList.add('on'); $('#searchBtn').setAttribute('aria-expanded', 'true'); $('#q').focus(); return; }
+  if (k === '/' && !$('#cv')) { e.preventDefault(); togglePicker(true); return; }
   if (!$('#cv')) {
     if (!$('#frame') || e.metaKey || e.ctrlKey || e.altKey) return;
     if (e.shiftKey && (k === '!' || k === '1')) return fitView(false);
@@ -4489,20 +4733,14 @@ document.addEventListener('keydown', (e) => {
   }
   // ⇧⌘E: export the selected board, or the whole page when none is selected.
   if (k === 'e' && e.shiftKey && (e.metaKey || e.ctrlKey)) { e.preventDefault(); return exportPng(cv.sel || undefined); }
+  if (cv.focus && k !== 'escape' && (k === ' ' || k === '=' || k === '+' || k === '-' || (e.shiftKey && (k === ')' || k === '0')))) { e.preventDefault(); return; }
+  if (cv.focus && e.shiftKey && (k === '!' || k === '1')) return expandBoard(cv.focus.board, false);
   if (k === ' ') { if (!cv.space) { cv.space = true; $('#cv').classList.add('space'); } e.preventDefault(); return; }
   if (e.shiftKey && (k === '!' || k === '1')) return fit();
   if (e.shiftKey && (k === ')' || k === '0')) return zoomCmd('100');
   if (k === '=' || k === '+') return zoomCmd('in');
   if (k === '-') return zoomCmd('out');
-  if (k === 'escape') {
-    if (cv.menu) { cv.menu = null; return paintMenus(); }
-    if (cv.pop) return closePop();
-    if (cv.ctlMenu) { cv.ctlMenu = null; return paintCanvas(); }
-    if (cv.focus) return collapseBoard();
-    if (cv.live) { cv.live = null; return paintCanvas(); }
-    cv.sel = null;
-    return paintCanvas();
-  }
+  if (k === 'escape') return canvasEscape();
   if (e.metaKey || e.ctrlKey || e.altKey) return;
   if (k === 'v') setTool('select');
   if (k === 'c') setTool('comment');
@@ -4514,15 +4752,20 @@ document.addEventListener('pointerdown', (e) => {
 });
 $('#addTab').onclick = () => togglePicker(true);
 $('#addTab').dataset.tip = 'Open an exhibit   ' + MOD + 'K';
-document.querySelectorAll('[data-find]').forEach((b) => (b.dataset.tip = 'Search   ' + MOD + 'K'));
+document.querySelectorAll('#top [data-find]').forEach((b) => (b.dataset.tip = 'Search   ' + MOD + 'K'));
 document.querySelectorAll('[data-find]').forEach((b) => (b.onclick = () => togglePicker(true)));
 document.querySelectorAll('[data-settings]').forEach((b) => (b.onclick = () => openSettings()));
 
-$('#searchBtn').onclick = () => { const s = $('#search'); const on = s.classList.toggle('on'); $('#searchBtn').setAttribute('aria-expanded', String(on)); if (on) $('#q').focus(); else { $('#q').value = ''; state.q = ''; renderList(); } };
-$('#q').oninput = (e) => { state.q = e.target.value; renderList(); };
-$('#q').onkeydown = (e) => { if (e.key === 'Escape') $('#searchBtn').onclick(); };
 window.addEventListener('hashchange', () => { const h = readHash(); if (h.id !== state.current || h.version !== state.version || h.tab !== state.tab) select(h.id, h.version, h.tab); });
-window.addEventListener('resize', () => { if ($('#cv')) applyTransform(); if (state.pick) paintPick(); });
+window.addEventListener('resize', () => {
+  if ($('#cv')) {
+    // An expanded board stays fitted to the window.
+    const b = cv.focus && currentPage().artboards.find((x) => x.id === cv.focus.board);
+    if (b) Object.assign(cv, focusView(b));
+    applyTransform();
+  }
+  if (state.pick) paintPick();
+});
 
 // ---- element picking inside exhibit frames ------------------------------------------
 function inspectMode(frame) {
@@ -4606,6 +4849,11 @@ window.addEventListener('message', (e) => {
     state.pdf = { count: Math.max(0, Number(m.count) || 0), current: Math.max(1, Number(m.current) || 1) };
     return paintPdfPages();
   }
+  if (m.type === 'interactive') {
+    const ab = frame.id !== 'frame' && frame.closest('.ab');
+    if (ab && cv.inter[ab.dataset.board] !== !!m.value) { cv.inter[ab.dataset.board] = !!m.value; paintCanvas(); }
+    return;
+  }
   if (m.type === 'ready') {
     frame.contentWindow.postMessage(Object.assign({ arteffect: 1, type: 'mode' }, inspectMode(frame)), '*');
     // A board's page (re)loaded: ask it again where its pinned elements are.
@@ -4616,7 +4864,8 @@ window.addEventListener('message', (e) => {
       // A fresh page reports its own state again; forget what the last one said.
       const stale = Object.keys(s.disabled).length > 0;
       s.disabled = {};
-      if (s.dark !== !!m.dark || stale) { s.dark = !!m.dark; paintCanvas(); }
+      const id = ab.dataset.board, took = !!m.interactive;
+      if (s.dark !== !!m.dark || stale || cv.inter[id] !== took) { s.dark = !!m.dark; cv.inter[id] = took; paintCanvas(); }
       restoreControls(ab.dataset.board);
     }
     return sendPins();
@@ -4654,8 +4903,8 @@ window.addEventListener('message', (e) => {
     if (m.key === 'find') return togglePicker();
     if (/^tab[1-9]$/.test(m.key)) return goTab(Number(m.key.slice(3)));
     // Esc inside a board the viewer is letting you use (Interact or Expand), that the board didn't take for itself.
-    if (m.key === 'board-escape') { if (frame.id === 'frame') return; if (cv.focus) return collapseBoard(); if (cv.live) { cv.live = null; paintCanvas(); } return; }
-    if (m.key === 'escape') { if (frame.id === 'frame') return state.pick ? closePick() : setPicking(false); return cv.pop ? closePop() : setTool('select'); }
+    if (m.key === 'board-escape') { if (frame.id === 'frame') return; if (cv.focus) return collapseBoard(); if (cv.tool === 'play') return setTool('select'); if (cv.live) { cv.live = null; paintCanvas(); } return; }
+    if (m.key === 'escape') { if (frame.id === 'frame') return state.pick ? closePick() : setPicking(false); return canvasEscape(); }
     if (frame.id === 'frame') return m.key === 'c' ? setPicking(!state.picking) : setPicking(false);
     return setTool(m.key === 'c' ? 'comment' : m.key === 'p' ? 'play' : 'select');
   }

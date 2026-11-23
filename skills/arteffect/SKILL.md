@@ -167,6 +167,12 @@ them above the board and they need no code there. For the board's own helpers ad
 `window.arteffectControls = { next() {...}, billing(v) {...} }`. `arteffect kinds show prototype`
 has the details.
 
+Controls don't make a board interactive. A board is interactive when people use its content
+(buttons, fields, links); the viewer finds those itself and only then shows the pointer mark and
+the Interact button. Don't set `"interactive"` by default: set `true` only when clicks are
+handled from script with nothing button-like on screen (a canvas game), or `false` when a
+board's links are incidental.
+
 ## Limits
 
 | What | Limit |

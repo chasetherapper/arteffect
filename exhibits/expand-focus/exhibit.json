@@ -1,0 +1,10 @@
+{
+  "specVersion": "0.1",
+  "id": "expand-focus-7e21b4",
+  "name": "Expand as a focus mode",
+  "description": "Design exploration: what Expand should do about panning and zoom. A locks the board (Fit/Fill only, scroll inside tall boards, dock only for interactive boards). B moves zoom into the top bar and pans only past Fit.",
+  "type": "canvas",
+  "entry": "canvas.json",
+  "tags": ["design", "board", "expand"],
+  "provenance": { "createdBy": { "agent": "claude-code" }, "updatedBy": { "agent": "claude-code" } }
+}

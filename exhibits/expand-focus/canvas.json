@@ -1,0 +1,14 @@
+{
+  "pages": [
+    {
+      "id": "compare",
+      "name": "A next to B",
+      "artboards": [
+        { "id": "a-fit", "name": "A · Locked focus, Fit", "file": "boards/a-fit.html", "x": 0, "y": 0, "width": 1280, "height": 920, "interactive": false },
+        { "id": "b-fit", "name": "B · Zoom in the top bar, Fit", "file": "boards/b-fit.html", "x": 1380, "y": 0, "width": 1280, "height": 920, "interactive": false },
+        { "id": "a-fill", "name": "A · Fill on a tall page", "file": "boards/a-fill.html", "x": 0, "y": 1040, "width": 1280, "height": 920, "interactive": false },
+        { "id": "b-zoom", "name": "B · Zoomed past Fit", "file": "boards/b-zoom.html", "x": 1380, "y": 1040, "width": 1280, "height": 920, "interactive": false }
+      ]
+    }
+  ]
+}

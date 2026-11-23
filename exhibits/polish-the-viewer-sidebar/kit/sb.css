@@ -1,5 +1,42 @@
 /* Sidebar polish design kit. Tokens match the arteffect viewer (src/viewer/app.ts).
    Themes are classes (.lt / .dk) so light and dark can sit side by side on one board. */
+.kbd {
+  font: 500 11px/1 var(--mono); color: var(--faint);
+  padding: 3px 5px; border-radius: 5px;
+  background: var(--tint); box-shadow: inset 0 0 0 0.5px var(--hair);
+}
+/* ⌘K command modal */
+.cmdk-back {
+  position: absolute; inset: 0; z-index: 40;
+  background: rgb(0 0 0 / 26%); backdrop-filter: blur(2px);
+  display: flex; align-items: flex-start; justify-content: center; padding-top: 72px;
+}
+.dk .cmdk-back { background: rgb(0 0 0 / 48%); }
+.cmdk-box {
+  width: min(460px, calc(100% - 32px)); border-radius: 12px; overflow: hidden;
+  background: var(--panel); color: var(--fg); box-shadow: var(--pop);
+}
+.cmdk-in {
+  display: flex; align-items: center; gap: 10px; padding: 12px 14px;
+  border-bottom: 1px solid var(--sep); color: var(--muted);
+}
+.cmdk-in input {
+  flex: 1; min-width: 0; border: 0; outline: 0; background: transparent;
+  font: 14px/1.3 var(--sans); color: var(--fg);
+}
+.cmdk-in input::placeholder { color: var(--faint); }
+.cmdk-list { max-height: 290px; overflow: auto; padding: 6px; display: flex; flex-direction: column; gap: 2px; }
+.cmdk-row {
+  width: 100%; border: 0; background: transparent; color: var(--fg);
+  padding: 8px 10px; border-radius: 7px; cursor: pointer;
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  font: 13px/1.3 var(--sans); text-align: left;
+}
+.cmdk-row:hover, .cmdk-row.sel { background: var(--row-hover); }
+.cmdk-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+.cmdk-meta { font-size: 11.5px; color: var(--faint); flex: none; }
+.cmdk-empty { padding: 18px 12px; text-align: center; font-size: 13px; color: var(--muted); }
+
 .lt {
   color-scheme: light;
   --bg: #efefed; --panel: #ffffff; --fg: #1f1f1e; --soft: #5c5c58; --muted: #64645f; --faint: #8c8c86; --line: #e6e6e3;
@@ -123,6 +160,8 @@ svg { display: block; flex: none; }
 .v-b .act .end .av { width: 20px; height: 20px; margin-left: -5px; box-shadow: 0 0 0 1.5px var(--bg); }
 .v-b .act .end .av img { width: 12px; height: 12px; }
 .v-b .act .end .n { margin-left: 8px; color: var(--muted); font-size: 12.5px; font-variant-numeric: tabular-nums; }
+/* Search: a plain sidebar item (same as the rows) that opens the ⌘K modal */
+.v-b button.act { width: 100%; border: 0; background: transparent; font: inherit; letter-spacing: inherit; text-align: left; }
 .v-b .act.find { padding: 0; height: 34px; background: var(--panel); box-shadow: var(--lift); }
 .v-b .act.find svg { margin-left: 12px; color: var(--muted); }
 .v-b .act.find input { flex: 1; min-width: 0; height: 34px; border: 0; outline: 0; background: none; padding: 0 12px 0 0; font-size: 14px; }
@@ -157,11 +196,13 @@ svg { display: block; flex: none; }
 /* ---------- C · One repo at a time ---------- */
 .v-c { width: 272px; padding: 0 10px 0; font-size: 14px; letter-spacing: -0.005em; }
 .v-c .top { height: 52px; flex: none; }
-.v-c .scope { flex: none; display: flex; align-items: center; gap: 10px; height: 48px; padding: 0 10px 0 10px; border-radius: 11px; background: var(--panel); box-shadow: var(--lift); cursor: default; }
-.v-c .scope .rp { width: 28px; height: 28px; border-radius: 8px; display: inline-flex; align-items: center; justify-content: center; background: var(--tint); color: var(--soft); flex: none; }
-.v-c .scope .t { font-weight: 600; line-height: 1.2; }
-.v-c .scope .s { display: flex; align-items: center; gap: 4px; color: var(--muted); font-size: 12px; line-height: 1.2; }
-.v-c .scope > svg:last-child { margin-left: auto; color: var(--muted); }
+.v-b .scope + .acts { padding-top: 10px; }
+.v-b .scope:hover, .v-b .scope.hov { box-shadow: var(--lift), inset 0 0 0 0.5px var(--hair); }
+.v-b .scope, .v-c .scope { flex: none; display: flex; align-items: center; gap: 10px; height: 48px; padding: 0 10px 0 10px; border-radius: 11px; background: var(--panel); box-shadow: var(--lift); cursor: default; }
+.v-b .scope .rp, .v-c .scope .rp { width: 28px; height: 28px; border-radius: 8px; display: inline-flex; align-items: center; justify-content: center; background: var(--tint); color: var(--soft); flex: none; }
+.v-b .scope .t, .v-c .scope .t { font-weight: 600; line-height: 1.2; }
+.v-b .scope .s, .v-c .scope .s { display: flex; align-items: center; gap: 4px; color: var(--muted); font-size: 12px; line-height: 1.2; }
+.v-b .scope > svg:last-child, .v-c .scope > svg:last-child { margin-left: auto; color: var(--muted); }
 .v-c .acts { flex: none; padding: 10px 0 14px; }
 .v-c .act { display: flex; align-items: center; gap: 11px; height: 34px; padding: 0 12px; border-radius: 9px; color: var(--fg); cursor: default; }
 .v-c .act > svg { color: var(--soft); }

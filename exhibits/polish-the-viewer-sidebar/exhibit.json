@@ -14,7 +14,8 @@
       "agent": "claude-code"
     },
     "updatedBy": {
-      "agent": "claude-code"
+      "agent": "claude-code",
+      "task": "Comment fd055f307e3a: remove the count line under All exhibits"
     }
   }
 }
