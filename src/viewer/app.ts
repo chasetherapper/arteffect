@@ -594,8 +594,11 @@ export const APP_HTML = /* html */ `<!doctype html>
   .hl.on { opacity: 1; }
   .hl.snap { transition: opacity 120ms; }
   .ab.live .ab-hit { display: none; }
-  /* A static artboard is a picture of a screen: it never takes clicks, even in Play. */
-  .cv.tool-play .ab.static .ab-hit { display: block; cursor: default; }
+  /* A static artboard is a picture of a screen, and a board with nothing to press doesn't need
+     clicks: neither takes them, even in Interact. */
+  .cv.tool-play .ab.static .ab-hit, .cv.tool-play .ab.inert .ab-hit { display: block; cursor: default; }
+  /* One board in use while the dock is on View: the dock's Interact shows as partly on. */
+  .dock .m.part, .dock .m.part:hover { color: var(--accent); background: var(--accent-soft); }
   .cv.panning iframe, .cv.dragging iframe { pointer-events: none; }
   .pin { position: absolute; width: 28px; height: 28px; margin: -28px 0 0 0; padding: 0; border: 2px solid #fff; border-radius: 50% 50% 50% 0; background: var(--accent); color: #fff; font-size: 12px; font-weight: 600; line-height: 24px; text-align: center; transform: scale(var(--inv, 1)); transform-origin: 0 100%; box-shadow: 0 2px 6px rgb(0 0 0 / 18%); z-index: 2; }
   .pin.addressed { background: var(--live); }
@@ -2654,6 +2657,8 @@ function paintDock() {
   th.style.transform = 'translateX(' + Math.max(i, 0) * 38 + 'px)';
   th.style.opacity = i < 0 ? '0' : '';
   th.classList.toggle('c', a === 'comment');
+  const play = dock.querySelector('[data-mode="play"]');
+  if (play) play.classList.toggle('part', isCanvas() && cv.tool !== 'play' && !!cv.live);
 }
 function setMode(m) {
   if (isCanvas()) return setTool(m);
@@ -3408,7 +3413,7 @@ async function setStatus(id, status) {
 }
 
 // ---- canvas -------------------------------------------------------------------
-const cv = { id: null, page: null, z: 1, tx: 0, ty: 0, tool: 'select', fitted: {}, act: null, stale: false, space: false, sel: null, live: null, pop: null, menu: null, located: {}, asked: {}, plans: {}, ctl: {}, ctlMenu: null, focus: null };
+const cv = { id: null, page: null, z: 1, tx: 0, ty: 0, tool: 'select', fitted: {}, act: null, stale: false, space: false, sel: null, live: null, pop: null, menu: null, located: {}, asked: {}, plans: {}, ctl: {}, inter: {}, ctlMenu: null, focus: null };
 /** Where a pin sits on its artboard: its stored point, else where its element was found in the board (see locatePins). */
 function pinAt(a) {
   if (typeof a.x === 'number' && typeof a.y === 'number') return { x: a.x, y: a.y };
@@ -3450,7 +3455,7 @@ function canvasHtml() {
 
 function mountCanvas() {
   const el = $('#cv');
-  if (cv.id !== state.current) { cv.id = state.current; cv.page = null; cv.fitted = {}; cv.sel = null; cv.live = null; cv.pop = null; cv.plans = {}; cv.ctl = {}; cv.ctlMenu = null; cv.focus = null; }
+  if (cv.id !== state.current) { cv.id = state.current; cv.page = null; cv.fitted = {}; cv.sel = null; cv.live = null; cv.pop = null; cv.plans = {}; cv.ctl = {}; cv.inter = {}; cv.ctlMenu = null; cv.focus = null; }
   if (!state.detail.canvas.pages.some((p) => p.id === cv.page)) cv.page = state.detail.canvas.pages[0].id;
   cv.menu = null;
   el.addEventListener('wheel', onWheel, { passive: false });
@@ -3581,15 +3586,17 @@ function paintCanvas() {
     node.classList.toggle('sel', cv.sel === b.id && cv.live !== b.id);
     node.classList.toggle('live', cv.live === b.id);
     node.classList.toggle('static', b.mode === 'static');
+    node.classList.toggle('inert', !isInteractive(b));
     node.classList.toggle('focus', !!cv.focus && cv.focus.board === b.id);
     // Interactive boards say so by their name, at rest too.
-    node.querySelector('.ab-label').innerHTML = (b.mode === 'static' ? '' : '<span class="ab-lv" title="Interactive: press Interact or double-click to use it">' + CTL_ICON.click + '</span>') + esc(b.name);
+    node.querySelector('.ab-label').innerHTML = (!isInteractive(b) ? '' : '<span class="ab-lv" title="Interactive: press Interact or double-click to use it">' + CTL_ICON.click + '</span>') + esc(b.name);
     paintTools(node, b);
   }
   world.querySelectorAll('.ab').forEach((n) => { if (!keep.has(n.dataset.board)) n.remove(); });
   paintPins();
   paintPlans();
   paintFocus();
+  paintDock();
   applyTransform();
 }
 
@@ -3638,6 +3645,13 @@ const CTL_ICON = {
 /** Declared controls that fit before the rest fold into More. */
 const CTL_SHOWN = 5;
 
+/** Does this board's content take clicks or typing? Declared in canvas.json, else what the board's
+ *  page showed (buttons, fields, links), else no. Controls alone don't make a board interactive. */
+function isInteractive(b) {
+  if (!b || b.mode === 'static') return false;
+  if (typeof b.interactive === 'boolean') return b.interactive;
+  return !!cv.inter[b.id];
+}
 function boardControls(b) {
   const list = b.controls || currentPage().controls || [];
   return list.map((c) => (typeof c === 'string' ? STOCK_CTL[c] : c)).filter(Boolean);
@@ -3650,7 +3664,7 @@ function ctlLook(c, s, boardId) {
   let icon = c.icon, label = c.label, on = false;
   if (c.id === 'pause') { on = s.paused; icon = on ? 'play' : 'pause'; label = on ? 'Play' : 'Pause'; }
   else if (c.id === 'theme') { const dark = s.theme ? s.theme === 'dark' : s.dark; on = !!s.theme; icon = dark ? 'sun' : 'moon'; label = dark ? 'Light' : 'Dark'; }
-  else if (c.id === 'interact') { on = cv.live === boardId; label = on ? 'Stop interacting' : 'Interact'; }
+  else if (c.id === 'interact') { on = cv.live === boardId || cv.tool === 'play'; label = on ? 'Stop interacting' : 'Interact'; }
   else if (c.toggle) on = !!s.toggles[c.id];
   return { icon, label, on };
 }
@@ -3681,7 +3695,7 @@ function toolsHtml(b, fit) {
   const ctls = boardControls(b);
   const cut = ctls.length > CTL_SHOWN ? CTL_SHOWN - 1 : ctls.length;
   const n = Math.min(cut, fit == null ? cut : fit);
-  const view = (b.mode === 'static' ? [] : [{ id: 'interact', label: 'Interact', icon: 'click', toggle: true }]).concat([{ id: 'expand', label: 'Expand', icon: 'maximize' }]);
+  const view = (!isInteractive(b) ? [] : [{ id: 'interact', label: 'Interact', icon: 'click', toggle: true }]).concat([{ id: 'expand', label: 'Expand', icon: 'maximize' }]);
   let html = '', stock = null;
   ctls.slice(0, cut).forEach((c, i) => {
     const isStock = !!STOCK_CTL[c.id];
@@ -3757,7 +3771,11 @@ function restoreControls(boardId) {
 function pressControl(boardId, id, v, all) {
   const b = currentPage().artboards.find((x) => x.id === boardId);
   if (!b) return;
-  if (id === 'interact') { cv.live = cv.live === boardId ? null : boardId; cv.sel = boardId; return paintCanvas(); }
+  if (id === 'interact') {
+    // With the dock's Interact on, every interactive board is in use: stopping one stops them all.
+    if (cv.tool === 'play') return setTool('select');
+    cv.live = cv.live === boardId ? null : boardId; cv.sel = boardId; return paintCanvas();
+  }
   if (id === 'expand') return expandBoard(boardId);
   const s = ctlState(boardId);
   const c = boardControls(b).find((x) => x.id === id);
@@ -3797,7 +3815,7 @@ function expandBoard(id, fill) {
   cv.focus.board = id;
   cv.focus.fill = fill === undefined ? !!cv.focus.fill : fill;
   cv.sel = id;
-  cv.live = b.mode === 'static' ? null : id;
+  cv.live = isInteractive(b) ? id : null;
   cv.ctlMenu = null;
   paintCanvas();
   animateView(focusView(b));
@@ -4406,6 +4424,7 @@ function canvasEscape() {
   if (cv.ctlMenu) { cv.ctlMenu = null; return paintCanvas(); }
   if (cv.tool === 'comment') return setTool('select');
   if (cv.focus) return collapseBoard();
+  if (cv.tool === 'play') return setTool('select');
   if (cv.live) { cv.live = null; return paintCanvas(); }
   cv.sel = null;
   return paintCanvas();
@@ -4553,7 +4572,7 @@ async function onUp() {
 function onDouble(e) {
   if (cv.tool !== 'select' || e.target.closest('.cv-ui, .fb, .pin, .ab-label')) return;
   const board = boardAt(e.target);
-  if (!board || board.mode === 'static') return;
+  if (!isInteractive(board)) return;
   cv.live = board.id;
   cv.sel = board.id;
   paintCanvas();
@@ -4774,6 +4793,11 @@ window.addEventListener('message', (e) => {
     state.pdf = { count: Math.max(0, Number(m.count) || 0), current: Math.max(1, Number(m.current) || 1) };
     return paintPdfPages();
   }
+  if (m.type === 'interactive') {
+    const ab = frame.id !== 'frame' && frame.closest('.ab');
+    if (ab && cv.inter[ab.dataset.board] !== !!m.value) { cv.inter[ab.dataset.board] = !!m.value; paintCanvas(); }
+    return;
+  }
   if (m.type === 'ready') {
     frame.contentWindow.postMessage(Object.assign({ arteffect: 1, type: 'mode' }, inspectMode(frame)), '*');
     // A board's page (re)loaded: ask it again where its pinned elements are.
@@ -4784,7 +4808,8 @@ window.addEventListener('message', (e) => {
       // A fresh page reports its own state again; forget what the last one said.
       const stale = Object.keys(s.disabled).length > 0;
       s.disabled = {};
-      if (s.dark !== !!m.dark || stale) { s.dark = !!m.dark; paintCanvas(); }
+      const id = ab.dataset.board, took = !!m.interactive;
+      if (s.dark !== !!m.dark || stale || cv.inter[id] !== took) { s.dark = !!m.dark; cv.inter[id] = took; paintCanvas(); }
       restoreControls(ab.dataset.board);
     }
     return sendPins();
@@ -4822,7 +4847,7 @@ window.addEventListener('message', (e) => {
     if (m.key === 'find') return togglePicker();
     if (/^tab[1-9]$/.test(m.key)) return goTab(Number(m.key.slice(3)));
     // Esc inside a board the viewer is letting you use (Interact or Expand), that the board didn't take for itself.
-    if (m.key === 'board-escape') { if (frame.id === 'frame') return; if (cv.focus) return collapseBoard(); if (cv.live) { cv.live = null; paintCanvas(); } return; }
+    if (m.key === 'board-escape') { if (frame.id === 'frame') return; if (cv.focus) return collapseBoard(); if (cv.tool === 'play') return setTool('select'); if (cv.live) { cv.live = null; paintCanvas(); } return; }
     if (m.key === 'escape') { if (frame.id === 'frame') return state.pick ? closePick() : setPicking(false); return canvasEscape(); }
     if (frame.id === 'frame') return m.key === 'c' ? setPicking(!state.picking) : setPicking(false);
     return setTool(m.key === 'c' ? 'comment' : m.key === 'p' ? 'play' : 'select');

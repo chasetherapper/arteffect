@@ -285,6 +285,7 @@ export const GUIDES: Guide[] = [
     steps: [
       'Write one HTML file per screen under boards/.',
       'List them in canvas.json as artboards; "mode": "interactive" is the default.',
+      'Whether a board counts as interactive (the pointer mark, the Interact button, the Interact tool) depends on its content: the viewer looks for buttons, fields and links people can use. Don\'t set "interactive" by default. Set "interactive": true only when clicks are handled from script with nothing button-like on screen (a canvas game), and false for a board whose links are incidental. Controls alone don\'t make a board interactive: a chart with Replay and Shuffle is not.',
       'Link screens with <a href="b.html"> (another board\'s file) or href="#board:<id>"; in the Play tool the canvas moves there.',
       'Don\'t build Replay, Pause or dark mode buttons into a board. Declare them: "controls": ["replay", "pause", "theme"] on the artboard (or on the page for all its boards). The viewer draws them above the board and they need no code: replay reloads it, pause freezes CSS animations and video, theme flips its prefers-color-scheme styles and sets data-theme on <html>.',
       'For the board\'s own helpers, add {"id": "next", "label": "Next step", "icon": "arrow-right"} (a button), with "toggle": true (on/off) or "options": ["Monthly", "Yearly"] (a choice), and handle them in the board: window.arteffectControls = { next() {...}, billing(v) {...} }. window.arteffect.set("next", { disabled: true }) greys one out.',
@@ -293,7 +294,7 @@ export const GUIDES: Guide[] = [
       'Scripts run inside each board, sandboxed, with no network unless listed.',
       'Every artboard file must exist; artboard ids are unique across the board.',
       'Give inline <svg> icons a width and height (or CSS size): unsized, they fill the whole width.',
-      'Control icons: replay, play, pause, sun, moon, arrow-right, arrow-left, arrow-up, arrow-down, shuffle, grid, eye, layers, maximize, reset, plus, minus, check, star, refresh, list, type, image, zap. Without an icon the label shows. Up to 5 show; the rest fold into More. Interact and Expand are added to every board on their own.',
+      'Control icons: replay, play, pause, sun, moon, arrow-right, arrow-left, arrow-up, arrow-down, shuffle, grid, eye, layers, maximize, reset, plus, minus, check, star, refresh, list, type, image, zap. Without an icon the label shows. Up to 5 show; the rest fold into More. Expand is added to every board on its own, and Interact to boards whose content people use.',
     ],
     example: {
       files: {
