@@ -930,18 +930,18 @@ export const APP_HTML = /* html */ `<!doctype html>
   .set-sw.exp:checked { background: var(--set-exp); }
   .set-sw:checked::after { left: 15px; }
   .set-sw:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-  .set-agrid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 200px) minmax(0, 144px); }
+  .set-agrid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 184px) minmax(0, 132px); }
   .set-hd { padding: 9px 0 3px; font-size: 11px; color: var(--faint); }
   .set-hd:first-child { padding-left: 14px; }
   .set-acell { display: flex; align-items: center; min-width: 0; padding: 9px 10px 9px 0; border-top: 1px solid var(--sep); }
   .set-aname { gap: 10px; padding-left: 14px; }
-  .set-acell .sel { max-width: 100%; text-overflow: ellipsis; }
+  .set-acell .sel { width: 100%; max-width: 100%; min-width: 0; text-overflow: ellipsis; }
   .set-acell input.ad-inp { width: 100%; height: 30px; padding: 0 10px; border: 0; border-radius: 8px; background: var(--hover); color: var(--fg); font: inherit; }
   .set-acell input.ad-inp:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   .set-afix { grid-column: span 2; color: var(--faint); font-size: 12px; }
   .set-agrid + .set-row { border-top: 1px solid var(--sep); min-height: 40px; }
-  .set-stat { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--muted); }
-  .set-stat i { width: 6px; height: 6px; border-radius: 50%; background: var(--live); }
+  .set-stat { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--muted); white-space: nowrap; }
+  .set-stat i { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--live); }
   .set-stat.off i { background: var(--done); }
   .set-flag { display: flex; gap: 12px; align-items: flex-start; padding: 13px 14px; border-top: 1px solid var(--sep); }
   .set-flag:first-child { border-top: 0; }
@@ -958,6 +958,7 @@ export const APP_HTML = /* html */ `<!doctype html>
   .sel:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   .sel:disabled { color: var(--faint); cursor: default; }
   .sel.ad-sel { max-width: 200px; text-overflow: ellipsis; }
+  .set-acell .sel.ad-sel { max-width: 100%; }
   @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .set-dlg { --set-nav: #16181d; --set-card: #1e2127; --set-exp: #a995ff; --set-exp-soft: #2a2442; --set-warn: #fbbf24; } }
   :root[data-theme="dark"] .set-dlg { --set-nav: #16181d; --set-card: #1e2127; --set-exp: #a995ff; --set-exp-soft: #2a2442; --set-warn: #fbbf24; }
   @media (max-width: 700px) {
