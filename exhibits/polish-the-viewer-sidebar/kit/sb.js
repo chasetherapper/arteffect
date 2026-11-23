@@ -64,7 +64,7 @@
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
   function defaults(o) {
-    return Object.assign({ v: 'b', sel: 'artboards', pinned: ['inbox', 'ui'], collapsed: [], q: '', searching: false, hov: null, hovHead: null, showAll: false, nums: false, lift: null, dropAfter: null, menu: null, cap: 6 }, o || {});
+    return Object.assign({ v: 'b', sel: 'artboards', pinned: ['inbox', 'ui'], collapsed: [], q: '', searching: false, scope: 'all', hov: null, hovHead: null, showAll: false, nums: false, lift: null, dropAfter: null, menu: null, cap: 6 }, o || {});
   }
   function rows(o) {
     const q = o.q.trim().toLowerCase();
@@ -102,13 +102,15 @@
     return '<li class="g' + (shut ? ' shut' : '') + '">' + head + '<div class="gb"><ul>' + body + '</ul></div></li>';
   }
   function grouped(o) {
-    const items = rows(o);
+    const sc = o.v === 'b' && o.scope && o.scope !== 'all' ? o.scope : null;
+    const items = rows(o).filter((e) => sc === null || (sc === '__loose__' ? e.g === '' : e.g === sc));
     const pins = o.pinned.map((id) => items.find((e) => e.id === id)).filter(Boolean);
     const rest = items.filter((e) => !o.pinned.includes(e.id));
     const counter = { n: 0 };
     let html = '';
     if (pins.length) html += group({ key: '#pinned', name: 'Pinned' }, pins, o, counter);
     for (const g of GROUPS) {
+      if (sc !== null && (sc === '__loose__' ? g.key !== '' : g.key !== sc)) continue;
       const its = rest.filter((e) => e.g === g.key);
       if (its.length) html += group(g, its, o, counter);
     }
@@ -139,12 +141,27 @@
       h += '<div class="scroll"><ul>' + grouped(o) + '</ul></div>';
       h += v === 'now' ? '<div class="rescan">' + icon('reload', 14, 2) + 'Rescan code folders</div>' : '<div class="foot">' + icon('reload', 15, 1.8) + 'Rescan code folders</div>';
     } else if (v === 'b') {
-      h += '<div class="top"></div><div class="acts">';
-      h += o.searching
-        ? '<label class="act find">' + icon('search', 16, 1.8) + '<input data-q placeholder="Find an exhibit" value="' + esc(o.q) + '" autocomplete="off" spellcheck="false"></label>'
-        : '<div class="act" data-search title="Search  ⌘K">' + icon('search', 16, 1.8) + 'Search</div>';
-      h += '<div class="act' + (o.menu === 'agents' ? ' hov' : '') + '" data-menu="agents" title="Agents on this machine">' + icon('agents', 16, 1.7) + 'Agents<span class="end">' + av('claude', 12) + av('codex', 12) + '<span class="n">2</span></span></div>';
-      h += '</div><div class="scroll"><ul>' + grouped(o) + '</ul></div>' + footer(o);
+      const curG = o.scope === 'all' ? null : GROUPS.find((g) => (g.key || '__loose__') === o.scope);
+      const scopeTitle = curG ? curG.name : 'All exhibits';
+      const scopeSub = curG
+        ? (curG.branch ? icon('branch', 11, 2) + esc(curG.branch) : esc(curG.path || 'Home store'))
+        : '';
+      h += '<div class="top"></div>';
+      h += '<div class="scope' + (o.menu === 'scope' ? ' hov' : '') + '" data-menu="scope"><span class="rp">' + icon('folder', 16, 1.7) + '</span><span><div class="t">' + esc(scopeTitle) + '</div>' + (scopeSub ? '<div class="s">' + scopeSub + '</div>' : '') + '</span>' + icon('updown', 15, 1.8) + '</div>';
+      h += '<div class="acts">';
+      h += '<button type="button" class="act" data-search title="Search  ⌘K">' + icon('search', 16, 1.8) + 'Search</button>';
+      h += '</div><div class="scroll"><ul>' + grouped({ ...o, q: '' }) + '</ul></div>' + footer(o);
+      if (o.menu === 'scope') {
+        h += '<div class="menu" style="left:10px;top:104px;width:252px"><div class="mh">Show exhibits from</div>';
+        h += '<div class="mi' + (o.scope === 'all' ? ' cur' : '') + '" data-scope="all">' + icon('folder', 15) + 'All exhibits<span class="x">' + (o.scope === 'all' ? icon('check', 14, 2) : EX.length) + '</span></div>';
+        h += '<div class="sepl"></div>';
+        for (const g of GROUPS) {
+          const k = g.key || '__loose__';
+          const n = EX.filter((e) => e.g === g.key).length;
+          h += '<div class="mi' + (o.scope === k ? ' cur' : '') + '" data-scope="' + k + '">' + icon('folder', 15) + esc(g.name) + '<span class="x">' + (o.scope === k ? icon('check', 14, 2) : n) + '</span></div>';
+        }
+        h += '</div>';
+      }
       if (o.menu === 'agents') h += '<div class="menu" style="left:10px;top:128px;width:252px"><div class="mh">Live on this machine</div>' +
         '<div class="mi">' + av('claude', 12).replace('class="av"', 'class="av" style="width:20px;height:20px"') + 'Claude Code<span class="x"><span class="live"></span></span></div>' +
         '<div class="mi">' + av('codex', 12).replace('class="av"', 'class="av" style="width:20px;height:20px"') + 'Codex<span class="x"><span class="live"></span></span></div>' +
@@ -178,9 +195,21 @@
     return '<div class="main"><div class="card"><div class="hd"><h1>' + esc(e.name) + '</h1>' + (slim ? '' : '<span class="k">' + KIND[e.type] + '</span>') + '</div><div class="bd">' + ph + '</div></div></div>';
   }
   /** A whole window: theme, sidebar and card. */
+  function cmdk(o) {
+    if (!(o.v === 'b' && o.searching)) return '';
+    const items = rows(o);
+    const gname = (k) => (GROUPS.find((g) => g.key === k) || {}).name || '';
+    const list = items.length
+      ? items.slice(0, 8).map((e, i) => '<button type="button" class="cmdk-row' + (e.id === o.sel ? ' sel' : '') + '" data-cmdk-id="' + e.id + '"><span class="cmdk-name">' + esc(e.name) + '</span><span class="cmdk-meta">' + esc(gname(e.g)) + '</span></button>').join('')
+      : '<div class="cmdk-empty">No exhibits match “' + esc(o.q) + '”</div>';
+    return '<div class="cmdk-back" data-close-cmdk><div class="cmdk-box" role="dialog" aria-label="Search exhibits">'
+      + '<label class="cmdk-in">' + icon('search', 16, 1.8) + '<input data-q placeholder="Find an exhibit…" value="' + esc(o.q) + '" autocomplete="off" spellcheck="false"><kbd class="kbd">Esc</kbd></label>'
+      + '<div class="cmdk-list">' + list + '</div>'
+      + '</div></div>';
+  }
   function win(o, w, h, extra) {
     o = defaults(o);
-    return '<div class="win ' + (o.theme === 'dark' ? 'dk' : 'lt') + (extra || '') + '"' + (w ? ' style="width:' + w + 'px;height:' + h + 'px"' : '') + '>' + lights() + side(o) + card(o.sel, w && w < 600) + '</div>';
+    return '<div class="win ' + (o.theme === 'dark' ? 'dk' : 'lt') + (extra || '') + '"' + (w ? ' style="width:' + w + 'px;height:' + h + 'px"' : '') + '>' + lights() + side(o) + card(o.sel, w && w < 600) + cmdk(o) + '</div>';
   }
 
   /** Makes a window clickable: select, pin, fold, search, show more, menus. */
@@ -193,13 +222,16 @@
       if (keep || (st.searching && st.justOpened)) { const i = el.querySelector('[data-q]'); if (i) { i.focus(); i.setSelectionRange(pos || i.value.length, pos || i.value.length); } st.justOpened = false; }
     };
     el.addEventListener('click', (ev) => {
-      const t = ev.target.closest('[data-pin],[data-collapse],[data-more],[data-search],[data-menu],[data-id],.menu .mi');
+      if (ev.target.matches('[data-close-cmdk]')) { st.searching = false; st.q = ''; paint(); return; }
+      const t = ev.target.closest('[data-pin],[data-collapse],[data-more],[data-search],[data-menu],[data-scope],[data-id],[data-cmdk-id],.menu .mi');
       if (!t) { if (st.menu) { st.menu = null; paint(); } return; }
       ev.preventDefault();
       if (t.dataset.pin) { const i = st.pinned.indexOf(t.dataset.pin); if (i < 0) st.pinned.push(t.dataset.pin); else st.pinned.splice(i, 1); }
       else if (t.dataset.collapse != null) { const k = t.dataset.collapse; const i = st.collapsed.indexOf(k); if (i < 0) st.collapsed.push(k); else st.collapsed.splice(i, 1); }
       else if (t.dataset.more) st.showAll = true;
-      else if (t.dataset.search != null) { st.searching = true; st.justOpened = true; }
+      else if (t.dataset.search != null) { st.searching = true; st.justOpened = true; st.menu = null; }
+      else if (t.dataset.cmdkId) { st.sel = t.dataset.cmdkId; st.searching = false; st.q = ''; st.menu = null; }
+      else if (t.dataset.scope) { st.scope = t.dataset.scope; st.menu = null; }
       else if (t.dataset.menu) st.menu = st.menu === t.dataset.menu ? null : t.dataset.menu;
       else if (t.dataset.id) { st.sel = t.dataset.id; st.menu = null; }
       else st.menu = null;
