@@ -30,16 +30,19 @@
       <p style="margin-top:8px">Done by the script the viewer already loads into every board (<code>inspect.js</code>), so it works in boards made before this existed. Static boards get Theme only, since their scripts don't run.</p>
     </div>
     <div>
-      <h3>Agent helpers: one line in the board</h3>
-<pre><span class="c">// arteffect.on(id, fn) is there when the board is in the viewer.</span>
-window.arteffect?.on(<span class="s">'next'</span>, () =&gt; goTo(step + 1));
-window.arteffect?.on(<span class="s">'billing'</span>, (v) =&gt; setBilling(v));  <span class="c">// "Yearly"</span>
-window.arteffect?.on(<span class="s">'grid'</span>, (on) =&gt; document.body.classList.toggle(<span class="s">'grid'</span>, on));
+      <h3>Agent helpers: a few lines in the board</h3>
+<pre><span class="c">// The board's own controls. Works wherever the script sits;</span>
+<span class="c">// outside the viewer nothing calls it.</span>
+window.arteffectControls = {
+  next() { goTo(step + 1); },
+  billing(v) { setBilling(v); },            <span class="c">// "Yearly"</span>
+  grid(on) { document.body.classList.toggle(<span class="s">'grid'</span>, on); },
+};
 
 <span class="c">// Optional: tell the viewer about state the board changed itself.</span>
 window.arteffect?.set(<span class="s">'next'</span>, { disabled: step === 2 });
 
-<span class="c">// Without the helper it is a plain message (null origin, so '*'):</span>
+<span class="c">// Or a plain message (null origin, so '*'):</span>
 addEventListener(<span class="s">'message'</span>, (e) =&gt; {
   <span class="k">const</span> m = e.data;
   <span class="k">if</span> (m?.arteffect &amp;&amp; m.type === <span class="s">'control'</span>) handle(m.id, m.value);

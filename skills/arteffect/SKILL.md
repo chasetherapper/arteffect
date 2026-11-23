@@ -157,6 +157,16 @@ contact anyone): ask the user first.
   "data refresh request" comment arrives, fetch new numbers, `write` them into the same
   files, then reply `addressed`.
 
+## Board controls
+
+Don't build Replay, Pause or dark mode buttons into an artboard. List them in `canvas.json`
+on the artboard (or its page): `"controls": ["replay", "pause", "theme"]`. The viewer draws
+them above the board and they need no code there. For the board's own helpers add
+`{"id": "next", "label": "Next step", "icon": "arrow-right"}` (with `"toggle": true` or
+`"options": ["Monthly", "Yearly"]` for on/off or a choice) and handle them in the board with
+`window.arteffectControls = { next() {...}, billing(v) {...} }`. `arteffect kinds show prototype`
+has the details.
+
 ## Limits
 
 | What | Limit |
