@@ -11,8 +11,9 @@ export const APP_HTML = /* html */ `<!doctype html>
 <style>
   :root {
     color-scheme: light;
-    --bg: #efefed; --panel: #ffffff; --fg: #1f1f1e; --soft: #5c5c58; --muted: #64645f; --faint: #8c8c86; --line: #e6e6e3;
-    --hover: #f4f4f2; --sel: #e4e4e1; --ghost: #fafaf9; --bar: #e6e6e3;
+    /* Mist palette: cool slate surfaces (exhibits/nav-background-colors) */
+    --bg: #edf0f4; --panel: #ffffff; --fg: #1f1f1e; --soft: #56606b; --muted: #5e6772; --faint: #87909c; --line: #e1e6ec;
+    --hover: #f3f5f8; --sel: #dfe4eb; --ghost: #f9fafc; --bar: #e4e8ee;
     --accent: #4f5bd5; --accent-soft: #eef0fd; --live: #1f9d55; --done: #b9b9b4;
     --add: #e7f5ea; --add-fg: #145c2c; --del: #fdecec; --del-fg: #a40e26;
     --ring: 0 0 0 1px rgb(0 0 0 / 6%); --float: 0 0 0 1px rgb(0 0 0 / 6%), 0 2px 8px rgb(0 0 0 / 6%); --pop: 0 0 0 1px rgb(0 0 0 / 6%), 0 8px 24px rgb(0 0 0 / 12%);
@@ -31,8 +32,8 @@ export const APP_HTML = /* html */ `<!doctype html>
   @media (prefers-color-scheme: dark) {
     :root:not([data-theme="light"]) {
       color-scheme: dark;
-      --bg: #141413; --panel: #1c1c1b; --fg: #ececea; --soft: #b4b4ae; --muted: #9a9a94; --faint: #76766f; --line: #2c2c2a;
-      --hover: #262624; --sel: #2e2e2b; --ghost: #20201f; --bar: #0e0e0d;
+      --bg: #121419; --panel: #1a1d23; --fg: #ececea; --soft: #aeb5c1; --muted: #959cab; --faint: #727987; --line: #2a2e35;
+      --hover: #22252c; --sel: #2a2e36; --ghost: #1e2127; --bar: #0d0e12;
       --accent: #8d96f0; --accent-soft: #262a4a; --live: #3fbf75; --done: #5a5a56;
       --add: #12261a; --add-fg: #6fdd8b; --del: #2d1517; --del-fg: #ff8a8a;
       --ring: 0 0 0 1px rgb(255 255 255 / 7%); --float: 0 0 0 1px rgb(255 255 255 / 8%), 0 2px 8px rgb(0 0 0 / 40%); --pop: 0 0 0 1px rgb(255 255 255 / 8%), 0 8px 24px rgb(0 0 0 / 50%);
@@ -49,8 +50,8 @@ export const APP_HTML = /* html */ `<!doctype html>
   /* Settings > Theme > Dark: the same tokens, without the system asking for them */
   :root[data-theme="dark"] {
       color-scheme: dark;
-      --bg: #141413; --panel: #1c1c1b; --fg: #ececea; --soft: #b4b4ae; --muted: #9a9a94; --faint: #76766f; --line: #2c2c2a;
-      --hover: #262624; --sel: #2e2e2b; --ghost: #20201f; --bar: #0e0e0d;
+      --bg: #121419; --panel: #1a1d23; --fg: #ececea; --soft: #aeb5c1; --muted: #959cab; --faint: #727987; --line: #2a2e35;
+      --hover: #22252c; --sel: #2a2e36; --ghost: #1e2127; --bar: #0d0e12;
       --accent: #8d96f0; --accent-soft: #262a4a; --live: #3fbf75; --done: #5a5a56;
       --add: #12261a; --add-fg: #6fdd8b; --del: #2d1517; --del-fg: #ff8a8a;
       --ring: 0 0 0 1px rgb(255 255 255 / 7%); --float: 0 0 0 1px rgb(255 255 255 / 8%), 0 2px 8px rgb(0 0 0 / 40%); --pop: 0 0 0 1px rgb(255 255 255 / 8%), 0 8px 24px rgb(0 0 0 / 50%);
@@ -151,7 +152,7 @@ export const APP_HTML = /* html */ `<!doctype html>
   /* Room for the selected row's shadow, which the folding wrapper would otherwise clip. */
   ul.list .gb > ul { margin: 0 -10px -6px; padding: 2px 10px 6px; }
   .grp.shut .gb { grid-template-rows: 0fr; opacity: 0; }
-  .sfoot { flex: none; display: flex; align-items: center; gap: 4px; margin: 0 -10px; padding: 8px 10px 10px; border-top: 1px solid var(--sep); }
+  .sfoot { flex: none; display: flex; align-items: center; gap: 4px; margin: 0 -10px; padding: 4px 10px 10px; }
   .sfoot .who { all: unset; box-sizing: border-box; cursor: default; flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; height: 40px; padding: 0 8px; border-radius: 10px; transition: background-color 180ms var(--fade); }
   .sfoot .who:hover { background: var(--row-hover); transition-duration: 70ms; }
   .sfoot .who:focus-visible { box-shadow: 0 0 0 1.5px var(--accent); }
@@ -519,15 +520,21 @@ export const APP_HTML = /* html */ `<!doctype html>
   .pv-pop { position: absolute; z-index: 6; }
   .cv-world { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
   .ab { position: absolute; }
-  .ab-label { position: absolute; left: 0; bottom: 100%; padding: 0 0 6px; font-size: calc(12px * var(--inv, 1)); color: var(--muted); white-space: nowrap; cursor: grab; transform-origin: 0 100%; max-width: calc(100% - (var(--tw, 0px) + 10px) * var(--inv, 1)); overflow: hidden; text-overflow: ellipsis; }
-  .ab.tight .ab-label { max-width: calc(100% - 36px * var(--inv, 1)); }
+  .ab-label { position: absolute; left: 0; bottom: 100%; padding: 0 0 calc(5px * var(--inv, 1) * var(--lk, 1)); font-size: calc(12px * var(--inv, 1) * var(--lk, 1)); line-height: calc(22px * var(--inv, 1) * var(--lk, 1)); color: var(--muted); white-space: nowrap; cursor: grab; transform-origin: 0 100%; max-width: calc(100% - (var(--tw, 0px) * var(--tk, 1) + 8px) * var(--inv, 1)); overflow: hidden; text-overflow: ellipsis; }
   /* An interactive board's mark, before its name. */
   .ab-lv { display: inline-flex; vertical-align: -0.18em; margin-right: 0.35em; color: var(--faint); }
   .ab-lv svg { width: 1.1em; height: 1.1em; }
   .ab.live .ab-lv { color: var(--accent); }
   /* Board controls: a small island on the right of the name row, always visible, never over the board.
      Drawn at screen size at any zoom (scaled by --inv), like the name. */
-  .ab-tools { position: absolute; right: 0; bottom: 100%; margin-bottom: calc(3px * var(--inv, 1)); transform: scale(var(--inv, 1)); transform-origin: 100% 100%; display: flex; align-items: center; gap: 1px; padding: 2px; border-radius: 9px; background: var(--isle-bg); box-shadow: 0 0 0 0.5px var(--hair2), 0 1px 2px rgb(0 0 0 / 5%); white-space: nowrap; z-index: 4; }
+  .ab-tools { position: absolute; right: 0; bottom: 100%; margin-bottom: calc((5px * var(--lk, 1) + 11px * (var(--lk, 1) - var(--tk, 1))) * var(--inv, 1)); transform: scale(calc(var(--inv, 1) * var(--tk, 1))); transform-origin: 100% 100%; display: flex; align-items: center; gap: 1px; padding: 1px; border-radius: 8px; background: color-mix(in srgb, var(--isle-bg) 82%, transparent); box-shadow: 0 0 0 0.5px var(--hair2); white-space: nowrap; z-index: 4; }
+  .ab > .ab-tools .abt { height: 20px; min-width: 20px; padding: 0 4px; border-radius: 6px; font-size: 11.5px; }
+  .ab > .ab-tools .abt.txt { padding: 0 6px; }
+  .ab > .ab-tools .abt svg { width: 13px; height: 13px; }
+  .ab > .ab-tools .abseg { height: 20px; border-radius: 6px; }
+  .ab > .ab-tools .abseg button { height: 18px; padding: 0 6px; border-radius: 5px; font-size: 11px; }
+  .ab > .ab-tools .sep { height: 12px; margin: 0 2px; }
+  .ab > .ab-tools .out { display: none; }
   .ab-tools .abi { display: contents; }
   .ab-tools .sep { flex: none; width: 1px; height: 14px; margin: 0 3px; background: var(--hair2); }
   .abt { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 5px; height: 24px; min-width: 24px; padding: 0 5px; border: 0; border-radius: 7px; background: transparent; color: var(--soft); font-size: 12px; font-weight: 500; cursor: default; transition: background-color 180ms var(--fade), color 180ms var(--fade), transform 90ms var(--fade); }
@@ -850,7 +857,7 @@ export const APP_HTML = /* html */ `<!doctype html>
 
   /* settings: a page per topic, nav on the left */
   .modal-bg { position: fixed; inset: 0; background: rgb(0 0 0 / 28%); display: flex; align-items: center; justify-content: center; padding: 16px; z-index: 50; }
-  .set-dlg { --set-nav: #f7f7f5; --set-card: #fafaf9; --set-exp: #7a5af5; --set-exp-soft: #f1edfe; --set-warn: #b45309; position: relative; display: flex; width: 780px; max-width: 100%; height: 580px; max-height: calc(100vh - 32px); background: var(--panel); border-radius: 14px; box-shadow: var(--pop); overflow: hidden; animation: set-in 160ms var(--fade); }
+  .set-dlg { --set-nav: #f5f7fa; --set-card: #f9fafc; --set-exp: #7a5af5; --set-exp-soft: #f1edfe; --set-warn: #b45309; position: relative; display: flex; width: 780px; max-width: 100%; height: 580px; max-height: calc(100vh - 32px); background: var(--panel); border-radius: 14px; box-shadow: var(--pop); overflow: hidden; animation: set-in 160ms var(--fade); }
   @keyframes set-in { from { opacity: 0; transform: scale(.985); } }
   .set-nav { flex: none; width: 196px; display: flex; flex-direction: column; gap: 1px; padding: 14px 10px 12px; background: var(--set-nav); border-right: 1px solid var(--hair); }
   .set-nav h2 { margin: 0; padding: 2px 8px 12px; font-size: 15px; font-weight: 600; }
@@ -939,8 +946,8 @@ export const APP_HTML = /* html */ `<!doctype html>
   .sel:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   .sel:disabled { color: var(--faint); cursor: default; }
   .sel.ad-sel { max-width: 200px; text-overflow: ellipsis; }
-  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .set-dlg { --set-nav: #191918; --set-card: #20201f; --set-exp: #a995ff; --set-exp-soft: #2a2442; --set-warn: #fbbf24; } }
-  :root[data-theme="dark"] .set-dlg { --set-nav: #191918; --set-card: #20201f; --set-exp: #a995ff; --set-exp-soft: #2a2442; --set-warn: #fbbf24; }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .set-dlg { --set-nav: #16181d; --set-card: #1e2127; --set-exp: #a995ff; --set-exp-soft: #2a2442; --set-warn: #fbbf24; } }
+  :root[data-theme="dark"] .set-dlg { --set-nav: #16181d; --set-card: #1e2127; --set-exp: #a995ff; --set-exp-soft: #2a2442; --set-warn: #fbbf24; }
   @media (max-width: 700px) {
     .set-dlg { flex-direction: column; height: calc(100vh - 32px); }
     .set-nav { width: auto; border-right: 0; border-bottom: 1px solid var(--hair); padding: 12px 12px 8px; }
@@ -3669,37 +3676,70 @@ function menuRow(c, s, boardId, cls) {
   return '<button role="menuitem" class="' + cls + (on ? ' on' : '') + '"' + at + '>' + ((icon && CTL_ICON[icon]) || '<i></i>') + esc(label) + '</button>';
 }
 /** The island above a board: its declared controls, then Interact and Expand. */
-function toolsHtml(b) {
+function toolsHtml(b, fit) {
   const s = ctlState(b.id);
   const ctls = boardControls(b);
   const cut = ctls.length > CTL_SHOWN ? CTL_SHOWN - 1 : ctls.length;
+  const n = Math.min(cut, fit == null ? cut : fit);
   const view = (b.mode === 'static' ? [] : [{ id: 'interact', label: 'Interact', icon: 'click', toggle: true }]).concat([{ id: 'expand', label: 'Expand', icon: 'maximize' }]);
   let html = '', stock = null;
-  ctls.slice(0, cut).forEach((c) => {
+  ctls.slice(0, cut).forEach((c, i) => {
     const isStock = !!STOCK_CTL[c.id];
-    if (stock === true && !isStock) html += '<span class="sep abi"></span>';
+    const out = i >= n ? ' out' : '';
+    if (stock === true && !isStock) html += '<span class="sep abi' + out + '"></span>';
     stock = isStock;
-    html += '<span class="abi">' + ctlHtml(c, s, b.id) + '</span>';
+    html += '<span class="abi' + out + '" data-i="' + i + '">' + ctlHtml(c, s, b.id) + '</span>';
   });
-  if (cut) html += '<span class="sep abi"></span>';
+  if (n) html += '<span class="sep abi"></span>';
   html += view.map((c) => '<span class="abi">' + ctlHtml(c, s, b.id) + '</span>').join('');
   // More holds what didn't fit; when the board is too small on screen it holds everything.
-  const rows = ctls.map((c, i) => menuRow(c, s, b.id, i < cut ? 'fit' : 'over')).join('') + '<hr class="fit">' + view.map((c) => menuRow(c, s, b.id, 'fit')).join('');
+  const rows = ctls.map((c, i) => menuRow(c, s, b.id, i < n ? 'fit' : 'over')).join('') + '<hr class="fit">' + view.map((c) => menuRow(c, s, b.id, 'fit')).join('');
   const open = cv.ctlMenu === b.id;
-  html += '<span class="abmore' + (cut < ctls.length ? ' has' : '') + '"><button class="abt" data-ctl-more="' + esc(b.id) + '" data-tip="More" aria-label="More" aria-expanded="' + open + '">' + CTL_ICON.more + '</button>' +
+  html += '<span class="abmore' + (n < ctls.length ? ' has' : '') + '"><button class="abt" data-ctl-more="' + esc(b.id) + '" data-tip="More" aria-label="More" aria-expanded="' + open + '">' + CTL_ICON.more + '</button>' +
     (open ? '<div class="abm" role="menu">' + rows + '</div>' : '') + '</span>';
   return html;
 }
 function paintTools(node, b) {
   const tools = node.querySelector('.ab-tools');
-  const html = toolsHtml(b);
-  if (tools.dataset.html !== html) { tools.innerHTML = html; tools.dataset.html = html; node.style.setProperty('--tw', tools.offsetWidth + 'px'); }
+  const full = toolsHtml(b);
+  if (tools.dataset.html !== full) {
+    // Measure every piece once, all shown, so zooming only does arithmetic.
+    tools.dataset.html = full;
+    tools.innerHTML = full;
+    node.classList.remove('tight');
+    const more = tools.querySelector('.abmore');
+    more.classList.add('has');
+    const ow = (x) => (x ? x.offsetWidth : 0);
+    const items = [...tools.querySelectorAll('.abi[data-i]')];
+    node._tw = {
+      items: items.map((x) => ow(x.firstElementChild) + 1 + (x.previousElementSibling && x.previousElementSibling.classList.contains('sep') ? 7 : 0)),
+      view: [...tools.querySelectorAll('.abi:not([data-i]):not(.sep)')].reduce((t, x) => t + ow(x.firstElementChild) + 1, 0),
+      more: ow(more) + 1,
+    };
+    node._fit = null;
+  }
   fitTools(node, b);
 }
-/** A board too small on screen to hold its island folds everything into More. */
+/** The island's size on screen: a little smaller below 100% zoom, about 12% larger at 100% and growing above it
+ *  (up to 1.4x), so it stays in proportion with the board without ever getting huge. */
+function toolsScale() { return Math.max(0.78, Math.min(1.4, 0.6 + 0.52 * cv.z)); }
+/** Declared controls fold into More one at a time as the board gets small on screen, and
+ *  come back as you zoom in. Too small for even Interact and Expand: everything folds. */
 function fitTools(node, b) {
-  const tw = parseFloat(node.style.getPropertyValue('--tw')) || 0;
-  node.classList.toggle('tight', b.width * cv.z < tw + 72);
+  const m = node._tw;
+  if (!m) return;
+  const k = toolsScale();
+  const room = Math.min(b.width * cv.z - 88, b.width * cv.z * 0.6) / k; // the name keeps at least 40%
+  const all = boardControls(b).length;
+  const width = (n) => 2 + m.view + m.items.slice(0, n).reduce((t, x) => t + x, 0) + (n ? 7 : 0) + (n < all ? m.more : 0);
+  let n = m.items.length;
+  while (n > 0 && width(n) > room) n--;
+  const tight = width(n) > room;
+  node.classList.toggle('tight', tight);
+  node.style.setProperty('--tk', k);
+  node.style.setProperty('--lk', Math.max(1, k)); // the name grows with the island, never shrinks
+  node.style.setProperty('--tw', (tight ? 2 + m.more : width(n)) + 'px');
+  if (node._fit !== n) { node._fit = n; node.querySelector('.ab-tools').innerHTML = toolsHtml(b, n); }
 }
 function sendControl(boardId, id, value) {
   const f = $('#world [data-board="' + CSS.escape(boardId) + '"] iframe');
