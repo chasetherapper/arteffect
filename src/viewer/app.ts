@@ -3000,9 +3000,16 @@ function setPicking(on) {
   syncInspect();
 }
 function closePick() {
+  const had = state.pick;
   state.pick = null;
+  const f = $('#frame');
+  if (had && had.anchor && had.anchor.region && f && f.contentWindow) f.contentWindow.postMessage({ arteffect: 1, type: 'unpick' }, '*');
   const host = $('#ppop');
   if (host) host.innerHTML = '';
+}
+function focusRegion(rg) {
+  const f = $('#frame');
+  if (f && f.contentWindow) f.contentWindow.postMessage({ arteffect: 1, type: 'focus', region: rg }, '*');
 }
 function paintPick() {
   const host = $('#ppop');
@@ -3010,8 +3017,10 @@ function paintPick() {
   if (!host || !frame || !state.pick) return;
   const body = $('#body').getBoundingClientRect();
   const r = frame.getBoundingClientRect();
-  const x = r.left - body.left + state.pick.anchor.x * r.width;
-  const y = r.top - body.top + state.pick.anchor.y * r.height;
+  // A pin or box on an image or PDF says where on screen it was made; other picks are at their anchor.
+  const at = state.pick.at || state.pick.anchor;
+  const x = r.left - body.left + at.x * r.width;
+  const y = r.top - body.top + at.y * r.height;
   host.innerHTML = '<div class="cv-pop pv-pop" role="dialog" aria-label="Comment">' + sayHtml('pick', 'Add a comment') + '</div>';
   const pop = host.firstChild;
   pop.style.left = Math.max(8, Math.min(body.width - 272, x + 12)) + 'px';
@@ -3178,7 +3187,7 @@ function boardName(id) {
 }
 function threadMeta(t) {
   const last = t.messages[t.messages.length - 1];
-  const where = t.anchor && t.anchor.at ? (t.anchor.near ? 'Near ' + boardName(t.anchor.near) : 'On the canvas') : t.anchor && t.anchor.artboard ? boardName(t.anchor.artboard) : t.anchor && t.anchor.model ? modelPlace(t.anchor.model) : '';
+  const where = t.anchor && t.anchor.at ? (t.anchor.near ? 'Near ' + boardName(t.anchor.near) : 'On the canvas') : t.anchor && t.anchor.artboard ? boardName(t.anchor.artboard) : t.anchor && t.anchor.model ? modelPlace(t.anchor.model) : t.anchor && t.anchor.region ? regionPlace(t.anchor.region) : '';
   const replies = t.messages.length - 1;
   const who = replies ? replies + (replies === 1 ? ' reply' : ' replies') + ' · ' + ago(last.at) : ago(t.messages[0].at);
   return [where, who].filter(Boolean).map(esc).join(' · ');
@@ -3318,7 +3327,13 @@ function paintFilter() {
 function openThread(id) {
   const t = state.detail.comments.find((x) => x.id === id);
   if (!t) return;
-  if (!isCanvas()) { state.openThread = state.openThread === id ? null : id; return paintFeedback(); }
+  if (!isCanvas()) {
+    state.openThread = state.openThread === id ? null : id;
+    paintFeedback();
+    // A comment on an image or PDF page zooms the picture to the spot it points at.
+    if (state.openThread && t.anchor && t.anchor.region) focusRegion(t.anchor.region);
+    return;
+  }
   if (state.fbShow === 'done') {
     // Expand in the list; its pin shows faintly on the page while it is open.
     state.openThread = state.openThread === id ? null : id;
@@ -3449,7 +3464,7 @@ async function say(id, text) {
   const base = '/api/exhibits/' + encodeURIComponent(state.current) + '/comments';
   try {
     if (id === 'pick') {
-      const out = await post(base, type ? { body, anchor: state.pick.anchor, type } : { body, anchor: state.pick.anchor });
+      const out = await post(base, Object.assign({ body, anchor: state.pick.anchor }, type ? { type } : {}, state.pick.snapshot ? { snapshot: state.pick.snapshot } : {}));
       state.openThread = out.thread.id;
       closePick();
       setPicking(false);
@@ -4844,13 +4859,40 @@ function cleanModel(o) {
   const edge = Array.isArray(o.edge) && o.edge.length === 2 && v(o.edge[0]) && v(o.edge[1]) ? [v(o.edge[0]), v(o.edge[1])] : undefined;
   return { part: String(o.part || 'part').slice(0, 200), face: Number.isInteger(o.face) && o.face > 0 ? o.face : undefined, point, normal: v(o.normal) || undefined, edge, file: state.detail.manifest.entry };
 }
+/** A pin or box from an image's or PDF's frame, checked: fractions of the image or page. */
+function cleanRegion(o) {
+  if (!o || typeof o !== 'object') return null;
+  const f = (n) => typeof n === 'number' && isFinite(n) ? Math.max(0, Math.min(1, n)) : undefined;
+  const x = f(o.x), y = f(o.y);
+  if (x === undefined || y === undefined) return null;
+  const rg = { x, y, file: state.detail.manifest.entry };
+  if (Number.isInteger(o.page) && o.page > 0) rg.page = o.page;
+  if (f(o.w) !== undefined && f(o.h) !== undefined) { rg.w = f(o.w); rg.h = f(o.h); }
+  if (Array.isArray(o.size) && o.size.length === 2 && o.size.every((n) => typeof n === 'number' && isFinite(n) && n > 0)) rg.size = o.size.slice();
+  return rg;
+}
 function modelPlace(md) {
   return (md.edge ? 'Edge' : md.face ? 'Face ' + md.face : 'Point') + ' of ' + md.part;
 }
-/** Shows comments pinned to a 3D model as pins in its frame. */
+/** "Area on page 2", "Pin on the image": where a comment on an image or PDF points. */
+function regionPlace(rg) {
+  return (rg.w !== undefined ? 'Area' : 'Pin') + ' on ' + (rg.page ? 'page ' + rg.page : 'the image');
+}
+/** Images and PDFs take comments pinned to a spot or box (see REGION in server.ts). */
+function hasRegions() {
+  return !!state.detail && ['image', 'pdf'].includes(state.detail.manifest.type);
+}
+/** Shows comments pinned to a 3D model, an image or a PDF page as pins in its frame. */
 function sendPins() {
   const f = $('#frame');
-  if (!f || !f.contentWindow || !state.detail || state.detail.manifest.type !== 'cad') return;
+  if (!f || !f.contentWindow || !state.detail) return;
+  if (hasRegions()) {
+    const pins = (state.detail.comments || [])
+      .filter((t) => t.anchor && t.anchor.region && (state.fbShow === 'all' || t.status !== 'resolved' || state.openThread === t.id))
+      .map((t) => ({ id: t.id, region: t.anchor.region, label: (authorName(t.messages[0].author) || '?').charAt(0).toUpperCase(), title: regionPlace(t.anchor.region) + ': ' + t.messages[0].body.slice(0, 80), on: state.openThread === t.id, done: t.status !== 'open' }));
+    return f.contentWindow.postMessage({ arteffect: 1, type: 'pins', pins }, '*');
+  }
+  if (state.detail.manifest.type !== 'cad') return;
   const pins = (state.detail.comments || [])
     .filter((t) => t.anchor && t.anchor.model && (state.fbShow === 'all' || t.status !== 'resolved'))
     .map((t) => ({ id: t.id, point: t.anchor.model.point, label: (authorName(t.messages[0].author) || '?').charAt(0).toUpperCase(), title: modelPlace(t.anchor.model) + ': ' + t.messages[0].body.slice(0, 80), on: state.openThread === t.id, done: t.status !== 'open' }));
@@ -4971,6 +5013,12 @@ window.addEventListener('message', (e) => {
   const element = el ? { selector: String(el.selector || '').slice(0, 500), tag: String(el.tag || 'element').slice(0, 120), text: String(el.text || '').slice(0, 300), html: String(el.html || '').slice(0, 2000) } : undefined;
   if (frame.id === 'frame') {
     if (!state.picking) return;
+    const rg = cleanRegion(m.region);
+    if (rg) {
+      const snap = typeof m.snapshot === 'string' && m.snapshot.startsWith('data:image/png;base64,') ? m.snapshot : undefined;
+      state.pick = { anchor: { region: rg }, at: { x: fx, y: fy }, snapshot: snap };
+      return paintPick();
+    }
     if (element) element.file = state.detail.manifest.entry;
     const model = cleanModel(m.model);
     state.pick = { anchor: model ? { x: fx, y: fy, model } : { x: fx, y: fy, element } };

@@ -92,6 +92,28 @@ export interface ModelAnchor {
   file?: string;
 }
 
+/**
+ * Where a comment on a Picture (an image, or a page of a PDF) points: a pin at a point, or a
+ * box a person dragged. Positions are fractions (0 to 1) of the image or page, measured from
+ * its top left, so they hold at any zoom.
+ */
+export interface RegionAnchor {
+  /** For a PDF: the page, counted from 1. */
+  page?: number;
+  /** The pin, or the box's top left corner. */
+  x: number;
+  y: number;
+  /** A box's width and height. Left out for a pin. */
+  w?: number;
+  h?: number;
+  /** The image's (or PDF page's) size in its own units: pixels for an image, points for a PDF. */
+  size?: [number, number];
+  /** The exhibit file it is on. */
+  file?: string;
+  /** A PNG on disk of the area pointed at, with a little margin, so an agent can look at it. */
+  snapshot?: string;
+}
+
 /** A request for fresh live data (the viewer's Refresh button): the data files to refresh. */
 export interface RefreshAnchor {
   files: string[];
@@ -160,6 +182,8 @@ export interface CommentThread {
     y?: number;
     element?: ElementAnchor;
     model?: ModelAnchor;
+    /** A pin or box on an image or a PDF page. */
+    region?: RegionAnchor;
     refresh?: RefreshAnchor;
     /** A point on a canvas page's empty space, in canvas units (no artboard). */
     at?: { x: number; y: number };

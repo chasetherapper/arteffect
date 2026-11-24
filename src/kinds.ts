@@ -47,6 +47,8 @@ export interface Capabilities {
   interactive: boolean;
   /** Comments can point at one element (a heading, a shape, a node), not just the whole thing. */
   elementComments: boolean;
+  /** Comments pin to a spot or a dragged box (on an image, or a page of a PDF), with a snapshot of the area for agents. */
+  regionComments: boolean;
   /** It has several pages to move between. */
   pages: boolean;
   /** Agents can write it as text with the exhibit tools (otherwise it goes through `arteffect create`). */
@@ -63,7 +65,7 @@ export interface FormatInfo {
   capabilities: Capabilities;
 }
 
-const caps = (c: Partial<Capabilities>): Capabilities => ({ source: false, handEdit: false, interactive: false, elementComments: false, pages: false, text: true, ...c });
+const caps = (c: Partial<Capabilities>): Capabilities => ({ source: false, handEdit: false, interactive: false, elementComments: false, regionComments: false, pages: false, text: true, ...c });
 
 /** File types a 3D exhibit's entry can be: meshes and CAD solids the viewer can show. */
 export const CAD_FORMATS = ['stl', 'obj', 'gltf', 'glb', '3mf', 'ply', 'step', 'stp', 'iges', 'igs', 'brep'];
@@ -75,8 +77,8 @@ export const FORMAT_INFO: Record<ExhibitFormat, FormatInfo> = {
   data: { kind: 'page', label: 'Table', extensions: ['json', 'csv', 'tsv'], defaultEntry: 'data.json', capabilities: caps({ source: true, handEdit: true, elementComments: true }) },
   svg: { kind: 'picture', label: 'SVG', extensions: ['svg'], defaultEntry: 'index.svg', capabilities: caps({ elementComments: true }) },
   mermaid: { kind: 'picture', label: 'Diagram', extensions: ['mmd', 'mermaid'], defaultEntry: 'diagram.mmd', capabilities: caps({ source: true, handEdit: true, elementComments: true }) },
-  image: { kind: 'picture', label: 'Image', extensions: ['png', 'jpg', 'jpeg', 'gif', 'webp', 'avif'], defaultEntry: 'image.png', capabilities: caps({ text: false }) },
-  pdf: { kind: 'picture', label: 'PDF', extensions: ['pdf'], defaultEntry: 'document.pdf', capabilities: caps({ pages: true, elementComments: true, text: false }) },
+  image: { kind: 'picture', label: 'Image', extensions: ['png', 'jpg', 'jpeg', 'gif', 'webp', 'avif'], defaultEntry: 'image.png', capabilities: caps({ regionComments: true, text: false }) },
+  pdf: { kind: 'picture', label: 'PDF', extensions: ['pdf'], defaultEntry: 'document.pdf', capabilities: caps({ pages: true, regionComments: true, text: false }) },
   cad: { kind: '3d', label: 'CAD', extensions: CAD_FORMATS, defaultEntry: 'model.step', capabilities: caps({ text: false }) },
   canvas: { kind: 'board', label: 'Board', extensions: [], defaultEntry: 'canvas.json', capabilities: caps({ interactive: true, elementComments: true, pages: true }) },
 };
