@@ -67,81 +67,147 @@
       <div class="sd-foot"><span class="sd-av">C</span>Chase<span style="margin-left:auto;color:var(--muted)">${I.sliders}</span></div></div>`;
   }
 
+  /* Every window and present mock on a board is a small live prototype: its state sits on
+     the element, clicks carry data-* actions, and the arrow keys drive the last one touched. */
+  const CMTS = [
+    { i: 2, x: 31, y: 41, t: '2m', p: 'Can we say “33× faster” smaller and lead with the 1.8s?', rep: 'Claude Code is on it' },
+    { i: 3, x: 88, y: 38, t: '14m', p: 'Label W46 as “Boards ship” so people know why it jumps.', rep: 'Claude Code replied · Done' },
+    { i: 5, x: 40, y: 44, t: '1h', p: 'Swap in the quote from the beta survey.' },
+  ];
+  const counts = () => CMTS.reduce((c, x) => ((c[x.i] = (c[x.i] || 0) + 1), c), {});
+  const pinsOn = (o, i) => o.comments ? CMTS.map((c, n) => (c.i === i ? `<div class="sd-pin${o.active === n ? ' on' : ''}" data-cmt="${n}" style="left:${c.x}%;top:${c.y}%">${n + 1}</div>` : '')).join('') : '';
+
   function topRight(o) {
-    return `<div class="sd-isle sd-tr"><button class="b ink">${I.play}Present</button><span class="div"></span><button class="b">${I.chat}<span>${o.comments ? 3 : 3}</span></button><button class="b ic">${I.more}</button></div>`;
+    return `<div class="sd-isle sd-tr"><button class="b ink" data-act="present" title="Present (P)">${I.play}Present</button><span class="div"></span><button class="b${o.comments ? ' hl' : ''}" data-act="comments" title="Comments">${I.chat}<span>${CMTS.length}</span></button><button class="b ic">${I.more}</button></div>`;
   }
 
   function comments(o) {
     const mini = (i) => slide(i, 34, '', 'mini');
-    const c = [
-      { n: 1, i: 2, who: 'Chase', t: '2m', p: 'Can we say “33× faster” smaller and lead with the 1.8s?', on: true, rep: 'Claude Code is on it' },
-      { n: 2, i: 3, who: 'Chase', t: '14m', p: 'Label W46 as “Boards ship” so people know why it jumps.', rep: 'Claude Code replied · Done' },
-      { n: 3, i: 5, who: 'Chase', t: '1h', p: 'Swap in the quote from the beta survey.' },
-    ];
-    return `<div class="sd-cpanel"><header>Comments<span class="x">${I.x}</span></header>
-      ${c.map((x) => `<div class="sd-cc${x.on ? ' on' : ''}"><div class="who"><span class="sd-av" style="width:20px;height:20px;font-size:10px">C</span>${x.who}<time>${x.t}</time></div>
-        <span class="where">${mini(x.i)}Slide ${x.i + 1}</span><p>${x.p}</p>${x.rep ? `<div class="rep"><span class="sd-ag">${I.claude}</span>${x.rep}</div>` : ''}</div>`).join('')}</div>`;
+    return `<div class="sd-cpanel"><header>Comments<button class="x" data-act="comments" title="Close">${I.x}</button></header>
+      ${CMTS.map((x, n) => `<div class="sd-cc${o.active === n ? ' on' : ''}" data-cmt="${n}"><div class="who"><span class="sd-av" style="width:20px;height:20px;font-size:10px">C</span>Chase<time>${x.t}</time></div>
+        <span class="where">${mini(x.i)}Slide ${x.i + 1}</span><p>${x.p}</p>${x.rep ? `<div class="rep"><span class="sd-ag">${I.claude}</span>${x.rep}</div>` : ''}</div>`).join('')}
+      <div class="sd-hintline">Click a comment to jump to its slide.</div></div>`;
   }
 
   /* Direction A: one slide at a time on a quiet stage, filmstrip island below, Slide | Grid switch. */
   function dirA(o, mw, mh) {
-    const cur = o.cur ?? 2;
-    const counts = { 2: 1, 3: 1, 5: 1 };
-    const tl = `<div class="sd-isle sd-tl"><button class="b">${I.clock}v3<span style="color:var(--faint)">${I.down}</span></button><span class="div"></span><div class="sd-seg"><span class="${o.view === 'grid' ? '' : 'on'}">${I.single}Slide</span><span class="${o.view === 'grid' ? 'on' : ''}">${I.grid}Grid</span></div></div>`;
+    const cur = o.cur, cnt = counts();
+    const tl = `<div class="sd-isle sd-tl"><button class="b">${I.clock}v3<span style="color:var(--faint)">${I.down}</span></button><span class="div"></span><div class="sd-seg"><span class="${o.view === 'grid' ? '' : 'on'}" data-view="slide">${I.single}Slide</span><span class="${o.view === 'grid' ? 'on' : ''}" data-view="grid">${I.grid}Grid</span></div></div>`;
     if (o.view === 'grid') {
       const cols = mw > 820 ? 4 : 3, gw = Math.floor((mw - 56 - (cols - 1) * 22) / cols);
-      return tl + topRight(o) + `<div class="sd-grid" style="grid-template-columns:repeat(${cols},${gw}px)">${SLIDES.map((s, i) => `<div class="sd-cell${i === cur ? ' on' : ''}">${slide(i, gw)}<div class="lab"><b>${i + 1}</b>${s.t}${counts[i] ? `<span class="c">${I.chat}${counts[i]}</span>` : ''}</div></div>`).join('')}</div>`;
+      return tl + topRight(o) + `<div class="sd-grid" style="grid-template-columns:repeat(${cols},${gw}px)">${SLIDES.map((s, i) => `<div class="sd-cell${i === cur ? ' on' : ''}" data-open="${i}">${slide(i, gw)}<div class="lab"><b>${i + 1}</b>${s.t}${cnt[i] ? `<span class="c">${I.chat}${cnt[i]}</span>` : ''}</div></div>`).join('')}</div>`;
     }
-    const tw = 64, film = SLIDES.map((s, i) => `<div class="th${i === cur ? ' on' : ''}">${slide(i, tw)}${counts[i] ? `<span class="cm">${counts[i]}</span>` : ''}</div>`).join('');
+    const tw = Math.max(36, Math.min(64, Math.floor((mw - 210 - SLIDES.length * 8) / SLIDES.length))), film = SLIDES.map((s, i) => `<div class="th${i === cur ? ' on' : ''}" data-go="${i}">${slide(i, tw)}${cnt[i] ? `<span class="cm">${cnt[i]}</span>` : ''}</div>`).join('');
     const sw = Math.min(mw - 96, (mh - 64 - 104) * 16 / 9);
-    const pins = o.comments ? pin(31, 41, 1) : '';
-    return tl + topRight(o) + `<div class="sd-stage" style="bottom:${92}px;top:${52}px">${slide(cur, Math.round(sw), pins)}</div>
-      <div class="sd-film"><button class="b" style="color:var(--muted)">${I.left}</button><span class="pos" style="font-size:13px;font-variant-numeric:tabular-nums;min-width:38px;text-align:center">${cur + 1} <span style="color:var(--faint)">/ ${SLIDES.length}</span></span><button class="b" style="color:var(--muted)">${I.right}</button><span class="div"></span>${film}</div>`;
+    return tl + topRight(o) + `<div class="sd-stage" style="bottom:${92}px;top:${52}px">${slide(cur, Math.round(sw), pinsOn(o, cur))}</div>
+      <div class="sd-film"><button class="b" data-step="-1" style="color:var(--muted)">${I.left}</button><span class="pos" style="font-size:13px;font-variant-numeric:tabular-nums;min-width:38px;text-align:center">${cur + 1} <span style="color:var(--faint)">/ ${SLIDES.length}</span></span><button class="b" data-step="1" style="color:var(--muted)">${I.right}</button><span class="div"></span>${film}</div>`;
   }
 
   /* Direction B: a Board whose artboards are slides, laid out in reading order. */
   function dirB(o, mw, mh) {
-    const aw = 196, gx = 28, gy = 50, x0 = 34, y0 = 86;
+    const z = o.zoom, aw = Math.round(196 * z / 0.42), gx = 28 * z / 0.42, gy = 50 * z / 0.42, x0 = 34, y0 = 86;
     const boards = SLIDES.map((s, i) => { const c = i % 4, r = Math.floor(i / 4);
-      return `<div class="sd-ab${i === 2 ? ' on' : ''}" style="left:${x0 + c * (aw + gx)}px;top:${y0 + r * (Math.round(aw * 9 / 16) + gy)}px"><div class="nm">${i + 1} · ${s.t}</div>${slide(i, aw, i === 2 && o.comments ? pin(31, 41, 1) : '')}</div>`; }).join('');
+      return `<div class="sd-ab${i === o.cur ? ' on' : ''}" data-go="${i}" style="left:${x0 + c * (aw + gx)}px;top:${y0 + r * (Math.round(aw * 9 / 16) + gy)}px"><div class="nm">${i + 1} · ${s.t}</div>${slide(i, aw, pinsOn(o, i))}</div>`; }).join('');
     return `<div class="sd-isle sd-tl"><button class="b">${I.clock}v3<span style="color:var(--faint)">${I.down}</span></button><span class="div"></span><button class="b">Slides <span class="cnt">8</span><span style="color:var(--faint)">${I.down}</span></button></div>` + topRight(o) +
       `<div class="sd-board">${boards}</div>
-      <div class="sd-isle sd-bc"><button class="b hl">${I.pointer}</button><button class="b ic">${I.hand}</button><button class="b ic">${I.chat}</button></div>
-      <div class="sd-isle sd-br"><button class="b ic">${I.minus}</button><span class="pos" style="font-size:13px">42%</span><button class="b ic">${I.plus}</button><span class="div"></span><button class="b ic">${I.expand}</button></div>`;
+      <div class="sd-isle sd-bc"><button class="b hl">${I.pointer}</button><button class="b ic">${I.hand}</button><button class="b ic" data-act="comments">${I.chat}</button></div>
+      <div class="sd-isle sd-br"><button class="b ic" data-zoom="-1">${I.minus}</button><span class="pos" style="font-size:13px;min-width:40px;text-align:center">${Math.round(z * 100)}%</span><button class="b ic" data-zoom="1">${I.plus}</button><span class="div"></span><button class="b ic" data-zoom="0">${I.expand}</button></div>`;
   }
 
   /* Direction C: a Page. Slides stack like a document you scroll; notes sit beside each. */
   function dirC(o, mw, mh) {
     const sw = Math.min(440, mw - 320);
-    const items = [1, 2, 3].map((i) => `<div class="it"><span class="n">${i + 1}</span>${slide(i, sw, i === 2 && o.comments ? pin(31, 41, 1) : '')}<div class="nt"><b>Notes</b>${SLIDES[i].notes}</div></div>`).join('');
+    const items = SLIDES.map((s, i) => `<div class="it" data-go="${i}"><span class="n">${i + 1}</span>${slide(i, sw, pinsOn(o, i))}<div class="nt"><b>Notes</b>${s.notes || '<span style="color:var(--faint)">None</span>'}</div></div>`).join('');
     return `<div class="sd-isle sd-tl"><button class="b">${I.clock}v3<span style="color:var(--faint)">${I.down}</span></button><span class="div"></span><div class="sd-seg"><span class="on">Preview</span><span>Source</span></div></div>` + topRight(o) +
-      `<div class="sd-doc" style="padding-top:76px"><div class="col">${items}</div></div>`;
+      `<div class="sd-doc"><div class="col">${items}</div></div>`;
   }
 
-  function win(el, o) {
-    const w = o.w || 1200, h = o.h || 760;
+  /* Present, drawn inside the window it came from (a board can't go full screen). */
+  function presentLayer(o, w, h) {
+    const k = Math.min(w / 960, h / 540), sw = Math.round(960 * k);
+    return `<div class="sd-pover">${slide(o.cur, sw)}
+      ${o.hint ? '<div class="sd-hint">Esc to leave · ← → or space to move · N for notes</div>' : ''}
+      ${o.notes ? `<div class="sd-pnotes">${SLIDES[o.cur].notes || '<span style="color:#7d828e">No notes for this slide.</span>'}</div>` : ''}
+      <div class="sd-pbar"><button class="b" data-step="-1">${I.left}</button><span class="pos">${o.cur + 1} <i>/ ${SLIDES.length}</i></span><button class="b" data-step="1">${I.right}</button><span class="div"></span><button class="b${o.notes ? ' hl' : ''}" data-act="notes" title="Notes (N)">${I.notes}</button><span class="div"></span><button class="b" data-act="exit" title="Leave (Esc)">${I.exit}</button></div>
+      <div class="sd-prog"><i style="width:${((o.cur + 1) / SLIDES.length) * 100}%"></i></div></div>`;
+  }
+
+  let active = null;
+  function paint(el) {
+    const o = el._sd;
+    if (o.kind === 'present') return paintPresent(el);
+    if (o.kind === 'presenter') return paintPresenter(el);
+    const w = o.w, h = o.h;
     const mw = w - 232 - 8 - (o.comments ? 328 : 0), mh = h - 16;
     const body = o.dir === 'b' ? dirB(o, mw, mh) : o.dir === 'c' ? dirC(o, mw, mh) : dirA(o, mw, mh);
     const cls = o.dir === 'b' ? 'dots' : o.dir === 'c' ? 'page' : '';
-    el.innerHTML = `<div class="sd-win ${o.theme === 'dark' ? 'dk' : 'lt'}" style="width:${w}px;height:${h}px"><div class="sd-lights"><i></i><i></i><i></i></div>${side(o)}<div class="sd-main ${cls}">${body}</div>${o.comments ? comments(o) : ''}</div>`;
+    const keep = el.querySelector('.sd-doc') ? el.querySelector('.sd-doc').scrollTop : 0;
+    el.innerHTML = `<div class="sd-win ${o.theme === 'dark' ? 'dk' : 'lt'}" style="width:${w}px;height:${h}px"><div class="sd-lights"><i></i><i></i><i></i></div>${side(o)}<div class="sd-main ${cls}">${body}</div>${o.comments ? comments(o) : ''}${o.presenting ? presentLayer(o, w, h) : ''}</div>`;
+    const doc = el.querySelector('.sd-doc');
+    if (doc) { const it = o.scrollIdx != null && doc.querySelector('.it[data-go="' + o.scrollIdx + '"]'); doc.scrollTop = it ? it.offsetTop - 76 : keep; }
+    o.scrollIdx = null;
   }
-
-  function present(el, o) {
-    const w = o.w || 1200, h = o.h || 675, cur = o.cur ?? 2;
-    el.innerHTML = `<div class="sd-pres" style="width:${w}px;height:${h}px">${slide(cur, w)}
-      ${o.hint ? '<div class="sd-hint">Esc to leave · ← → or space to move · N for notes</div>' : ''}
-      ${o.bar !== false ? `<div class="sd-pbar"><button class="b">${I.left}</button><span class="pos">${cur + 1} <i>/ ${SLIDES.length}</i></span><button class="b">${I.right}</button><span class="div"></span><button class="b">${I.notes}</button><button class="b">${I.chat}</button><span class="div"></span><button class="b">${I.exit}</button></div>` : ''}
-      <div class="sd-prog"><i style="width:${((cur + 1) / SLIDES.length) * 100}%"></i></div></div>`;
+  function paintPresent(el) {
+    const o = el._sd;
+    el.innerHTML = `<div class="sd-pres" style="width:${o.w}px;height:${o.h}px">${presentLayer(o, o.w, o.h)}</div>`;
   }
-
-  function presenter(el, o) {
-    const w = o.w || 1200, cur = o.cur ?? 2;
+  function paintPresenter(el) {
+    const o = el._sd, w = o.w, cur = o.cur;
     el.innerHTML = `<div class="sd-pv" style="width:${w}px">
       <div style="grid-row:1/3"><div class="lab">Now · ${cur + 1} of ${SLIDES.length}</div>${slide(cur, w - 340 - 18 - 44)}</div>
-      <div><div class="lab">Next</div>${slide(cur + 1, 340)}</div>
-      <div><div class="lab">Notes</div><div class="nts">${SLIDES[cur].notes}</div></div>
-      <div class="clock" style="grid-column:1/3"><b>04:12</b><span>elapsed</span><b style="margin-left:auto;font-size:22px;color:#9aa0ab">10:41</b></div></div>`;
+      <div><div class="lab">Next</div>${cur + 1 < SLIDES.length ? slide(cur + 1, 340) : '<div style="height:191px;border-radius:6px;background:#1a1c22;display:grid;place-items:center;color:#6d7280">End of deck</div>'}</div>
+      <div><div class="lab">Notes</div><div class="nts">${SLIDES[cur].notes || '<span style="color:#6d7280">No notes.</span>'}</div></div>
+      <div class="clock" style="grid-column:1/3"><button class="pvb" data-step="-1">${I.left}</button><button class="pvb" data-step="1">${I.right}</button><b style="margin-left:8px">04:12</b><span>elapsed</span><b style="margin-left:auto;font-size:22px;color:#9aa0ab">10:41</b></div></div>`;
   }
+
+  function act(el, t) {
+    const o = el._sd, n = SLIDES.length;
+    const go = (i) => { o.cur = Math.max(0, Math.min(n - 1, i)); };
+    const d = t.dataset;
+    if (d.step) go(o.cur + Number(d.step));
+    else if (d.go != null) { go(Number(d.go)); if (o.dir === 'c' && !o.presenting) return; }
+    else if (d.open != null) { go(Number(d.open)); o.view = 'slide'; }
+    else if (d.view) o.view = d.view;
+    else if (d.zoom != null) o.zoom = d.zoom === '0' ? 0.42 : Math.max(0.25, Math.min(0.8, o.zoom + Number(d.zoom) * 0.1));
+    else if (d.cmt != null) {
+      const c = CMTS[Number(d.cmt)];
+      o.comments = true; o.active = Number(d.cmt); go(c.i);
+      if (o.view === 'grid') o.view = 'slide';
+      if (o.dir === 'c') o.scrollIdx = c.i;
+    } else if (d.act === 'present') { o.presenting = true; o.notes = false; o.hint = true; setTimeout(() => { if (o.hint) { o.hint = false; paint(el); } }, 2200); }
+    else if (d.act === 'exit') { o.presenting = false; o.notes = false; if (o.kind === 'present') o.hint = true; }
+    else if (d.act === 'notes') o.notes = !o.notes;
+    else if (d.act === 'comments') { o.comments = !o.comments; if (!o.comments) o.active = null; }
+    else return;
+    paint(el);
+  }
+
+  function mount(el, o) {
+    el._sd = Object.assign({ w: 1200, h: 760, cur: 2, view: 'slide', zoom: 0.42, comments: false, active: null, presenting: false, notes: false }, o);
+    el.addEventListener('click', (e) => {
+      active = el;
+      const t = e.target.closest('[data-step],[data-go],[data-open],[data-view],[data-zoom],[data-cmt],[data-act]');
+      if (t && el.contains(t)) act(el, t);
+    });
+    el.addEventListener('pointerenter', () => { active = el; });
+    paint(el);
+  }
+  document.addEventListener('keydown', (e) => {
+    if (!active || e.metaKey || e.ctrlKey || e.altKey) return;
+    const o = active._sd, fake = (d) => { e.preventDefault(); act(active, { dataset: d }); };
+    const k = e.key;
+    if (k === 'ArrowRight' || k === 'ArrowDown' || k === 'PageDown' || k === ' ') return fake({ step: '1' });
+    if (k === 'ArrowLeft' || k === 'ArrowUp' || k === 'PageUp') return fake({ step: '-1' });
+    if (k === 'Home') return fake({ go: '0' });
+    if (k === 'End') return fake({ go: String(SLIDES.length - 1) });
+    if ((k === 'n' || k === 'N') && (o.presenting || o.kind === 'present')) return fake({ act: 'notes' });
+    if ((k === 'p' || k === 'P') && o.kind === 'win' && !o.presenting) return fake({ act: 'present' });
+    if (k === 'Escape' && o.presenting) return fake({ act: 'exit' });
+  });
+
+  const win = (el, o) => mount(el, Object.assign({ kind: 'win' }, o));
+  const present = (el, o) => mount(el, Object.assign({ kind: 'present', w: 1200, h: 675, presenting: true }, o));
+  const presenter = (el, o) => mount(el, Object.assign({ kind: 'presenter', w: 1200 }, o));
 
   window.SD = { win, present, presenter, slide, SLIDES, I };
 })();
