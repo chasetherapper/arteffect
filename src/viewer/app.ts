@@ -2135,6 +2135,8 @@ function togglePicker(on) {
     const a = finder.items[i];
     if (!a) return;
     closeSettings();
+    // An exhibit from another repo (or Loose) moves the scope card to where it lives, so the sidebar shows it.
+    if (!inScope(a)) { const r = repoOf(a); setScope(r && state.repos.some((x) => x.path === r) ? r : LOOSE); }
     if (a.id !== state.current) location.hash = '#/' + a.id;
   };
   // Hover selects only when the pointer really moves, not when rows scroll under a still pointer.
