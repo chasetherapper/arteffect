@@ -44,7 +44,7 @@ import { exportCanvas } from '../export.js';
 import { EventReader } from '../events.js';
 import { listPlans, removeFrame, reshapeFrame, resumePlan, retryFrame, stopPlan } from '../plans.js';
 
-import { tailnetAccess, type Tailnet } from '../tailscale.js';
+import { TailnetShare, tailnetAccess, type ShareDeps, type Tailnet } from '../tailscale.js';
 
 const INSPECT_VERSION = createHash('sha256').update(INSPECT_JS).digest('hex').slice(0, 12);
 const INSPECT_TAG = `<script src="/__arteffect/inspect.js?v=${INSPECT_VERSION}"></script>`;
@@ -66,6 +66,11 @@ export interface ViewerOptions {
    * only (see tailscale.ts). Requests from this computer are let in as before.
    */
   tailnet?: Tailnet;
+  /**
+   * Let Settings turn sharing on the tailnet on and off (default: when live). It starts on
+   * when `share` is true or the config says `tailscale.enabled`. See TailnetShare.
+   */
+  tailscale?: { share?: boolean; allow?: string[]; deps?: ShareDeps };
 }
 
 export interface Viewer {
@@ -73,6 +78,8 @@ export interface Viewer {
   contentOrigin: string;
   appPort: number;
   contentPort: number;
+  /** Sharing on the tailnet, when this viewer can do it. */
+  share?: TailnetShare;
   close(): Promise<void>;
 }
 
@@ -755,7 +762,12 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
   }
 
   /** Who may in: everyone local; over the tailnet, only allowed logins. */
-  const gate = (req: IncomingMessage): ReturnType<typeof tailnetAccess> => (opts.tailnet ? tailnetAccess(req, opts.tailnet) : { ok: true, remote: false });
+  let share: TailnetShare | undefined;
+  const tailnet = () => share?.tailnet ?? opts.tailnet;
+  const gate = (req: IncomingMessage): ReturnType<typeof tailnetAccess> => {
+    const t = tailnet();
+    return t ? tailnetAccess(req, t) : { ok: true, remote: false };
+  };
 
   // ---- sandboxed content origin ---------------------------------------------
   const content = createServer(async (req, res) => {
@@ -763,7 +775,7 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
       await drainBody(req);
       const access = gate(req);
       if (!access.ok) return send(res, 403, access.reason);
-      const contentOrigin = access.remote ? opts.tailnet!.contentOrigin : localContentOrigin;
+      const contentOrigin = access.remote ? tailnet()!.contentOrigin : localContentOrigin;
       const url = new URL(req.url ?? '/', 'http://x');
       if (url.pathname.startsWith('/__arteffect/vendor/')) {
         const file = await vendorFile(url.pathname.slice('/__arteffect/vendor/'.length));
@@ -912,7 +924,7 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
       const access = gate(req);
       if (!access.ok) return send(res, 403, access.reason);
       // Pages opened over the tailnet frame exhibits from the tailnet content origin.
-      const contentOrigin = access.remote ? opts.tailnet!.contentOrigin : localContentOrigin;
+      const contentOrigin = access.remote ? tailnet()!.contentOrigin : localContentOrigin;
       const url = new URL(req.url ?? '/', 'http://x');
       const p = url.pathname;
       if (req.method === 'POST') return await handlePost(req, res, p);
@@ -949,6 +961,7 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
       // The folder picker opens on this computer, so not for a page opened over the tailnet.
       if (p === '/api/setup') return json(res, 200, { ...setupState(), canPick: canPickFolder() && !access.remote });
       if (p === '/api/app-config') return json(res, 200, appConfig());
+      if (p === '/api/tailscale') return json(res, 200, { ...(share ? share.status() : { state: 'off', installed: false, wanted: false, unavailable: true }), remote: access.remote });
       const logo = p.match(/^\/__arteffect\/logos\/([a-z-]+)\.svg$/);
       if (logo && AGENT_LOGOS[logo[1]]) return send(res, 200, AGENT_LOGOS[logo[1]], { 'content-type': 'image/svg+xml', 'cache-control': 'max-age=86400' });
       if (p === '/api/exhibits') return json(res, 200, { contentOrigin, me: userName(), repo: workspace.repo ? workspace.repoPath : null, ...(await library()) });
@@ -1010,7 +1023,7 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
    */
   async function handlePost(req: IncomingMessage, res: ServerResponse, p: string) {
     const origin = req.headers.origin;
-    if (req.headers['x-arteffect'] !== '1' || !String(req.headers['content-type'] ?? '').startsWith('application/json') || (origin && !appOrigins.includes(origin))) {
+    if (req.headers['x-arteffect'] !== '1' || !String(req.headers['content-type'] ?? '').startsWith('application/json') || (origin && !appOrigins.includes(origin) && origin !== tailnet()?.origin)) {
       return json(res, 403, { error: 'Forbidden' });
     }
     let body: any;
@@ -1123,6 +1136,17 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
       }
       if (Object.keys(patch).length) updateConfig(patch);
       return json(res, 200, appConfig());
+    }
+    // Settings > Sharing: put this viewer on the tailnet, or take it off. Saved, so it comes
+    // back at the next start. Only from this computer: someone on the tailnet can't change it.
+    if (p === '/api/tailscale') {
+      if (!share) return json(res, 409, { error: "This viewer can't share on the tailnet." });
+      const g = gate(req);
+      if (g.ok && g.remote) return json(res, 403, { error: 'Change this on the computer running arteffect.' });
+      if (typeof body.on !== 'boolean') return json(res, 400, { error: 'on is required' });
+      const { enabled: _, ...rest } = readConfig().tailscale ?? {};
+      updateConfig({ tailscale: body.on ? { ...rest, enabled: true } : Object.keys(rest).length ? rest : undefined });
+      return json(res, 200, await share.set(body.on));
     }
     if (p === '/api/experiments') {
       if (typeof body.id !== 'string' || typeof body.on !== 'boolean') return json(res, 400, { error: 'id and on are required' });
@@ -1501,14 +1525,21 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
   const appPort = await listen(app, opts.port ?? 4400);
   const contentPort = await listen(content, opts.contentPort ?? (opts.port === 0 ? 0 : appPort + 1));
   localContentOrigin = `http://${host}:${contentPort}`;
-  appOrigins = [`http://${host}:${appPort}`, `http://localhost:${appPort}`, `http://127.0.0.1:${appPort}`, ...(opts.tailnet ? [opts.tailnet.origin] : [])];
+  appOrigins = [`http://${host}:${appPort}`, `http://localhost:${appPort}`, `http://127.0.0.1:${appPort}`];
+  if (opts.tailscale ?? opts.live !== false) {
+    const t = opts.tailscale ?? {};
+    share = new TailnetShare({ app: appPort, content: contentPort }, () => [...(t.allow ?? []), ...(readConfig().tailscale?.allow ?? [])], t.deps);
+    if (t.share || readConfig().tailscale?.enabled) await share.set(true);
+  }
 
   return {
     url: `http://${host}:${appPort}`,
     contentOrigin: localContentOrigin,
     appPort,
     contentPort,
+    share,
     async close() {
+      await share?.set(false);
       clearInterval(heartbeat);
       clearInterval(presencePoll);
       watcher?.stop();

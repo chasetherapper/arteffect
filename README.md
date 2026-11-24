@@ -222,7 +222,7 @@ arteffect history share | unshare       # Push the repo's exhibit history with t
 arteffect perf dump | clear             # Board load timings, kept on this machine only
 ```
 
-`arteffect dev --tailscale` runs `tailscale serve` so the viewer answers at `https://<this-computer>.<tailnet>.ts.net` (exhibits on port 8443). It only lets in your own tailnet login, from the `Tailscale-User-Login` header Serve adds; name others with `--allow login` or `"tailscale": {"allow": [...]}` in the config. Stopping the viewer stops the serve. The tailnet needs MagicDNS and HTTPS certificates turned on.
+Turn on **Settings > Sharing > Share on your tailnet** (or start with `arteffect dev --tailscale`) and the viewer runs `tailscale serve` so the viewer answers at `https://<this-computer>.<tailnet>.ts.net` (exhibits on port 8443). It only lets in your own tailnet login, from the `Tailscale-User-Login` header Serve adds; name others with `--allow login` or `"tailscale": {"allow": [...]}` in the config. The switch takes effect without a restart and is remembered for the next start (`"tailscale": {"enabled": true}`); it can only be changed from the computer running the viewer. Stopping the viewer stops the serve. The tailnet needs MagicDNS and HTTPS certificates turned on.
 
 Errors say what went wrong and the commands that fix it; with `--json` they're one JSON line on stderr. Reason codes are in [docs/errors.md](docs/errors.md).
 

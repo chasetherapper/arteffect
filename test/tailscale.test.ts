@@ -1,6 +1,7 @@
 import { request } from 'node:http';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { parseStatus, serveArgs, tailnetAccess, tailnetFor, viaTailnet } from '../src/tailscale.js';
+import { parseStatus, serveArgs, TailnetShare, tailnetAccess, tailnetFor, viaTailnet } from '../src/tailscale.js';
+import { readConfig, updateConfig } from '../src/config.js';
 import { startViewer, type Viewer } from '../src/viewer/server.js';
 import { Workspace } from '../src/workspace.js';
 import { tempHome } from './helpers.js';
@@ -117,5 +118,83 @@ describe('viewer on the tailnet', () => {
     expect((await ws.storeFor(a.manifest.id).comments(a.manifest.id)).map((t) => t.messages[0].body)).toEqual(['Looks good']);
     const other = await get(viewer.appPort, `/api/exhibits/${a.manifest.id}/comments`, { ...headers, origin: 'https://evil.example' }, 'POST', JSON.stringify({ body: 'x' }));
     expect(other.status).toBe(403);
+  });
+});
+
+describe('sharing from Settings', () => {
+  const self = async () => ({ dnsName: 'mac.tail1234.ts.net', owner: 'Chase@github' });
+  const fakeServe = () => {
+    const calls = { started: 0, stopped: 0 };
+    let exit: ((why: string) => void) | undefined;
+    let log: ((line: string) => void) | undefined;
+    const serve = async (_bin: string, _ports: unknown, l?: (line: string) => void, onExit?: (why: string) => void) => {
+      calls.started++;
+      log = l;
+      exit = onExit;
+      return { stop: async () => void calls.stopped++ };
+    };
+    return { calls, serve: serve as never, exit: (w: string) => exit?.(w), log: (l: string) => log?.(l) };
+  };
+
+  it('turns on and off without a restart', async () => {
+    const f = fakeServe();
+    const share = new TailnetShare({ app: 1, content: 2 }, () => ['friend@github'], { binary: () => '/bin/tailscale', self, serve: f.serve, log: () => {}, settleMs: 0 });
+    expect(share.status()).toMatchObject({ state: 'off', installed: true });
+    expect(await share.set(true)).toEqual({ state: 'on', installed: true, wanted: true, url: 'https://mac.tail1234.ts.net', allow: ['chase@github', 'friend@github'] });
+    expect(share.tailnet?.contentOrigin).toBe('https://mac.tail1234.ts.net:8443');
+    expect(await share.set(false)).toMatchObject({ state: 'off' });
+    expect(share.tailnet).toBeUndefined();
+    expect(f.calls).toEqual({ started: 1, stopped: 1 });
+  });
+
+  it('says what is in the way', async () => {
+    const missing = new TailnetShare({ app: 1, content: 2 }, () => [], { binary: () => undefined });
+    expect(await missing.set(true)).toMatchObject({ state: 'error', installed: false, error: expect.stringMatching(/isn't installed/) });
+    const loggedOut = new TailnetShare({ app: 1, content: 2 }, () => [], { binary: () => '/bin/tailscale', self: async () => parseStatus(JSON.stringify({ BackendState: 'NeedsLogin' })), log: () => {}, settleMs: 0 });
+    expect(await loggedOut.set(true)).toMatchObject({ state: 'error', error: expect.stringMatching(/needslogin/i) });
+    const f = fakeServe();
+    const share = new TailnetShare({ app: 1, content: 2 }, () => [], { binary: () => '/bin/tailscale', self, serve: f.serve, log: () => {}, settleMs: 0 });
+    await share.set(true);
+    f.log('tailscale: Serve is not enabled on your tailnet. To enable, visit: https://login.tailscale.com/f/serve?node=abc');
+    expect(share.status()).toMatchObject({ state: 'error', link: 'https://login.tailscale.com/f/serve?node=abc' });
+    f.log('tailscale: Available within your tailnet: https://mac.tail1234.ts.net/');
+    expect(share.status()).toMatchObject({ state: 'on' });
+    f.exit('tailscale serve on :443 stopped (exit 1).');
+    expect(share.status()).toMatchObject({ state: 'error', error: 'Tailscale Serve on :443 stopped (exit 1).' });
+    expect(share.tailnet).toBeUndefined();
+  });
+
+  it('is switched from the viewer, saved, and lets the tailnet in only while on', async () => {
+    const home = await tempHome();
+    try {
+      const f = fakeServe();
+      const ws = await Workspace.open();
+      const viewer = await startViewer(ws, { port: 0, tailscale: { deps: { binary: () => '/bin/tailscale', self, serve: f.serve, log: () => {}, settleMs: 0 } } });
+      try {
+        const owner = { host: 'mac.tail1234.ts.net', 'x-forwarded-for': '100.64.0.2', 'tailscale-user-login': 'chase@github' };
+        const post = (on: boolean, extra: Record<string, string> = {}) => get(viewer.appPort, '/api/tailscale', { host: '127.0.0.1', 'x-arteffect': '1', 'content-type': 'application/json', ...extra }, 'POST', JSON.stringify({ on }));
+        expect(JSON.parse((await get(viewer.appPort, '/api/tailscale', {})).text)).toMatchObject({ state: 'off', remote: false });
+        expect((await get(viewer.appPort, '/api/exhibits', owner)).status).toBe(200); // no tailnet: nothing is checked
+        const on = await post(true);
+        expect(JSON.parse(on.text)).toMatchObject({ state: 'on', url: 'https://mac.tail1234.ts.net' });
+        expect(readConfig().tailscale).toEqual({ enabled: true });
+        expect((await get(viewer.appPort, '/api/exhibits', owner)).status).toBe(200);
+        expect((await get(viewer.appPort, '/api/exhibits', { ...owner, 'tailscale-user-login': 'someone@else' })).status).toBe(403);
+        // Someone on the tailnet can't switch it.
+        expect((await post(false, { ...owner, origin: 'https://mac.tail1234.ts.net' })).status).toBe(403);
+        expect(JSON.parse((await post(false)).text)).toMatchObject({ state: 'off' });
+        expect(readConfig().tailscale).toBeUndefined();
+      } finally {
+        await viewer.close();
+      }
+      // Saved on: the next viewer starts shared.
+      updateConfig({ tailscale: { enabled: true } });
+      const again = await startViewer(ws, { port: 0, tailscale: { deps: { binary: () => '/bin/tailscale', self, serve: f.serve, log: () => {}, settleMs: 0 } } });
+      expect(again.share?.status().state).toBe('on');
+      await again.close();
+      expect(f.calls).toEqual({ started: 2, stopped: 2 });
+    } finally {
+      await home.cleanup();
+    }
   });
 });
