@@ -953,7 +953,18 @@ export const APP_HTML = /* html */ `<!doctype html>
   .set-sw.exp:checked { background: var(--set-exp); }
   .set-sw:checked::after { left: 16px; }
   .set-sw:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-  .set-agrid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 224px) minmax(0, 156px); }
+  .set-agrid { display: grid; grid-template-columns: minmax(min-content, 1fr) minmax(128px, 224px) minmax(128px, 156px); }
+  .set-aname .set-t > span:first-child { white-space: nowrap; }
+  .set-aname .set-stat { white-space: normal; }
+  /* Too narrow for name, model and effort side by side: each agent's controls go under its name. */
+  @media (max-width: 740px) {
+    .set-agrid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+    .set-agrid .set-hd:first-child { grid-column: span 2; }
+    .set-agrid .set-hd:not(:first-child) { display: none; }
+    .set-aname { grid-column: span 2; }
+    .set-aname + .set-acell { padding-left: 14px; border-top: 0; }
+    .set-aname + .set-acell + .set-acell { border-top: 0; }
+  }
   .set-hd { padding: 11px 0 4px; font-size: 12px; color: var(--faint); }
   .set-hd:first-child { padding-left: 16px; }
   .set-acell { display: flex; align-items: center; min-width: 0; padding: 11px 12px 11px 0; border-top: 1px solid var(--sep); }
@@ -1003,12 +1014,6 @@ export const APP_HTML = /* html */ `<!doctype html>
     .set-ni { flex: none; }
     .set-sep, .set-ver { display: none; }
     .set-main { padding: 16px; }
-    .set-agrid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
-    .set-agrid .set-hd:first-child { grid-column: span 2; }
-    .set-agrid .set-hd:not(:first-child) { display: none; }
-    .set-aname { grid-column: span 2; }
-    .set-aname + .set-acell { padding-left: 14px; border-top: 0; }
-    .set-aname + .set-acell + .set-acell { border-top: 0; }
     .set-acell .sel { width: 100%; }
     .set-row { flex-wrap: wrap; }
   }
@@ -2679,7 +2684,7 @@ function wireAgentDefaults(bg, key, ag) {
     for (const m of models || []) (byProvider[m.provider] = byProvider[m.provider] || []).push(m);
     const known = models && cur.model && models.some((m) => m.id === cur.model);
     mBox.innerHTML = '<select class="sel ad-sel" aria-label="' + esc(adName(key)) + ' model">' +
-      opt('', adName(key) + '’s default', !cur.model) +
+      opt('', 'Default', !cur.model) +
       (cur.model && !known ? opt(cur.model, cur.model, true) : '') +
       (models ? Object.keys(byProvider).map((p) => '<optgroup label="' + esc(p) + '">' + byProvider[p].map((m) => opt(m.id, m.name, m.id === cur.model)).join('') + '</optgroup>').join('') + opt('__other', 'Other…', false) : '<option disabled>Loading models…</option>') +
       '</select>';
