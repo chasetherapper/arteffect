@@ -926,6 +926,9 @@ export const APP_HTML = /* html */ `<!doctype html>
   .set-row { display: flex; align-items: center; gap: 14px; min-height: 56px; padding: 10px 16px; border-top: 1px solid var(--sep); }
   .set-row:first-child, .set-card > [hidden] + .set-row { border-top: 0; }
   .set-t { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+  /* A row's label keeps room to read; when the control doesn't fit beside it, the control goes under. */
+  .set-row { flex-wrap: wrap; }
+  .set-row > .set-t { min-width: 160px; }
   .set-t > span:first-child { display: flex; align-items: center; gap: 7px; }
   .set-m { color: var(--muted); font-size: 13px; line-height: 1.4; }
   .set-path { font: 12.5px ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--soft); overflow-wrap: anywhere; }
@@ -958,9 +961,9 @@ export const APP_HTML = /* html */ `<!doctype html>
   .set-aname .set-stat { white-space: normal; }
   /* Too narrow for name, model and effort side by side: each agent's controls go under its name. */
   @media (max-width: 740px) {
-    .set-agrid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
-    .set-agrid .set-hd:first-child { grid-column: span 2; }
-    .set-agrid .set-hd:not(:first-child) { display: none; }
+    .set-agrid:not(.set-pfgrid) { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+    .set-agrid:not(.set-pfgrid) .set-hd:first-child { grid-column: span 2; }
+    .set-agrid:not(.set-pfgrid) .set-hd:not(:first-child) { display: none; }
     .set-aname { grid-column: span 2; }
     .set-aname + .set-acell { padding-left: 14px; border-top: 0; }
     .set-aname + .set-acell + .set-acell { border-top: 0; }
@@ -979,9 +982,16 @@ export const APP_HTML = /* html */ `<!doctype html>
   .set-pinp { flex: 1; min-width: 0; height: 32px; padding: 0 11px; border: 0; border-radius: 8px; background: var(--hover); box-shadow: 0 0 0 0.5px var(--hair); color: var(--fg); font: 12.5px ui-monospace, SFMono-Regular, Menlo, monospace; }
   .set-pinp:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
   .set-stat { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); white-space: nowrap; }
-  .set-pfgrid { grid-template-columns: minmax(0, 1fr) minmax(0, 224px) minmax(0, 156px); }
+  /* Each folder on its own line, its Claude Code and Codex profiles side by side under it. */
+  .set-agrid.set-pfgrid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .set-pfgrid > .set-hd:first-child { display: none; }
+  .set-pfgrid > .set-hd:nth-child(2) { padding-left: 16px; }
+  .set-pfgrid > .set-pff { grid-column: span 2; padding-bottom: 0; }
+  .set-pfgrid > .set-pff + .set-acell { padding-left: 16px; border-top: 0; }
+  .set-pfgrid > .set-pff + .set-acell + .set-acell { border-top: 0; }
   .set-pff { padding-left: 16px; gap: 4px; }
-  .set-pff .set-path { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--fg); }
+  .set-pff .set-path { flex: 1; min-width: 0; overflow-wrap: anywhere; color: var(--fg); }
+  .set-pfgrid > .set-acell .sel { width: 100%; }
   .set-pfx { flex: none; width: 24px; height: 24px; opacity: 0; }
   .set-pff:hover .set-pfx, .set-pfx:focus-visible { opacity: 1; }
   .set-pfx svg { width: 12px; height: 12px; }
@@ -2253,12 +2263,12 @@ function setProfiles() {
   if (!pf) return '';
   const pick = (folder, k, cur) => {
     const list = (pf.choices[k] || []);
-    const name = (c) => (c.name === 'default' ? 'Default' : c.name.charAt(0).toUpperCase() + c.name.slice(1)) + ' · ' + c.dir;
+    const name = (c) => c.name === 'default' ? 'Default' : c.name.charAt(0).toUpperCase() + c.name.slice(1);
     return '<select class="sel" data-pfpick="' + esc(k) + '" data-pffolder="' + esc(folder) + '" aria-label="' + esc(adName(k) + ' profile for ' + folder) + '">' +
-      '<option value=""' + (cur ? '' : ' selected') + '>Not set</option>' + list.map((c) => '<option value="' + esc(c.dir) + '"' + (c.dir === cur ? ' selected' : '') + '>' + esc(name(c)) + '</option>').join('') + '</select>';
+      '<option value=""' + (cur ? '' : ' selected') + '>Not set</option>' + list.map((c) => '<option value="' + esc(c.dir) + '" title="' + esc(c.dir) + '"' + (c.dir === cur ? ' selected' : '') + '>' + esc(name(c)) + '</option>').join('') + '</select>';
   };
   const rows = pf.rules.map((r) =>
-    '<span class="set-acell set-pff"><span class="set-path" title="' + esc(r.folder) + '">' + esc(r.folder) + '</span><button type="button" class="ib set-pfx" data-pfremove="' + esc(r.folder) + '" aria-label="Remove ' + esc(r.folder) + '" data-tip="Remove">' + I.close + '</button></span>' +
+    '<span class="set-acell set-pff"><span class="set-path" title="' + esc(r.folder) + '">' + esc(r.folder).split('/').join('/<wbr>') + '</span><button type="button" class="ib set-pfx" data-pfremove="' + esc(r.folder) + '" aria-label="Remove ' + esc(r.folder) + '" data-tip="Remove">' + I.close + '</button></span>' +
     PF_AGENTS.map(([k]) => '<span class="set-acell">' + pick(r.folder, k, r.agents[k]) + '</span>').join('')).join('');
   const grid = pf.rules.length ? '<div class="set-agrid set-pfgrid" role="group" aria-label="Profiles by folder"><span class="set-hd">Folder</span>' + PF_AGENTS.map(([, n]) => '<span class="set-hd">' + n + '</span>').join('') + rows + '</div>' : '';
   const add = set.pfAdd
