@@ -2754,6 +2754,8 @@ async function select(id, version, tab) {
   state.version = version || null;
   state.tab = tab || 'preview';
   renderList();
+  // A newly opened exhibit's row scrolls into the sidebar's view (search can open one far down the list).
+  if (id && id !== from) { const r = document.querySelector('#list a[aria-current="true"]'); if (r) r.scrollIntoView({ block: 'nearest' }); }
   if (!id) { state.detail = null; return renderEmpty(); }
   try {
     const t = performance.now();
