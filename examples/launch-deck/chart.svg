@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1400 570" width="1400" height="570" font-family="system-ui, sans-serif">
+<rect x="0" y="406" width="150" height="114" rx="10" fill="#d9dcf7"/>
+<text x="75" y="558" font-size="26" fill="#9aa0ab" text-anchor="middle">W40</text>
+<rect x="208" y="359" width="150" height="161" rx="10" fill="#d9dcf7"/>
+<text x="283" y="558" font-size="26" fill="#9aa0ab" text-anchor="middle">W41</text>
+<rect x="417" y="374" width="150" height="146" rx="10" fill="#d9dcf7"/>
+<text x="492" y="558" font-size="26" fill="#9aa0ab" text-anchor="middle">W42</text>
+<rect x="625" y="281" width="150" height="239" rx="10" fill="#d9dcf7"/>
+<text x="700" y="558" font-size="26" fill="#9aa0ab" text-anchor="middle">W43</text>
+<rect x="833" y="218" width="150" height="302" rx="10" fill="#d9dcf7"/>
+<text x="908" y="558" font-size="26" fill="#9aa0ab" text-anchor="middle">W44</text>
+<rect x="1042" y="151" width="150" height="369" rx="10" fill="#d9dcf7"/>
+<text x="1117" y="558" font-size="26" fill="#9aa0ab" text-anchor="middle">W45</text>
+<rect x="1250" y="21" width="150" height="499" rx="10" fill="#4f5bd5"/>
+<text x="1325" y="558" font-size="26" fill="#9aa0ab" text-anchor="middle">W46</text>
+</svg>

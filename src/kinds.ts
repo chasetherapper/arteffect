@@ -8,6 +8,7 @@
  * - Picture: it's flat and you zoom and pan. SVG, Mermaid diagrams, images and PDFs.
  * - 3D: you orbit it. CAD parts and meshes.
  * - Board: several screens laid out side by side to compare (a canvas of artboards).
+ * - Deck: slides you step through one at a time and present (slides.md or slides.html).
  *
  * The format is what exhibit.json stores as `type`. It is worked out from the entry file
  * when left out, so agents write a file and never have to pick from a list. What the viewer
@@ -17,16 +18,16 @@
  * Kinds are open: a later "play" kind (video, audio, replays of agent runs) slots in here.
  */
 
-export const FORMATS = ['html', 'react', 'markdown', 'data', 'svg', 'mermaid', 'image', 'pdf', 'cad', 'canvas'] as const;
+export const FORMATS = ['html', 'react', 'markdown', 'data', 'svg', 'mermaid', 'image', 'pdf', 'cad', 'canvas', 'slides'] as const;
 export type ExhibitFormat = (typeof FORMATS)[number];
 
-export const KINDS = ['page', 'picture', '3d', 'board'] as const;
+export const KINDS = ['page', 'picture', '3d', 'board', 'deck'] as const;
 export type ExhibitKind = (typeof KINDS)[number];
 
 export interface KindInfo {
   label: string;
   /** How a person moves around it. */
-  gesture: 'scroll' | 'zoom' | 'orbit' | 'arrange';
+  gesture: 'scroll' | 'zoom' | 'orbit' | 'arrange' | 'step';
   summary: string;
 }
 
@@ -35,6 +36,7 @@ export const KIND_INFO: Record<ExhibitKind, KindInfo> = {
   picture: { label: 'Picture', gesture: 'zoom', summary: 'Flat and zoomable: drawings, diagrams, images and PDFs.' },
   '3d': { label: '3D', gesture: 'orbit', summary: 'A part or scene you orbit: CAD models and meshes.' },
   board: { label: 'Board', gesture: 'arrange', summary: 'Several screens side by side on a canvas, to compare designs or click through a prototype.' },
+  deck: { label: 'Deck', gesture: 'step', summary: 'Slides you step through one at a time and present: reviews, plans, readouts and pitches.' },
 };
 
 /** What a format lets people do in the viewer. */
@@ -51,6 +53,8 @@ export interface Capabilities {
   pages: boolean;
   /** Agents can write it as text with the exhibit tools (otherwise it goes through `arteffect create`). */
   text: boolean;
+  /** It can be presented full screen, one page at a time. */
+  present: boolean;
 }
 
 export interface FormatInfo {
@@ -63,7 +67,7 @@ export interface FormatInfo {
   capabilities: Capabilities;
 }
 
-const caps = (c: Partial<Capabilities>): Capabilities => ({ source: false, handEdit: false, interactive: false, elementComments: false, pages: false, text: true, ...c });
+const caps = (c: Partial<Capabilities>): Capabilities => ({ source: false, handEdit: false, interactive: false, elementComments: false, pages: false, text: true, present: false, ...c });
 
 /** File types a 3D exhibit's entry can be: meshes and CAD solids the viewer can show. */
 export const CAD_FORMATS = ['stl', 'obj', 'gltf', 'glb', '3mf', 'ply', 'step', 'stp', 'iges', 'igs', 'brep'];
@@ -79,7 +83,21 @@ export const FORMAT_INFO: Record<ExhibitFormat, FormatInfo> = {
   pdf: { kind: 'picture', label: 'PDF', extensions: ['pdf'], defaultEntry: 'document.pdf', capabilities: caps({ pages: true, elementComments: true, text: false }) },
   cad: { kind: '3d', label: 'CAD', extensions: CAD_FORMATS, defaultEntry: 'model.step', capabilities: caps({ text: false }) },
   canvas: { kind: 'board', label: 'Board', extensions: [], defaultEntry: 'canvas.json', capabilities: caps({ interactive: true, elementComments: true, pages: true }) },
+  slides: { kind: 'deck', label: 'Slides', extensions: [], defaultEntry: 'slides.md', capabilities: caps({ source: true, handEdit: true, elementComments: true, pages: true, present: true }) },
 };
+
+/** File extensions a deck's entry can have: Markdown or HTML. */
+export const SLIDE_EXTENSIONS = ['md', 'markdown', 'html', 'htm'];
+
+/** Is this file name a deck: slides.md, slides.html, or name.slides.md / .html? */
+export function isSlidesPath(path: string): boolean {
+  const base = path.split('/').pop()!.toLowerCase();
+  const m = base.match(/^(?:.+\.)?slides\.([a-z]+)$/);
+  return !!m && SLIDE_EXTENSIONS.includes(m[1]);
+}
+
+/** Is a deck written in HTML (one <section> per slide), not Markdown? */
+export const isHtmlDeck = (entry: string) => /\.html?$/i.test(entry);
 
 /** Scripts a 3D model can be built from. */
 const MODEL_SCRIPTS = ['py', 'scad'];
@@ -99,13 +117,15 @@ export function formatsOf(kind: ExhibitKind): ExhibitFormat[] {
 export function formatFromPath(path: string): ExhibitFormat | undefined {
   const base = path.split('/').pop()!.toLowerCase();
   if (base === 'canvas.json' || base.endsWith('.canvas.json')) return 'canvas';
+  if (isSlidesPath(base)) return 'slides';
   const e = ext(base);
   return FORMATS.find((f) => FORMAT_INFO[f].extensions.includes(e));
 }
 
 /** What a manifest's capabilities are, with the parts that depend on the exhibit (a 3D model's script). */
-export function capabilitiesOf(manifest: { type: ExhibitFormat; source?: string }): Capabilities {
+export function capabilitiesOf(manifest: { type: ExhibitFormat; source?: string; entry?: string }): Capabilities {
   const c = FORMAT_INFO[manifest.type].capabilities;
+  if (manifest.type === 'slides' && manifest.entry && isHtmlDeck(manifest.entry)) return { ...c, handEdit: false, interactive: true };
   return manifest.type === 'cad' && manifest.source ? { ...c, source: true } : c;
 }
 
@@ -136,7 +156,7 @@ export function resolveFormat(input: { type?: ExhibitFormat; entry?: string; sou
 /** One line per format, for tool descriptions and errors: "Page: .html, .md, ...". */
 export function supportedList(): string {
   return KINDS.map((k) => {
-    const exts = formatsOf(k).flatMap((f) => (f === 'canvas' ? ['canvas.json'] : FORMAT_INFO[f].extensions.map((e) => '.' + e)));
+    const exts = formatsOf(k).flatMap((f) => (f === 'canvas' ? ['canvas.json'] : f === 'slides' ? ['slides.md', 'slides.html'] : FORMAT_INFO[f].extensions.map((e) => '.' + e)));
     return `${KIND_INFO[k].label} (${exts.join(' ')})`;
   }).join('; ');
 }
