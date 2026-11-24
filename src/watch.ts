@@ -7,7 +7,7 @@ import { readConfig, updateConfig } from './config.js';
 import { deliveries, exhibitRepos, isHeld, type DeliveryRecord } from './delivery.js';
 import { cliCommand } from './hooks.js';
 import { livePresence, type Presence } from './presence.js';
-import { reconnectConfig, sessionResumable, shellLine, terminalArgv, WAKE_VISIBLE } from './reconnect.js';
+import { cleanAgentEnv, reconnectConfig, sessionResumable, shellLine, terminalArgv, WAKE_VISIBLE } from './reconnect.js';
 import { homeStorePath, type Workspace } from './workspace.js';
 import { agentKey } from './agent-names.js';
 import { expectedProfile, mismatchMode, profileEnv, profileMismatch, readProfileRules, type MismatchMode, type ProfileRule } from './profiles.js';
@@ -338,7 +338,7 @@ export type Runner = (argv: string[], cwd: string, env?: Record<string, string>)
 /** Runs a resume command without a shell, so nothing in its arguments is interpreted. */
 export const runCommand: Runner = (argv, cwd, env) =>
   new Promise((done) => {
-    execFile(argv[0], argv.slice(1), { cwd, ...(env ? { env: { ...process.env, ...env } } : {}), timeout: RUN_TIMEOUT_MS, maxBuffer: 16 * 1024 * 1024 }, (err, _out, stderr) => {
+    execFile(argv[0], argv.slice(1), { cwd, env: { ...cleanAgentEnv(process.env, { keepKeys: true }), ...(env ?? {}) }, timeout: RUN_TIMEOUT_MS, maxBuffer: 16 * 1024 * 1024 }, (err, _out, stderr) => {
       if (!err) return done({ ok: true });
       const tail = String(stderr ?? '').trim().split('\n').slice(-3).join(' ').slice(0, 500);
       done({ ok: false, error: `${err.message.split('\n')[0]}${tail ? `: ${tail}` : ''}` });
