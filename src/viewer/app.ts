@@ -186,7 +186,7 @@ export const APP_HTML = /* html */ `<!doctype html>
   .menu.ctx { top: 0; z-index: 30; }
   /* Quiet tooltips with the shortcut; the label stays the accessible name. */
   [data-tip] { position: relative; }
-  [data-tip]::after { content: attr(data-tip); position: absolute; top: calc(100% + 8px); left: 50%; transform: translate(-50%, -3px); padding: 5px 8px; border-radius: 7px; background: var(--tip); color: var(--tip-fg); font-size: 11.5px; font-weight: 500; line-height: 1.3; white-space: nowrap; opacity: 0; pointer-events: none; z-index: 60; transition: opacity 120ms var(--fade), transform 200ms var(--move); }
+  [data-tip]::after { content: attr(data-tip); position: absolute; top: calc(100% + 8px); left: 50%; margin-left: var(--tip-dx, 0px); transform: translate(-50%, -3px); padding: 5px 8px; border-radius: 7px; background: var(--tip); color: var(--tip-fg); font-size: 11.5px; font-weight: 500; line-height: 1.3; white-space: nowrap; opacity: 0; pointer-events: none; z-index: 60; transition: opacity 120ms var(--fade), transform 200ms var(--move); }
   [data-tip].tip-end::after { left: auto; right: 0; transform: translate(0, -3px); }
   [data-tip]:hover::after { opacity: 1; transform: translate(-50%, 0); transition-delay: 450ms; }
   [data-tip].tip-end:hover::after { transform: none; }
@@ -1589,6 +1589,25 @@ async function rescan(b) {
   renderList();
 }
 $('#scopeBtn').onclick = () => (scopeMenu ? closeScope() : openScope());
+/** Keeps a tooltip inside the window and any clipping panel: nudges it sideways before it shows. */
+let tipRuler = null;
+function fitTip(e) {
+  const el = e.target && e.target.closest && e.target.closest('[data-tip]');
+  if (!el || !el.dataset.tip) return;
+  if (!tipRuler) { tipRuler = document.createElement('span'); tipRuler.style.cssText = 'position:fixed;left:-9999px;top:0;visibility:hidden;white-space:nowrap;padding:0 8px;font-size:11.5px;font-weight:500;'; document.body.appendChild(tipRuler); }
+  tipRuler.textContent = el.dataset.tip;
+  const w = tipRuler.getBoundingClientRect().width, r = el.getBoundingClientRect();
+  let lo = 0, hi = window.innerWidth;
+  for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) {
+    const cs = getComputedStyle(p);
+    if (cs.overflowX !== 'visible') { const pr = p.getBoundingClientRect(); lo = Math.max(lo, pr.left); hi = Math.min(hi, pr.right); }
+  }
+  const left = el.classList.contains('tip-end') ? r.right - w : r.left + r.width / 2 - w / 2;
+  const pad = 8, dx = left < lo + pad ? lo + pad - left : left + w > hi - pad ? hi - pad - (left + w) : 0;
+  el.style.setProperty('--tip-dx', Math.round(dx) + 'px');
+}
+document.addEventListener('pointerover', fitTip, true);
+document.addEventListener('focusin', fitTip, true);
 document.addEventListener('pointerdown', (e) => { if (scopeMenu && !$('#sscope').contains(e.target)) closeScope(); }, true);
 document.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape' || !scopeMenu) return;
