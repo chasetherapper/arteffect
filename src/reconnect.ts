@@ -497,7 +497,7 @@ export function cleanAgentEnv(env: NodeJS.ProcessEnv = process.env, opts: { keep
   return out;
 }
 /** Set by a running agent session for itself and its children. */
-const AGENT_ENV = /^(CLAUDECODE$|CLAUDE_CODE_|CLAUDE_PID$|CLAUDE_SESSION|CLAUDE_AGENT_|CODEX_SANDBOX|CODEX_THREAD|CODEX_SESSION|OPENCODE$|OPENCODE_SESSION|CURSOR_AGENT|CURSOR_TRACE)/;
+const AGENT_ENV = /^(CLAUDECODE$|CLAUDE_(?!CONFIG_DIR$)|CODEX_SANDBOX|CODEX_THREAD|CODEX_SESSION|OPENCODE$|OPENCODE_SESSION|CURSOR_AGENT|CURSOR_TRACE)/;
 /**
  * Credentials, endpoints and which profile: a terminal's login shell sets the person's own
  * again (and the folder's profile rule is set on the command), a background run keeps them.

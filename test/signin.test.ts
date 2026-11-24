@@ -46,7 +46,7 @@ describe('sign-in problems', () => {
 });
 
 describe('cleanAgentEnv', () => {
-  const env = { PATH: '/bin', HOME: '/h', CLAUDECODE: '1', CLAUDE_CODE_CHILD_SESSION: '1', CLAUDE_CODE_OAUTH_TOKEN: 't', CLAUDE_CONFIG_DIR: '/h/.claude-p', ANTHROPIC_API_KEY: 'k', CODEX_HOME: '/h/.codex' };
+  const env = { PATH: '/bin', HOME: '/h', CLAUDECODE: '1', CLAUDE_CODE_CHILD_SESSION: '1', CLAUDE_CODE_OAUTH_TOKEN: 't', CLAUDE_EFFORT: 'max', CLAUDE_PREVIEW_CLASSIFIER_FLOOR: '1', CLAUDE_CONFIG_DIR: '/h/.claude-p', ANTHROPIC_API_KEY: 'k', CODEX_HOME: '/h/.codex' };
   it('drops what an agent session set for itself, and keys for a terminal launch', () => {
     expect(cleanAgentEnv(env)).toEqual({ PATH: '/bin', HOME: '/h' });
   });
