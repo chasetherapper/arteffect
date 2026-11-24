@@ -384,6 +384,8 @@ export const APP_HTML = /* html */ `<!doctype html>
   .isles .segs { display: inline-flex; padding: 2px; border-radius: 9px; background: var(--track); }
   .isles .segs button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 24px; padding: 0 10px; border: 0; border-radius: 7px; background: transparent; color: var(--muted); font-size: 12.5px; font-weight: 500; white-space: nowrap; cursor: default; transition: background-color 200ms var(--move), color 160ms var(--fade), box-shadow 200ms var(--move); }
   .isles .segs button.i { width: 30px; padding: 0; }
+  .isles .segs .swatch { width: 14px; height: 14px; border-radius: 4px; background: repeating-conic-gradient(currentColor 0 25%, transparent 0 50%) 0 0 / 7px 7px; box-shadow: inset 0 0 0 1px currentColor; opacity: .7; }
+  .isles .segs button[aria-pressed="true"] .swatch, .isles .segs button:hover .swatch { opacity: 1; }
   .isles .segs button:hover { color: var(--fg); transition-duration: 70ms; }
   .isles .segs button[aria-pressed="true"] { background: var(--thumb); color: var(--fg); box-shadow: var(--thumb-ring); }
   .isles .segs button:focus-visible { box-shadow: var(--thumb-ring), 0 0 0 2px var(--isle-bg), 0 0 0 3.5px var(--accent); }
@@ -516,6 +518,8 @@ export const APP_HTML = /* html */ `<!doctype html>
   @keyframes ab-arrive { 0% { box-shadow: 0 0 0 calc(3px * var(--inv, 1)) var(--accent); } 100% { box-shadow: 0 1px 3px rgb(0 0 0 / 8%); } }
   .pv-pop { position: absolute; z-index: 6; }
   .cv-world { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+  /* Fine dots on the canvas: fixed 16px on screen, moving with pan (--tx/--ty), not scaled by zoom. */
+  .cv::before { content: ''; position: absolute; inset: 0; pointer-events: none; background-image: radial-gradient(circle, color-mix(in srgb, var(--fg) 13%, transparent) 0.75px, transparent 1.25px); background-size: 16px 16px; background-position: var(--tx, 0) var(--ty, 0); }
   .ab { position: absolute; }
   .ab-label { position: absolute; left: 0; bottom: 100%; padding: 0 0 calc(5px * var(--inv, 1) * var(--lk, 1)); font-size: calc(12px * var(--inv, 1) * var(--lk, 1)); line-height: calc(22px * var(--inv, 1) * var(--lk, 1)); color: var(--muted); white-space: nowrap; cursor: grab; transform-origin: 0 100%; max-width: calc(100% - (var(--tw, 0px) * var(--tk, 1) + 8px) * var(--inv, 1)); overflow: hidden; text-overflow: ellipsis; }
   /* An interactive board's mark, before its name. */
@@ -4578,6 +4582,7 @@ function applyTransform() {
   world.style.transform = 'translate(' + cv.tx + 'px,' + cv.ty + 'px) scale(' + cv.z + ')';
   scheduleFrames();
   el.style.setProperty('--inv', 1 / cv.z);
+  el.style.setProperty('--tx', cv.tx + 'px'); el.style.setProperty('--ty', cv.ty + 'px');
   for (const node of world.querySelectorAll('.ab')) { const b = currentPage().artboards.find((x) => x.id === node.dataset.board); if (b) fitTools(node, b); }
   const zoom = $('#zoom');
   if (zoom) zoom.textContent = Math.round(cv.z * 100) + '%';
