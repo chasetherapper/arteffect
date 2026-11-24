@@ -924,6 +924,10 @@ export const APP_HTML = /* html */ `<!doctype html>
   .set-btn { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 11px; border: 0; border-radius: 7px; background: var(--hover); box-shadow: 0 0 0 0.5px var(--hair); font-size: 12.5px; font-weight: 500; white-space: nowrap; }
   .set-btn:hover { background: var(--sel); }
   .set-btn:disabled { opacity: .6; cursor: default; }
+  a.set-btn { color: inherit; text-decoration: none; }
+  .set-sw:disabled { opacity: .5; cursor: default; }
+  .set-ts-url { font: 13px ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--ink); overflow-wrap: anywhere; }
+  .set-ts-btns { display: flex; gap: 6px; flex: none; }
   .set-btn.pri { background: var(--ink); color: var(--on-ink); box-shadow: none; }
   .set-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   .set-row > .set-t > span > .set-btn { margin-left: -11px; background: none; box-shadow: none; color: var(--accent); font-weight: 400; }
@@ -2073,6 +2077,7 @@ const SET_ICON = {
   exhibits: SV('<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>'),
   notify: SV('<path d="M6 16V11a6 6 0 1 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/>'),
   health: SV('<path d="M3 12h4l2.5-6 5 12 2.5-6h4"/>'),
+  share: SV('<rect x="2.5" y="5" width="12" height="9" rx="1.6"/><path d="M5.5 17.5h6"/><rect x="16.5" y="8" width="5" height="10.5" rx="1.3"/><path d="M14.5 9.5h2"/>'),
   labs: SV('<path d="M9 3h6M10 3v6.5L4.6 18.4A1.7 1.7 0 0 0 6 21h12a1.7 1.7 0 0 0 1.4-2.6L14 9.5V3"/><path d="M7.5 14h9"/>'),
   search: SV('<circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/>', 13),
   ok: SV('<path d="M5 12l5 5 9-10"/>', 14),
@@ -2081,11 +2086,11 @@ const SET_ICON = {
   light: SV('<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>', 13),
   dark: SV('<path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/>', 13),
 };
-const SET_PAGES = [['general', 'General', 'How the viewer looks.'], ['agents', 'Agents', 'Who arteffect works with, and how it starts them when a comment wakes one or you reconnect.'], ['exhibits', 'Exhibits', 'Where exhibits are saved and found.'], ['notify', 'Notifications', 'While the window is in the background.'], ['health', 'Health', 'Checks that your agents can reach arteffect. Same as arteffect doctor.'], ['labs', 'Experimental', 'Early features. Try them, and they may change or go away.']];
+const SET_PAGES = [['general', 'General', 'How the viewer looks.'], ['agents', 'Agents', 'Who arteffect works with, and how it starts them when a comment wakes one or you reconnect.'], ['exhibits', 'Exhibits', 'Where exhibits are saved and found.'], ['share', 'Sharing', 'Open this viewer on your phone or another computer, over Tailscale.'], ['notify', 'Notifications', 'While the window is in the background.'], ['health', 'Health', 'Checks that your agents can reach arteffect. Same as arteffect doctor.'], ['labs', 'Experimental', 'Early features. Try them, and they may change or go away.']];
 const SET_STAGE = { new: ['New', 'new'], experimental: ['Experimental', ''], beta: ['Beta', 'beta'], graduating: ['Graduating', 'grad'] };
 // What the health check looks at, for the all-clear list (src/health.ts).
 const SET_CHECKS = [['Agent hooks and MCP', 'Each connected agent has arteffect’s tools and hooks'], ['OpenCode plugin', 'Loads in OpenCode’s latest session'], ['arteffect build', 'Hooks call a build that starts and is up to date'], ['Comment leases', 'No comment stuck with an agent that went away']];
-const set = { page: 'general', q: '', ag: null, cfg: null, setup: null, busy: null };
+const set = { page: 'general', q: '', ag: null, cfg: null, setup: null, busy: null, ts: null };
 
 // Theme: System follows the computer; Light or Dark pins the viewer (not the exhibits).
 function applyTheme() {
@@ -2157,6 +2162,37 @@ function setPageExhibits() {
         [['auto', 'Automatic (' + (cfg.commentsOnBranchAuto ? 'on' : 'off') + ' here)'], ['on', 'On'], ['off', 'Off']].map(([v, l]) => '<option value="' + v + '"' + (v === cob ? ' selected' : '') + '>' + l + '</option>').join('') + '</select>'));
 }
 
+// Sharing: tailscale serve from inside the viewer, so nobody has to restart it with --tailscale.
+function setPageShare() {
+  const t = set.ts;
+  if (!t || t.unavailable) return setGroup('', setRow('Sharing isn’t available here', 'Start the viewer with arteffect dev to share it on your tailnet.'));
+  const wanted = t.state !== 'off';
+  const stat = t.state === 'on' ? '<span class="set-stat"><i></i>On</span>' : t.state === 'starting' ? '<span class="set-stat off"><i></i>Connecting…</span>' : t.state === 'error' ? '<span class="set-stat off"><i></i>Not shared</span>' : '';
+  const meta = t.remote ? 'Change this on the computer running arteffect' : stat || 'Anyone signed in to your Tailscale account can open it, over HTTPS';
+  const lock = t.remote || t.state === 'starting' || (!t.installed && !wanted);
+  let out = setGroup('', setRow('Share on your tailnet', meta, setSwitch('data-setts' + (lock ? ' disabled' : ''), wanted, 'Share on your tailnet')));
+  if (!t.installed && !wanted) {
+    out += setGroup('', setRow('<span class="set-ic set-bad">' + SET_ICON.warn + '</span>Tailscale isn’t installed', 'Install it and sign in, then turn this on.',
+      '<a class="set-btn" href="https://tailscale.com/download" target="_blank" rel="noopener">Get Tailscale</a>'));
+  } else if (t.state === 'error') {
+    out += setGroup('', setRow('<span class="set-ic set-bad">' + SET_ICON.warn + '</span>' + esc(t.error || 'Couldn’t share on the tailnet'), '',
+      '<span class="set-ts-btns">' + (t.link ? '<a class="set-btn pri" href="' + esc(t.link) + '" target="_blank" rel="noopener">Open Tailscale</a>' : '') + setBtn('data-settsretry', 'Try again') + '</span>'));
+  } else if (t.state === 'on') {
+    out += setGroup('Link',
+      setRow('<span class="set-ts-url">' + esc(t.url) + '</span>', 'Works on any device signed in to your tailnet',
+        '<span class="set-ts-btns">' + setBtn('data-setcopy="' + esc(t.url) + '"', 'Copy link') + '<a class="set-btn" href="' + esc(t.url) + '" target="_blank" rel="noopener">Open</a></span>') +
+      setRow('Who can open it', esc((t.allow || []).join(', ')) + ' · add others under "tailscale": {"allow": [...]} in the config file'));
+  }
+  return out;
+}
+
+async function setRefreshShare() {
+  const t = await api('/api/tailscale').catch(() => null);
+  if (!document.querySelector('#modalbg [data-setsec="share"]')) return false;
+  if (JSON.stringify(t) !== JSON.stringify(set.ts)) { set.ts = t; setPaint('share'); }
+  return true;
+}
+
 function setPageNotify() {
   const n = (appSettings && appSettings.notify) || {};
   if (!(APP && appSettings)) return setGroup('', setRow('Notifications are in the Mac app', 'Open arteffect from the app to get a notification when an agent replies or makes an exhibit.'));
@@ -2181,15 +2217,15 @@ function setPageLabs() {
     (on ? '<div class="set-acts">' + setBtn('data-setexpoff', 'Turn all off') + '</div>' : '');
 }
 
-const SET_BODY = { general: setPageGeneral, agents: setPageAgents, exhibits: setPageExhibits, notify: setPageNotify, health: setPageHealth, labs: setPageLabs };
+const SET_BODY = { general: setPageGeneral, agents: setPageAgents, exhibits: setPageExhibits, share: setPageShare, notify: setPageNotify, health: setPageHealth, labs: setPageLabs };
 
 async function openSettings(page) {
   if (page) set.page = page;
-  const [as, ag, cfg, setup] = await Promise.all([
+  const [as, ag, cfg, setup, ts] = await Promise.all([
     APP && !appSettings ? api('/api/settings').catch(() => null) : Promise.resolve(appSettings),
-    api('/api/agent-settings').catch(() => null), api('/api/app-config').catch(() => null), api('/api/setup').catch(() => null),
+    api('/api/agent-settings').catch(() => null), api('/api/app-config').catch(() => null), api('/api/setup').catch(() => null), api('/api/tailscale').catch(() => null),
   ]);
-  appSettings = as; set.ag = ag; set.cfg = cfg; set.setup = setup; set.q = '';
+  appSettings = as; set.ag = ag; set.cfg = cfg; set.setup = setup; set.ts = ts; set.q = '';
   $('#modal').innerHTML = '<div class="modal-bg" id="modalbg"><div class="set-dlg" role="dialog" aria-modal="true" aria-labelledby="set-h">' +
     '<nav class="set-nav"><h2 id="set-h">Settings</h2><label class="set-find">' + SET_ICON.search + '<input type="search" data-setq placeholder="Search settings" aria-label="Search settings" autocomplete="off" spellcheck="false"></label>' +
     '<div class="set-items" role="tablist" aria-orientation="vertical"></div><span class="set-ver">' + (cfg ? 'arteffect ' + esc(cfg.version) : '') + '</span></nav>' +
@@ -2220,6 +2256,8 @@ async function openSettings(page) {
   bg.querySelector('.set-pages').addEventListener('click', setClick);
   bg.querySelector('.set-pages').addEventListener('change', setChange);
   bg.querySelector('[data-setpage="' + set.page + '"]').focus();
+  // Tailscale can finish connecting, or the person can fix it elsewhere, while this is open.
+  const poll = setInterval(async () => { if (set.page === 'share' && !(await setRefreshShare())) clearInterval(poll); else if (!$('#modalbg')) clearInterval(poll); }, 3000);
 }
 
 function setNav() {
@@ -2227,7 +2265,7 @@ function setNav() {
   if (!box) return;
   const item = ([k, name]) => '<button type="button" role="tab" class="set-ni" data-setpage="' + k + '" aria-selected="' + (k === set.page && !set.q) + '" tabindex="' + (k === set.page ? 0 : -1) + '">' + SET_ICON[k] + '<span>' + name + '</span>' +
     (k === 'health' && health.issues.length ? '<span class="set-dot" aria-label="Needs attention"></span>' : '') + '</button>';
-  box.innerHTML = SET_PAGES.slice(0, 5).map(item).join('') + '<span class="set-sep"></span>' + item(SET_PAGES[5]);
+  box.innerHTML = SET_PAGES.slice(0, -1).map(item).join('') + '<span class="set-sep"></span>' + item(SET_PAGES[SET_PAGES.length - 1]);
 }
 
 // Draws one page into its section (kept between page switches, so selects keep their state).
@@ -2318,12 +2356,22 @@ async function setClick(e) {
     b.disabled = true;
     await checkHealth();
     setPaint('health'); setNav();
+  } else if ('settsretry' in d) {
+    await setShare(true);
   } else if ('setexpoff' in d) {
     for (const x of set.cfg.experiments.filter((x) => x.on)) {
       try { set.cfg = await post('/api/experiments', { id: x.id, on: false }); } catch (err) { toast('Could not save: ' + err.message); }
     }
     setPaint('labs'); setNav();
   }
+}
+
+async function setShare(on) {
+  set.ts = Object.assign({}, set.ts, { state: on ? 'starting' : 'off' });
+  setPaint('share');
+  try { set.ts = await post('/api/tailscale', { on }); } catch (err) { toast('Could not save: ' + err.message); await setRefreshShare(); return; }
+  setPaint('share');
+  if (set.ts.state === 'on') toast('Shared on your tailnet');
 }
 
 async function setChange(e) {
@@ -2339,6 +2387,8 @@ async function setChange(e) {
     try { set.ag = await post('/api/agent-settings', { terminal: t.value === first ? null : t.value }); } catch (err) { toast('Could not save: ' + err.message); }
   } else if ('setcob' in d) {
     try { set.cfg = await post('/api/app-config', { commentsOnBranch: t.value === 'auto' ? null : t.value === 'on' }); } catch (err) { toast('Could not save: ' + err.message); }
+  } else if ('setts' in d) {
+    await setShare(t.checked);
   } else if (d.setexp) {
     try { set.cfg = await post('/api/experiments', { id: d.setexp, on: t.checked }); } catch (err) { t.checked = !t.checked; toast('Could not save: ' + err.message); }
     setNav();
