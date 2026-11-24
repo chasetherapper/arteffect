@@ -404,6 +404,7 @@ export const APP_HTML = /* html */ `<!doctype html>
   .achip .alogos { display: inline-flex; }
   .achip .alogos .av + .av { margin-left: -5px; box-shadow: 0 0 0 1.5px var(--isle-bg), 0 0 0 2px var(--hair); }
   .achip:not(.on) .alogos { filter: grayscale(1); opacity: 0.55; }
+  .achip.none .alogos .av { background: transparent; box-shadow: none; color: var(--muted); }
   .achip .when { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
   .achip .dot { width: 6px; height: 6px; box-shadow: none; }
   .amenu { width: 300px; padding: 6px; }
@@ -418,7 +419,11 @@ export const APP_HTML = /* html */ `<!doctype html>
   .amenu .abtn svg { color: var(--accent); }
   .amenu .abtn .k { font-weight: 400; }
   .amenu .anote { margin-top: -4px; padding: 0 10px 6px 38px; color: var(--muted); font-size: 12px; line-height: 1.4; }
-  .amenu .abtn:disabled { opacity: 0.5; cursor: default; }
+  .amenu .abtn:disabled, .amenu .astart:disabled { opacity: 0.5; cursor: default; }
+  .amenu .astartnote { margin: 0; padding: 0 10px 8px; white-space: normal; }
+  .amenu .astart .av { flex: none; }
+  .amenu .astart > svg { flex: none; width: 16px; color: var(--soft); }
+  .amenu .astart .al { flex: 1; }
   .amenu .awatch { height: auto !important; padding: 8px 10px !important; white-space: normal !important; align-items: center; }
   .amenu .awatch[aria-checked="true"] { background: none; }
   .amenu .awatch[aria-checked="true"]:hover { background: var(--hover); }
@@ -1104,6 +1109,7 @@ const I = {
 const sv = (d, n) => '<svg width="' + (n || 16) + '" height="' + (n || 16) + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + '</svg>';
 const J = {
   reconnect: sv('<rect x="3.5" y="5" width="17" height="14" rx="2.5"/><path d="M7.5 10l2.5 2-2.5 2M12.5 14h4"/>', 15),
+  copy: sv('<rect x="8.5" y="8.5" width="11" height="11" rx="2.5"/><path d="M15.5 8.5V6.5a2 2 0 0 0-2-2h-7a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h2"/>', 15),
   clock: sv('<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>', 15),
   chev: sv('<path d="M7 10l5 5 5-5"/>', 12),
   pointer: sv('<path d="M6 4l13 6.5-5.6 1.9L11.5 18z"/>', 18),
@@ -1261,7 +1267,13 @@ const agentMark = (key) => key && key !== 'agent' ? '<img src="' + LOGO(key) + '
 function agentsChipHtml() {
   const o = state.onEx;
   const live = o ? onAgents() : [];
-  if (!o || (!o.agents.length && !o.last)) return '<span id="achip" hidden></span>';
+  if (!o) return '<span id="achip" hidden></span>';
+  if (!o.agents.length && !o.last) {
+    const tip = 'No agent yet. Start one on this exhibit';
+    return '<span class="menuwrap" id="achip"><button class="tb achip none tip-end" data-menu="agents" aria-haspopup="menu" aria-expanded="' + (cv.menu === 'agents') + '" aria-label="' + esc(tip) + '" data-tip="' + esc(tip) + '">' +
+      '<span class="alogos"><span class="av av-agent av-sm">' + I.spark + '</span></span><span class="when">No agent</span>' +
+      '</button><div id="agentsmenu"></div><span class="sep"></span></span>';
+  }
   const list = live.length ? live : o.agents.length ? o.agents : [o.last];
   const keys = [...new Set(list.map((a) => a.agent))].slice(0, 3);
   const names = [...new Set(list.map((a) => a.name + (profileName(a) ? ' (' + profileName(a) + ')' : '')))];
@@ -1326,6 +1338,7 @@ function ownerHtml(o) {
 function agentsMenu() {
   const o = state.onEx;
   if (!o) return '';
+  if (!o.agents.length && !o.last) return startMenu(o.start || { agents: [] });
   const last = o.last;
   const who = last ? last.name : 'the last agent';
   const on = onAgents();
@@ -1342,6 +1355,34 @@ function agentsMenu() {
       (on.length ? 'When no agent is here, a comment resumes ' + esc((o.owner && o.owner.name) || on[0].name) : last && !last.canReconnect ? 'Starts working once an agent takes a comment here' : 'A comment resumes ' + esc(who) + ' in the background') +
     '</span></span><span class="tgl" aria-hidden="true"></span></button>' +
     '</div>';
+}
+/** No agent has been on this exhibit: start one in its folder, or hand any agent the prompt. */
+function startMenu(st) {
+  const where = st.folder ? st.folder.split('/').filter(Boolean).pop() : '';
+  return '<div class="menu r amenu" role="menu">' +
+    '<div class="mhead">No agent on this exhibit yet</div>' +
+    '<div class="anote astartnote">Comments wait here until an agent picks them up.' + (st.agents.length ? ' Start one' + (where ? ' in ' + esc(where) : '') + ' and it opens in a new terminal window.' : '') + '</div>' +
+    st.agents.map((a) => '<button class="astart" role="menuitem" data-start="' + esc(a.agent) + '"><span class="av av-agent av-sm">' + agentMark(a.agent) + '</span><span class="al">Start ' + esc(a.name) + '</span></button>').join('') +
+    '<button class="astart" role="menuitem" data-copyline="' + esc(st.prompt || '') + '" data-copywhat="prompt">' + J.copy + '<span class="al">Copy a prompt for any agent</span></button>' +
+    '<div class="msep"></div>' +
+    '<button role="menuitem" data-setagents><span>Agent settings</span></button>' +
+    '</div>';
+}
+async function startAgent(btn) {
+  const key = btn.dataset.start;
+  const a = ((state.onEx && state.onEx.start && state.onEx.start.agents) || []).find((x) => x.agent === key);
+  btn.disabled = true;
+  try {
+    const r = await post('/api/exhibits/' + encodeURIComponent(state.current) + '/reconnect', { fresh: true, agent: key });
+    cv.menu = null; paintMenus();
+    if (r.ok) toast('Started ' + (a ? a.name : 'the agent') + ' in a new terminal window');
+    else toast((r.error || 'Could not open a terminal') + '.', r.command ? { label: 'Copy command', run: () => copyText(r.command) } : undefined);
+    loadExAgents();
+  } catch (e) {
+    toast('Could not start it: ' + e.message);
+  } finally {
+    if (btn.isConnected) btn.disabled = false;
+  }
 }
 /** Show, Stop, Resume or Quit one running session from the agents menu. Quit asks once more, in place. */
 async function sessionAction(btn) {
@@ -1387,7 +1428,7 @@ async function pickOwner(key) {
     toast('Could not change the owner: ' + e.message);
   }
 }
-function copyText(text) {
+function copyText(text, done = 'Copied. Paste it in a terminal') {
   const fallback = () => {
     const t = document.createElement('textarea');
     t.value = text; t.style.position = 'absolute'; t.style.opacity = '0';
@@ -1395,8 +1436,8 @@ function copyText(text) {
     try { document.execCommand('copy'); } catch {}
     t.remove();
   };
-  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(() => toast('Copied. Paste it in a terminal'), () => { fallback(); toast('Copied. Paste it in a terminal'); });
-  else { fallback(); toast('Copied. Paste it in a terminal'); }
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(() => toast(done), () => { fallback(); toast(done); });
+  else { fallback(); toast(done); }
 }
 async function reconnectAgent(btn, fresh) {
   const o = state.onEx;
@@ -3769,7 +3810,9 @@ function paintMenus() {
     am.querySelectorAll('[data-reconnect]').forEach((b) => (b.onclick = () => reconnectAgent(b, b.hasAttribute('data-fresh'))));
     am.querySelectorAll('[data-watch]').forEach((b) => (b.onclick = () => toggleWatch()));
     am.querySelectorAll('[data-sess]').forEach((b) => (b.onclick = (e) => { e.stopPropagation(); sessionAction(b); }));
-    am.querySelectorAll('[data-copyline]').forEach((b) => (b.onclick = (e) => { e.stopPropagation(); copyText(b.dataset.copyline); }));
+    am.querySelectorAll('[data-copyline]').forEach((b) => (b.onclick = (e) => { e.stopPropagation(); copyText(b.dataset.copyline, b.dataset.copywhat === 'prompt' ? 'Copied. Paste it into any agent' : undefined); }));
+    am.querySelectorAll('[data-start]').forEach((b) => (b.onclick = (e) => { e.stopPropagation(); startAgent(b); }));
+    am.querySelectorAll('[data-setagents]').forEach((b) => (b.onclick = () => { cv.menu = null; paintMenus(); openSettings('agents'); }));
     am.querySelectorAll('[data-ownermenu]').forEach((b) => (b.onclick = (e) => { e.stopPropagation(); cv.ownerOpen = !cv.ownerOpen; paintMenus(); }));
     am.querySelectorAll('[data-owner]').forEach((b) => (b.onclick = (e) => { e.stopPropagation(); pickOwner(b.dataset.owner); }));
   }

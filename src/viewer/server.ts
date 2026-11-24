@@ -716,6 +716,7 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
       const ap = agentPidOf.get(pid);
       return ap ? `pid:${ap}` : undefined;
     };
+    const freshFolder = store.repoRoot ?? folders.find((f) => existsSync(f) && !isScratchFolder(f));
     const summary = summarizeAgents({
       presence,
       waiters,
@@ -726,7 +727,7 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
       // Sessions that opened, edited or talked about this exhibit, from Claude Code's own logs.
       sessions: folders.flatMap((f) => claudeSessionsMentioning(f, id)),
       resumable: sessionResumable,
-      freshFolder: store.repoRoot ?? folders.find((f) => existsSync(f) && !isScratchFolder(f)),
+      freshFolder,
       resume: cfg.resume,
       fresh: cfg.fresh,
     });
@@ -749,6 +750,7 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
     const last = summary.last && { ...summary.last, ...wrongProfile(summary.last), ...freshProfile(summary.last) };
     return {
       ...summary,
+      ...(summary.agents.length || summary.last ? {} : { start: startOptions(id, freshFolder, waiting) }),
       last: last as (typeof last & { freshProfile?: string }) | undefined,
       agents,
       waiting,
@@ -764,6 +766,19 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
     if (!m) return {};
     const name = (dir: string) => profileLabel(m.agent, dir) ?? 'default';
     return { wrongProfile: { expected: tildePath(m.expected), expectedName: name(m.expected), actualName: name(m.actual), rule: tildePath(m.rule), held: mismatchMode() === 'hold', command: shellLine((RECONNECT_FRESH[m.agent] ?? [m.agent]).filter((x) => x !== '{prompt}'), a.folder ?? m.folder, profileEnv(m.agent, m.expected)) } };
+  }
+  /**
+   * No agent has been on this exhibit: how to get one here. Agents that are installed, connected
+   * to arteffect and have a start command can be opened in the exhibit's folder; any other agent
+   * can be handed the prompt.
+   */
+  function startOptions(id: string, folder: string | undefined, waiting: number) {
+    const fresh = reconnectConfig().fresh;
+    const seen = new Set<string>();
+    const agents = folder
+      ? detectAgents().filter((a) => a.installed && isConnected(a) && fresh[a.kind] && !seen.has(a.kind) && seen.add(a.kind)).map((a) => ({ agent: a.kind, name: agentDisplayName(a.kind) }))
+      : [];
+    return { ...(folder ? { folder: tildePath(folder) } : {}), agents, prompt: freshPrompt(id, waiting) };
   }
   function freshProfile(l: { agent: string; folder?: string; profile?: string }) {
     const p = expectedProfile(l.agent, l.folder);
@@ -1117,6 +1132,15 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
       // Recomputed here, never taken from the request: the page only says which exhibit.
       const { last, waiting } = await exhibitAgents(rc[1]);
       const fresh = body.fresh === true;
+      if (fresh && typeof body.agent === 'string' && !last) {
+        // Nobody has been here: start the agent the person picked, in the exhibit's folder.
+        const ex = await exhibitAgents(rc[1]);
+        const pick = ex.start?.agents.find((a) => a.agent === body.agent);
+        if (!pick || !ex.start?.folder) return json(res, 409, { error: 'Can’t start that agent here' });
+        const folder = expandHome(ex.start.folder);
+        const r = await reconnect({ agent: pick.agent, folder, profile: expectedProfile(pick.agent, folder) }, freshPrompt(rc[1], waiting), { fresh: true });
+        return json(res, r.ok ? 200 : r.command ? 200 : 400, r);
+      }
       if (!last || !(fresh ? last.canStartFresh : last.canReconnect)) return json(res, 409, { error: fresh ? 'No agent to start on this exhibit' : 'No session to reconnect on this exhibit' });
       const r = fresh
         ? await reconnect({ agent: last.agent, folder: last.folder, profile: last.freshProfile ?? last.profile }, freshPrompt(rc[1], waiting), { fresh: true })
