@@ -520,6 +520,10 @@ export const APP_HTML = /* html */ `<!doctype html>
   @keyframes ab-arrive { 0% { box-shadow: 0 0 0 calc(3px * var(--inv, 1)) var(--accent); } 100% { box-shadow: 0 1px 3px rgb(0 0 0 / 8%); } }
   .pv-pop { position: absolute; z-index: 6; }
   .cv-world { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+  .cv::before { content: ''; position: absolute; inset: 0; pointer-events: none; background-position: var(--tx, 0) var(--ty, 0); }
+  .cv[data-dots="a"]::before { background-image: radial-gradient(circle, color-mix(in srgb, var(--fg) 13%, transparent) 0.75px, transparent 1.25px); background-size: 16px 16px; }
+  .cv[data-dots="b"]::before { background-image: radial-gradient(circle, color-mix(in srgb, var(--fg) 17%, transparent) 0.9px, transparent 1.4px); background-size: var(--dg, 24px) var(--dg, 24px); }
+  .cv[data-dots="c"]::before { background-image: radial-gradient(circle, color-mix(in srgb, var(--fg) 11%, transparent) 1.1px, transparent 1.7px); background-size: 28px 28px; -webkit-mask-image: radial-gradient(120% 100% at 50% 45%, #000 45%, transparent 100%); mask-image: radial-gradient(120% 100% at 50% 45%, #000 45%, transparent 100%); }
   .ab { position: absolute; }
   .ab-label { position: absolute; left: 0; bottom: 100%; padding: 0 0 calc(5px * var(--inv, 1) * var(--lk, 1)); font-size: calc(12px * var(--inv, 1) * var(--lk, 1)); line-height: calc(22px * var(--inv, 1) * var(--lk, 1)); color: var(--muted); white-space: nowrap; cursor: grab; transform-origin: 0 100%; max-width: calc(100% - (var(--tw, 0px) * var(--tk, 1) + 8px) * var(--inv, 1)); overflow: hidden; text-overflow: ellipsis; }
   /* An interactive board's mark, before its name. */
@@ -4468,6 +4472,8 @@ function applyTransform() {
   world.style.transform = 'translate(' + cv.tx + 'px,' + cv.ty + 'px) scale(' + cv.z + ')';
   scheduleFrames();
   el.style.setProperty('--inv', 1 / cv.z);
+  el.style.setProperty('--tx', cv.tx + 'px'); el.style.setProperty('--ty', cv.ty + 'px');
+  { let g = 24 * cv.z; while (g < 14) g *= 2; while (g > 40) g /= 2; el.style.setProperty('--dg', g + 'px'); }
   for (const node of world.querySelectorAll('.ab')) { const b = currentPage().artboards.find((x) => x.id === node.dataset.board); if (b) fitTools(node, b); }
   const zoom = $('#zoom');
   if (zoom) zoom.textContent = Math.round(cv.z * 100) + '%';
