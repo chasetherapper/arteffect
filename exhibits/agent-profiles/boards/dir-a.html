@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>A · Folder rules</title>
+<link rel="stylesheet" href="../kit/st.css"><link rel="stylesheet" href="../kit/pf.css">
+<script src="../kit/st.js"></script><script src="../kit/pf.js"></script>
+</head>
+<body class="paper"><div class="wrap">
+  <div class="col">
+    <div><div class="cap">Settings · Agents · new Profiles group</div><div id="set"></div></div>
+    <div style="display:flex;gap:28px;align-items:flex-start">
+      <div><div class="cap">Agents menu on an Acme exhibit</div><div class="st-win lt" style="width:420px;height:400px;display:flex;align-items:center;justify-content:center"><div id="pop"></div></div></div>
+      <div><div class="cap">The same rules, as config</div><div class="pf-code" id="code"></div></div>
+    </div>
+  </div>
+  <div class="notes">
+    <span class="pill rec">Option A · recommended</span>
+    <h2 style="margin-top:12px">Folder rules</h2>
+    <p class="lede">You say which profile goes with which folder, once. Like git’s per-folder identity, a rule on <b>~/Clients/acme</b> covers every repo you clone there later.</p>
+    <h3>What it does</h3>
+    <ul>
+      <li><b>Every session records its profile</b> (from <code>CLAUDE_CONFIG_DIR</code> / <code>CODEX_HOME</code>), so the agents menu can say “Claude Code · Acme”.</li>
+      <li><b>Wake and Reconnect</b> resume with the profile the session ran under. Fixes the bug on the Start page even without any rules.</li>
+      <li><b>Comments</b> in a folder with a rule only go to sessions on that profile. A personal session in an Acme repo is told why it gets nothing.</li>
+      <li><b>New sessions</b> (Start a new session, later) start with the folder’s profile.</li>
+      <li><b>When you start one by hand</b> on the wrong profile, its first hook says so in the session, and the agents menu shows the warning with the right command.</li>
+      <li>A repo can override its folder, picked from the repo’s menu in the library.</li>
+    </ul>
+    <h3>Good</h3>
+    <ul><li>Set up once per client, not per repo.</li><li>Lives in your config, never in the client’s repo.</li><li>Works the same for Claude Code and Codex; Cursor just gets the warning.</li></ul>
+    <h3>Cost</h3>
+    <ul><li>The most to build: recording, routing, Settings, the warning. About 2 PRs.</li><li>It can’t stop you typing <code>claude</code> in the wrong folder, only catch it in the first turn.</li></ul>
+  </div>
+</div>
+<script>
+  const { pchip, warn, I, LOGO, sel, row, group } = PF;
+  const r = (path, sub, cc, cx) => '<span class="who"><span class="st-path" style="color:var(--fg)">' + path + '</span><small>' + sub + '</small></span><span>' + cc + '</span><span>' + cx + '</span>';
+  const pick = (k) => '<span class="st-sel" style="gap:8px;max-width:none">' + pchip(k) + '<span style="color:var(--muted)">' + PF.PROFILES[k].dir + '</span>' + I('updown', 11, 2.2) + '</span>';
+  const body =
+    '<div class="st-g"><h4>Profiles</h4><div class="st-card"><div class="pf-grid">' +
+      '<span class="hd">Folder</span><span class="hd">Claude Code</span><span class="hd">Codex</span>' +
+      r('~/Clients/acme', '3 repos', pick('acme'), '<span class="st-sel"><span>~/.codex-acme</span>' + I('updown', 11, 2.2) + '</span>') +
+      r('~/Clients/northwind/api', 'One repo', pick('nw'), sel('Not set', true)) +
+      r('Everywhere else', 'Your default', pick('personal'), sel('~/.codex', true)) +
+    '</div>' + row('<span class="st-link">Add a folder…</span>', '') + '</div></div>' +
+    group('', row('If a session runs on another profile', 'In a folder with a rule', ST.seg(['Warn only', 'Warn and hold comments'], 1)));
+  ST.a(document.getElementById('set'), { theme: 'light', page: 'agents', w: 1040, h: 640, dw: 900, body });
+
+  document.getElementById('pop').innerHTML = '<div class="pf-pop">' +
+    '<div class="hd">Agents on this exhibit</div>' +
+    '<div class="it on">' + LOGO('claude-code') + '<span class="t"><span>Claude Code ' + pchip('acme') + '</span><small>Owner · idle · ~/Clients/acme/web</small></span></div>' +
+    '<div class="it" style="opacity:.75">' + LOGO('claude-code') + '<span class="t"><span>Claude Code ' + pchip('personal') + '</span><small>Running in this repo · gets no comments</small></span></div>' +
+    warn('This session runs on <b>Personal</b>, but ~/Clients/acme belongs to <b>Acme</b>. Quit it and start <code>claude-acme</code> here.') +
+    '<div class="sep"></div>' +
+    '<div class="it">' + LOGO('codex') + '<span class="t"><span>Codex ' + pchip('acme') + '</span><small>Stopped · wakes on ~/.codex-acme</small></span></div>' +
+    '</div>';
+
+  document.getElementById('code').innerHTML =
+'<span class="c">// ~/.config/arteffect/config.json</span>\n"<span class="k">profiles</span>": [\n  { "folder": <span class="s">"~/Clients/acme"</span>,\n    "claude-code": <span class="s">"~/.claude-acme"</span>,\n    "codex": <span class="s">"~/.codex-acme"</span> },\n  { "folder": <span class="s">"~/Clients/northwind/api"</span>,\n    "claude-code": <span class="s">"~/.claude-northwind"</span> }\n],\n"<span class="k">profileMismatch</span>": <span class="s">"hold"</span>\n\n<span class="c">$ arteffect profiles            # list rules + live sessions</span>\n<span class="c">$ arteffect profiles set ~/Clients/acme \\</span>\n<span class="c">    --claude ~/.claude-acme</span>';
+</script></body></html>

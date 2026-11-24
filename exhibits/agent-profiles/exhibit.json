@@ -1,0 +1,10 @@
+{
+  "specVersion": "0.1",
+  "id": "agent-profiles-4d81e2",
+  "name": "Agent profiles for repos",
+  "description": "Design exploration: how arteffect loses track of which agent profile (account) a session runs under today, and three ways to tie repos to profiles so wakes, Reconnect, new sessions and comment pickup use the right one. A (folder rules) recommended.",
+  "type": "canvas",
+  "entry": "canvas.json",
+  "tags": ["design", "agents", "profiles"],
+  "provenance": { "createdBy": { "agent": "claude-code" }, "updatedBy": { "agent": "claude-code" } }
+}
