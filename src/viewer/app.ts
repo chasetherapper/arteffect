@@ -432,6 +432,7 @@ export const APP_HTML = /* html */ `<!doctype html>
   .amenu [aria-checked="true"] .tgl::after { transform: translateX(12px); }
   .amenu .arow { flex-wrap: wrap; }
   .amenu .arow.off .av { filter: grayscale(1); opacity: 0.6; }
+  .amenu .arow .aprof { margin-left: 6px; padding: 0 6px; border-radius: 99px; background: var(--accent-soft); color: var(--accent); font-size: 11px; font-weight: 600; }
   .amenu .arow .own { margin-left: 6px; padding: 0 5px; border-radius: 4px; background: var(--hover); color: var(--soft); font-size: 11px; font-weight: 500; }
   .amenu .aacts { flex-basis: 100%; display: flex; gap: 0; padding-left: 28px; margin-top: -2px; }
   .amenu .aacts button { height: 24px; padding: 0 6px; border-radius: 6px; color: var(--soft); font-size: 12px; font-weight: 500; }
@@ -1251,10 +1252,10 @@ function agentsChipHtml() {
   if (!o || (!o.agents.length && !o.last)) return '<span id="achip" hidden></span>';
   const list = live.length ? live : o.agents.length ? o.agents : [o.last];
   const keys = [...new Set(list.map((a) => a.agent))].slice(0, 3);
-  const names = [...new Set(list.map((a) => a.name))];
+  const names = [...new Set(list.map((a) => a.name + (profileName(a) ? ' (' + profileName(a) + ')' : '')))];
   const tip = live.length
     ? names.join(', ') + (live.every((a) => a.state === 'listening') ? ' waiting for comments' : names.length > 1 ? ' are here' : ' is here')
-    : !o.last ? 'Stopped: no agent takes comments here' : o.last.name + ' was here ' + agoLong(o.last.at);
+    : !o.last ? 'Stopped: no agent takes comments here' : o.last.name + (profileName(o.last) ? ' (' + profileName(o.last) + ')' : '') + ' was here ' + agoLong(o.last.at);
   return '<span class="menuwrap" id="achip"><button class="tb achip tip-end' + (live.length ? ' on' : '') + '" data-menu="agents" aria-haspopup="menu" aria-expanded="' + (cv.menu === 'agents') + '" aria-label="' + esc(tip) + '" data-tip="' + esc(tip) + '">' +
     '<span class="alogos">' + keys.map((k) => '<span class="av av-agent av-sm">' + agentMark(k) + '</span>').join('') + '</span>' +
     (live.length ? '<span class="dot on" aria-hidden="true"></span>' : o.last ? '<span class="when">' + esc(agoLong(o.last.at)) + '</span>' : '') +
@@ -1271,6 +1272,12 @@ function placeText(a) {
   const term = pl.terminal ? pl.terminal : pl.pid && !pl.tty ? 'no window' : '';
   return [where, term].filter(Boolean).join(' · ');
 }
+/** The account a session runs on, when it isn't the agent's default profile: "Acme" for ~/.claude-acme. */
+function profileName(a) { return a && a.profileName ? a.profileName.charAt(0).toUpperCase() + a.profileName.slice(1) : ''; }
+function profileChip(a) {
+  const n = profileName(a);
+  return n ? '<span class="aprof" title="' + esc('Runs on the ' + n + ' profile' + (a.profile ? ' (' + a.profile + ')' : '')) + '">' + esc(n) + '</span>' : '';
+}
 function agentRow(a) {
   const o = state.onEx || {};
   const owner = o.owner && o.owner.agent === a.agent;
@@ -1284,7 +1291,7 @@ function agentRow(a) {
       : '<button role="menuitem" data-sess="show" data-pid="' + pid + '">Show session</button><button role="menuitem" data-sess="stop" data-pid="' + pid + '">Stop</button>') +
     (a.place && a.place.canQuit ? '<button role="menuitem" data-sess="quit" data-pid="' + pid + '" data-name="' + esc(a.name) + '">Quit</button>' : '') + '</div>';
   return '<div class="arow' + (a.state === 'last' ? ' gone' : '') + (a.stopped ? ' off' : '') + '"><span class="av av-agent">' + agentMark(a.agent) + '</span>' +
-    '<span class="at"><b>' + esc(a.name) + (owner ? '<span class="own" title="Comments without an @mention go to the owner first">Owner</span>' : '') + '</b><span' + (tip ? ' title="' + esc(tip) + '"' : '') + '>' + esc(what) + esc(where) + '</span></span>' +
+    '<span class="at"><b>' + esc(a.name) + profileChip(a) + (owner ? '<span class="own" title="Comments without an @mention go to the owner first">Owner</span>' : '') + '</b><span' + (tip ? ' title="' + esc(tip) + '"' : '') + '>' + esc(what) + esc(where) + '</span></span>' +
     (a.state === 'last' || a.stopped ? '' : '<span class="dot on" aria-hidden="true"></span>') + acts + '</div>';
 }
 /** The owner: who gets a comment without an @mention first. A person can pick one, or leave it to the agent that made the exhibit. */

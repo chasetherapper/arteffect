@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Today</title>
+<link rel="stylesheet" href="../kit/st.css"><link rel="stylesheet" href="../kit/pf.css">
+<style>
+  .wrap { flex-direction: column; gap: 26px; }
+  .top { display: flex; gap: 40px; }
+  .flow { display: flex; gap: 14px; align-items: stretch; }
+  .step { width: 250px; background: #fff; border-radius: 12px; box-shadow: 0 0 0 .5px rgb(0 0 0 / 10%), 0 6px 20px -10px rgb(0 0 0 / 20%); padding: 14px 16px; font-size: 13px; line-height: 1.5; color: #3a3a37; }
+  .step .n { font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: #8c8c86; margin-bottom: 6px; }
+  .step b { color: #1f1f1e; font-weight: 600; }
+  .step.bad { box-shadow: 0 0 0 1.5px #e5484d, 0 6px 20px -10px rgb(0 0 0 / 20%); }
+  .step.bad .n { color: #e5484d; }
+  .arrow { align-self: center; color: #b4b4ae; font-size: 20px; }
+  table { border-collapse: collapse; font-size: 13px; background: #fff; border-radius: 12px; overflow: hidden; box-shadow: 0 0 0 .5px rgb(0 0 0 / 10%); }
+  th, td { text-align: left; padding: 10px 14px; border-top: 1px solid #ececea; vertical-align: top; line-height: 1.45; color: #3a3a37; }
+  th { border-top: 0; font-size: 11px; font-weight: 600; letter-spacing: .03em; text-transform: uppercase; color: #8c8c86; background: #fafaf9; }
+  td:first-child { font-weight: 600; color: #1f1f1e; white-space: nowrap; }
+  td code, .step code { font: 12px ui-monospace, Menlo, monospace; background: #f1f1ef; padding: 1px 4px; border-radius: 4px; }
+  .no { color: #c2410c; } .yes { color: #1a7f45; }
+</style></head>
+<body class="paper"><div class="wrap">
+  <div class="top">
+    <div class="notes" style="width:420px">
+      <span class="pill">Start here</span>
+      <h2 style="margin-top:12px">Repos and agent profiles, today</h2>
+      <p class="lede">arteffect already finds your Claude Code profiles (any <code>~/.claude-&lt;name&gt;</code> folder) and connects each one. But after that it only knows “Claude Code”, never which profile. So it can’t keep a client’s repo on the client’s account.</p>
+      <p>Your aliases like <code>claude-p</code> set <code>CLAUDE_CONFIG_DIR</code>, and every hook and MCP server a session starts inherits it. So arteffect <b>can</b> tell which profile a session runs under. It just doesn’t record it yet.</p>
+    </div>
+    <div>
+      <div class="cap">A comment on a client repo, with the profile lost along the way</div>
+      <div class="flow">
+        <div class="step"><div class="n">1 · You start it</div><b>claude-acme</b> in <code>~/Clients/acme/web</code>. The session runs on the Acme account and saves an exhibit.</div>
+        <div class="arrow">→</div>
+        <div class="step"><div class="n">2 · arteffect records</div>Owner: <b>“claude-code”</b>. Presence, history and the delivery log all say the same. <b>No profile.</b></div>
+        <div class="arrow">→</div>
+        <div class="step bad"><div class="n">3 · You comment, it wakes</div>Runs <code>claude --resume &lt;id&gt;</code> with the viewer’s environment: the <b>default profile</b>. It looks for the session in <code>~/.claude/projects</code>, not <code>~/.claude-acme</code>, so it isn’t found, or a new session starts on your personal account.</div>
+        <div class="arrow">→</div>
+        <div class="step bad"><div class="n">Also</div>Any Claude Code session that’s running, on <b>any</b> profile, can pick up the comment once the owner’s minute is up. A personal session can end up working in a client repo.</div>
+      </div>
+    </div>
+  </div>
+  <div>
+    <div class="cap">How each agent tells accounts apart, and what arteffect does with it</div>
+    <table>
+      <tr><th>Agent</th><th>What a profile is</th><th>Found by setup</th><th>Recorded per session</th><th>Wake / Reconnect uses it</th><th>Can arteffect pick it?</th></tr>
+      <tr><td>Claude Code</td><td>A config folder, <code>CLAUDE_CONFIG_DIR</code> (<code>~/.claude-acme</code>), each signed in to its own account</td><td class="yes">Yes, every ~/.claude-* folder</td><td class="no">No</td><td class="no">No, always the default</td><td class="yes">Yes: set the variable when it starts or resumes</td></tr>
+      <tr><td>Codex</td><td>A home folder, <code>CODEX_HOME</code>, with its own sign-in. (<code>--profile</code> only switches model settings.)</td><td class="no">Only the one in use</td><td class="no">No</td><td class="no">No</td><td class="yes">Yes, same way</td></tr>
+      <tr><td>OpenCode</td><td>One sign-in per provider, kept in its data folder. A second account means a second data folder.</td><td class="no">One</td><td class="no">No</td><td class="no">No</td><td>Likely; needs a test on your Mac</td></tr>
+      <tr><td>Cursor</td><td>The account signed in to the app</td><td>One</td><td>n/a</td><td>arteffect never starts Cursor</td><td class="no">No; arteffect can only warn</td></tr>
+    </table>
+  </div>
+</div></body></html>

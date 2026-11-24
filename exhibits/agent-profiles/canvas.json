@@ -1,0 +1,12 @@
+{
+  "pages": [
+    { "id": "start", "name": "Start here", "artboards": [
+      { "id": "today", "name": "Today: where the profile gets lost", "file": "boards/today.html", "x": 0, "y": 0, "width": 1560, "height": 760 }
+    ] },
+    { "id": "options", "name": "Three options", "artboards": [
+      { "id": "a-folder-rules", "name": "A · Folder rules (recommended)", "file": "boards/dir-a.html", "x": 0, "y": 0, "width": 1520, "height": 1180 },
+      { "id": "b-follow-session", "name": "B · Follow the session", "file": "boards/dir-b.html", "x": 1620, "y": 0, "width": 1000, "height": 820 },
+      { "id": "c-shell", "name": "C · Let the shell decide", "file": "boards/dir-c.html", "x": 2720, "y": 0, "width": 1480, "height": 860 }
+    ] }
+  ]
+}
