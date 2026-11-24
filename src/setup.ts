@@ -5,6 +5,7 @@ import { homedir } from 'node:os';
 import { basename, delimiter, dirname, join } from 'node:path';
 import { cliArgv, installHooks, shellJoin, type HookAgent } from './hooks.js';
 import { repoHasExhibits } from './repos.js';
+import { claudeProfileDirs } from './profiles.js';
 
 /**
  * First-run setup: find the coding agents on this machine and connect them to arteffect.
@@ -95,18 +96,7 @@ const hasHook = (file: string) => existsSync(file) && HOOK_MARK.test(readFileSyn
 
 /** Claude Code config folders: ~/.claude, $CLAUDE_CONFIG_DIR, and any ~/.claude-<name> profile. */
 function claudeDirs(): string[] {
-  const dirs = new Set<string>();
-  const def = join(home(), '.claude');
-  dirs.add(def);
-  if (process.env.CLAUDE_CONFIG_DIR) dirs.add(process.env.CLAUDE_CONFIG_DIR);
-  try {
-    for (const e of readdirSync(home())) {
-      if (!/^\.claude[-_.]./.test(e) || e === '.claude.json' || e.endsWith('.json') || e.endsWith('.backup')) continue;
-      const d = join(home(), e);
-      if (isDir(d) && ['settings.json', '.claude.json', 'projects'].some((f) => existsSync(join(d, f)))) dirs.add(d);
-    }
-  } catch {}
-  return [...dirs];
+  return claudeProfileDirs(home());
 }
 
 /** User-scope MCP servers: ~/.claude.json for the default profile, <dir>/.claude.json for others. */

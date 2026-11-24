@@ -1066,7 +1066,7 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
       const fresh = body.fresh === true;
       if (!last || !(fresh ? last.canStartFresh : last.canReconnect)) return json(res, 409, { error: fresh ? 'No agent to start on this exhibit' : 'No session to reconnect on this exhibit' });
       const r = fresh
-        ? await reconnect({ agent: last.agent, folder: last.folder }, freshPrompt(rc[1], waiting), { fresh: true })
+        ? await reconnect({ agent: last.agent, folder: last.folder, profile: last.profile }, freshPrompt(rc[1], waiting), { fresh: true })
         : await reconnect(last, reconnectPrompt(rc[1], waiting));
       return json(res, r.ok ? 200 : r.command ? 200 : 400, r);
     }

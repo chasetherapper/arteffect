@@ -4,6 +4,7 @@ import { join, resolve } from 'node:path';
 import { agentInbox, type FeedbackItem } from './comments.js';
 import { homeStorePath, type Workspace } from './workspace.js';
 import { callerStopped, liveOnFactory, mayTake, OWNER_HISTORY, ownerOf, readOwners, readStopped } from './routing.js';
+import { profileOf } from './profiles.js';
 
 /**
  * Which comments have already been handed to an agent, so each one reaches an agent
@@ -25,6 +26,11 @@ export interface DeliveryRecord {
   session?: string;
   /** The project folder the taking agent worked in, so a stopped session can be resumed there. */
   repo?: string;
+  /**
+   * The taking session's profile folder (CLAUDE_CONFIG_DIR, CODEX_HOME), so it's resumed on
+   * the same account. Absent in records from before profiles, and for agents without them.
+   */
+  profile?: string;
   at: string;
   /** When the lease runs out. Absent once settled. */
   until?: string;
@@ -193,10 +199,12 @@ export async function peekFeedback(ws: Workspace): Promise<Handover> {
  */
 export async function claimFeedback(
   ws: Workspace,
-  to: { agent: string; session?: string },
+  to: { agent: string; session?: string; profile?: string },
   filter?: (t: FeedbackItem) => boolean,
   opts: { scoped?: boolean; route?: boolean } = {},
 ): Promise<Handover> {
+  // Every hook and MCP server inherits its session's profile variable.
+  const profile = to.profile ?? profileOf(to.agent);
   const { ledger, lock } = paths();
   await mkdir(homeStorePath(), { recursive: true });
   // Unless told otherwise, an agent only gets comments on its own project's exhibits.
@@ -216,7 +224,7 @@ export async function claimFeedback(
     for (const id of ids) {
       const prev = records[id];
       const lapsed = prev ? [...new Set([...(prev.lapsed ?? []), prev.to])] : undefined;
-      records[id] = { to: to.agent, ...(to.session ? { session: to.session } : {}), ...(to.session && ws.repoPath ? { repo: canonical(ws.repoPath) } : {}), at, until, epoch: (prev?.epoch ?? 1) + (prev ? 1 : 0), ...(lapsed ? { lapsed } : {}) };
+      records[id] = { to: to.agent, ...(to.session ? { session: to.session } : {}), ...(to.session && ws.repoPath ? { repo: canonical(ws.repoPath) } : {}), ...(to.session && profile ? { profile } : {}), at, until, epoch: (prev?.epoch ?? 1) + (prev ? 1 : 0), ...(lapsed ? { lapsed } : {}) };
     }
     await writeLedger(ledger, records);
     const epochs: Record<string, number> = {};

@@ -1,5 +1,6 @@
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { profileOf } from './profiles.js';
 
 /**
  * Which agents are connected right now. Each running MCP server keeps a small
@@ -11,6 +12,8 @@ export interface Presence {
   /** The MCP client's name, e.g. "claude-code", once it has said hello. */
   agent?: string;
   repo?: string;
+  /** The agent's profile folder (CLAUDE_CONFIG_DIR, CODEX_HOME), for agents that have profiles. See profiles.ts. */
+  profile?: string;
   startedAt: string;
   seenAt: string;
 }
@@ -36,7 +39,9 @@ export function announce(homeRoot: string, info: { agent: () => string | undefin
     if (stopped) return;
     try {
       mkdirSync(dir, { recursive: true });
-      const p: Presence = { pid: process.pid, agent: info.agent(), repo: info.repo, startedAt, seenAt: new Date().toISOString() };
+      const agent = info.agent();
+      const profile = profileOf(agent);
+      const p: Presence = { pid: process.pid, agent, repo: info.repo, ...(profile ? { profile } : {}), startedAt, seenAt: new Date().toISOString() };
       writeFileSync(file, JSON.stringify(p));
     } catch {
       // Presence is a convenience; never let it break the server.
@@ -106,6 +111,8 @@ export interface Waiter {
   agent: string;
   session?: string;
   repo?: string;
+  /** The agent's profile folder, as in Presence. */
+  profile?: string;
   since: string;
 }
 
@@ -115,6 +122,8 @@ export function waitersDir(homeRoot: string): string {
 
 /** Records a waiter; returns a function that removes the record. */
 export function announceWaiter(homeRoot: string, w: Omit<Waiter, 'pid' | 'since'>): () => void {
+  const profile = w.profile ?? profileOf(w.agent);
+  if (profile) w = { ...w, profile };
   const dir = waitersDir(homeRoot);
   const file = join(dir, `${(w.session ?? String(process.pid)).replace(/[^\w.-]/g, '_')}.json`);
   try {
