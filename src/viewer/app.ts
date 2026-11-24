@@ -589,8 +589,9 @@ export const APP_HTML = /* html */ `<!doctype html>
   .fxbar .fx-r { left: 50%; transform: translateX(-50%); }
   .fxbar .ib { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border: 0; border-radius: 8px; background: transparent; color: var(--soft); cursor: default; }
   .fxbar .ib:hover { background: var(--tint); color: var(--fg); }
-  .fxbar .fx-name { padding: 0 8px 0 4px; font-size: 13px; font-weight: 600; color: var(--fg); max-width: 320px; overflow: hidden; text-overflow: ellipsis; }
-  .fxbar .fx-n { min-width: 44px; text-align: center; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  /* Fixed widths so prev/next stay put while stepping through boards; long names end in an ellipsis. */
+  .fxbar .fx-name { flex: none; box-sizing: border-box; width: 208px; padding: 0 8px 0 4px; font-size: 13px; font-weight: 600; color: var(--fg); overflow: hidden; text-overflow: ellipsis; }
+  .fxbar .fx-n { flex: none; width: 56px; text-align: center; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
   .fxbar .ab-tools.in { position: static; transform: none; margin: 0; padding: 0; box-shadow: none; background: transparent; }
   .fxbar .segs { display: inline-flex; padding: 2px; border-radius: 9px; background: var(--track); }
   .fxbar .segs button { display: inline-flex; align-items: center; height: 24px; line-height: 1; padding: 0 10px; border: 0; border-radius: 7px; background: transparent; color: var(--muted); font-size: 12.5px; font-weight: 500; cursor: default; }
@@ -4212,7 +4213,7 @@ function paintFocus() {
   const ctls = boardControls(b);
   const html = '<div class="isl fx-l" role="toolbar" aria-label="Expanded board">' +
     '<button class="ib" data-fx="close" data-tip="Back to the canvas   Esc" aria-label="Back to the canvas">' + CTL_ICON.minimize + '</button>' +
-    '<span class="fx-name">' + esc(b.name) + '</span>' +
+    '<span class="fx-name" title="' + esc(b.name) + '">' + esc(b.name) + '</span>' +
     (n > 1 ? '<span class="sep"></span><button class="ib" data-fx="prev" data-tip="Previous board" aria-label="Previous board">' + J.prev + '</button><span class="fx-n">' + (i + 1) + ' of ' + n + '</span><button class="ib" data-fx="next" data-tip="Next board" aria-label="Next board">' + J.next + '</button>' : '') +
     '</div><div class="isl fx-r" role="toolbar" aria-label="Board controls">' +
     (ctls.length ? '<span class="ab-tools in">' + ctls.map((c) => ctlHtml(c, s, b.id)).join('') + '</span><span class="sep"></span>' : '') +
