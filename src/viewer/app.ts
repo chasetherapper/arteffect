@@ -948,6 +948,10 @@ export const APP_HTML = /* html */ `<!doctype html>
   .set-acell input.ad-inp:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   .set-afix { grid-column: span 2; color: var(--faint); font-size: 12px; }
   .set-agrid + .set-row { border-top: 1px solid var(--sep); min-height: 40px; }
+  .set-dim { color: var(--muted); }
+  .set-pform { flex: 1; display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .set-pinp { flex: 1; min-width: 0; height: 28px; padding: 0 10px; border: 0; border-radius: 7px; background: var(--hover); box-shadow: 0 0 0 0.5px var(--hair); color: var(--fg); font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; }
+  .set-pinp:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
   .set-stat { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--muted); white-space: nowrap; }
   .set-stat i { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--live); }
   .set-stat.off i { background: var(--done); }
@@ -2091,7 +2095,7 @@ const SET_PAGES = [['general', 'General', 'How the viewer looks.'], ['agents', '
 const SET_STAGE = { new: ['New', 'new'], experimental: ['Experimental', ''], beta: ['Beta', 'beta'], graduating: ['Graduating', 'grad'] };
 // What the health check looks at, for the all-clear list (src/health.ts).
 const SET_CHECKS = [['Agent hooks and MCP', 'Each connected agent has arteffect’s tools and hooks'], ['OpenCode plugin', 'Loads in OpenCode’s latest session'], ['arteffect build', 'Hooks call a build that starts and is up to date'], ['Comment leases', 'No comment stuck with an agent that went away']];
-const set = { page: 'general', q: '', ag: null, cfg: null, setup: null, busy: null };
+const set = { page: 'general', q: '', ag: null, cfg: null, setup: null, busy: null, edit: null };
 
 // Theme: System follows the computer; Light or Dark pins the viewer (not the exhibits).
 function applyTheme() {
@@ -2138,13 +2142,30 @@ function setPageAgents() {
     return name + '<span class="set-acell set-afix">Starts with its own defaults</span>';
   }).join('');
   const none = kinds.length ? '' : setRow('No agents found on this computer', 'arteffect works with Claude Code, Codex, Cursor and OpenCode');
-  return '<div class="set-g"><div class="set-card">' + none + (kinds.length ? '<div class="set-agrid" role="group" aria-label="Agents"><span class="set-hd">Agent</span><span class="set-hd">Model</span><span class="set-hd">Effort</span>' + rows + '</div>' : '') +
-    setRow(setBtn('data-opensetup', 'Set up another agent or profile…'), '') + '</div></div>' +
+  return (kinds.length ? '<div class="set-g"><div class="set-card"><div class="set-agrid" role="group" aria-label="Agents"><span class="set-hd">Agent</span><span class="set-hd">Model</span><span class="set-hd">Effort</span>' + rows + '</div></div></div>' : '') +
+    setConnections(none) +
     (ag && ag.terminals.length ? setGroup('Reconnect', setRow('Terminal', 'Where Reconnect opens an agent’s session', '<select class="sel" data-terminal aria-label="Terminal">' +
       (ag.terminal === 'custom' ? '<option value="custom" selected>Custom (from config)</option>' : '') +
       ag.terminals.map((t, i) => '<option value="' + esc(t.id) + '"' + (ag.terminal === t.id || (!ag.terminal && i === 0) ? ' selected' : '') + '>' + esc(t.name) + '</option>').join('') +
       (ag.terminal && ag.terminal !== 'custom' && !ag.terminals.some((t) => t.id === ag.terminal) ? '<option value="' + esc(ag.terminal) + '" selected>' + esc(ag.terminal) + '</option>' : '') +
       '</select>')) : '');
+}
+
+// Connect or disconnect each agent (and each of its profiles) right here: the same as the
+// onboarding's agents step and arteffect setup, one switch per config folder.
+function setConnections(none) {
+  const s = set.setup;
+  if (!s) return '';
+  const here = s.agents.filter((a) => a.installed);
+  const missing = [...new Set(s.agents.filter((a) => !a.installed && !here.some((x) => x.kind === a.kind)).map((a) => a.name))];
+  const rows = here.map((a) => {
+    const busy = set.busy === 'conn:' + a.id;
+    const meta = busy ? (a.connected ? 'Disconnecting…' : 'Connecting…') : a.partial ? 'Half set up. Turn on to finish.' : a.kind === 'codex' && a.connected ? 'Run /hooks in Codex once to trust the hooks' : '<span class="set-path">' + esc(a.configDir) + '</span>';
+    return setRow('<span class="av av-agent">' + agentMark(a.kind) + '</span>' + esc(a.name) + (a.profile ? '<span class="set-m">' + esc(a.profile) + '</span>' : ''), meta,
+      setSwitch('data-setconn="' + esc(a.id) + '"' + (busy ? ' disabled' : ''), a.connected, 'Connect ' + a.name + (a.profile ? ' (' + a.profile + ')' : '')));
+  }).join('');
+  return setGroup('Connected to arteffect', (none || '') + rows +
+    (missing.length ? setRow('Not on this computer', esc(missing.join(', ')) + '. Install one, then turn it on here.') : ''));
 }
 
 function setPageExhibits() {
@@ -2154,10 +2175,9 @@ function setPageExhibits() {
   const cob = cfg.commentsOnBranch === null ? 'auto' : cfg.commentsOnBranch ? 'on' : 'off';
   return setGroup('Saving',
     setRow('New exhibits go to', 'When an agent doesn’t say. Outside a repo they always go home.', setSeg('setstore', [['repo', 'The repo'], ['home', 'Home']], cfg.defaultStore, 'New exhibits go to')) +
-    setRow('Home folder', '<span class="set-path">' + esc(cfg.home) + '</span> · for work outside a repo', setBtn('data-setfolders', 'Change…'))) +
-    setGroup('Library',
-      (roots.length ? roots.map((r) => setRow('<span class="set-path">' + esc(r.path) + '</span>', r.repos + ' repo' + (r.repos === 1 ? '' : 's'))).join('') : setRow('No repo folders yet', 'Add the folder that holds your repos to see their exhibits')) +
-      setRow(setBtn('data-setfolders', 'Add or remove folders…'), '', setBtn('data-setrescan', I.reload + '<span>Rescan</span>'))) +
+    (set.edit === 'home' ? setPathForm('home', 'Folder for exhibits outside a repo', cfg.home) :
+      setRow('Home folder', '<span class="set-path">' + esc(cfg.home) + '</span> · for work outside a repo', s && s.homeFromEnv ? '<span class="set-m">Set by ARTEFFECT_HOME</span>' : setBtn('data-sethome', 'Change…')))) +
+    setGroup('Library', setLibrary(roots)) +
     setGroup('Comments',
       setRow('Keep comments on the branch', 'Also writes them to exhibits/.comments/ so cloud agents see them', '<select class="sel" data-setcob aria-label="Keep comments on the branch">' +
         [['auto', 'Automatic (' + (cfg.commentsOnBranchAuto ? 'on' : 'off') + ' here)'], ['on', 'On'], ['off', 'Off']].map(([v, l]) => '<option value="' + v + '"' + (v === cob ? ' selected' : '') + '>' + l + '</option>').join('') + '</select>'));
@@ -2187,6 +2207,61 @@ function setPageLabs() {
     (on ? '<div class="set-acts">' + setBtn('data-setexpoff', 'Turn all off') + '</div>' : '');
 }
 
+const plural = (n, one) => n + ' ' + one + (n === 1 ? '' : 's');
+// The code folders the library looks in. Add with the system's folder picker (or by typing
+// a path where there is none, like a page opened over the tailnet); remove in place.
+function setLibrary(roots) {
+  const s = set.setup;
+  const busy = set.busy === 'roots';
+  const offer = ((s && s.roots) || []).filter((r) => !r.selected && r.repos > 0);
+  const count = (r) => plural(r.repos, 'repo') + (r.withExhibits ? ' · ' + r.withExhibits + ' with exhibits' : '');
+  return (roots.length ? roots.map((r) => setRow('<span class="set-path">' + esc(r.path) + '</span>', count(r), setBtn('data-setrmroot="' + esc(r.path) + '"' + (busy ? ' disabled' : ''), 'Remove'))).join('')
+    : setRow('No code folders yet', 'Add the folder that holds your repos to see their exhibits')) +
+    offer.map((r) => setRow('<span class="set-path set-dim">' + esc(r.path) + '</span>', 'Not in your library · ' + count(r), setBtn('data-setaddroot="' + esc(r.path) + '"' + (busy ? ' disabled' : ''), 'Add'))).join('') +
+    (set.edit === 'root' ? setPathForm('root', 'Folder that holds your repos', '')
+      : setRow(setBtn('data-setpickroot' + (busy ? ' disabled' : ''), 'Add folder…'), '', setBtn('data-setrescan', I.reload + '<span>Rescan</span>')));
+}
+// A path typed by hand, where the system's folder picker isn't available.
+function setPathForm(which, label, value) {
+  return '<div class="set-row"><form class="set-pform" data-setform="' + which + '"><input class="set-pinp" name="path" value="' + esc(value) + '" placeholder="~/Code" spellcheck="false" autocomplete="off" aria-label="' + esc(label) + '">' +
+    '<button type="submit" class="set-btn pri">' + (which === 'home' ? 'Save' : 'Add') + '</button>' + setBtn('data-setcancel', 'Cancel') + '</form></div>';
+}
+const setRoots = () => ((set.setup && set.setup.roots) || []).filter((r) => r.selected).map((r) => r.path);
+async function setSaveRoots(roots, done) {
+  set.busy = 'roots'; set.edit = null; setPaint('exhibits');
+  try {
+    const r = await post('/api/setup/roots', { roots: roots });
+    set.setup = r.setup;
+    state.exhibits = r.library.exhibits; state.repos = r.library.repos || [];
+    renderList();
+    toast(done);
+  } catch (err) { toast('Could not save: ' + err.message); }
+  set.busy = null; setPaint('exhibits');
+}
+async function setAddRoot(path) {
+  if (setRoots().includes(path)) return toast(path + ' is already in your library');
+  let scanned;
+  try { scanned = await post('/api/setup/root', { path: path }); } catch (err) { return toast(path + ': ' + err.message); }
+  await setSaveRoots(setRoots().concat(scanned.path), 'Added ' + scanned.path + (scanned.repos ? ' · ' + plural(scanned.repos, 'repo') : ''));
+}
+async function setSaveHome(path) {
+  try {
+    const r = await post('/api/setup/home', { path: path });
+    set.edit = null; set.cfg = Object.assign({}, set.cfg, r);
+    if (r.restart) toast('Restart arteffect to use ' + r.newHome + ' for exhibits outside a repo');
+    setPaint('exhibits');
+  } catch (err) { toast('Could not save: ' + err.message); }
+}
+/** Opens the system's folder picker; with none, shows a path field in its place. */
+async function setPick(which) {
+  if (!(set.setup && set.setup.canPick)) { set.edit = which; setPaint('exhibits'); const i = document.querySelector('#modalbg [data-setform] input'); if (i) i.focus(); return; }
+  let r;
+  try { r = await post('/api/setup/pick', which === 'home' ? { prompt: 'Choose where to keep exhibits that aren’t in a repo', start: set.cfg.home } : { prompt: 'Choose a folder that holds your code', start: '~' }); }
+  catch (err) { set.edit = which; setPaint('exhibits'); return toast('Could not open the folder picker: ' + err.message); }
+  if (!r.path) return;
+  if (which === 'home') await setSaveHome(r.path); else await setAddRoot(r.path);
+}
+
 const SET_BODY = { general: setPageGeneral, agents: setPageAgents, exhibits: setPageExhibits, notify: setPageNotify, health: setPageHealth, labs: setPageLabs };
 
 async function openSettings(page) {
@@ -2195,7 +2270,7 @@ async function openSettings(page) {
     APP && !appSettings ? api('/api/settings').catch(() => null) : Promise.resolve(appSettings),
     api('/api/agent-settings').catch(() => null), api('/api/app-config').catch(() => null), api('/api/setup').catch(() => null),
   ]);
-  appSettings = as; set.ag = ag; set.cfg = cfg; set.setup = setup; set.q = '';
+  appSettings = as; set.ag = ag; set.cfg = cfg; set.setup = setup; set.q = ''; set.edit = null;
   $('#modal').innerHTML = '<div class="modal-bg" id="modalbg"><div class="set-dlg" role="dialog" aria-modal="true" aria-labelledby="set-h">' +
     '<nav class="set-nav"><h2 id="set-h">Settings</h2><label class="set-find">' + SET_ICON.search + '<input type="search" data-setq placeholder="Search settings" aria-label="Search settings" autocomplete="off" spellcheck="false"></label>' +
     '<div class="set-items" role="tablist" aria-orientation="vertical"></div><span class="set-ver">' + (cfg ? 'arteffect ' + esc(cfg.version) : '') + '</span></nav>' +
@@ -2225,6 +2300,17 @@ async function openSettings(page) {
   };
   bg.querySelector('.set-pages').addEventListener('click', setClick);
   bg.querySelector('.set-pages').addEventListener('change', setChange);
+  bg.querySelector('.set-pages').addEventListener('submit', (e) => {
+    const f = e.target.closest('[data-setform]');
+    if (!f) return;
+    e.preventDefault();
+    const path = f.path.value.trim();
+    if (!path) return;
+    if (f.dataset.setform === 'home') setSaveHome(path); else setAddRoot(path);
+  });
+  bg.querySelector('.set-pages').addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && e.target.closest('[data-setform]')) { e.stopPropagation(); set.edit = null; setPaint('exhibits'); }
+  });
   bg.querySelector('[data-setpage="' + set.page + '"]').focus();
 }
 
@@ -2295,10 +2381,16 @@ async function setClick(e) {
     savePrefs(); relayout(); setPaint('general');
   } else if (d.setcopy) {
     try { await navigator.clipboard.writeText(d.setcopy); toast('Copied'); } catch { toast('Could not copy'); }
-  } else if ('opensetup' in d) {
-    closeSettings(); openOnboarding(2, null, true);
-  } else if ('setfolders' in d) {
-    closeSettings(); openOnboarding(1, null, true);
+  } else if ('sethome' in d) {
+    await setPick('home');
+  } else if ('setpickroot' in d) {
+    await setPick('root');
+  } else if (d.setaddroot) {
+    await setAddRoot(d.setaddroot);
+  } else if (d.setrmroot) {
+    await setSaveRoots(setRoots().filter((x) => x !== d.setrmroot), 'Removed ' + d.setrmroot + ' from your library');
+  } else if ('setcancel' in d) {
+    set.edit = null; setPaint('exhibits');
   } else if (d.setstore) {
     try { set.cfg = await post('/api/app-config', { defaultStore: d.setstore }); } catch (err) { toast('Could not save: ' + err.message); }
     setPaint('exhibits');
@@ -2309,7 +2401,8 @@ async function setClick(e) {
       const out = await post('/api/repos/rescan', {});
       state.exhibits = out.exhibits; state.repos = out.repos || [];
       renderList();
-      toast(out.added ? 'Found ' + out.added + ' more repo' + (out.added === 1 ? '' : 's') + ' with exhibits' : 'No new repos with exhibits');
+      const said = [out.added ? 'Found ' + plural(out.added, 'more repo') + ' with exhibits' : '', out.removed ? 'Dropped ' + plural(out.removed, 'repo') + ' that ' + (out.removed === 1 ? 'is' : 'are') + ' gone' : ''].filter(Boolean);
+      toast(said.length ? said.join('. ') : 'No new repos with exhibits');
       set.setup = await api('/api/setup').catch(() => set.setup);
     } catch (err) { toast('Could not rescan: ' + err.message); }
     setPaint('exhibits');
@@ -2346,6 +2439,22 @@ async function setChange(e) {
     try { set.ag = await post('/api/agent-settings', { terminal: t.value === first ? null : t.value }); } catch (err) { toast('Could not save: ' + err.message); }
   } else if ('setcob' in d) {
     try { set.cfg = await post('/api/app-config', { commentsOnBranch: t.value === 'auto' ? null : t.value === 'on' }); } catch (err) { toast('Could not save: ' + err.message); }
+  } else if (d.setconn) {
+    const a = set.setup.agents.find((x) => x.id === d.setconn);
+    const want = t.checked, label = a.name + (a.profile ? ' (' + a.profile + ')' : '');
+    set.busy = 'conn:' + a.id; setPaint('agents');
+    try {
+      const r = await post('/api/setup/agent', { id: a.id, connect: want });
+      set.setup = r.state;
+      let problem = '';
+      if (want) {
+        const c = ((await post('/api/setup/doctor', {}).catch(() => ({ checks: [] }))).checks || []).find((x) => x.id === a.id);
+        if (c && !c.ok) problem = c.problem;
+      }
+      toast(problem ? label + ': ' + problem : want ? 'Connected ' + label + (a.kind === 'codex' ? '. Run /hooks in Codex once to trust the hooks' : '. Restart its open sessions to load arteffect') : 'Disconnected ' + label);
+      checkHealth().then(setNav).catch(() => {});
+    } catch (err) { toast('Could not ' + (want ? 'connect ' : 'disconnect ') + label + ': ' + err.message); }
+    set.busy = null; setPaint('agents');
   } else if (d.setexp) {
     try { set.cfg = await post('/api/experiments', { id: d.setexp, on: t.checked }); } catch (err) { t.checked = !t.checked; toast('Could not save: ' + err.message); }
     setNav();
@@ -2474,6 +2583,14 @@ async function select(id, version, tab) {
   loadExAgents();
 }
 
+/** Settings for someone who finished setup; the onboarding only for someone who hasn't. */
+async function openSetup(page) {
+  let s = null;
+  try { s = await api('/api/setup'); } catch {}
+  if (s && !s.onboarded) openOnboarding(page === 'agents' ? 2 : 1, s, true);
+  else openSettings(page);
+}
+
 function renderEmpty() {
   paintTabs();
   writeHash();
@@ -2481,7 +2598,7 @@ function renderEmpty() {
     ? '<div class="empty"><h2>Pick an exhibit</h2><p>Choose one from the list to see it, its history and its comments.</p></div>'
     : '<div class="empty"><h2>No exhibits yet</h2><p>Ask a connected agent to make something, like "make an exhibit that explains this repo". It shows up here as soon as it exists.</p><button class="ob-btn2" type="button" data-emptysetup>Connect agents</button></div>') + '</div>';
   const b = $('#main [data-emptysetup]');
-  if (b) b.onclick = () => openOnboarding(2, null, true);
+  if (b) b.onclick = () => openSetup('agents');
 }
 
 function frameSrc() {
