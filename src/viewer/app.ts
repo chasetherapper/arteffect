@@ -302,7 +302,7 @@ export const APP_HTML = /* html */ `<!doctype html>
   .msg .mh { display: flex; align-items: baseline; gap: 6px; height: 20px; line-height: 20px; }
   .msg .mh b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .msg .mh time { flex: none; color: var(--faint); font-size: 12px; }
-  .msg .mt { white-space: pre-wrap; word-break: break-word; color: var(--fg); }
+  .msg .mt { white-space: pre-wrap; word-break: break-word; overflow-wrap: anywhere; color: var(--fg); }
   /* Follow-ups from the same author sit under one name. */
   .msg.cont { margin-top: -8px; }
   .msg.cont .av { visibility: hidden; height: 0; }
@@ -738,8 +738,10 @@ export const APP_HTML = /* html */ `<!doctype html>
   .cv-pop.enter { animation: pop-in 160ms var(--move); }
   @keyframes pop-in { from { opacity: 0; transform: scale(0.97) translateY(2px); } }
   @media (prefers-reduced-motion: reduce) { .cv-pop { animation: none; } }
-  .cv-pop .acts { position: absolute; top: 6px; right: 6px; z-index: 1; display: flex; gap: 0; background: var(--panel); border-radius: 8px; opacity: 0.55; transition: opacity 140ms var(--fade); }
-  .cv-pop:hover .acts, .cv-pop:focus-within .acts { opacity: 1; }
+  .cv-pop .acts { position: absolute; top: 6px; right: 6px; z-index: 1; display: flex; gap: 0; background: var(--panel); border-radius: 8px; }
+  /* The buttons dim, not the island: its solid backing keeps scrolled thread text from showing through. */
+  .cv-pop .acts .ib { opacity: 0.55; transition: opacity 140ms var(--fade), background-color 180ms var(--fade), color 180ms var(--fade); }
+  .cv-pop:hover .acts .ib, .cv-pop:focus-within .acts .ib { opacity: 1; }
   .cv-pop .acts .ib { width: 26px; height: 26px; border-radius: 6px; }
   .cv-pop .acts .ib svg { width: 14px; height: 14px; }
   .cv-pop .thread { display: flex; flex-direction: column; gap: 12px; padding: 6px 12px 8px 4px; margin-right: -8px; max-height: min(400px, calc(100vh - 240px)); overflow-y: auto; overscroll-behavior: contain; }
