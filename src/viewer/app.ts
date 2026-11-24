@@ -742,7 +742,11 @@ export const APP_HTML = /* html */ `<!doctype html>
   .cv-pop:hover .acts, .cv-pop:focus-within .acts { opacity: 1; }
   .cv-pop .acts .ib { width: 26px; height: 26px; border-radius: 6px; }
   .cv-pop .acts .ib svg { width: 14px; height: 14px; }
-  .cv-pop .thread { display: flex; flex-direction: column; gap: 12px; padding: 6px 0 8px 4px; margin-right: -8px; max-height: min(400px, calc(100vh - 240px)); overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; }
+  .cv-pop .thread { display: flex; flex-direction: column; gap: 12px; padding: 6px 12px 8px 4px; margin-right: -8px; max-height: min(400px, calc(100vh - 240px)); overflow-y: auto; overscroll-behavior: contain; }
+  /* The thread runs to the popover's right edge so a scrollbar sits in the corner, not over text.
+     Text keeps the same 12px inset as the left: paintPop trims the right padding by however wide the
+     scrollbar actually is (12px custom bar, thin Firefox bar, or 0 for overlay/hidden bars).
+     scrollbar-gutter isn't relied on: WebKit (the Mac app) ignores it, which left text touching the right edge. */
   /* A real (non-overlay) scrollbar in its own reserved gutter, so it never sits over the text: a 4px pill inset in a 12px track.
      WebKit (the Mac app) and Chromium both take ::-webkit-scrollbar as long as scrollbar-width/-color aren't set; Firefox gets thin. */
   .cv-pop .thread::-webkit-scrollbar { width: 12px; background: transparent; }
@@ -4707,6 +4711,7 @@ function paintPop() {
   // A thread opens on its newest message, right above Reply. Live repaints keep the reader's place
   // and follow new messages when they were at the bottom.
   if (th) {
+    th.style.paddingRight = Math.max(0, 12 - (th.offsetWidth - th.clientWidth)) + 'px';
     th.scrollTop = fresh ? th.scrollHeight : pinned && seen != null && t.messages.length > seen ? th.scrollHeight : scroll;
     const edges = () => {
       th.classList.toggle('cvth-up', th.scrollTop > 2);
