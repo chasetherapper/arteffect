@@ -329,7 +329,7 @@ async function find(o: HealthOptions = {}): Promise<Found[]> {
 
   // Only `arteffect dev --tailscale` needs it, so a missing CLI is a note, not a problem.
   if (o.notes && !(o.tailscaleBinary ?? tailscaleBinary)()) {
-    out.push({ id: 'tailscale', level: 'note', title: `Tailscale CLI not found`, detail: `arteffect dev --tailscale needs it to put the viewer on your tailnet. Install Tailscale, or put its CLI on PATH.`, changes: [], command: 'https://tailscale.com/download', fixable: false });
+    out.push({ id: 'tailscale', level: 'note', title: `Tailscale CLI not found`, detail: `Sharing the viewer on your tailnet (Settings > Sharing) needs it. Install Tailscale, or put its CLI on PATH.`, changes: [], command: 'https://tailscale.com/download', fixable: false });
   }
 
   if (o.notes && o.viewerUrl && !(await reachable(o.viewerUrl))) {

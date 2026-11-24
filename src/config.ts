@@ -33,8 +33,11 @@ export interface Config {
   reconnect?: { resume?: Record<string, string[]>; fresh?: Record<string, string[]>; terminal?: string | string[] };
   /** Per agent, the model and effort arteffect starts it with (wakes, Reconnect). See agent-defaults.ts. */
   agents?: Record<string, { model?: string; effort?: string }>;
-  /** `arteffect dev --tailscale`: tailnet logins let in besides this computer's own. See tailscale.ts. */
-  tailscale?: { allow?: string[] };
+  /**
+   * Sharing the viewer on the tailnet (Settings > Sharing, or `arteffect dev --tailscale`):
+   * whether it starts on, and tailnet logins let in besides this computer's own. See tailscale.ts.
+   */
+  tailscale?: { enabled?: boolean; allow?: string[] };
   /** Experimental features turned on, by id. See experiments.ts. */
   experiments?: Record<string, boolean>;
 }
