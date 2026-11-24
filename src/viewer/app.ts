@@ -1531,7 +1531,9 @@ function row(a) {
 const MORE_AT = 8, MORE_SHOW = 6;
 function groupHtml(g) {
   const open = state.q || !prefs.collapsed.includes(g.key);
-  const capped = g.key !== PINNED && !state.q && !state.repoFilter && g.items.length >= MORE_AT && !prefs.more.includes(g.key);
+  // The open exhibit is never hidden behind the cap: its group shows in full while it's open (not remembered).
+  const capped = g.key !== PINNED && !state.q && !state.repoFilter && g.items.length >= MORE_AT && !prefs.more.includes(g.key) &&
+    !g.items.slice(MORE_SHOW).some((a) => a.id === state.current);
   const items = capped ? g.items.slice(0, MORE_SHOW) : g.items;
   const more = capped ? '<li><a class="more" href="#" role="button" data-more="' + esc(g.key) + '"><span class="ti">' + I.dots + '</span><span class="name">Show ' + (g.items.length - MORE_SHOW) + ' more</span></a></li>' : '';
   const rest = capped ? ' data-rest="' + esc(g.items.slice(MORE_SHOW).map((a) => a.id).join(' ')) + '"' : '';
