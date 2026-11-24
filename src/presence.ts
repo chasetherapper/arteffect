@@ -113,6 +113,8 @@ export interface Waiter {
   repo?: string;
   /** The agent's profile folder, as in Presence. */
   profile?: string;
+  /** Why the session can't work, e.g. its sign-in expired: it holds no comments while this is set. */
+  problem?: string;
   since: string;
 }
 

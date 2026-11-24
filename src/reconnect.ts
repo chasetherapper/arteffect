@@ -42,6 +42,8 @@ export interface AgentOnExhibit {
   profileName?: string;
   /** Its arteffect processes (MCP server, hook waiter): how the viewer finds and stops it. */
   pids?: number[];
+  /** Why it can't take comments though it runs, e.g. its last turn failed to sign in ("Login expired · Please run /login"). */
+  problem?: string;
 }
 
 /** A session found in an agent's own session store that worked on the exhibit. */
@@ -163,7 +165,7 @@ export function summarizeAgents(input: SummaryInput): ExhibitAgents {
     if (!on(w.repo)) continue;
     // A session with an MCP server shows as live already; listening says more, so it wins.
     const same = agents.find((a) => a.agent === keyOf(w.agent) && a.folder === canonical(w.repo!) && a.state === 'live' && groupKey(a) === group(w.pid, a.agent, a.folder, w.profile ?? a.profile));
-    const entry: AgentOnExhibit = { agent: keyOf(w.agent), name: nameOf(w.agent), state: 'listening', folder: canonical(w.repo!), at: w.since, ...(w.session && SAFE_ID.test(w.session) ? { session: w.session } : {}), pids: [w.pid], ...withProfile(keyOf(w.agent), w.profile) };
+    const entry: AgentOnExhibit = { agent: keyOf(w.agent), name: nameOf(w.agent), state: 'listening', folder: canonical(w.repo!), at: w.since, ...(w.session && SAFE_ID.test(w.session) ? { session: w.session } : {}), pids: [w.pid], ...withProfile(keyOf(w.agent), w.profile), ...(w.problem ? { problem: w.problem } : {}) };
     if (same) Object.assign(same, entry, { at: same.at > entry.at ? same.at : entry.at, pids: [...(same.pids ?? []), w.pid] });
     else agents.push(entry);
   }
@@ -482,9 +484,29 @@ export interface ReconnectResult {
 
 export type Launcher = (argv: string[]) => Promise<{ ok: boolean; error?: string }>;
 
+/**
+ * The environment to start an agent with: this process's, minus anything an agent session
+ * set. A viewer started from inside Claude Code (or a hook) carries that session's markers
+ * and credentials (CLAUDECODE, CLAUDE_CODE_*, ANTHROPIC_*); a new session that inherits them
+ * runs on the parent's short-lived sign-in, on API billing, and without saving its
+ * transcript. The terminal's login shell puts back whatever the person's own profile sets.
+ */
+export function cleanAgentEnv(env: NodeJS.ProcessEnv = process.env, opts: { keepKeys?: boolean } = {}): NodeJS.ProcessEnv {
+  const out: NodeJS.ProcessEnv = {};
+  for (const [k, v] of Object.entries(env)) if (!AGENT_ENV.test(k) && (opts.keepKeys || !API_ENV.test(k))) out[k] = v;
+  return out;
+}
+/** Set by a running agent session for itself and its children. */
+const AGENT_ENV = /^(CLAUDECODE$|CLAUDE_CODE_|CLAUDE_PID$|CLAUDE_SESSION|CLAUDE_AGENT_|CODEX_SANDBOX|CODEX_THREAD|CODEX_SESSION|OPENCODE$|OPENCODE_SESSION|CURSOR_AGENT|CURSOR_TRACE)/;
+/**
+ * Credentials, endpoints and which profile: a terminal's login shell sets the person's own
+ * again (and the folder's profile rule is set on the command), a background run keeps them.
+ */
+const API_ENV = /^(ANTHROPIC_|CLAUDE_CONFIG_DIR$|CODEX_HOME$)/;
+
 const launch: Launcher = (argv) =>
   new Promise((done) => {
-    execFile(argv[0], argv.slice(1), { timeout: 15_000 }, (err, _out, stderr) => {
+    execFile(argv[0], argv.slice(1), { timeout: 15_000, env: cleanAgentEnv() }, (err, _out, stderr) => {
       if (!err) return done({ ok: true });
       const why = String(stderr ?? '').trim().split('\n').pop() || err.message.split('\n')[0];
       done({ ok: false, error: why.slice(0, 300) });

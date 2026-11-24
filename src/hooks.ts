@@ -1,5 +1,5 @@
 import { execFile, execFileSync } from 'node:child_process';
-import { appendFileSync, existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, closeSync, existsSync, fstatSync, mkdirSync, openSync, readFileSync, readSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { delimiter, dirname, join } from 'node:path';
@@ -101,10 +101,61 @@ function retaken(h: Handover): [string, number][] {
   return Object.entries(h.epochs ?? {}).filter(([, n]) => n > 1);
 }
 
+/** An agent's own message that it can't reach its model: signed out, an expired or bad key. */
+const SIGNIN_TROUBLE = /please run \/login|login expired|not logged in|invalid api key|oauth token (has )?expired|authentication_error|invalid x-api-key|credit balance is too low/i;
+
+/**
+ * Why the session that just stopped can't work, when its last reply was a sign-in error
+ * ("Login expired · Please run /login"). Read from the hook input when the agent passes its
+ * last message, else from the end of its transcript. Such a session must not take comments:
+ * it would only stop on them again, and they'd sit claimed by an agent that can't answer.
+ */
+export function signInProblem(input: HookInput): string | undefined {
+  const direct = typeof input.last_assistant_message === 'string' ? input.last_assistant_message : undefined;
+  const text = direct ?? lastAssistantText(typeof input.transcript_path === 'string' ? input.transcript_path : undefined);
+  if (!text || !SIGNIN_TROUBLE.test(text)) return undefined;
+  return text.split('\n').map((l) => l.trim()).find((l) => SIGNIN_TROUBLE.test(l))?.slice(0, 160);
+}
+
+/** The text of the last assistant entry in a Claude Code transcript (JSONL), reading only its tail. */
+export function lastAssistantText(path: string | undefined, maxBytes = 64 * 1024): string | undefined {
+  if (!path) return undefined;
+  let fd: number | undefined;
+  try {
+    fd = openSync(path, 'r');
+    const size = fstatSync(fd).size;
+    const len = Math.min(size, maxBytes);
+    const buf = Buffer.alloc(len);
+    readSync(fd, buf, 0, len, size - len);
+    const lines = buf.toString('utf8').split('\n').filter(Boolean);
+    for (let i = lines.length - 1; i >= 0; i--) {
+      let e: { type?: string; message?: { content?: unknown } };
+      try {
+        e = JSON.parse(lines[i]);
+      } catch {
+        continue; // The first line can be cut mid-way.
+      }
+      if (e.type === 'user') return undefined;
+      if (e.type !== 'assistant') continue;
+      const c = e.message?.content;
+      if (typeof c === 'string') return c;
+      if (Array.isArray(c)) return c.map((x: { type?: string; text?: string }) => (x && x.type === 'text' ? x.text ?? '' : '')).join('\n');
+      return undefined;
+    }
+  } catch {
+    // No transcript (or not readable): nothing to say.
+  } finally {
+    if (fd !== undefined) closeSync(fd);
+  }
+  return undefined;
+}
+
 /** Answers a Stop hook: the agent-specific JSON that hands new comments over, or `{}` to let it stop. */
 export async function stopHook(agent: HookAgent, input: HookInput): Promise<string> {
   // Cursor reports a turn the person stopped as "aborted"; don't push them straight back in.
   if (agent === 'cursor' && input.status && input.status !== 'completed') return '{}';
+  // Signed out: don't hand it comments it can't answer.
+  if (signInProblem(input)) return '{}';
   const ws = await Workspace.open({ repoPath: repoOf(input) });
   const h = await claimFeedback(ws, { agent, session: sessionOf(input) });
   const text = h.count ? handoverText(h) : h.held?.waiting && firstTime(`profile-${sessionOf(input) ?? 'default'}`) ? heldText(h.held) : '';
@@ -156,7 +207,9 @@ export async function wakeHook(agent: HookAgent, input: HookInput, opts: WakeOpt
   }
   writeFileSync(pidFile, String(process.pid));
   // So the viewer can show this session as listening on the exhibits of its project.
-  const unannounce = announceWaiter(homeStorePath(), { agent, session: sessionOf(input), repo: canonical(repoOf(input)) });
+  // A session that can't sign in still shows in the viewer, with why, but takes no comments.
+  const problem = signInProblem(input);
+  const unannounce = announceWaiter(homeStorePath(), { agent, session: sessionOf(input), repo: canonical(repoOf(input)), ...(problem ? { problem } : {}) });
   const mine = () => {
     try {
       return Number(readFileSync(pidFile, 'utf8')) === process.pid;
@@ -178,7 +231,7 @@ export async function wakeHook(agent: HookAgent, input: HookInput, opts: WakeOpt
   const until = Date.now() + opts.timeoutMs;
   try {
     while (Date.now() < until && mine() && watch.every(alive)) {
-      const h = await claimFeedback(ws, { agent, session: sessionOf(input) }).catch(() => undefined);
+      const h = problem ? undefined : await claimFeedback(ws, { agent, session: sessionOf(input) }).catch(() => undefined);
       if (h?.count) return h;
       await new Promise((r) => setTimeout(r, opts.intervalMs ?? 2000));
     }

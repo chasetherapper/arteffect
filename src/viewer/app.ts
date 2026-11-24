@@ -85,6 +85,7 @@ export const APP_HTML = /* html */ `<!doctype html>
   .tb[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); }
   .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--done); flex: none; }
   .dot.on { background: var(--live); box-shadow: 0 0 0 3px color-mix(in srgb, var(--live) 20%, transparent); }
+  .dot.warn { background: var(--warn); box-shadow: 0 0 0 3px color-mix(in srgb, var(--warn) 20%, transparent); }
 
   /* sidebar: a scope card and Search on top, the library in the middle, you and Settings at the bottom */
   #side { display: flex; flex-direction: column; min-height: 0; padding: 0 10px; font-size: 14px; letter-spacing: -0.005em; }
@@ -1292,12 +1293,16 @@ function agentsChipHtml() {
   const list = live.length ? live : o.agents.length ? o.agents : [o.last];
   const keys = [...new Set(list.map((a) => a.agent))].slice(0, 3);
   const names = [...new Set(list.map((a) => a.name + (profileName(a) ? ' (' + profileName(a) + ')' : '')))];
-  const tip = live.length
+  // Running, but every one of them failed to sign in: not someone who'll answer.
+  const stuck = live.length > 0 && live.every((a) => a.problem);
+  const tip = stuck
+    ? names.join(', ') + (names.length > 1 ? ' aren’t' : ' isn’t') + ' signed in, so comments wait'
+    : live.length
     ? names.join(', ') + (live.every((a) => a.state === 'listening') ? ' waiting for comments' : names.length > 1 ? ' are here' : ' is here')
     : !o.last ? 'Stopped: no agent takes comments here' : o.last.name + (profileName(o.last) ? ' (' + profileName(o.last) + ')' : '') + ' was here ' + agoLong(o.last.at);
-  return '<span class="menuwrap" id="achip"><button class="tb achip tip-end' + (live.length ? ' on' : '') + '" data-menu="agents" aria-haspopup="menu" aria-expanded="' + (cv.menu === 'agents') + '" aria-label="' + esc(tip) + '" data-tip="' + esc(tip) + '">' +
+  return '<span class="menuwrap" id="achip"><button class="tb achip tip-end' + (live.length && !stuck ? ' on' : '') + '" data-menu="agents" aria-haspopup="menu" aria-expanded="' + (cv.menu === 'agents') + '" aria-label="' + esc(tip) + '" data-tip="' + esc(tip) + '">' +
     '<span class="alogos">' + keys.map((k) => '<span class="av av-agent av-sm">' + agentMark(k) + '</span>').join('') + '</span>' +
-    (live.length ? '<span class="dot on" aria-hidden="true"></span>' : o.last ? '<span class="when">' + esc(agoLong(o.last.at)) + '</span>' : '') +
+    (live.length ? '<span class="dot ' + (stuck ? 'warn' : 'on') + '" aria-hidden="true"></span>' : o.last ? '<span class="when">' + esc(agoLong(o.last.at)) + '</span>' : '') +
     '</button><div id="agentsmenu"></div><span class="sep"></span></span>';
 }
 function wireAgentsChip() {
@@ -1320,7 +1325,7 @@ function profileChip(a) {
 function agentRow(a) {
   const o = state.onEx || {};
   const owner = o.owner && o.owner.agent === a.agent;
-  const what = a.stopped ? 'Stopped, takes no comments' : a.state === 'live' ? 'Working' : a.state === 'listening' ? 'Waiting for comments' : 'Last here ' + agoLong(a.at);
+  const what = a.stopped ? 'Stopped, takes no comments' : a.problem && a.state !== 'last' ? 'Signed out' : a.state === 'live' ? 'Working' : a.state === 'listening' ? 'Waiting for comments' : 'Last here ' + agoLong(a.at);
   const where = a.state === 'last' ? (a.folder ? ' in ' + (a.folderName || a.folder) : '') : (placeText(a) ? ' ' + placeText(a) : '');
   const pid = a.pids && a.pids[0];
   const tip = a.place && a.place.pid ? (a.folder || '') + ' · pid ' + a.place.pid + (a.place.tty ? ' · ' + a.place.tty : '') : a.folder || '';
@@ -1331,7 +1336,13 @@ function agentRow(a) {
     (a.place && a.place.canQuit ? '<button role="menuitem" data-sess="quit" data-pid="' + pid + '" data-name="' + esc(a.name) + '">Quit</button>' : '') + '</div>';
   return '<div class="arow' + (a.state === 'last' ? ' gone' : '') + (a.stopped ? ' off' : '') + '"><span class="av av-agent">' + agentMark(a.agent) + '</span>' +
     '<span class="at"><b>' + esc(a.name) + profileChip(a) + (owner ? '<span class="own" title="Comments without an @mention go to the owner first">Owner</span>' : '') + '</b><span' + (tip ? ' title="' + esc(tip) + '"' : '') + '>' + esc(what) + esc(where) + '</span></span>' +
-    (a.state === 'last' || a.stopped ? '' : '<span class="dot on" aria-hidden="true"></span>') + acts + wrongProfileNote(a) + '</div>';
+    (a.state === 'last' || a.stopped ? '' : '<span class="dot ' + (a.problem ? 'warn' : 'on') + '" aria-hidden="true"></span>') + acts + signInNote(a) + wrongProfileNote(a) + '</div>';
+}
+/** A session whose last turn failed to sign in: it takes no comments until it can. */
+function signInNote(a) {
+  if (!a.problem || a.state === 'last' || a.stopped) return '';
+  const prof = profileName(a) ? 'the ' + profileName(a) + ' profile' : 'its default profile';
+  return '<div class="awrong" role="note">' + SET_ICON.warn + '<span><b>It can’t take comments.</b> It said “' + esc(a.problem) + '”. Run /login in its window (' + esc(prof) + '), then send it any message. Comments wait for it, or for another agent.</span></div>';
 }
 /** A session on another profile than its folder's rule asks for: say so, and how to start one on the right profile. */
 function wrongProfileNote(a) {
