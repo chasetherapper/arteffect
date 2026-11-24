@@ -1,0 +1,10 @@
+{
+  "specVersion": "0.1",
+  "id": "slide-decks-3e91c4",
+  "name": "Slide decks",
+  "description": "Design exploration: three ways to add slide decks (A Deck as its own kind, B Board laid out as a deck, C Page with a Present button) in light and dark, plus Present, presenter view, per-slide comments and the authoring spec for A. A recommended.",
+  "type": "canvas",
+  "entry": "canvas.json",
+  "tags": ["design", "slides", "deck", "present"],
+  "provenance": { "createdBy": { "agent": "claude-code" }, "updatedBy": { "agent": "claude-code" } }
+}

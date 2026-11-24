@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>A · Deck, its own kind</title>
+<link rel="stylesheet" href="../kit/sd.css"><script src="../kit/sd.js"></script>
+<style>
+  .wrap { position: absolute; inset: 0; padding: 32px; display: flex; gap: 40px; }
+  .col { flex: none; display: flex; flex-direction: column; gap: 28px; }
+  .notes { width: 340px; padding-top: 4px; }
+</style></head>
+<body class="paper"><div class="wrap">
+  <div class="col"><div><div class="cap">Light · Slide view</div><div id="l"></div></div><div><div class="cap">Dark · Grid view</div><div id="d"></div></div></div>
+  <div class="notes">
+    <span class="pill rec">Direction A · recommended</span>
+    <h2 style="margin-top:12px">Deck, its own kind</h2>
+<p class="lede">A fifth kind next to Page, Picture, 3D and Board. Its gesture is <b>step</b>: you move one slide at a time.</p>
+<h3>How it looks</h3>
+<ul><li><b>Slide view:</b> one slide fitted to the stage, a filmstrip island below with ← 3 / 8 → and a dot on slides with comments.</li>
+<li><b>Grid view:</b> every slide at once, like a light table, for review. Click one to open it.</li>
+<li><b>Present</b> is the one dark button, top right. Full screen, keys only, bar on hover.</li></ul>
+<h3>How agents write it</h3>
+<ul><li><code>slides.md</code>: Markdown, <code>---</code> between slides, <code>Note:</code> for speaker notes.</li>
+<li><code>slides.html</code>: one <code>&lt;section&gt;</code> per slide, any CSS. For designed decks.</li>
+<li>Drawn at 1920 × 1080 and scaled, so a slide looks the same everywhere.</li></ul>
+<h3>Good</h3>
+<ul><li>Says what it is in the library and in <code>arteffect kinds</code>: an agent asked for "a deck" finds it.</li>
+<li>One file for the whole deck, so an edit is one find-and-replace.</li>
+<li>Comments pin to a spot on one slide; PDF export is one page per slide.</li></ul>
+<h3>Cost</h3>
+<ul><li>A new stage and a new kind to build. Reuses the Picture pin comments and the PDF export path.</li></ul>
+  </div>
+</div>
+<script>
+  SD.win(document.getElementById('l'), Object.assign({ theme: 'light' }, { dir: 'a' }));
+  SD.win(document.getElementById('d'), Object.assign({ theme: 'dark' }, { dir: 'a', view: 'grid', cur: 2 }));
+</script></body></html>

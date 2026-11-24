@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>C · Page with a Present button</title>
+<link rel="stylesheet" href="../kit/sd.css"><script src="../kit/sd.js"></script>
+<style>
+  .wrap { position: absolute; inset: 0; padding: 32px; display: flex; gap: 40px; }
+  .col { flex: none; display: flex; flex-direction: column; gap: 28px; }
+  .notes { width: 340px; padding-top: 4px; }
+</style></head>
+<body class="paper"><div class="wrap">
+  <div class="col"><div><div class="cap">Light</div><div id="l"></div></div><div><div class="cap">Dark</div><div id="d"></div></div></div>
+  <div class="notes">
+    <span class="pill">Direction C</span>
+    <h2 style="margin-top:12px">Page with a Present button</h2>
+<p class="lede">No new kind. A Markdown or HTML Page where <code>---</code> breaks the text into 16:9 frames. It scrolls like a document; Present turns it into slides.</p>
+<h3>How it looks</h3>
+<ul><li>Slides stacked down the page, numbered, with speaker notes beside each.</li>
+<li><b>Present</b> paginates the same file full screen.</li></ul>
+<h3>Good</h3>
+<ul><li>Easiest to read async: scroll the deck like a doc, notes included.</li>
+<li>Source view and hand editing come free from Markdown.</li></ul>
+<h3>Cost</h3>
+<ul><li>"Present" becomes a capability every Page might or might not have, so the library cannot tell a deck from a doc.</li>
+<li>Designed HTML decks fit badly: a Page is meant to reflow, a slide is not.</li></ul>
+  </div>
+</div>
+<script>
+  SD.win(document.getElementById('l'), Object.assign({ theme: 'light' }, { dir: 'c' }));
+  SD.win(document.getElementById('d'), Object.assign({ theme: 'dark' }, { dir: 'c' }));
+</script></body></html>
