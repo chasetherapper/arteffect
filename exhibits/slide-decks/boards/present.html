@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>A · Present</title>
+<link rel="stylesheet" href="../kit/sd.css"><script src="../kit/sd.js"></script>
+<style>
+  .wrap { position: absolute; inset: 0; padding: 32px; display: flex; gap: 40px; }
+  .col { flex: none; display: flex; flex-direction: column; gap: 28px; }
+  .notes { width: 340px; padding-top: 4px; }
+</style></head>
+<body class="paper"><div class="wrap">
+  <div class="col">
+    <div><div class="cap">Present · first second (hint fades), then bar on mouse move</div><div id="p"></div></div>
+    <div><div class="cap">Presenter view · N, or automatically on a second screen</div><div id="v"></div></div>
+  </div>
+  <div class="notes">
+    <span class="pill rec">Direction A · Present</span>
+    <h2 style="margin-top:12px">Present</h2>
+    <p class="lede">The window goes full screen and the slide fills it on black. Nothing else shows until you move the mouse.</p>
+    <h3>Keys</h3>
+    <ul><li><b>→ space PageDown</b> next, <b>← PageUp</b> back, <b>Home End</b> first and last.</li>
+    <li>Type a number and <b>Enter</b> to jump.</li>
+    <li><b>N</b> speaker notes, <b>C</b> comments for this slide, <b>Esc</b> leaves.</li></ul>
+    <h3>The bar</h3>
+    <ul><li>Appears on mouse move, fades after 2 seconds. Same glass as the floating toolbars.</li>
+    <li>A 3px progress line along the bottom edge, so you always know how far in you are.</li></ul>
+    <h3>Presenter view</h3>
+    <ul><li>Current slide, next slide, notes and a timer. Press N, or it opens by itself in the Mac app when a second screen is connected.</li>
+    <li>In the browser it opens as a second window you drag to the other screen.</li></ul>
+    <h3>WebKit</h3>
+    <ul><li>Full screen uses the Mac app's own window full screen, since WKWebView's element full screen is not reliable. No <code>position: fixed</code> inside the slide frame.</li></ul>
+  </div>
+</div>
+<script>
+  SD.present(document.getElementById('p'), { w: 1100, h: 680, cur: 3, hint: true });
+  SD.presenter(document.getElementById('v'), { w: 1100, cur: 2 });
+</script></body></html>

@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Start here</title>
+<link rel="stylesheet" href="../kit/sd.css"><script src="../kit/sd.js"></script>
+<style>
+  .wrap { position: absolute; inset: 0; padding: 44px; display: flex; flex-direction: column; gap: 28px; }
+  .top { display: flex; gap: 48px; align-items: flex-start; }
+  .notes { width: 520px; }
+  .notes h2 { font-size: 30px; }
+  .three { display: grid; grid-template-columns: repeat(3, 1fr); gap: 24px; }
+  .opt { background: #fff; border-radius: 14px; padding: 18px; box-shadow: 0 0 0 0.5px rgb(0 0 0 / 8%), 0 2px 8px rgb(0 0 0 / 4%); }
+  .opt.rec { box-shadow: 0 0 0 2px #4f5bd5, 0 2px 8px rgb(0 0 0 / 4%); }
+  .opt h3 { margin: 10px 0 4px; font-size: 16px; }
+  .opt p { margin: 0; font-size: 13px; color: #4a4a46; line-height: 1.5; }
+  .opt .pic { height: 150px; border-radius: 8px; background: #e6eaf0; display: flex; align-items: center; justify-content: center; gap: 10px; overflow: hidden; margin-bottom: 12px; position: relative; }
+  .opt .pic .sd-slide { border-radius: 3px; box-shadow: 0 0 0 0.5px rgb(0 0 0 / 8%), 0 6px 18px -6px rgb(30 40 60 / 25%); }
+  .k { display: flex; gap: 8px; margin-top: 8px; }
+  .k span { font-size: 11px; padding: 2px 8px; border-radius: 99px; background: #ecece8; color: #4a4a46; }
+</style></head>
+<body class="paper"><div class="wrap">
+  <div class="top">
+    <div class="notes">
+      <span class="pill">Start here</span>
+      <h2 style="margin-top:12px">Slide decks in arteffect</h2>
+      <p class="lede">Agents already make decks: launch reviews, plans, readouts. Today they land as a long HTML Page or a Board of artboards, and neither steps one slide at a time, presents, or exports a clean PDF.</p>
+      <p>Three ways to fit decks into the kinds we have. All three share the same Present mode, per-slide comments and PDF export; they differ in what a deck <i>is</i> and how an agent writes one.</p>
+      <h3>Recommendation: A, Deck as its own kind</h3>
+      <p>The gesture is new (you step, you don't scroll or zoom), so it earns a kind the way 3D did. One file per deck keeps agents fast, and the library and <code>arteffect kinds</code> can call it what people call it.</p>
+    </div>
+    <div style="flex:1;padding-top:6px"><div id="hero"></div></div>
+  </div>
+  <div class="three">
+    <div class="opt rec"><div class="pic" id="pa"></div><span class="pill rec">A · recommended</span><h3>Deck, its own kind</h3><p>One slide at a time with a filmstrip, Grid to see them all, Present. Written as slides.md or slides.html.</p><div class="k"><span>new kind</span><span>1 file</span><span>step</span></div></div>
+    <div class="opt"><div class="pic" id="pb"></div><span class="pill">B</span><h3>Board, laid out as a deck</h3><p>Artboards as 16:9 slides on the canvas, Present steps through them. One HTML file per slide.</p><div class="k"><span>no new kind</span><span>1 file per slide</span><span>zoom</span></div></div>
+    <div class="opt"><div class="pic" id="pc"></div><span class="pill">C</span><h3>Page with a Present button</h3><p>Slides stacked like a document you scroll, with notes beside them; Present paginates.</p><div class="k"><span>no new kind</span><span>1 file</span><span>scroll</span></div></div>
+  </div>
+</div>
+<script>
+  const $ = (id) => document.getElementById(id);
+  SD.present($('hero'), { w: 760, h: 428, cur: 0, bar: false });
+  $('pa').innerHTML = '<div style="display:flex;flex-direction:column;align-items:center;gap:8px">' + SD.slide(2, 200) + '<div style="display:flex;gap:4px">' + [0,1,2,3,4,5].map(i => SD.slide(i, 28, '', i === 2 ? 'on' : '')).join('') + '</div></div>';
+  $('pb').innerHTML = '<div style="display:grid;grid-template-columns:repeat(4,64px);gap:10px">' + [0,1,2,3,4,5,6,7].map(i => SD.slide(i, 64)).join('') + '</div>';
+  $('pc').innerHTML = '<div style="display:flex;flex-direction:column;gap:10px;margin-top:60px">' + [1,2].map(i => SD.slide(i, 150)).join('') + '</div>';
+</script></body></html>
