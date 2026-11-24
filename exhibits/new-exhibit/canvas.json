@@ -1,0 +1,16 @@
+{
+  "pages": [
+    { "id": "start", "name": "Start here", "artboards": [
+      { "id": "start", "name": "New exhibit: start here", "file": "boards/start.html", "x": 0, "y": 0, "width": 1440, "height": 900, "interactive": false }
+    ] },
+    { "id": "directions", "name": "Three directions", "artboards": [
+      { "id": "a", "name": "A · Composer (recommended)", "file": "boards/a.html", "x": 0, "y": 0, "width": 1280, "height": 860, "interactive": true },
+      { "id": "b", "name": "B · Gallery", "file": "boards/b.html", "x": 1380, "y": 0, "width": 1280, "height": 860, "interactive": true },
+      { "id": "c", "name": "C · In place", "file": "boards/c.html", "x": 2760, "y": 0, "width": 1280, "height": 860, "interactive": true }
+    ] },
+    { "id": "a-details", "name": "A · details", "artboards": [
+      { "id": "a-dark", "name": "A · dark", "file": "boards/a-dark.html", "x": 0, "y": 0, "width": 1280, "height": 860, "interactive": true },
+      { "id": "elsewhere", "name": "Empty repo and ⌘K", "file": "boards/elsewhere.html", "x": 1380, "y": 0, "width": 1280, "height": 860, "interactive": true }
+    ] }
+  ]
+}

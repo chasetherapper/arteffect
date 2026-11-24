@@ -1,0 +1,10 @@
+{
+  "specVersion": "0.1",
+  "id": "new-exhibit-5c2a71",
+  "name": "Create new exhibits from the app",
+  "description": "Design exploration: three ways to make a new exhibit from the viewer (A Composer dialog, B Gallery dialog, C In place start page), each a clickable window, plus dark mode, the empty-repo state and ⌘K. A recommended.",
+  "type": "canvas",
+  "entry": "canvas.json",
+  "tags": ["design", "create", "new exhibit"],
+  "provenance": { "createdBy": { "agent": "claude-code" }, "updatedBy": { "agent": "claude-code" } }
+}
