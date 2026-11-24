@@ -905,12 +905,15 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
   }
 
   /** Finds repos with exhibits under the scan roots (and ones agents worked in) and adds them. */
-  async function refreshRepos(): Promise<number> {
-    const found = await libraryRepos(workspace.home.root);
-    const added = await workspace.addRepos(found.map((r) => r.path));
+  /** Also drops repos that are gone (deleted, or their folder was removed from the library). */
+  async function refreshRepos(): Promise<{ added: number; removed: number }> {
+    const found = (await libraryRepos(workspace.home.root)).map((r) => r.path);
+    const removed = workspace.dropRepos(found);
+    for (const s of removed) unwatchStore(s);
+    const added = await workspace.addRepos(found);
     for (const s of added) watchStore(s);
-    if (added.length) schedule();
-    return added.length;
+    if (added.length || removed.length) schedule();
+    return { added: added.length, removed: removed.length };
   }
 
   // ---- app origin ---------------------------------------------------------
@@ -955,7 +958,8 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
       if (p === '/api/agent-settings') return json(res, 200, agentSettings());
       const am = p.match(/^\/api\/agent-models\/([a-z-]+)$/);
       if (am) return json(res, 200, DEFAULTS_AGENTS.includes(am[1]) ? { models: await agentModels(am[1]), version: am[1] === 'opencode' ? (openCodeMajor() ?? null) : null } : { models: [], version: null });
-      if (p === '/api/setup') return json(res, 200, setupState());
+      // The folder picker opens on this computer, so not for a page opened over the tailnet.
+      if (p === '/api/setup') return json(res, 200, { ...setupState(), canPick: canPickFolder() && !access.remote });
       if (p === '/api/app-config') return json(res, 200, appConfig());
       if (p === '/api/tailscale') return json(res, 200, { ...(share ? share.status() : { state: 'off', installed: false, wanted: false, unavailable: true }), remote: access.remote });
       const logo = p.match(/^\/__arteffect\/logos\/([a-z-]+)\.svg$/);
@@ -1154,8 +1158,8 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
       return json(res, 200, appConfig());
     }
     if (p === '/api/repos/rescan') {
-      const added = await refreshRepos();
-      return json(res, 200, { added, ...(await library()) });
+      const changed = await refreshRepos();
+      return json(res, 200, { ...changed, ...(await library()) });
     }
     const mv = p.match(/^\/api\/exhibits\/([a-z0-9-]+)\/move$/);
     if (mv) {
@@ -1181,7 +1185,7 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
     }
     if (p === '/api/setup/root') {
       const path = typeof body.path === 'string' ? expandHome(body.path.trim()) : '';
-      if (!path || !existsSync(path) || !statSync(path).isDirectory()) return json(res, 400, { error: 'No such folder' });
+      if (!path || !isFolder(path)) return json(res, 400, { error: 'No such folder' });
       return json(res, 200, { ...scanRoot(path), path: tildify(path) });
     }
     if (p === '/api/setup/pick') {
@@ -1191,6 +1195,24 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
       } catch (err) {
         return json(res, 501, { error: err instanceof Error ? err.message : String(err) });
       }
+    }
+    // Settings > Exhibits, after setup: the library's code folders, and the home folder.
+    if (p === '/api/setup/roots') {
+      if (!Array.isArray(body.roots) || body.roots.some((r: unknown) => typeof r !== 'string')) return json(res, 400, { error: 'roots is a list of folders' });
+      const roots = [...new Set((body.roots as string[]).map((r) => tildify(expandHome(r.trim()))).filter(Boolean))];
+      const bad = roots.find((r) => !(readConfig().scanRoots ?? []).includes(r) && !isFolder(expandHome(r)));
+      if (bad) return json(res, 400, { error: `${bad}: no such folder` });
+      updateConfig({ scanRoots: roots });
+      const changed = await refreshRepos();
+      return json(res, 200, { ...changed, setup: setupState(), library: await library() });
+    }
+    if (p === '/api/setup/home') {
+      const path = typeof body.path === 'string' ? expandHome(body.path.trim()) : '';
+      if (process.env.ARTEFFECT_HOME) return json(res, 400, { error: 'ARTEFFECT_HOME sets the home folder for this session' });
+      if (!path) return json(res, 400, { error: 'Which folder?' });
+      if (existsSync(path) && !isFolder(path)) return json(res, 400, { error: `${tildify(path)} is a file` });
+      updateConfig({ home: path === defaultHomeStorePath() ? undefined : tildify(path) });
+      return json(res, 200, { ...appConfig(), restart: homeStorePath() !== workspace.home.root, newHome: tildify(homeStorePath()) });
     }
     if (p === '/api/setup/doctor') return json(res, 200, { checks: await doctor() });
     // Runs one fix from the health check, then checks again.
@@ -1408,6 +1430,7 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
   // every write through arteffect moves it, and an empty id list means "refresh".
   const watchers: FSWatcher[] = [];
   const refs: string[] = [];
+  const storeWatchers = new Map<string, FSWatcher>();
   // The event log names exactly which exhibit changed, without re-scanning any files.
   // Each new event is also sent on as a "log" event, cursor-free (a reader resumes with `tail`).
   const log = opts.live !== false ? await EventReader.atEnd(() => workspace.stores().map((s) => ({ key: s.key, file: s.eventsFile }))) : undefined;
@@ -1428,14 +1451,14 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
     try {
       // A repo's exhibits/ folder may not exist until its first exhibit; the ref poll covers that.
       if (existsSync(s.exhibitsDir)) {
-        watchers.push(
-          watch(s.exhibitsDir, { recursive: true }, (_event, filename) => {
-            const folder = filename?.toString().split(/[\\/]/)[0];
-            const id = folder && s.idForFolder(folder);
-            if (id) pending.add(id);
-            schedule();
-          }),
-        );
+        const w = watch(s.exhibitsDir, { recursive: true }, (_event, filename) => {
+          const folder = filename?.toString().split(/[\\/]/)[0];
+          const id = folder && s.idForFolder(folder);
+          if (id) pending.add(id);
+          schedule();
+        });
+        watchers.push(w);
+        storeWatchers.set(s.key, w);
       }
     } catch {
       // Watching is a fast path only.
@@ -1451,11 +1474,24 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
       if (cur.mtimeMs !== prev.mtimeMs) schedule();
     });
   }
+  function unwatchStore(s: Store) {
+    const w = storeWatchers.get(s.key);
+    if (w) {
+      w.close();
+      watchers.splice(watchers.indexOf(w), 1);
+      storeWatchers.delete(s.key);
+    }
+    for (const f of [s.eventsFile, s.refFile]) {
+      unwatchFile(f);
+      const i = refs.indexOf(f);
+      if (i >= 0) refs.splice(i, 1);
+    }
+  }
   const live = opts.live !== false;
   if (live) for (const s of workspace.stores()) watchStore(s);
-  if (live) await refreshRepos().catch(() => 0);
+  if (live) await refreshRepos().catch(() => null);
   // Repos gain exhibits (and new repos appear) while the viewer runs.
-  const rescan = live ? setInterval(() => void refreshRepos().catch(() => 0), 5 * 60_000) : undefined;
+  const rescan = live ? setInterval(() => void refreshRepos().catch(() => null), 5 * 60_000) : undefined;
   // Hand-overs and "working" heartbeats live outside the exhibits; a change refreshes the open one.
   const signals = live ? ['delivered.json', 'activity.json'].map((f) => join(workspace.home.root, f)) : [];
   for (const f of signals) {
@@ -1539,4 +1575,12 @@ function boardsKey(files: Record<string, string | Uint8Array>, entry: string): s
     h.update('\0');
   }
   return h.digest('hex').slice(0, 16);
+}
+
+function isFolder(p: string): boolean {
+  try {
+    return statSync(p).isDirectory();
+  } catch {
+    return false;
+  }
 }
