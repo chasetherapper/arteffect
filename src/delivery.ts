@@ -4,7 +4,7 @@ import { join, resolve } from 'node:path';
 import { agentInbox, type FeedbackItem } from './comments.js';
 import { homeStorePath, type Workspace } from './workspace.js';
 import { callerStopped, liveOnFactory, mayTake, OWNER_HISTORY, ownerOf, readOwners, readStopped } from './routing.js';
-import { profileOf } from './profiles.js';
+import { heldForProfile, profileMismatch, profileOf, type ProfileMismatch } from './profiles.js';
 
 /**
  * Which comments have already been handed to an agent, so each one reaches an agent
@@ -63,6 +63,11 @@ export interface Handover {
    * lease ran out; pass it back as `epoch` when replying.
    */
   epochs?: Record<string, number>;
+  /**
+   * Set when nothing was handed over because this session runs on another profile than its
+   * folder's rule asks for (and the person chose to hold comments from it): how many wait.
+   */
+  held?: ProfileMismatch & { waiting: number };
 }
 
 const LEDGER = 'delivered.json';
@@ -212,6 +217,12 @@ export async function claimFeedback(
   // A session the person stopped in the viewer takes nothing.
   const stopped = readStopped();
   if (callerStopped(stopped, to.session)) return { threads: [], count: 0, ids: [] };
+  // A session on the wrong account for this folder takes nothing; say how much waits, so it can tell the person.
+  if (heldForProfile(to.agent, profile, ws.repoPath)) {
+    const items = (await agentInbox(ws)).filter((t) => (!filter || filter(t)) && (!scope || scope(t)));
+    const waiting = pendingIn(items, await readLedger(ledger)).ids.length;
+    return { threads: [], count: 0, ids: [], held: { ...profileMismatch(to.agent, profile, ws.repoPath)!, waiting } };
+  }
   return withLock(lock, async () => {
     const records = await readLedger(ledger);
     const items = (await agentInbox(ws)).filter((t) => (!filter || filter(t)) && (!scope || scope(t)));
@@ -240,6 +251,7 @@ export async function claimFeedback(
  */
 export async function isFor(ws: Workspace, to: { agent: string; session?: string }, threadId: string): Promise<boolean> {
   if (callerStopped(readStopped(), to.session)) return false;
+  if (heldForProfile(to.agent, profileOf(to.agent), ws.repoPath)) return false;
   const records = await readLedger(paths().ledger);
   const items = (await agentInbox(ws)).filter((t) => t.id === threadId);
   const may = await router(ws, items, records, to);

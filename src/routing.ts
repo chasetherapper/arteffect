@@ -7,6 +7,8 @@ import type { DeliveryRecord } from './delivery.js';
 import { livePresence, liveWaiters, type Presence, type Waiter } from './presence.js';
 import { canonical } from './repos.js';
 import { homeStorePath } from './workspace.js';
+import { readConfig, type Config } from './config.js';
+import { heldForProfile } from './profiles.js';
 
 /**
  * Which agent a comment goes to. Several agents can be running on the same project (a
@@ -510,11 +512,13 @@ export function mayTake(t: FeedbackItem, messageId: string, me: Claimer, ctx: Ro
 }
 
 /** Agent keys live on a set of folders, leaving out stopped sessions. */
-export function liveKeys(presence: Presence[], waiters: Waiter[], folders: string[], stopped: StoppedSession[]): Set<string> {
+export function liveKeys(presence: Presence[], waiters: Waiter[], folders: string[], stopped: StoppedSession[], cfg: Config = readConfig()): Set<string> {
   const set = new Set(folders.map(canonical));
   const out = new Set<string>();
-  for (const p of presence) if (p.repo && set.has(canonical(p.repo)) && !isStopped(stopped, p) && agentKey(p.agent)) out.add(agentKey(p.agent)!);
-  for (const w of waiters) if (w.repo && set.has(canonical(w.repo)) && !isStopped(stopped, w) && agentKey(w.agent)) out.add(agentKey(w.agent)!);
+  // A session kept from comments for being on the wrong profile doesn't count as there.
+  const counts = (x: { agent?: string; repo?: string; profile?: string }) => !heldForProfile(agentKey(x.agent), x.profile, x.repo, cfg);
+  for (const p of presence) if (p.repo && set.has(canonical(p.repo)) && !isStopped(stopped, p) && agentKey(p.agent) && counts(p)) out.add(agentKey(p.agent)!);
+  for (const w of waiters) if (w.repo && set.has(canonical(w.repo)) && !isStopped(stopped, w) && agentKey(w.agent) && counts(w)) out.add(agentKey(w.agent)!);
   return out;
 }
 
@@ -523,10 +527,11 @@ export function liveOnFactory(folders: (exhibit: string) => string[], home = hom
   const presence = livePresence(home);
   const waiters = liveWaiters(home);
   const stopped = readStopped(home);
+  const cfg = readConfig();
   const cache = new Map<string, Set<string>>();
   return (exhibit) => {
     let s = cache.get(exhibit);
-    if (!s) cache.set(exhibit, (s = liveKeys(presence, waiters, folders(exhibit), stopped)));
+    if (!s) cache.set(exhibit, (s = liveKeys(presence, waiters, folders(exhibit), stopped, cfg)));
     return s;
   };
 }

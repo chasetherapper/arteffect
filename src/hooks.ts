@@ -9,6 +9,7 @@ import { homeStorePath, Workspace } from './workspace.js';
 import { announceWaiter } from './presence.js';
 import { callerStopped, readStopped } from './routing.js';
 import { canonical } from './repos.js';
+import { PROFILE_ENV, tildePath } from './profiles.js';
 
 /**
  * Hooks that hand people's exhibit comments to coding agents, and an installer that
@@ -74,6 +75,27 @@ export function handoverText(h: Handover, cli = cliCommand()): string {
   ].join('\n\n');
 }
 
+/** What a session on the wrong profile is told, once: comments wait, but not for it, and how to fix that. */
+export function heldText(m: NonNullable<Handover['held']>): string {
+  const n = m.waiting === 1 ? '1 comment waits' : `${m.waiting} comments wait`;
+  const v = PROFILE_ENV[m.agent];
+  return [
+    `arteffect: ${n} on exhibits in this repo, but they won't come to this session. The person set ${tildePath(m.rule)} to use the profile in ${tildePath(m.expected)}, and this session runs on ${tildePath(m.actual)}.`,
+    `Tell the person in one line, and suggest they start a session here on the right profile${v ? `: \`${v}=${tildePath(m.expected)} ${m.agent === 'codex' ? 'codex' : 'claude'}\`` : ''}. Don't try to fetch the comments another way.`,
+  ].join('\n');
+}
+
+/** True the first time `key` is asked for in this home store, false after. */
+function firstTime(key: string): boolean {
+  const file = join(homeStorePath(), 'hooks', `told-${key.replace(/[^\w.-]/g, '_')}`);
+  if (existsSync(file)) return false;
+  try {
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, new Date().toISOString());
+  } catch {}
+  return true;
+}
+
 /** Threads in a hand-over that an earlier agent had and let run out, with the epoch now held. */
 function retaken(h: Handover): [string, number][] {
   return Object.entries(h.epochs ?? {}).filter(([, n]) => n > 1);
@@ -85,8 +107,8 @@ export async function stopHook(agent: HookAgent, input: HookInput): Promise<stri
   if (agent === 'cursor' && input.status && input.status !== 'completed') return '{}';
   const ws = await Workspace.open({ repoPath: repoOf(input) });
   const h = await claimFeedback(ws, { agent, session: sessionOf(input) });
-  if (!h.count) return '{}';
-  const text = handoverText(h);
+  const text = h.count ? handoverText(h) : h.held?.waiting && firstTime(`profile-${sessionOf(input) ?? 'default'}`) ? heldText(h.held) : '';
+  if (!text) return '{}';
   switch (agent) {
     case 'claude-code':
       return JSON.stringify({ hookSpecificOutput: { hookEventName: 'Stop', additionalContext: text } });
