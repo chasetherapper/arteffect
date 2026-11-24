@@ -10,7 +10,7 @@ import { livePresence, type Presence } from './presence.js';
 import { reconnectConfig, sessionResumable, shellLine, terminalArgv, WAKE_VISIBLE } from './reconnect.js';
 import { homeStorePath, type Workspace } from './workspace.js';
 import { agentKey } from './agent-names.js';
-import { profileEnv } from './profiles.js';
+import { expectedProfile, mismatchMode, profileEnv, profileMismatch, readProfileRules, type MismatchMode, type ProfileRule } from './profiles.js';
 import { readAgentDefaults, withAgentDefaults, type AgentDefaults } from './agent-defaults.js';
 import { isStopped, OWNER_HISTORY, ownerOf, readOwners, readStopped, targetOf, type StoppedSession } from './routing.js';
 
@@ -199,6 +199,9 @@ export interface PlanInput {
   stopped?: StoppedSession[];
   /** Which exhibits to wake for (default: all). */
   watched?: (exhibit: string) => boolean;
+  /** Folder rules for agent profiles (default: none), and whether a session on another profile is kept from comments. */
+  rules?: ProfileRule[];
+  mismatch?: MismatchMode;
   now?: number;
   graceMs?: number;
   cli?: string;
@@ -213,7 +216,11 @@ export function planWakes(input: PlanInput): WakePlan[] {
   const now = input.now ?? Date.now();
   const grace = input.graceMs ?? DEFAULT_GRACE_MS;
   const stopped = input.stopped ?? [];
-  const running = input.presence.filter((p) => p.repo && !isStopped(stopped, p));
+  const rules = input.rules ?? [];
+  // A session on another profile than its folder's rule, when the person holds comments from those.
+  const wrong = (agent: string | undefined, profile: string | undefined, folder: string | undefined) =>
+    (input.mismatch ?? 'hold') === 'hold' && !!agent && !!profileMismatch(agentKey(agent) ?? agent, profile, folder, rules);
+  const running = input.presence.filter((p) => p.repo && !isStopped(stopped, p) && !wrong(p.agent, p.profile, p.repo));
   const byExhibit = new Map<string, FeedbackItem[]>();
   for (const t of input.threads) byExhibit.set(t.exhibit.id, [...(byExhibit.get(t.exhibit.id) ?? []), t]);
 
@@ -244,6 +251,7 @@ export function planWakes(input: PlanInput): WakePlan[] {
       for (const m of t.messages) {
         const r = input.ledger[m.id];
         if (!r?.session || !input.resume[r.to] || !SAFE_ID.test(r.session) || stoppedSessions.has(r.session)) continue;
+        if (wrong(r.to, r.profile, r.repo ?? input.repoPath)) continue;
         // A session the agent no longer has can't be resumed; skip it rather than fail five times.
         if (input.resumable && !input.resumable(r.to, r.session, r.repo ?? input.repoPath ?? '', r.profile)) continue;
         cands.push(r);
@@ -262,7 +270,8 @@ export function planWakes(input: PlanInput): WakePlan[] {
     const ids = waiting.map((x) => x.t.id);
     const prompt = wakePrompt(exhibit, ids, input.cli, agentKey(last.to) ?? last.to);
     // The session's own profile (account), never whichever one the watcher runs under.
-    const env = profileEnv(agentKey(last.to) ?? last.to, last.profile);
+    // Records from before profiles were kept fall back on the folder's rule.
+    const env = profileEnv(agentKey(last.to) ?? last.to, last.profile ?? expectedProfile(last.to, repo, rules));
     plans.push({
       exhibit,
       threads: ids,
@@ -450,6 +459,8 @@ export function startWatcher(
       resume,
       watched: (exhibit) => isWatched(cfg, exhibit),
       resumable: (agent, session, cwd, profile) => !cwd || sessionResumable(agent, session, cwd, profile),
+      rules: readProfileRules(),
+      mismatch: mismatchMode(),
       visible: cfg.visible ? { terminal: reconnectConfig().terminal } : undefined,
       defaults: readAgentDefaults(),
       graceMs: cfg.graceMs,

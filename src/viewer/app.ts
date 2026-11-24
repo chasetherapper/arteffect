@@ -15,7 +15,7 @@ export const APP_HTML = /* html */ `<!doctype html>
     /* Mist palette: cool slate surfaces (exhibits/nav-background-colors) */
     --bg: #edf0f4; --panel: #ffffff; --fg: #1f1f1e; --soft: #56606b; --muted: #5e6772; --faint: #87909c; --line: #e1e6ec;
     --hover: #f3f5f8; --sel: #dfe4eb; --ghost: #f9fafc; --bar: #e4e8ee;
-    --accent: #4f5bd5; --accent-soft: #eef0fd; --live: #1f9d55; --done: #b9b9b4;
+    --accent: #4f5bd5; --accent-soft: #eef0fd; --warn: #b45309; --warn-soft: #fff4e5; --live: #1f9d55; --done: #b9b9b4;
     --add: #e7f5ea; --add-fg: #145c2c; --del: #fdecec; --del-fg: #a40e26;
     --ring: 0 0 0 1px rgb(0 0 0 / 6%); --float: 0 0 0 1px rgb(0 0 0 / 6%), 0 2px 8px rgb(0 0 0 / 6%); --pop: 0 0 0 1px rgb(0 0 0 / 6%), 0 8px 24px rgb(0 0 0 / 12%);
     /* nav: one raised surface means selected, a tint means hover */
@@ -35,7 +35,7 @@ export const APP_HTML = /* html */ `<!doctype html>
       color-scheme: dark;
       --bg: #121419; --panel: #1a1d23; --fg: #ececea; --soft: #aeb5c1; --muted: #959cab; --faint: #727987; --line: #2a2e35;
       --hover: #22252c; --sel: #2a2e36; --ghost: #1e2127; --bar: #0d0e12;
-      --accent: #8d96f0; --accent-soft: #262a4a; --live: #3fbf75; --done: #5a5a56;
+      --accent: #8d96f0; --accent-soft: #262a4a; --warn: #fbbf24; --warn-soft: #3a2a10; --live: #3fbf75; --done: #5a5a56;
       --add: #12261a; --add-fg: #6fdd8b; --del: #2d1517; --del-fg: #ff8a8a;
       --ring: 0 0 0 1px rgb(255 255 255 / 7%); --float: 0 0 0 1px rgb(255 255 255 / 8%), 0 2px 8px rgb(0 0 0 / 40%); --pop: 0 0 0 1px rgb(255 255 255 / 8%), 0 8px 24px rgb(0 0 0 / 50%);
       --tab-hover: rgb(255 255 255 / 5%); --row-hover: rgb(255 255 255 / 5%); --press: rgb(255 255 255 / 9%); --sep: rgb(255 255 255 / 9%); --hair: rgb(255 255 255 / 7%);
@@ -53,7 +53,7 @@ export const APP_HTML = /* html */ `<!doctype html>
       color-scheme: dark;
       --bg: #121419; --panel: #1a1d23; --fg: #ececea; --soft: #aeb5c1; --muted: #959cab; --faint: #727987; --line: #2a2e35;
       --hover: #22252c; --sel: #2a2e36; --ghost: #1e2127; --bar: #0d0e12;
-      --accent: #8d96f0; --accent-soft: #262a4a; --live: #3fbf75; --done: #5a5a56;
+      --accent: #8d96f0; --accent-soft: #262a4a; --warn: #fbbf24; --warn-soft: #3a2a10; --live: #3fbf75; --done: #5a5a56;
       --add: #12261a; --add-fg: #6fdd8b; --del: #2d1517; --del-fg: #ff8a8a;
       --ring: 0 0 0 1px rgb(255 255 255 / 7%); --float: 0 0 0 1px rgb(255 255 255 / 8%), 0 2px 8px rgb(0 0 0 / 40%); --pop: 0 0 0 1px rgb(255 255 255 / 8%), 0 8px 24px rgb(0 0 0 / 50%);
       --tab-hover: rgb(255 255 255 / 5%); --row-hover: rgb(255 255 255 / 5%); --press: rgb(255 255 255 / 9%); --sep: rgb(255 255 255 / 9%); --hair: rgb(255 255 255 / 7%);
@@ -432,6 +432,12 @@ export const APP_HTML = /* html */ `<!doctype html>
   .amenu [aria-checked="true"] .tgl::after { transform: translateX(12px); }
   .amenu .arow { flex-wrap: wrap; }
   .amenu .arow.off .av { filter: grayscale(1); opacity: 0.6; }
+  .amenu .arow .awrong { flex-basis: 100%; display: flex; gap: 8px; align-items: flex-start; margin: 6px 0 2px; padding: 8px 10px; border-radius: 8px; background: var(--warn-soft); font-size: 12px; line-height: 1.45; color: var(--fg); }
+  .amenu .arow .awrong svg { flex: none; width: 14px; height: 14px; margin-top: 1px; color: var(--warn); }
+  .amenu .arow .awrong b { font-weight: 600; }
+  .amenu .arow .awrong { box-sizing: border-box; max-width: 100%; }
+  .amenu .arow .awrong > span { flex: 1; min-width: 0; white-space: normal; }
+  .amenu .arow .alink { border: 0; padding: 0; background: none; color: var(--accent); font: inherit; cursor: pointer; }
   .amenu .arow .aprof { margin-left: 6px; padding: 0 6px; border-radius: 99px; background: var(--accent-soft); color: var(--accent); font-size: 11px; font-weight: 600; }
   .amenu .arow .own { margin-left: 6px; padding: 0 5px; border-radius: 4px; background: var(--hover); color: var(--soft); font-size: 11px; font-weight: 500; }
   .amenu .aacts { flex-basis: 100%; display: flex; gap: 0; padding-left: 28px; margin-top: -2px; }
@@ -957,6 +963,12 @@ export const APP_HTML = /* html */ `<!doctype html>
   .set-pinp { flex: 1; min-width: 0; height: 32px; padding: 0 11px; border: 0; border-radius: 8px; background: var(--hover); box-shadow: 0 0 0 0.5px var(--hair); color: var(--fg); font: 12.5px ui-monospace, SFMono-Regular, Menlo, monospace; }
   .set-pinp:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
   .set-stat { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); white-space: nowrap; }
+  .set-pfgrid { grid-template-columns: minmax(0, 1fr) minmax(0, 224px) minmax(0, 156px); }
+  .set-pff { padding-left: 16px; gap: 4px; }
+  .set-pff .set-path { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--fg); }
+  .set-pfx { flex: none; width: 24px; height: 24px; opacity: 0; }
+  .set-pff:hover .set-pfx, .set-pfx:focus-visible { opacity: 1; }
+  .set-pfx svg { width: 12px; height: 12px; }
   .set-stat i { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--live); }
   .set-stat.off i { background: var(--done); }
   .set-flag { display: flex; gap: 14px; align-items: flex-start; padding: 15px 16px; border-top: 1px solid var(--sep); }
@@ -1292,7 +1304,15 @@ function agentRow(a) {
     (a.place && a.place.canQuit ? '<button role="menuitem" data-sess="quit" data-pid="' + pid + '" data-name="' + esc(a.name) + '">Quit</button>' : '') + '</div>';
   return '<div class="arow' + (a.state === 'last' ? ' gone' : '') + (a.stopped ? ' off' : '') + '"><span class="av av-agent">' + agentMark(a.agent) + '</span>' +
     '<span class="at"><b>' + esc(a.name) + profileChip(a) + (owner ? '<span class="own" title="Comments without an @mention go to the owner first">Owner</span>' : '') + '</b><span' + (tip ? ' title="' + esc(tip) + '"' : '') + '>' + esc(what) + esc(where) + '</span></span>' +
-    (a.state === 'last' || a.stopped ? '' : '<span class="dot on" aria-hidden="true"></span>') + acts + '</div>';
+    (a.state === 'last' || a.stopped ? '' : '<span class="dot on" aria-hidden="true"></span>') + acts + wrongProfileNote(a) + '</div>';
+}
+/** A session on another profile than its folder's rule asks for: say so, and how to start one on the right profile. */
+function wrongProfileNote(a) {
+  const w = a.wrongProfile;
+  if (!w || a.state === 'last') return '';
+  const cap = (n) => n.charAt(0).toUpperCase() + n.slice(1);
+  return '<div class="awrong" role="note">' + SET_ICON.warn + '<span>This session runs on <b>' + esc(cap(w.actualName)) + '</b>, but ' + esc(w.rule) + ' uses <b>' + esc(cap(w.expectedName)) + '</b>.' +
+    (w.held ? ' It gets no comments here.' : '') + ' <button type="button" class="alink" data-copyline="' + esc(w.command) + '">Copy a command for ' + esc(cap(w.expectedName)) + '</button></span></div>';
 }
 /** The owner: who gets a comment without an @mention first. A person can pick one, or leave it to the agent that made the exhibit. */
 function ownerHtml(o) {
@@ -2106,7 +2126,7 @@ const SET_PAGES = [['general', 'General', 'How the viewer looks.'], ['agents', '
 const SET_STAGE = { new: ['New', 'new'], experimental: ['Experimental', ''], beta: ['Beta', 'beta'], graduating: ['Graduating', 'grad'] };
 // What the health check looks at, for the all-clear list (src/health.ts).
 const SET_CHECKS = [['Agent hooks and MCP', 'Each connected agent has arteffect’s tools and hooks'], ['OpenCode plugin', 'Loads in OpenCode’s latest session'], ['arteffect build', 'Hooks call a build that starts and is up to date'], ['Comment leases', 'No comment stuck with an agent that went away']];
-const set = { page: 'general', q: '', ag: null, cfg: null, setup: null, busy: null, ts: null, edit: null };
+const set = { page: 'general', q: '', ag: null, cfg: null, setup: null, busy: null, ts: null, edit: null, pf: null, pfAdd: false };
 
 // Theme: System follows the computer; Light or Dark pins the viewer (not the exhibits).
 function applyTheme() {
@@ -2155,6 +2175,7 @@ function setPageAgents() {
   const none = kinds.length ? '' : setRow('No agents found on this computer', 'arteffect works with Claude Code, Codex, Cursor and OpenCode');
   return (kinds.length ? '<div class="set-g"><div class="set-card"><div class="set-agrid" role="group" aria-label="Agents"><span class="set-hd">Agent</span><span class="set-hd">Model</span><span class="set-hd">Effort</span>' + rows + '</div></div></div>' : '') +
     setConnections(none) +
+    setProfiles() +
     (ag && ag.terminals.length ? setGroup('Reconnect', setRow('Terminal', 'Where Reconnect opens an agent’s session', '<select class="sel" data-terminal aria-label="Terminal">' +
       (ag.terminal === 'custom' ? '<option value="custom" selected>Custom (from config)</option>' : '') +
       ag.terminals.map((t, i) => '<option value="' + esc(t.id) + '"' + (ag.terminal === t.id || (!ag.terminal && i === 0) ? ' selected' : '') + '>' + esc(t.name) + '</option>').join('') +
@@ -2177,6 +2198,28 @@ function setConnections(none) {
   }).join('');
   return setGroup('Connected to arteffect', (none || '') + rows +
     (missing.length ? setRow('Not on this computer', esc(missing.join(', ')) + '. Install one, then turn it on here.') : ''));
+}
+
+// Which profile (account) each agent uses per folder. The most specific folder wins; see profiles.ts.
+const PF_AGENTS = [['claude-code', 'Claude Code'], ['codex', 'Codex']];
+function setProfiles() {
+  const pf = set.pf;
+  if (!pf) return '';
+  const pick = (folder, k, cur) => {
+    const list = (pf.choices[k] || []);
+    const name = (c) => (c.name === 'default' ? 'Default' : c.name.charAt(0).toUpperCase() + c.name.slice(1)) + ' · ' + c.dir;
+    return '<select class="sel" data-pfpick="' + esc(k) + '" data-pffolder="' + esc(folder) + '" aria-label="' + esc(adName(k) + ' profile for ' + folder) + '">' +
+      '<option value=""' + (cur ? '' : ' selected') + '>Not set</option>' + list.map((c) => '<option value="' + esc(c.dir) + '"' + (c.dir === cur ? ' selected' : '') + '>' + esc(name(c)) + '</option>').join('') + '</select>';
+  };
+  const rows = pf.rules.map((r) =>
+    '<span class="set-acell set-pff"><span class="set-path" title="' + esc(r.folder) + '">' + esc(r.folder) + '</span><button type="button" class="ib set-pfx" data-pfremove="' + esc(r.folder) + '" aria-label="Remove ' + esc(r.folder) + '" data-tip="Remove">' + I.close + '</button></span>' +
+    PF_AGENTS.map(([k]) => '<span class="set-acell">' + pick(r.folder, k, r.agents[k]) + '</span>').join('')).join('');
+  const grid = pf.rules.length ? '<div class="set-agrid set-pfgrid" role="group" aria-label="Profiles by folder"><span class="set-hd">Folder</span>' + PF_AGENTS.map(([, n]) => '<span class="set-hd">' + n + '</span>').join('') + rows + '</div>' : '';
+  const add = set.pfAdd
+    ? setRow('<input class="set-pinp" data-pfnew placeholder="~/Clients/acme" aria-label="Folder" spellcheck="false" autocomplete="off">', '', '<span class="set-ts-btns">' + setBtn('data-pfaddok', 'Add', true) + setBtn('data-pfaddno', 'Cancel') + '</span>')
+    : setRow(setBtn('data-pfadd', 'Add a folder…'), pf.rules.length ? '' : 'Tie a folder, like the one for a client, to an agent profile. Wakes, Reconnect and new sessions there start on it.');
+  return setGroup('Profiles', grid + add) +
+    (pf.rules.length ? setGroup('', setRow('A session on another profile', 'In a folder with a profile set', setSeg('pfmode', [['warn', 'Warn only'], ['hold', 'Warn and hold comments']], pf.mode, 'A session on another profile'))) : '');
 }
 
 function setPageExhibits() {
@@ -2308,11 +2351,12 @@ const SET_BODY = { general: setPageGeneral, agents: setPageAgents, exhibits: set
 
 async function openSettings(page) {
   if (page) set.page = page;
-  const [as, ag, cfg, setup, ts] = await Promise.all([
+  const [as, ag, cfg, setup, ts, pf] = await Promise.all([
     APP && !appSettings ? api('/api/settings').catch(() => null) : Promise.resolve(appSettings),
     api('/api/agent-settings').catch(() => null), api('/api/app-config').catch(() => null), api('/api/setup').catch(() => null), api('/api/tailscale').catch(() => null),
+    api('/api/profiles').catch(() => null),
   ]);
-  appSettings = as; set.ag = ag; set.cfg = cfg; set.setup = setup; set.ts = ts; set.q = ''; set.edit = null;
+  appSettings = as; set.ag = ag; set.cfg = cfg; set.setup = setup; set.ts = ts; set.pf = pf; set.pfAdd = false; set.q = ''; set.edit = null;
   $('#modal').innerHTML = '<div class="modal-bg" id="modalbg"><div class="set-dlg" role="dialog" aria-modal="true" aria-labelledby="set-h">' +
     '<nav class="set-nav"><h2 id="set-h">Settings</h2><label class="set-find">' + SET_ICON.search + '<input type="search" data-setq placeholder="Search settings" aria-label="Search settings" autocomplete="off" spellcheck="false"></label>' +
     '<div class="set-items" role="tablist" aria-orientation="vertical"></div><span class="set-ver">' + (cfg ? 'arteffect ' + esc(cfg.version) : '') + '</span></nav>' +
@@ -2416,6 +2460,31 @@ async function setClick(e) {
   const b = e.target.closest('button');
   if (!b) return;
   const d = b.dataset;
+  if ('pfadd' in d || 'pfaddok' in d || 'pfaddno' in d) {
+    let folder = null;
+    if ('pfaddok' in d) {
+      folder = (document.querySelector('#modalbg [data-pfnew]') || {}).value;
+      folder = folder && folder.trim();
+      if (!folder || !/^[~/]/.test(folder)) return toast('Type a folder path, like ~/Clients/acme');
+    } else if ('pfadd' in d) {
+      // The Mac's folder chooser; elsewhere (or if it fails), type the path.
+      try { const r = await post('/api/setup/pick', { prompt: 'Choose a folder to tie to an agent profile', start: '~' }); if (!r.path) return; folder = r.path; } catch { set.pfAdd = true; setPaint('agents'); const i = document.querySelector('#modalbg [data-pfnew]'); if (i) i.focus(); return; }
+    }
+    set.pfAdd = false;
+    if (folder && !set.pf.rules.some((r) => r.folder === folder)) set.pf.rules.push({ folder, agents: {} });
+    setPaint('agents');
+    return;
+  }
+  if (d.pfremove) {
+    try { set.pf = await post('/api/profiles', { remove: d.pfremove }); } catch (err) { toast('Could not save: ' + err.message); }
+    setPaint('agents');
+    return;
+  }
+  if (d.pfmode) {
+    try { set.pf = await post('/api/profiles', { mode: d.pfmode }); } catch (err) { toast('Could not save: ' + err.message); }
+    setPaint('agents');
+    return;
+  }
   if (d.settheme) {
     prefs.theme = d.settheme === 'system' ? undefined : d.settheme;
     savePrefs(); applyTheme(); setPaint('general');
@@ -2482,7 +2551,10 @@ async function setShare(on) {
 async function setChange(e) {
   const t = e.target;
   const d = t.dataset;
-  if (d.notify) {
+  if (d.pfpick) {
+    try { set.pf = await post('/api/profiles', { folder: d.pffolder, agent: d.pfpick, profile: t.value || null }); } catch (err) { toast('Could not save: ' + err.message); }
+    setPaint('agents');
+  } else if (d.notify) {
     const next = { notify: Object.assign({}, appSettings.notify, { [d.notify]: t.checked }) };
     try { appSettings = await post('/api/settings', next); } catch (err) { t.checked = !t.checked; toast('Could not save: ' + err.message); }
   } else if ('terminal' in d) {
@@ -3697,6 +3769,7 @@ function paintMenus() {
     am.querySelectorAll('[data-reconnect]').forEach((b) => (b.onclick = () => reconnectAgent(b, b.hasAttribute('data-fresh'))));
     am.querySelectorAll('[data-watch]').forEach((b) => (b.onclick = () => toggleWatch()));
     am.querySelectorAll('[data-sess]').forEach((b) => (b.onclick = (e) => { e.stopPropagation(); sessionAction(b); }));
+    am.querySelectorAll('[data-copyline]').forEach((b) => (b.onclick = (e) => { e.stopPropagation(); copyText(b.dataset.copyline); }));
     am.querySelectorAll('[data-ownermenu]').forEach((b) => (b.onclick = (e) => { e.stopPropagation(); cv.ownerOpen = !cv.ownerOpen; paintMenus(); }));
     am.querySelectorAll('[data-owner]').forEach((b) => (b.onclick = (e) => { e.stopPropagation(); pickOwner(b.dataset.owner); }));
   }

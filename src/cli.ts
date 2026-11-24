@@ -3,6 +3,7 @@ import { parseArgs } from 'node:util';
 import { agentDisplayName } from './agent-names.js';
 import { runDoctor, runSetup } from './setup-cli.js';
 import { buildInfo } from './health.js';
+import { profilesCommand } from './profiles-cli.js';
 import { EXPERIMENT_STAGES, EXPERIMENTS, listExperiments, setExperiment } from './experiments.js';
 import { mkdir, readFile, readdir, stat, writeFile } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
@@ -53,6 +54,7 @@ import {
 import {
   cliCommand,
   handoverText,
+  heldText,
   INSTALL_TARGETS,
   installHooks,
   parseAgent,
@@ -224,6 +226,15 @@ Waking stopped agents (off by default):
   arteffect watch status [--json]    Show the resume commands and what the watcher last did
   arteffect watch                    Watch in this terminal instead of the viewer
 
+Agent profiles (which account each agent uses per folder; also in the viewer's Settings > Agents):
+  arteffect profiles [--json]        List the folder rules and live sessions, flagging any on the wrong profile
+  arteffect profiles set <folder> --agent claude-code|codex --profile <dir>
+                                     Use that profile (e.g. ~/.claude-acme) for the folder and everything under it:
+                                     wakes, Reconnect and new sessions start on it, and comments there go only to it
+  arteffect profiles unset <folder> [--agent <agent>]
+                                     Remove the rule (or one agent's profile from it)
+  arteffect profiles mode hold|warn  A session on another profile gets no comments there (hold, the default) or only a warning
+
 Experimental features (off by default; also in the viewer's Settings > Experimental):
   arteffect experiments [--json]     List them, with whether each is on
   arteffect experiments on|off <id>  Turn one on or off for this computer
@@ -252,6 +263,7 @@ const OPTIONS = {
   id: { type: 'string' },
   timeout: { type: 'string' },
   agent: { type: 'string' },
+  profile: { type: 'string' },
   user: { type: 'boolean' },
   remove: { type: 'boolean' },
   command: { type: 'string' },
@@ -352,6 +364,7 @@ async function main(argv: string[]) {
     if (!(await runDoctor({ fix: values.fix ? (rest[0] ?? true) : undefined, json: !!values.json }))) process.exitCode = 1;
     return;
   }
+  if (cmd === 'profiles') return profilesCommand(rest, { agent: str('agent'), profile: str('profile'), json: !!values.json });
   if (cmd === 'experiments') {
     const [act, id] = rest;
     if (act && act !== 'on' && act !== 'off') throw usage('Usage: arteffect experiments [on|off <id>] [--json]');
@@ -902,7 +915,7 @@ async function feedback(ws: Workspace, args: string[], f: Flags) {
     }
     case 'check': {
       const h = await claimFeedback(ws, { agent: f.str('agent') ?? detectAgent() ?? 'cli' }, undefined, { scoped: !f.all });
-      return console.log(h.count ? handoverText(h) : 'No new feedback.');
+      return console.log(h.count ? handoverText(h) : h.held?.waiting ? heldText(h.held) : 'No new feedback.');
     }
     case 'wait': {
       const after = f.str('after');

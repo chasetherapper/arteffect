@@ -16,7 +16,8 @@ import { livePresence, liveWaiters } from '../presence.js';
 import { buildInfo, fixIssue, healthCheck } from '../health.js';
 import { setExperiment, listExperiments } from '../experiments.js';
 import { agentModels, DEFAULTS_AGENTS, openCodeMajor, readAgentDefaults, setAgentDefaults } from '../agent-defaults.js';
-import { claudeSessionsMentioning, freshPrompt, isScratchFolder, installedTerminals, reconnect, reconnectConfig, reconnectPrompt, sessionResumable, setTerminal, summarizeAgents, terminalId } from '../reconnect.js';
+import { claudeSessionsMentioning, freshPrompt, isScratchFolder, installedTerminals, reconnect, RECONNECT_FRESH, reconnectConfig, reconnectPrompt, sessionResumable, setTerminal, shellLine, summarizeAgents, terminalId } from '../reconnect.js';
+import { expectedProfile, mismatchMode, PROFILE_ENV, profileChoices, profileEnv, profileLabel, profileMismatch, readProfileRules, setProfileRule, tildePath } from '../profiles.js';
 import { reachesAgent } from '../comments.js';
 import { isWatched, readWatchConfig, setExhibitWatch, setWakeVisible, startWatcher, watchStatus } from '../watch.js';
 import { isFresh, readActivity } from '../activity.js';
@@ -740,17 +741,46 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
       const pid = a.pids?.[0];
       const place = pid ? placeOf(pid, table, a.folder) : {};
       const off = isStopped(stopped, { session: a.session }) || (a.pids ?? []).some((p) => isStopped(stopped, { pid: p }));
-      return { ...a, ...(off ? { stopped: true } : {}), place: { terminal: place.terminal, tty: place.tty, pid: place.agentPid, canQuit: !!place.agent && !place.viaFolder } };
+      return { ...a, ...(off ? { stopped: true } : {}), ...wrongProfile(a), place: { terminal: place.terminal, tty: place.tty, pid: place.agentPid, canQuit: !!place.agent && !place.viaFolder } };
     });
     const owner = ownerOf(id, readOwners()[id] ? [] : await store.history(id, OWNER_HISTORY));
     const live = new Set(agents.filter((a) => !a.stopped).map((a) => a.agent));
+    // A new session starts on the profile the folder's rule names, else the one the last session used.
+    const last = summary.last && { ...summary.last, ...wrongProfile(summary.last), ...freshProfile(summary.last) };
     return {
       ...summary,
+      last: last as (typeof last & { freshProfile?: string }) | undefined,
       agents,
       waiting,
       watching: isWatched(readWatchConfig(), id),
       owner: owner ? { agent: owner.agent, name: agentDisplayName(owner.agent), picked: owner.picked } : null,
       mentionable: MENTIONABLE.map((m) => ({ ...m, live: live.has(m.key) })),
+    };
+  }
+
+  /** For a session on another profile than its folder's rule: which one the rule asks for, and whether comments are held from it. */
+  function wrongProfile(a: { agent: string; profile?: string; folder?: string }) {
+    const m = profileMismatch(a.agent, a.profile, a.folder);
+    if (!m) return {};
+    const name = (dir: string) => profileLabel(m.agent, dir) ?? 'default';
+    return { wrongProfile: { expected: tildePath(m.expected), expectedName: name(m.expected), actualName: name(m.actual), rule: tildePath(m.rule), held: mismatchMode() === 'hold', command: shellLine((RECONNECT_FRESH[m.agent] ?? [m.agent]).filter((x) => x !== '{prompt}'), a.folder ?? m.folder, profileEnv(m.agent, m.expected)) } };
+  }
+  function freshProfile(l: { agent: string; folder?: string; profile?: string }) {
+    const p = expectedProfile(l.agent, l.folder);
+    return p ? { freshProfile: p } : {};
+  }
+
+  /** Settings > Agents > Profiles: the folder rules, and every profile folder per agent to pick from. */
+  function profileSettings() {
+    const choices = profileChoices();
+    const rules = readProfileRules();
+    // A rule may name a folder that isn't on this computer (yet): still offer it.
+    for (const r of rules) for (const [k, dir] of Object.entries(r.agents)) if (choices[k] && !choices[k].some((c) => c.dir === dir)) choices[k].push({ dir, name: profileLabel(k, dir) ?? 'default' });
+    const tilde = (list: { dir: string; name: string }[]) => list.map((c) => ({ dir: tildePath(c.dir), name: c.name }));
+    return {
+      mode: mismatchMode(),
+      rules: rules.map((r) => ({ folder: tildePath(r.folder), agents: Object.fromEntries(Object.entries(r.agents).map(([k, d]) => [k, tildePath(d)])) })),
+      choices: Object.fromEntries(Object.entries(choices).map(([k, v]) => [k, tilde(v)])),
     };
   }
 
@@ -956,6 +986,7 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
       }
       if (p === '/api/settings') return json(res, 200, await readSettings(workspace.home.root));
       if (p === '/api/agent-settings') return json(res, 200, agentSettings());
+      if (p === '/api/profiles') return json(res, 200, profileSettings());
       const am = p.match(/^\/api\/agent-models\/([a-z-]+)$/);
       if (am) return json(res, 200, DEFAULTS_AGENTS.includes(am[1]) ? { models: await agentModels(am[1]), version: am[1] === 'opencode' ? (openCodeMajor() ?? null) : null } : { models: [], version: null });
       // The folder picker opens on this computer, so not for a page opened over the tailnet.
@@ -1044,6 +1075,24 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
     const person = { kind: 'person' as const, name: typeof body.name === 'string' && body.name.trim() ? body.name.trim().slice(0, 100) : userName() };
 
     if (p === '/api/settings') return json(res, 200, await updateSettings(workspace.home.root, body));
+    if (p === '/api/profiles') {
+      if ('mode' in body) {
+        if (body.mode !== 'hold' && body.mode !== 'warn') return json(res, 400, { error: 'mode is hold or warn' });
+        updateConfig({ profileMismatch: body.mode === 'warn' ? 'warn' : undefined });
+      }
+      if ('folder' in body) {
+        const folder = typeof body.folder === 'string' ? body.folder.trim() : '';
+        if (!folder || !(folder.startsWith('/') || folder.startsWith('~'))) return json(res, 400, { error: 'Pick a folder' });
+        if (typeof body.agent !== 'string' || !PROFILE_ENV[body.agent]) return json(res, 400, { error: 'Unknown agent' });
+        if (body.profile !== null && typeof body.profile !== 'string') return json(res, 400, { error: 'Pick a profile' });
+        setProfileRule(folder, body.agent, body.profile ? tildePath(expandHome(body.profile)) : undefined);
+      }
+      if ('remove' in body) {
+        if (typeof body.remove !== 'string') return json(res, 400, { error: 'Which folder?' });
+        for (const k of Object.keys(PROFILE_ENV)) setProfileRule(body.remove, k, undefined);
+      }
+      return json(res, 200, profileSettings());
+    }
     if (p === '/api/agent-settings') {
       if ('terminal' in body) {
         if (body.terminal !== null && (typeof body.terminal !== 'string' || !terminalId(body.terminal))) return json(res, 400, { error: 'Unknown terminal' });
@@ -1070,7 +1119,7 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
       const fresh = body.fresh === true;
       if (!last || !(fresh ? last.canStartFresh : last.canReconnect)) return json(res, 409, { error: fresh ? 'No agent to start on this exhibit' : 'No session to reconnect on this exhibit' });
       const r = fresh
-        ? await reconnect({ agent: last.agent, folder: last.folder, profile: last.profile }, freshPrompt(rc[1], waiting), { fresh: true })
+        ? await reconnect({ agent: last.agent, folder: last.folder, profile: last.freshProfile ?? last.profile }, freshPrompt(rc[1], waiting), { fresh: true })
         : await reconnect(last, reconnectPrompt(rc[1], waiting));
       return json(res, r.ok ? 200 : r.command ? 200 : 400, r);
     }
