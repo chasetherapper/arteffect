@@ -154,9 +154,8 @@ export const APP_HTML = /* html */ `<!doctype html>
   ul.list .gb > ul { margin: 0 -10px -6px; padding: 2px 10px 6px; }
   .grp.shut .gb { grid-template-rows: 0fr; opacity: 0; }
   .sfoot { flex: none; display: flex; align-items: center; gap: 4px; margin: 0 -10px; padding: 4px 10px 10px; }
-  .sfoot .who { all: unset; box-sizing: border-box; cursor: default; flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; height: 40px; padding: 0 8px; border-radius: 10px; transition: background-color 180ms var(--fade); }
-  .sfoot .who:hover { background: var(--row-hover); transition-duration: 70ms; }
-  .sfoot .who:focus-visible { box-shadow: 0 0 0 1.5px var(--accent); }
+  .sfoot .who { all: unset; box-sizing: border-box; cursor: default; flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; height: 40px; padding: 0 8px; border-radius: 10px; }
+  .sfoot .who[hidden] { display: none; }
   .sfoot .me { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 50%; background: #c96442; color: #fff; font-size: 12px; font-weight: 600; letter-spacing: 0; }
   .sfoot .who span:last-child { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .sfoot .ib { flex: none; width: 30px; height: 30px; border-radius: 8px; }
@@ -187,7 +186,7 @@ export const APP_HTML = /* html */ `<!doctype html>
   .menu.ctx { top: 0; z-index: 30; }
   /* Quiet tooltips with the shortcut; the label stays the accessible name. */
   [data-tip] { position: relative; }
-  [data-tip]::after { content: attr(data-tip); position: absolute; top: calc(100% + 8px); left: 50%; transform: translate(-50%, -3px); padding: 5px 8px; border-radius: 7px; background: var(--tip); color: var(--tip-fg); font-size: 11.5px; font-weight: 500; line-height: 1.3; white-space: nowrap; opacity: 0; pointer-events: none; z-index: 60; transition: opacity 120ms var(--fade), transform 200ms var(--move); }
+  [data-tip]::after { content: attr(data-tip); position: absolute; top: calc(100% + 8px); left: 50%; margin-left: var(--tip-dx, 0px); transform: translate(-50%, -3px); padding: 5px 8px; border-radius: 7px; background: var(--tip); color: var(--tip-fg); font-size: 11.5px; font-weight: 500; line-height: 1.3; white-space: nowrap; opacity: 0; pointer-events: none; z-index: 60; transition: opacity 120ms var(--fade), transform 200ms var(--move); }
   [data-tip].tip-end::after { left: auto; right: 0; transform: translate(0, -3px); }
   [data-tip]:hover::after { opacity: 1; transform: translate(-50%, 0); transition-delay: 450ms; }
   [data-tip].tip-end:hover::after { transform: none; }
@@ -396,9 +395,6 @@ export const APP_HTML = /* html */ `<!doctype html>
   .cbtn .n { color: var(--muted); font-weight: 500; font-variant-numeric: tabular-nums; }
   .cbtn .n.new { display: inline-flex; align-items: center; height: 18px; padding: 0 6px; border-radius: 9px; background: var(--accent); color: var(--on-accent); font-size: 11px; font-weight: 600; }
   .cbtn .n[hidden] { display: none; }
-  .cbtn .dot { display: none; position: relative; width: 6px; height: 6px; box-shadow: none; }
-  .cbtn .dot.on { display: block; background: var(--live); box-shadow: none; }
-  .cbtn .dot.on::after { content: ""; position: absolute; inset: -4px; border-radius: 50%; background: var(--live); opacity: 0; animation: live 2.4s ease-out infinite; }
   /* agents on this exhibit: logos and a live dot, or the last one greyed with when */
   #achip { display: inline-flex; align-items: center; }
   #achip .sep { flex: none; width: 1px; height: 16px; margin: 0 4px; background: var(--hair2); }
@@ -895,7 +891,6 @@ export const APP_HTML = /* html */ `<!doctype html>
   .set-ni.dim { opacity: .45; }
   .set-ni:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
   .set-ni > span:first-of-type { flex: 1; }
-  .set-ct { font-size: 11px; font-weight: 600; color: var(--set-exp); font-variant-numeric: tabular-nums; }
   .set-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--set-warn); }
   .set-sep { height: 1px; margin: 8px 6px; background: var(--hair); }
   .set-ver { margin-top: auto; padding: 8px 9px 0; font-size: 11.5px; color: var(--faint); }
@@ -1008,7 +1003,6 @@ export const APP_HTML = /* html */ `<!doctype html>
     @keyframes fb-down { to { opacity: 0; transform: translateY(20px); } }
     .isl.tc { top: 54px; }
     .stage.sheet, .editor, .body.hist { padding-top: 98px; }
-    .cbtn .lbl { display: none; }
     .isl .rs, .isl .rf span { display: none; }
     .isles .tb.rf { padding: 0 6px; }
     .float .title, .float .agent { display: none; }
@@ -1018,7 +1012,7 @@ export const APP_HTML = /* html */ `<!doctype html>
     .xtab { max-width: 120px; }
   }
   @media (prefers-reduced-motion: reduce) {
-    .isles, .isl, .isl.enter, .dock .thumb, .dock .m, .stage, .body > .fb, .cv > .fb, .cbtn .dot.on::after, .xind, .xtab, .xtab .x, .xtab .ti, ul.list a, .gh, .gh .gn .chev svg, .gh .gn, .gh .cnt, .gh .br, .gb, ul.list li, ul.list a .rpin, .scope, .sact, .sfoot .who, .conn, [data-tip]::after { transition: none !important; animation: none !important; }
+    .isles, .isl, .isl.enter, .dock .thumb, .dock .m, .stage, .body > .fb, .cv > .fb, .xind, .xtab, .xtab .x, .xtab .ti, ul.list a, .gh, .gh .gn .chev svg, .gh .gn, .gh .cnt, .gh .br, .gb, ul.list li, ul.list a .rpin, .scope, .sact, .conn, [data-tip]::after { transition: none !important; animation: none !important; }
   }
 ${ONBOARDING_CSS}
 </style>
@@ -1040,7 +1034,7 @@ ${ONBOARDING_CSS}
   <button class="sact" data-find aria-label="Search exhibits"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></svg><span>Search</span></button>
   <ul class="list" id="list"></ul>
   <div class="sfoot">
-    <button class="who" id="meBtn" data-settings aria-label="Settings"><span class="me" id="meInit" aria-hidden="true"></span><span id="meName"></span></button>
+    <div class="who" id="meBtn"><span class="me" id="meInit" aria-hidden="true"></span><span id="meName"></span></div>
     <button class="ib tip-up tip-end" data-settings aria-label="Settings" data-tip="Settings"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg></button>
   </div>
 </nav>
@@ -1221,26 +1215,7 @@ function writeHash() {
 // state.onEx: who is on the open exhibit (from /api/exhibits/:id/agents), or null until loaded.
 /** Agents on the open exhibit that take comments (a stopped session doesn't). */
 const onAgents = () => state.onEx ? state.onEx.agents.filter((a) => !a.stopped) : [];
-function agentName() {
-  const list = state.onEx ? onAgents() : state.agents;
-  const names = [...new Set(list.map((x) => state.onEx ? x.name : agentLabel(x.agent)))];
-  if (!names.length) return null;
-  return names[0] + (names.length > 1 ? ' +' + (names.length - 1) : '');
-}
-function agentTitle() {
-  const name = agentName();
-  const o = state.onEx;
-  if (name && o && onAgents().every((a) => a.state === 'listening')) return name + ' is waiting and wakes when you comment';
-  if (name) return name + ' is on this exhibit and will pick up comments now';
-  if (o && o.last && o.watching && o.last.canReconnect) return 'Comments wake ' + o.last.name + ' again';
-  return 'No agent is on this exhibit. Comments wait until one checks in';
-}
 function paintAgent() {
-  const b = document.querySelector('.cbtn');
-  if (b) {
-    b.dataset.tip = agentTitle();
-    b.querySelector('.dot').classList.toggle('on', !!agentName());
-  }
   const chip = $('#achip');
   if (chip) chip.outerHTML = agentsChipHtml();
   wireAgentsChip();
@@ -1618,6 +1593,25 @@ async function rescan(b) {
   renderList();
 }
 $('#scopeBtn').onclick = () => (scopeMenu ? closeScope() : openScope());
+/** Keeps a tooltip inside the window and any clipping panel: nudges it sideways before it shows. */
+let tipRuler = null;
+function fitTip(e) {
+  const el = e.target && e.target.closest && e.target.closest('[data-tip]');
+  if (!el || !el.dataset.tip) return;
+  if (!tipRuler) { tipRuler = document.createElement('span'); tipRuler.style.cssText = 'position:fixed;left:-9999px;top:0;visibility:hidden;white-space:nowrap;padding:0 8px;font-size:11.5px;font-weight:500;'; document.body.appendChild(tipRuler); }
+  tipRuler.textContent = el.dataset.tip;
+  const w = tipRuler.getBoundingClientRect().width, r = el.getBoundingClientRect();
+  let lo = 0, hi = window.innerWidth;
+  for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) {
+    const cs = getComputedStyle(p);
+    if (cs.overflowX !== 'visible') { const pr = p.getBoundingClientRect(); lo = Math.max(lo, pr.left); hi = Math.min(hi, pr.right); }
+  }
+  const left = el.classList.contains('tip-end') ? r.right - w : r.left + r.width / 2 - w / 2;
+  const pad = 8, dx = left < lo + pad ? lo + pad - left : left + w > hi - pad ? hi - pad - (left + w) : 0;
+  el.style.setProperty('--tip-dx', Math.round(dx) + 'px');
+}
+document.addEventListener('pointerover', fitTip, true);
+document.addEventListener('focusin', fitTip, true);
 document.addEventListener('pointerdown', (e) => { if (scopeMenu && !$('#sscope').contains(e.target)) closeScope(); }, true);
 document.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape' || !scopeMenu) return;
@@ -2269,9 +2263,8 @@ async function openSettings(page) {
 function setNav() {
   const box = document.querySelector('#modalbg .set-items');
   if (!box) return;
-  const on = ((set.cfg && set.cfg.experiments) || []).filter((e) => e.on).length;
   const item = ([k, name]) => '<button type="button" role="tab" class="set-ni" data-setpage="' + k + '" aria-selected="' + (k === set.page && !set.q) + '" tabindex="' + (k === set.page ? 0 : -1) + '">' + SET_ICON[k] + '<span>' + name + '</span>' +
-    (k === 'labs' && on ? '<span class="set-ct">' + on + ' on</span>' : k === 'health' && health.issues.length ? '<span class="set-dot" aria-label="Needs attention"></span>' : '') + '</button>';
+    (k === 'health' && health.issues.length ? '<span class="set-dot" aria-label="Needs attention"></span>' : '') + '</button>';
   box.innerHTML = SET_PAGES.slice(0, -1).map(item).join('') + '<span class="set-sep"></span>' + item(SET_PAGES[SET_PAGES.length - 1]);
 }
 
@@ -2674,7 +2667,7 @@ function showHtml() {
 function talkHtml() {
   const n = openCount(), fresh = newCount();
   const cnt = fresh ? '<span class="n new">' + fresh + ' new</span>' : '<span class="n"' + (n ? '' : ' hidden') + '>' + n + '</span>';
-  return agentsChipHtml() + '<button class="tb cbtn tip-end" data-tab="comments" aria-label="Comments, ' + n + ' open" data-tip="' + esc(agentTitle()) + '">' + J.commentSm + '<span class="lbl">Comments</span>' + cnt + '<span class="dot' + (agentName() ? ' on' : '') + '" aria-hidden="true"></span></button>' + SEP +
+  return agentsChipHtml() + '<button class="tb cbtn tip-end" data-tab="comments" aria-label="Comments, ' + n + ' open" data-tip="Comments">' + J.commentSm + cnt + '</button>' + SEP +
     '<div class="menuwrap"><button class="ib tip-end" data-menu="more" aria-haspopup="menu" aria-expanded="false" aria-label="More" data-tip="More">' + J.more + '</button><div id="moremenu"></div></div>';
 }
 // 5, bottom right: how close, on what background. Documents scroll instead.
