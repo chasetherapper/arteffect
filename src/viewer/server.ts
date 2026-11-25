@@ -43,6 +43,9 @@ import { writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { exportCanvas } from '../export.js';
 import { EventReader } from '../events.js';
+import { isRequestKey, newRequestKey, NEW_KINDS, readRequest, removeRequest, requestPrompt, requestStatuses, saveRequest, type NewKind } from '../requests.js';
+import { cliCommand } from '../hooks.js';
+import { KINDS } from '../kinds.js';
 import { listPlans, removeFrame, reshapeFrame, resumePlan, retryFrame, stopPlan } from '../plans.js';
 
 import { TailnetShare, tailnetAccess, type ShareDeps, type Tailnet } from '../tailscale.js';
@@ -785,6 +788,27 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
     return p ? { freshProfile: p } : {};
   }
 
+  /**
+   * "What do you want to create?": the kinds to call out, the folders it can go in (each repo, or
+   * Loose in the home folder) and the agents that can be started there, with the profile a folder
+   * rule picks for each folder. Plus every open request and where it has got to.
+   */
+  async function newExhibitState() {
+    const lib = await library();
+    const fresh = reconnectConfig().fresh;
+    const folders = [...lib.repos.map((r) => ({ path: r.path, name: r.name, display: r.display })), { path: '', name: 'Loose', display: '' }];
+    const seen = new Set<string>();
+    const agents = detectAgents()
+      .filter((a) => a.installed && isConnected(a) && fresh[a.kind] && !seen.has(a.kind) && seen.add(a.kind))
+      .map((a) => ({
+        agent: a.kind,
+        name: agentDisplayName(a.kind),
+        profiles: Object.fromEntries(folders.map((f) => [f.path, profileLabel(a.kind, expectedProfile(a.kind, f.path || homedir())) ?? null])),
+      }));
+    const kinds = [...NEW_KINDS, ...((KINDS as readonly string[]).includes('deck') ? (['deck'] as const) : [])];
+    return { kinds, folders, agents, requests: requestStatuses(workspace.home.root, lib.exhibits, livePresence(workspace.home.root)) };
+  }
+
   /** Settings > Agents > Profiles: the folder rules, and every profile folder per agent to pick from. */
   function profileSettings() {
     const choices = profileChoices();
@@ -991,6 +1015,7 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
       // The startup health check: only problems, each with a one-line fix. Empty when all is well.
       if (p === '/api/health') return json(res, 200, { issues: (await healthCheck()).filter((i) => i.level === 'problem') });
       if (p === '/api/presence') return json(res, 200, { agents: agents() });
+      if (p === '/api/new') return json(res, 200, await newExhibitState());
       if (p === '/api/watch') return json(res, 200, { enabled: !!readConfig().watch?.enabled, wakes: await watchStatus(workspace.home.root) });
       const ag = p.match(/^\/api\/exhibits\/([a-z0-9-]+)\/agents$/);
       if (ag) {
@@ -1089,6 +1114,29 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
     }
     const person = { kind: 'person' as const, name: typeof body.name === 'string' && body.name.trim() ? body.name.trim().slice(0, 100) : userName() };
 
+    // "What do you want to create?": start the picked agent in the picked folder with the prompt.
+    if (p === '/api/new') {
+      const prompt = typeof body.prompt === 'string' ? body.prompt.trim().slice(0, 4000) : '';
+      if (!prompt) return json(res, 400, { error: 'Say what you want made' });
+      const st = await newExhibitState();
+      const place = st.folders.find((f) => f.path === (typeof body.folder === 'string' ? body.folder : ''));
+      if (!place) return json(res, 400, { error: 'That folder isn’t in your library' });
+      const pick = st.agents.find((a) => a.agent === body.agent);
+      if (!pick) return json(res, 409, { error: 'That agent can’t be started from here. Connect it in Settings › Agents' });
+      const kind = typeof body.kind === 'string' && (st.kinds as string[]).includes(body.kind) ? (body.kind as NewKind) : undefined;
+      const folder = place.path || homedir();
+      const r = { key: newRequestKey(), prompt, ...(kind ? { kind } : {}), folder, store: place.path ? ('repo' as const) : ('home' as const), agent: pick.agent, startedAt: new Date().toISOString() };
+      const out = await reconnect({ agent: pick.agent, folder, profile: expectedProfile(pick.agent, folder) }, requestPrompt(r, cliCommand()), { fresh: true });
+      if (!out.ok) return json(res, out.command ? 200 : 400, { ...out, request: null });
+      saveRequest(workspace.home.root, r);
+      schedule();
+      return json(res, 200, { ok: true, key: r.key, requests: (await newExhibitState()).requests });
+    }
+    const nr = p.match(/^\/api\/new\/(r_[0-9a-f]{12})\/(seen|dismiss)$/);
+    if (nr) {
+      if (isRequestKey(nr[1]) && readRequest(workspace.home.root, nr[1])) removeRequest(workspace.home.root, nr[1]);
+      return json(res, 200, { requests: (await newExhibitState()).requests });
+    }
     if (p === '/api/settings') return json(res, 200, await updateSettings(workspace.home.root, body));
     if (p === '/api/profiles') {
       if ('mode' in body) {

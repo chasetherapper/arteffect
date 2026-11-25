@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>New exhibit: start here</title>
+<link rel="stylesheet" href="../kit/sb.css"><link rel="stylesheet" href="../kit/nx.css">
+<style>
+  body.paper { overflow: auto; }
+  .wrap { padding: 56px 64px; display: grid; grid-template-columns: 1.1fr 1fr; gap: 56px; }
+  .dir { display: grid; grid-template-columns: 28px 1fr; gap: 4px 12px; margin: 0 0 18px; }
+  .dir .l { grid-row: span 2; width: 28px; height: 28px; border-radius: 8px; background: #eef0fd; color: #4f5bd5; font-weight: 700; display: flex; align-items: center; justify-content: center; }
+  .dir b { font-size: 15px; } .dir p { margin: 0; }
+  .q li { margin-bottom: 10px; }
+</style></head>
+<body class="paper"><div class="wrap notes">
+<div>
+  <h2>Make a new exhibit from the app</h2>
+  <p class="lede">Today an exhibit only appears when an agent writes one. These directions add a <b>New exhibit</b> row to the sidebar, under the scope card and above Search. Every board is clickable: press Interact (or double-click) and try it.</p>
+  <h3>Three directions</h3>
+  <div class="dir"><span class="l">A</span><b>Composer <span class="pill">Recommended</span></b><p>One small dialog that starts with a prompt box, like a chat composer. Kind (or let the agent choose), folder and agent sit in a row of pills under it. A second tab, <b>Start blank</b>, gives name, kind and template. Fastest path is: type, press ⌘↩.</p></div>
+  <div class="dir"><span class="l">B</span><b>Gallery</b><p>A bigger dialog. Pick the kind on the left, then a starting point on the right: Ask an agent, Blank, or a template. Feels like a template chooser in Keynote or Figma. Best for discovering kinds, slower for the everyday case.</p></div>
+  <div class="dir"><span class="l">C</span><b>In place</b><p>No dialog. New exhibit turns the main card into a start page: an editable title, the agent composer, and blank kinds below. Nothing is written until you pick something.</p></div>
+  <h3>Shared by all three</h3>
+  <ul>
+    <li><b>Where:</b> defaults to the sidebar's scope card, or the repo of the open exhibit when it shows All exhibits. Saves to <code>exhibits/&lt;name&gt;/</code> in that repo, or the home store for Loose.</li>
+    <li><b>Ask an agent:</b> starts the agent you pick in that folder, in a new terminal window, with your prompt, the same way the <b>No agent</b> chip's Start does. Folder profile rules apply. The new row shows a spinner, the card shows progress, and the agent becomes the exhibit's owner, so comments go to it.</li>
+    <li><b>Blank:</b> writes exhibit.json and a starter file for the kind (index.md, canvas.json, slides.md, drawing.svg or part.py) and opens it.</li>
+    <li><b>Elsewhere:</b> an empty repo shows the composer as its empty state, and ⌘K offers “Ask Claude Code to make …” and “New exhibit…” under what you typed.</li>
+    <li><b>CLI parity:</b> <code>arteffect new [name] --kind board --in . [--ask "…" --agent codex]</code>.</li>
+  </ul>
+</div>
+<div>
+  <h3 style="margin-top:0">Questions for you</h3>
+  <ul class="q">
+    <li><b>Which direction?</b> I'd go with A: most new exhibits will come from an agent, and A makes that one box and ⌘↩.</li>
+    <li><b>Ask first or blank first?</b> A opens on Ask an agent. Should it remember the last tab you used?</li>
+    <li><b>Templates:</b> worth having at launch (Spec, Three directions, Pitch…), or ship Blank only and add them later?</li>
+    <li><b>Agent runs where?</b> A new visible terminal window (like Start today), or in the background with the viewer showing progress?</li>
+    <li><b>Name:</b> let the agent name it from the prompt (shown), or always ask for a name?</li>
+    <li><b>Shortcut:</b> ⌘N for New exhibit in the Mac app?</li>
+  </ul>
+  <h3>Boards</h3>
+  <ul>
+    <li><b>Three directions:</b> A, B and C, each a working window.</li>
+    <li><b>A · details:</b> A in dark, plus an empty repo and ⌘K.</li>
+  </ul>
+</div>
+</div></body></html>
