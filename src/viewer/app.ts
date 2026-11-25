@@ -2,6 +2,7 @@
 import { ONBOARDING_CSS, ONBOARDING_HTML, ONBOARDING_JS } from './onboarding.js';
 import { LAST_PAGE_JS } from './last-page.js';
 import { ORDER_JS } from './order.js';
+import { NEW_CSS, NEW_JS } from './create.js';
 
 export const APP_HTML = /* html */ `<!doctype html>
 <html lang="en">
@@ -1070,6 +1071,7 @@ export const APP_HTML = /* html */ `<!doctype html>
     .isles, .isl, .isl.enter, .dock .thumb, .dock .m, .stage, .body > .fb, .cv > .fb, .xind, .xtab, .xtab .x, .xtab .ti, ul.list a, .gh, .gh .gn .chev svg, .gh .gn, .gh .cnt, .gh .br, .gb, ul.list li, ul.list a .rpin, .scope, .sact, .conn, [data-tip]::after { transition: none !important; animation: none !important; }
   }
 ${ONBOARDING_CSS}
+${NEW_CSS}
 </style>
 </head>
 <body>
@@ -1086,6 +1088,7 @@ ${ONBOARDING_CSS}
   <div class="sscope" id="sscope" hidden>
     <button class="scope" id="scopeBtn" aria-haspopup="menu" aria-expanded="false"><span class="rp" id="scopeIcon"></span><span class="st"><span class="t" id="scopeName">All exhibits</span><span class="s" id="scopeSub" hidden></span></span><span class="ud"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 9l4-4 4 4M8 15l4 4 4-4"/></svg></span></button>
   </div>
+  <button class="sact nx-newb" data-new aria-label="New exhibit"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h8"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg><span>New exhibit</span></button>
   <button class="sact" data-find aria-label="Search exhibits"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></svg><span>Search</span></button>
   <ul class="list" id="list"></ul>
   <div class="sfoot">
@@ -1101,6 +1104,7 @@ ${ONBOARDING_HTML}
 <script>
 ${ORDER_JS}
 ${LAST_PAGE_JS}
+${NEW_JS}
 const I = {
   back: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>',
   down: '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>',
@@ -1551,7 +1555,8 @@ function row(a) {
   const title = typeLabel(a) + (away ? ' · in your home folder, not in ' + repoName(a.madeIn) : '');
   const pinned = prefs.pinned.includes(a.id);
   // title="" keeps the row's own tooltip off the pin button, which has its own.
-  return '<li><a href="#/' + esc(a.id) + '" data-id="' + esc(a.id) + '" draggable="false" aria-current="' + (a.id === state.current) + '" title="' + esc(title) + '"' + (away ? ' class="away"' : '') + '><span class="ti">' + (TYPE_ICON[a.type] || '') + '</span><span class="name">' + esc(a.name) + '</span>' +
+  const cls = [away ? 'away' : '', a.nx ? 'nx-pending' : ''].filter(Boolean).join(' ');
+  return '<li><a href="#/' + esc(a.id) + '" data-id="' + esc(a.id) + '" draggable="false" aria-current="' + (a.id === state.current) + '" title="' + esc(a.nx ? 'Being made by ' + nxAgentName(a.nx.agent) : title) + '"' + (cls ? ' class="' + cls + '"' : '') + '><span class="ti">' + (TYPE_ICON[a.type] || '') + '</span><span class="name">' + esc(a.name) + '</span>' + nxMark(a.id) +
     '<button class="rpin tip-l" data-pin="' + esc(a.id) + '" aria-label="' + (pinned ? 'Unpin ' : 'Pin ') + esc(a.name) + '" data-tip="' + (pinned ? 'Unpin' : 'Pin') + '" title="">' + (pinned ? I.pinned : I.pin) + '</button></a></li>';
 }
 /** Long groups show their first rows and a "Show N more" row, until it's clicked (remembered per group). */
@@ -1587,7 +1592,8 @@ function sideRows() {
   return Array.from(document.querySelectorAll('#list a[href^="#/"]')).filter((a) => !a.closest('.grp.shut'));
 }
 function paintList() {
-  const items = visible();
+  const q = state.q.toLowerCase();
+  const items = nxRows().filter((a) => !q || a.name.toLowerCase().includes(q)).concat(visible());
   const list = $('#list');
   closeRowMenu();
   delete list.dataset.g;
@@ -2144,6 +2150,7 @@ function togglePicker(on) {
       : '<div class="fpick still" aria-hidden="true"></div>' + (tabs.length && tabs.length < items.length
         ? '<div class="fh" role="presentation">Tabs</div>' + rows(0, tabs.length) + '<div class="fh" role="presentation">Library</div>' + rows(tabs.length, items.length)
         : rows(0, items.length, true));
+    list.insertAdjacentHTML('beforeend', nxFinderRows(q.value.trim()));
     list.scrollTop = 0;
     pick(true);
   };
@@ -2174,15 +2181,15 @@ function togglePicker(on) {
     const at = e.clientX + ',' + e.clientY;
     if (at === last) return;
     last = at;
-    const b = e.target.closest('.fi');
+    const b = e.target.closest('.fi:not(.nxf)');
     if (b && Number(b.dataset.i) !== finder.sel) move(Number(b.dataset.i) - finder.sel, false);
   };
-  list.onclick = (e) => { const b = e.target.closest('.fi'); if (b) choose(Number(b.dataset.i)); };
+  list.onclick = (e) => { const n = e.target.closest('.nxf'); if (n) return nxFinderPick(n, q.value.trim()); const b = e.target.closest('.fi'); if (b) choose(Number(b.dataset.i)); };
   q.oninput = () => { finder.sel = 0; paint(); };
   q.onkeydown = (e) => {
     if (e.key === 'ArrowDown' || (e.ctrlKey && e.key === 'n')) { e.preventDefault(); move(1); }
     else if (e.key === 'ArrowUp' || (e.ctrlKey && e.key === 'p')) { e.preventDefault(); move(-1); }
-    else if (e.key === 'Enter') { e.preventDefault(); choose(finder.sel); }
+    else if (e.key === 'Enter') { e.preventDefault(); if (!finder.items.length && q.value.trim()) { const n = list.querySelector('[data-nx-ask]') || list.querySelector('[data-nx-new]'); if (n) nxFinderPick(n, q.value.trim()); } else choose(finder.sel); }
   };
   paint();
   q.focus();
@@ -2772,8 +2779,9 @@ function readOnly() { return !!state.version && state.version !== state.detail.v
 async function select(id, version, tab) {
   const from = state.current;
   if (id !== state.current) { if (state.presenting) { state.presenting = false; document.body.classList.remove('presenting'); } state.deckAt = 0; state.openThread = null; cv.pop = null; state.edit = null; state.pdf = null; state.onEx = null; if (cv.menu === 'agents') cv.menu = null; }
+  if (id && id.startsWith('new:')) { const r = nxReqFor(id); if (r && r.exhibit) { id = r.exhibit.id; history.replaceState(null, '', '#/' + id); } }
   state.current = id;
-  if (id && !prefs.open.includes(id)) {
+  if (id && !id.startsWith('new:') && !prefs.open.includes(id)) {
     const at = prefs.open.indexOf(from);
     prefs.open.splice(at < 0 ? prefs.open.length : at + 1, 0, id);
     savePrefs();
@@ -2784,6 +2792,7 @@ async function select(id, version, tab) {
   // A newly opened exhibit's row scrolls into the sidebar's view (search can open one far down the list).
   if (id && id !== from) { const r = document.querySelector('#list a[aria-current="true"]'); if (r) r.scrollIntoView({ block: 'nearest' }); }
   if (!id) { state.detail = null; return renderEmpty(); }
+  if (nxPaint()) return;
   try {
     const t = performance.now();
     state.detail = await api(detailUrl());
@@ -2795,7 +2804,11 @@ async function select(id, version, tab) {
     return;
   }
   state.diffFor = state.version || state.detail.version;
+  // A finished exhibit asked for from here, opened for the first time: reveal it, and its dot goes.
+  const nr = nxReqFor(id);
+  if (nr && nr.done) { NX.revealed.add(id); post('/api/new/' + nr.key + '/seen', {}).then((o) => nxTake(o.requests || [])).catch(() => {}); }
   render();
+  nxReveal();
   loadExAgents();
 }
 
@@ -2810,6 +2823,7 @@ async function openSetup(page) {
 function renderEmpty() {
   paintTabs();
   writeHash();
+  if (nxEmpty()) return;
   $('#main').innerHTML = '<div class="card">' + (state.exhibits.length
     ? '<div class="empty"><h2>Pick an exhibit</h2><p>Choose one from the list to see it, its history and its comments.</p></div>'
     : '<div class="empty"><h2>No exhibits yet</h2><p>Ask a connected agent to make something, like "make an exhibit that explains this repo". It shows up here as soon as it exists.</p><button class="ob-btn2" type="button" data-emptysetup>Connect agents</button></div>') + '</div>';
@@ -5023,6 +5037,8 @@ function onDouble(e) {
 async function refresh(ids) {
   const before = new Set(state.exhibits.map((a) => a.id));
   await loadList();
+  if (NX.reqs.some((r) => !r.done)) nxLoad();
+  if (nxPaint()) return;
   const added = state.exhibits.find((a) => !before.has(a.id));
   if (!state.current && added) return select(added.id);
   if (!state.current) return renderEmpty();
@@ -5155,6 +5171,7 @@ $('#addTab').onclick = () => togglePicker(true);
 $('#addTab').dataset.tip = 'Open an exhibit   ' + MOD + 'K';
 document.querySelectorAll('#top [data-find]').forEach((b) => (b.dataset.tip = 'Search   ' + MOD + 'K'));
 document.querySelectorAll('[data-find]').forEach((b) => (b.onclick = () => togglePicker(true)));
+document.querySelectorAll('[data-new]').forEach((b) => (b.onclick = () => nxOpen()));
 document.querySelectorAll('[data-settings]').forEach((b) => (b.onclick = () => openSettings()));
 
 window.addEventListener('hashchange', () => { const h = readHash(); if (h.id !== state.current || h.version !== state.version || h.tab !== state.tab) select(h.id, h.version, h.tab); });
@@ -5435,6 +5452,7 @@ ${ONBOARDING_JS}
   applyLayout();
   await maybeOnboard();
   await loadList();
+  await nxLoad();
   try { state.agents = (await api('/api/presence')).agents; } catch {}
   const h = readHash();
   // With tabs along the top, come back to the last open tab.

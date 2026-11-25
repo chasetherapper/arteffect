@@ -100,6 +100,7 @@ Usage:
                                      Make an exhibit from local files (a folder adds its files). --source names
                                      the script a CAD model is built from; the model is built if it's missing.
                                      A retried create with the same --idempotency-key returns the first exhibit
+  arteffect new done <key>             Say a new exhibit someone asked for in the viewer is finished (its key is in the request)
   arteffect build <id> [--source f] [--python p] [--summary s]
                                      Re-run a CAD exhibit's source script (CadQuery .py or OpenSCAD .scad) and
                                      save the model it exports as a new version
@@ -516,6 +517,14 @@ async function main(argv: string[]) {
   };
 
   switch (cmd) {
+    case 'new': {
+      if (rest[0] !== 'done' || !rest[1]) throw usage('Usage: arteffect new done <key> (the key is in the prompt you were started with)');
+      const { readRequest, saveRequest } = await import('./requests.js');
+      const r = readRequest(ws.home.root, rest[1]);
+      if (!r) throw usage(`No new exhibit is waiting on ${rest[1]}. It may already be done and opened.`);
+      saveRequest(ws.home.root, { ...r, doneAt: new Date().toISOString() });
+      return console.log('Marked it finished. The viewer shows it as ready.');
+    }
     case 'ls': {
       const filter = listFilterFrom(values, rest.length ? rest.join(' ') : undefined);
       const items = await ws.list(filter);
@@ -1068,7 +1077,7 @@ async function readStdin(): Promise<string> {
   return s;
 }
 
-const COMMANDS = ['setup', 'doctor', 'version', 'kinds', 'init', 'mcp', 'dev', 'ls', 'show', 'create', 'build', 'write', 'edit', 'set', 'export', 'check', 'log', 'diff', 'revert', 'move', 'history', 'migrate', 'feedback', 'comment', 'board', 'hooks', 'hook', 'watch', 'tail', 'perf'];
+const COMMANDS = ['new', 'setup', 'doctor', 'version', 'kinds', 'init', 'mcp', 'dev', 'ls', 'show', 'create', 'build', 'write', 'edit', 'set', 'export', 'check', 'log', 'diff', 'revert', 'move', 'history', 'migrate', 'feedback', 'comment', 'board', 'hooks', 'hook', 'watch', 'tail', 'perf'];
 
 function unknownCommand(cmd: string): ArteffectError {
   const near = closest(cmd, COMMANDS);
