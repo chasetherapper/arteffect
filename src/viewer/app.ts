@@ -2912,6 +2912,10 @@ function deckCounts() {
   return c;
 }
 /** Pages (and any source view) sit on a sheet that scrolls; pictures, 3D and boards fill the card. */
+/** A Markdown deck shown as slides, where the pencil edits text on the slide itself. */
+function deckText() {
+  return isDeck() && /[.](md|markdown)$/i.test(state.detail.manifest.entry);
+}
 /** A deck showing its slides.md / slides.html text. */
 function deckSource() {
   return !!state.detail && state.detail.manifest.type === 'slides' && state.view.deck === 'source';
@@ -3019,7 +3023,7 @@ function modes() {
   const model = t === 'cad' && !codeShown();
   const p = isPicture() ? [J.hand, 'Pan'] : model ? [J.orbit, 'Orbit'] : [J.pointer, 'Pointer'];
   const out = [['pointer', p[0], p[1], 'V'], ['comment', J.comment, model ? 'Comment on a face or edge' : codeShown() ? 'Comment on a line' : 'Comment', 'C']];
-  if (caps().handEdit) out.push(['edit', J.pencil, state.detail.manifest.type === 'data' && state.view.data !== 'raw' ? 'Edit table' : 'Edit source', 'E']);
+  if (caps().handEdit) out.push(['edit', J.pencil, state.detail.manifest.type === 'data' && state.view.data !== 'raw' ? 'Edit table' : deckText() ? 'Edit text' : 'Edit source', 'E']);
   return out;
 }
 function activeMode() { return isCanvas() ? cv.tool : state.picking ? 'comment' : 'pointer'; }
@@ -3089,6 +3093,11 @@ async function startEdit() {
   try { src = await api('/api/exhibits/' + encodeURIComponent(state.current) + '/source'); } catch (err) { return toast('Could not open the source: ' + err.message); }
   setPicking(false);
   state.edit = { text: src.content, orig: src.content, base: src.version, conflict: null, saving: false, discard: false };
+  // A Markdown deck is edited on its slides: typed changes are written back into slides.md.
+  if (deckText()) {
+    Object.assign(state.edit, { slides: true, edits: {} });
+    if (state.view.deck === 'grid') state.view.deck = 'slide';
+  }
   // A data exhibit that reads as a table is edited cell by cell (unless Raw is shown).
   if (src.table && state.view.data !== 'raw') {
     const rows = tableEditRows(src.table);
@@ -3113,7 +3122,9 @@ async function saveEdit(force) {
   e.saving = true;
   repaintBar();
   const baseVersion = force ? e.conflict.latest : e.base;
-  const r = e.rows
+  const r = e.slides
+    ? await fetch('/api/exhibits/' + encodeURIComponent(state.current) + '/slide-text', { method: 'POST', headers: { 'content-type': 'application/json', 'x-arteffect': '1' }, body: JSON.stringify({ edits: Object.values(e.edits).filter((x) => x.text !== x.old), baseVersion }) })
+    : e.rows
     ? await fetch('/api/exhibits/' + encodeURIComponent(state.current) + '/table', { method: 'POST', headers: { 'content-type': 'application/json', 'x-arteffect': '1' }, body: JSON.stringify({ rows: e.rows, baseVersion }) })
     : await fetch('/api/exhibits/' + encodeURIComponent(state.current) + '/source', { method: 'POST', headers: { 'content-type': 'application/json', 'x-arteffect': '1' }, body: JSON.stringify({ content: e.text, baseVersion }) });
   const out = await r.json().catch(() => ({}));
@@ -3127,7 +3138,7 @@ async function saveEdit(force) {
 }
 /** Rows of a table being edited: each remembers which row of the file it came from. */
 function tableEditRows(t) { return t.rows.map((cells, i) => ({ from: i, cells: t.head.map((_, c) => cells[c] == null ? '' : String(cells[c])) })); }
-function editDirty(e) { return e.rows ? JSON.stringify(e.rows) !== e.orig : e.text !== e.orig; }
+function editDirty(e) { return e.slides ? Object.values(e.edits).some((x) => x.text !== x.old) : e.rows ? JSON.stringify(e.rows) !== e.orig : e.text !== e.orig; }
 function gridHtml() {
   const e = state.edit;
   const th = e.head.map((h) => '<th scope="col">' + esc(h) + '</th>').join('');
@@ -3182,6 +3193,7 @@ function wireGrid() {
 }
 function wireEditor() {
   if (state.edit && state.edit.rows) return wireGrid();
+  if (state.edit && state.edit.slides) return;
   const ta = $('#src');
   if (!ta || !state.edit) return;
   ta.value = state.edit.text;
@@ -3238,6 +3250,7 @@ function wireBar() {
   bar.querySelectorAll('[data-edkeep]').forEach((b) => (b.onclick = () => saveEdit(true)));
   bar.querySelectorAll('[data-edtheirs]').forEach((b) => (b.onclick = () => {
     const e = state.edit;
+    if (e.slides) { state.edit = null; refresh([]).then(render); return; }
     if (e.rows && e.conflict.table) { e.head = e.conflict.table.head; e.rows = tableEditRows(e.conflict.table); e.orig = JSON.stringify(e.rows); }
     else { e.rows = null; e.text = e.orig = e.conflict.content; }
     e.base = e.conflict.latest; e.conflict = null; render();
@@ -3298,6 +3311,8 @@ function render() {
     $('#main').innerHTML = '<div class="card">' +
       '<div class="body' + (state.tab === 'history' ? ' hist' : '') + (state.tab === 'comments' ? ' fbon' : '') + '" id="body">' + (state.tab === 'history'
         ? '<ul class="versions" id="versions"></ul><div class="diffpane" id="diffpane"></div>'
+        : state.edit && state.edit.slides
+        ? '<div class="stage w-desktop"><iframe class="page" id="frame" title="' + esc(m.name) + '" sandbox="allow-scripts allow-popups allow-forms" src="' + frameSrc() + frameQuery() + '&textedit=1"></iframe></div>'
         : state.edit && state.edit.rows
         ? '<div class="editor"><div class="grid" id="grid">' + gridHtml() + '</div></div>'
         : state.edit
@@ -5260,6 +5275,15 @@ window.addEventListener('message', (e) => {
     return paintPdfPages();
   }
   if (m.type === 'deck-exit' && frame.id === 'frame') return setPresenting(false);
+  if (m.type === 'deck-text' && frame.id === 'frame' && state.edit && state.edit.slides && typeof m.old === 'string' && typeof m.text === 'string') {
+    const e = state.edit, was = editDirty(e), key = m.slide + ':' + (m.nth || 0) + ':' + m.old;
+    e.edits[key] = { slide: Number(m.slide), nth: Number(m.nth) || 0, old: m.old, text: m.text };
+    e.discard = false;
+    if (was !== editDirty(e)) repaintBar();
+    return;
+  }
+  if (m.type === 'deck-save' && frame.id === 'frame' && state.edit) return saveEdit(false);
+  if (m.type === 'deck-done' && frame.id === 'frame' && state.edit) { const c = document.querySelector('[data-edcancel]'); if (c) c.click(); return; }
   if (m.type === 'deck-at' && frame.id === 'frame') { state.deckAt = Number(m.slide) || 0; return; }
   if (m.type === 'deck-mode' && frame.id === 'frame' && isDeck() && (m.mode === 'slide' || m.mode === 'grid') && state.view.deck !== m.mode) {
     state.view.deck = m.mode;

@@ -124,6 +124,9 @@ html.af-deck.af-present, html.af-deck.af-present body { background: #000 !import
 }
 @media (prefers-color-scheme: dark) { html.af-deck:not(.af-present):not(.af-grid) .af-slide, html.af-grid .af-slide:not(.af-cur) { box-shadow: 0 0 0 calc(1px / var(--af-k, 1)) rgb(255 255 255/14%), 0 40px 120px -40px rgb(0 0 0/60%); } }
 html.af-present .af-slide { border-radius: 0; box-shadow: none; }
+html.af-textedit [data-af-edit] { outline: none; border-radius: 6px; cursor: text; transition: box-shadow 120ms; }
+html.af-textedit [data-af-edit]:hover { box-shadow: 0 0 0 6px rgb(79 91 213/16%); }
+html.af-textedit [data-af-edit]:focus { box-shadow: 0 0 0 6px rgb(79 91 213/42%); }
 html.af-grid .af-slide { cursor: pointer; }
 html.af-grid .af-slide.af-cur { box-shadow: 0 0 0 calc(2px / var(--af-k, .15)) var(--af-acc), 0 40px 120px -40px rgb(30 40 60/30%); }
 .af-slide aside.notes { display: none !important; }
@@ -323,6 +326,43 @@ const RUNTIME_SCRIPT = String.raw`(() => {
     else if (k === 'Home') { e.preventDefault(); go(1); }
     else if (k === 'End') { e.preventDefault(); go(slides.length); }
   });
+  // Text editing (Edit text in the viewer, Markdown decks only): headings, paragraphs, list
+  // items and table cells take typing; each change goes to the viewer with the text the
+  // element showed, which the server finds again in slides.md.
+  if (q.get('textedit') === '1' && slides.every((s) => s.hasAttribute('data-slide'))) {
+    root.classList.add('af-textedit');
+    const flat = (t) => t.replace(/\s+/g, ' ').trim();
+    slides.forEach((s, i) => {
+      const seen = {};
+      for (const el of s.querySelectorAll('h1, h2, h3, h4, h5, h6, p, li, th, td')) {
+        if (el.closest('aside.notes')) continue;
+        if (el.tagName === 'LI' && el.querySelector('p, ul, ol, blockquote, pre, table')) {
+          continue;
+        }
+        const was = flat(el.textContent || '');
+        if (!was) continue;
+        const nth = seen[was] = (seen[was] === undefined ? 0 : seen[was] + 1);
+        try { el.contentEditable = 'plaintext-only'; } catch {}
+        if (el.contentEditable !== 'plaintext-only') el.contentEditable = 'true';
+        el.spellcheck = true;
+        el.setAttribute('data-af-edit', '');
+        el.addEventListener('input', () => say({ type: 'deck-text', slide: i + 1, old: was, nth, text: flat(el.textContent || '') }));
+        el.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter' || e.key === 'Escape') { e.preventDefault(); el.blur(); }
+          if ((e.metaKey || e.ctrlKey) && (e.key === 's' || e.key === 'S')) { e.preventDefault(); say({ type: 'deck-save' }); }
+        });
+        el.addEventListener('paste', (e) => {
+          e.preventDefault();
+          const t = (e.clipboardData && e.clipboardData.getData('text/plain') || '').replace(/\s+/g, ' ');
+          document.execCommand('insertText', false, t);
+        });
+      }
+    });
+    window.addEventListener('keydown', (e) => {
+      if ((e.metaKey || e.ctrlKey) && (e.key === 's' || e.key === 'S')) { e.preventDefault(); say({ type: 'deck-save' }); }
+      else if (e.key === 'Escape' && !(e.target && e.target.isContentEditable)) say({ type: 'deck-done' });
+    });
+  }
   addEventListener('resize', layout);
   layout();
   report();
@@ -331,3 +371,241 @@ const RUNTIME_SCRIPT = String.raw`(() => {
 })();`;
 
 export const DECK_RUNTIME = `<style data-arteffect-ui>${RUNTIME_STYLE}</style><script>${RUNTIME_SCRIPT}</script>`;
+
+/** One change made by typing on a slide: the text an element showed, which of the same-text elements on that slide it was, and its new text. */
+export interface DeckTextEdit {
+  slide: number;
+  old: string;
+  nth?: number;
+  text: string;
+}
+
+/** A run of slides.md that shows as one editable piece of text (a heading, paragraph, list item or table cell). */
+interface TextUnit { spans: [number, number][]; cell: boolean }
+interface Ch { c: string; i: number }
+
+const norm = (s: string) => s.replace(/\s+/g, ' ').trim();
+
+/** Where each slide's text (above its notes) sits in the source, matching splitMarkdownDeck. */
+function slideBodies(source: string): [number, number][] {
+  const lines = source.split('\n');
+  const starts: number[] = [];
+  let at = 0;
+  for (const l of lines) { starts.push(at); at += l.length + 1; }
+  let first = 0;
+  if (lines[0]?.trim() === '---') {
+    const end = lines.findIndex((l, i) => i > 0 && l.trim() === '---');
+    if (end > 0 && lines.slice(1, end).every((l) => /^\s*[\w-]+\s*:/.test(l) || !l.trim())) first = end + 1;
+  }
+  const chunks: [number, number][] = [];
+  let open = starts[first] ?? source.length, fence = '';
+  for (let n = first; n < lines.length; n++) {
+    const line = lines[n];
+    const f = line.match(/^\s*(`{3,}|~{3,})/);
+    if (f) fence = fence ? (line.trim().startsWith(fence) ? '' : fence) : f[1];
+    if (!fence && /^\s*---\s*$/.test(line)) { chunks.push([open, starts[n]]); open = starts[n] + line.length + 1; }
+  }
+  chunks.push([open, source.length]);
+  const kept = chunks.filter(([a, b], i, all) => source.slice(a, b).trim() || all.length === 1);
+  return kept.map(([a, b]) => {
+    const note = source.slice(a, b).search(/^Note:/im);
+    return [a, note < 0 ? b : a + note];
+  });
+}
+
+/** Cells of a table line, as source ranges (pipes escaped with \ stay in the cell). */
+function cellSpans(line: string, base: number): [number, number][] {
+  const cuts: number[] = [];
+  for (let i = 0; i < line.length; i++) {
+    if (line[i] === '\\') { i++; continue; }
+    if (line[i] === '|') cuts.push(i);
+  }
+  const bounds = [-1, ...cuts, line.length];
+  const out: [number, number][] = [];
+  for (let k = 0; k + 1 < bounds.length; k++) {
+    let a = bounds[k] + 1, b = bounds[k + 1];
+    const raw = line.slice(a, b);
+    if (!raw.trim() && (k === 0 || k === bounds.length - 2)) continue;
+    while (a < b && /\s/.test(line[a])) a++;
+    while (b > a && /\s/.test(line[b - 1])) b--;
+    out.push([base + a, base + b]);
+  }
+  return out;
+}
+
+/** Every editable piece of text in one slide's body, in source order. */
+function textUnits(source: string, from: number, to: number): TextUnit[] {
+  const units: TextUnit[] = [];
+  const body = source.slice(from, to);
+  const tokens = marked.lexer(body);
+  let cursor = 0;
+  const locate = (raw: string, within: [number, number]) => {
+    const at = body.indexOf(raw, Math.max(cursor, within[0]));
+    return at < 0 || at > within[1] ? -1 : at;
+  };
+  const lineUnits = (a: number, b: number, strip: RegExp, cell = false) => {
+    const spans: [number, number][] = [];
+    let p = a;
+    for (const line of body.slice(a, b).split('\n')) {
+      const m = line.match(strip);
+      let s = p + (m ? m[0].length : 0), e = p + line.length;
+      while (e > s && /\s/.test(body[e - 1])) e--;
+      if (e > s) spans.push([from + s, from + e]);
+      p += line.length + 1;
+    }
+    if (spans.length) units.push({ spans, cell });
+  };
+  const walk = (list: any[], within: [number, number]) => {
+    for (const t of list) {
+      const at = locate(t.raw, within);
+      if (at < 0) continue;
+      const end = at + t.raw.length;
+      if (t.type === 'heading') {
+        const first = t.raw.split('\n')[0];
+        const atx = first.match(/^ {0,3}#{1,6}[ \t]*/);
+        let a = at + (atx ? atx[0].length : 0), b = at + first.length;
+        const close = body.slice(a, b).match(/[ \t]+#+[ \t]*$|[ \t]+$/);
+        if (close) b -= close[0].length;
+        if (b > a) units.push({ spans: [[from + a, from + b]], cell: false });
+      } else if (t.type === 'paragraph') {
+        lineUnits(at, end, /^ {0,3}/);
+      } else if (t.type === 'blockquote') {
+        lineUnits(at, end, /^ {0,3}> ?/);
+      } else if (t.type === 'list') {
+        let c = at;
+        for (const item of t.items) {
+          const ia = body.indexOf(item.raw, c);
+          if (ia < 0) continue;
+          const ie = ia + item.raw.length;
+          const marker = body.slice(ia, ie).match(/^ *([-*+]|\d{1,9}[.)])[ \t]+(\[[ xX]\][ \t]+)?/);
+          const nested = (item.tokens || []).find((x: any) => x.type === 'list');
+          const ne = nested ? body.indexOf(nested.raw, ia) : -1;
+          lineUnits(ia + (marker ? marker[0].length : 0), ne > ia ? ne : ie, /^ */);
+          if (nested && ne > ia) { cursor = ne; walk([nested], [ne, ie]); }
+          c = ie;
+        }
+      } else if (t.type === 'table') {
+        let p = at;
+        t.raw.split('\n').forEach((line: string, n: number) => {
+          if (n !== 1 && line.trim()) for (const s of cellSpans(line, from + p)) units.push({ spans: [s], cell: true });
+          p += line.length + 1;
+        });
+      }
+      cursor = end;
+    }
+  };
+  walk(tokens, [0, body.length]);
+  return units;
+}
+
+/** What a unit shows as text, with the source position of each character shown. */
+function shown(source: string, u: TextUnit): Ch[] {
+  const cs: Ch[] = [];
+  u.spans.forEach(([a, b], n) => {
+    if (n) cs.push({ c: '\n', i: a });
+    for (let i = a; i < b; i++) cs.push({ c: source[i], i });
+  });
+  const out: Ch[] = [];
+  const word = (x?: string) => !!x && /[\p{L}\p{N}]/u.test(x);
+  const skipTo = new Map<number, number>();
+  for (let k = 0; k < cs.length; k++) {
+    const to = skipTo.get(k);
+    if (to !== undefined) { k = to; continue; }
+    const c = cs[k].c, rest = () => cs.slice(k).map((x) => x.c).join('');
+    if (c === '\\' && k + 1 < cs.length && /[!-/:-@[-`{-~]/.test(cs[k + 1].c)) { out.push(cs[k + 1]); k++; continue; }
+    if (c === '`') {
+      let r = 1;
+      while (cs[k + r]?.c === '`') r++;
+      const tick = '`'.repeat(r), s = rest();
+      const close = s.indexOf(tick, r);
+      if (close > 0) { for (let j = k + r; j < k + close; j++) out.push(cs[j]); k += close + r - 1; continue; }
+      for (let j = 0; j < r; j++) out.push(cs[k + j]);
+      k += r - 1;
+      continue;
+    }
+    if (c === '!' && cs[k + 1]?.c === '[') {
+      const m = rest().match(/^!\[[^\]]*\]\([^)]*\)/);
+      if (m) { k += m[0].length - 1; continue; }
+    }
+    if (c === '[') {
+      const m = rest().match(/^\[((?:\\.|[^\]\\])*)\]\([^)]*\)/);
+      if (m) { const close = k + 1 + m[1].length; skipTo.set(close, k + m[0].length - 1); continue; }
+    }
+    if (c === '<') {
+      const m = rest().match(/^<\/?[A-Za-z][^>]*>/);
+      if (m) { k += m[0].length - 1; continue; }
+    }
+    if (c === '&') {
+      const m = rest().match(/^&(amp|lt|gt|quot|#39|nbsp);/);
+      if (m) { out.push({ c: ({ amp: '&', lt: '<', gt: '>', quot: '"', '#39': "'", nbsp: ' ' } as Record<string, string>)[m[1]], i: cs[k].i }); k += m[0].length - 1; continue; }
+    }
+    if (c === '*' || (c === '~' && cs[k + 1]?.c === '~')) { while (cs[k + 1]?.c === c) k++; continue; }
+    if (c === '_') {
+      let e = k;
+      while (cs[e + 1]?.c === '_') e++;
+      if (word(cs[k - 1]?.c) && word(cs[e + 1]?.c)) { for (let j = k; j <= e; j++) out.push(cs[j]); }
+      k = e;
+      continue;
+    }
+    out.push(cs[k]);
+  }
+  // Collapse runs of space the way the page shows them, and trim the ends.
+  const flat: Ch[] = [];
+  for (const ch of out) {
+    if (/\s/.test(ch.c)) { if (flat.length && flat[flat.length - 1].c !== ' ') flat.push({ c: ' ', i: ch.i }); continue; }
+    flat.push(ch);
+  }
+  if (flat.length && flat[flat.length - 1].c === ' ') flat.pop();
+  return flat;
+}
+
+/** Typed text as Markdown that shows exactly that text. */
+function escapeTyped(s: string, cell: boolean): string {
+  return s.replace(/\s+/g, ' ').replace(/[\\`*[\]<]|_(?![\p{L}\p{N}])|(?<![\p{L}\p{N}])_/gu, (c) => '\\' + c).replace(/\|/g, cell ? '\\|' : '|');
+}
+
+/** The runs that differ between two texts, word by word: [where in the old text, how many characters go, what goes in]. */
+function hunks(old: string, text: string): [number, number, string][] {
+  const split = (s: string) => s.match(/\s+|[\p{L}\p{N}]+|[^\s\p{L}\p{N}]/gu) || [];
+  const x = split(old), y = split(text);
+  if (x.length * y.length > 250000) return [[0, old.length, text]];
+  const L = Array.from({ length: x.length + 1 }, () => new Array<number>(y.length + 1).fill(0));
+  for (let i = x.length - 1; i >= 0; i--) for (let j = y.length - 1; j >= 0; j--) L[i][j] = x[i] === y[j] ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1]);
+  const out: [number, number, string][] = [];
+  let i = 0, j = 0, at = 0, cur: [number, number, string] | null = null;
+  const flush = () => { if (cur) out.push(cur); cur = null; };
+  while (i < x.length || j < y.length) {
+    if (i < x.length && j < y.length && x[i] === y[j]) { flush(); at += x[i].length; i++; j++; continue; }
+    if (!cur) cur = [at, 0, ''];
+    if (j < y.length && (i >= x.length || L[i][j + 1] >= L[i + 1][j])) { cur[2] += y[j]; j++; }
+    else { cur[1] += x[i].length; at += x[i].length; i++; }
+  }
+  flush();
+  return out;
+}
+
+/**
+ * Writes text typed on a deck's slides back into slides.md. Each edit finds the heading,
+ * paragraph, list item or table cell on its slide that showed the old text and changes only
+ * the characters that differ, so bold, links and code around them stay as they were.
+ */
+export function editDeckText(source: string, edits: DeckTextEdit[]): string {
+  let src = source.replace(/\r\n?/g, '\n');
+  for (const e of edits) {
+    const old = norm(e.old), text = norm(e.text);
+    if (old === text) continue;
+    const body = slideBodies(src)[e.slide - 1];
+    if (!body) throw new Error(`There is no slide ${e.slide}`);
+    const hits = textUnits(src, body[0], body[1]).map((u) => ({ u, ch: shown(src, u) })).filter((x) => x.ch.map((c) => c.c).join('') === old);
+    const hit = hits[Math.min(e.nth ?? 0, hits.length - 1)];
+    if (!hit) throw new Error(`Couldn't find "${old.slice(0, 60)}" on slide ${e.slide}; edit it in Source instead`);
+    const ch = hit.ch;
+    // Apply each changed run from the end, so earlier positions stay put.
+    for (const [a, gone, put] of hunks(old, text).reverse()) {
+      const start = gone > 0 ? ch[a].i : a > 0 ? ch[a - 1].i + 1 : ch.length ? ch[0].i : hit.u.spans[0][0];
+      const end = gone > 0 ? ch[a + gone - 1].i + 1 : start;
+      src = src.slice(0, start) + escapeTyped(put, hit.u.cell) + src.slice(end);
+    }
+  }
+  return src;
+}

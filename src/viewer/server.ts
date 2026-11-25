@@ -4,7 +4,7 @@ import { unwatchFile, watch, watchFile, type FSWatcher } from 'node:fs';
 import { basename, join } from 'node:path';
 import type { AddressInfo } from 'node:net';
 import { marked } from 'marked';
-import { htmlDeckHtml, markdownDeckHtml } from './deck.js';
+import { editDeckText, htmlDeckHtml, markdownDeckHtml } from './deck.js';
 import { userInfo } from 'node:os';
 import { execFileSync } from 'node:child_process';
 import { addComment, checkType, decideThread, ProposalConflictError, requestRefresh, updateThread } from '../comments.js';
@@ -1326,6 +1326,35 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
         const next = await store.patch(id, {
           baseVersion: body.baseVersion,
           writes: [{ path, content: body.content }],
+          summary: typeof body.summary === 'string' && body.summary.trim() ? body.summary.trim().slice(0, 200) : `Edit ${path} by hand`,
+          provenance: { agent: `person:${person.name}`, task: 'Edited in the arteffect viewer' },
+        });
+        return json(res, 200, { version: next.version, changed: next.version !== snap.version });
+      } catch (err) {
+        if (err instanceof VersionConflictError) return json(res, 409, { error: 'conflict', latest: err.current.version, content: textOf(err.current.files[path]) });
+        throw err;
+      }
+    }
+
+    // A person typing on a Markdown deck's slides: each change is written back into slides.md
+    // where that text came from, and saved like a source edit.
+    const slideText = p.match(/^\/api\/exhibits\/([a-z0-9-]+)\/slide-text$/);
+    if (slideText) {
+      const id = slideText[1];
+      const store = workspace.storeFor(id);
+      const snap = await store.read(id);
+      const path = snap.manifest.entry;
+      if (snap.manifest.type !== 'slides' || !/\.(md|markdown)$/i.test(path)) return json(res, 400, { error: `${id} is not a Markdown deck` });
+      const edits = body.edits;
+      const valid = Array.isArray(edits) && edits.every((e: any) => e && Number.isInteger(e.slide) && e.slide > 0 && typeof e.old === 'string' && typeof e.text === 'string' && (e.nth === undefined || Number.isInteger(e.nth)));
+      if (!valid || typeof body.baseVersion !== 'string') return json(res, 400, { error: 'edits ([{ slide, old, nth?, text }]) and baseVersion are required' });
+      const current = body.baseVersion === snap.version ? snap : await store.read(id, body.baseVersion).catch(() => snap);
+      let content: string;
+      try { content = editDeckText(textOf(current.files[path]), edits); } catch (err) { return json(res, 400, { error: (err as Error).message }); }
+      try {
+        const next = await store.patch(id, {
+          baseVersion: body.baseVersion,
+          writes: [{ path, content }],
           summary: typeof body.summary === 'string' && body.summary.trim() ? body.summary.trim().slice(0, 200) : `Edit ${path} by hand`,
           provenance: { agent: `person:${person.name}`, task: 'Edited in the arteffect viewer' },
         });
