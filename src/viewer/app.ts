@@ -520,6 +520,11 @@ export const APP_HTML = /* html */ `<!doctype html>
   .stage iframe.page { flex: 1 1 auto; width: 100%; }
   .stage.w-tablet iframe.page { flex: 0 1 820px; box-shadow: var(--ring); }
   .stage.w-phone iframe.page { flex: 0 1 390px; box-shadow: var(--ring); }
+  /* A deck being presented: its frame covers the window (full screen where allowed) and shows one slide on black. */
+  body.presenting #frame { position: fixed !important; left: 0; top: 0; width: 100vw !important; height: 100vh !important; max-width: none !important; z-index: 2147483000; background: #000; border-radius: 0 !important; box-shadow: none !important; }
+  .tb.present { background: var(--ink); color: var(--on-ink); font-weight: 500; padding-left: 8px; }
+  .tb.present:hover { background: var(--ink); opacity: .88; }
+  .tb.present svg { color: var(--on-ink); }
 
   /* canvas */
   .cv { position: relative; flex: 1; min-width: 0; overflow: hidden; background: var(--bg); touch-action: none; -webkit-user-select: none; user-select: none; outline: none; }
@@ -1137,6 +1142,7 @@ const J = {
   chev: sv('<path d="M7 10l5 5 5-5"/>', 12),
   pointer: sv('<path d="M6 4l13 6.5-5.6 1.9L11.5 18z"/>', 18),
   comment: sv('<path d="M5 5.5h14a1 1 0 0 1 1 1V15a1 1 0 0 1-1 1H10l-4.5 3.5V16H5a1 1 0 0 1-1-1V6.5a1 1 0 0 1 1-1z"/>', 18),
+  present: sv('<path d="M8.5 6.5v11l9-5.5z" fill="currentColor" stroke="none"/>', 15),
   commentSm: sv('<path d="M5 5.5h14a1 1 0 0 1 1 1V15a1 1 0 0 1-1 1H10l-4.5 3.5V16H5a1 1 0 0 1-1-1V6.5a1 1 0 0 1 1-1z"/>', 15),
   pencil: sv('<path d="M5 19l1-4L16 5l3 3L9 18z"/><path d="M14 7l3 3"/>', 18),
   hand: sv('<path d="M8.5 12.5V6a1.5 1.5 0 0 1 3 0v5"/><path d="M11.5 10.5V4.8a1.5 1.5 0 0 1 3 0v5.7"/><path d="M14.5 10.5V6.3a1.5 1.5 0 0 1 3 0v7.2a6.5 6.5 0 0 1-6.5 6.5h-.6a5 5 0 0 1-4.2-2.3l-2.4-3.8a1.4 1.4 0 0 1 2.2-1.7l2 2"/>', 18),
@@ -1154,10 +1160,10 @@ const J = {
   fit: sv('<path d="M4.5 9V4.5H9M19.5 9V4.5H15M4.5 15v4.5H9M19.5 15v4.5H15"/>'),
   reset: sv('<path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3"/><path d="M4.5 4.5v4h4"/>'),
 };
-const TYPE = { html: 'HTML', markdown: 'Markdown', svg: 'SVG', data: 'Table', canvas: 'Board', cad: 'CAD', mermaid: 'Diagram', image: 'Image', pdf: 'PDF' };
+const TYPE = { html: 'HTML', markdown: 'Markdown', svg: 'SVG', data: 'Table', canvas: 'Board', cad: 'CAD', mermaid: 'Diagram', image: 'Image', pdf: 'PDF', slides: 'Deck' };
 /** What people can do with an exhibit, by kind (see src/kinds.ts). */
-const KIND = { page: 'Page', picture: 'Picture', '3d': '3D', board: 'Board' };
-const KIND_OF = { html: 'page', markdown: 'page', data: 'page', svg: 'picture', mermaid: 'picture', image: 'picture', pdf: 'picture', cad: '3d', canvas: 'board' };
+const KIND = { page: 'Page', picture: 'Picture', '3d': '3D', board: 'Board', deck: 'Deck' };
+const KIND_OF = { html: 'page', markdown: 'page', data: 'page', svg: 'picture', mermaid: 'picture', image: 'picture', pdf: 'picture', cad: '3d', canvas: 'board', slides: 'deck' };
 const kindOf = (a) => a.kind || KIND_OF[a.type] || 'page';
 /** "Picture · PDF": the kind first, then the file format. */
 const typeLabel = (a) => (KIND[kindOf(a)] || '') + (TYPE[a.type] && TYPE[a.type] !== KIND[kindOf(a)] ? ' · ' + TYPE[a.type] : '');
@@ -1173,10 +1179,13 @@ const TYPE_ICON = {
   cad: ti('<path d="M12 2l9 5v10l-9 5-9-5V7z"/><path d="M3 7l9 5 9-5M12 12v10"/>'),
   image: ti('<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 17l-5-5-9 8"/>'),
   pdf: ti('<path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5"/><path d="M9 13h1.5a1.5 1.5 0 0 1 0 3H9v-3zM9 16v2"/>'),
+  slides: ti('<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M12 16v4M8 20h8"/>'),
 };
 const state = { exhibits: [], repos: [], repoFilter: null, agents: [], onEx: null, contentOrigin: '', q: '', current: null, detail: null, version: null, tab: 'preview', diffFor: null, fbShow: 'open', fbType: 'all', openThread: null, picking: false, pick: null,
   // How each type is shown, set from the exhibit bar.
-  view: { width: 'desktop', md: 'rendered', bg: 'checker', data: 'table', cad: 'model', shade: 'solid', cbg: 'light' },
+  view: { width: 'desktop', md: 'rendered', bg: 'checker', data: 'table', cad: 'model', shade: 'solid', cbg: 'light', deck: 'slide' },
+  // A deck being presented full screen.
+  presenting: false,
   // A PDF's page count and the page in view, as its frame reports them.
   pdf: null };
 const $ = (s) => document.querySelector(s);
@@ -2762,7 +2771,7 @@ function readOnly() { return !!state.version && state.version !== state.detail.v
 
 async function select(id, version, tab) {
   const from = state.current;
-  if (id !== state.current) { state.openThread = null; cv.pop = null; state.edit = null; state.pdf = null; state.onEx = null; if (cv.menu === 'agents') cv.menu = null; }
+  if (id !== state.current) { if (state.presenting) { state.presenting = false; document.body.classList.remove('presenting'); } state.deckAt = 0; state.openThread = null; cv.pop = null; state.edit = null; state.pdf = null; state.onEx = null; if (cv.menu === 'agents') cv.menu = null; }
   state.current = id;
   if (id && !prefs.open.includes(id)) {
     const at = prefs.open.indexOf(from);
@@ -2842,6 +2851,10 @@ function frameQuery() {
   if (t === 'markdown' && v.md === 'source') q.set('view', 'source');
   if (t === 'data' && v.data === 'raw') q.set('view', 'raw');
   if ((t === 'mermaid' || t === 'react') && v.md === 'source') q.set('view', 'source');
+  if (t === 'slides') {
+    if (v.deck === 'source') q.set('view', 'source');
+    else { q.set('deck', state.presenting ? 'present' : v.deck); if (state.pdf && state.pdf.current > 1) q.set('slide', String(state.pdf.current)); }
+  }
   if (isPicture()) q.set('bg', pictureBg());
   if (t === 'cad') { if (codeShown()) q.set('view', 'source'); q.set('shade', v.shade); q.set('bg', v.cbg); }
   return '?' + q;
@@ -2872,6 +2885,30 @@ function pictureBg() {
 function mermaidSource() { return state.detail.manifest.type === 'mermaid' && state.view.md === 'source'; }
 /** A Picture on its zoomable stage (not its source). */
 function isPicture() { return kindOf(state.detail.manifest) === 'picture' && !mermaidSource(); }
+/** A deck shown as slides (not its source). */
+function isDeck() { return !!state.detail && state.detail.manifest.type === 'slides' && state.view.deck !== 'source'; }
+/** Presents a deck: the frame fills the window (full screen where the browser allows) and shows one slide on black. */
+function setPresenting(on) {
+  if (!isDeck() || state.presenting === on) return;
+  state.presenting = on;
+  document.body.classList.toggle('presenting', on);
+  if (on) {
+    const el = document.documentElement;
+    try { const p = el.requestFullscreen && el.requestFullscreen(); if (p && p.catch) p.catch(() => {}); } catch {}
+  } else if (document.fullscreenElement) {
+    try { document.exitFullscreen(); } catch {}
+  }
+  toFrame({ type: 'deck', mode: on ? 'present' : state.view.deck });
+  const f = $('#frame');
+  if (f) f.focus();
+}
+document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && state.presenting) setPresenting(false); });
+/** Open comments per slide, for the deck's filmstrip and grid. */
+function deckCounts() {
+  const c = {};
+  for (const t of state.detail.comments || []) if (t.status === 'open' && t.anchor && t.anchor.page && /^[0-9]+$/.test(t.anchor.page)) c[t.anchor.page] = (c[t.anchor.page] || 0) + 1;
+  return c;
+}
 /** Pages (and any source view) sit on a sheet that scrolls; pictures, 3D and boards fill the card. */
 function onSheet() {
   return kindOf(state.detail.manifest) === 'page' || mermaidSource() || codeShown();
@@ -2883,7 +2920,7 @@ function whereHtml() {
   const when = v.h ? agoLong(v.h.date) + (whoMade(v.h) ? ' by ' + whoMade(v.h) : '') : '';
   let out = '<div class="menuwrap"><button class="vm" data-menu="versions" aria-haspopup="menu" aria-expanded="false" aria-label="' + esc(v.label + (when ? ', ' + when : '') + '. Versions and history') + '">' + J.clock + '<b>' + esc(v.label) + '</b>' + (readOnly() ? '<span class="old">Old</span>' : '') + '<span class="chev">' + J.chev + '</span></button><div id="versionsmenu"></div></div>';
   if (state.tab !== 'history') out += liveHtml();
-  if (state.detail.manifest.type === 'pdf' && state.tab !== 'history') out += SEP + '<span id="pdfpages" class="pdfp">' + pdfPagesHtml() + '</span>';
+  if ((state.detail.manifest.type === 'pdf' || (isDeck() && state.view.deck === 'slide')) && state.tab !== 'history') out += SEP + '<span id="pdfpages" class="pdfp">' + pdfPagesHtml() + '</span>';
   if (isCanvas() && state.tab !== 'history' && state.detail.canvas.pages.length > 1) out += SEP + '<div class="menuwrap"><button class="vm" data-menu="pages" aria-haspopup="menu" aria-expanded="false"><span id="pagename"></span><span class="pc" id="pagecount"></span><span class="chev">' + J.chev + '</span></button><div id="pagesmenu"></div></div>';
   return out;
 }
@@ -2921,9 +2958,10 @@ async function requestRefresh(b) {
 function pdfPagesHtml() {
   const p = state.pdf;
   if (!p || p.count < 2) return '';
-  return ibtn(J.prev, 'Previous page', '', 'data-pg="-1"' + (p.current <= 1 ? ' disabled' : '')) +
+  const what = isDeck() ? 'slide' : 'page';
+  return ibtn(J.prev, 'Previous ' + what, isDeck() ? '←' : '', 'data-pg="-1"' + (p.current <= 1 ? ' disabled' : '')) +
     '<span class="lbl" style="font-variant-numeric:tabular-nums">' + p.current + ' of ' + p.count + '</span>' +
-    ibtn(J.next, 'Next page', '', 'data-pg="1"' + (p.current >= p.count ? ' disabled' : ''));
+    ibtn(J.next, 'Next ' + what, isDeck() ? '→' : '', 'data-pg="1"' + (p.current >= p.count ? ' disabled' : ''));
 }
 function paintPdfPages() {
   const el = $('#pdfpages');
@@ -2941,6 +2979,7 @@ function showHtml() {
   if (t === 'markdown') return segHtml('md', 'Show', [['rendered', 'Rendered'], ['source', 'Source']]);
   if (t === 'data') return segHtml('data', 'Show', [['table', 'Table'], ['raw', 'Raw']]);
   if (t === 'mermaid') return segHtml('md', 'Show', [['rendered', 'Diagram'], ['source', 'Source']]);
+  if (t === 'slides') return segHtml('deck', 'Show', [['slide', 'Slide'], ['grid', 'Grid']].concat(caps().source ? [['source', 'Source']] : []));
   if (t === 'cad' && state.detail.manifest.source) return segHtml('cad', 'Show', [['model', 'Model'], ['code', 'Code']]);
   return '';
 }
@@ -2948,7 +2987,8 @@ function showHtml() {
 function talkHtml() {
   const n = openCount(), fresh = newCount();
   const cnt = fresh ? '<span class="n new">' + fresh + ' new</span>' : '<span class="n"' + (n ? '' : ' hidden') + '>' + n + '</span>';
-  return agentsChipHtml() + '<button class="tb cbtn tip-end" data-tab="comments" aria-label="Comments, ' + n + ' open" data-tip="Comments">' + J.commentSm + cnt + '</button>' + SEP +
+  const pres = isDeck() && state.tab !== 'history' && !state.edit ? '<button class="tb present" data-present aria-label="Present" data-tip="Present   P">' + J.present + '<span>Present</span></button>' + SEP : '';
+  return pres + agentsChipHtml() + '<button class="tb cbtn tip-end" data-tab="comments" aria-label="Comments, ' + n + ' open" data-tip="Comments">' + J.commentSm + cnt + '</button>' + SEP +
     '<div class="menuwrap"><button class="ib tip-end" data-menu="more" aria-haspopup="menu" aria-expanded="false" aria-label="More" data-tip="More">' + J.more + '</button><div id="moremenu"></div></div>';
 }
 // 5, bottom right: how close, on what background. Documents scroll instead.
@@ -3184,6 +3224,7 @@ function wireBar() {
   bar.querySelectorAll('[data-tool]').forEach((b) => (b.onclick = () => setTool(b.dataset.tool)));
   bar.querySelectorAll('[data-opt]').forEach((b) => (b.onclick = () => setView(b.dataset.opt, b.dataset.val)));
   bar.querySelectorAll('[data-refresh]').forEach((b) => (b.onclick = () => requestRefresh(b)));
+  bar.querySelectorAll('[data-present]').forEach((b) => (b.onclick = () => setPresenting(true)));
   bar.querySelectorAll('[data-reload]').forEach((b) => (b.onclick = () => { const f = $('#frame'); if (f) f.src = f.src; }));
   bar.querySelectorAll('[data-fit]').forEach((b) => (b.onclick = () => toFrame({ type: 'cad', fit: true })));
   bar.querySelectorAll('[data-edit]').forEach((b) => (b.onclick = startEdit));
@@ -3216,6 +3257,11 @@ function setView(key, val) {
   if ((key === 'shade' || key === 'cbg') && state.detail.manifest.type === 'cad' && !codeShown()) {
     document.querySelectorAll('[data-opt="' + key + '"]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.val === val)));
     return toFrame({ type: 'cad', shade: state.view.shade, bg: state.view.cbg });
+  }
+  if (key === 'deck' && val !== 'source' && state.detail.manifest.type === 'slides' && $('#frame') && !/view=source/.test($('#frame').src)) {
+    if (state.tab !== 'preview') return render();
+    toFrame({ type: 'deck', mode: val });
+    return repaintBar();
   }
   if (key !== 'width') return render();
   document.querySelectorAll('[data-opt="width"]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.val === val)));
@@ -3452,7 +3498,7 @@ function boardName(id) {
 }
 function threadMeta(t) {
   const last = t.messages[t.messages.length - 1];
-  const where = t.anchor && t.anchor.at ? (t.anchor.near ? 'Near ' + boardName(t.anchor.near) : 'On the canvas') : t.anchor && t.anchor.artboard ? boardName(t.anchor.artboard) : t.anchor && t.anchor.model ? modelPlace(t.anchor.model) : '';
+  const where = t.anchor && t.anchor.at ? (t.anchor.near ? 'Near ' + boardName(t.anchor.near) : 'On the canvas') : t.anchor && t.anchor.artboard ? boardName(t.anchor.artboard) : t.anchor && t.anchor.model ? modelPlace(t.anchor.model) : t.anchor && t.anchor.page && state.detail.manifest.type === 'slides' ? 'Slide ' + t.anchor.page : '';
   const replies = t.messages.length - 1;
   const who = replies ? replies + (replies === 1 ? ' reply' : ' replies') + ' · ' + ago(last.at) : ago(t.messages[0].at);
   return [where, who].filter(Boolean).map(esc).join(' · ');
@@ -3592,7 +3638,11 @@ function paintFilter() {
 function openThread(id) {
   const t = state.detail.comments.find((x) => x.id === id);
   if (!t) return;
-  if (!isCanvas()) { state.openThread = state.openThread === id ? null : id; return paintFeedback(); }
+  if (!isCanvas()) {
+    state.openThread = state.openThread === id ? null : id;
+    if (state.openThread && isDeck() && t.anchor && /^[0-9]+$/.test(t.anchor.page || '')) toFrame({ type: 'deck', page: Number(t.anchor.page) });
+    return paintFeedback();
+  }
   if (state.fbShow === 'done') {
     // Expand in the list; its pin shows faintly on the page while it is open.
     state.openThread = state.openThread === id ? null : id;
@@ -3839,9 +3889,11 @@ function paintMenus() {
     const boards = canvas ? currentPage().artboards : [];
     mm.innerHTML = cv.menu === 'more' ? '<div class="menu r exp" role="menu"><a role="menuitem" href="' + frameSrc() + '" target="_blank" rel="noopener" data-openext><span>' + (APP ? 'Open in your browser' : 'Open in a new tab') + '</span></a>' +
       (canvas ? '<div class="msep"></div><div class="mhead">Export PNG</div><button role="menuitem" data-export=""><span>All boards on this page</span><span class="k">⇧' + MOD + 'E</span></button>' +
-        boards.map((b) => '<button role="menuitem" data-export="' + esc(b.id) + '"' + (cv.sel === b.id ? ' aria-checked="true"' : '') + '><span>' + esc(b.name) + '</span><span class="k">' + b.width + '×' + b.height + '</span></button>').join('') : '') + '</div>' : '';
+        boards.map((b) => '<button role="menuitem" data-export="' + esc(b.id) + '"' + (cv.sel === b.id ? ' aria-checked="true"' : '') + '><span>' + esc(b.name) + '</span><span class="k">' + b.width + '×' + b.height + '</span></button>').join('') : '') +
+      (state.detail.manifest.type === 'slides' ? '<div class="msep"></div><button role="menuitem" data-exportpdf><span>Export PDF</span><span class="k">1 page per slide</span></button>' : '') + '</div>' : '';
     mm.querySelectorAll('[data-openext]').forEach((a) => (a.onclick = () => { cv.menu = null; paintMenus(); }));
     mm.querySelectorAll('[data-export]').forEach((b) => (b.onclick = () => { cv.menu = null; paintMenus(); exportPng(b.dataset.export || undefined); }));
+    mm.querySelectorAll('[data-exportpdf]').forEach((b) => (b.onclick = () => { cv.menu = null; paintMenus(); exportPdf(); }));
   }
   const am = $('#agentsmenu');
   if (am) {
@@ -3889,6 +3941,20 @@ async function exportPng(board) {
   toast('Exporting ' + name + '…');
   try {
     const out = await post('/api/exhibits/' + encodeURIComponent(state.current) + '/export', { version: state.detail.shownVersion || state.detail.version, page: page.id, board });
+    toast('Saved to ' + out.file);
+  } catch (e) {
+    toast('Could not export: ' + e.message);
+  } finally {
+    exporting = false;
+  }
+}
+/** Saves a deck as a PDF in Downloads, one page per slide. */
+async function exportPdf() {
+  if (exporting) return toast('Already exporting');
+  exporting = true;
+  toast('Exporting ' + state.detail.manifest.name + '…');
+  try {
+    const out = await post('/api/exhibits/' + encodeURIComponent(state.current) + '/export', { version: state.detail.shownVersion || state.detail.version });
     toast('Saved to ' + out.file);
   } catch (e) {
     toast('Could not export: ' + e.message);
@@ -5053,6 +5119,12 @@ document.addEventListener('keydown', (e) => {
     if (e.shiftKey && (k === '!' || k === '1')) return fitView(false);
     if (e.shiftKey && (k === ')' || k === '0')) return fitView(true);
     if (isPicture() && (k === '=' || k === '+' || k === '-')) return toFrame({ type: 'view', zoom: k === '-' ? -1 : 1 });
+    if (isDeck()) {
+      if (k === 'escape' && state.presenting) return setPresenting(false);
+      if (k === 'p' && !e.shiftKey) { e.preventDefault(); return setPresenting(true); }
+      const step = { arrowright: 1, arrowdown: 1, pagedown: 1, ' ': 1, arrowleft: -1, arrowup: -1, pageup: -1 }[k];
+      if (step && state.pdf && state.view.deck === 'slide') { e.preventDefault(); state.pdf.current = Math.min(Math.max(state.pdf.current + step, 1), state.pdf.count); paintPdfPages(); return toFrame({ type: 'view', page: state.pdf.current }); }
+    }
     if (readOnly()) return;
     if (k === 'escape' && state.picking) { if (state.pick) closePick(); else setPicking(false); return; }
     if (k === 'v') setPicking(false);
@@ -5129,6 +5201,7 @@ function modelPlace(md) {
 /** Shows comments pinned to a 3D model as pins in its frame. */
 function sendPins() {
   const f = $('#frame');
+  if (f && f.contentWindow && state.detail && isDeck()) f.contentWindow.postMessage({ arteffect: 1, type: 'deck', counts: deckCounts() }, '*');
   if (!f || !f.contentWindow || !state.detail || state.detail.manifest.type !== 'cad') return;
   const pins = (state.detail.comments || [])
     .filter((t) => t.anchor && t.anchor.model && (state.fbShow === 'all' || t.status !== 'resolved'))
@@ -5175,8 +5248,16 @@ window.addEventListener('message', (e) => {
   if (!frame) return;
   const m = e.data;
   if (m.type === 'pages' && frame.id === 'frame') {
+    const had = state.pdf && state.pdf.count;
     state.pdf = { count: Math.max(0, Number(m.count) || 0), current: Math.max(1, Number(m.current) || 1) };
+    if (isDeck() && had !== state.pdf.count) return repaintBar();
     return paintPdfPages();
+  }
+  if (m.type === 'deck-exit' && frame.id === 'frame') return setPresenting(false);
+  if (m.type === 'deck-at' && frame.id === 'frame') { state.deckAt = Number(m.slide) || 0; return; }
+  if (m.type === 'deck-mode' && frame.id === 'frame' && isDeck() && (m.mode === 'slide' || m.mode === 'grid') && state.view.deck !== m.mode) {
+    state.view.deck = m.mode;
+    return repaintBar();
   }
   if (m.type === 'interactive') {
     const ab = frame.id !== 'frame' && frame.closest('.ab');
@@ -5253,6 +5334,8 @@ window.addEventListener('message', (e) => {
     if (element) element.file = state.detail.manifest.entry;
     const model = cleanModel(m.model);
     state.pick = { anchor: model ? { x: fx, y: fy, model } : { x: fx, y: fy, element } };
+    // On a deck the comment belongs to the slide shown (the grid shows them all, so the element's slide).
+    if (isDeck() && state.pdf) state.pick.anchor.page = String(state.view.deck === 'grid' && state.deckAt ? state.deckAt : state.pdf.current);
     return paintPick();
   }
   if (cv.tool !== 'comment') return;
