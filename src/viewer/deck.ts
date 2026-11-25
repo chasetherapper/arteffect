@@ -122,6 +122,7 @@ html.af-deck.af-present, html.af-deck.af-present body { background: #000 !import
   .af-slide { position: relative !important; transform: none !important; border-radius: 0 !important; box-shadow: none !important; break-after: page; page-break-after: always; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   #af-ui, #af-spacer { display: none !important; }
 }
+@media (prefers-color-scheme: dark) { html.af-deck:not(.af-present):not(.af-grid) .af-slide, html.af-grid .af-slide:not(.af-cur) { box-shadow: 0 0 0 calc(1px / var(--af-k, 1)) rgb(255 255 255/14%), 0 40px 120px -40px rgb(0 0 0/60%); } }
 html.af-present .af-slide { border-radius: 0; box-shadow: none; }
 html.af-grid .af-slide { cursor: pointer; }
 html.af-grid .af-slide.af-cur { box-shadow: 0 0 0 calc(2px / var(--af-k, .15)) var(--af-acc), 0 40px 120px -40px rgb(30 40 60/30%); }

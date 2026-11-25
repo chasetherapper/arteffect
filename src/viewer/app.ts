@@ -364,6 +364,8 @@ export const APP_HTML = /* html */ `<!doctype html>
   .isl.dim { opacity: .45; }
   .isl .sep { flex: none; width: 1px; height: 16px; margin: 0 4px; background: var(--hair2); }
   .isl .lbl { padding: 0 8px 0 4px; color: var(--muted); font-size: 12.5px; }
+  .isl .pdfp { display: flex; align-items: center; }
+  .isl .pdfp .lbl { padding: 0 4px; min-width: 44px; text-align: center; line-height: 1; }
   .isl .live { display: inline-flex; align-items: center; gap: 6px; padding-left: 6px; font-variant-numeric: tabular-nums; }
   .isl .live .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--live); }
   .isles .ib, .isles .tb, .isles .vm { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 28px; border: 0; border-radius: 8px; background: transparent; color: var(--soft); font-size: 13px; font-weight: 500; letter-spacing: -0.005em; white-space: nowrap; cursor: default; transition: background-color 180ms var(--fade), color 180ms var(--fade), transform 90ms var(--fade), opacity 160ms var(--fade); }
@@ -523,7 +525,7 @@ export const APP_HTML = /* html */ `<!doctype html>
   /* A deck being presented: its frame covers the window (full screen where allowed) and shows one slide on black. */
   body.presenting #frame { position: fixed !important; left: 0; top: 0; width: 100vw !important; height: 100vh !important; max-width: none !important; z-index: 2147483000; background: #000; border-radius: 0 !important; box-shadow: none !important; }
   .tb.present { background: var(--ink); color: var(--on-ink); font-weight: 500; padding-left: 8px; }
-  .tb.present:hover { background: var(--ink); opacity: .88; }
+  .tb.present:hover, .isles .tb.present:hover { background: var(--ink); color: var(--on-ink); opacity: .88; }
   .tb.present svg { color: var(--on-ink); }
 
   /* canvas */
@@ -2910,8 +2912,12 @@ function deckCounts() {
   return c;
 }
 /** Pages (and any source view) sit on a sheet that scrolls; pictures, 3D and boards fill the card. */
+/** A deck showing its slides.md / slides.html text. */
+function deckSource() {
+  return !!state.detail && state.detail.manifest.type === 'slides' && state.view.deck === 'source';
+}
 function onSheet() {
-  return kindOf(state.detail.manifest) === 'page' || mermaidSource() || codeShown();
+  return kindOf(state.detail.manifest) === 'page' || mermaidSource() || codeShown() || deckSource();
 }
 // 1, top left: which version (and which page of a canvas).
 function whereHtml() {
@@ -2987,7 +2993,7 @@ function showHtml() {
 function talkHtml() {
   const n = openCount(), fresh = newCount();
   const cnt = fresh ? '<span class="n new">' + fresh + ' new</span>' : '<span class="n"' + (n ? '' : ' hidden') + '>' + n + '</span>';
-  const pres = isDeck() && state.tab !== 'history' && !state.edit ? '<button class="tb present" data-present aria-label="Present" data-tip="Present   P">' + J.present + '<span>Present</span></button>' + SEP : '';
+  const pres = isDeck() && state.tab !== 'history' && !state.edit ? '<button class="tb present" data-present aria-label="Present" data-tip="Full screen">' + J.present + '<span>Present</span></button>' + SEP : '';
   return pres + agentsChipHtml() + '<button class="tb cbtn tip-end" data-tab="comments" aria-label="Comments, ' + n + ' open" data-tip="Comments">' + J.commentSm + cnt + '</button>' + SEP +
     '<div class="menuwrap"><button class="ib tip-end" data-menu="more" aria-haspopup="menu" aria-expanded="false" aria-label="More" data-tip="More">' + J.more + '</button><div id="moremenu"></div></div>';
 }
