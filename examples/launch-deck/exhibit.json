@@ -1,0 +1,12 @@
+{
+  "specVersion": "0.1",
+  "id": "launch-deck-7c2e05",
+  "name": "Launch review",
+  "description": "An 8-slide launch review deck in Markdown, with speaker notes.",
+  "type": "slides",
+  "entry": "slides.md",
+  "tags": ["launch", "deck"],
+  "provenance": {
+    "createdBy": { "agent": "claude-code", "task": "Make a launch review deck" }
+  }
+}

@@ -53,6 +53,7 @@ const CAN: Record<keyof Capabilities, string> = {
   elementComments: 'comment on one element',
   pages: 'move between pages',
   text: 'be written as text with the exhibit tools',
+  present: 'present it full screen',
 };
 
 const KIND_TEXT: Record<ExhibitKind, Pick<KindEntry, 'intents' | 'useWhen' | 'avoidWhen'>> = {
@@ -76,6 +77,11 @@ const KIND_TEXT: Record<ExhibitKind, Pick<KindEntry, 'intents' | 'useWhen' | 'av
     useWhen: ['People compare several screens or options side by side', 'People click through a flow of screens'],
     avoidWhen: ['There is one screen and nothing to compare (Page)'],
   },
+  deck: {
+    intents: ['slides', 'slide', 'deck', 'slide deck', 'presentation', 'present', 'presenting', 'keynote', 'powerpoint', 'pitch', 'talk', 'readout'],
+    useWhen: ['People step through it one slide at a time, or present it to a room', 'A review, plan, readout or pitch in a few big points'],
+    avoidWhen: ['People read it top to bottom at their own pace (Page)', 'People compare screens side by side (Board)'],
+  },
 };
 
 const kindEntry = (k: ExhibitKind): KindEntry => ({
@@ -87,7 +93,7 @@ const kindEntry = (k: ExhibitKind): KindEntry => ({
   formats: formatsOf(k).map((f) => ({
     format: f,
     label: FORMAT_INFO[f].label,
-    files: f === 'canvas' ? 'canvas.json' : FORMAT_INFO[f].extensions.map((e) => '.' + e).join(' '),
+    files: f === 'canvas' ? 'canvas.json' : f === 'slides' ? 'slides.md slides.html' : FORMAT_INFO[f].extensions.map((e) => '.' + e).join(' '),
     can: (Object.keys(CAN) as (keyof Capabilities)[]).filter((c) => FORMAT_INFO[f].capabilities[c]).map((c) => CAN[c]),
   })),
   guides: GUIDES.filter((g) => g.kind === k).map((g) => g.id),
@@ -304,6 +310,35 @@ export const GUIDES: Guide[] = [
       },
     },
     related: ['mockups', 'web-page'],
+  },
+  {
+    id: 'deck',
+    title: 'Slide deck',
+    kind: 'deck',
+    format: 'slides',
+    summary: 'Slides in one file (slides.md or slides.html) that people step through, present full screen and export to PDF.',
+    intents: ['slides', 'slide deck', 'deck', 'presentation', 'present', 'keynote', 'powerpoint', 'pitch', 'talk', 'readout', 'review deck', 'all hands'],
+    useWhen: ['A review, plan, readout or pitch shown one point at a time', 'Someone will present it to people'],
+    avoidWhen: ['A long text people read at their own pace (document)', 'Several screens to compare (mockups)'],
+    steps: [
+      'Write slides.md: Markdown, with a line of --- between slides. A line starting "Note:" begins that slide\'s speaker notes.',
+      'Or write slides.html when you want your own design: one top-level <section> per slide, notes in <aside class="notes">.',
+      'Create it with exhibit_create, or `arteffect create --name <n> slides.md`.',
+    ],
+    rules: [
+      'Every slide is laid out at 1920 x 1080 and scaled to fit, so size text for that: 40-64px headings, 28-36px body. Never let a slide scroll.',
+      'Keep a slide to one idea: a title and up to five short points, one big number, one chart, or one quote.',
+      'In Markdown, put layout hints in a comment at the top of a slide: <!-- .title --> (cover), <!-- .ink --> (dark), <!-- .big --> (one big number), <!-- .center -->. Images and charts are files next to the entry.',
+      'A theme.css next to slides.md loads after the default theme, so it only needs what you change (section, h1, h2, .ink, --accent).',
+      'In slides.html style section, not body > section, and give each slide its own layout; scripts run sandboxed.',
+      'Comments carry the slide number (anchor page "3" is the third slide) and, when pinned, the element\'s selector.',
+    ],
+    example: {
+      files: {
+        'slides.md': '<!-- .title .ink -->\n# Launch review\n\nWhat shipped, what we learned\n\n---\n\n## Four things today\n\n1. What shipped\n2. Load time\n3. Usage\n4. What\'s next\n\nNote: Keep this quick.\n\n---\n\n<!-- .big -->\n## Boards open 33x faster\n\n**1.8s**\n\nwas 59s for 36 boards\n',
+      },
+    },
+    related: ['document', 'web-page'],
   },
 ];
 

@@ -33,7 +33,7 @@ import { EventReader, formatCursor, parseCursor, waitForEvent } from './events.j
 import { markWorking } from './activity.js';
 import { failFrame, focusFrame, formatPlan, frameReady, listPlans, postPlan, stopPlan, type Plan } from './plans.js';
 import { buildModel } from './build.js';
-import { exportCanvas } from './export.js';
+import { exportCanvas, exportDeckPdf } from './export.js';
 import { checkExhibit, formatReport } from './check.js';
 import { checkConformance, formatConformance } from './conformance.js';
 import { FORMATS, KIND_INFO, resolveFormat } from './kinds.js';
@@ -118,7 +118,8 @@ Usage:
                                      Change an exhibit's manifest. --tag, --network and --data replace the whole
                                      list; pass one empty value (--tag "") to clear it
   arteffect export <id> [--board b | --page p] [--scale 2] [--out file.png]
-                                     Save a canvas exhibit's artboard, or a whole page of them, as a PNG
+                                     Save a canvas exhibit's artboard, or a whole page of them, as a PNG;
+                                     a deck as a PDF, one page per slide
                                      (uses Chrome, Chromium, Edge or Brave on this machine; or $ARTEFFECT_BROWSER)
   arteffect check <id> [--width 1280,390] [--board b | --page p] [--version v] [--out dir] [--json]
                                      Render an exhibit in a headless browser the way the viewer shows it and
@@ -805,10 +806,17 @@ async function main(argv: string[]) {
       return print(r.plan);
     }
     case 'export': {
-      need(1, 'export <id> [--board b | --page p] [--scale 2] [--out file.png]');
+      need(1, 'export <id> [--board b | --page p] [--scale 2] [--out file.png|file.pdf]');
       const snap = await ws.read(rest[0], str('version'));
       const scale = str('scale') ? Number(str('scale')) : undefined;
       if (scale !== undefined && !(scale > 0)) throw usage('--scale must be a positive number');
+      if (snap.manifest.type === 'slides') {
+        const deck = await exportDeckPdf(snap);
+        const out = resolve(str('out') ?? deck.name);
+        await mkdir(dirname(out), { recursive: true });
+        await writeFile(out, deck.pdf);
+        return console.log(`Wrote ${out} (one page per slide).`);
+      }
       const img = await exportCanvas(snap, { board: str('board'), page: str('page'), scale });
       const out = resolve(str('out') ?? img.name);
       await mkdir(dirname(out), { recursive: true });

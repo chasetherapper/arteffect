@@ -4,13 +4,14 @@ import { unwatchFile, watch, watchFile, type FSWatcher } from 'node:fs';
 import { basename, join } from 'node:path';
 import type { AddressInfo } from 'node:net';
 import { marked } from 'marked';
+import { htmlDeckHtml, markdownDeckHtml } from './deck.js';
 import { userInfo } from 'node:os';
 import { execFileSync } from 'node:child_process';
 import { addComment, checkType, decideThread, ProposalConflictError, requestRefresh, updateThread } from '../comments.js';
 import { parseCanvas, textOf, type Manifest } from '../manifest.js';
 import { CAD_PAGE, vendorFile } from './cad.js';
 import { renderReact } from '../react.js';
-import { FORMAT_INFO, capabilitiesOf, kindOf } from '../kinds.js';
+import { FORMAT_INFO, capabilitiesOf, isHtmlDeck, kindOf } from '../kinds.js';
 import { NotFoundError, VersionConflictError, type ElementAnchor, type ModelAnchor, type Vec3 } from '../store.js';
 import { livePresence, liveWaiters } from '../presence.js';
 import { buildInfo, fixIssue, healthCheck } from '../health.js';
@@ -41,7 +42,7 @@ import { defaultHomeStorePath, homeStorePath } from '../workspace.js';
 import { existsSync, statSync } from 'node:fs';
 import { writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { exportCanvas } from '../export.js';
+import { exportCanvas, exportDeckPdf } from '../export.js';
 import { EventReader } from '../events.js';
 import { isRequestKey, newRequestKey, NEW_KINDS, readRequest, removeRequest, requestPrompt, requestStatuses, saveRequest, type NewKind } from '../requests.js';
 import { cliCommand } from '../hooks.js';
@@ -889,6 +890,12 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
         const drafts = url.searchParams.has('edit') ? MARKDOWN_DRAFTS : '';
         return send(res, 200, html(page(snap.manifest.name, md + drafts)), { ...headers, 'content-type': MIME.html });
       }
+      // A deck: one slide at a time, a grid of all of them, or presented (see deck.ts).
+      if (isEntry && snap.manifest.type === 'slides') {
+        if (view === 'source') return send(res, 200, html(page(snap.manifest.name, `<pre>${escapeHtml(source)}</pre>`, SOURCE_STYLE)), { ...headers, 'content-type': MIME.html });
+        const deck = isHtmlDeck(snap.manifest.entry) ? htmlDeckHtml(source) : markdownDeckHtml(snap.manifest.name, source, 'theme.css' in snap.files);
+        return send(res, 200, html(deck), { ...headers, 'content-type': MIME.html });
+      }
       // A React component: its source, or the page it bundles into (React inline, no network).
       if (isEntry && snap.manifest.type === 'react') {
         if (view === 'source') return send(res, 200, html(page(snap.manifest.name, `<pre>${escapeHtml(source)}</pre>`, SOURCE_STYLE)), { ...headers, 'content-type': MIME.html });
@@ -1492,6 +1499,16 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
     if (exp) {
       const version = typeof body.version === 'string' && /^[0-9a-f]{4,64}$/.test(body.version) ? body.version : undefined;
       const snap = await workspace.read(exp[1], version);
+      if (snap.manifest.type === 'slides') {
+        try {
+          const out = await exportDeckPdf(snap);
+          const path = await freePath(out.name);
+          await writeFile(path, out.pdf);
+          return json(res, 200, { path, file: tildify(path) });
+        } catch (e) {
+          return json(res, 422, { error: (e as Error).message });
+        }
+      }
       try {
         const img = await exportCanvas(snap, {
           page: typeof body.page === 'string' ? body.page : undefined,
