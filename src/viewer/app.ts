@@ -365,6 +365,8 @@ export const APP_HTML = /* html */ `<!doctype html>
   .isl.dim { opacity: .45; }
   .isl .sep { flex: none; width: 1px; height: 16px; margin: 0 4px; background: var(--hair2); }
   .isl .lbl { padding: 0 8px 0 4px; color: var(--muted); font-size: 12.5px; }
+  .isl .pdfp { display: flex; align-items: center; }
+  .isl .pdfp .lbl { padding: 0 4px; min-width: 44px; text-align: center; line-height: 1; }
   .isl .live { display: inline-flex; align-items: center; gap: 6px; padding-left: 6px; font-variant-numeric: tabular-nums; }
   .isl .live .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--live); }
   .isles .ib, .isles .tb, .isles .vm { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 28px; border: 0; border-radius: 8px; background: transparent; color: var(--soft); font-size: 13px; font-weight: 500; letter-spacing: -0.005em; white-space: nowrap; cursor: default; transition: background-color 180ms var(--fade), color 180ms var(--fade), transform 90ms var(--fade), opacity 160ms var(--fade); }
@@ -524,7 +526,7 @@ export const APP_HTML = /* html */ `<!doctype html>
   /* A deck being presented: its frame covers the window (full screen where allowed) and shows one slide on black. */
   body.presenting #frame { position: fixed !important; left: 0; top: 0; width: 100vw !important; height: 100vh !important; max-width: none !important; z-index: 2147483000; background: #000; border-radius: 0 !important; box-shadow: none !important; }
   .tb.present { background: var(--ink); color: var(--on-ink); font-weight: 500; padding-left: 8px; }
-  .tb.present:hover { background: var(--ink); opacity: .88; }
+  .tb.present:hover, .isles .tb.present:hover { background: var(--ink); color: var(--on-ink); opacity: .88; }
   .tb.present svg { color: var(--on-ink); }
 
   /* canvas */
@@ -2924,8 +2926,16 @@ function deckCounts() {
   return c;
 }
 /** Pages (and any source view) sit on a sheet that scrolls; pictures, 3D and boards fill the card. */
+/** A Markdown deck shown as slides, where the pencil edits text on the slide itself. */
+function deckText() {
+  return isDeck() && /[.](md|markdown)$/i.test(state.detail.manifest.entry);
+}
+/** A deck showing its slides.md / slides.html text. */
+function deckSource() {
+  return !!state.detail && state.detail.manifest.type === 'slides' && state.view.deck === 'source';
+}
 function onSheet() {
-  return kindOf(state.detail.manifest) === 'page' || mermaidSource() || codeShown();
+  return kindOf(state.detail.manifest) === 'page' || mermaidSource() || codeShown() || deckSource();
 }
 // 1, top left: which version (and which page of a canvas).
 function whereHtml() {
@@ -3001,7 +3011,7 @@ function showHtml() {
 function talkHtml() {
   const n = openCount(), fresh = newCount();
   const cnt = fresh ? '<span class="n new">' + fresh + ' new</span>' : '<span class="n"' + (n ? '' : ' hidden') + '>' + n + '</span>';
-  const pres = isDeck() && state.tab !== 'history' && !state.edit ? '<button class="tb present" data-present aria-label="Present" data-tip="Present   P">' + J.present + '<span>Present</span></button>' + SEP : '';
+  const pres = isDeck() && state.tab !== 'history' && !state.edit ? '<button class="tb present" data-present aria-label="Present" data-tip="Full screen">' + J.present + '<span>Present</span></button>' + SEP : '';
   return pres + agentsChipHtml() + '<button class="tb cbtn tip-end" data-tab="comments" aria-label="Comments, ' + n + ' open" data-tip="Comments">' + J.commentSm + cnt + '</button>' + SEP +
     '<div class="menuwrap"><button class="ib tip-end" data-menu="more" aria-haspopup="menu" aria-expanded="false" aria-label="More" data-tip="More">' + J.more + '</button><div id="moremenu"></div></div>';
 }
@@ -3027,7 +3037,7 @@ function modes() {
   const model = t === 'cad' && !codeShown();
   const p = isPicture() ? [J.hand, 'Pan'] : model ? [J.orbit, 'Orbit'] : [J.pointer, 'Pointer'];
   const out = [['pointer', p[0], p[1], 'V'], ['comment', J.comment, model ? 'Comment on a face or edge' : codeShown() ? 'Comment on a line' : 'Comment', 'C']];
-  if (caps().handEdit) out.push(['edit', J.pencil, state.detail.manifest.type === 'data' && state.view.data !== 'raw' ? 'Edit table' : 'Edit source', 'E']);
+  if (caps().handEdit) out.push(['edit', J.pencil, state.detail.manifest.type === 'data' && state.view.data !== 'raw' ? 'Edit table' : deckText() ? 'Edit text' : 'Edit source', 'E']);
   return out;
 }
 function activeMode() { return isCanvas() ? cv.tool : state.picking ? 'comment' : 'pointer'; }
@@ -3097,6 +3107,11 @@ async function startEdit() {
   try { src = await api('/api/exhibits/' + encodeURIComponent(state.current) + '/source'); } catch (err) { return toast('Could not open the source: ' + err.message); }
   setPicking(false);
   state.edit = { text: src.content, orig: src.content, base: src.version, conflict: null, saving: false, discard: false };
+  // A Markdown deck is edited on its slides: typed changes are written back into slides.md.
+  if (deckText()) {
+    Object.assign(state.edit, { slides: true, edits: {} });
+    if (state.view.deck === 'grid') state.view.deck = 'slide';
+  }
   // A data exhibit that reads as a table is edited cell by cell (unless Raw is shown).
   if (src.table && state.view.data !== 'raw') {
     const rows = tableEditRows(src.table);
@@ -3121,7 +3136,9 @@ async function saveEdit(force) {
   e.saving = true;
   repaintBar();
   const baseVersion = force ? e.conflict.latest : e.base;
-  const r = e.rows
+  const r = e.slides
+    ? await fetch('/api/exhibits/' + encodeURIComponent(state.current) + '/slide-text', { method: 'POST', headers: { 'content-type': 'application/json', 'x-arteffect': '1' }, body: JSON.stringify({ edits: Object.values(e.edits).filter((x) => x.text !== x.old), baseVersion }) })
+    : e.rows
     ? await fetch('/api/exhibits/' + encodeURIComponent(state.current) + '/table', { method: 'POST', headers: { 'content-type': 'application/json', 'x-arteffect': '1' }, body: JSON.stringify({ rows: e.rows, baseVersion }) })
     : await fetch('/api/exhibits/' + encodeURIComponent(state.current) + '/source', { method: 'POST', headers: { 'content-type': 'application/json', 'x-arteffect': '1' }, body: JSON.stringify({ content: e.text, baseVersion }) });
   const out = await r.json().catch(() => ({}));
@@ -3135,7 +3152,7 @@ async function saveEdit(force) {
 }
 /** Rows of a table being edited: each remembers which row of the file it came from. */
 function tableEditRows(t) { return t.rows.map((cells, i) => ({ from: i, cells: t.head.map((_, c) => cells[c] == null ? '' : String(cells[c])) })); }
-function editDirty(e) { return e.rows ? JSON.stringify(e.rows) !== e.orig : e.text !== e.orig; }
+function editDirty(e) { return e.slides ? Object.values(e.edits).some((x) => x.text !== x.old) : e.rows ? JSON.stringify(e.rows) !== e.orig : e.text !== e.orig; }
 function gridHtml() {
   const e = state.edit;
   const th = e.head.map((h) => '<th scope="col">' + esc(h) + '</th>').join('');
@@ -3190,6 +3207,7 @@ function wireGrid() {
 }
 function wireEditor() {
   if (state.edit && state.edit.rows) return wireGrid();
+  if (state.edit && state.edit.slides) return;
   const ta = $('#src');
   if (!ta || !state.edit) return;
   ta.value = state.edit.text;
@@ -3246,6 +3264,7 @@ function wireBar() {
   bar.querySelectorAll('[data-edkeep]').forEach((b) => (b.onclick = () => saveEdit(true)));
   bar.querySelectorAll('[data-edtheirs]').forEach((b) => (b.onclick = () => {
     const e = state.edit;
+    if (e.slides) { state.edit = null; refresh([]).then(render); return; }
     if (e.rows && e.conflict.table) { e.head = e.conflict.table.head; e.rows = tableEditRows(e.conflict.table); e.orig = JSON.stringify(e.rows); }
     else { e.rows = null; e.text = e.orig = e.conflict.content; }
     e.base = e.conflict.latest; e.conflict = null; render();
@@ -3306,6 +3325,8 @@ function render() {
     $('#main').innerHTML = '<div class="card">' +
       '<div class="body' + (state.tab === 'history' ? ' hist' : '') + (state.tab === 'comments' ? ' fbon' : '') + '" id="body">' + (state.tab === 'history'
         ? '<ul class="versions" id="versions"></ul><div class="diffpane" id="diffpane"></div>'
+        : state.edit && state.edit.slides
+        ? '<div class="stage w-desktop"><iframe class="page" id="frame" title="' + esc(m.name) + '" sandbox="allow-scripts allow-popups allow-forms" src="' + frameSrc() + frameQuery() + '&textedit=1"></iframe></div>'
         : state.edit && state.edit.rows
         ? '<div class="editor"><div class="grid" id="grid">' + gridHtml() + '</div></div>'
         : state.edit
@@ -5271,6 +5292,15 @@ window.addEventListener('message', (e) => {
     return paintPdfPages();
   }
   if (m.type === 'deck-exit' && frame.id === 'frame') return setPresenting(false);
+  if (m.type === 'deck-text' && frame.id === 'frame' && state.edit && state.edit.slides && typeof m.old === 'string' && typeof m.text === 'string') {
+    const e = state.edit, was = editDirty(e), key = m.slide + ':' + (m.nth || 0) + ':' + m.old;
+    e.edits[key] = { slide: Number(m.slide), nth: Number(m.nth) || 0, old: m.old, text: m.text };
+    e.discard = false;
+    if (was !== editDirty(e)) repaintBar();
+    return;
+  }
+  if (m.type === 'deck-save' && frame.id === 'frame' && state.edit) return saveEdit(false);
+  if (m.type === 'deck-done' && frame.id === 'frame' && state.edit) { const c = document.querySelector('[data-edcancel]'); if (c) c.click(); return; }
   if (m.type === 'deck-at' && frame.id === 'frame') { state.deckAt = Number(m.slide) || 0; return; }
   if (m.type === 'deck-mode' && frame.id === 'frame' && isDeck() && (m.mode === 'slide' || m.mode === 'grid') && state.view.deck !== m.mode) {
     state.view.deck = m.mode;

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { capabilitiesOf, formatFromPath, isSlidesPath, kindOf, resolveFormat } from '../src/kinds.js';
-import { splitMarkdownDeck } from '../src/viewer/deck.js';
+import { splitMarkdownDeck , editDeckText } from '../src/viewer/deck.js';
 import { Workspace } from '../src/workspace.js';
 import { startViewer, type Viewer } from '../src/viewer/server.js';
 import { tempHome } from './helpers.js';
@@ -71,5 +71,56 @@ describe('decks', () => {
     it('refuses a deck entry that is not Markdown or HTML', async () => {
       await expect(ws.create({ name: 'Deck', type: 'slides', entry: 'deck.txt', files: { 'deck.txt': 'x' } })).rejects.toThrow(/deck's entry/);
     });
+  });
+});
+
+describe('editDeckText', () => {
+  const deck = [
+    '<!-- .title -->',
+    '# Launch review',
+    '',
+    'arteffect 0.2: what **shipped**, and [what next](https://x.y)',
+    '',
+    'Note: Thanks all.',
+    '',
+    '---',
+    '',
+    '## Four things',
+    '',
+    '1. What shipped',
+    '2. Board load time',
+    '   - nested one',
+    '',
+    '> A quote that',
+    '> spans two lines',
+    '',
+    '| Shipped | Next |',
+    '| --- | --- |',
+    '| Typed comments | Slide decks |',
+    '| Wake agents | Slide decks |',
+  ].join('\n');
+
+  it('changes a heading and keeps the rest of the file', () => {
+    const out = editDeckText(deck, [{ slide: 1, old: 'Launch review', text: 'Launch retro' }]);
+    expect(out).toBe(deck.replace('# Launch review', '# Launch retro'));
+  });
+  it('keeps bold and links around the typed change', () => {
+    const out = editDeckText(deck, [{ slide: 1, old: 'arteffect 0.2: what shipped, and what next', text: 'arteffect 0.3: what shipped today, and what comes next' }]);
+    expect(out).toContain('arteffect 0.3: what **shipped today**, and [what comes next](https://x.y)');
+  });
+  it('edits list items, nested items, quotes and table cells', () => {
+    let out = editDeckText(deck, [{ slide: 2, old: 'Board load time', text: 'Board load speed' }]);
+    expect(out).toContain('2. Board load speed\n   - nested one');
+    out = editDeckText(out, [{ slide: 2, old: 'nested one', text: 'nested two' }]);
+    expect(out).toContain('   - nested two');
+    out = editDeckText(out, [{ slide: 2, old: 'A quote that spans two lines', text: 'A quote that spans many lines' }]);
+    expect(out).toContain('> spans many lines');
+    out = editDeckText(out, [{ slide: 2, old: 'Slide decks', nth: 1, text: 'Brand | kit' }]);
+    expect(out).toContain('| Typed comments | Slide decks |\n| Wake agents | Brand \\| kit |');
+  });
+  it('escapes typed Markdown characters and refuses text it cannot find', () => {
+    const out = editDeckText(deck, [{ slide: 2, old: 'What shipped', text: 'What *shipped*' }]);
+    expect(out).toContain('1. What \\*shipped\\*');
+    expect(() => editDeckText(deck, [{ slide: 2, old: 'Not on the slide', text: 'x' }])).toThrow(/Source/);
   });
 });
