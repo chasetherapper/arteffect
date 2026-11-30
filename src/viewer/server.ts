@@ -669,6 +669,10 @@ export { editTable, tableRows };
 export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}): Promise<Viewer> {
   const host = opts.host ?? '127.0.0.1';
   const clients = new Set<ServerResponse>();
+  // Other viewer windows learn about a new or cleared request right away (they poll only while one is working).
+  const requestsChanged = () => {
+    for (const c of clients) c.write('event: requests\ndata: {}\n\n');
+  };
   /** How long exhibit file requests take, for the load timings the page posts (see perf.ts). */
   const perf = new ContentTimings();
   /** Connected agents, as the viewer shows them. */
@@ -1136,12 +1140,14 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
       const out = await reconnect({ agent: pick.agent, folder, profile: expectedProfile(pick.agent, folder) }, requestPrompt(r, cliCommand()), { fresh: true });
       if (!out.ok) return json(res, out.command ? 200 : 400, { ...out, request: null });
       saveRequest(workspace.home.root, r);
+      requestsChanged();
       schedule();
       return json(res, 200, { ok: true, key: r.key, requests: (await newExhibitState()).requests });
     }
     const nr = p.match(/^\/api\/new\/(r_[0-9a-f]{12})\/(seen|dismiss)$/);
     if (nr) {
       if (isRequestKey(nr[1]) && readRequest(workspace.home.root, nr[1])) removeRequest(workspace.home.root, nr[1]);
+      requestsChanged();
       return json(res, 200, { requests: (await newExhibitState()).requests });
     }
     if (p === '/api/settings') return json(res, 200, await updateSettings(workspace.home.root, body));
