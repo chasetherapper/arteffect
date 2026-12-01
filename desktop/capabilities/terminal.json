@@ -10,6 +10,8 @@
     "allow-term-kill",
     "allow-term-links",
     "allow-term-open-link",
+    "allow-term-primary-set",
+    "allow-term-primary-get",
     "allow-term-close-window",
     "allow-viewer-url",
     "allow-term-diagnose",

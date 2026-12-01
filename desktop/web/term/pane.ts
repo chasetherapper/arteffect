@@ -39,6 +39,8 @@ const mac = /Mac/.test(navigator.platform);
 /** Links open on Ctrl+click (⌘-click on macOS), as in tty7; a plain click selects. */
 const MOD = mac ? '⌘' : 'Ctrl';
 const armed = (e: MouseEvent) => (mac ? e.metaKey : e.ctrlKey);
+/** Linux has a primary selection: what's selected pastes with a middle click (D35). */
+const PRIMARY = /Linux/.test(navigator.platform);
 
 /** A buffer line as text, and the cell column each character starts at (wide characters
  * take two cells but one character). */
@@ -116,6 +118,7 @@ export class Pane {
       }),
     );
     this.term.registerLinkProvider({ provideLinks: (y, done) => void this.pathLinks(y).then(done, () => done(undefined)) });
+    if (PRIMARY) this.primarySelection();
     this.search.onDidChangeResults(({ resultIndex, resultCount }) => {
       if (!this.find) return;
       this.find.count.textContent = !resultCount ? 'No results' : resultIndex < 0 ? `${resultCount}+` : `${resultIndex + 1} of ${resultCount}`;
@@ -238,6 +241,39 @@ export class Pane {
         this.term.reset(); // the daemon replays the pane's ring next
         break;
     }
+  }
+
+  /** Selecting text puts it on the primary selection; a middle click pastes the primary
+   * selection, unless the program asked for the mouse (then Shift+middle-click does). */
+  private primarySelection() {
+    let timer = 0;
+    this.term.onSelectionChange(() => {
+      clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        const text = this.term.getSelection();
+        if (text) invoke('term_primary_set', { text }).catch(() => {});
+      }, 120);
+    });
+    const ours = (e: MouseEvent) => e.button === 1 && (this.term.modes.mouseTrackingMode === 'none' || e.shiftKey);
+    // Capture, so xterm doesn't also report the press. The webview's own middle-click paste
+    // (into xterm's hidden textarea) never runs: it would also reach a program that asked for
+    // the mouse, after its mouse report.
+    for (const type of ['mousedown', 'mouseup', 'auxclick'] as const)
+      this.el.addEventListener(
+        type,
+        (e) => {
+          if (e.button !== 1) return;
+          e.preventDefault();
+          if (!ours(e)) return;
+          e.stopPropagation();
+          if (type !== 'mouseup') return;
+          this.focus();
+          invoke<string>('term_primary_get')
+            .then((text) => text && this.term.paste(text))
+            .catch((err) => console.error('primary paste failed', err));
+        },
+        { capture: true },
+      );
   }
 
   // --- Links and paths -------------------------------------------------------------------

@@ -72,6 +72,8 @@ fn main() {
             terminal::term_kill,
             terminal::term_links,
             terminal::term_open_link,
+            terminal::term_primary_set,
+            terminal::term_primary_get,
             terminal::term_close_window,
             viewer_url,
             terminal::term_diagnose,

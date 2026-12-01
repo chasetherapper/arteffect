@@ -10,6 +10,8 @@ fn main() {
         "term_kill",
         "term_links",
         "term_open_link",
+        "term_primary_set",
+        "term_primary_get",
         "term_close_window",
         "viewer_url",
         "term_diagnose",

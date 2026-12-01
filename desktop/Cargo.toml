@@ -29,3 +29,8 @@ tauri-plugin-updater = "2"
 [target.'cfg(unix)'.dependencies]
 signal-hook = "0.3"
 
+
+# The primary selection on Linux (select to copy, middle-click to paste; D35). GTK is
+# already in the build through Tauri; this is the same crate, not a new one.
+[target.'cfg(target_os = "linux")'.dependencies]
+gtk = "0.18"

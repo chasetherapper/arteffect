@@ -418,6 +418,40 @@ pub async fn term_open_link(window: tauri::WebviewWindow, pane: u64, target: Str
     .map_err(|e| e.to_string())?
 }
 
+/// Put a terminal selection on the primary selection (Linux: middle-click pastes it in any
+/// app, D35). Elsewhere there's no such thing and this does nothing.
+#[tauri::command]
+pub fn term_primary_set(app: AppHandle, window: tauri::WebviewWindow, text: String) -> Result<(), String> {
+    check(&window)?;
+    #[cfg(target_os = "linux")]
+    app.run_on_main_thread(move || gtk::Clipboard::get(&gtk::gdk::SELECTION_PRIMARY).set_text(&text)).map_err(|e| e.to_string())?;
+    #[cfg(not(target_os = "linux"))]
+    let _ = (app, text);
+    Ok(())
+}
+
+/// The primary selection's text, for a middle-click paste (Linux; empty elsewhere).
+#[tauri::command]
+pub async fn term_primary_get(app: AppHandle, window: tauri::WebviewWindow) -> Result<String, String> {
+    check(&window)?;
+    #[cfg(target_os = "linux")]
+    {
+        let (tx, rx) = mpsc::channel();
+        app.run_on_main_thread(move || {
+            gtk::Clipboard::get(&gtk::gdk::SELECTION_PRIMARY).request_text(move |_, t| {
+                let _ = tx.send(t.map(String::from).unwrap_or_default());
+            })
+        })
+        .map_err(|e| e.to_string())?;
+        tauri::async_runtime::spawn_blocking(move || rx.recv_timeout(Duration::from_secs(2)).unwrap_or_default()).await.map_err(|e| e.to_string())
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = app;
+        Ok(String::new())
+    }
+}
+
 /// The last pane closed: close the window (the page has no window permissions).
 #[tauri::command]
 pub fn term_close_window(window: tauri::WebviewWindow) -> Result<(), String> {
