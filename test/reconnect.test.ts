@@ -155,6 +155,21 @@ describe('in the app (D38)', () => {
       seen.length = 0;
       expect((await reconnect({ agent: 'claude-code', session: 'abc', folder }, '', { platform: 'darwin', launcher, inApp: true })).inApp).toBeUndefined();
       expect(seen.length).toBe(1);
+      // Nothing picked (D39): the workbench opens it when it asks; anywhere else, a window.
+      setTerminal(undefined);
+      seen.length = 0;
+      expect((await reconnect({ agent: 'claude-code', session: 'abc', folder }, '', { platform: 'darwin', launcher, inApp: true })).inApp).toBe(true);
+      expect(seen).toEqual([]);
+      expect((await reconnect({ agent: 'claude-code', session: 'abc', folder }, '', { platform: 'darwin', launcher })).inApp).toBeUndefined();
+      expect(seen.length).toBe(1);
+      // The system default picked on purpose: always a window.
+      expect(terminalId('default')).toBe('default');
+      setTerminal('default');
+      expect(reconnectConfig().terminal).toBe('default');
+      seen.length = 0;
+      expect((await reconnect({ agent: 'claude-code', session: 'abc', folder }, '', { platform: 'darwin', launcher, inApp: true })).inApp).toBeUndefined();
+      expect(seen[0][0]).toBe('osascript');
+      expect(terminalArgv('ls', 'linux', 'default', '/bin/sh', { onPath: (b) => b === 'xdg-terminal-exec', env: {} } as never)).toEqual(terminalArgv('ls', 'linux', undefined, '/bin/sh', { onPath: (b) => b === 'xdg-terminal-exec', env: {} } as never));
     } finally {
       await home.cleanup();
     }

@@ -159,6 +159,9 @@ describe('arteffect watch', () => {
     // Another terminal picked: never the app.
     const [q] = planWakes({ ...input, visible: { terminal: 'iterm', platform: 'darwin' } });
     expect(q.inApp).toBeUndefined();
+    expect(planWakes({ ...input, visible: { terminal: 'default', platform: 'darwin' } })[0].inApp).toBeUndefined();
+    // Nothing picked (D39): the app when a workbench is open, else the terminal window.
+    expect(planWakes({ ...input, visible: { platform: 'darwin' } })[0]).toMatchObject({ visible: true, inApp: true });
   });
 
   it('stops retrying once an agent takes the comment, and records a success', async () => {

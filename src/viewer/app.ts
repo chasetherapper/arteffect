@@ -2675,7 +2675,7 @@ const SET_ICON = {
   light: SV('<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>', 13),
   dark: SV('<path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/>', 13),
 };
-const SET_PAGES = [['general', 'General', 'How the viewer looks.'], ...(APP ? [['terminal', 'Terminal', 'The app’s terminals: text, colors, cursor and keyboard shortcuts.']] : []), ['agents', 'Agents', 'Who arteffect works with, and how it starts them when a comment wakes one or you reconnect.'], ['exhibits', 'Exhibits', 'Where exhibits are saved and found.'], ['share', 'Sharing', 'Open this viewer on your phone or another computer, over Tailscale.'], ['notify', 'Notifications', 'While the window is in the background.'], ['health', 'Health', 'Checks that your agents can reach arteffect. Same as arteffect doctor.'], ['labs', 'Experimental', 'Early features. Try them, and they may change or go away.']];
+const SET_PAGES = [['general', 'General', 'How the viewer looks.'], ...(WORKBENCH ? [['terminal', 'Terminal', 'The app’s terminals: text, colors, cursor and keyboard shortcuts.']] : []), ['agents', 'Agents', 'Who arteffect works with, and how it starts them when a comment wakes one or you reconnect.'], ['exhibits', 'Exhibits', 'Where exhibits are saved and found.'], ['share', 'Sharing', 'Open this viewer on your phone or another computer, over Tailscale.'], ['notify', 'Notifications', 'While the window is in the background.'], ['health', 'Health', 'Checks that your agents can reach arteffect. Same as arteffect doctor.'], ['labs', 'Experimental', 'Early features. Try them, and they may change or go away.']];
 const SET_STAGE = { new: ['New', 'new'], experimental: ['Experimental', ''], beta: ['Beta', 'beta'], graduating: ['Graduating', 'grad'] };
 // What the health check looks at, for the all-clear list (src/health.ts).
 const SET_CHECKS = [['Agent hooks and MCP', 'Each connected agent has arteffect’s tools and hooks'], ['OpenCode plugin', 'Loads in OpenCode’s latest session'], ['arteffect build', 'Hooks call a build that starts and is up to date'], ['Comment leases', 'No comment stuck with an agent that went away']];
@@ -2750,13 +2750,32 @@ function setPageAgents() {
   return (kinds.length ? '<div class="set-g"><div class="set-card"><div class="set-agrid" role="group" aria-label="Agents"><span class="set-hd">Agent</span><span class="set-hd">Model</span><span class="set-hd">Effort</span>' + rows + '</div></div></div>' : '') +
     setConnections(none) +
     setProfiles() +
-    (ag && ag.terminals.length ? setGroup('Reconnect', setRow('Terminal', ag.terminal === 'app' ? 'Reconnect and visible wakes open in the app’s terminal panes; the first terminal here when the app’s terminals aren’t open' : 'Where Reconnect opens an agent’s session', '<select class="sel" data-terminal aria-label="Terminal">' +
+    (ag && ag.terminals.length ? setGroup('Reconnect', setRow('Terminal', setTermWhy(ag), '<select class="sel" data-terminal aria-label="Terminal">' +
       (ag.terminal === 'custom' ? '<option value="custom" selected>Custom (from config)</option>' : '') +
-      ag.terminals.map((t, i) => '<option value="' + esc(t.id) + '"' + (ag.terminal === t.id || (!ag.terminal && i === 0) ? ' selected' : '') + '>' + esc(t.name) + '</option>').join('') +
-      // The desktop app's own terminals (D38).
-      (APP || ag.terminal === 'app' ? '<option value="app"' + (ag.terminal === 'app' ? ' selected' : '') + '>In the app</option>' : '') +
-      (ag.terminal && ag.terminal !== 'custom' && ag.terminal !== 'app' && !ag.terminals.some((t) => t.id === ag.terminal) ? '<option value="' + esc(ag.terminal) + '" selected>' + esc(ag.terminal) + '</option>' : '') +
+      setTermOptions(ag) +
       '</select>')) : '');
+}
+
+// In the workbench, sessions open in its panes unless another terminal is picked (D39);
+// anywhere else the first terminal is the default and "In the app" shows only once picked.
+function setTermPicked(ag) {
+  if (ag.terminal === 'custom') return 'custom';
+  if (!ag.terminal) return WORKBENCH ? 'app' : (ag.terminals[0] && ag.terminals[0].id);
+  // "default" is the Linux system default, picked on purpose; elsewhere the first one.
+  return ag.terminal === 'default' && !ag.terminals.some((t) => t.id === 'default') ? (ag.terminals[0] && ag.terminals[0].id) : ag.terminal;
+}
+function setTermWhy(ag) {
+  if (setTermPicked(ag) !== 'app') return 'Where Reconnect opens an agent’s session';
+  return 'Reconnect and visible wakes open in the app’s terminal panes; ' + (ag.terminals[0] ? esc(ag.terminals[0].name) : 'the system terminal') + ' when the app’s terminals aren’t open';
+}
+function setTermOptions(ag) {
+  const picked = setTermPicked(ag);
+  const opt = (id, name) => '<option value="' + esc(id) + '"' + (picked === id ? ' selected' : '') + '>' + esc(name) + '</option>';
+  // The desktop app's own terminals (D38), first where they are the default.
+  const app = WORKBENCH || ag.terminal === 'app' ? opt('app', 'In the app') : '';
+  const others = ag.terminals.map((t) => opt(t.id, t.name)).join('');
+  const odd = ag.terminal && ag.terminal !== 'custom' && ag.terminal !== 'app' && ag.terminal !== 'default' && !ag.terminals.some((t) => t.id === ag.terminal) ? opt(ag.terminal, ag.terminal) : '';
+  return (WORKBENCH ? app + others : others + app) + odd;
 }
 
 // Connect or disconnect each agent (and each of its profiles) right here: the same as the
@@ -3192,9 +3211,13 @@ async function setChange(e) {
     try { appSettings = await post('/api/settings', next); } catch (err) { t.checked = !t.checked; toast('Could not save: ' + err.message); }
   } else if ('terminal' in d) {
     if (t.value === 'custom') return;
-    // The first choice is the default, so picking it clears the setting.
-    const first = set.ag.terminals[0] && set.ag.terminals[0].id;
-    try { set.ag = await post('/api/agent-settings', { terminal: t.value === first ? null : t.value }); } catch (err) { toast('Could not save: ' + err.message); }
+    // The default choice clears the setting: In the app in the workbench (D39), else the
+    // first terminal. In the workbench, any other terminal is saved by name.
+    const def = WORKBENCH ? 'app' : set.ag.terminals[0] && set.ag.terminals[0].id;
+    try { set.ag = await post('/api/agent-settings', { terminal: t.value === def ? null : t.value }); } catch (err) { toast('Could not save: ' + err.message); }
+    // The row says what the pick does.
+    const why = t.closest('.set-row') && t.closest('.set-row').querySelector('.set-m');
+    if (why) why.innerHTML = setTermWhy(set.ag);
   } else if ('setcob' in d) {
     try { set.cfg = await post('/api/app-config', { commentsOnBranch: t.value === 'auto' ? null : t.value === 'on' }); } catch (err) { toast('Could not save: ' + err.message); }
   } else if (d.setconn) {

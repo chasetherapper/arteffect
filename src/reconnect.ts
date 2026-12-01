@@ -506,15 +506,20 @@ export function installedTerminals(platform: NodeJS.Platform = process.platform,
 export function terminalId(terminal: string | undefined): string | undefined {
   if (!terminal) return undefined;
   const t = terminal.toLowerCase().replace(/[^a-z]/g, '').replace(/^iterm\d*$/, 'iterm');
-  return t === APP_TERMINAL || TERMINALS.some((x) => x.id === t) ? t : undefined;
+  return t === APP_TERMINAL || t === SYSTEM_TERMINAL || TERMINALS.some((x) => x.id === t) ? t : undefined;
 }
 
 /**
  * "In the app": sessions open in a pane of the desktop app's workbench (TTY7 D38). Where no
  * workbench asks for them (a browser, the app without terminals, a wake with no workbench
  * open) they fall back to the system default terminal: terminalArgv treats it as unset.
+ * With no terminal picked it's the default too, wherever a workbench is open (D39).
  */
 export const APP_TERMINAL = 'app';
+/** The system default terminal, picked on purpose: never the app (D39). */
+export const SYSTEM_TERMINAL = 'default';
+/** Whether a workbench should open sessions itself: "In the app", or nothing picked (D39). */
+export const opensInApp = (terminal: string | string[] | undefined) => terminal === undefined || terminal === APP_TERMINAL;
 
 /**
  * How to open a terminal window running `line`, as argv, or undefined where we don't know
@@ -600,8 +605,8 @@ export async function reconnect(
   if (!spec) return { ok: false, command: '', error: `Don't know how to ${deps.fresh ? 'start' : 'resume'} ${agentDisplayName(last.agent) || 'this agent'}` };
   if (!existsSync(spec.cwd)) return { ok: false, command: '', error: `The folder ${spec.cwd} is gone` };
   const command = specLine(spec);
-  // Asked from the workbench, with "In the app" picked: the workbench opens it.
-  if (deps.inApp && cfg.terminal === APP_TERMINAL) return { ok: true, command, spec, inApp: true };
+  // Asked from the workbench, with "In the app" (or nothing) picked: the workbench opens it.
+  if (deps.inApp && opensInApp(cfg.terminal)) return { ok: true, command, spec, inApp: true };
   const term = terminalArgv(command, deps.platform, cfg.terminal);
   if (!term) return { ok: false, command, spec, error: 'No terminal to open here. Copy the command instead' };
   const r = await (deps.launcher ?? launch)(term);

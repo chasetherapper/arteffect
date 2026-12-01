@@ -7,7 +7,7 @@ import { readConfig, updateConfig } from './config.js';
 import { deliveries, exhibitRepos, isHeld, type DeliveryRecord } from './delivery.js';
 import { cliCommand } from './hooks.js';
 import { livePresence, type Presence } from './presence.js';
-import { APP_TERMINAL, cleanAgentEnv, launchSpec, reconnectConfig, sessionResumable, specLine, terminalArgv, WAKE_VISIBLE, type LaunchSpec } from './reconnect.js';
+import { cleanAgentEnv, opensInApp, launchSpec, reconnectConfig, sessionResumable, specLine, terminalArgv, WAKE_VISIBLE, type LaunchSpec } from './reconnect.js';
 import { homeStorePath, type Workspace } from './workspace.js';
 import { agentKey } from './agent-names.js';
 import { expectedProfile, mismatchMode, profileEnv, profileMismatch, readProfileRules, type MismatchMode, type ProfileRule } from './profiles.js';
@@ -294,7 +294,7 @@ export function planWakes(input: PlanInput): WakePlan[] {
       const interactive = withAgentDefaults(agentKey(last.to) ?? last.to, fillCommand(WAKE_VISIBLE[last.to], { session: last.session!, prompt, exhibit, thread: ids[0], repo }), input.defaults ?? {});
       const spec = launchSpec(interactive, repo, { agent: last.to, exhibit, env });
       const term = terminalArgv(specLine(spec), input.visible.platform, input.visible.terminal);
-      if (term) Object.assign(plans[plans.length - 1], { argv: term, visible: true, spec, ...(input.visible.terminal === APP_TERMINAL ? { inApp: true } : {}) });
+      if (term) Object.assign(plans[plans.length - 1], { argv: term, visible: true, spec, ...(opensInApp(input.visible.terminal) ? { inApp: true } : {}) });
     }
   }
   return plans;
