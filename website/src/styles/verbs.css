@@ -1,0 +1,127 @@
+/* Verb hovers, on the word: ported from the Landing page exhibit's "Verb hovers, on the word"
+   page (verbs-word.css). Each verb plays its own animation on the word while hovered or
+   focused, always to the end, then fades. Classes are under .vb, keyframes prefixed vb.
+   Behaviour: components/landing/Statement.astro. */
+.vb{
+  --out:cubic-bezier(.22,1,.36,1);          /* long, soft settle */
+  --inout:cubic-bezier(.65,0,.35,1);        /* glides */
+  --spring:cubic-bezier(.34,1.32,.64,1);    /* a small, single overshoot */
+}
+.vb{position:relative;isolation:isolate;display:inline-block;font-style:normal;color:var(--ink);cursor:default;outline:none;transition:color .35s var(--out)}
+.vb:hover,.vb:focus-visible,.vb.is-on{color:var(--accent)}
+.vb-w{display:inline-block;white-space:nowrap}
+.vb-ch{position:relative;display:inline-block;transform-origin:50% 85%;will-change:transform}
+
+/* Overlays rest in their final pose and only fade; script adds .is-on, lets each animation
+   finish even if the pointer leaves, then removes it so everything fades out in place. */
+.vb .vb-fx{position:absolute;display:block;font-style:normal;pointer-events:none;opacity:0;transition:opacity .4s var(--out)}
+.vb b{position:absolute;display:block}
+.vb.is-on .vb-fx{opacity:1;transition-duration:.18s}
+.vb:not(.is-on) *{animation:none!important}
+
+/* ---------- create: a cursor drags a frame around the word ---------- */
+.vb-fx-frame{inset:.04em -.1em;border:1.5px solid var(--accent);border-radius:.05em;background:rgba(79,91,213,.06);animation:vbCrDraw 1.3s var(--out) both}
+.vb-fx-frame b{width:.13em;height:.13em;background:#fff;border:1.5px solid var(--accent);border-radius:.03em;animation:vbPop .45s var(--spring) .7s both}
+.vb-fx-frame b:nth-child(1){left:-.075em;top:-.075em}.vb-fx-frame b:nth-child(2){right:-.075em;top:-.075em}
+.vb-fx-frame b:nth-child(3){left:-.075em;bottom:-.075em}.vb-fx-frame b:nth-child(4){right:-.075em;bottom:-.075em}
+.vb-fx-track{inset:0;transform:translate(100%,100%);animation:vbCrTrack 1.3s both}
+.vb-fx-cur{position:absolute;left:-.04em;top:-.12em;width:.27em;height:.36em;overflow:visible;filter:drop-shadow(0 .03em .05em rgba(20,20,19,.25))}
+.vb-fx-cur path{fill:var(--ink);stroke:#fff;stroke-width:1.4;stroke-linejoin:round}
+.vb[data-fx=create] .vb-ch{animation:vbLift .7s var(--out) both;animation-delay:calc(.72s + var(--i) * .04s)}
+@keyframes vbCrDraw{0%,8%{clip-path:inset(0 100% 100% 0)}62%,100%{clip-path:inset(-.2em)}}
+@keyframes vbCrTrack{
+  0%{transform:translate(-30%,-60%);opacity:0}
+  10%{transform:translate(0,0);opacity:1;animation-timing-function:var(--inout)}
+  62%,100%{transform:translate(100%,100%);opacity:1}}
+@keyframes vbLift{0%,100%{transform:none}40%{transform:translateY(-.08em)}}
+@keyframes vbPop{0%{transform:scale(0)}100%{transform:none}}
+
+/* ---------- view: the vbDot on the i opens into an eye ---------- */
+.vb-fx-eye{position:absolute;left:50%;top:-.03em;width:.38em;height:.26em;margin-left:-.19em;border-radius:50%;display:block;overflow:hidden;
+  background:radial-gradient(120% 100% at 50% 0%,#fff 60%,#eef0fb);box-shadow:0 0 0 .03em var(--accent),0 .04em .1em -.03em rgba(79,91,213,.35);
+  opacity:0;transform:translateY(.15em) scale(.4,.58);transform-origin:50% 50%;
+  transition:opacity .25s var(--out) .05s,transform .5s var(--out)}
+.vb-fx-pupil{position:absolute;left:50%;top:50%;width:.15em;height:.15em;margin:-.075em 0 0 -.075em;border-radius:50%;display:block;
+  background:radial-gradient(circle at 50% 50%,#141413 46%,#2b3170 47%,#3a42a8 72%);transform:scale(.6)}
+.vb-fx-pupil::after{content:"";position:absolute;left:22%;top:18%;width:28%;height:28%;border-radius:50%;background:#fff;opacity:.9}
+.vb-fx-lid{position:absolute;left:0;right:0;top:0;height:100%;display:block;background:var(--accent);transform:translateY(-101%)}
+.vb-chi::after{content:"";position:absolute;left:50%;top:.12em;width:.15em;height:.15em;margin-left:-.075em;border-radius:50%;background:currentColor;transition:transform .4s var(--out) .1s}
+.vb.is-on .vb-chi::after{transform:scale(0);transition-delay:0s;transition-duration:.25s}
+.vb.is-on .vb-fx-eye{opacity:1;transform:none;transition:opacity .15s var(--out),transform .55s var(--spring)}
+.vb.is-on .vb-fx-pupil{animation:vbLook 2.6s var(--inout) both}
+.vb.is-on .vb-fx-lid{animation:vbBlink 2.6s both}
+.vb[data-fx=view] .vb-ch:not(.vb-chi){animation:vbLean 2.6s var(--inout) both}
+.vb[data-fx=view] .vb-ch:nth-child(1){--dir:1}.vb[data-fx=view] .vb-ch:nth-child(3){--dir:-1}.vb[data-fx=view] .vb-ch:nth-child(4){--dir:-1}
+@keyframes vbLook{
+  0%{transform:scale(.6)}
+  16%{transform:none}
+  26%,40%{transform:translateX(-.085em)}
+  52%,62%{transform:translateX(.085em)}
+  72%{transform:none}
+  86%,100%{transform:translateY(-.02em) scale(1.12)}}
+@keyframes vbBlink{
+  0%,64%{transform:translateY(-101%)}
+  67.5%{transform:translateY(0);animation-timing-function:var(--out)}
+  73%,100%{transform:translateY(-101%)}}
+@keyframes vbLean{0%,22%{transform:none}30%,40%{transform:rotate(calc(var(--dir,0) * -2.5deg))}52%,62%{transform:rotate(calc(var(--dir,0) * 2.5deg))}74%,100%{transform:none}}
+
+/* ---------- explore: a lens glides through, magnifying each letter it passes ---------- */
+.vb-fx-lens{inset:0;opacity:0;transform:translateX(106%);animation:vbExPath 1.5s linear .15s both}
+.vb.is-on .vb-fx-lens{opacity:0}
+.vb-fx-glass{position:absolute;left:-.3em;top:.15em;width:.6em;height:.6em;border-radius:50%;display:block;
+  border:.045em solid var(--ink);
+  background:rgba(255,255,255,.12);
+  box-shadow:inset 0 0 0 .015em rgba(255,255,255,.7),0 .08em .18em -.1em rgba(20,20,19,.3)}
+.vb-fx-glass::before{content:"";position:absolute;inset:14%;border-radius:50%;border-top:.028em solid rgba(255,255,255,.85);transform:rotate(-38deg)}
+.vb-fx-glass::after{content:"";position:absolute;left:84%;top:84%;width:.25em;height:.07em;border-radius:.04em;background:var(--ink);transform:rotate(45deg);transform-origin:0 50%}
+.vb[data-fx=explore] .vb-ch{animation:vbMagnify .52s var(--inout) both;animation-delay:var(--d,0s)}
+@keyframes vbExPath{
+  0%{transform:translateX(-6%);opacity:0}
+  10%{opacity:1}
+  90%{opacity:1}
+  100%{transform:translateX(106%);opacity:0}}
+@keyframes vbMagnify{0%,100%{transform:none;color:inherit}50%{transform:scale(1.2);color:var(--ink)}}
+
+/* ---------- review: a second pass slides out behind it ---------- */
+.vb-fx-ghost{left:0;top:0;white-space:nowrap;color:#b9bef2;z-index:-1;transform:translate(.07em,.07em);animation:vbGhost 1.2s var(--out) both}
+.vb-fx-tag{right:-.58em;top:-.16em;font-family:var(--mono);font-size:.24em;letter-spacing:0;line-height:1;padding:.28em .48em;border-radius:.6em;background:var(--accent);color:#fff;animation:vbPop .5s var(--spring) .55s both}
+.vb[data-fx=review] .vb-w{animation:vbFront 1.2s var(--out) both}
+@keyframes vbGhost{0%{transform:none}100%{transform:translate(.07em,.07em)}}
+@keyframes vbFront{0%,100%{transform:none}35%{transform:translate(-.025em,-.025em)}}
+
+/* ---------- comment: a pin lands on the word, someone starts typing ---------- */
+.vb-fx-pin{right:-.28em;top:-.2em;width:.4em;height:.4em;border-radius:50% 50% 50% .06em;background:var(--accent);box-shadow:0 .06em .14em -.04em rgba(79,91,213,.5);transform-origin:0 100%;animation:vbPinDrop .8s var(--out) both}
+.vb-fx-pin::after{content:"";position:absolute;inset:.125em;border-radius:50%;background:#fff}
+.vb-fx-dots{left:calc(100% + .22em);top:-.6em;width:.6em;height:.32em;border-radius:.16em .16em .16em .04em;background:#fff;border:1px solid var(--line);box-shadow:0 .06em .18em -.08em rgba(20,20,19,.25);transform-origin:0 100%;animation:vbPop .5s var(--spring) .55s both}
+.vb-fx-dots b{top:50%;width:.065em;height:.065em;margin-top:-.0325em;border-radius:50%;background:var(--ink-3);animation:vbDot 1.2s ease-in-out infinite}
+.vb-fx-dots b:nth-child(1){left:.13em}.vb-fx-dots b:nth-child(2){left:.268em;animation-delay:.16s}.vb-fx-dots b:nth-child(3){left:.406em;animation-delay:.32s}
+.vb[data-fx=comment] .vb-ch{animation:vbSettle .6s var(--out) both;animation-delay:calc(.26s + var(--i) * .02s)}
+@keyframes vbPinDrop{0%{transform:translateY(-.5em) scale(.6);opacity:0}45%{opacity:1}100%{transform:none;opacity:1}}
+@keyframes vbSettle{0%,100%{transform:none}35%{transform:scale(1.03,.94)}}
+@keyframes vbDot{0%,60%,100%{transform:none;opacity:.45}30%{transform:translateY(-.04em);opacity:1}}
+
+/* ---------- play: a tap, and a soft vbWave runs through the letters ---------- */
+.vb-fx-ripple{left:50%;top:50%;width:.6em;height:.6em;margin:-.3em 0 0 -.3em;border-radius:50%;border:.04em solid var(--accent);opacity:0;animation:vbRipple .8s var(--out) both}
+.vb.is-on .vb-fx-ripple{opacity:0}
+.vb[data-fx=play] .vb-ch{animation:vbWave .7s var(--out) both;animation-delay:calc(.16s + var(--i) * .06s)}
+@keyframes vbRipple{0%{transform:scale(.3);opacity:0}15%{opacity:.7}100%{transform:scale(2.2);opacity:0}}
+@keyframes vbWave{0%,100%{transform:none}35%{transform:translateY(-.16em) rotate(-4deg)}70%{transform:translateY(.01em)}}
+
+/* ---------- collaborate: three people chime in, one after another ---------- */
+.vb-fx-p{top:-.44em;width:.4em;height:.4em;border-radius:50% 50% 50% .05em;box-shadow:0 .06em .14em -.04em rgba(20,20,19,.3);transform-origin:0 100%;animation:vbPop .5s var(--spring) both}
+.vb-fx-p::after{content:"";position:absolute;inset:.125em;border-radius:50%;background:#fff}
+.vb-fx-p.p1{left:10%;background:#dfa66a;animation-delay:.05s}
+.vb-fx-p.p2{left:45%;background:#79ab87;animation-delay:.28s}
+.vb-fx-p.p3{left:80%;background:var(--accent);animation-delay:.51s}
+.vb-fx-p.p3::after{border-radius:.03em;inset:.13em}
+.vb[data-fx=collaborate] .vb-ch{animation:vbLift .6s var(--out) both}
+.vb[data-fx=collaborate] .vb-ch:nth-child(-n+3){animation-delay:.1s}
+.vb[data-fx=collaborate] .vb-ch:nth-child(n+4):nth-child(-n+7){animation-delay:.33s}
+.vb[data-fx=collaborate] .vb-ch:nth-child(n+8){animation-delay:.56s}
+
+@media (prefers-reduced-motion:reduce){
+  .vb *{animation:none!important;transition:none!important}
+  .vb-fx-ripple,.vb-fx-track,.vb-fx-lens{display:none!important}
+  .vb.is-on .vb-fx-eye{transform:none;opacity:1}
+}
+

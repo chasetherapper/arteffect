@@ -1,6 +1,80 @@
 ---
-// The verbs statement; hovering a verb turns it indigo.
+// The verbs statement. Each verb plays its own animation on the word while hovered or
+// focused ("Verb hovers, on the word" in the Landing page exhibit). Styles: styles/verbs.css.
+import '../../styles/verbs.css';
+
 ---
-  <section>
-    <p class="statement verbs"><em class="v" style="--k:0">Create</em>, <em class="v" style="--k:1">view</em>, and <em class="v" style="--k:2">explore</em> what your agents build. <em class="v" style="--k:3">Review</em> passes side by side, <em class="v" style="--k:4">comment</em> directly on any element, <em class="v" style="--k:5">play</em> with prototypes, and <em class="v" style="--k:6">collaborate</em> with your agents in one place.</p>
-  </section>
+<section>
+  <p class="statement verbs">
+    <em class="vb" tabindex="0" data-fx="create">Create</em>, <em class="vb" tabindex="0" data-fx="view">view</em>, and <em class="vb" tabindex="0" data-fx="explore">explore</em> what your agents build. <em class="vb" tabindex="0" data-fx="review">Review</em> passes side by side, <em class="vb" tabindex="0" data-fx="comment">comment</em> directly on any element, <em class="vb" tabindex="0" data-fx="play">play</em> with prototypes, and <em class="vb" tabindex="0" data-fx="collaborate">collaborate</em> with your agents in one place.
+  </p>
+</section>
+
+<script>
+  const CUR = '<i class="vb-fx vb-fx-track"><svg class="vb-fx-cur" viewBox="0 0 14 18" aria-hidden="true"><path d="M1 1v14l4-3.6 2.6 5.6 2.2-1-2.6-5.4H13z"/></svg></i>';
+  const FX: Record<string, string> = {
+    create: '<i class="vb-fx vb-fx-frame"><b></b><b></b><b></b><b></b></i>' + CUR,
+    view: '',
+    explore: '<i class="vb-fx vb-fx-lens"><i class="vb-fx-glass"></i></i>',
+    review: '<i class="vb-fx vb-fx-ghost"></i><i class="vb-fx vb-fx-tag">v2</i>',
+    comment: '<i class="vb-fx vb-fx-pin"></i><i class="vb-fx vb-fx-dots"><b></b><b></b><b></b></i>',
+    play: '<i class="vb-fx vb-fx-ripple"></i>',
+    collaborate: '<i class="vb-fx vb-fx-p p1"></i><i class="vb-fx vb-fx-p p2"></i><i class="vb-fx vb-fx-p p3"></i>',
+  };
+  // How long each animation runs (ms). It always plays to the end, even if the pointer leaves.
+  const DUR: Record<string, number> = { create: 1500, view: 2600, explore: 1900, review: 1300, comment: 1300, play: 1200, collaborate: 1300 };
+
+  // Split a verb into letters and add the pieces its animation needs.
+  function build(v: HTMLElement) {
+    const word = v.textContent ?? '';
+    const kind = v.dataset.fx!;
+    v.setAttribute('aria-label', word);
+    let html = '<span class="vb-w" aria-hidden="true">';
+    [...word].forEach((c, i) => {
+      html += kind === 'view' && c === 'i'
+        ? `<span class="vb-ch vb-chi" style="--i:${i}">ı<i class="vb-fx-eye"><i class="vb-fx-pupil"></i><i class="vb-fx-lid"></i></i></span>`
+        : `<span class="vb-ch" style="--i:${i}">${c}</span>`;
+    });
+    v.innerHTML = html + '</span>' + FX[kind];
+    v.style.setProperty('--n', String(word.length));
+    const ghost = v.querySelector('.vb-fx-ghost');
+    if (ghost) ghost.textContent = word;
+  }
+
+  // The lens moves at a steady pace, so each letter swells the moment the lens is over it.
+  function time(v: HTMLElement) {
+    if (v.dataset.fx !== 'explore') return;
+    const w = v.offsetWidth;
+    v.querySelectorAll<HTMLElement>('.vb-ch').forEach((c) => {
+      const t = (c.offsetLeft + c.offsetWidth / 2) / w; // 0..1 across the word
+      const at = 0.15 + ((t + 0.06) / 1.12) * 1.5; // when the lens centre arrives
+      c.style.setProperty('--d', (at - 0.26).toFixed(3) + 's');
+    });
+  }
+
+  function wire(v: HTMLElement) {
+    let busy = false;
+    let over = false;
+    const play = () => {
+      if (busy) return;
+      busy = true;
+      v.classList.remove('is-on');
+      void v.offsetWidth;
+      v.classList.add('is-on');
+      setTimeout(() => { busy = false; if (!over) v.classList.remove('is-on'); }, DUR[v.dataset.fx!]);
+    };
+    const enter = () => { over = true; play(); };
+    const leave = () => { over = false; if (!busy) v.classList.remove('is-on'); };
+    v.addEventListener('mouseenter', enter);
+    v.addEventListener('mouseleave', leave);
+    v.addEventListener('focus', enter);
+    v.addEventListener('blur', leave);
+  }
+
+  const verbs = [...document.querySelectorAll<HTMLElement>('.statement .vb')];
+  verbs.forEach((v) => { build(v); wire(v); });
+  const retime = () => verbs.forEach(time);
+  retime();
+  document.fonts?.ready.then(retime);
+  window.addEventListener('resize', retime);
+</script>
