@@ -940,7 +940,7 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
       const pid = a.pids?.[0];
       const place = pid ? placeOf(pid, table, a.folder) : {};
       const off = isStopped(stopped, { session: a.session }) || (a.pids ?? []).some((p) => isStopped(stopped, { pid: p }));
-      return { ...a, ...(off ? { stopped: true } : {}), ...wrongProfile(a), place: { terminal: place.terminal, tty: place.tty, pid: place.agentPid, canQuit: !!place.agent && !place.viaFolder } };
+      return { ...a, ...(off ? { stopped: true } : {}), ...wrongProfile(a), place: { terminal: place.terminal, tty: place.tty, pid: place.agentPid, canQuit: !!place.agent && !place.viaFolder && !place.shared, shared: !!place.shared } };
     });
     const owner = ownerOf(id, readOwners()[id] ? [] : await store.history(id, OWNER_HISTORY));
     const live = new Set(agents.filter((a) => !a.stopped).map((a) => a.agent));
@@ -1420,7 +1420,7 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
       // Stop: it takes no more comments. Its listening hook (an arteffect process) ends now.
       const waiters = new Set(liveWaiters(workspace.home.root).map((w) => w.pid));
       for (const pid of pids) {
-        stopSession({ agent: a.agent, pid, ...(a.place.pid ? { agentPid: a.place.pid } : {}), ...(a.session ? { session: a.session } : {}) });
+        stopSession({ agent: a.agent, pid, ...(a.place.pid && !a.place.shared ? { agentPid: a.place.pid } : {}), ...(a.session ? { session: a.session } : {}) });
         if (waiters.has(pid)) {
           try {
             process.kill(pid, 'SIGTERM');
