@@ -22,22 +22,33 @@ name: Release desktop app
 on:
   push:
     tags: ['v*.*.*']
+  # Build an existing tag again (say, after a failed or cancelled run) without moving the tag:
+  # Actions > Release desktop app > Run workflow, or `gh workflow run release.yml -f tag=vX.Y.Z`.
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing tag to build, e.g. v0.1.0
+        required: true
 permissions:
   contents: write # create the draft release and upload its assets
-concurrency: release-${{ github.ref_name }}
+concurrency: release-${{ inputs.tag || github.ref_name }}
 jobs:
   macos:
-    runs-on: macos-latest
+    # Pinned: macos-latest jobs sat unassigned for 15 min twice on the first release.
+    runs-on: macos-15
     timeout-minutes: 45
     env:
+      TAG: ${{ inputs.tag || github.ref_name }}
       HAS_CERT: ${{ secrets.APPLE_CERTIFICATE != '' }}
       HAS_NOTARY: ${{ secrets.APPLE_API_KEY_P8 != '' }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ env.TAG }}
 
       - name: Tag matches every version field
         run: |
-          tag="${GITHUB_REF_NAME#v}"
+          tag="${TAG#v}"
           pkg=$(node -p "require('./package.json').version")
           tauri=$(node -p "require('./desktop/tauri.conf.json').version")
           cargo=$(sed -n 's/^version = "\(.*\)"/\1/p' desktop/Cargo.toml | head -1)
@@ -80,8 +91,8 @@ jobs:
           projectPath: desktop
           tauriScript: npx --yes @tauri-apps/cli@2
           args: --target universal-apple-darwin --bundles app,dmg
-          tagName: ${{ github.ref_name }}
-          releaseName: arteffect ${{ github.ref_name }}
+          tagName: ${{ env.TAG }}
+          releaseName: arteffect ${{ env.TAG }}
           releaseDraft: true
           # Not a prerelease: /releases/latest (the website's link) skips prereleases.
           prerelease: false
@@ -98,5 +109,5 @@ jobs:
           dmg=$(node -e 'const p=JSON.parse(process.env.PATHS);console.log(p.find(f=>f.endsWith(".dmg"))||"")')
           [ -n "$dmg" ] || { echo "::error::No .dmg was built"; exit 1; }
           cp "$dmg" "$RUNNER_TEMP/arteffect-macos.dmg"
-          gh release upload "$GITHUB_REF_NAME" "$RUNNER_TEMP/arteffect-macos.dmg" --clobber
+          gh release upload "$TAG" "$RUNNER_TEMP/arteffect-macos.dmg" --clobber
           echo "Draft release: https://github.com/$GITHUB_REPOSITORY/releases (publish it when it looks right)"
