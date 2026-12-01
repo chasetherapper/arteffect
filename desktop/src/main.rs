@@ -8,6 +8,7 @@
 
 mod mirror;
 mod server;
+mod status;
 mod terminal;
 mod update;
 mod watch;
@@ -29,6 +30,12 @@ struct State {
     unread: Mutex<i64>,
     agents: Mutex<Vec<watch::Agent>>,
     tray: Mutex<Option<TrayIcon>>,
+    /// Agents in the workbench's shells, as the status poller last saw them (D49).
+    status: Mutex<status::Tracker>,
+    /// Shells whose agent waits on the person, for the tray: (pane, label), longest first.
+    needs: Mutex<Vec<(u64, String)>>,
+    /// The shell the last agent notification was about: coming back to the window shows it.
+    pending_pane: Mutex<Option<status::Notice>>,
     /// The main window is the workbench (D27): the terminal page, with exhibits as panes
     /// beside the terminals (D28). Otherwise it shows the viewer alone, as before.
     workbench: bool,
@@ -124,6 +131,9 @@ fn main() {
                 Ok(r) => r?,
                 Err(_) => eprintln!("No system tray available; continuing without it."),
             }
+            if workbench {
+                watch_agents(handle.clone());
+            }
             std::thread::spawn(move || match server::connect() {
                 Ok(s) => {
                     let url = s.url.clone();
@@ -166,10 +176,15 @@ fn main() {
                 if let Some(w) = app.get_webview_window("main") {
                     let _ = w.set_badge_count(None);
                 }
-                // Coming back after a notification lands on that exhibit.
+                // Coming back after a notification lands on that exhibit, or on the shell whose
+                // agent it was about while that agent is still where it said (D49).
                 let pending = state.pending.lock().unwrap().take();
                 if let Some(id) = pending {
                     open_exhibit(app, &id);
+                }
+                let notice = state.pending_pane.lock().unwrap().take();
+                if let Some(n) = notice.filter(|n| state.status.lock().unwrap().still(n)) {
+                    show_pane(app, n.pane());
                 }
             }
             _ => {}
@@ -223,12 +238,14 @@ struct Notify {
     replies: bool,
     exhibits: bool,
     badge: bool,
+    /// Agents in the workbench's shells that need the person or finish a turn (D49).
+    agents: bool,
 }
 
 impl Notify {
     fn from_json(v: &serde_json::Value) -> Notify {
         let on = |k: &str| v.pointer(&format!("/notify/{k}")).and_then(|b| b.as_bool()).unwrap_or(true);
-        Notify { replies: on("replies"), exhibits: on("exhibits"), badge: on("badge") }
+        Notify { replies: on("replies"), exhibits: on("exhibits"), badge: on("badge"), agents: on("agents") }
     }
 
     fn fetch(base: Option<String>) -> Notify {
@@ -339,12 +356,80 @@ fn on_event(app: &AppHandle, ev: watch::Event) {
     }
 }
 
+/// Show a shell in the workbench (desktop/web/terminal.ts arteffectShowPane).
+fn show_pane(app: &AppHandle, pane: u64) {
+    if let Some(w) = app.get_webview_window("main") {
+        let _ = w.eval(format!("window.arteffectShowPane?.({pane})"));
+    }
+}
+
+/// Agents in the workbench's shells (D49): notify while the window is in the background,
+/// and keep the tray's list of shells that need the person. Polls the session daemon's
+/// agent states; never starts the daemon.
+fn watch_agents(app: AppHandle) {
+    std::thread::spawn(move || loop {
+        std::thread::sleep(std::time::Duration::from_secs(1));
+        // No daemon (or it couldn't answer): skip, rather than forget every pane and
+        // announce them all again on the next answer.
+        let Ok(states) = arteffect_session::agent_states() else { continue };
+        let state = app.state::<State>();
+        let (notices, waiting) = {
+            let mut t = state.status.lock().unwrap();
+            let n = t.update(&states, std::time::Instant::now());
+            (n, t.waiting())
+        };
+        let said: Vec<u64> = state.needs.lock().unwrap().iter().map(|(p, _)| *p).collect();
+        if notices.is_empty() && said == waiting {
+            continue;
+        }
+        let places = terminal::pane_places();
+        let place = |pane: u64| places.get(&pane).cloned();
+        if said != waiting {
+            let labels = waiting
+                .iter()
+                .map(|&p| {
+                    let agent = states.iter().find(|s| s.pane_id == p).and_then(|s| s.agent).map(|a| a.display_name()).unwrap_or("Agent");
+                    let at = place(p).map(|(title, _)| format!(" · {title}")).unwrap_or_default();
+                    (p, format!("● {agent} needs you{at}"))
+                })
+                .collect();
+            *state.needs.lock().unwrap() = labels;
+            let _ = refresh_tray(&app);
+        }
+        if notices.is_empty() {
+            continue;
+        }
+        // The sidebar shows it while the window has focus (tty7 holds back only for the
+        // pane being looked at; the app can't tell which pane the person is reading).
+        let focused = app.get_webview_window("main").and_then(|w| w.is_focused().ok()).unwrap_or(false);
+        if focused || !Notify::fetch(state.url.lock().unwrap().clone()).agents {
+            continue;
+        }
+        for n in notices {
+            let (title, body) = status::text(&n, place(n.pane()).map(|(_, repo)| repo).as_deref());
+            let body: String = if body.chars().count() > 180 { body.chars().take(179).chain(['…']).collect() } else { body };
+            let _ = app.notification().builder().title(title).body(body).show();
+            *state.pending_pane.lock().unwrap() = Some(n);
+        }
+    });
+}
+
 fn tray_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
     let state = app.state::<State>();
     let agents = state.agents.lock().unwrap().clone();
+    let needs = state.needs.lock().unwrap().clone();
     let menu = Menu::new(app)?;
     menu.append(&MenuItem::with_id(app, "open", "Open arteffect", true, None::<&str>)?)?;
     menu.append(&PredefinedMenuItem::separator(app)?)?;
+    // Shells whose agent waits on the person (D49): pick one to answer it.
+    if !needs.is_empty() {
+        let n = needs.len();
+        menu.append(&MenuItem::new(app, format!("{n} shell{} need{} you", if n == 1 { "" } else { "s" }, if n == 1 { "s" } else { "" }), false, None::<&str>)?)?;
+        for (pane, label) in needs {
+            menu.append(&MenuItem::with_id(app, format!("pane:{pane}"), label, true, None::<&str>)?)?;
+        }
+        menu.append(&PredefinedMenuItem::separator(app)?)?;
+    }
     if agents.is_empty() {
         menu.append(&MenuItem::new(app, "No agents connected", false, None::<&str>)?)?;
     } else {
@@ -372,6 +457,11 @@ fn tray_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
 }
 
 fn tooltip(app: &AppHandle) -> String {
+    match app.state::<State>().needs.lock().unwrap().len() {
+        0 => {}
+        1 => return "arteffect · a shell needs you".into(),
+        n => return format!("arteffect · {n} shells need you"),
+    }
     match app.state::<State>().agents.lock().unwrap().len() {
         0 => "arteffect · no agents connected".into(),
         1 => "arteffect · 1 agent connected".into(),
@@ -401,7 +491,12 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
                 });
             }
             "quit" => app.exit(0),
-            _ => {}
+            id => {
+                if let Some(pane) = id.strip_prefix("pane:").and_then(|p| p.parse().ok()) {
+                    show(app);
+                    show_pane(app, pane);
+                }
+            }
         });
     if let Some(icon) = app.default_window_icon() {
         builder = builder.icon(icon.clone());
@@ -437,9 +532,10 @@ mod tests {
 
     #[test]
     fn notify_settings() {
-        let all = Notify { replies: true, exhibits: true, badge: true };
+        let all = Notify { replies: true, exhibits: true, badge: true, agents: true };
         assert_eq!(Notify::from_json(&serde_json::Value::Null), all);
         assert_eq!(Notify::from_json(&serde_json::json!({ "notify": { "replies": false } })), Notify { replies: false, ..all });
+        assert_eq!(Notify::from_json(&serde_json::json!({ "notify": { "agents": false } })), Notify { agents: false, ..all });
         assert_eq!(Notify::from_json(&serde_json::json!({ "notify": { "badge": "no" } })), all);
     }
 

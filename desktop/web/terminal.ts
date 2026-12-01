@@ -87,11 +87,17 @@ let viewerUrl = '';
 declare global {
   interface Window {
     arteffectOpenExhibit?: (id: string) => void;
+    arteffectShowPane?: (pane: number) => void;
     showError?: (msg: string) => void;
   }
 }
 // Called from Rust: open an exhibit (a notification, a second launch); the viewer failed.
 window.arteffectOpenExhibit = (id) => openExhibit(id, true);
+// From the tray's shells that need you, or coming back after an agent's notification (D49).
+window.arteffectShowPane = async (pane) => {
+  if (!live.some((l) => l.pane === pane)) await refreshLive();
+  if (live.some((l) => l.pane === pane)) showTerminal(pane);
+};
 window.showError = (msg) => {
   for (const p of onScreen()) if (p.kind === 'exhibit') p.fail(`Couldn't start the viewer: ${msg}`);
 };

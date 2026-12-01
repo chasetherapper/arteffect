@@ -3,7 +3,7 @@ import { DEFAULT_SETTINGS, DEFAULT_TERMINAL, mergeSettings } from '../src/settin
 
 describe('settings', () => {
   it('fills in the terminal defaults for an old file', () => {
-    expect(mergeSettings(DEFAULT_SETTINGS, { notify: { badge: false } })).toEqual({ notify: { replies: true, exhibits: true, badge: false }, terminal: DEFAULT_TERMINAL });
+    expect(mergeSettings(DEFAULT_SETTINGS, { notify: { badge: false } })).toEqual({ notify: { replies: true, exhibits: true, badge: false, agents: true }, terminal: DEFAULT_TERMINAL });
   });
 
   it('takes good terminal values and keeps the old ones for bad ones', () => {

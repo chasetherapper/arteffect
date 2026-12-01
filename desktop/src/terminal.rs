@@ -185,6 +185,21 @@ fn status_json(s: &tty7_core::core::cli_agent::AgentSessionState) -> serde_json:
     })
 }
 
+/// Each of the app's live panes by id: its title, and where it is for a notification (its
+/// repo's name, else its folder's), D49. Empty when the daemon can't say.
+pub fn pane_places() -> HashMap<u64, (String, String)> {
+    let Ok(panes) = PaneClient::local().list() else { return HashMap::new() };
+    panes
+        .into_iter()
+        .filter(|p| p.alive && p.owner.as_deref() == Some(OWNER))
+        .map(|p| {
+            let at = p.cwd.as_deref().map(|d| repo_of(d).unwrap_or_else(|| d.to_path_buf()));
+            let name = at.and_then(|d| d.file_name().map(|n| n.to_string_lossy().into_owned())).unwrap_or_default();
+            (p.pane_id, (p.osc_title.filter(|t| !t.is_empty()).unwrap_or(p.title), name))
+        })
+        .collect()
+}
+
 /// The git repo `dir` is in: the nearest folder up from it with a `.git` (a folder, or a
 /// file in a worktree). The sidebar groups shells under it, beside its exhibits (D31).
 pub fn repo_of(dir: &std::path::Path) -> Option<PathBuf> {

@@ -10,6 +10,8 @@ export interface Settings {
     exhibits: boolean;
     /** Show a count on the dock icon. */
     badge: boolean;
+    /** Notify when an agent in one of the workbench's shells needs you or finishes a turn (D49). */
+    agents: boolean;
   };
   /** The desktop app's terminals (the workbench, D37). */
   terminal: TerminalSettings;
@@ -43,7 +45,7 @@ export const DEFAULT_TERMINAL: TerminalSettings = {
   keys: {},
 };
 
-export const DEFAULT_SETTINGS: Settings = { notify: { replies: true, exhibits: true, badge: true }, terminal: DEFAULT_TERMINAL };
+export const DEFAULT_SETTINGS: Settings = { notify: { replies: true, exhibits: true, badge: true, agents: true }, terminal: DEFAULT_TERMINAL };
 
 const file = (home: string) => join(home, 'settings.json');
 

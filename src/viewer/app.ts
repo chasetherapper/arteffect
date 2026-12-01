@@ -2979,7 +2979,9 @@ function setPageNotify() {
   const n = (appSettings && appSettings.notify) || {};
   if (!(APP && appSettings)) return setGroup('', setRow('Notifications are in the Mac app', 'Open arteffect from the app to get a notification when an agent replies or makes an exhibit.'));
   const sw = (key, label, hint) => setRow(label, hint, setSwitch('data-notify="' + key + '"', n[key] !== false, label));
-  return setGroup('', sw('replies', 'When an agent replies to a comment', '') + sw('exhibits', 'When an agent makes a new exhibit', 'Opens it when you come back') + sw('badge', 'Show a count on the dock icon', 'Clears when you focus the window'));
+  return setGroup('', sw('replies', 'When an agent replies to a comment', '') + sw('exhibits', 'When an agent makes a new exhibit', 'Opens it when you come back') + sw('badge', 'Show a count on the dock icon', 'Clears when you focus the window') +
+    // The workbench's shells (D49): it alone has them.
+    (WORKBENCH ? sw('agents', 'When an agent in a shell needs you or finishes', 'Shows that shell when you come back') : ''));
 }
 
 /** The app's terminals (settings.json terminal, D37). The shortcuts come from the app
