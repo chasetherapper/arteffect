@@ -32,6 +32,9 @@
     "url": "git+https://github.com/chasetherapper/arteffect.git"
   },
   "homepage": "https://github.com/chasetherapper/arteffect#readme",
+  "bugs": {
+    "url": "https://github.com/chasetherapper/arteffect/issues"
+  },
   "keywords": [
     "mcp",
     "agents",
