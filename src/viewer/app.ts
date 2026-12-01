@@ -5128,6 +5128,7 @@ function connect() {
   });
   es.addEventListener('presence', (e) => { state.agents = JSON.parse(e.data).agents || []; paintAgent(); loadExAgents(); });
   es.addEventListener('changed', (e) => refresh(JSON.parse(e.data).ids));
+  es.addEventListener('requests', () => nxLoad());
   // Catch up when the tab comes back into view, in case an event was missed.
   document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh([]); });
 }
