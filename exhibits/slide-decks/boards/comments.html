@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>A · Comments on a slide</title>
+<link rel="stylesheet" href="../kit/sd.css"><script src="../kit/sd.js"></script>
+<style>
+  .wrap { position: absolute; inset: 0; padding: 32px; display: flex; gap: 40px; }
+  .col { flex: none; display: flex; flex-direction: column; gap: 28px; }
+  .notes { width: 340px; padding-top: 4px; }
+</style></head>
+<body class="paper"><div class="wrap">
+  <div class="col"><div><div class="cap">Light · comments open on slide 3</div><div id="l"></div></div><div><div class="cap">Dark</div><div id="d"></div></div></div>
+  <div class="notes">
+    <span class="pill rec">Direction A · Comments</span>
+    <h2 style="margin-top:12px">Comments on one slide</h2>
+    <p class="lede">A comment belongs to a slide, and to a spot on it when you click one.</p>
+    <ul><li><b>Pin a spot:</b> the comment tool works as on a Picture. The pin stores the slide number and x, y on the 1920 × 1080 slide, so it lands in the same place at any size.</li>
+    <li><b>Or the whole slide:</b> comment without clicking a spot and it attaches to the slide you are on.</li>
+    <li><b>Each card shows its slide</b> as a small thumbnail chip. Click it to go there.</li>
+    <li><b>The filmstrip and Grid</b> show a count on slides with open comments.</li>
+    <li><b>For agents</b> the comment carries <code>slide: 3</code> and the slide's title, so "make the 1.8s bigger" is never ambiguous. In <code>slides.md</code> that maps to the third block between <code>---</code>.</li>
+    <li>In <b>Present</b>, C shows this slide's comments in a side sheet. Off by default so a live audience never sees them.</li></ul>
+  </div>
+</div>
+<script>
+  SD.win(document.getElementById('l'), { theme: 'light', dir: 'a', comments: true, w: 1300 });
+  SD.win(document.getElementById('d'), { theme: 'dark', dir: 'a', comments: true, w: 1300 });
+</script></body></html>

@@ -1,0 +1,6 @@
+---
+// The arteffect mark: a rounded square holding a 3x3 grid with an open centre.
+const { small = false } = Astro.props;
+const cls = small ? 'mark sm' : 'mark';
+---
+<svg class={cls} viewBox="100 100 824 824" aria-hidden="true"><rect x="100" y="100" width="824" height="824" rx="186" fill="currentColor"/><svg x="212" y="212" width="600" height="600" viewBox="0 0 120 120"><g class="mk-in"><rect x="8" y="8" width="28" height="28" rx="4" class="mk-f"/><rect x="46" y="8" width="28" height="28" rx="4" class="mk-f"/><rect x="84" y="8" width="28" height="28" rx="4" class="mk-f"/><rect x="8" y="46" width="28" height="28" rx="4" class="mk-f"/><rect x="48.5" y="48.5" width="23" height="23" rx="3" fill="none" class="mk-s" stroke-width="5"/><rect x="84" y="46" width="28" height="28" rx="4" class="mk-f"/><rect x="8" y="84" width="28" height="28" rx="4" class="mk-f"/><rect x="46" y="84" width="28" height="28" rx="4" class="mk-f"/><rect x="84" y="84" width="28" height="28" rx="4" class="mk-f"/></g></svg></svg>

@@ -3,6 +3,7 @@ import { parseArgs } from 'node:util';
 import { agentDisplayName } from './agent-names.js';
 import { runDoctor, runSetup } from './setup-cli.js';
 import { buildInfo } from './health.js';
+import { profilesCommand } from './profiles-cli.js';
 import { EXPERIMENT_STAGES, EXPERIMENTS, listExperiments, setExperiment } from './experiments.js';
 import { mkdir, readFile, readdir, stat, writeFile } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
@@ -32,7 +33,7 @@ import { EventReader, formatCursor, parseCursor, waitForEvent } from './events.j
 import { markWorking } from './activity.js';
 import { failFrame, focusFrame, formatPlan, frameReady, listPlans, postPlan, stopPlan, type Plan } from './plans.js';
 import { buildModel } from './build.js';
-import { exportCanvas } from './export.js';
+import { exportCanvas, exportDeckPdf } from './export.js';
 import { checkExhibit, formatReport } from './check.js';
 import { checkConformance, formatConformance } from './conformance.js';
 import { FORMATS, KIND_INFO, resolveFormat } from './kinds.js';
@@ -53,6 +54,7 @@ import {
 import {
   cliCommand,
   handoverText,
+  heldText,
   INSTALL_TARGETS,
   installHooks,
   parseAgent,
@@ -98,6 +100,7 @@ Usage:
                                      Make an exhibit from local files (a folder adds its files). --source names
                                      the script a CAD model is built from; the model is built if it's missing.
                                      A retried create with the same --idempotency-key returns the first exhibit
+  arteffect new done <key>             Say a new exhibit someone asked for in the viewer is finished (its key is in the request)
   arteffect build <id> [--source f] [--python p] [--summary s]
                                      Re-run a CAD exhibit's source script (CadQuery .py or OpenSCAD .scad) and
                                      save the model it exports as a new version
@@ -115,7 +118,8 @@ Usage:
                                      Change an exhibit's manifest. --tag, --network and --data replace the whole
                                      list; pass one empty value (--tag "") to clear it
   arteffect export <id> [--board b | --page p] [--scale 2] [--out file.png]
-                                     Save a canvas exhibit's artboard, or a whole page of them, as a PNG
+                                     Save a canvas exhibit's artboard, or a whole page of them, as a PNG;
+                                     a deck as a PDF, one page per slide
                                      (uses Chrome, Chromium, Edge or Brave on this machine; or $ARTEFFECT_BROWSER)
   arteffect check <id> [--width 1280,390] [--board b | --page p] [--version v] [--out dir] [--json]
                                      Render an exhibit in a headless browser the way the viewer shows it and
@@ -224,6 +228,15 @@ Waking stopped agents (off by default):
   arteffect watch status [--json]    Show the resume commands and what the watcher last did
   arteffect watch                    Watch in this terminal instead of the viewer
 
+Agent profiles (which account each agent uses per folder; also in the viewer's Settings > Agents):
+  arteffect profiles [--json]        List the folder rules and live sessions, flagging any on the wrong profile
+  arteffect profiles set <folder> --agent claude-code|codex --profile <dir>
+                                     Use that profile (e.g. ~/.claude-acme) for the folder and everything under it:
+                                     wakes, Reconnect and new sessions start on it, and comments there go only to it
+  arteffect profiles unset <folder> [--agent <agent>]
+                                     Remove the rule (or one agent's profile from it)
+  arteffect profiles mode hold|warn  A session on another profile gets no comments there (hold, the default) or only a warning
+
 Experimental features (off by default; also in the viewer's Settings > Experimental):
   arteffect experiments [--json]     List them, with whether each is on
   arteffect experiments on|off <id>  Turn one on or off for this computer
@@ -252,6 +265,7 @@ const OPTIONS = {
   id: { type: 'string' },
   timeout: { type: 'string' },
   agent: { type: 'string' },
+  profile: { type: 'string' },
   user: { type: 'boolean' },
   remove: { type: 'boolean' },
   command: { type: 'string' },
@@ -352,6 +366,7 @@ async function main(argv: string[]) {
     if (!(await runDoctor({ fix: values.fix ? (rest[0] ?? true) : undefined, json: !!values.json }))) process.exitCode = 1;
     return;
   }
+  if (cmd === 'profiles') return profilesCommand(rest, { agent: str('agent'), profile: str('profile'), json: !!values.json });
   if (cmd === 'experiments') {
     const [act, id] = rest;
     if (act && act !== 'on' && act !== 'off') throw usage('Usage: arteffect experiments [on|off <id>] [--json]');
@@ -502,6 +517,14 @@ async function main(argv: string[]) {
   };
 
   switch (cmd) {
+    case 'new': {
+      if (rest[0] !== 'done' || !rest[1]) throw usage('Usage: arteffect new done <key> (the key is in the prompt you were started with)');
+      const { readRequest, saveRequest } = await import('./requests.js');
+      const r = readRequest(ws.home.root, rest[1]);
+      if (!r) throw usage(`No new exhibit is waiting on ${rest[1]}. It may already be done and opened.`);
+      saveRequest(ws.home.root, { ...r, doneAt: new Date().toISOString() });
+      return console.log('Marked it finished. The viewer shows it as ready.');
+    }
     case 'ls': {
       const filter = listFilterFrom(values, rest.length ? rest.join(' ') : undefined);
       const items = await ws.list(filter);
@@ -783,10 +806,17 @@ async function main(argv: string[]) {
       return print(r.plan);
     }
     case 'export': {
-      need(1, 'export <id> [--board b | --page p] [--scale 2] [--out file.png]');
+      need(1, 'export <id> [--board b | --page p] [--scale 2] [--out file.png|file.pdf]');
       const snap = await ws.read(rest[0], str('version'));
       const scale = str('scale') ? Number(str('scale')) : undefined;
       if (scale !== undefined && !(scale > 0)) throw usage('--scale must be a positive number');
+      if (snap.manifest.type === 'slides') {
+        const deck = await exportDeckPdf(snap);
+        const out = resolve(str('out') ?? deck.name);
+        await mkdir(dirname(out), { recursive: true });
+        await writeFile(out, deck.pdf);
+        return console.log(`Wrote ${out} (one page per slide).`);
+      }
       const img = await exportCanvas(snap, { board: str('board'), page: str('page'), scale });
       const out = resolve(str('out') ?? img.name);
       await mkdir(dirname(out), { recursive: true });
@@ -902,7 +932,7 @@ async function feedback(ws: Workspace, args: string[], f: Flags) {
     }
     case 'check': {
       const h = await claimFeedback(ws, { agent: f.str('agent') ?? detectAgent() ?? 'cli' }, undefined, { scoped: !f.all });
-      return console.log(h.count ? handoverText(h) : 'No new feedback.');
+      return console.log(h.count ? handoverText(h) : h.held?.waiting ? heldText(h.held) : 'No new feedback.');
     }
     case 'wait': {
       const after = f.str('after');
@@ -1047,7 +1077,7 @@ async function readStdin(): Promise<string> {
   return s;
 }
 
-const COMMANDS = ['setup', 'doctor', 'version', 'kinds', 'init', 'mcp', 'dev', 'ls', 'show', 'create', 'build', 'write', 'edit', 'set', 'export', 'check', 'log', 'diff', 'revert', 'move', 'history', 'migrate', 'feedback', 'comment', 'board', 'hooks', 'hook', 'watch', 'tail', 'perf'];
+const COMMANDS = ['new', 'setup', 'doctor', 'version', 'kinds', 'init', 'mcp', 'dev', 'ls', 'show', 'create', 'build', 'write', 'edit', 'set', 'export', 'check', 'log', 'diff', 'revert', 'move', 'history', 'migrate', 'feedback', 'comment', 'board', 'hooks', 'hook', 'watch', 'tail', 'perf'];
 
 function unknownCommand(cmd: string): ArteffectError {
   const near = closest(cmd, COMMANDS);

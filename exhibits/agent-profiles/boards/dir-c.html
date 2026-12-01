@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>C · Let the shell decide</title>
+<link rel="stylesheet" href="../kit/st.css"><link rel="stylesheet" href="../kit/pf.css">
+<script src="../kit/st.js"></script><script src="../kit/pf.js"></script>
+</head>
+<body class="paper"><div class="wrap">
+  <div class="col">
+    <div><div class="cap">~/Clients/acme/.envrc, written by arteffect when you ask</div><div class="pf-code" id="code" style="width:560px"></div></div>
+    <div><div class="cap">Settings · Agents</div><div id="set"></div></div>
+  </div>
+  <div class="notes">
+    <span class="pill">Option C</span>
+    <h2 style="margin-top:12px">Let the shell decide</h2>
+    <p class="lede">Each client folder gets an <code>.envrc</code> that sets the profile. direnv loads it whenever you <code>cd</code> in, so plain <code>claude</code> or <code>codex</code> is already on the right account.</p>
+    <h3>What it does</h3>
+    <ul>
+      <li>arteffect writes the <code>.envrc</code> for a folder you pick, at the client folder, not inside a repo.</li>
+      <li>Wakes, Reconnect and new sessions start through <code>direnv exec &lt;folder&gt;</code>, so they get the same environment you would.</li>
+      <li>Records each session’s profile like B, for the agents menu.</li>
+    </ul>
+    <h3>Good</h3>
+    <ul><li>Also fixes the sessions <b>you</b> start by hand: no aliases to remember.</li><li>Covers anything else that reads env vars (git identity, cloud CLIs).</li></ul>
+    <h3>Cost</h3>
+    <ul><li>Needs direnv installed and hooked into your shell, and <code>direnv allow</code> per folder.</li><li>arteffect can’t read the rule without running direnv, so routing and warnings are weaker than A.</li><li>Doesn’t reach Cursor or desktop apps opened from the Dock.</li></ul>
+  </div>
+</div>
+<script>
+  const { row, group, sel } = PF;
+  document.getElementById('code').innerHTML =
+'<span class="c"># Acme work runs on the Acme accounts</span>\n<span class="k">export</span> CLAUDE_CONFIG_DIR=<span class="s">~/.claude-acme</span>\n<span class="k">export</span> CODEX_HOME=<span class="s">~/.codex-acme</span>\n\n<span class="c">$ cd ~/Clients/acme/web</span>\n<span class="c">direnv: loading ~/Clients/acme/.envrc</span>\n<span class="c">$ claude          # Acme account</span>';
+  const body = group('Profiles',
+      row('Start agents through direnv', 'Wakes and Reconnect pick up each folder’s .envrc', ST.sw(true)) +
+      row('<span class="st-path" style="color:var(--fg)">~/Clients/acme</span>', 'Claude Code ~/.claude-acme · Codex ~/.codex-acme', '<span class="st-btn">Edit</span>') +
+      row('<span class="st-path" style="color:var(--fg)">~/Clients/northwind</span>', 'Claude Code ~/.claude-northwind · not allowed yet', '<span class="st-btn">direnv allow</span>') +
+      row('<span class="st-link">Set a profile for a folder…</span>', ''));
+  ST.a(document.getElementById('set'), { theme: 'light', page: 'agents', w: 1000, h: 520, dh: 440, body });
+</script></body></html>

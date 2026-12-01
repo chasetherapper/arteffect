@@ -1,0 +1,17 @@
+{
+  "pages": [
+    { "id": "start", "name": "Start here", "artboards": [
+      { "id": "start", "name": "Slide decks: three directions", "file": "boards/start.html", "x": 0, "y": 0, "width": 1480, "height": 860 }
+    ] },
+    { "id": "directions", "name": "Three directions", "artboards": [
+      { "id": "a-deck", "name": "A · Deck, its own kind (recommended)", "file": "boards/dir-a.html", "x": 0, "y": 0, "width": 1660, "height": 1640 },
+      { "id": "b-board", "name": "B · Board, laid out as a deck", "file": "boards/dir-b.html", "x": 1760, "y": 0, "width": 1660, "height": 1640 },
+      { "id": "c-page", "name": "C · Page with a Present button", "file": "boards/dir-c.html", "x": 3520, "y": 0, "width": 1660, "height": 1640 }
+    ] },
+    { "id": "a-details", "name": "A · details", "artboards": [
+      { "id": "present", "name": "Present and presenter view", "file": "boards/present.html", "x": 0, "y": 0, "width": 1560, "height": 1480 },
+      { "id": "comments", "name": "Comments on a slide", "file": "boards/comments.html", "x": 1660, "y": 0, "width": 1760, "height": 1640 },
+      { "id": "spec", "name": "How a deck is made", "file": "boards/spec.html", "x": 3520, "y": 0, "width": 1600, "height": 880 }
+    ] }
+  ]
+}

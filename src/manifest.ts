@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { CAD_FORMATS, FORMATS, FORMAT_INFO, formatFromPath, type ExhibitFormat } from './kinds.js';
+import { CAD_FORMATS, FORMATS, FORMAT_INFO, SLIDE_EXTENSIONS, formatFromPath, type ExhibitFormat } from './kinds.js';
 
 /** Version of the exhibit.json format this package reads and writes. */
 export const SPEC_VERSION = '0.1';
@@ -157,6 +157,10 @@ export function validateManifest(input: unknown, files: Record<string, FileConte
     sourced.add(file);
   }
   if (manifest.type === 'canvas') parseCanvas(textOf(files[manifest.entry]), files);
+  if (manifest.type === 'slides') {
+    const ext = manifest.entry.split('.').pop()?.toLowerCase() ?? '';
+    if (!SLIDE_EXTENSIONS.includes(ext)) throw new Error('A deck\'s entry must be Markdown (slides.md, --- between slides) or HTML (slides.html, one <section> per slide)');
+  }
   if (manifest.type === 'cad') {
     const ext = manifest.entry.split('.').pop()?.toLowerCase() ?? '';
     if (!CAD_FORMATS.includes(ext)) throw new Error(`A 3D exhibit's entry must be one of: ${CAD_FORMATS.map((f) => '.' + f).join(', ')}`);

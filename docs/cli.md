@@ -73,3 +73,15 @@ arteffect feedback reply pricing-3f9a1c 26f84b64 "Four variations are in; the fi
 ```
 
 A plan is review state, kept next to the comments, not in `canvas.json`: a frame reaches the canvas only when its board is saved. Plan again on the same thread to change sizes, places or the number of frames. If the person presses Stop, `focus`, `ready` and `fail` exit with `plan_stopped`: stop drafting and end your turn; what already landed stays.
+
+## New exhibits asked for from the viewer
+
+When a person asks for a new exhibit from the viewer ("What do you want to create?"), the viewer starts their agent in the chosen folder with a prompt that carries a request key such as `r_1a2b3c4d5e6f`. Create the exhibit with that key so the viewer knows which exhibit answers the request, keep saving as you go (the viewer shows Making, then Polishing), and say when it's finished:
+
+```sh
+arteffect create --name "Pricing page" --idempotency-key r_1a2b3c4d5e6f index.html
+arteffect write pricing-page-3f9a1c index.html
+arteffect new done r_1a2b3c4d5e6f
+```
+
+Without `new done`, the viewer treats the exhibit as finished once it has gone a minute and a half without a save.

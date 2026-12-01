@@ -8,6 +8,7 @@ import { readConfig, updateConfig } from './config.js';
 import type { DeliveryRecord } from './delivery.js';
 import type { Presence, Waiter } from './presence.js';
 import { canonical } from './repos.js';
+import { claudeProfileDirs, profileEnv, profileLabel } from './profiles.js';
 import { cliCommand } from './hooks.js';
 
 /**
@@ -35,8 +36,14 @@ export interface AgentOnExhibit {
   at: string;
   /** A session id to resume, when one is known. */
   session?: string;
+  /** Its profile folder (CLAUDE_CONFIG_DIR, CODEX_HOME), when known: resumed and started on that one. */
+  profile?: string;
+  /** A short name for the profile ("acme" for ~/.claude-acme); absent for the default profile. */
+  profileName?: string;
   /** Its arteffect processes (MCP server, hook waiter): how the viewer finds and stops it. */
   pids?: number[];
+  /** Why it can't take comments though it runs, e.g. its last turn failed to sign in ("Login expired · Please run /login"). */
+  problem?: string;
 }
 
 /** A session found in an agent's own session store that worked on the exhibit. */
@@ -45,6 +52,8 @@ export interface FoundSession {
   session: string;
   /** The folder it ran in: agents resume a session only from there. */
   cwd: string;
+  /** The profile folder whose store it was found in. */
+  profile?: string;
   at: string;
 }
 
@@ -82,7 +91,7 @@ export interface SummaryInput {
    */
   sessionOf?: (pid: number) => string | undefined;
   /** Whether the agent still has a session (default: assume it does). */
-  resumable?: (agent: string, session: string, cwd: string) => boolean;
+  resumable?: (agent: string, session: string, cwd: string, profile?: string) => boolean;
   /** Where a new session would start: the exhibit's repo or the folder it was made in, if it still exists. */
   freshFolder?: string;
   resume?: Record<string, string[]>;
@@ -135,6 +144,8 @@ export function reconnectConfig(): { resume: Record<string, string[]>; fresh: Re
 }
 
 const keyOf = (raw: string | undefined) => agentKey(raw) ?? 'agent';
+/** The profile fields of an AgentOnExhibit, for a profile folder that may be unknown. */
+const withProfile = (agent: string, profile: string | undefined) => (profile ? { profile, ...(profileLabel(agent, profile) ? { profileName: profileLabel(agent, profile) } : {}) } : {});
 const nameOf = (raw: string | undefined) => agentDisplayName(raw) || 'Agent';
 
 /** Who is on the exhibit now, or who was last. */
@@ -142,18 +153,19 @@ export function summarizeAgents(input: SummaryInput): ExhibitAgents {
   const folders = new Set(input.folders.map(canonical));
   const on = (repo: string | undefined) => !!repo && folders.has(canonical(repo));
   const agents: AgentOnExhibit[] = [];
-  const group = (pid: number | undefined, agent: string, folder: string | undefined) => (pid !== undefined && input.sessionOf?.(pid)) || `${agent}\0${folder}`;
-  const groupKey = (a: AgentOnExhibit) => group(a.pids?.[0], a.agent, a.folder);
+  // Sessions on different profiles are different sessions, even in one folder.
+  const group = (pid: number | undefined, agent: string, folder: string | undefined, profile?: string) => (pid !== undefined && input.sessionOf?.(pid)) || `${agent}\0${folder}\0${profile ?? ''}`;
+  const groupKey = (a: AgentOnExhibit) => group(a.pids?.[0], a.agent, a.folder, a.profile);
 
   for (const p of input.presence) {
     if (!on(p.repo)) continue;
-    agents.push({ agent: keyOf(p.agent), name: nameOf(p.agent), state: 'live', folder: canonical(p.repo!), at: p.seenAt, pids: [p.pid] });
+    agents.push({ agent: keyOf(p.agent), name: nameOf(p.agent), state: 'live', folder: canonical(p.repo!), at: p.seenAt, pids: [p.pid], ...withProfile(keyOf(p.agent), p.profile) });
   }
   for (const w of input.waiters) {
     if (!on(w.repo)) continue;
     // A session with an MCP server shows as live already; listening says more, so it wins.
-    const same = agents.find((a) => a.agent === keyOf(w.agent) && a.folder === canonical(w.repo!) && a.state === 'live' && groupKey(a) === group(w.pid, a.agent, a.folder));
-    const entry: AgentOnExhibit = { agent: keyOf(w.agent), name: nameOf(w.agent), state: 'listening', folder: canonical(w.repo!), at: w.since, ...(w.session && SAFE_ID.test(w.session) ? { session: w.session } : {}), pids: [w.pid] };
+    const same = agents.find((a) => a.agent === keyOf(w.agent) && a.folder === canonical(w.repo!) && a.state === 'live' && groupKey(a) === group(w.pid, a.agent, a.folder, w.profile ?? a.profile));
+    const entry: AgentOnExhibit = { agent: keyOf(w.agent), name: nameOf(w.agent), state: 'listening', folder: canonical(w.repo!), at: w.since, ...(w.session && SAFE_ID.test(w.session) ? { session: w.session } : {}), pids: [w.pid], ...withProfile(keyOf(w.agent), w.profile), ...(w.problem ? { problem: w.problem } : {}) };
     if (same) Object.assign(same, entry, { at: same.at > entry.at ? same.at : entry.at, pids: [...(same.pids ?? []), w.pid] });
     else agents.push(entry);
   }
@@ -179,21 +191,21 @@ export function summarizeAgents(input: SummaryInput): ExhibitAgents {
   // comments (the delivery ledger) or that mention it in the agent's own session log.
   const resume = input.resume ?? RECONNECT_RESUME;
   const fresh = input.fresh ?? RECONNECT_FRESH;
-  type Cand = { raw: string; at: string; session?: string; cwd?: string };
+  type Cand = { raw: string; at: string; session?: string; cwd?: string; profile?: string };
   const cands: Cand[] = [];
   for (const r of input.deliveries) {
     if (!agentKey(r.to)) continue;
-    cands.push({ raw: r.to, at: r.at, ...(r.session && SAFE_ID.test(r.session) ? { session: r.session } : {}), ...(r.repo ? { cwd: r.repo } : {}) });
+    cands.push({ raw: r.to, at: r.at, ...(r.session && SAFE_ID.test(r.session) ? { session: r.session } : {}), ...(r.repo ? { cwd: r.repo } : {}), ...(r.profile ? { profile: r.profile } : {}) });
   }
-  for (const f of input.sessions ?? []) if (SAFE_ID.test(f.session)) cands.push({ raw: f.agent, at: f.at, session: f.session, cwd: f.cwd });
+  for (const f of input.sessions ?? []) if (SAFE_ID.test(f.session)) cands.push({ raw: f.agent, at: f.at, session: f.session, cwd: f.cwd, ...(f.profile ? { profile: f.profile } : {}) });
   for (const h of input.history) if (agentKey(h.agent)) cands.push({ raw: h.agent!, at: h.date });
   if (!cands.length) return { agents: [] };
   const newest = (list: Cand[]) => list.reduce((m, c) => (Date.parse(c.at) > Date.parse(m.at) ? c : m));
-  const ok = (c: Cand) => !!c.session && !!c.cwd && !!resume[keyOf(c.raw)] && (input.resumable?.(keyOf(c.raw), c.session, c.cwd) ?? true);
+  const ok = (c: Cand) => !!c.session && !!c.cwd && !!resume[keyOf(c.raw)] && (input.resumable?.(keyOf(c.raw), c.session, c.cwd, c.profile) ?? true);
   const live = cands.filter(ok);
   if (live.length) {
     const c = newest(live);
-    return { agents: [], last: { agent: keyOf(c.raw), name: nameOf(c.raw), state: 'last', folder: canonical(c.cwd!), at: c.at, session: c.session, canReconnect: true, canStartFresh: !!input.freshFolder && !!fresh[keyOf(c.raw)] } };
+    return { agents: [], last: { agent: keyOf(c.raw), name: nameOf(c.raw), state: 'last', folder: canonical(c.cwd!), at: c.at, session: c.session, ...withProfile(keyOf(c.raw), c.profile), canReconnect: true, canStartFresh: !!input.freshFolder && !!fresh[keyOf(c.raw)] } };
   }
   const c = newest(cands);
   const key = keyOf(c.raw);
@@ -206,6 +218,7 @@ export function summarizeAgents(input: SummaryInput): ExhibitAgents {
       state: 'last',
       ...(folder ? { folder: canonical(folder) } : {}),
       at: c.at,
+      ...withProfile(key, c.profile),
       canReconnect: false,
       why: cands.some((x) => x.session && keyOf(x.raw) === key) ? 'gone' : 'none',
       canStartFresh: !!input.freshFolder && !!fresh[key],
@@ -263,12 +276,15 @@ export function isScratchFolder(p: string, tmp = tmpdir()): boolean {
 // ---- the agents' own session stores ---------------------------------------------------
 
 const claudeHome = () => process.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude');
-/** Claude Code keeps a folder's sessions in projects/<the path with every other character as ->. */
-export function claudeProjectDirs(cwd: string): string[] {
-  return [...new Set([cwd, canonical(cwd)])].map((p) => join(claudeHome(), 'projects', p.replace(/[^A-Za-z0-9]/g, '-')));
+/**
+ * Claude Code keeps a folder's sessions in <profile>/projects/<the path with every other
+ * character as ->. Without a profile: the one this process runs under.
+ */
+export function claudeProjectDirs(cwd: string, profile = claudeHome()): string[] {
+  return [...new Set([cwd, canonical(cwd)])].map((p) => join(profile, 'projects', p.replace(/[^A-Za-z0-9]/g, '-')));
 }
-export function claudeSessionExists(cwd: string, session: string): boolean {
-  return SAFE_ID.test(session) && claudeProjectDirs(cwd).some((d) => existsSync(join(d, `${session}.jsonl`)));
+export function claudeSessionExists(cwd: string, session: string, profile?: string): boolean {
+  return SAFE_ID.test(session) && claudeProjectDirs(cwd, profile).some((d) => existsSync(join(d, `${session}.jsonl`)));
 }
 
 const scanCache = new Map<string, { at: number; found: FoundSession[] }>();
@@ -276,13 +292,14 @@ const scanCache = new Map<string, { at: number; found: FoundSession[] }>();
  * Claude Code sessions run in `folder` whose log mentions `needle` (the exhibit id), newest
  * first. Looks at the most recent logs only, and caches the answer for a little while.
  */
-export function claudeSessionsMentioning(folder: string, needle: string, opts: { maxFiles?: number; maxBytes?: number; ttlMs?: number } = {}): FoundSession[] {
+export function claudeSessionsMentioning(folder: string, needle: string, opts: { maxFiles?: number; maxBytes?: number; ttlMs?: number; profiles?: string[] } = {}): FoundSession[] {
   if (needle.length < 4) return [];
   const key = `${folder}\0${needle}`;
   const hit = scanCache.get(key);
   if (hit && Date.now() - hit.at < (opts.ttlMs ?? 30_000)) return hit.found;
   const found: FoundSession[] = [];
-  for (const dir of claudeProjectDirs(folder)) {
+  // Every Claude Code profile on this computer: a session found in one resumes on that one.
+  for (const [profile, dir] of (opts.profiles ?? claudeProfileDirs()).flatMap((pr) => claudeProjectDirs(folder, pr).map((d) => [pr, d] as const))) {
     let files: { name: string; mtime: number; size: number }[];
     try {
       files = readdirSync(dir).filter((n) => n.endsWith('.jsonl')).map((name) => {
@@ -298,7 +315,7 @@ export function claudeSessionsMentioning(folder: string, needle: string, opts: {
       const session = f.name.slice(0, -'.jsonl'.length);
       if (!SAFE_ID.test(session) || found.some((x) => x.session === session)) continue;
       try {
-        if (readFileSync(join(dir, f.name), 'utf8').includes(needle)) found.push({ agent: 'claude-code', session, cwd: canonical(folder), at: new Date(f.mtime).toISOString() });
+        if (readFileSync(join(dir, f.name), 'utf8').includes(needle)) found.push({ agent: 'claude-code', session, cwd: canonical(folder), profile, at: new Date(f.mtime).toISOString() });
       } catch {
         // Unreadable: skip.
       }
@@ -308,12 +325,13 @@ export function claudeSessionsMentioning(folder: string, needle: string, opts: {
   return found;
 }
 
-let codexIndex: { at: number; ids: Set<string> } | undefined;
-/** Codex keeps sessions as sessions/YYYY/MM/DD/rollout-<time>-<id>.jsonl under CODEX_HOME. */
-export function codexSessionExists(session: string): boolean {
+const codexIndexes = new Map<string, { at: number; ids: Set<string> }>();
+/** Codex keeps sessions as sessions/YYYY/MM/DD/rollout-<time>-<id>.jsonl under CODEX_HOME (or `profile`). */
+export function codexSessionExists(session: string, profile = process.env.CODEX_HOME || join(homedir(), '.codex')): boolean {
+  let codexIndex = codexIndexes.get(profile);
   if (!codexIndex || Date.now() - codexIndex.at > 60_000) {
     const ids = new Set<string>();
-    const root = join(process.env.CODEX_HOME || join(homedir(), '.codex'), 'sessions');
+    const root = join(profile, 'sessions');
     const walk = (dir: string, depth: number) => {
       let names: string[];
       try {
@@ -331,15 +349,19 @@ export function codexSessionExists(session: string): boolean {
     };
     walk(root, 0);
     codexIndex = { at: Date.now(), ids };
+    codexIndexes.set(profile, codexIndex);
   }
   // Codex also accepts thread names; only uuids can be checked here.
   return !/^[0-9a-f-]{36}$/i.test(session) || codexIndex.ids.has(session.toLowerCase());
 }
 
-/** Whether `agent` can still resume `session` from `cwd`. Agents whose stores we don't know: assume yes. */
-export function sessionResumable(agent: string, session: string, cwd: string): boolean {
-  if (agent === 'claude-code') return claudeSessionExists(cwd, session);
-  if (agent === 'codex') return codexSessionExists(session);
+/**
+ * Whether `agent` can still resume `session` from `cwd`, in its `profile` folder when known.
+ * Agents whose stores we don't know: assume yes.
+ */
+export function sessionResumable(agent: string, session: string, cwd: string, profile?: string): boolean {
+  if (agent === 'claude-code') return claudeSessionExists(cwd, session, profile);
+  if (agent === 'codex') return codexSessionExists(session, profile);
   return true;
 }
 
@@ -348,9 +370,13 @@ export function shellQuote(arg: string): string {
   return /^[\w@%+=:,./-]+$/.test(arg) ? arg : `'${arg.replace(/'/g, `'\\''`)}'`;
 }
 
-/** The line typed into the terminal: go to the folder, then resume. Also what Copy command copies. */
-export function shellLine(argv: string[], cwd: string): string {
-  return `cd ${shellQuote(cwd)} && ${argv.map(shellQuote).join(' ')}`;
+/**
+ * The line typed into the terminal: go to the folder, then resume, with any variables (the
+ * agent's profile) set for that one command. Also what Copy command copies.
+ */
+export function shellLine(argv: string[], cwd: string, env: Record<string, string> = {}): string {
+  const vars = Object.entries(env).map(([k, v]) => `${k}=${shellQuote(v)} `).join('');
+  return `cd ${shellQuote(cwd)} && ${vars}${argv.map(shellQuote).join(' ')}`;
 }
 
 const appleString = (s: string) => `"${s.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
@@ -458,9 +484,29 @@ export interface ReconnectResult {
 
 export type Launcher = (argv: string[]) => Promise<{ ok: boolean; error?: string }>;
 
+/**
+ * The environment to start an agent with: this process's, minus anything an agent session
+ * set. A viewer started from inside Claude Code (or a hook) carries that session's markers
+ * and credentials (CLAUDECODE, CLAUDE_CODE_*, ANTHROPIC_*); a new session that inherits them
+ * runs on the parent's short-lived sign-in, on API billing, and without saving its
+ * transcript. The terminal's login shell puts back whatever the person's own profile sets.
+ */
+export function cleanAgentEnv(env: NodeJS.ProcessEnv = process.env, opts: { keepKeys?: boolean } = {}): NodeJS.ProcessEnv {
+  const out: NodeJS.ProcessEnv = {};
+  for (const [k, v] of Object.entries(env)) if (!AGENT_ENV.test(k) && (opts.keepKeys || !API_ENV.test(k))) out[k] = v;
+  return out;
+}
+/** Set by a running agent session for itself and its children. */
+const AGENT_ENV = /^(CLAUDECODE$|CLAUDE_(?!CONFIG_DIR$)|CODEX_SANDBOX|CODEX_THREAD|CODEX_SESSION|OPENCODE$|OPENCODE_SESSION|CURSOR_AGENT|CURSOR_TRACE)/;
+/**
+ * Credentials, endpoints and which profile: a terminal's login shell sets the person's own
+ * again (and the folder's profile rule is set on the command), a background run keeps them.
+ */
+const API_ENV = /^(ANTHROPIC_|CLAUDE_CONFIG_DIR$|CODEX_HOME$)/;
+
 const launch: Launcher = (argv) =>
   new Promise((done) => {
-    execFile(argv[0], argv.slice(1), { timeout: 15_000 }, (err, _out, stderr) => {
+    execFile(argv[0], argv.slice(1), { timeout: 15_000, env: cleanAgentEnv() }, (err, _out, stderr) => {
       if (!err) return done({ ok: true });
       const why = String(stderr ?? '').trim().split('\n').pop() || err.message.split('\n')[0];
       done({ ok: false, error: why.slice(0, 300) });
@@ -469,7 +515,7 @@ const launch: Launcher = (argv) =>
 
 /** Opens the last agent's session (or, with fresh, a new one) in a new terminal window. */
 export async function reconnect(
-  last: Pick<AgentOnExhibit, 'agent' | 'session' | 'folder'>,
+  last: Pick<AgentOnExhibit, 'agent' | 'session' | 'folder' | 'profile'>,
   prompt: string,
   deps: { launcher?: Launcher; platform?: NodeJS.Platform; fresh?: boolean } = {},
 ): Promise<ReconnectResult> {
@@ -479,7 +525,8 @@ export async function reconnect(
   const argv = bare && withAgentDefaults(agentKey(last.agent) ?? last.agent, bare);
   if (!argv || !last.folder) return { ok: false, command: '', error: `Don't know how to ${deps.fresh ? 'start' : 'resume'} ${agentDisplayName(last.agent) || 'this agent'}` };
   if (!existsSync(last.folder)) return { ok: false, command: '', error: `The folder ${last.folder} is gone` };
-  const command = shellLine(argv, last.folder);
+  // On the profile (account) the session ran under, never whichever one the viewer has.
+  const command = shellLine(argv, last.folder, profileEnv(last.agent, last.profile));
   const term = terminalArgv(command, deps.platform, cfg.terminal);
   if (!term) return { ok: false, command, error: 'No terminal to open here. Copy the command instead' };
   const r = await (deps.launcher ?? launch)(term);

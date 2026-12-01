@@ -127,6 +127,17 @@ export class Workspace {
     return added;
   }
 
+  /**
+   * Stops showing library repos that aren't in `keep` (deleted, or no longer under a scan
+   * root). The repo the workspace was opened in always stays.
+   */
+  dropRepos(keep: string[]): Store[] {
+    const want = new Set(keep.map(canonical));
+    const dropped = this.others.filter((s) => !s.repoRoot || !want.has(canonical(s.repoRoot)));
+    if (dropped.length) this.others = this.others.filter((s) => !dropped.includes(s));
+    return dropped;
+  }
+
   /** Every repo whose exhibits are shown, current repo first. */
   repoStores(): Store[] {
     return this.repo ? [this.repo, ...this.others] : this.others;

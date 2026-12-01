@@ -2,6 +2,7 @@
 import { ONBOARDING_CSS, ONBOARDING_HTML, ONBOARDING_JS } from './onboarding.js';
 import { LAST_PAGE_JS } from './last-page.js';
 import { ORDER_JS } from './order.js';
+import { NEW_CSS, NEW_JS } from './create.js';
 
 export const APP_HTML = /* html */ `<!doctype html>
 <html lang="en">
@@ -15,7 +16,7 @@ export const APP_HTML = /* html */ `<!doctype html>
     /* Mist palette: cool slate surfaces (exhibits/nav-background-colors) */
     --bg: #edf0f4; --panel: #ffffff; --fg: #1f1f1e; --soft: #56606b; --muted: #5e6772; --faint: #87909c; --line: #e1e6ec;
     --hover: #f3f5f8; --sel: #dfe4eb; --ghost: #f9fafc; --bar: #e4e8ee;
-    --accent: #4f5bd5; --accent-soft: #eef0fd; --live: #1f9d55; --done: #b9b9b4;
+    --accent: #4f5bd5; --accent-soft: #eef0fd; --warn: #b45309; --warn-soft: #fff4e5; --live: #1f9d55; --done: #b9b9b4;
     --add: #e7f5ea; --add-fg: #145c2c; --del: #fdecec; --del-fg: #a40e26;
     --ring: 0 0 0 1px rgb(0 0 0 / 6%); --float: 0 0 0 1px rgb(0 0 0 / 6%), 0 2px 8px rgb(0 0 0 / 6%); --pop: 0 0 0 1px rgb(0 0 0 / 6%), 0 8px 24px rgb(0 0 0 / 12%);
     /* nav: one raised surface means selected, a tint means hover */
@@ -35,7 +36,7 @@ export const APP_HTML = /* html */ `<!doctype html>
       color-scheme: dark;
       --bg: #121419; --panel: #1a1d23; --fg: #ececea; --soft: #aeb5c1; --muted: #959cab; --faint: #727987; --line: #2a2e35;
       --hover: #22252c; --sel: #2a2e36; --ghost: #1e2127; --bar: #0d0e12;
-      --accent: #8d96f0; --accent-soft: #262a4a; --live: #3fbf75; --done: #5a5a56;
+      --accent: #8d96f0; --accent-soft: #262a4a; --warn: #fbbf24; --warn-soft: #3a2a10; --live: #3fbf75; --done: #5a5a56;
       --add: #12261a; --add-fg: #6fdd8b; --del: #2d1517; --del-fg: #ff8a8a;
       --ring: 0 0 0 1px rgb(255 255 255 / 7%); --float: 0 0 0 1px rgb(255 255 255 / 8%), 0 2px 8px rgb(0 0 0 / 40%); --pop: 0 0 0 1px rgb(255 255 255 / 8%), 0 8px 24px rgb(0 0 0 / 50%);
       --tab-hover: rgb(255 255 255 / 5%); --row-hover: rgb(255 255 255 / 5%); --press: rgb(255 255 255 / 9%); --sep: rgb(255 255 255 / 9%); --hair: rgb(255 255 255 / 7%);
@@ -53,7 +54,7 @@ export const APP_HTML = /* html */ `<!doctype html>
       color-scheme: dark;
       --bg: #121419; --panel: #1a1d23; --fg: #ececea; --soft: #aeb5c1; --muted: #959cab; --faint: #727987; --line: #2a2e35;
       --hover: #22252c; --sel: #2a2e36; --ghost: #1e2127; --bar: #0d0e12;
-      --accent: #8d96f0; --accent-soft: #262a4a; --live: #3fbf75; --done: #5a5a56;
+      --accent: #8d96f0; --accent-soft: #262a4a; --warn: #fbbf24; --warn-soft: #3a2a10; --live: #3fbf75; --done: #5a5a56;
       --add: #12261a; --add-fg: #6fdd8b; --del: #2d1517; --del-fg: #ff8a8a;
       --ring: 0 0 0 1px rgb(255 255 255 / 7%); --float: 0 0 0 1px rgb(255 255 255 / 8%), 0 2px 8px rgb(0 0 0 / 40%); --pop: 0 0 0 1px rgb(255 255 255 / 8%), 0 8px 24px rgb(0 0 0 / 50%);
       --tab-hover: rgb(255 255 255 / 5%); --row-hover: rgb(255 255 255 / 5%); --press: rgb(255 255 255 / 9%); --sep: rgb(255 255 255 / 9%); --hair: rgb(255 255 255 / 7%);
@@ -85,6 +86,7 @@ export const APP_HTML = /* html */ `<!doctype html>
   .tb[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); }
   .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--done); flex: none; }
   .dot.on { background: var(--live); box-shadow: 0 0 0 3px color-mix(in srgb, var(--live) 20%, transparent); }
+  .dot.warn { background: var(--warn); box-shadow: 0 0 0 3px color-mix(in srgb, var(--warn) 20%, transparent); }
 
   /* sidebar: a scope card and Search on top, the library in the middle, you and Settings at the bottom */
   #side { display: flex; flex-direction: column; min-height: 0; padding: 0 10px; font-size: 14px; letter-spacing: -0.005em; }
@@ -154,9 +156,8 @@ export const APP_HTML = /* html */ `<!doctype html>
   ul.list .gb > ul { margin: 0 -10px -6px; padding: 2px 10px 6px; }
   .grp.shut .gb { grid-template-rows: 0fr; opacity: 0; }
   .sfoot { flex: none; display: flex; align-items: center; gap: 4px; margin: 0 -10px; padding: 4px 10px 10px; }
-  .sfoot .who { all: unset; box-sizing: border-box; cursor: default; flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; height: 40px; padding: 0 8px; border-radius: 10px; transition: background-color 180ms var(--fade); }
-  .sfoot .who:hover { background: var(--row-hover); transition-duration: 70ms; }
-  .sfoot .who:focus-visible { box-shadow: 0 0 0 1.5px var(--accent); }
+  .sfoot .who { all: unset; box-sizing: border-box; cursor: default; flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; height: 40px; padding: 0 8px; border-radius: 10px; }
+  .sfoot .who[hidden] { display: none; }
   .sfoot .me { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 50%; background: #c96442; color: #fff; font-size: 12px; font-weight: 600; letter-spacing: 0; }
   .sfoot .who span:last-child { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .sfoot .ib { flex: none; width: 30px; height: 30px; border-radius: 8px; }
@@ -187,7 +188,7 @@ export const APP_HTML = /* html */ `<!doctype html>
   .menu.ctx { top: 0; z-index: 30; }
   /* Quiet tooltips with the shortcut; the label stays the accessible name. */
   [data-tip] { position: relative; }
-  [data-tip]::after { content: attr(data-tip); position: absolute; top: calc(100% + 8px); left: 50%; transform: translate(-50%, -3px); padding: 5px 8px; border-radius: 7px; background: var(--tip); color: var(--tip-fg); font-size: 11.5px; font-weight: 500; line-height: 1.3; white-space: nowrap; opacity: 0; pointer-events: none; z-index: 60; transition: opacity 120ms var(--fade), transform 200ms var(--move); }
+  [data-tip]::after { content: attr(data-tip); position: absolute; top: calc(100% + 8px); left: 50%; margin-left: var(--tip-dx, 0px); transform: translate(-50%, -3px); padding: 5px 8px; border-radius: 7px; background: var(--tip); color: var(--tip-fg); font-size: 11.5px; font-weight: 500; line-height: 1.3; white-space: nowrap; opacity: 0; pointer-events: none; z-index: 60; transition: opacity 120ms var(--fade), transform 200ms var(--move); }
   [data-tip].tip-end::after { left: auto; right: 0; transform: translate(0, -3px); }
   [data-tip]:hover::after { opacity: 1; transform: translate(-50%, 0); transition-delay: 450ms; }
   [data-tip].tip-end:hover::after { transform: none; }
@@ -302,7 +303,7 @@ export const APP_HTML = /* html */ `<!doctype html>
   .msg .mh { display: flex; align-items: baseline; gap: 6px; height: 20px; line-height: 20px; }
   .msg .mh b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .msg .mh time { flex: none; color: var(--faint); font-size: 12px; }
-  .msg .mt { white-space: pre-wrap; word-break: break-word; color: var(--fg); }
+  .msg .mt { white-space: pre-wrap; word-break: break-word; overflow-wrap: anywhere; color: var(--fg); }
   /* Follow-ups from the same author sit under one name. */
   .msg.cont { margin-top: -8px; }
   .msg.cont .av { visibility: hidden; height: 0; }
@@ -364,6 +365,8 @@ export const APP_HTML = /* html */ `<!doctype html>
   .isl.dim { opacity: .45; }
   .isl .sep { flex: none; width: 1px; height: 16px; margin: 0 4px; background: var(--hair2); }
   .isl .lbl { padding: 0 8px 0 4px; color: var(--muted); font-size: 12.5px; }
+  .isl .pdfp { display: flex; align-items: center; }
+  .isl .pdfp .lbl { padding: 0 4px; min-width: 44px; text-align: center; line-height: 1; }
   .isl .live { display: inline-flex; align-items: center; gap: 6px; padding-left: 6px; font-variant-numeric: tabular-nums; }
   .isl .live .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--live); }
   .isles .ib, .isles .tb, .isles .vm { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 28px; border: 0; border-radius: 8px; background: transparent; color: var(--soft); font-size: 13px; font-weight: 500; letter-spacing: -0.005em; white-space: nowrap; cursor: default; transition: background-color 180ms var(--fade), color 180ms var(--fade), transform 90ms var(--fade), opacity 160ms var(--fade); }
@@ -385,6 +388,8 @@ export const APP_HTML = /* html */ `<!doctype html>
   .isles .segs { display: inline-flex; padding: 2px; border-radius: 9px; background: var(--track); }
   .isles .segs button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 24px; padding: 0 10px; border: 0; border-radius: 7px; background: transparent; color: var(--muted); font-size: 12.5px; font-weight: 500; white-space: nowrap; cursor: default; transition: background-color 200ms var(--move), color 160ms var(--fade), box-shadow 200ms var(--move); }
   .isles .segs button.i { width: 30px; padding: 0; }
+  .isles .segs .swatch { width: 14px; height: 14px; border-radius: 4px; background: repeating-conic-gradient(currentColor 0 25%, transparent 0 50%) 0 0 / 7px 7px; box-shadow: inset 0 0 0 1px currentColor; opacity: .7; }
+  .isles .segs button[aria-pressed="true"] .swatch, .isles .segs button:hover .swatch { opacity: 1; }
   .isles .segs button:hover { color: var(--fg); transition-duration: 70ms; }
   .isles .segs button[aria-pressed="true"] { background: var(--thumb); color: var(--fg); box-shadow: var(--thumb-ring); }
   .isles .segs button:focus-visible { box-shadow: var(--thumb-ring), 0 0 0 2px var(--isle-bg), 0 0 0 3.5px var(--accent); }
@@ -396,9 +401,6 @@ export const APP_HTML = /* html */ `<!doctype html>
   .cbtn .n { color: var(--muted); font-weight: 500; font-variant-numeric: tabular-nums; }
   .cbtn .n.new { display: inline-flex; align-items: center; height: 18px; padding: 0 6px; border-radius: 9px; background: var(--accent); color: var(--on-accent); font-size: 11px; font-weight: 600; }
   .cbtn .n[hidden] { display: none; }
-  .cbtn .dot { display: none; position: relative; width: 6px; height: 6px; box-shadow: none; }
-  .cbtn .dot.on { display: block; background: var(--live); box-shadow: none; }
-  .cbtn .dot.on::after { content: ""; position: absolute; inset: -4px; border-radius: 50%; background: var(--live); opacity: 0; animation: live 2.4s ease-out infinite; }
   /* agents on this exhibit: logos and a live dot, or the last one greyed with when */
   #achip { display: inline-flex; align-items: center; }
   #achip .sep { flex: none; width: 1px; height: 16px; margin: 0 4px; background: var(--hair2); }
@@ -406,6 +408,7 @@ export const APP_HTML = /* html */ `<!doctype html>
   .achip .alogos { display: inline-flex; }
   .achip .alogos .av + .av { margin-left: -5px; box-shadow: 0 0 0 1.5px var(--isle-bg), 0 0 0 2px var(--hair); }
   .achip:not(.on) .alogos { filter: grayscale(1); opacity: 0.55; }
+  .achip.none .alogos .av { background: transparent; box-shadow: none; color: var(--muted); }
   .achip .when { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
   .achip .dot { width: 6px; height: 6px; box-shadow: none; }
   .amenu { width: 300px; padding: 6px; }
@@ -420,7 +423,11 @@ export const APP_HTML = /* html */ `<!doctype html>
   .amenu .abtn svg { color: var(--accent); }
   .amenu .abtn .k { font-weight: 400; }
   .amenu .anote { margin-top: -4px; padding: 0 10px 6px 38px; color: var(--muted); font-size: 12px; line-height: 1.4; }
-  .amenu .abtn:disabled { opacity: 0.5; cursor: default; }
+  .amenu .abtn:disabled, .amenu .astart:disabled { opacity: 0.5; cursor: default; }
+  .amenu .astartnote { margin: 0; padding: 0 10px 8px; white-space: normal; }
+  .amenu .astart .av { flex: none; }
+  .amenu .astart > svg { flex: none; width: 16px; color: var(--soft); }
+  .amenu .astart .al { flex: 1; }
   .amenu .awatch { height: auto !important; padding: 8px 10px !important; white-space: normal !important; align-items: center; }
   .amenu .awatch[aria-checked="true"] { background: none; }
   .amenu .awatch[aria-checked="true"]:hover { background: var(--hover); }
@@ -434,6 +441,13 @@ export const APP_HTML = /* html */ `<!doctype html>
   .amenu [aria-checked="true"] .tgl::after { transform: translateX(12px); }
   .amenu .arow { flex-wrap: wrap; }
   .amenu .arow.off .av { filter: grayscale(1); opacity: 0.6; }
+  .amenu .arow .awrong { flex-basis: 100%; display: flex; gap: 8px; align-items: flex-start; margin: 6px 0 2px; padding: 8px 10px; border-radius: 8px; background: var(--warn-soft); font-size: 12px; line-height: 1.45; color: var(--fg); }
+  .amenu .arow .awrong svg { flex: none; width: 14px; height: 14px; margin-top: 1px; color: var(--warn); }
+  .amenu .arow .awrong b { font-weight: 600; }
+  .amenu .arow .awrong { box-sizing: border-box; max-width: 100%; }
+  .amenu .arow .awrong > span { flex: 1; min-width: 0; white-space: normal; }
+  .amenu .arow .alink { border: 0; padding: 0; background: none; color: var(--accent); font: inherit; cursor: pointer; }
+  .amenu .arow .aprof { margin-left: 6px; padding: 0 6px; border-radius: 99px; background: var(--accent-soft); color: var(--accent); font-size: 11px; font-weight: 600; }
   .amenu .arow .own { margin-left: 6px; padding: 0 5px; border-radius: 4px; background: var(--hover); color: var(--soft); font-size: 11px; font-weight: 500; }
   .amenu .aacts { flex-basis: 100%; display: flex; gap: 0; padding-left: 28px; margin-top: -2px; }
   .amenu .aacts button { height: 24px; padding: 0 6px; border-radius: 6px; color: var(--soft); font-size: 12px; font-weight: 500; }
@@ -509,6 +523,11 @@ export const APP_HTML = /* html */ `<!doctype html>
   .stage iframe.page { flex: 1 1 auto; width: 100%; }
   .stage.w-tablet iframe.page { flex: 0 1 820px; box-shadow: var(--ring); }
   .stage.w-phone iframe.page { flex: 0 1 390px; box-shadow: var(--ring); }
+  /* A deck being presented: its frame covers the window (full screen where allowed) and shows one slide on black. */
+  body.presenting #frame { position: fixed !important; left: 0; top: 0; width: 100vw !important; height: 100vh !important; max-width: none !important; z-index: 2147483000; background: #000; border-radius: 0 !important; box-shadow: none !important; }
+  .tb.present { background: var(--ink); color: var(--on-ink); font-weight: 500; padding-left: 8px; }
+  .tb.present:hover, .isles .tb.present:hover { background: var(--ink); color: var(--on-ink); opacity: .88; }
+  .tb.present svg { color: var(--on-ink); }
 
   /* canvas */
   .cv { position: relative; flex: 1; min-width: 0; overflow: hidden; background: var(--bg); touch-action: none; -webkit-user-select: none; user-select: none; outline: none; }
@@ -520,6 +539,8 @@ export const APP_HTML = /* html */ `<!doctype html>
   @keyframes ab-arrive { 0% { box-shadow: 0 0 0 calc(3px * var(--inv, 1)) var(--accent); } 100% { box-shadow: 0 1px 3px rgb(0 0 0 / 8%); } }
   .pv-pop { position: absolute; z-index: 6; }
   .cv-world { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+  /* Fine dots on the canvas: fixed 16px on screen, moving with pan (--tx/--ty), not scaled by zoom. */
+  .cv::before { content: ''; position: absolute; inset: 0; pointer-events: none; background-image: radial-gradient(circle, color-mix(in srgb, var(--fg) 13%, transparent) 0.75px, transparent 1.25px); background-size: 16px 16px; background-position: var(--tx, 0) var(--ty, 0); }
   .ab { position: absolute; }
   .ab-label { position: absolute; left: 0; bottom: 100%; padding: 0 0 calc(5px * var(--inv, 1) * var(--lk, 1)); font-size: calc(12px * var(--inv, 1) * var(--lk, 1)); line-height: calc(22px * var(--inv, 1) * var(--lk, 1)); color: var(--muted); white-space: nowrap; cursor: grab; transform-origin: 0 100%; max-width: calc(100% - (var(--tw, 0px) * var(--tk, 1) + 8px) * var(--inv, 1)); overflow: hidden; text-overflow: ellipsis; }
   /* An interactive board's mark, before its name. */
@@ -576,8 +597,9 @@ export const APP_HTML = /* html */ `<!doctype html>
   .fxbar .fx-r { left: 50%; transform: translateX(-50%); }
   .fxbar .ib { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border: 0; border-radius: 8px; background: transparent; color: var(--soft); cursor: default; }
   .fxbar .ib:hover { background: var(--tint); color: var(--fg); }
-  .fxbar .fx-name { padding: 0 8px 0 4px; font-size: 13px; font-weight: 600; color: var(--fg); max-width: 320px; overflow: hidden; text-overflow: ellipsis; }
-  .fxbar .fx-n { min-width: 44px; text-align: center; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  /* Fixed widths so prev/next stay put while stepping through boards; long names end in an ellipsis. */
+  .fxbar .fx-name { flex: none; box-sizing: border-box; width: 208px; padding: 0 8px 0 4px; font-size: 13px; font-weight: 600; color: var(--fg); overflow: hidden; text-overflow: ellipsis; }
+  .fxbar .fx-n { flex: none; width: 56px; text-align: center; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
   .fxbar .ab-tools.in { position: static; transform: none; margin: 0; padding: 0; box-shadow: none; background: transparent; }
   .fxbar .segs { display: inline-flex; padding: 2px; border-radius: 9px; background: var(--track); }
   .fxbar .segs button { display: inline-flex; align-items: center; height: 24px; line-height: 1; padding: 0 10px; border: 0; border-radius: 7px; background: transparent; color: var(--muted); font-size: 12.5px; font-weight: 500; cursor: default; }
@@ -725,11 +747,17 @@ export const APP_HTML = /* html */ `<!doctype html>
   .cv-pop.enter { animation: pop-in 160ms var(--move); }
   @keyframes pop-in { from { opacity: 0; transform: scale(0.97) translateY(2px); } }
   @media (prefers-reduced-motion: reduce) { .cv-pop { animation: none; } }
-  .cv-pop .acts { position: absolute; top: 6px; right: 6px; z-index: 1; display: flex; gap: 0; background: var(--panel); border-radius: 8px; opacity: 0.55; transition: opacity 140ms var(--fade); }
-  .cv-pop:hover .acts, .cv-pop:focus-within .acts { opacity: 1; }
+  .cv-pop .acts { position: absolute; top: 6px; right: 6px; z-index: 1; display: flex; gap: 0; background: var(--panel); border-radius: 8px; }
+  /* The buttons dim, not the island: its solid backing keeps scrolled thread text from showing through. */
+  .cv-pop .acts .ib { opacity: 0.55; transition: opacity 140ms var(--fade), background-color 180ms var(--fade), color 180ms var(--fade); }
+  .cv-pop:hover .acts .ib, .cv-pop:focus-within .acts .ib { opacity: 1; }
   .cv-pop .acts .ib { width: 26px; height: 26px; border-radius: 6px; }
   .cv-pop .acts .ib svg { width: 14px; height: 14px; }
-  .cv-pop .thread { display: flex; flex-direction: column; gap: 12px; padding: 6px 0 8px 4px; margin-right: -8px; max-height: min(400px, calc(100vh - 240px)); overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; }
+  .cv-pop .thread { display: flex; flex-direction: column; gap: 12px; padding: 6px 12px 8px 4px; margin-right: -8px; max-height: min(400px, calc(100vh - 240px)); overflow-y: auto; overscroll-behavior: contain; }
+  /* The thread runs to the popover's right edge so a scrollbar sits in the corner, not over text.
+     Text keeps the same 12px inset as the left: paintPop trims the right padding by however wide the
+     scrollbar actually is (12px custom bar, thin Firefox bar, or 0 for overlay/hidden bars).
+     scrollbar-gutter isn't relied on: WebKit (the Mac app) ignores it, which left text touching the right edge. */
   /* A real (non-overlay) scrollbar in its own reserved gutter, so it never sits over the text: a 4px pill inset in a 12px track.
      WebKit (the Mac app) and Chromium both take ::-webkit-scrollbar as long as scrollbar-width/-color aren't set; Firefox gets thin. */
   .cv-pop .thread::-webkit-scrollbar { width: 12px; background: transparent; }
@@ -838,33 +866,33 @@ export const APP_HTML = /* html */ `<!doctype html>
   #top > #addTab { margin-left: 4px; }
   #top > .ib + .ib { margin-left: 2px; }
   /* ⌘K: find an exhibit, open it in a new tab or switch to its tab. Quiet: no chips, no footer, no copy. */
-  .modal-bg.finder-bg { align-items: flex-start; padding-top: 16vh; background: rgb(0 0 0 / 16%); animation: fbg-in 160ms var(--fade); }
-  .finder { --pick: rgb(0 0 0 / 5.5%); width: 580px; max-width: 100%; display: flex; flex-direction: column; background: var(--panel); border-radius: 14px; overflow: hidden;
+  .modal-bg.finder-bg { align-items: flex-start; padding-top: 13vh; background: rgb(0 0 0 / 16%); animation: fbg-in 160ms var(--fade); }
+  .finder { --pick: rgb(0 0 0 / 5.5%); width: clamp(600px, 54vw, 780px); max-width: 100%; display: flex; flex-direction: column; background: var(--panel); border-radius: 16px; overflow: hidden;
     box-shadow: 0 0 0 0.5px rgb(0 0 0 / 12%), 0 2px 4px rgb(0 0 0 / 4%), 0 16px 40px -8px rgb(0 0 0 / 22%); animation: finder-in 200ms var(--move); transform-origin: 50% 0; }
   @keyframes finder-in { from { opacity: 0; transform: translateY(-4px) scale(.985); } }
   @keyframes fbg-in { from { background: transparent; } }
-  .fq { display: flex; align-items: center; gap: 11px; padding: 0 18px; height: 52px; color: var(--faint); }
-  .fq input { flex: 1; min-width: 0; height: 100%; border: 0; background: none; outline: none; font-size: 15px; letter-spacing: -0.005em; color: var(--fg); }
+  .fq { display: flex; align-items: center; gap: 12px; padding: 0 22px; height: 62px; color: var(--faint); }
+  .fq input { flex: 1; min-width: 0; height: 100%; border: 0; background: none; outline: none; font-size: 17px; letter-spacing: -0.01em; color: var(--fg); }
   .fq input::placeholder { color: var(--faint); }
   .fq input::-webkit-search-cancel-button { display: none; }
-  .flist { position: relative; overflow: auto; max-height: min(372px, 56vh); padding: 6px; border-top: 0.5px solid var(--sep); scrollbar-width: thin; }
+  .flist { position: relative; overflow: auto; max-height: min(540px, 62vh); padding: 8px; border-top: 0.5px solid var(--sep); scrollbar-width: thin; }
   .flist:empty, .finder.blank .flist { display: none; }
   .flist ul { list-style: none; margin: 0; padding: 0; }
-  .flist .fh { padding: 10px 10px 4px; color: var(--faint); font-size: 11.5px; font-weight: 500; }
+  .flist .fh { padding: 12px 12px 5px; color: var(--faint); font-size: 12px; font-weight: 500; }
   .flist .fh:first-child { padding-top: 4px; }
-  .fpick { position: absolute; left: 6px; right: 6px; top: 0; height: 34px; border-radius: 8px; background: var(--pick); pointer-events: none; transition: transform 140ms var(--move); }
+  .fpick { position: absolute; left: 8px; right: 8px; top: 0; height: 40px; border-radius: 9px; background: var(--pick); pointer-events: none; transition: transform 140ms var(--move); }
   .fpick.still { transition: none; }
-  .fi { all: unset; position: relative; box-sizing: border-box; display: flex; align-items: center; gap: 11px; width: 100%; height: 34px; padding: 0 10px; border-radius: 8px; cursor: default; color: var(--fg); }
+  .fi { all: unset; position: relative; box-sizing: border-box; display: flex; align-items: center; gap: 12px; width: 100%; height: 40px; padding: 0 12px; border-radius: 9px; cursor: default; color: var(--fg); }
   .fi .ti { flex: none; display: flex; color: var(--faint); transition: color 120ms var(--fade); }
   .fi.on .ti { color: var(--soft); }
-  .fi .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13.5px; }
+  .fi .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14.5px; }
   .finder.q .fi .name { color: var(--soft); }
   .fi .name b { font-weight: 500; color: var(--fg); }
   .fi .dot { flex: none; width: 5px; height: 5px; border-radius: 50%; background: var(--faint); opacity: .7; }
   .fi .ret { flex: none; display: flex; color: var(--faint); opacity: 0; transition: opacity 120ms var(--fade); }
   .fi.on .ret { opacity: 1; }
   .fi.on .dot { display: none; }
-  .fnone { padding: 22px 10px 24px; text-align: center; color: var(--faint); font-size: 13px; }
+  .fnone { padding: 28px 12px 30px; text-align: center; color: var(--faint); font-size: 14px; }
   @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .finder { --pick: rgb(255 255 255 / 6.5%); background: #222220; box-shadow: 0 0 0 0.5px rgb(255 255 255 / 12%), 0 16px 48px -8px rgb(0 0 0 / 70%); } :root:not([data-theme="light"]) .finder-bg { background: rgb(0 0 0 / 36%); } }
   :root[data-theme="dark"] .finder { --pick: rgb(255 255 255 / 6.5%); background: #222220; box-shadow: 0 0 0 0.5px rgb(255 255 255 / 12%), 0 16px 48px -8px rgb(0 0 0 / 70%); }
   :root[data-theme="dark"] .finder-bg { background: rgb(0 0 0 / 36%); }
@@ -877,17 +905,17 @@ export const APP_HTML = /* html */ `<!doctype html>
 
   /* settings: a page per topic, nav on the left */
   .modal-bg { position: fixed; inset: 0; background: rgb(0 0 0 / 28%); display: flex; align-items: center; justify-content: center; padding: 16px; z-index: 50; }
-  .set-dlg { --set-nav: #f5f7fa; --set-card: #f9fafc; --set-exp: #7a5af5; --set-exp-soft: #f1edfe; --set-warn: #b45309; position: relative; display: flex; width: 780px; max-width: 100%; height: 580px; max-height: calc(100vh - 32px); background: var(--panel); border-radius: 14px; box-shadow: var(--pop); overflow: hidden; animation: set-in 160ms var(--fade); }
+  .set-dlg { --set-nav: #f5f7fa; --set-card: #f9fafc; --set-exp: #7a5af5; --set-exp-soft: #f1edfe; --set-warn: #b45309; position: relative; display: flex; width: clamp(780px, 72vw, 1040px); max-width: 100%; height: clamp(580px, 80vh, 760px); max-height: calc(100vh - 32px); background: var(--panel); border-radius: 16px; font-size: 14px; box-shadow: var(--pop); overflow: hidden; animation: set-in 160ms var(--fade); }
   @keyframes set-in { from { opacity: 0; transform: scale(.985); } }
-  .set-nav { flex: none; width: 196px; display: flex; flex-direction: column; gap: 1px; padding: 14px 10px 12px; background: var(--set-nav); border-right: 1px solid var(--hair); }
-  .set-nav h2 { margin: 0; padding: 2px 8px 12px; font-size: 15px; font-weight: 600; }
-  .set-find { display: flex; align-items: center; gap: 7px; height: 30px; padding: 0 9px; margin: 0 0 10px; border-radius: 8px; background: var(--panel); box-shadow: 0 0 0 0.5px var(--hair); color: var(--faint); }
+  .set-nav { flex: none; width: 228px; display: flex; flex-direction: column; gap: 2px; padding: 18px 12px 14px; background: var(--set-nav); border-right: 1px solid var(--hair); }
+  .set-nav h2 { margin: 0; padding: 2px 10px 14px; font-size: 16px; font-weight: 600; }
+  .set-find { display: flex; align-items: center; gap: 8px; height: 34px; padding: 0 10px; margin: 0 0 12px; border-radius: 8px; background: var(--panel); box-shadow: 0 0 0 0.5px var(--hair); color: var(--faint); }
   .set-find:focus-within { box-shadow: 0 0 0 2px var(--accent); }
-  .set-find input { flex: 1; min-width: 0; height: 100%; border: 0; padding: 0; background: none; outline: none; font-size: 12.5px; color: var(--fg); -webkit-appearance: none; appearance: none; }
+  .set-find input { flex: 1; min-width: 0; height: 100%; border: 0; padding: 0; background: none; outline: none; font-size: 13.5px; color: var(--fg); -webkit-appearance: none; appearance: none; }
   .set-find input::placeholder { color: var(--faint); }
   .set-find input::-webkit-search-cancel-button { display: none; }
-  .set-items { display: flex; flex-direction: column; gap: 1px; }
-  .set-ni { display: flex; align-items: center; gap: 9px; height: 32px; padding: 0 9px; border: 0; border-radius: 8px; background: none; color: var(--soft); font-size: 13px; text-align: left; }
+  .set-items { display: flex; flex-direction: column; gap: 2px; }
+  .set-ni { display: flex; align-items: center; gap: 10px; height: 36px; padding: 0 10px; border: 0; border-radius: 8px; background: none; color: var(--soft); font-size: 14px; text-align: left; }
   .set-ni svg { color: var(--muted); }
   .set-ni:hover { background: var(--row-hover); }
   .set-ni[aria-selected="true"] { background: var(--sel); color: var(--fg); font-weight: 500; }
@@ -895,38 +923,40 @@ export const APP_HTML = /* html */ `<!doctype html>
   .set-ni.dim { opacity: .45; }
   .set-ni:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
   .set-ni > span:first-of-type { flex: 1; }
-  .set-ct { font-size: 11px; font-weight: 600; color: var(--set-exp); font-variant-numeric: tabular-nums; }
   .set-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--set-warn); }
   .set-sep { height: 1px; margin: 8px 6px; background: var(--hair); }
-  .set-ver { margin-top: auto; padding: 8px 9px 0; font-size: 11.5px; color: var(--faint); }
-  .set-x { position: absolute; top: 10px; right: 10px; width: 28px; height: 28px; }
-  .set-main { flex: 1; min-width: 0; overflow: auto; padding: 22px 28px 28px; }
+  .set-ver { margin-top: auto; padding: 8px 10px 0; font-size: 12px; color: var(--faint); }
+  .set-x { position: absolute; top: 14px; right: 14px; width: 28px; height: 28px; }
+  .set-main { flex: 1; min-width: 0; overflow: auto; padding: 30px 40px 36px; }
   .set-main section[hidden] { display: none; }
-  .set-main h3 { margin: 0 0 2px; font-size: 17px; font-weight: 600; letter-spacing: -.01em; }
-  .set-sub { margin: 0 0 18px; color: var(--muted); font-size: 12.5px; }
-  .set-main.searching h3 { font-size: 13px; margin-bottom: 8px; }
+  .set-main h3 { margin: 0 0 3px; font-size: 20px; font-weight: 600; letter-spacing: -.01em; }
+  .set-sub { margin: 0 0 22px; color: var(--muted); font-size: 13.5px; }
+  .set-main.searching h3 { font-size: 14px; margin-bottom: 8px; }
   .set-main.searching .set-sub { display: none; }
   .set-main.searching section + section { margin-top: 18px; }
   .set-none { color: var(--muted); }
-  .set-g { margin: 0 0 18px; }
+  .set-g { margin: 0 0 22px; }
   .set-g[hidden], .set-row[hidden], .set-flag[hidden], .set-agrid[hidden] { display: none; }
-  .set-g > h4 { margin: 0 0 6px; font-size: 11.5px; font-weight: 600; color: var(--muted); }
-  .set-card { border-radius: 10px; background: var(--set-card); box-shadow: 0 0 0 0.5px var(--hair); }
-  .set-row { display: flex; align-items: center; gap: 12px; min-height: 46px; padding: 8px 14px; border-top: 1px solid var(--sep); }
+  .set-g > h4 { margin: 0 0 8px; font-size: 12.5px; font-weight: 600; color: var(--muted); }
+  .set-card { border-radius: 12px; background: var(--set-card); box-shadow: 0 0 0 0.5px var(--hair); }
+  .set-row { display: flex; align-items: center; gap: 14px; min-height: 56px; padding: 10px 16px; border-top: 1px solid var(--sep); }
   .set-row:first-child, .set-card > [hidden] + .set-row { border-top: 0; }
-  .set-t { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+  .set-t { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+  /* A row's label keeps room to read; when the control doesn't fit beside it, the control goes under. */
+  .set-row { flex-wrap: wrap; }
+  .set-row > .set-t { min-width: 160px; }
   .set-t > span:first-child { display: flex; align-items: center; gap: 7px; }
-  .set-m { color: var(--muted); font-size: 12px; line-height: 1.4; }
-  .set-path { font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--soft); overflow-wrap: anywhere; }
+  .set-m { color: var(--muted); font-size: 13px; line-height: 1.4; }
+  .set-path { font: 12.5px ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--soft); overflow-wrap: anywhere; }
   .set-ic { display: inline-flex; }
   .set-ok { color: var(--live); }
   .set-bad { color: var(--set-warn); }
   .set-acts { display: flex; gap: 8px; }
   .set-seg { flex: none; display: inline-flex; padding: 2px; border-radius: 8px; background: var(--hover); box-shadow: 0 0 0 0.5px var(--hair); }
-  .set-seg button { display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 10px; border: 0; border-radius: 6px; background: none; color: var(--soft); font-size: 12.5px; }
+  .set-seg button { display: inline-flex; align-items: center; gap: 5px; height: 28px; padding: 0 12px; border: 0; border-radius: 6px; background: none; color: var(--soft); font-size: 13px; }
   .set-seg button[aria-checked="true"] { background: var(--panel); color: var(--fg); font-weight: 500; box-shadow: 0 0 0 0.5px var(--hair), 0 1px 2px rgb(0 0 0 / 8%); }
   .set-seg button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-  .set-btn { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 11px; border: 0; border-radius: 7px; background: var(--hover); box-shadow: 0 0 0 0.5px var(--hair); font-size: 12.5px; font-weight: 500; white-space: nowrap; }
+  .set-btn { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 13px; border: 0; border-radius: 8px; background: var(--hover); box-shadow: 0 0 0 0.5px var(--hair); font-size: 13px; font-weight: 500; white-space: nowrap; }
   .set-btn:hover { background: var(--sel); }
   .set-btn:disabled { opacity: .6; cursor: default; }
   a.set-btn { color: inherit; text-decoration: none; }
@@ -935,27 +965,55 @@ export const APP_HTML = /* html */ `<!doctype html>
   .set-ts-btns { display: flex; gap: 6px; flex: none; }
   .set-btn.pri { background: var(--ink); color: var(--on-ink); box-shadow: none; }
   .set-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-  .set-row > .set-t > span > .set-btn { margin-left: -11px; background: none; box-shadow: none; color: var(--accent); font-weight: 400; }
-  .set-sw { appearance: none; -webkit-appearance: none; flex: none; position: relative; width: 32px; height: 19px; margin: 0; border-radius: 10px; background: var(--done); cursor: pointer; transition: background 120ms; }
-  .set-sw::after { content: ""; position: absolute; top: 2px; left: 2px; width: 15px; height: 15px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgb(0 0 0 / 22%); transition: left 120ms var(--fade); }
+  .set-row > .set-t > span > .set-btn { margin-left: -13px; background: none; box-shadow: none; color: var(--accent); font-weight: 400; }
+  .set-sw { appearance: none; -webkit-appearance: none; flex: none; position: relative; width: 34px; height: 20px; margin: 0; border-radius: 10px; background: var(--done); cursor: pointer; transition: background 120ms; }
+  .set-sw::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgb(0 0 0 / 22%); transition: left 120ms var(--fade); }
   .set-sw:checked { background: var(--accent); }
   .set-sw.exp:checked { background: var(--set-exp); }
-  .set-sw:checked::after { left: 15px; }
+  .set-sw:checked::after { left: 16px; }
   .set-sw:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-  .set-agrid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 184px) minmax(0, 132px); }
-  .set-hd { padding: 9px 0 3px; font-size: 11px; color: var(--faint); }
-  .set-hd:first-child { padding-left: 14px; }
-  .set-acell { display: flex; align-items: center; min-width: 0; padding: 9px 10px 9px 0; border-top: 1px solid var(--sep); }
-  .set-aname { gap: 10px; padding-left: 14px; }
+  .set-agrid { display: grid; grid-template-columns: minmax(min-content, 1fr) minmax(128px, 224px) minmax(128px, 156px); }
+  .set-aname .set-t > span:first-child { white-space: nowrap; }
+  .set-aname .set-stat { white-space: normal; }
+  /* Too narrow for name, model and effort side by side: each agent's controls go under its name. */
+  @media (max-width: 740px) {
+    .set-agrid:not(.set-pfgrid) { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+    .set-agrid:not(.set-pfgrid) .set-hd:first-child { grid-column: span 2; }
+    .set-agrid:not(.set-pfgrid) .set-hd:not(:first-child) { display: none; }
+    .set-aname { grid-column: span 2; }
+    .set-aname + .set-acell { padding-left: 14px; border-top: 0; }
+    .set-aname + .set-acell + .set-acell { border-top: 0; }
+  }
+  .set-hd { padding: 11px 0 4px; font-size: 12px; color: var(--faint); }
+  .set-hd:first-child { padding-left: 16px; }
+  .set-acell { display: flex; align-items: center; min-width: 0; padding: 11px 12px 11px 0; border-top: 1px solid var(--sep); }
+  .set-aname { gap: 10px; padding-left: 16px; }
   .set-acell .sel { width: 100%; max-width: 100%; min-width: 0; text-overflow: ellipsis; }
-  .set-acell input.ad-inp { width: 100%; height: 30px; padding: 0 10px; border: 0; border-radius: 8px; background: var(--hover); color: var(--fg); font: inherit; }
+  .set-acell input.ad-inp { width: 100%; height: 32px; padding: 0 10px; border: 0; border-radius: 8px; background: var(--hover); color: var(--fg); font: inherit; }
   .set-acell input.ad-inp:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-  .set-afix { grid-column: span 2; color: var(--faint); font-size: 12px; }
-  .set-agrid + .set-row { border-top: 1px solid var(--sep); min-height: 40px; }
-  .set-stat { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--muted); white-space: nowrap; }
+  .set-afix { grid-column: span 2; color: var(--faint); font-size: 13px; }
+  .set-agrid + .set-row { border-top: 1px solid var(--sep); min-height: 46px; }
+  .set-dim { color: var(--muted); }
+  .set-pform { flex: 1; display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .set-pinp { flex: 1; min-width: 0; height: 32px; padding: 0 11px; border: 0; border-radius: 8px; background: var(--hover); box-shadow: 0 0 0 0.5px var(--hair); color: var(--fg); font: 12.5px ui-monospace, SFMono-Regular, Menlo, monospace; }
+  .set-pinp:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .set-stat { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); white-space: nowrap; }
+  /* Each folder on its own line, its Claude Code and Codex profiles side by side under it. */
+  .set-agrid.set-pfgrid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .set-pfgrid > .set-hd:first-child { display: none; }
+  .set-pfgrid > .set-hd:nth-child(2) { padding-left: 16px; }
+  .set-pfgrid > .set-pff { grid-column: span 2; padding-bottom: 0; }
+  .set-pfgrid > .set-pff + .set-acell { padding-left: 16px; border-top: 0; }
+  .set-pfgrid > .set-pff + .set-acell + .set-acell { border-top: 0; }
+  .set-pff { padding-left: 16px; gap: 4px; }
+  .set-pff .set-path { flex: 1; min-width: 0; overflow-wrap: anywhere; color: var(--fg); }
+  .set-pfgrid > .set-acell .sel { width: 100%; }
+  .set-pfx { flex: none; width: 24px; height: 24px; opacity: 0; }
+  .set-pff:hover .set-pfx, .set-pfx:focus-visible { opacity: 1; }
+  .set-pfx svg { width: 12px; height: 12px; }
   .set-stat i { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--live); }
   .set-stat.off i { background: var(--done); }
-  .set-flag { display: flex; gap: 12px; align-items: flex-start; padding: 13px 14px; border-top: 1px solid var(--sep); }
+  .set-flag { display: flex; gap: 14px; align-items: flex-start; padding: 15px 16px; border-top: 1px solid var(--sep); }
   .set-flag:first-child { border-top: 0; }
   .set-flag .set-t { gap: 3px; }
   .set-fn { font-weight: 500; }
@@ -964,13 +1022,14 @@ export const APP_HTML = /* html */ `<!doctype html>
   .set-badge.beta { background: var(--accent-soft); color: var(--accent); }
   .set-badge.grad { background: color-mix(in srgb, var(--live) 14%, transparent); color: var(--live); }
   .set-badge.new { background: var(--old-bg); color: var(--old); }
-  .set-banner { display: flex; gap: 10px; align-items: flex-start; margin: 0 0 16px; padding: 11px 13px; border-radius: 10px; background: var(--set-exp-soft); font-size: 12.5px; line-height: 1.45; }
+  .set-banner { display: flex; gap: 10px; align-items: flex-start; margin: 0 0 18px; padding: 12px 14px; border-radius: 12px; background: var(--set-exp-soft); font-size: 13.5px; line-height: 1.45; }
   .set-banner svg { color: var(--set-exp); margin-top: 1px; }
   .sel { flex: none; height: 30px; padding: 0 26px 0 10px; border: 0; border-radius: 8px; background: var(--hover) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10' viewBox='0 0 24 24' fill='none' stroke='%23888' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat right 9px center; color: var(--fg); appearance: none; -webkit-appearance: none; cursor: pointer; }
   .sel:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   .sel:disabled { color: var(--faint); cursor: default; }
   .sel.ad-sel { max-width: 200px; text-overflow: ellipsis; }
   .set-acell .sel.ad-sel { max-width: 100%; }
+  .set-dlg .sel { height: 32px; font-size: 13.5px; }
   @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .set-dlg { --set-nav: #16181d; --set-card: #1e2127; --set-exp: #a995ff; --set-exp-soft: #2a2442; --set-warn: #fbbf24; } }
   :root[data-theme="dark"] .set-dlg { --set-nav: #16181d; --set-card: #1e2127; --set-exp: #a995ff; --set-exp-soft: #2a2442; --set-warn: #fbbf24; }
   @media (max-width: 700px) {
@@ -981,12 +1040,6 @@ export const APP_HTML = /* html */ `<!doctype html>
     .set-ni { flex: none; }
     .set-sep, .set-ver { display: none; }
     .set-main { padding: 16px; }
-    .set-agrid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
-    .set-agrid .set-hd:first-child { grid-column: span 2; }
-    .set-agrid .set-hd:not(:first-child) { display: none; }
-    .set-aname { grid-column: span 2; }
-    .set-aname + .set-acell { padding-left: 14px; border-top: 0; }
-    .set-aname + .set-acell + .set-acell { border-top: 0; }
     .set-acell .sel { width: 100%; }
     .set-row { flex-wrap: wrap; }
   }
@@ -1008,7 +1061,6 @@ export const APP_HTML = /* html */ `<!doctype html>
     @keyframes fb-down { to { opacity: 0; transform: translateY(20px); } }
     .isl.tc { top: 54px; }
     .stage.sheet, .editor, .body.hist { padding-top: 98px; }
-    .cbtn .lbl { display: none; }
     .isl .rs, .isl .rf span { display: none; }
     .isles .tb.rf { padding: 0 6px; }
     .float .title, .float .agent { display: none; }
@@ -1018,9 +1070,10 @@ export const APP_HTML = /* html */ `<!doctype html>
     .xtab { max-width: 120px; }
   }
   @media (prefers-reduced-motion: reduce) {
-    .isles, .isl, .isl.enter, .dock .thumb, .dock .m, .stage, .body > .fb, .cv > .fb, .cbtn .dot.on::after, .xind, .xtab, .xtab .x, .xtab .ti, ul.list a, .gh, .gh .gn .chev svg, .gh .gn, .gh .cnt, .gh .br, .gb, ul.list li, ul.list a .rpin, .scope, .sact, .sfoot .who, .conn, [data-tip]::after { transition: none !important; animation: none !important; }
+    .isles, .isl, .isl.enter, .dock .thumb, .dock .m, .stage, .body > .fb, .cv > .fb, .xind, .xtab, .xtab .x, .xtab .ti, ul.list a, .gh, .gh .gn .chev svg, .gh .gn, .gh .cnt, .gh .br, .gb, ul.list li, ul.list a .rpin, .scope, .sact, .conn, [data-tip]::after { transition: none !important; animation: none !important; }
   }
 ${ONBOARDING_CSS}
+${NEW_CSS}
 </style>
 </head>
 <body>
@@ -1037,10 +1090,11 @@ ${ONBOARDING_CSS}
   <div class="sscope" id="sscope" hidden>
     <button class="scope" id="scopeBtn" aria-haspopup="menu" aria-expanded="false"><span class="rp" id="scopeIcon"></span><span class="st"><span class="t" id="scopeName">All exhibits</span><span class="s" id="scopeSub" hidden></span></span><span class="ud"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 9l4-4 4 4M8 15l4 4 4-4"/></svg></span></button>
   </div>
+  <button class="sact nx-newb" data-new aria-label="New exhibit"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h8"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg><span>New exhibit</span></button>
   <button class="sact" data-find aria-label="Search exhibits"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></svg><span>Search</span></button>
   <ul class="list" id="list"></ul>
   <div class="sfoot">
-    <button class="who" id="meBtn" data-settings aria-label="Settings"><span class="me" id="meInit" aria-hidden="true"></span><span id="meName"></span></button>
+    <div class="who" id="meBtn"><span class="me" id="meInit" aria-hidden="true"></span><span id="meName"></span></div>
     <button class="ib tip-up tip-end" data-settings aria-label="Settings" data-tip="Settings"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg></button>
   </div>
 </nav>
@@ -1052,6 +1106,7 @@ ${ONBOARDING_HTML}
 <script>
 ${ORDER_JS}
 ${LAST_PAGE_JS}
+${NEW_JS}
 const I = {
   back: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>',
   down: '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>',
@@ -1088,10 +1143,12 @@ const I = {
 const sv = (d, n) => '<svg width="' + (n || 16) + '" height="' + (n || 16) + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + '</svg>';
 const J = {
   reconnect: sv('<rect x="3.5" y="5" width="17" height="14" rx="2.5"/><path d="M7.5 10l2.5 2-2.5 2M12.5 14h4"/>', 15),
+  copy: sv('<rect x="8.5" y="8.5" width="11" height="11" rx="2.5"/><path d="M15.5 8.5V6.5a2 2 0 0 0-2-2h-7a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h2"/>', 15),
   clock: sv('<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>', 15),
   chev: sv('<path d="M7 10l5 5 5-5"/>', 12),
   pointer: sv('<path d="M6 4l13 6.5-5.6 1.9L11.5 18z"/>', 18),
   comment: sv('<path d="M5 5.5h14a1 1 0 0 1 1 1V15a1 1 0 0 1-1 1H10l-4.5 3.5V16H5a1 1 0 0 1-1-1V6.5a1 1 0 0 1 1-1z"/>', 18),
+  present: sv('<path d="M8.5 6.5v11l9-5.5z" fill="currentColor" stroke="none"/>', 15),
   commentSm: sv('<path d="M5 5.5h14a1 1 0 0 1 1 1V15a1 1 0 0 1-1 1H10l-4.5 3.5V16H5a1 1 0 0 1-1-1V6.5a1 1 0 0 1 1-1z"/>', 15),
   pencil: sv('<path d="M5 19l1-4L16 5l3 3L9 18z"/><path d="M14 7l3 3"/>', 18),
   hand: sv('<path d="M8.5 12.5V6a1.5 1.5 0 0 1 3 0v5"/><path d="M11.5 10.5V4.8a1.5 1.5 0 0 1 3 0v5.7"/><path d="M14.5 10.5V6.3a1.5 1.5 0 0 1 3 0v7.2a6.5 6.5 0 0 1-6.5 6.5h-.6a5 5 0 0 1-4.2-2.3l-2.4-3.8a1.4 1.4 0 0 1 2.2-1.7l2 2"/>', 18),
@@ -1109,10 +1166,10 @@ const J = {
   fit: sv('<path d="M4.5 9V4.5H9M19.5 9V4.5H15M4.5 15v4.5H9M19.5 15v4.5H15"/>'),
   reset: sv('<path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3"/><path d="M4.5 4.5v4h4"/>'),
 };
-const TYPE = { html: 'HTML', markdown: 'Markdown', svg: 'SVG', data: 'Table', canvas: 'Board', cad: 'CAD', mermaid: 'Diagram', image: 'Image', pdf: 'PDF' };
+const TYPE = { html: 'HTML', markdown: 'Markdown', svg: 'SVG', data: 'Table', canvas: 'Board', cad: 'CAD', mermaid: 'Diagram', image: 'Image', pdf: 'PDF', slides: 'Deck' };
 /** What people can do with an exhibit, by kind (see src/kinds.ts). */
-const KIND = { page: 'Page', picture: 'Picture', '3d': '3D', board: 'Board' };
-const KIND_OF = { html: 'page', markdown: 'page', data: 'page', svg: 'picture', mermaid: 'picture', image: 'picture', pdf: 'picture', cad: '3d', canvas: 'board' };
+const KIND = { page: 'Page', picture: 'Picture', '3d': '3D', board: 'Board', deck: 'Deck' };
+const KIND_OF = { html: 'page', markdown: 'page', data: 'page', svg: 'picture', mermaid: 'picture', image: 'picture', pdf: 'picture', cad: '3d', canvas: 'board', slides: 'deck' };
 const kindOf = (a) => a.kind || KIND_OF[a.type] || 'page';
 /** "Picture · PDF": the kind first, then the file format. */
 const typeLabel = (a) => (KIND[kindOf(a)] || '') + (TYPE[a.type] && TYPE[a.type] !== KIND[kindOf(a)] ? ' · ' + TYPE[a.type] : '');
@@ -1128,10 +1185,13 @@ const TYPE_ICON = {
   cad: ti('<path d="M12 2l9 5v10l-9 5-9-5V7z"/><path d="M3 7l9 5 9-5M12 12v10"/>'),
   image: ti('<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 17l-5-5-9 8"/>'),
   pdf: ti('<path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5"/><path d="M9 13h1.5a1.5 1.5 0 0 1 0 3H9v-3zM9 16v2"/>'),
+  slides: ti('<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M12 16v4M8 20h8"/>'),
 };
 const state = { exhibits: [], repos: [], repoFilter: null, agents: [], onEx: null, contentOrigin: '', q: '', current: null, detail: null, version: null, tab: 'preview', diffFor: null, fbShow: 'open', fbType: 'all', openThread: null, picking: false, pick: null,
   // How each type is shown, set from the exhibit bar.
-  view: { width: 'desktop', md: 'rendered', bg: 'checker', data: 'table', cad: 'model', shade: 'solid', cbg: 'light' },
+  view: { width: 'desktop', md: 'rendered', bg: 'checker', data: 'table', cad: 'model', shade: 'solid', cbg: 'light', deck: 'slide' },
+  // A deck being presented full screen.
+  presenting: false,
   // A PDF's page count and the page in view, as its frame reports them.
   pdf: null };
 const $ = (s) => document.querySelector(s);
@@ -1221,26 +1281,7 @@ function writeHash() {
 // state.onEx: who is on the open exhibit (from /api/exhibits/:id/agents), or null until loaded.
 /** Agents on the open exhibit that take comments (a stopped session doesn't). */
 const onAgents = () => state.onEx ? state.onEx.agents.filter((a) => !a.stopped) : [];
-function agentName() {
-  const list = state.onEx ? onAgents() : state.agents;
-  const names = [...new Set(list.map((x) => state.onEx ? x.name : agentLabel(x.agent)))];
-  if (!names.length) return null;
-  return names[0] + (names.length > 1 ? ' +' + (names.length - 1) : '');
-}
-function agentTitle() {
-  const name = agentName();
-  const o = state.onEx;
-  if (name && o && onAgents().every((a) => a.state === 'listening')) return name + ' is waiting and wakes when you comment';
-  if (name) return name + ' is on this exhibit and will pick up comments now';
-  if (o && o.last && o.watching && o.last.canReconnect) return 'Comments wake ' + o.last.name + ' again';
-  return 'No agent is on this exhibit. Comments wait until one checks in';
-}
 function paintAgent() {
-  const b = document.querySelector('.cbtn');
-  if (b) {
-    b.dataset.tip = agentTitle();
-    b.querySelector('.dot').classList.toggle('on', !!agentName());
-  }
   const chip = $('#achip');
   if (chip) chip.outerHTML = agentsChipHtml();
   wireAgentsChip();
@@ -1264,16 +1305,26 @@ const agentMark = (key) => key && key !== 'agent' ? '<img src="' + LOGO(key) + '
 function agentsChipHtml() {
   const o = state.onEx;
   const live = o ? onAgents() : [];
-  if (!o || (!o.agents.length && !o.last)) return '<span id="achip" hidden></span>';
+  if (!o) return '<span id="achip" hidden></span>';
+  if (!o.agents.length && !o.last) {
+    const tip = 'No agent yet. Start one on this exhibit';
+    return '<span class="menuwrap" id="achip"><button class="tb achip none tip-end" data-menu="agents" aria-haspopup="menu" aria-expanded="' + (cv.menu === 'agents') + '" aria-label="' + esc(tip) + '" data-tip="' + esc(tip) + '">' +
+      '<span class="alogos"><span class="av av-agent av-sm">' + I.spark + '</span></span><span class="when">No agent</span>' +
+      '</button><div id="agentsmenu"></div><span class="sep"></span></span>';
+  }
   const list = live.length ? live : o.agents.length ? o.agents : [o.last];
   const keys = [...new Set(list.map((a) => a.agent))].slice(0, 3);
-  const names = [...new Set(list.map((a) => a.name))];
-  const tip = live.length
+  const names = [...new Set(list.map((a) => a.name + (profileName(a) ? ' (' + profileName(a) + ')' : '')))];
+  // Running, but every one of them failed to sign in: not someone who'll answer.
+  const stuck = live.length > 0 && live.every((a) => a.problem);
+  const tip = stuck
+    ? names.join(', ') + (names.length > 1 ? ' aren’t' : ' isn’t') + ' signed in, so comments wait'
+    : live.length
     ? names.join(', ') + (live.every((a) => a.state === 'listening') ? ' waiting for comments' : names.length > 1 ? ' are here' : ' is here')
-    : !o.last ? 'Stopped: no agent takes comments here' : o.last.name + ' was here ' + agoLong(o.last.at);
-  return '<span class="menuwrap" id="achip"><button class="tb achip tip-end' + (live.length ? ' on' : '') + '" data-menu="agents" aria-haspopup="menu" aria-expanded="' + (cv.menu === 'agents') + '" aria-label="' + esc(tip) + '" data-tip="' + esc(tip) + '">' +
+    : !o.last ? 'Stopped: no agent takes comments here' : o.last.name + (profileName(o.last) ? ' (' + profileName(o.last) + ')' : '') + ' was here ' + agoLong(o.last.at);
+  return '<span class="menuwrap" id="achip"><button class="tb achip tip-end' + (live.length && !stuck ? ' on' : '') + '" data-menu="agents" aria-haspopup="menu" aria-expanded="' + (cv.menu === 'agents') + '" aria-label="' + esc(tip) + '" data-tip="' + esc(tip) + '">' +
     '<span class="alogos">' + keys.map((k) => '<span class="av av-agent av-sm">' + agentMark(k) + '</span>').join('') + '</span>' +
-    (live.length ? '<span class="dot on" aria-hidden="true"></span>' : o.last ? '<span class="when">' + esc(agoLong(o.last.at)) + '</span>' : '') +
+    (live.length ? '<span class="dot ' + (stuck ? 'warn' : 'on') + '" aria-hidden="true"></span>' : o.last ? '<span class="when">' + esc(agoLong(o.last.at)) + '</span>' : '') +
     '</button><div id="agentsmenu"></div><span class="sep"></span></span>';
 }
 function wireAgentsChip() {
@@ -1287,10 +1338,16 @@ function placeText(a) {
   const term = pl.terminal ? pl.terminal : pl.pid && !pl.tty ? 'no window' : '';
   return [where, term].filter(Boolean).join(' · ');
 }
+/** The account a session runs on, when it isn't the agent's default profile: "Acme" for ~/.claude-acme. */
+function profileName(a) { return a && a.profileName ? a.profileName.charAt(0).toUpperCase() + a.profileName.slice(1) : ''; }
+function profileChip(a) {
+  const n = profileName(a);
+  return n ? '<span class="aprof" title="' + esc('Runs on the ' + n + ' profile' + (a.profile ? ' (' + a.profile + ')' : '')) + '">' + esc(n) + '</span>' : '';
+}
 function agentRow(a) {
   const o = state.onEx || {};
   const owner = o.owner && o.owner.agent === a.agent;
-  const what = a.stopped ? 'Stopped, takes no comments' : a.state === 'live' ? 'Working' : a.state === 'listening' ? 'Waiting for comments' : 'Last here ' + agoLong(a.at);
+  const what = a.stopped ? 'Stopped, takes no comments' : a.problem && a.state !== 'last' ? 'Signed out' : a.state === 'live' ? 'Working' : a.state === 'listening' ? 'Waiting for comments' : 'Last here ' + agoLong(a.at);
   const where = a.state === 'last' ? (a.folder ? ' in ' + (a.folderName || a.folder) : '') : (placeText(a) ? ' ' + placeText(a) : '');
   const pid = a.pids && a.pids[0];
   const tip = a.place && a.place.pid ? (a.folder || '') + ' · pid ' + a.place.pid + (a.place.tty ? ' · ' + a.place.tty : '') : a.folder || '';
@@ -1300,8 +1357,22 @@ function agentRow(a) {
       : '<button role="menuitem" data-sess="show" data-pid="' + pid + '">Show session</button><button role="menuitem" data-sess="stop" data-pid="' + pid + '">Stop</button>') +
     (a.place && a.place.canQuit ? '<button role="menuitem" data-sess="quit" data-pid="' + pid + '" data-name="' + esc(a.name) + '">Quit</button>' : '') + '</div>';
   return '<div class="arow' + (a.state === 'last' ? ' gone' : '') + (a.stopped ? ' off' : '') + '"><span class="av av-agent">' + agentMark(a.agent) + '</span>' +
-    '<span class="at"><b>' + esc(a.name) + (owner ? '<span class="own" title="Comments without an @mention go to the owner first">Owner</span>' : '') + '</b><span' + (tip ? ' title="' + esc(tip) + '"' : '') + '>' + esc(what) + esc(where) + '</span></span>' +
-    (a.state === 'last' || a.stopped ? '' : '<span class="dot on" aria-hidden="true"></span>') + acts + '</div>';
+    '<span class="at"><b>' + esc(a.name) + profileChip(a) + (owner ? '<span class="own" title="Comments without an @mention go to the owner first">Owner</span>' : '') + '</b><span' + (tip ? ' title="' + esc(tip) + '"' : '') + '>' + esc(what) + esc(where) + '</span></span>' +
+    (a.state === 'last' || a.stopped ? '' : '<span class="dot ' + (a.problem ? 'warn' : 'on') + '" aria-hidden="true"></span>') + acts + signInNote(a) + wrongProfileNote(a) + '</div>';
+}
+/** A session whose last turn failed to sign in: it takes no comments until it can. */
+function signInNote(a) {
+  if (!a.problem || a.state === 'last' || a.stopped) return '';
+  const prof = profileName(a) ? 'the ' + profileName(a) + ' profile' : 'its default profile';
+  return '<div class="awrong" role="note">' + SET_ICON.warn + '<span><b>It can’t take comments.</b> It said “' + esc(a.problem) + '”. Run /login in its window (' + esc(prof) + '), then send it any message. Comments wait for it, or for another agent.</span></div>';
+}
+/** A session on another profile than its folder's rule asks for: say so, and how to start one on the right profile. */
+function wrongProfileNote(a) {
+  const w = a.wrongProfile;
+  if (!w || a.state === 'last') return '';
+  const cap = (n) => n.charAt(0).toUpperCase() + n.slice(1);
+  return '<div class="awrong" role="note">' + SET_ICON.warn + '<span>This session runs on <b>' + esc(cap(w.actualName)) + '</b>, but ' + esc(w.rule) + ' uses <b>' + esc(cap(w.expectedName)) + '</b>.' +
+    (w.held ? ' It gets no comments here.' : '') + ' <button type="button" class="alink" data-copyline="' + esc(w.command) + '">Copy a command for ' + esc(cap(w.expectedName)) + '</button></span></div>';
 }
 /** The owner: who gets a comment without an @mention first. A person can pick one, or leave it to the agent that made the exhibit. */
 function ownerHtml(o) {
@@ -1315,6 +1386,7 @@ function ownerHtml(o) {
 function agentsMenu() {
   const o = state.onEx;
   if (!o) return '';
+  if (!o.agents.length && !o.last) return startMenu(o.start || { agents: [] });
   const last = o.last;
   const who = last ? last.name : 'the last agent';
   const on = onAgents();
@@ -1331,6 +1403,34 @@ function agentsMenu() {
       (on.length ? 'When no agent is here, a comment resumes ' + esc((o.owner && o.owner.name) || on[0].name) : last && !last.canReconnect ? 'Starts working once an agent takes a comment here' : 'A comment resumes ' + esc(who) + ' in the background') +
     '</span></span><span class="tgl" aria-hidden="true"></span></button>' +
     '</div>';
+}
+/** No agent has been on this exhibit: start one in its folder, or hand any agent the prompt. */
+function startMenu(st) {
+  const where = st.folder ? st.folder.split('/').filter(Boolean).pop() : '';
+  return '<div class="menu r amenu" role="menu">' +
+    '<div class="mhead">No agent on this exhibit yet</div>' +
+    '<div class="anote astartnote">Comments wait here until an agent picks them up.' + (st.agents.length ? ' Start one' + (where ? ' in ' + esc(where) : '') + ' and it opens in a new terminal window.' : '') + '</div>' +
+    st.agents.map((a) => '<button class="astart" role="menuitem" data-start="' + esc(a.agent) + '"><span class="av av-agent av-sm">' + agentMark(a.agent) + '</span><span class="al">Start ' + esc(a.name) + '</span></button>').join('') +
+    '<button class="astart" role="menuitem" data-copyline="' + esc(st.prompt || '') + '" data-copywhat="prompt">' + J.copy + '<span class="al">Copy a prompt for any agent</span></button>' +
+    '<div class="msep"></div>' +
+    '<button role="menuitem" data-setagents><span>Agent settings</span></button>' +
+    '</div>';
+}
+async function startAgent(btn) {
+  const key = btn.dataset.start;
+  const a = ((state.onEx && state.onEx.start && state.onEx.start.agents) || []).find((x) => x.agent === key);
+  btn.disabled = true;
+  try {
+    const r = await post('/api/exhibits/' + encodeURIComponent(state.current) + '/reconnect', { fresh: true, agent: key });
+    cv.menu = null; paintMenus();
+    if (r.ok) toast('Started ' + (a ? a.name : 'the agent') + ' in a new terminal window');
+    else toast((r.error || 'Could not open a terminal') + '.', r.command ? { label: 'Copy command', run: () => copyText(r.command) } : undefined);
+    loadExAgents();
+  } catch (e) {
+    toast('Could not start it: ' + e.message);
+  } finally {
+    if (btn.isConnected) btn.disabled = false;
+  }
 }
 /** Show, Stop, Resume or Quit one running session from the agents menu. Quit asks once more, in place. */
 async function sessionAction(btn) {
@@ -1376,7 +1476,7 @@ async function pickOwner(key) {
     toast('Could not change the owner: ' + e.message);
   }
 }
-function copyText(text) {
+function copyText(text, done = 'Copied. Paste it in a terminal') {
   const fallback = () => {
     const t = document.createElement('textarea');
     t.value = text; t.style.position = 'absolute'; t.style.opacity = '0';
@@ -1384,8 +1484,8 @@ function copyText(text) {
     try { document.execCommand('copy'); } catch {}
     t.remove();
   };
-  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(() => toast('Copied. Paste it in a terminal'), () => { fallback(); toast('Copied. Paste it in a terminal'); });
-  else { fallback(); toast('Copied. Paste it in a terminal'); }
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(() => toast(done), () => { fallback(); toast(done); });
+  else { fallback(); toast(done); }
 }
 async function reconnectAgent(btn, fresh) {
   const o = state.onEx;
@@ -1457,14 +1557,17 @@ function row(a) {
   const title = typeLabel(a) + (away ? ' · in your home folder, not in ' + repoName(a.madeIn) : '');
   const pinned = prefs.pinned.includes(a.id);
   // title="" keeps the row's own tooltip off the pin button, which has its own.
-  return '<li><a href="#/' + esc(a.id) + '" data-id="' + esc(a.id) + '" draggable="false" aria-current="' + (a.id === state.current) + '" title="' + esc(title) + '"' + (away ? ' class="away"' : '') + '><span class="ti">' + (TYPE_ICON[a.type] || '') + '</span><span class="name">' + esc(a.name) + '</span>' +
+  const cls = [away ? 'away' : '', a.nx ? 'nx-pending' : ''].filter(Boolean).join(' ');
+  return '<li><a href="#/' + esc(a.id) + '" data-id="' + esc(a.id) + '" draggable="false" aria-current="' + (a.id === state.current) + '" title="' + esc(a.nx ? 'Being made by ' + nxAgentName(a.nx.agent) : title) + '"' + (cls ? ' class="' + cls + '"' : '') + '><span class="ti">' + (TYPE_ICON[a.type] || '') + '</span><span class="name">' + esc(a.name) + '</span>' + nxMark(a.id) +
     '<button class="rpin tip-l" data-pin="' + esc(a.id) + '" aria-label="' + (pinned ? 'Unpin ' : 'Pin ') + esc(a.name) + '" data-tip="' + (pinned ? 'Unpin' : 'Pin') + '" title="">' + (pinned ? I.pinned : I.pin) + '</button></a></li>';
 }
 /** Long groups show their first rows and a "Show N more" row, until it's clicked (remembered per group). */
 const MORE_AT = 8, MORE_SHOW = 6;
 function groupHtml(g) {
   const open = state.q || !prefs.collapsed.includes(g.key);
-  const capped = g.key !== PINNED && !state.q && !state.repoFilter && g.items.length >= MORE_AT && !prefs.more.includes(g.key);
+  // The open exhibit is never hidden behind the cap: its group shows in full while it's open (not remembered).
+  const capped = g.key !== PINNED && !state.q && !state.repoFilter && g.items.length >= MORE_AT && !prefs.more.includes(g.key) &&
+    !g.items.slice(MORE_SHOW).some((a) => a.id === state.current);
   const items = capped ? g.items.slice(0, MORE_SHOW) : g.items;
   const more = capped ? '<li><a class="more" href="#" role="button" data-more="' + esc(g.key) + '"><span class="ti">' + I.dots + '</span><span class="name">Show ' + (g.items.length - MORE_SHOW) + ' more</span></a></li>' : '';
   const rest = capped ? ' data-rest="' + esc(g.items.slice(MORE_SHOW).map((a) => a.id).join(' ')) + '"' : '';
@@ -1491,7 +1594,8 @@ function sideRows() {
   return Array.from(document.querySelectorAll('#list a[href^="#/"]')).filter((a) => !a.closest('.grp.shut'));
 }
 function paintList() {
-  const items = visible();
+  const q = state.q.toLowerCase();
+  const items = nxRows().filter((a) => !q || a.name.toLowerCase().includes(q)).concat(visible());
   const list = $('#list');
   closeRowMenu();
   delete list.dataset.g;
@@ -1618,6 +1722,25 @@ async function rescan(b) {
   renderList();
 }
 $('#scopeBtn').onclick = () => (scopeMenu ? closeScope() : openScope());
+/** Keeps a tooltip inside the window and any clipping panel: nudges it sideways before it shows. */
+let tipRuler = null;
+function fitTip(e) {
+  const el = e.target && e.target.closest && e.target.closest('[data-tip]');
+  if (!el || !el.dataset.tip) return;
+  if (!tipRuler) { tipRuler = document.createElement('span'); tipRuler.style.cssText = 'position:fixed;left:-9999px;top:0;visibility:hidden;white-space:nowrap;padding:0 8px;font-size:11.5px;font-weight:500;'; document.body.appendChild(tipRuler); }
+  tipRuler.textContent = el.dataset.tip;
+  const w = tipRuler.getBoundingClientRect().width, r = el.getBoundingClientRect();
+  let lo = 0, hi = window.innerWidth;
+  for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) {
+    const cs = getComputedStyle(p);
+    if (cs.overflowX !== 'visible') { const pr = p.getBoundingClientRect(); lo = Math.max(lo, pr.left); hi = Math.min(hi, pr.right); }
+  }
+  const left = el.classList.contains('tip-end') ? r.right - w : r.left + r.width / 2 - w / 2;
+  const pad = 8, dx = left < lo + pad ? lo + pad - left : left + w > hi - pad ? hi - pad - (left + w) : 0;
+  el.style.setProperty('--tip-dx', Math.round(dx) + 'px');
+}
+document.addEventListener('pointerover', fitTip, true);
+document.addEventListener('focusin', fitTip, true);
 document.addEventListener('pointerdown', (e) => { if (scopeMenu && !$('#sscope').contains(e.target)) closeScope(); }, true);
 document.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape' || !scopeMenu) return;
@@ -1987,7 +2110,7 @@ function togglePicker(on) {
   if (on === false || (on === undefined && open)) { if (open) closeSettings(); return; }
   if (open) return $('#fq').focus();
   $('#modal').innerHTML = '<div class="modal-bg finder-bg" id="modalbg"><div class="finder" id="finder" role="dialog" aria-modal="true" aria-label="Open an exhibit">' +
-    '<div class="fq"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></svg>' +
+    '<div class="fq"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></svg>' +
     '<input id="fq" type="search" placeholder="Search exhibits" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="true" aria-controls="flist" aria-autocomplete="list"></div>' +
     '<div class="flist" id="flist" role="listbox" aria-label="Exhibits"></div></div></div>';
   const bg = $('#modalbg');
@@ -2029,6 +2152,7 @@ function togglePicker(on) {
       : '<div class="fpick still" aria-hidden="true"></div>' + (tabs.length && tabs.length < items.length
         ? '<div class="fh" role="presentation">Tabs</div>' + rows(0, tabs.length) + '<div class="fh" role="presentation">Library</div>' + rows(tabs.length, items.length)
         : rows(0, items.length, true));
+    list.insertAdjacentHTML('beforeend', nxFinderRows(q.value.trim()));
     list.scrollTop = 0;
     pick(true);
   };
@@ -2049,6 +2173,8 @@ function togglePicker(on) {
     const a = finder.items[i];
     if (!a) return;
     closeSettings();
+    // An exhibit from another repo (or Loose) moves the scope card to where it lives, so the sidebar shows it.
+    if (!inScope(a)) { const r = repoOf(a); setScope(r && state.repos.some((x) => x.path === r) ? r : LOOSE); }
     if (a.id !== state.current) location.hash = '#/' + a.id;
   };
   // Hover selects only when the pointer really moves, not when rows scroll under a still pointer.
@@ -2057,15 +2183,15 @@ function togglePicker(on) {
     const at = e.clientX + ',' + e.clientY;
     if (at === last) return;
     last = at;
-    const b = e.target.closest('.fi');
+    const b = e.target.closest('.fi:not(.nxf)');
     if (b && Number(b.dataset.i) !== finder.sel) move(Number(b.dataset.i) - finder.sel, false);
   };
-  list.onclick = (e) => { const b = e.target.closest('.fi'); if (b) choose(Number(b.dataset.i)); };
+  list.onclick = (e) => { const n = e.target.closest('.nxf'); if (n) return nxFinderPick(n, q.value.trim()); const b = e.target.closest('.fi'); if (b) choose(Number(b.dataset.i)); };
   q.oninput = () => { finder.sel = 0; paint(); };
   q.onkeydown = (e) => {
     if (e.key === 'ArrowDown' || (e.ctrlKey && e.key === 'n')) { e.preventDefault(); move(1); }
     else if (e.key === 'ArrowUp' || (e.ctrlKey && e.key === 'p')) { e.preventDefault(); move(-1); }
-    else if (e.key === 'Enter') { e.preventDefault(); choose(finder.sel); }
+    else if (e.key === 'Enter') { e.preventDefault(); if (!finder.items.length && q.value.trim()) { const n = list.querySelector('[data-nx-ask]') || list.querySelector('[data-nx-new]'); if (n) nxFinderPick(n, q.value.trim()); } else choose(finder.sel); }
   };
   paint();
   q.focus();
@@ -2096,7 +2222,7 @@ const SET_PAGES = [['general', 'General', 'How the viewer looks.'], ['agents', '
 const SET_STAGE = { new: ['New', 'new'], experimental: ['Experimental', ''], beta: ['Beta', 'beta'], graduating: ['Graduating', 'grad'] };
 // What the health check looks at, for the all-clear list (src/health.ts).
 const SET_CHECKS = [['Agent hooks and MCP', 'Each connected agent has arteffect’s tools and hooks'], ['OpenCode plugin', 'Loads in OpenCode’s latest session'], ['arteffect build', 'Hooks call a build that starts and is up to date'], ['Comment leases', 'No comment stuck with an agent that went away']];
-const set = { page: 'general', q: '', ag: null, cfg: null, setup: null, busy: null, ts: null };
+const set = { page: 'general', q: '', ag: null, cfg: null, setup: null, busy: null, ts: null, edit: null, pf: null, pfAdd: false };
 
 // Theme: System follows the computer; Light or Dark pins the viewer (not the exhibits).
 function applyTheme() {
@@ -2143,13 +2269,53 @@ function setPageAgents() {
     return name + '<span class="set-acell set-afix">Starts with its own defaults</span>';
   }).join('');
   const none = kinds.length ? '' : setRow('No agents found on this computer', 'arteffect works with Claude Code, Codex, Cursor and OpenCode');
-  return '<div class="set-g"><div class="set-card">' + none + (kinds.length ? '<div class="set-agrid" role="group" aria-label="Agents"><span class="set-hd">Agent</span><span class="set-hd">Model</span><span class="set-hd">Effort</span>' + rows + '</div>' : '') +
-    setRow(setBtn('data-opensetup', 'Set up another agent or profile…'), '') + '</div></div>' +
+  return (kinds.length ? '<div class="set-g"><div class="set-card"><div class="set-agrid" role="group" aria-label="Agents"><span class="set-hd">Agent</span><span class="set-hd">Model</span><span class="set-hd">Effort</span>' + rows + '</div></div></div>' : '') +
+    setConnections(none) +
+    setProfiles() +
     (ag && ag.terminals.length ? setGroup('Reconnect', setRow('Terminal', 'Where Reconnect opens an agent’s session', '<select class="sel" data-terminal aria-label="Terminal">' +
       (ag.terminal === 'custom' ? '<option value="custom" selected>Custom (from config)</option>' : '') +
       ag.terminals.map((t, i) => '<option value="' + esc(t.id) + '"' + (ag.terminal === t.id || (!ag.terminal && i === 0) ? ' selected' : '') + '>' + esc(t.name) + '</option>').join('') +
       (ag.terminal && ag.terminal !== 'custom' && !ag.terminals.some((t) => t.id === ag.terminal) ? '<option value="' + esc(ag.terminal) + '" selected>' + esc(ag.terminal) + '</option>' : '') +
       '</select>')) : '');
+}
+
+// Connect or disconnect each agent (and each of its profiles) right here: the same as the
+// onboarding's agents step and arteffect setup, one switch per config folder.
+function setConnections(none) {
+  const s = set.setup;
+  if (!s) return '';
+  const here = s.agents.filter((a) => a.installed);
+  const missing = [...new Set(s.agents.filter((a) => !a.installed && !here.some((x) => x.kind === a.kind)).map((a) => a.name))];
+  const rows = here.map((a) => {
+    const busy = set.busy === 'conn:' + a.id;
+    const meta = busy ? (a.connected ? 'Disconnecting…' : 'Connecting…') : a.partial ? 'Half set up. Turn on to finish.' : a.kind === 'codex' && a.connected ? 'Run /hooks in Codex once to trust the hooks' : '<span class="set-path">' + esc(a.configDir) + '</span>';
+    return setRow('<span class="av av-agent">' + agentMark(a.kind) + '</span>' + esc(a.name) + (a.profile ? '<span class="set-m">' + esc(a.profile) + '</span>' : ''), meta,
+      setSwitch('data-setconn="' + esc(a.id) + '"' + (busy ? ' disabled' : ''), a.connected, 'Connect ' + a.name + (a.profile ? ' (' + a.profile + ')' : '')));
+  }).join('');
+  return setGroup('Connected to arteffect', (none || '') + rows +
+    (missing.length ? setRow('Not on this computer', esc(missing.join(', ')) + '. Install one, then turn it on here.') : ''));
+}
+
+// Which profile (account) each agent uses per folder. The most specific folder wins; see profiles.ts.
+const PF_AGENTS = [['claude-code', 'Claude Code'], ['codex', 'Codex']];
+function setProfiles() {
+  const pf = set.pf;
+  if (!pf) return '';
+  const pick = (folder, k, cur) => {
+    const list = (pf.choices[k] || []);
+    const name = (c) => c.name === 'default' ? 'Default' : c.name.charAt(0).toUpperCase() + c.name.slice(1);
+    return '<select class="sel" data-pfpick="' + esc(k) + '" data-pffolder="' + esc(folder) + '" aria-label="' + esc(adName(k) + ' profile for ' + folder) + '">' +
+      '<option value=""' + (cur ? '' : ' selected') + '>Not set</option>' + list.map((c) => '<option value="' + esc(c.dir) + '" title="' + esc(c.dir) + '"' + (c.dir === cur ? ' selected' : '') + '>' + esc(name(c)) + '</option>').join('') + '</select>';
+  };
+  const rows = pf.rules.map((r) =>
+    '<span class="set-acell set-pff"><span class="set-path" title="' + esc(r.folder) + '">' + esc(r.folder).split('/').join('/<wbr>') + '</span><button type="button" class="ib set-pfx" data-pfremove="' + esc(r.folder) + '" aria-label="Remove ' + esc(r.folder) + '" data-tip="Remove">' + I.close + '</button></span>' +
+    PF_AGENTS.map(([k]) => '<span class="set-acell">' + pick(r.folder, k, r.agents[k]) + '</span>').join('')).join('');
+  const grid = pf.rules.length ? '<div class="set-agrid set-pfgrid" role="group" aria-label="Profiles by folder"><span class="set-hd">Folder</span>' + PF_AGENTS.map(([, n]) => '<span class="set-hd">' + n + '</span>').join('') + rows + '</div>' : '';
+  const add = set.pfAdd
+    ? setRow('<input class="set-pinp" data-pfnew placeholder="~/Clients/acme" aria-label="Folder" spellcheck="false" autocomplete="off">', '', '<span class="set-ts-btns">' + setBtn('data-pfaddok', 'Add', true) + setBtn('data-pfaddno', 'Cancel') + '</span>')
+    : setRow(setBtn('data-pfadd', 'Add a folder…'), pf.rules.length ? '' : 'Tie a folder, like the one for a client, to an agent profile. Wakes, Reconnect and new sessions there start on it.');
+  return setGroup('Profiles', grid + add) +
+    (pf.rules.length ? setGroup('', setRow('A session on another profile', 'In a folder with a profile set', setSeg('pfmode', [['warn', 'Warn only'], ['hold', 'Warn and hold comments']], pf.mode, 'A session on another profile'))) : '');
 }
 
 function setPageExhibits() {
@@ -2159,10 +2325,9 @@ function setPageExhibits() {
   const cob = cfg.commentsOnBranch === null ? 'auto' : cfg.commentsOnBranch ? 'on' : 'off';
   return setGroup('Saving',
     setRow('New exhibits go to', 'When an agent doesn’t say. Outside a repo they always go home.', setSeg('setstore', [['repo', 'The repo'], ['home', 'Home']], cfg.defaultStore, 'New exhibits go to')) +
-    setRow('Home folder', '<span class="set-path">' + esc(cfg.home) + '</span> · for work outside a repo', setBtn('data-setfolders', 'Change…'))) +
-    setGroup('Library',
-      (roots.length ? roots.map((r) => setRow('<span class="set-path">' + esc(r.path) + '</span>', r.repos + ' repo' + (r.repos === 1 ? '' : 's'))).join('') : setRow('No repo folders yet', 'Add the folder that holds your repos to see their exhibits')) +
-      setRow(setBtn('data-setfolders', 'Add or remove folders…'), '', setBtn('data-setrescan', I.reload + '<span>Rescan</span>'))) +
+    (set.edit === 'home' ? setPathForm('home', 'Folder for exhibits outside a repo', cfg.home) :
+      setRow('Home folder', '<span class="set-path">' + esc(cfg.home) + '</span> · for work outside a repo', s && s.homeFromEnv ? '<span class="set-m">Set by ARTEFFECT_HOME</span>' : setBtn('data-sethome', 'Change…')))) +
+    setGroup('Library', setLibrary(roots)) +
     setGroup('Comments',
       setRow('Keep comments on the branch', 'Also writes them to exhibits/.comments/ so cloud agents see them', '<select class="sel" data-setcob aria-label="Keep comments on the branch">' +
         [['auto', 'Automatic (' + (cfg.commentsOnBranchAuto ? 'on' : 'off') + ' here)'], ['on', 'On'], ['off', 'Off']].map(([v, l]) => '<option value="' + v + '"' + (v === cob ? ' selected' : '') + '>' + l + '</option>').join('') + '</select>'));
@@ -2223,15 +2388,71 @@ function setPageLabs() {
     (on ? '<div class="set-acts">' + setBtn('data-setexpoff', 'Turn all off') + '</div>' : '');
 }
 
+const plural = (n, one) => n + ' ' + one + (n === 1 ? '' : 's');
+// The code folders the library looks in. Add with the system's folder picker (or by typing
+// a path where there is none, like a page opened over the tailnet); remove in place.
+function setLibrary(roots) {
+  const s = set.setup;
+  const busy = set.busy === 'roots';
+  const offer = ((s && s.roots) || []).filter((r) => !r.selected && r.repos > 0);
+  const count = (r) => plural(r.repos, 'repo') + (r.withExhibits ? ' · ' + r.withExhibits + ' with exhibits' : '');
+  return (roots.length ? roots.map((r) => setRow('<span class="set-path">' + esc(r.path) + '</span>', count(r), setBtn('data-setrmroot="' + esc(r.path) + '"' + (busy ? ' disabled' : ''), 'Remove'))).join('')
+    : setRow('No code folders yet', 'Add the folder that holds your repos to see their exhibits')) +
+    offer.map((r) => setRow('<span class="set-path set-dim">' + esc(r.path) + '</span>', 'Not in your library · ' + count(r), setBtn('data-setaddroot="' + esc(r.path) + '"' + (busy ? ' disabled' : ''), 'Add'))).join('') +
+    (set.edit === 'root' ? setPathForm('root', 'Folder that holds your repos', '')
+      : setRow(setBtn('data-setpickroot' + (busy ? ' disabled' : ''), 'Add folder…'), '', setBtn('data-setrescan', I.reload + '<span>Rescan</span>')));
+}
+// A path typed by hand, where the system's folder picker isn't available.
+function setPathForm(which, label, value) {
+  return '<div class="set-row"><form class="set-pform" data-setform="' + which + '"><input class="set-pinp" name="path" value="' + esc(value) + '" placeholder="~/Code" spellcheck="false" autocomplete="off" aria-label="' + esc(label) + '">' +
+    '<button type="submit" class="set-btn pri">' + (which === 'home' ? 'Save' : 'Add') + '</button>' + setBtn('data-setcancel', 'Cancel') + '</form></div>';
+}
+const setRoots = () => ((set.setup && set.setup.roots) || []).filter((r) => r.selected).map((r) => r.path);
+async function setSaveRoots(roots, done) {
+  set.busy = 'roots'; set.edit = null; setPaint('exhibits');
+  try {
+    const r = await post('/api/setup/roots', { roots: roots });
+    set.setup = r.setup;
+    state.exhibits = r.library.exhibits; state.repos = r.library.repos || [];
+    renderList();
+    toast(done);
+  } catch (err) { toast('Could not save: ' + err.message); }
+  set.busy = null; setPaint('exhibits');
+}
+async function setAddRoot(path) {
+  if (setRoots().includes(path)) return toast(path + ' is already in your library');
+  let scanned;
+  try { scanned = await post('/api/setup/root', { path: path }); } catch (err) { return toast(path + ': ' + err.message); }
+  await setSaveRoots(setRoots().concat(scanned.path), 'Added ' + scanned.path + (scanned.repos ? ' · ' + plural(scanned.repos, 'repo') : ''));
+}
+async function setSaveHome(path) {
+  try {
+    const r = await post('/api/setup/home', { path: path });
+    set.edit = null; set.cfg = Object.assign({}, set.cfg, r);
+    if (r.restart) toast('Restart arteffect to use ' + r.newHome + ' for exhibits outside a repo');
+    setPaint('exhibits');
+  } catch (err) { toast('Could not save: ' + err.message); }
+}
+/** Opens the system's folder picker; with none, shows a path field in its place. */
+async function setPick(which) {
+  if (!(set.setup && set.setup.canPick)) { set.edit = which; setPaint('exhibits'); const i = document.querySelector('#modalbg [data-setform] input'); if (i) i.focus(); return; }
+  let r;
+  try { r = await post('/api/setup/pick', which === 'home' ? { prompt: 'Choose where to keep exhibits that aren’t in a repo', start: set.cfg.home } : { prompt: 'Choose a folder that holds your code', start: '~' }); }
+  catch (err) { set.edit = which; setPaint('exhibits'); return toast('Could not open the folder picker: ' + err.message); }
+  if (!r.path) return;
+  if (which === 'home') await setSaveHome(r.path); else await setAddRoot(r.path);
+}
+
 const SET_BODY = { general: setPageGeneral, agents: setPageAgents, exhibits: setPageExhibits, share: setPageShare, notify: setPageNotify, health: setPageHealth, labs: setPageLabs };
 
 async function openSettings(page) {
   if (page) set.page = page;
-  const [as, ag, cfg, setup, ts] = await Promise.all([
+  const [as, ag, cfg, setup, ts, pf] = await Promise.all([
     APP && !appSettings ? api('/api/settings').catch(() => null) : Promise.resolve(appSettings),
     api('/api/agent-settings').catch(() => null), api('/api/app-config').catch(() => null), api('/api/setup').catch(() => null), api('/api/tailscale').catch(() => null),
+    api('/api/profiles').catch(() => null),
   ]);
-  appSettings = as; set.ag = ag; set.cfg = cfg; set.setup = setup; set.ts = ts; set.q = '';
+  appSettings = as; set.ag = ag; set.cfg = cfg; set.setup = setup; set.ts = ts; set.pf = pf; set.pfAdd = false; set.q = ''; set.edit = null;
   $('#modal').innerHTML = '<div class="modal-bg" id="modalbg"><div class="set-dlg" role="dialog" aria-modal="true" aria-labelledby="set-h">' +
     '<nav class="set-nav"><h2 id="set-h">Settings</h2><label class="set-find">' + SET_ICON.search + '<input type="search" data-setq placeholder="Search settings" aria-label="Search settings" autocomplete="off" spellcheck="false"></label>' +
     '<div class="set-items" role="tablist" aria-orientation="vertical"></div><span class="set-ver">' + (cfg ? 'arteffect ' + esc(cfg.version) : '') + '</span></nav>' +
@@ -2261,6 +2482,17 @@ async function openSettings(page) {
   };
   bg.querySelector('.set-pages').addEventListener('click', setClick);
   bg.querySelector('.set-pages').addEventListener('change', setChange);
+  bg.querySelector('.set-pages').addEventListener('submit', (e) => {
+    const f = e.target.closest('[data-setform]');
+    if (!f) return;
+    e.preventDefault();
+    const path = f.path.value.trim();
+    if (!path) return;
+    if (f.dataset.setform === 'home') setSaveHome(path); else setAddRoot(path);
+  });
+  bg.querySelector('.set-pages').addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && e.target.closest('[data-setform]')) { e.stopPropagation(); set.edit = null; setPaint('exhibits'); }
+  });
   bg.querySelector('[data-setpage="' + set.page + '"]').focus();
   // Tailscale can finish connecting, or the person can fix it elsewhere, while this is open.
   const poll = setInterval(async () => { if (set.page === 'share' && !(await setRefreshShare())) clearInterval(poll); else if (!$('#modalbg')) clearInterval(poll); }, 3000);
@@ -2269,9 +2501,8 @@ async function openSettings(page) {
 function setNav() {
   const box = document.querySelector('#modalbg .set-items');
   if (!box) return;
-  const on = ((set.cfg && set.cfg.experiments) || []).filter((e) => e.on).length;
   const item = ([k, name]) => '<button type="button" role="tab" class="set-ni" data-setpage="' + k + '" aria-selected="' + (k === set.page && !set.q) + '" tabindex="' + (k === set.page ? 0 : -1) + '">' + SET_ICON[k] + '<span>' + name + '</span>' +
-    (k === 'labs' && on ? '<span class="set-ct">' + on + ' on</span>' : k === 'health' && health.issues.length ? '<span class="set-dot" aria-label="Needs attention"></span>' : '') + '</button>';
+    (k === 'health' && health.issues.length ? '<span class="set-dot" aria-label="Needs attention"></span>' : '') + '</button>';
   box.innerHTML = SET_PAGES.slice(0, -1).map(item).join('') + '<span class="set-sep"></span>' + item(SET_PAGES[SET_PAGES.length - 1]);
 }
 
@@ -2325,6 +2556,31 @@ async function setClick(e) {
   const b = e.target.closest('button');
   if (!b) return;
   const d = b.dataset;
+  if ('pfadd' in d || 'pfaddok' in d || 'pfaddno' in d) {
+    let folder = null;
+    if ('pfaddok' in d) {
+      folder = (document.querySelector('#modalbg [data-pfnew]') || {}).value;
+      folder = folder && folder.trim();
+      if (!folder || !/^[~/]/.test(folder)) return toast('Type a folder path, like ~/Clients/acme');
+    } else if ('pfadd' in d) {
+      // The Mac's folder chooser; elsewhere (or if it fails), type the path.
+      try { const r = await post('/api/setup/pick', { prompt: 'Choose a folder to tie to an agent profile', start: '~' }); if (!r.path) return; folder = r.path; } catch { set.pfAdd = true; setPaint('agents'); const i = document.querySelector('#modalbg [data-pfnew]'); if (i) i.focus(); return; }
+    }
+    set.pfAdd = false;
+    if (folder && !set.pf.rules.some((r) => r.folder === folder)) set.pf.rules.push({ folder, agents: {} });
+    setPaint('agents');
+    return;
+  }
+  if (d.pfremove) {
+    try { set.pf = await post('/api/profiles', { remove: d.pfremove }); } catch (err) { toast('Could not save: ' + err.message); }
+    setPaint('agents');
+    return;
+  }
+  if (d.pfmode) {
+    try { set.pf = await post('/api/profiles', { mode: d.pfmode }); } catch (err) { toast('Could not save: ' + err.message); }
+    setPaint('agents');
+    return;
+  }
   if (d.settheme) {
     prefs.theme = d.settheme === 'system' ? undefined : d.settheme;
     savePrefs(); applyTheme(); setPaint('general');
@@ -2333,10 +2589,16 @@ async function setClick(e) {
     savePrefs(); relayout(); setPaint('general');
   } else if (d.setcopy) {
     try { await navigator.clipboard.writeText(d.setcopy); toast('Copied'); } catch { toast('Could not copy'); }
-  } else if ('opensetup' in d) {
-    closeSettings(); openOnboarding(2, null, true);
-  } else if ('setfolders' in d) {
-    closeSettings(); openOnboarding(1, null, true);
+  } else if ('sethome' in d) {
+    await setPick('home');
+  } else if ('setpickroot' in d) {
+    await setPick('root');
+  } else if (d.setaddroot) {
+    await setAddRoot(d.setaddroot);
+  } else if (d.setrmroot) {
+    await setSaveRoots(setRoots().filter((x) => x !== d.setrmroot), 'Removed ' + d.setrmroot + ' from your library');
+  } else if ('setcancel' in d) {
+    set.edit = null; setPaint('exhibits');
   } else if (d.setstore) {
     try { set.cfg = await post('/api/app-config', { defaultStore: d.setstore }); } catch (err) { toast('Could not save: ' + err.message); }
     setPaint('exhibits');
@@ -2347,7 +2609,8 @@ async function setClick(e) {
       const out = await post('/api/repos/rescan', {});
       state.exhibits = out.exhibits; state.repos = out.repos || [];
       renderList();
-      toast(out.added ? 'Found ' + out.added + ' more repo' + (out.added === 1 ? '' : 's') + ' with exhibits' : 'No new repos with exhibits');
+      const said = [out.added ? 'Found ' + plural(out.added, 'more repo') + ' with exhibits' : '', out.removed ? 'Dropped ' + plural(out.removed, 'repo') + ' that ' + (out.removed === 1 ? 'is' : 'are') + ' gone' : ''].filter(Boolean);
+      toast(said.length ? said.join('. ') : 'No new repos with exhibits');
       set.setup = await api('/api/setup').catch(() => set.setup);
     } catch (err) { toast('Could not rescan: ' + err.message); }
     setPaint('exhibits');
@@ -2384,7 +2647,10 @@ async function setShare(on) {
 async function setChange(e) {
   const t = e.target;
   const d = t.dataset;
-  if (d.notify) {
+  if (d.pfpick) {
+    try { set.pf = await post('/api/profiles', { folder: d.pffolder, agent: d.pfpick, profile: t.value || null }); } catch (err) { toast('Could not save: ' + err.message); }
+    setPaint('agents');
+  } else if (d.notify) {
     const next = { notify: Object.assign({}, appSettings.notify, { [d.notify]: t.checked }) };
     try { appSettings = await post('/api/settings', next); } catch (err) { t.checked = !t.checked; toast('Could not save: ' + err.message); }
   } else if ('terminal' in d) {
@@ -2394,6 +2660,22 @@ async function setChange(e) {
     try { set.ag = await post('/api/agent-settings', { terminal: t.value === first ? null : t.value }); } catch (err) { toast('Could not save: ' + err.message); }
   } else if ('setcob' in d) {
     try { set.cfg = await post('/api/app-config', { commentsOnBranch: t.value === 'auto' ? null : t.value === 'on' }); } catch (err) { toast('Could not save: ' + err.message); }
+  } else if (d.setconn) {
+    const a = set.setup.agents.find((x) => x.id === d.setconn);
+    const want = t.checked, label = a.name + (a.profile ? ' (' + a.profile + ')' : '');
+    set.busy = 'conn:' + a.id; setPaint('agents');
+    try {
+      const r = await post('/api/setup/agent', { id: a.id, connect: want });
+      set.setup = r.state;
+      let problem = '';
+      if (want) {
+        const c = ((await post('/api/setup/doctor', {}).catch(() => ({ checks: [] }))).checks || []).find((x) => x.id === a.id);
+        if (c && !c.ok) problem = c.problem;
+      }
+      toast(problem ? label + ': ' + problem : want ? 'Connected ' + label + (a.kind === 'codex' ? '. Run /hooks in Codex once to trust the hooks' : '. Restart its open sessions to load arteffect') : 'Disconnected ' + label);
+      checkHealth().then(setNav).catch(() => {});
+    } catch (err) { toast('Could not ' + (want ? 'connect ' : 'disconnect ') + label + ': ' + err.message); }
+    set.busy = null; setPaint('agents');
   } else if ('setts' in d) {
     await setShare(t.checked);
   } else if (d.setexp) {
@@ -2452,7 +2734,7 @@ function wireAgentDefaults(bg, key, ag) {
     for (const m of models || []) (byProvider[m.provider] = byProvider[m.provider] || []).push(m);
     const known = models && cur.model && models.some((m) => m.id === cur.model);
     mBox.innerHTML = '<select class="sel ad-sel" aria-label="' + esc(adName(key)) + ' model">' +
-      opt('', adName(key) + '’s default', !cur.model) +
+      opt('', 'Default', !cur.model) +
       (cur.model && !known ? opt(cur.model, cur.model, true) : '') +
       (models ? Object.keys(byProvider).map((p) => '<optgroup label="' + esc(p) + '">' + byProvider[p].map((m) => opt(m.id, m.name, m.id === cur.model)).join('') + '</optgroup>').join('') + opt('__other', 'Other…', false) : '<option disabled>Loading models…</option>') +
       '</select>';
@@ -2498,9 +2780,10 @@ function readOnly() { return !!state.version && state.version !== state.detail.v
 
 async function select(id, version, tab) {
   const from = state.current;
-  if (id !== state.current) { state.openThread = null; cv.pop = null; state.edit = null; state.pdf = null; state.onEx = null; if (cv.menu === 'agents') cv.menu = null; }
+  if (id !== state.current) { if (state.presenting) { state.presenting = false; document.body.classList.remove('presenting'); } state.deckAt = 0; state.openThread = null; cv.pop = null; state.edit = null; state.pdf = null; state.onEx = null; if (cv.menu === 'agents') cv.menu = null; }
+  if (id && id.startsWith('new:')) { const r = nxReqFor(id); if (r && r.exhibit) { id = r.exhibit.id; history.replaceState(null, '', '#/' + id); } }
   state.current = id;
-  if (id && !prefs.open.includes(id)) {
+  if (id && !id.startsWith('new:') && !prefs.open.includes(id)) {
     const at = prefs.open.indexOf(from);
     prefs.open.splice(at < 0 ? prefs.open.length : at + 1, 0, id);
     savePrefs();
@@ -2508,7 +2791,10 @@ async function select(id, version, tab) {
   state.version = version || null;
   state.tab = tab || 'preview';
   renderList();
+  // A newly opened exhibit's row scrolls into the sidebar's view (search can open one far down the list).
+  if (id && id !== from) { const r = document.querySelector('#list a[aria-current="true"]'); if (r) r.scrollIntoView({ block: 'nearest' }); }
   if (!id) { state.detail = null; return renderEmpty(); }
+  if (nxPaint()) return;
   try {
     const t = performance.now();
     state.detail = await api(detailUrl());
@@ -2520,18 +2806,31 @@ async function select(id, version, tab) {
     return;
   }
   state.diffFor = state.version || state.detail.version;
+  // A finished exhibit asked for from here, opened for the first time: reveal it, and its dot goes.
+  const nr = nxReqFor(id);
+  if (nr && nr.done) { NX.revealed.add(id); post('/api/new/' + nr.key + '/seen', {}).then((o) => nxTake(o.requests || [])).catch(() => {}); }
   render();
+  nxReveal();
   loadExAgents();
+}
+
+/** Settings for someone who finished setup; the onboarding only for someone who hasn't. */
+async function openSetup(page) {
+  let s = null;
+  try { s = await api('/api/setup'); } catch {}
+  if (s && !s.onboarded) openOnboarding(page === 'agents' ? 2 : 1, s, true);
+  else openSettings(page);
 }
 
 function renderEmpty() {
   paintTabs();
   writeHash();
+  if (nxEmpty()) return;
   $('#main').innerHTML = '<div class="card">' + (state.exhibits.length
     ? '<div class="empty"><h2>Pick an exhibit</h2><p>Choose one from the list to see it, its history and its comments.</p></div>'
     : '<div class="empty"><h2>No exhibits yet</h2><p>Ask a connected agent to make something, like "make an exhibit that explains this repo". It shows up here as soon as it exists.</p><button class="ob-btn2" type="button" data-emptysetup>Connect agents</button></div>') + '</div>';
   const b = $('#main [data-emptysetup]');
-  if (b) b.onclick = () => openOnboarding(2, null, true);
+  if (b) b.onclick = () => openSetup('agents');
 }
 
 function frameSrc() {
@@ -2568,6 +2867,10 @@ function frameQuery() {
   if (t === 'markdown' && v.md === 'source') q.set('view', 'source');
   if (t === 'data' && v.data === 'raw') q.set('view', 'raw');
   if ((t === 'mermaid' || t === 'react') && v.md === 'source') q.set('view', 'source');
+  if (t === 'slides') {
+    if (v.deck === 'source') q.set('view', 'source');
+    else { q.set('deck', state.presenting ? 'present' : v.deck); if (state.pdf && state.pdf.current > 1) q.set('slide', String(state.pdf.current)); }
+  }
   if (isPicture()) q.set('bg', pictureBg());
   if (t === 'cad') { if (codeShown()) q.set('view', 'source'); q.set('shade', v.shade); q.set('bg', v.cbg); }
   return '?' + q;
@@ -2598,9 +2901,41 @@ function pictureBg() {
 function mermaidSource() { return state.detail.manifest.type === 'mermaid' && state.view.md === 'source'; }
 /** A Picture on its zoomable stage (not its source). */
 function isPicture() { return kindOf(state.detail.manifest) === 'picture' && !mermaidSource(); }
+/** A deck shown as slides (not its source). */
+function isDeck() { return !!state.detail && state.detail.manifest.type === 'slides' && state.view.deck !== 'source'; }
+/** Presents a deck: the frame fills the window (full screen where the browser allows) and shows one slide on black. */
+function setPresenting(on) {
+  if (!isDeck() || state.presenting === on) return;
+  state.presenting = on;
+  document.body.classList.toggle('presenting', on);
+  if (on) {
+    const el = document.documentElement;
+    try { const p = el.requestFullscreen && el.requestFullscreen(); if (p && p.catch) p.catch(() => {}); } catch {}
+  } else if (document.fullscreenElement) {
+    try { document.exitFullscreen(); } catch {}
+  }
+  toFrame({ type: 'deck', mode: on ? 'present' : state.view.deck });
+  const f = $('#frame');
+  if (f) f.focus();
+}
+document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && state.presenting) setPresenting(false); });
+/** Open comments per slide, for the deck's filmstrip and grid. */
+function deckCounts() {
+  const c = {};
+  for (const t of state.detail.comments || []) if (t.status === 'open' && t.anchor && t.anchor.page && /^[0-9]+$/.test(t.anchor.page)) c[t.anchor.page] = (c[t.anchor.page] || 0) + 1;
+  return c;
+}
 /** Pages (and any source view) sit on a sheet that scrolls; pictures, 3D and boards fill the card. */
+/** A Markdown deck shown as slides, where the pencil edits text on the slide itself. */
+function deckText() {
+  return isDeck() && /[.](md|markdown)$/i.test(state.detail.manifest.entry);
+}
+/** A deck showing its slides.md / slides.html text. */
+function deckSource() {
+  return !!state.detail && state.detail.manifest.type === 'slides' && state.view.deck === 'source';
+}
 function onSheet() {
-  return kindOf(state.detail.manifest) === 'page' || mermaidSource() || codeShown();
+  return kindOf(state.detail.manifest) === 'page' || mermaidSource() || codeShown() || deckSource();
 }
 // 1, top left: which version (and which page of a canvas).
 function whereHtml() {
@@ -2609,7 +2944,7 @@ function whereHtml() {
   const when = v.h ? agoLong(v.h.date) + (whoMade(v.h) ? ' by ' + whoMade(v.h) : '') : '';
   let out = '<div class="menuwrap"><button class="vm" data-menu="versions" aria-haspopup="menu" aria-expanded="false" aria-label="' + esc(v.label + (when ? ', ' + when : '') + '. Versions and history') + '">' + J.clock + '<b>' + esc(v.label) + '</b>' + (readOnly() ? '<span class="old">Old</span>' : '') + '<span class="chev">' + J.chev + '</span></button><div id="versionsmenu"></div></div>';
   if (state.tab !== 'history') out += liveHtml();
-  if (state.detail.manifest.type === 'pdf' && state.tab !== 'history') out += SEP + '<span id="pdfpages" class="pdfp">' + pdfPagesHtml() + '</span>';
+  if ((state.detail.manifest.type === 'pdf' || (isDeck() && state.view.deck === 'slide')) && state.tab !== 'history') out += SEP + '<span id="pdfpages" class="pdfp">' + pdfPagesHtml() + '</span>';
   if (isCanvas() && state.tab !== 'history' && state.detail.canvas.pages.length > 1) out += SEP + '<div class="menuwrap"><button class="vm" data-menu="pages" aria-haspopup="menu" aria-expanded="false"><span id="pagename"></span><span class="pc" id="pagecount"></span><span class="chev">' + J.chev + '</span></button><div id="pagesmenu"></div></div>';
   return out;
 }
@@ -2647,9 +2982,10 @@ async function requestRefresh(b) {
 function pdfPagesHtml() {
   const p = state.pdf;
   if (!p || p.count < 2) return '';
-  return ibtn(J.prev, 'Previous page', '', 'data-pg="-1"' + (p.current <= 1 ? ' disabled' : '')) +
+  const what = isDeck() ? 'slide' : 'page';
+  return ibtn(J.prev, 'Previous ' + what, isDeck() ? '←' : '', 'data-pg="-1"' + (p.current <= 1 ? ' disabled' : '')) +
     '<span class="lbl" style="font-variant-numeric:tabular-nums">' + p.current + ' of ' + p.count + '</span>' +
-    ibtn(J.next, 'Next page', '', 'data-pg="1"' + (p.current >= p.count ? ' disabled' : ''));
+    ibtn(J.next, 'Next ' + what, isDeck() ? '→' : '', 'data-pg="1"' + (p.current >= p.count ? ' disabled' : ''));
 }
 function paintPdfPages() {
   const el = $('#pdfpages');
@@ -2667,6 +3003,7 @@ function showHtml() {
   if (t === 'markdown') return segHtml('md', 'Show', [['rendered', 'Rendered'], ['source', 'Source']]);
   if (t === 'data') return segHtml('data', 'Show', [['table', 'Table'], ['raw', 'Raw']]);
   if (t === 'mermaid') return segHtml('md', 'Show', [['rendered', 'Diagram'], ['source', 'Source']]);
+  if (t === 'slides') return segHtml('deck', 'Show', [['slide', 'Slide'], ['grid', 'Grid']].concat(caps().source ? [['source', 'Source']] : []));
   if (t === 'cad' && state.detail.manifest.source) return segHtml('cad', 'Show', [['model', 'Model'], ['code', 'Code']]);
   return '';
 }
@@ -2674,7 +3011,8 @@ function showHtml() {
 function talkHtml() {
   const n = openCount(), fresh = newCount();
   const cnt = fresh ? '<span class="n new">' + fresh + ' new</span>' : '<span class="n"' + (n ? '' : ' hidden') + '>' + n + '</span>';
-  return agentsChipHtml() + '<button class="tb cbtn tip-end" data-tab="comments" aria-label="Comments, ' + n + ' open" data-tip="' + esc(agentTitle()) + '">' + J.commentSm + '<span class="lbl">Comments</span>' + cnt + '<span class="dot' + (agentName() ? ' on' : '') + '" aria-hidden="true"></span></button>' + SEP +
+  const pres = isDeck() && state.tab !== 'history' && !state.edit ? '<button class="tb present" data-present aria-label="Present" data-tip="Full screen">' + J.present + '<span>Present</span></button>' + SEP : '';
+  return pres + agentsChipHtml() + '<button class="tb cbtn tip-end" data-tab="comments" aria-label="Comments, ' + n + ' open" data-tip="Comments">' + J.commentSm + cnt + '</button>' + SEP +
     '<div class="menuwrap"><button class="ib tip-end" data-menu="more" aria-haspopup="menu" aria-expanded="false" aria-label="More" data-tip="More">' + J.more + '</button><div id="moremenu"></div></div>';
 }
 // 5, bottom right: how close, on what background. Documents scroll instead.
@@ -2699,7 +3037,7 @@ function modes() {
   const model = t === 'cad' && !codeShown();
   const p = isPicture() ? [J.hand, 'Pan'] : model ? [J.orbit, 'Orbit'] : [J.pointer, 'Pointer'];
   const out = [['pointer', p[0], p[1], 'V'], ['comment', J.comment, model ? 'Comment on a face or edge' : codeShown() ? 'Comment on a line' : 'Comment', 'C']];
-  if (caps().handEdit) out.push(['edit', J.pencil, state.detail.manifest.type === 'data' && state.view.data !== 'raw' ? 'Edit table' : 'Edit source', 'E']);
+  if (caps().handEdit) out.push(['edit', J.pencil, state.detail.manifest.type === 'data' && state.view.data !== 'raw' ? 'Edit table' : deckText() ? 'Edit text' : 'Edit source', 'E']);
   return out;
 }
 function activeMode() { return isCanvas() ? cv.tool : state.picking ? 'comment' : 'pointer'; }
@@ -2769,6 +3107,11 @@ async function startEdit() {
   try { src = await api('/api/exhibits/' + encodeURIComponent(state.current) + '/source'); } catch (err) { return toast('Could not open the source: ' + err.message); }
   setPicking(false);
   state.edit = { text: src.content, orig: src.content, base: src.version, conflict: null, saving: false, discard: false };
+  // A Markdown deck is edited on its slides: typed changes are written back into slides.md.
+  if (deckText()) {
+    Object.assign(state.edit, { slides: true, edits: {} });
+    if (state.view.deck === 'grid') state.view.deck = 'slide';
+  }
   // A data exhibit that reads as a table is edited cell by cell (unless Raw is shown).
   if (src.table && state.view.data !== 'raw') {
     const rows = tableEditRows(src.table);
@@ -2793,7 +3136,9 @@ async function saveEdit(force) {
   e.saving = true;
   repaintBar();
   const baseVersion = force ? e.conflict.latest : e.base;
-  const r = e.rows
+  const r = e.slides
+    ? await fetch('/api/exhibits/' + encodeURIComponent(state.current) + '/slide-text', { method: 'POST', headers: { 'content-type': 'application/json', 'x-arteffect': '1' }, body: JSON.stringify({ edits: Object.values(e.edits).filter((x) => x.text !== x.old), baseVersion }) })
+    : e.rows
     ? await fetch('/api/exhibits/' + encodeURIComponent(state.current) + '/table', { method: 'POST', headers: { 'content-type': 'application/json', 'x-arteffect': '1' }, body: JSON.stringify({ rows: e.rows, baseVersion }) })
     : await fetch('/api/exhibits/' + encodeURIComponent(state.current) + '/source', { method: 'POST', headers: { 'content-type': 'application/json', 'x-arteffect': '1' }, body: JSON.stringify({ content: e.text, baseVersion }) });
   const out = await r.json().catch(() => ({}));
@@ -2807,7 +3152,7 @@ async function saveEdit(force) {
 }
 /** Rows of a table being edited: each remembers which row of the file it came from. */
 function tableEditRows(t) { return t.rows.map((cells, i) => ({ from: i, cells: t.head.map((_, c) => cells[c] == null ? '' : String(cells[c])) })); }
-function editDirty(e) { return e.rows ? JSON.stringify(e.rows) !== e.orig : e.text !== e.orig; }
+function editDirty(e) { return e.slides ? Object.values(e.edits).some((x) => x.text !== x.old) : e.rows ? JSON.stringify(e.rows) !== e.orig : e.text !== e.orig; }
 function gridHtml() {
   const e = state.edit;
   const th = e.head.map((h) => '<th scope="col">' + esc(h) + '</th>').join('');
@@ -2862,6 +3207,7 @@ function wireGrid() {
 }
 function wireEditor() {
   if (state.edit && state.edit.rows) return wireGrid();
+  if (state.edit && state.edit.slides) return;
   const ta = $('#src');
   if (!ta || !state.edit) return;
   ta.value = state.edit.text;
@@ -2910,6 +3256,7 @@ function wireBar() {
   bar.querySelectorAll('[data-tool]').forEach((b) => (b.onclick = () => setTool(b.dataset.tool)));
   bar.querySelectorAll('[data-opt]').forEach((b) => (b.onclick = () => setView(b.dataset.opt, b.dataset.val)));
   bar.querySelectorAll('[data-refresh]').forEach((b) => (b.onclick = () => requestRefresh(b)));
+  bar.querySelectorAll('[data-present]').forEach((b) => (b.onclick = () => setPresenting(true)));
   bar.querySelectorAll('[data-reload]').forEach((b) => (b.onclick = () => { const f = $('#frame'); if (f) f.src = f.src; }));
   bar.querySelectorAll('[data-fit]').forEach((b) => (b.onclick = () => toFrame({ type: 'cad', fit: true })));
   bar.querySelectorAll('[data-edit]').forEach((b) => (b.onclick = startEdit));
@@ -2917,6 +3264,7 @@ function wireBar() {
   bar.querySelectorAll('[data-edkeep]').forEach((b) => (b.onclick = () => saveEdit(true)));
   bar.querySelectorAll('[data-edtheirs]').forEach((b) => (b.onclick = () => {
     const e = state.edit;
+    if (e.slides) { state.edit = null; refresh([]).then(render); return; }
     if (e.rows && e.conflict.table) { e.head = e.conflict.table.head; e.rows = tableEditRows(e.conflict.table); e.orig = JSON.stringify(e.rows); }
     else { e.rows = null; e.text = e.orig = e.conflict.content; }
     e.base = e.conflict.latest; e.conflict = null; render();
@@ -2942,6 +3290,11 @@ function setView(key, val) {
   if ((key === 'shade' || key === 'cbg') && state.detail.manifest.type === 'cad' && !codeShown()) {
     document.querySelectorAll('[data-opt="' + key + '"]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.val === val)));
     return toFrame({ type: 'cad', shade: state.view.shade, bg: state.view.cbg });
+  }
+  if (key === 'deck' && val !== 'source' && state.detail.manifest.type === 'slides' && $('#frame') && !/view=source/.test($('#frame').src)) {
+    if (state.tab !== 'preview') return render();
+    toFrame({ type: 'deck', mode: val });
+    return repaintBar();
   }
   if (key !== 'width') return render();
   document.querySelectorAll('[data-opt="width"]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.val === val)));
@@ -2972,6 +3325,8 @@ function render() {
     $('#main').innerHTML = '<div class="card">' +
       '<div class="body' + (state.tab === 'history' ? ' hist' : '') + (state.tab === 'comments' ? ' fbon' : '') + '" id="body">' + (state.tab === 'history'
         ? '<ul class="versions" id="versions"></ul><div class="diffpane" id="diffpane"></div>'
+        : state.edit && state.edit.slides
+        ? '<div class="stage w-desktop"><iframe class="page" id="frame" title="' + esc(m.name) + '" sandbox="allow-scripts allow-popups allow-forms" src="' + frameSrc() + frameQuery() + '&textedit=1"></iframe></div>'
         : state.edit && state.edit.rows
         ? '<div class="editor"><div class="grid" id="grid">' + gridHtml() + '</div></div>'
         : state.edit
@@ -3187,7 +3542,7 @@ function boardName(id) {
 }
 function threadMeta(t) {
   const last = t.messages[t.messages.length - 1];
-  const where = t.anchor && t.anchor.at ? (t.anchor.near ? 'Near ' + boardName(t.anchor.near) : 'On the canvas') : t.anchor && t.anchor.artboard ? boardName(t.anchor.artboard) : t.anchor && t.anchor.model ? modelPlace(t.anchor.model) : t.anchor && t.anchor.region ? regionPlace(t.anchor.region) : '';
+  const where = t.anchor && t.anchor.at ? (t.anchor.near ? 'Near ' + boardName(t.anchor.near) : 'On the canvas') : t.anchor && t.anchor.artboard ? boardName(t.anchor.artboard) : t.anchor && t.anchor.model ? modelPlace(t.anchor.model) : t.anchor && t.anchor.region ? regionPlace(t.anchor.region) : t.anchor && t.anchor.page && state.detail.manifest.type === 'slides' ? 'Slide ' + t.anchor.page : '';
   const replies = t.messages.length - 1;
   const who = replies ? replies + (replies === 1 ? ' reply' : ' replies') + ' · ' + ago(last.at) : ago(t.messages[0].at);
   return [where, who].filter(Boolean).map(esc).join(' · ');
@@ -3329,6 +3684,7 @@ function openThread(id) {
   if (!t) return;
   if (!isCanvas()) {
     state.openThread = state.openThread === id ? null : id;
+    if (state.openThread && isDeck() && t.anchor && /^[0-9]+$/.test(t.anchor.page || '')) toFrame({ type: 'deck', page: Number(t.anchor.page) });
     paintFeedback();
     // A comment on an image or PDF page zooms the picture to the spot it points at.
     if (state.openThread && t.anchor && t.anchor.region) focusRegion(t.anchor.region);
@@ -3580,9 +3936,11 @@ function paintMenus() {
     const boards = canvas ? currentPage().artboards : [];
     mm.innerHTML = cv.menu === 'more' ? '<div class="menu r exp" role="menu"><a role="menuitem" href="' + frameSrc() + '" target="_blank" rel="noopener" data-openext><span>' + (APP ? 'Open in your browser' : 'Open in a new tab') + '</span></a>' +
       (canvas ? '<div class="msep"></div><div class="mhead">Export PNG</div><button role="menuitem" data-export=""><span>All boards on this page</span><span class="k">⇧' + MOD + 'E</span></button>' +
-        boards.map((b) => '<button role="menuitem" data-export="' + esc(b.id) + '"' + (cv.sel === b.id ? ' aria-checked="true"' : '') + '><span>' + esc(b.name) + '</span><span class="k">' + b.width + '×' + b.height + '</span></button>').join('') : '') + '</div>' : '';
+        boards.map((b) => '<button role="menuitem" data-export="' + esc(b.id) + '"' + (cv.sel === b.id ? ' aria-checked="true"' : '') + '><span>' + esc(b.name) + '</span><span class="k">' + b.width + '×' + b.height + '</span></button>').join('') : '') +
+      (state.detail.manifest.type === 'slides' ? '<div class="msep"></div><button role="menuitem" data-exportpdf><span>Export PDF</span><span class="k">1 page per slide</span></button>' : '') + '</div>' : '';
     mm.querySelectorAll('[data-openext]').forEach((a) => (a.onclick = () => { cv.menu = null; paintMenus(); }));
     mm.querySelectorAll('[data-export]').forEach((b) => (b.onclick = () => { cv.menu = null; paintMenus(); exportPng(b.dataset.export || undefined); }));
+    mm.querySelectorAll('[data-exportpdf]').forEach((b) => (b.onclick = () => { cv.menu = null; paintMenus(); exportPdf(); }));
   }
   const am = $('#agentsmenu');
   if (am) {
@@ -3590,6 +3948,9 @@ function paintMenus() {
     am.querySelectorAll('[data-reconnect]').forEach((b) => (b.onclick = () => reconnectAgent(b, b.hasAttribute('data-fresh'))));
     am.querySelectorAll('[data-watch]').forEach((b) => (b.onclick = () => toggleWatch()));
     am.querySelectorAll('[data-sess]').forEach((b) => (b.onclick = (e) => { e.stopPropagation(); sessionAction(b); }));
+    am.querySelectorAll('[data-copyline]').forEach((b) => (b.onclick = (e) => { e.stopPropagation(); copyText(b.dataset.copyline, b.dataset.copywhat === 'prompt' ? 'Copied. Paste it into any agent' : undefined); }));
+    am.querySelectorAll('[data-start]').forEach((b) => (b.onclick = (e) => { e.stopPropagation(); startAgent(b); }));
+    am.querySelectorAll('[data-setagents]').forEach((b) => (b.onclick = () => { cv.menu = null; paintMenus(); openSettings('agents'); }));
     am.querySelectorAll('[data-ownermenu]').forEach((b) => (b.onclick = (e) => { e.stopPropagation(); cv.ownerOpen = !cv.ownerOpen; paintMenus(); }));
     am.querySelectorAll('[data-owner]').forEach((b) => (b.onclick = (e) => { e.stopPropagation(); pickOwner(b.dataset.owner); }));
   }
@@ -3627,6 +3988,20 @@ async function exportPng(board) {
   toast('Exporting ' + name + '…');
   try {
     const out = await post('/api/exhibits/' + encodeURIComponent(state.current) + '/export', { version: state.detail.shownVersion || state.detail.version, page: page.id, board });
+    toast('Saved to ' + out.file);
+  } catch (e) {
+    toast('Could not export: ' + e.message);
+  } finally {
+    exporting = false;
+  }
+}
+/** Saves a deck as a PDF in Downloads, one page per slide. */
+async function exportPdf() {
+  if (exporting) return toast('Already exporting');
+  exporting = true;
+  toast('Exporting ' + state.detail.manifest.name + '…');
+  try {
+    const out = await post('/api/exhibits/' + encodeURIComponent(state.current) + '/export', { version: state.detail.shownVersion || state.detail.version });
     toast('Saved to ' + out.file);
   } catch (e) {
     toast('Could not export: ' + e.message);
@@ -3951,7 +4326,7 @@ function paintFocus() {
   const ctls = boardControls(b);
   const html = '<div class="isl fx-l" role="toolbar" aria-label="Expanded board">' +
     '<button class="ib" data-fx="close" data-tip="Back to the canvas   Esc" aria-label="Back to the canvas">' + CTL_ICON.minimize + '</button>' +
-    '<span class="fx-name">' + esc(b.name) + '</span>' +
+    '<span class="fx-name" title="' + esc(b.name) + '">' + esc(b.name) + '</span>' +
     (n > 1 ? '<span class="sep"></span><button class="ib" data-fx="prev" data-tip="Previous board" aria-label="Previous board">' + J.prev + '</button><span class="fx-n">' + (i + 1) + ' of ' + n + '</span><button class="ib" data-fx="next" data-tip="Next board" aria-label="Next board">' + J.next + '</button>' : '') +
     '</div><div class="isl fx-r" role="toolbar" aria-label="Board controls">' +
     (ctls.length ? '<span class="ab-tools in">' + ctls.map((c) => ctlHtml(c, s, b.id)).join('') + '</span><span class="sep"></span>' : '') +
@@ -4452,6 +4827,7 @@ function paintPop() {
   // A thread opens on its newest message, right above Reply. Live repaints keep the reader's place
   // and follow new messages when they were at the bottom.
   if (th) {
+    th.style.paddingRight = Math.max(0, 12 - (th.offsetWidth - th.clientWidth)) + 'px';
     th.scrollTop = fresh ? th.scrollHeight : pinned && seen != null && t.messages.length > seen ? th.scrollHeight : scroll;
     const edges = () => {
       th.classList.toggle('cvth-up', th.scrollTop > 2);
@@ -4483,6 +4859,7 @@ function applyTransform() {
   world.style.transform = 'translate(' + cv.tx + 'px,' + cv.ty + 'px) scale(' + cv.z + ')';
   scheduleFrames();
   el.style.setProperty('--inv', 1 / cv.z);
+  el.style.setProperty('--tx', cv.tx + 'px'); el.style.setProperty('--ty', cv.ty + 'px');
   for (const node of world.querySelectorAll('.ab')) { const b = currentPage().artboards.find((x) => x.id === node.dataset.board); if (b) fitTools(node, b); }
   const zoom = $('#zoom');
   if (zoom) zoom.textContent = Math.round(cv.z * 100) + '%';
@@ -4693,6 +5070,8 @@ function onDouble(e) {
 async function refresh(ids) {
   const before = new Set(state.exhibits.map((a) => a.id));
   await loadList();
+  if (NX.reqs.some((r) => !r.done)) nxLoad();
+  if (nxPaint()) return;
   const added = state.exhibits.find((a) => !before.has(a.id));
   if (!state.current && added) return select(added.id);
   if (!state.current) return renderEmpty();
@@ -4789,6 +5168,12 @@ document.addEventListener('keydown', (e) => {
     if (e.shiftKey && (k === '!' || k === '1')) return fitView(false);
     if (e.shiftKey && (k === ')' || k === '0')) return fitView(true);
     if (isPicture() && (k === '=' || k === '+' || k === '-')) return toFrame({ type: 'view', zoom: k === '-' ? -1 : 1 });
+    if (isDeck()) {
+      if (k === 'escape' && state.presenting) return setPresenting(false);
+      if (k === 'p' && !e.shiftKey) { e.preventDefault(); return setPresenting(true); }
+      const step = { arrowright: 1, arrowdown: 1, pagedown: 1, ' ': 1, arrowleft: -1, arrowup: -1, pageup: -1 }[k];
+      if (step && state.pdf && state.view.deck === 'slide') { e.preventDefault(); state.pdf.current = Math.min(Math.max(state.pdf.current + step, 1), state.pdf.count); paintPdfPages(); return toFrame({ type: 'view', page: state.pdf.current }); }
+    }
     if (readOnly()) return;
     if (k === 'escape' && state.picking) { if (state.pick) closePick(); else setPicking(false); return; }
     if (k === 'v') setPicking(false);
@@ -4819,6 +5204,7 @@ $('#addTab').onclick = () => togglePicker(true);
 $('#addTab').dataset.tip = 'Open an exhibit   ' + MOD + 'K';
 document.querySelectorAll('#top [data-find]').forEach((b) => (b.dataset.tip = 'Search   ' + MOD + 'K'));
 document.querySelectorAll('[data-find]').forEach((b) => (b.onclick = () => togglePicker(true)));
+document.querySelectorAll('[data-new]').forEach((b) => (b.onclick = () => nxOpen()));
 document.querySelectorAll('[data-settings]').forEach((b) => (b.onclick = () => openSettings()));
 
 window.addEventListener('hashchange', () => { const h = readHash(); if (h.id !== state.current || h.version !== state.version || h.tab !== state.tab) select(h.id, h.version, h.tab); });
@@ -4885,6 +5271,7 @@ function hasRegions() {
 /** Shows comments pinned to a 3D model, an image or a PDF page as pins in its frame. */
 function sendPins() {
   const f = $('#frame');
+  if (f && f.contentWindow && state.detail && isDeck()) f.contentWindow.postMessage({ arteffect: 1, type: 'deck', counts: deckCounts() }, '*');
   if (!f || !f.contentWindow || !state.detail) return;
   if (hasRegions()) {
     const pins = (state.detail.comments || [])
@@ -4938,8 +5325,25 @@ window.addEventListener('message', (e) => {
   if (!frame) return;
   const m = e.data;
   if (m.type === 'pages' && frame.id === 'frame') {
+    const had = state.pdf && state.pdf.count;
     state.pdf = { count: Math.max(0, Number(m.count) || 0), current: Math.max(1, Number(m.current) || 1) };
+    if (isDeck() && had !== state.pdf.count) return repaintBar();
     return paintPdfPages();
+  }
+  if (m.type === 'deck-exit' && frame.id === 'frame') return setPresenting(false);
+  if (m.type === 'deck-text' && frame.id === 'frame' && state.edit && state.edit.slides && typeof m.old === 'string' && typeof m.text === 'string') {
+    const e = state.edit, was = editDirty(e), key = m.slide + ':' + (m.nth || 0) + ':' + m.old;
+    e.edits[key] = { slide: Number(m.slide), nth: Number(m.nth) || 0, old: m.old, text: m.text };
+    e.discard = false;
+    if (was !== editDirty(e)) repaintBar();
+    return;
+  }
+  if (m.type === 'deck-save' && frame.id === 'frame' && state.edit) return saveEdit(false);
+  if (m.type === 'deck-done' && frame.id === 'frame' && state.edit) { const c = document.querySelector('[data-edcancel]'); if (c) c.click(); return; }
+  if (m.type === 'deck-at' && frame.id === 'frame') { state.deckAt = Number(m.slide) || 0; return; }
+  if (m.type === 'deck-mode' && frame.id === 'frame' && isDeck() && (m.mode === 'slide' || m.mode === 'grid') && state.view.deck !== m.mode) {
+    state.view.deck = m.mode;
+    return repaintBar();
   }
   if (m.type === 'interactive') {
     const ab = frame.id !== 'frame' && frame.closest('.ab');
@@ -5022,6 +5426,8 @@ window.addEventListener('message', (e) => {
     if (element) element.file = state.detail.manifest.entry;
     const model = cleanModel(m.model);
     state.pick = { anchor: model ? { x: fx, y: fy, model } : { x: fx, y: fy, element } };
+    // On a deck the comment belongs to the slide shown (the grid shows them all, so the element's slide).
+    if (isDeck() && state.pdf) state.pick.anchor.page = String(state.view.deck === 'grid' && state.deckAt ? state.deckAt : state.pdf.current);
     return paintPick();
   }
   if (cv.tool !== 'comment') return;
@@ -5121,6 +5527,7 @@ ${ONBOARDING_JS}
   applyLayout();
   await maybeOnboard();
   await loadList();
+  await nxLoad();
   try { state.agents = (await api('/api/presence')).agents; } catch {}
   const h = readHash();
   // With tabs along the top, come back to the last open tab.

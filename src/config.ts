@@ -38,6 +38,13 @@ export interface Config {
    * whether it starts on, and tailnet logins let in besides this computer's own. See tailscale.ts.
    */
   tailscale?: { enabled?: boolean; allow?: string[] };
+  /**
+   * Which agent profile (account) to use per folder: [{ folder, "claude-code": dir, codex: dir }].
+   * The most specific folder wins. See profiles.ts.
+   */
+  profiles?: Record<string, string>[];
+  /** A session on another profile than its folder's rule: "hold" (default) keeps comments from it, "warn" only warns. */
+  profileMismatch?: 'warn' | 'hold';
   /** Experimental features turned on, by id. See experiments.ts. */
   experiments?: Record<string, boolean>;
 }

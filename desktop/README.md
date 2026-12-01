@@ -55,3 +55,7 @@ home store (~/.arteffect): exhibits, comments, presence, delivered.json
 ## App icon
 
 The icon is the arteffect Gallery mark: a 4x4 grid of tiles on violet with one yellow tile. Its sources are the SVGs in `icons/src/` (`icon.svg`, plus simpler 3x3 and 2x2 grids that are used at 64 px and below so the tiles stay readable). To regenerate the PNGs, `icon.icns` and `icon.ico` after changing them, run `node desktop/icons/src/render.mjs`. It needs Playwright (Chromium) and Python 3 with Pillow.
+
+## Releases
+
+Pushing a `vX.Y.Z` tag runs `.github/workflows/release.yml`: one macOS runner builds a universal `.dmg` (Apple silicon and Intel), attaches it to a draft GitHub Release along with a stable-named `arteffect-macos.dmg` for the website's download link, and leaves the draft for a person to publish. The tag must match `version` in `package.json`, `desktop/tauri.conf.json` and `desktop/Cargo.toml`. Until the Apple Developer ID secrets listed in that workflow are set, the app is ad-hoc signed and macOS shows an "unidentified developer" warning on first open.

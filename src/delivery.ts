@@ -4,6 +4,7 @@ import { join, resolve } from 'node:path';
 import { agentInbox, type FeedbackItem } from './comments.js';
 import { homeStorePath, type Workspace } from './workspace.js';
 import { callerStopped, liveOnFactory, mayTake, OWNER_HISTORY, ownerOf, readOwners, readStopped } from './routing.js';
+import { heldForProfile, profileMismatch, profileOf, type ProfileMismatch } from './profiles.js';
 
 /**
  * Which comments have already been handed to an agent, so each one reaches an agent
@@ -25,6 +26,11 @@ export interface DeliveryRecord {
   session?: string;
   /** The project folder the taking agent worked in, so a stopped session can be resumed there. */
   repo?: string;
+  /**
+   * The taking session's profile folder (CLAUDE_CONFIG_DIR, CODEX_HOME), so it's resumed on
+   * the same account. Absent in records from before profiles, and for agents without them.
+   */
+  profile?: string;
   at: string;
   /** When the lease runs out. Absent once settled. */
   until?: string;
@@ -57,6 +63,11 @@ export interface Handover {
    * lease ran out; pass it back as `epoch` when replying.
    */
   epochs?: Record<string, number>;
+  /**
+   * Set when nothing was handed over because this session runs on another profile than its
+   * folder's rule asks for (and the person chose to hold comments from it): how many wait.
+   */
+  held?: ProfileMismatch & { waiting: number };
 }
 
 const LEDGER = 'delivered.json';
@@ -193,10 +204,12 @@ export async function peekFeedback(ws: Workspace): Promise<Handover> {
  */
 export async function claimFeedback(
   ws: Workspace,
-  to: { agent: string; session?: string },
+  to: { agent: string; session?: string; profile?: string },
   filter?: (t: FeedbackItem) => boolean,
   opts: { scoped?: boolean; route?: boolean } = {},
 ): Promise<Handover> {
+  // Every hook and MCP server inherits its session's profile variable.
+  const profile = to.profile ?? profileOf(to.agent);
   const { ledger, lock } = paths();
   await mkdir(homeStorePath(), { recursive: true });
   // Unless told otherwise, an agent only gets comments on its own project's exhibits.
@@ -204,6 +217,12 @@ export async function claimFeedback(
   // A session the person stopped in the viewer takes nothing.
   const stopped = readStopped();
   if (callerStopped(stopped, to.session)) return { threads: [], count: 0, ids: [] };
+  // A session on the wrong account for this folder takes nothing; say how much waits, so it can tell the person.
+  if (heldForProfile(to.agent, profile, ws.repoPath)) {
+    const items = (await agentInbox(ws)).filter((t) => (!filter || filter(t)) && (!scope || scope(t)));
+    const waiting = pendingIn(items, await readLedger(ledger)).ids.length;
+    return { threads: [], count: 0, ids: [], held: { ...profileMismatch(to.agent, profile, ws.repoPath)!, waiting } };
+  }
   return withLock(lock, async () => {
     const records = await readLedger(ledger);
     const items = (await agentInbox(ws)).filter((t) => (!filter || filter(t)) && (!scope || scope(t)));
@@ -216,7 +235,7 @@ export async function claimFeedback(
     for (const id of ids) {
       const prev = records[id];
       const lapsed = prev ? [...new Set([...(prev.lapsed ?? []), prev.to])] : undefined;
-      records[id] = { to: to.agent, ...(to.session ? { session: to.session } : {}), ...(to.session && ws.repoPath ? { repo: canonical(ws.repoPath) } : {}), at, until, epoch: (prev?.epoch ?? 1) + (prev ? 1 : 0), ...(lapsed ? { lapsed } : {}) };
+      records[id] = { to: to.agent, ...(to.session ? { session: to.session } : {}), ...(to.session && ws.repoPath ? { repo: canonical(ws.repoPath) } : {}), ...(to.session && profile ? { profile } : {}), at, until, epoch: (prev?.epoch ?? 1) + (prev ? 1 : 0), ...(lapsed ? { lapsed } : {}) };
     }
     await writeLedger(ledger, records);
     const epochs: Record<string, number> = {};
@@ -232,6 +251,7 @@ export async function claimFeedback(
  */
 export async function isFor(ws: Workspace, to: { agent: string; session?: string }, threadId: string): Promise<boolean> {
   if (callerStopped(readStopped(), to.session)) return false;
+  if (heldForProfile(to.agent, profileOf(to.agent), ws.repoPath)) return false;
   const records = await readLedger(paths().ledger);
   const items = (await agentInbox(ws)).filter((t) => t.id === threadId);
   const may = await router(ws, items, records, to);

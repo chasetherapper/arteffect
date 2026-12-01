@@ -1,0 +1,163 @@
+{
+  "pages": [
+    {
+      "id": "start",
+      "name": "Start here",
+      "artboards": [
+        {
+          "id": "start",
+          "name": "New exhibit: start here",
+          "file": "boards/start.html",
+          "x": 0,
+          "y": 0,
+          "width": 1440,
+          "height": 900,
+          "interactive": false
+        }
+      ]
+    },
+    {
+      "id": "directions",
+      "name": "Three directions",
+      "artboards": [
+        {
+          "id": "a",
+          "name": "A · Composer (recommended)",
+          "file": "boards/a.html",
+          "x": 0,
+          "y": 0,
+          "width": 1280,
+          "height": 860,
+          "interactive": true
+        },
+        {
+          "id": "b",
+          "name": "B · Gallery",
+          "file": "boards/b.html",
+          "x": 1380,
+          "y": 0,
+          "width": 1280,
+          "height": 860,
+          "interactive": true
+        },
+        {
+          "id": "c",
+          "name": "C · In place",
+          "file": "boards/c.html",
+          "x": 2760,
+          "y": 0,
+          "width": 1280,
+          "height": 860,
+          "interactive": true
+        }
+      ]
+    },
+    {
+      "id": "after",
+      "name": "After you hit Enter",
+      "artboards": [
+        {
+          "id": "after-1",
+          "name": "1 · Just sent",
+          "file": "boards/after-1.html",
+          "x": 0,
+          "y": 0,
+          "width": 1280,
+          "height": 860,
+          "interactive": false
+        },
+        {
+          "id": "after-2",
+          "name": "2 · Picked a kind",
+          "file": "boards/after-2.html",
+          "x": 1380,
+          "y": 0,
+          "width": 1280,
+          "height": 860,
+          "interactive": false
+        },
+        {
+          "id": "after-3",
+          "name": "3 · Named, writing files",
+          "file": "boards/after-3.html",
+          "x": 2760,
+          "y": 0,
+          "width": 1280,
+          "height": 860,
+          "interactive": false
+        },
+        {
+          "id": "after-4",
+          "name": "4 · Checking how it renders",
+          "file": "boards/after-4.html",
+          "x": 4140,
+          "y": 0,
+          "width": 1280,
+          "height": 860,
+          "interactive": false
+        },
+        {
+          "id": "after-5",
+          "name": "5 · Done",
+          "file": "boards/after-5.html",
+          "x": 5520,
+          "y": 0,
+          "width": 1280,
+          "height": 860,
+          "interactive": false
+        },
+        {
+          "id": "after-6",
+          "name": "6 · First open: reveal",
+          "file": "boards/after-6.html",
+          "x": 6900,
+          "y": 0,
+          "width": 1280,
+          "height": 860
+        }
+      ]
+    },
+    {
+      "id": "composer",
+      "name": "Composer",
+      "artboards": [
+        {
+          "id": "composer",
+          "name": "A · Composer on its own",
+          "file": "boards/composer.html",
+          "x": 0,
+          "y": 0,
+          "width": 840,
+          "height": 640,
+          "interactive": true
+        }
+      ]
+    },
+    {
+      "id": "a-details",
+      "name": "A · details",
+      "artboards": [
+        {
+          "id": "a-dark",
+          "name": "A · dark",
+          "file": "boards/a-dark.html",
+          "x": 0,
+          "y": 0,
+          "width": 1280,
+          "height": 860,
+          "interactive": true
+        },
+        {
+          "id": "elsewhere",
+          "name": "Empty repo and ⌘K",
+          "file": "boards/elsewhere.html",
+          "x": 1380,
+          "y": 0,
+          "width": 1280,
+          "height": 860,
+          "interactive": true
+        }
+      ]
+    }
+  ]
+}

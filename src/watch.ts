@@ -7,9 +7,10 @@ import { readConfig, updateConfig } from './config.js';
 import { deliveries, exhibitRepos, isHeld, type DeliveryRecord } from './delivery.js';
 import { cliCommand } from './hooks.js';
 import { livePresence, type Presence } from './presence.js';
-import { reconnectConfig, sessionResumable, shellLine, terminalArgv, WAKE_VISIBLE } from './reconnect.js';
+import { cleanAgentEnv, reconnectConfig, sessionResumable, shellLine, terminalArgv, WAKE_VISIBLE } from './reconnect.js';
 import { homeStorePath, type Workspace } from './workspace.js';
 import { agentKey } from './agent-names.js';
+import { expectedProfile, mismatchMode, profileEnv, profileMismatch, readProfileRules, type MismatchMode, type ProfileRule } from './profiles.js';
 import { readAgentDefaults, withAgentDefaults, type AgentDefaults } from './agent-defaults.js';
 import { isStopped, OWNER_HISTORY, ownerOf, readOwners, readStopped, targetOf, type StoppedSession } from './routing.js';
 
@@ -168,6 +169,8 @@ export interface WakePlan {
   session: string;
   repo: string;
   argv: string[];
+  /** Variables the command runs with: the session's profile (CLAUDE_CONFIG_DIR, CODEX_HOME), so it resumes on the same account. */
+  env?: Record<string, string>;
   /** True when argv opens a terminal window rather than running the agent headless. */
   visible?: boolean;
 }
@@ -187,7 +190,7 @@ export interface PlanInput {
   /** Per agent, the model and effort picked in Settings (default: none). */
   defaults?: Record<string, AgentDefaults>;
   /** Whether the agent still has a session (default: assume it does). */
-  resumable?: (agent: string, session: string, cwd: string) => boolean;
+  resumable?: (agent: string, session: string, cwd: string, profile?: string) => boolean;
   /** Each exhibit's owner (an agent key), picked by a person or the last agent that saved it. */
   ownerOf?: (exhibit: string) => string | undefined;
   /** When the person picked the exhibit's owner, if they did. */
@@ -196,6 +199,9 @@ export interface PlanInput {
   stopped?: StoppedSession[];
   /** Which exhibits to wake for (default: all). */
   watched?: (exhibit: string) => boolean;
+  /** Folder rules for agent profiles (default: none), and whether a session on another profile is kept from comments. */
+  rules?: ProfileRule[];
+  mismatch?: MismatchMode;
   now?: number;
   graceMs?: number;
   cli?: string;
@@ -210,7 +216,11 @@ export function planWakes(input: PlanInput): WakePlan[] {
   const now = input.now ?? Date.now();
   const grace = input.graceMs ?? DEFAULT_GRACE_MS;
   const stopped = input.stopped ?? [];
-  const running = input.presence.filter((p) => p.repo && !isStopped(stopped, p));
+  const rules = input.rules ?? [];
+  // A session on another profile than its folder's rule, when the person holds comments from those.
+  const wrong = (agent: string | undefined, profile: string | undefined, folder: string | undefined) =>
+    (input.mismatch ?? 'hold') === 'hold' && !!agent && !!profileMismatch(agentKey(agent) ?? agent, profile, folder, rules);
+  const running = input.presence.filter((p) => p.repo && !isStopped(stopped, p) && !wrong(p.agent, p.profile, p.repo));
   const byExhibit = new Map<string, FeedbackItem[]>();
   for (const t of input.threads) byExhibit.set(t.exhibit.id, [...(byExhibit.get(t.exhibit.id) ?? []), t]);
 
@@ -241,8 +251,9 @@ export function planWakes(input: PlanInput): WakePlan[] {
       for (const m of t.messages) {
         const r = input.ledger[m.id];
         if (!r?.session || !input.resume[r.to] || !SAFE_ID.test(r.session) || stoppedSessions.has(r.session)) continue;
+        if (wrong(r.to, r.profile, r.repo ?? input.repoPath)) continue;
         // A session the agent no longer has can't be resumed; skip it rather than fail five times.
-        if (input.resumable && !input.resumable(r.to, r.session, r.repo ?? input.repoPath ?? '')) continue;
+        if (input.resumable && !input.resumable(r.to, r.session, r.repo ?? input.repoPath ?? '', r.profile)) continue;
         cands.push(r);
       }
     }
@@ -258,6 +269,9 @@ export function planWakes(input: PlanInput): WakePlan[] {
 
     const ids = waiting.map((x) => x.t.id);
     const prompt = wakePrompt(exhibit, ids, input.cli, agentKey(last.to) ?? last.to);
+    // The session's own profile (account), never whichever one the watcher runs under.
+    // Records from before profiles were kept fall back on the folder's rule.
+    const env = profileEnv(agentKey(last.to) ?? last.to, last.profile ?? expectedProfile(last.to, repo, rules));
     plans.push({
       exhibit,
       threads: ids,
@@ -266,10 +280,11 @@ export function planWakes(input: PlanInput): WakePlan[] {
       session: last.session!,
       repo,
       argv: withAgentDefaults(agentKey(last.to) ?? last.to, fillCommand(input.resume[last.to], { session: last.session!, prompt, exhibit, thread: ids[0], repo }), input.defaults ?? {}),
+      ...(Object.keys(env).length ? { env } : {}),
     });
     if (input.visible && WAKE_VISIBLE[last.to]) {
       const interactive = withAgentDefaults(agentKey(last.to) ?? last.to, fillCommand(WAKE_VISIBLE[last.to], { session: last.session!, prompt, exhibit, thread: ids[0], repo }), input.defaults ?? {});
-      const term = terminalArgv(shellLine(interactive, repo), input.visible.platform, input.visible.terminal);
+      const term = terminalArgv(shellLine(interactive, repo, env), input.visible.platform, input.visible.terminal);
       if (term) Object.assign(plans[plans.length - 1], { argv: term, visible: true });
     }
   }
@@ -318,12 +333,12 @@ async function recordStatus(s: WakeStatus, home = homeStorePath()): Promise<void
 
 // ---- running ---------------------------------------------------------------------------
 
-export type Runner = (argv: string[], cwd: string) => Promise<{ ok: boolean; error?: string }>;
+export type Runner = (argv: string[], cwd: string, env?: Record<string, string>) => Promise<{ ok: boolean; error?: string }>;
 
 /** Runs a resume command without a shell, so nothing in its arguments is interpreted. */
-export const runCommand: Runner = (argv, cwd) =>
+export const runCommand: Runner = (argv, cwd, env) =>
   new Promise((done) => {
-    execFile(argv[0], argv.slice(1), { cwd, timeout: RUN_TIMEOUT_MS, maxBuffer: 16 * 1024 * 1024 }, (err, _out, stderr) => {
+    execFile(argv[0], argv.slice(1), { cwd, env: { ...cleanAgentEnv(process.env, { keepKeys: true }), ...(env ?? {}) }, timeout: RUN_TIMEOUT_MS, maxBuffer: 16 * 1024 * 1024 }, (err, _out, stderr) => {
       if (!err) return done({ ok: true });
       const tail = String(stderr ?? '').trim().split('\n').slice(-3).join(' ').slice(0, 500);
       done({ ok: false, error: `${err.message.split('\n')[0]}${tail ? `: ${tail}` : ''}` });
@@ -348,7 +363,8 @@ export async function runWake(
   let error: string | undefined;
   for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
     await recordStatus({ ...base, state: 'running', attempts: attempt, at: new Date().toISOString() }).catch(() => {});
-    const r = await run(plan.argv, plan.repo);
+    // A visible wake carries the variables in its terminal line already.
+    const r = await run(plan.argv, plan.repo, plan.visible ? undefined : plan.env);
     if (r.ok) {
       const s: WakeStatus = { ...base, state: 'resumed', attempts: attempt, at: new Date().toISOString() };
       await recordStatus(s).catch(() => {});
@@ -442,7 +458,9 @@ export function startWatcher(
       repoPath: ws.repoPath,
       resume,
       watched: (exhibit) => isWatched(cfg, exhibit),
-      resumable: (agent, session, cwd) => !cwd || sessionResumable(agent, session, cwd),
+      resumable: (agent, session, cwd, profile) => !cwd || sessionResumable(agent, session, cwd, profile),
+      rules: readProfileRules(),
+      mismatch: mismatchMode(),
       visible: cfg.visible ? { terminal: reconnectConfig().terminal } : undefined,
       defaults: readAgentDefaults(),
       graceMs: cfg.graceMs,
