@@ -3,7 +3,8 @@ import { realpathSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { agentInbox, type FeedbackItem } from './comments.js';
 import { homeStorePath, type Workspace } from './workspace.js';
-import { callerStopped, liveOnFactory, mayTake, OWNER_HISTORY, ownerOf, readOwners, readStopped } from './routing.js';
+import { callerStopped, liveOnFactory, mayTake, OWNER_HISTORY, ownerOf, procTable, readOwners, readStopped } from './routing.js';
+import { inPaneTest, savedPanes } from './workbench.js';
 import { heldForProfile, profileMismatch, profileOf, type ProfileMismatch } from './profiles.js';
 
 /**
@@ -274,12 +275,18 @@ async function router(ws: Workspace, items: FeedbackItem[], records: Record<stri
     ownerMap.set(id, ownerOf(id, history, owners)?.agent);
   }
   const storeOf = new Map(items.map((t) => [t.exhibit.id, t.exhibit.store]));
-  const liveOn = liveOnFactory((id) => {
+  const folders = (id: string) => {
     const repo = storeOf.get(id) === 'repo' ? (ws.storeFor(id).repoRoot ?? ws.repoPath) : undefined;
     return repo ? [repo] : (repos[id] ?? []);
-  });
-  const ctx = { liveOn, ownerOf: (id: string) => ownerMap.get(id), ownerPickedAt: (id: string) => owners[id]?.at, ledger: records };
-  return (t: FeedbackItem, messageId: string) => mayTake(t, messageId, to, ctx);
+  };
+  const liveOn = liveOnFactory(folders);
+  // D43: sessions in the workbench's shells go first. Only looks at processes while one runs.
+  const panes = savedPanes();
+  const inPane = panes.length ? inPaneTest(panes, procTable()) : undefined;
+  const inPaneOn = inPane ? liveOnFactory(folders, undefined, inPane) : undefined;
+  const me = { ...to, inPane: !!inPane?.(process.pid) };
+  const ctx = { liveOn, inPaneOn, ownerOf: (id: string) => ownerMap.get(id), ownerPickedAt: (id: string) => owners[id]?.at, ledger: records };
+  return (t: FeedbackItem, messageId: string) => mayTake(t, messageId, me, ctx);
 }
 
 async function writeLedger(ledger: string, records: Record<string, DeliveryRecord>): Promise<void> {

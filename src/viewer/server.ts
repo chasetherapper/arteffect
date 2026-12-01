@@ -51,7 +51,7 @@ import { KINDS } from '../kinds.js';
 import { listPlans, removeFrame, reshapeFrame, resumePlan, retryFrame, stopPlan } from '../plans.js';
 
 import { TailnetShare, tailnetAccess, type ShareDeps, type Tailnet } from '../tailscale.js';
-import { paneOf, readPanes, type WorkbenchPane } from '../workbench.js';
+import { paneOf, readPanes, savePanes, type WorkbenchPane } from '../workbench.js';
 
 const INSPECT_VERSION = createHash('sha256').update(INSPECT_JS).digest('hex').slice(0, 12);
 const INSPECT_TAG = `<script src="/__arteffect/inspect.js?v=${INSPECT_VERSION}"></script>`;
@@ -1232,7 +1232,7 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
           clients.delete(res);
           const i = workbenches.indexOf(res);
           if (i >= 0) workbenches.splice(i, 1);
-          if (!workbenches.length) workbenchPanes = [];
+          if (!workbenches.length) savePanes((workbenchPanes = []));
         });
         return;
       }
@@ -1335,6 +1335,7 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
       const panes = readPanes(body);
       if (!panes) return json(res, 400, { error: 'panes is required' });
       workbenchPanes = panes;
+      savePanes(panes); // for comment routing in agents' own processes (D43)
       return json(res, 200, { ok: true });
     }
     // Load timings for a Board, kept on this machine only (`arteffect perf dump`).

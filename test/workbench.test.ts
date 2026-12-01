@@ -1,5 +1,8 @@
-import { describe, expect, it } from 'vitest';
-import { paneOf, readPanes } from '../src/workbench.js';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { inPaneTest, paneOf, readPanes, savedPanes, savePanes } from '../src/workbench.js';
+import { tempHome } from './helpers.js';
 
 describe('workbench panes (D41)', () => {
   it('keeps well-formed panes and drops the rest', () => {
@@ -21,5 +24,33 @@ describe('workbench panes (D41)', () => {
     expect(paneOf(panes, [99, undefined])).toBeUndefined();
     expect(paneOf(panes, [])).toBeUndefined();
     expect(paneOf([], [10])).toBeUndefined();
+  });
+});
+
+describe('the saved report (D43)', () => {
+  let home: Awaited<ReturnType<typeof tempHome>>;
+  beforeEach(async () => (home = await tempHome()));
+  afterEach(async () => home.cleanup());
+
+  it('is read back while the server that saved it runs, and removed by it', () => {
+    expect(savedPanes()).toEqual([]);
+    savePanes([{ pane: 1, title: 'a', pids: [10] }]);
+    expect(savedPanes()).toEqual([{ pane: 1, title: 'a', pids: [10] }]);
+    savePanes([]);
+    expect(savedPanes()).toEqual([]);
+    // From a server that has exited: no workbench.
+    writeFileSync(join(home.dir, 'workbench.json'), JSON.stringify({ pid: 2 ** 22 + 7, panes: [{ pane: 1, title: 'a', pids: [10] }] }));
+    expect(savedPanes()).toEqual([]);
+  });
+
+  it('counts a process under a pane process as in it', () => {
+    const table = new Map([
+      [10, { pid: 10, ppid: 1, tty: 'pts/1', args: 'claude' }],
+      [11, { pid: 11, ppid: 10, tty: '?', args: 'arteffect mcp' }],
+      [12, { pid: 12, ppid: 1, tty: 'pts/2', args: 'codex' }],
+    ]);
+    const inPane = inPaneTest([{ pane: 1, title: 'claude', pids: [10] }], table);
+    expect([inPane(11), inPane(10), inPane(12), inPane(undefined)]).toEqual([true, true, false, false]);
+    expect(inPaneTest([], table)(10)).toBe(false);
   });
 });
