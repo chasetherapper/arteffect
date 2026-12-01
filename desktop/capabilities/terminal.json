@@ -1,0 +1,19 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "terminal",
+  "description": "The bundled terminal page (terminal.html, in the main window with --terminal or the terminal window) drives its shells through the term_* commands and asks for the viewer's address. No remote origin: the viewer's http pages never get these.",
+  "windows": ["main", "terminal"],
+  "permissions": [
+    "allow-term-open",
+    "allow-term-panes",
+    "allow-term-close",
+    "allow-term-close-window",
+    "allow-viewer-url",
+    "allow-term-diagnose",
+    "allow-term-input",
+    "allow-term-input-bytes",
+    "allow-term-resize",
+    "allow-term-bench-config",
+    "allow-term-bench-report"
+  ]
+}

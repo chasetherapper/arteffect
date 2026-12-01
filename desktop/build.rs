@@ -1,7 +1,20 @@
 fn main() {
-    // The viewer (a local http page, so a "remote" origin to Tauri) may call only these app
-    // commands, and only through the permissions granted in capabilities/viewer.json.
+    // Every app command must be listed here, or Tauri refuses it in every window. The viewer
+    // (a local http page, so a "remote" origin to Tauri) gets only the update_* ones, through
+    // capabilities/viewer.json; the bundled terminal page gets the term_* ones and viewer_url,
+    // through capabilities/terminal.json.
     tauri_build::try_build(tauri_build::Attributes::new().app_manifest(tauri_build::AppManifest::new().commands(&[
+        "term_open",
+        "term_panes",
+        "term_close",
+        "term_close_window",
+        "viewer_url",
+        "term_diagnose",
+        "term_input",
+        "term_input_bytes",
+        "term_resize",
+        "term_bench_config",
+        "term_bench_report",
         "update_status",
         "update_check",
         "update_restart",
