@@ -13,7 +13,7 @@ a{color:inherit;text-decoration:none}
 
 /* nav */
 nav{display:flex;align-items:center;justify-content:space-between;height:72px}
-.logo{display:flex;align-items:center;gap:10px;font-weight:600;font-size:17px;letter-spacing:-.01em}
+.logo{display:flex;align-items:center;gap:12px;font-weight:600;font-size:20px;letter-spacing:-.01em}
 .mark{width:22px;height:22px;border-radius:6px;background:var(--ink);position:relative}
 .mark::after{content:"";position:absolute;inset:6px 6px 6px 6px;border-radius:2px;border:1.5px solid var(--bg)}
 .links{display:flex;gap:32px;font-size:14px;color:var(--ink-2)}
@@ -131,6 +131,8 @@ footer .fl{display:flex;gap:28px}
 @media (max-width:600px){
   .wrap{padding:0 20px}
   nav{height:60px}
+  .logo{gap:10px;font-size:18px}
+  .logo svg.mark{width:25px;height:25px}
   .links,.nav-cta .ghost{display:none}
   .hero{padding:56px 0 40px;text-align:left}
   h1{font-size:44px;letter-spacing:-.032em}
@@ -455,7 +457,7 @@ h1 .rw.final .ch{animation:rotIn .7s 1 both cubic-bezier(.15,.75,.2,1);animation
 }
 
 /* real arteffect mark */
-svg.mark{width:24px;height:24px;background:none;border-radius:0;flex:none;display:block}
+svg.mark{width:28px;height:28px;background:none;border-radius:0;flex:none;display:block}
 svg.mark::after{content:none}
 svg.mark.sm{width:16px;height:16px}
 .foot-brand{display:inline-flex;align-items:center;gap:8px}

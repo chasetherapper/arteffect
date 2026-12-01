@@ -37,7 +37,7 @@ a{color:inherit;text-decoration:none}
 :focus-visible{outline:2px solid var(--hot);outline-offset:2px;border-radius:4px}
 
 /* brand */
-svg.mark{width:24px;height:24px;flex:none;display:block;color:var(--mark)}
+svg.mark{width:28px;height:28px;flex:none;display:block;color:var(--mark)}
 svg.mark .mk-f{fill:var(--mark-in)}
 svg.mark .mk-s{fill:none;stroke:var(--mark-in);stroke-width:5}
 .wordmark{font-weight:700;letter-spacing:-.045em;display:inline-flex;align-items:baseline}
@@ -46,7 +46,7 @@ svg.mark .mk-s{fill:none;stroke:var(--mark-in);stroke-width:5}
 /* top bar */
 .d-top{position:sticky;top:0;z-index:20;height:var(--top);background:color-mix(in oklab,var(--bg) 86%,transparent);backdrop-filter:saturate(1.4) blur(14px);-webkit-backdrop-filter:saturate(1.4) blur(14px);border-bottom:1px solid var(--line)}
 .d-top-in{max-width:1440px;height:100%;margin:0 auto;padding:0 var(--s-5);display:flex;align-items:center;gap:var(--s-3)}
-.d-brand{display:flex;align-items:center;gap:9px;font-size:18px}
+.d-brand{display:flex;align-items:center;gap:12px;font-size:20px}
 .d-section{font-size:var(--t-base);color:var(--ink-3);padding-left:var(--s-3);border-left:1px solid var(--line);line-height:20px}
 .d-section:hover{color:var(--ink)}
 .d-links{margin-left:auto;display:flex;align-items:center;gap:var(--s-4);font-size:var(--t-sm);color:var(--ink-2)}
