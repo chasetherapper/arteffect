@@ -15,8 +15,8 @@ REPO=chasetherapper/arteffect
 cd "$(git rev-parse --show-toplevel)"  # run it from anywhere inside the checkout
 
 git fetch -q origin tag "$TAG"
-if ! git diff --quiet "$TAG" -- desktop package.json ":!desktop/README.md"; then
-  echo "desktop/ or package.json here differs from $TAG. Check out $TAG (or main at that commit) first." >&2
+if ! git diff --quiet "$TAG" -- desktop ":!desktop/README.md"; then
+  echo "desktop/ here differs from $TAG. Check out $TAG (or main at that commit) first." >&2
   exit 1
 fi
 want=${TAG#v}
