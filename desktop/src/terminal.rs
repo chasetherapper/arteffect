@@ -344,6 +344,80 @@ pub async fn term_kill(window: tauri::WebviewWindow, pane: u64) -> Result<(), St
     .map_err(|e| e.to_string())?
 }
 
+/// The folder of `pane`, if it's one of ours (links and paths in it resolve against it).
+fn cwd_of_ours(client: &PaneClient, pane: u64) -> Result<Option<PathBuf>, String> {
+    let p = client.list().map_err(|e| format!("list panes: {e}"))?.into_iter().find(|p| p.pane_id == pane && p.owner.as_deref() == Some(OWNER));
+    p.map(|p| p.cwd).ok_or_else(|| format!("pane {pane} isn't one of this app's shells"))
+}
+
+/// A path as printed in a terminal (`src/x.rs:12:5`, `~/notes.md`, `file:///tmp/a%20b`),
+/// resolved against `cwd`, if it names something that exists. A trailing `:line[:col]` and
+/// closing punctuation are dropped.
+fn resolve_path(raw: &str, cwd: Option<&std::path::Path>, home: Option<&std::path::Path>) -> Option<PathBuf> {
+    if raw.starts_with("file:") {
+        return tauri::Url::parse(raw).ok()?.to_file_path().ok().filter(|p| p.exists());
+    }
+    let mut s = raw.trim_end_matches(['.', ',', ';', ':', ')', ']', '\'', '"']);
+    // :12 or :12:5 after the name.
+    for _ in 0..2 {
+        if let Some((head, tail)) = s.rsplit_once(':') {
+            if !tail.is_empty() && tail.bytes().all(|b| b.is_ascii_digit()) {
+                s = head;
+            }
+        }
+    }
+    if s.is_empty() {
+        return None;
+    }
+    let path = if s == "~" {
+        home?.to_path_buf()
+    } else if let Some(rest) = s.strip_prefix("~/") {
+        home?.join(rest)
+    } else if s.starts_with('/') {
+        PathBuf::from(s)
+    } else {
+        cwd?.join(s)
+    };
+    path.exists().then_some(path)
+}
+
+fn home() -> Option<PathBuf> {
+    std::env::var_os("HOME").filter(|h| !h.is_empty()).map(PathBuf::from)
+}
+
+/// Which of `paths`, printed in `pane`, name something that exists: the page underlines
+/// only those on hover. Each comes back resolved, or null.
+#[tauri::command]
+pub async fn term_links(window: tauri::WebviewWindow, pane: u64, paths: Vec<String>) -> Result<Vec<Option<PathBuf>>, String> {
+    check(&window)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let cwd = cwd_of_ours(&PaneClient::local(), pane)?;
+        let home = home();
+        Ok(paths.iter().take(200).map(|p| resolve_path(p, cwd.as_deref(), home.as_deref())).collect())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Open a link Ctrl+clicked in `pane` with the default app: a web or mail address, or a
+/// path that exists (resolved as `term_links` does). Anything else is refused.
+#[tauri::command]
+pub async fn term_open_link(window: tauri::WebviewWindow, pane: u64, target: String) -> Result<(), String> {
+    check(&window)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        if let Ok(url) = tauri::Url::parse(&target) {
+            if matches!(url.scheme(), "http" | "https" | "mailto") {
+                return open::that_detached(url.as_str()).map_err(|e| format!("open {url}: {e}"));
+            }
+        }
+        let cwd = cwd_of_ours(&PaneClient::local(), pane)?;
+        let path = resolve_path(&target, cwd.as_deref(), home().as_deref()).ok_or_else(|| format!("no such file: {target}"))?;
+        open::that_detached(&path).map_err(|e| format!("open {}: {e}", path.display()))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 /// The last pane closed: close the window (the page has no window permissions).
 #[tauri::command]
 pub fn term_close_window(window: tauri::WebviewWindow) -> Result<(), String> {
@@ -586,5 +660,33 @@ mod agent_tests {
         let node = vec!["node".to_string(), "/usr/lib/node_modules/@google/gemini-cli/dist/index.js".to_string()];
         assert_eq!(CLIAgent::detect_from_argv_with(&node, &HashMap::new()), Some(CLIAgent::Gemini));
         assert!(cmdline(std::process::id()).is_some());
+    }
+}
+
+#[cfg(test)]
+mod link_tests {
+    use super::resolve_path;
+    use std::fs;
+
+    #[test]
+    fn paths_resolve_against_the_folder_and_home() {
+        let dir = std::env::temp_dir().join(format!("arteffect-links-{}", std::process::id()));
+        fs::create_dir_all(dir.join("src")).unwrap();
+        fs::write(dir.join("src/main.rs"), "").unwrap();
+        fs::write(dir.join("a b.txt"), "").unwrap();
+        let (cwd, home) = (Some(dir.as_path()), Some(dir.as_path()));
+        let main = dir.join("src/main.rs");
+        assert_eq!(resolve_path("src/main.rs", cwd, None), Some(main.clone()));
+        assert_eq!(resolve_path("src/main.rs:12:5", cwd, None), Some(main.clone()));
+        assert_eq!(resolve_path("src/main.rs:12:", cwd, None), Some(main.clone()));
+        assert_eq!(resolve_path("./src/main.rs,", cwd, None).map(|p| p.canonicalize().unwrap()), Some(main.canonicalize().unwrap()));
+        assert_eq!(resolve_path("~/src/main.rs", None, home), Some(main.clone()));
+        assert_eq!(resolve_path(main.to_str().unwrap(), None, None), Some(main.clone()));
+        let url = tauri::Url::from_file_path(dir.join("a b.txt")).unwrap();
+        assert_eq!(resolve_path(url.as_str(), None, None), Some(dir.join("a b.txt")));
+        assert_eq!(resolve_path("src/nope.rs", cwd, None), None);
+        assert_eq!(resolve_path("src/main.rs", None, None), None, "relative with no folder");
+        assert_eq!(resolve_path("~/x", cwd, None), None, "no home");
+        fs::remove_dir_all(&dir).unwrap();
     }
 }

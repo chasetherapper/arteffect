@@ -70,6 +70,8 @@ fn main() {
             terminal::term_panes,
             terminal::term_close,
             terminal::term_kill,
+            terminal::term_links,
+            terminal::term_open_link,
             terminal::term_close_window,
             viewer_url,
             terminal::term_diagnose,

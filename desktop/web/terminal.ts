@@ -677,6 +677,12 @@ function run(a: Action) {
         navigator.clipboard.readText().then((text) => p.term.paste(text)).catch((e) => console.error('paste failed', e));
       }
       return;
+    case 'find':
+      if (L.active.kind === 'term') L.active.openFind();
+      return;
+    case 'findAgain':
+      if (L.active.kind === 'term') L.active.findAgain(a.way);
+      return;
     case 'diagnose':
       invoke<string>('term_diagnose', { report: { at: new Date().toISOString(), size: [innerWidth, innerHeight], dpr: devicePixelRatio, panes: edges() } })
         .then((path) => termNow()?.term.write(`\r\n\x1b[2m[diagnostics written to ${path}]\x1b[0m\r\n`))

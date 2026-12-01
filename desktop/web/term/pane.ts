@@ -4,6 +4,10 @@ import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
 import { WebglAddon } from '@xterm/addon-webgl';
 import { Unicode11Addon } from '@xterm/addon-unicode11';
+import { SearchAddon, type ISearchOptions } from '@xterm/addon-search';
+import { WebLinksAddon } from '@xterm/addon-web-links';
+import type { IBufferLine, ILink } from '@xterm/xterm';
+import { caseSensitive, pathCandidates } from './links.js';
 import { Channel, invoke } from '@tauri-apps/api/core';
 
 export interface PaneHooks {
@@ -26,6 +30,32 @@ const THEME = dark
   ? { background: '#141413', foreground: '#ececea' }
   : { background: '#fbfbfa', foreground: '#1f1f1e', cursor: '#1f1f1e', selectionBackground: '#c9cdf5' };
 
+// Search matches (#RRGGBB only): every match, and the one the find bar is on.
+const MATCHES: ISearchOptions['decorations'] = dark
+  ? { matchBackground: '#4d3f12', activeMatchBackground: '#a3730a', matchOverviewRuler: '#a3730a', activeMatchColorOverviewRuler: '#f0b429' }
+  : { matchBackground: '#fbe7a1', activeMatchBackground: '#f0b429', matchOverviewRuler: '#d69e2e', activeMatchColorOverviewRuler: '#b7791f' };
+
+const mac = /Mac/.test(navigator.platform);
+/** Links open on Ctrl+click (⌘-click on macOS), as in tty7; a plain click selects. */
+const MOD = mac ? '⌘' : 'Ctrl';
+const armed = (e: MouseEvent) => (mac ? e.metaKey : e.ctrlKey);
+
+/** A buffer line as text, and the cell column each character starts at (wide characters
+ * take two cells but one character). */
+function lineText(line: IBufferLine, cols: number): { text: string; col: number[] } {
+  let text = '';
+  const col: number[] = [];
+  for (let x = 0; x < cols; x++) {
+    const cell = line.getCell(x);
+    if (!cell || cell.getWidth() === 0) continue;
+    const ch = cell.getChars() || ' ';
+    for (let i = 0; i < ch.length; i++) col.push(x);
+    text += ch;
+  }
+  col.push(cols);
+  return { text, col };
+}
+
 let nextView = 1;
 
 export class Pane {
@@ -40,6 +70,9 @@ export class Pane {
   readonly el: HTMLDivElement;
   readonly term: Terminal;
   private readonly fit = new FitAddon();
+  private readonly search = new SearchAddon({ highlightLimit: 2000 });
+  private find: { el: HTMLDivElement; input: HTMLInputElement; count: HTMLSpanElement } | null = null;
+  private hint: HTMLDivElement | null = null;
   private readonly chan = new Channel<ArrayBuffer>();
   private fitTimer = 0;
   private opened = false;
@@ -66,8 +99,27 @@ export class Pane {
       lineHeight: LINE_HEIGHT,
       scrollback: 10000,
       theme: THEME,
+      // OSC 8 hyperlinks (ls --hyperlink, gcc, delta): open as the plain ones do.
+      linkHandler: {
+        activate: (e, text) => this.openLink(e, text),
+        hover: (e, text) => this.showHint(e, text),
+        leave: () => this.hideHint(),
+        allowNonHttpProtocols: true,
+      },
     });
     this.term.loadAddon(this.fit);
+    this.term.loadAddon(this.search);
+    this.term.loadAddon(
+      new WebLinksAddon((e, uri) => this.openLink(e, uri), {
+        hover: (e, text) => this.showHint(e, text),
+        leave: () => this.hideHint(),
+      }),
+    );
+    this.term.registerLinkProvider({ provideLinks: (y, done) => void this.pathLinks(y).then(done, () => done(undefined)) });
+    this.search.onDidChangeResults(({ resultIndex, resultCount }) => {
+      if (!this.find) return;
+      this.find.count.textContent = !resultCount ? 'No results' : resultIndex < 0 ? `${resultCount}+` : `${resultIndex + 1} of ${resultCount}`;
+    });
     this.term.loadAddon(new Unicode11Addon());
     this.term.unicode.activeVersion = '11';
     this.term.open(host);
@@ -186,6 +238,130 @@ export class Pane {
         this.term.reset(); // the daemon replays the pane's ring next
         break;
     }
+  }
+
+  // --- Links and paths -------------------------------------------------------------------
+
+  /** Paths on buffer line `y` (1-based) that exist, resolved against this shell's folder. */
+  private async pathLinks(y: number): Promise<ILink[] | undefined> {
+    const line = this.term.buffer.active.getLine(y - 1);
+    if (!line || !this.pane) return undefined;
+    const { text, col } = lineText(line, this.term.cols);
+    const found = pathCandidates(text);
+    if (!found.length) return undefined;
+    const real = await invoke<(string | null)[]>('term_links', { pane: this.pane, paths: found.map((c) => c.text) });
+    const links = found
+      .filter((_, i) => real[i])
+      .map<ILink>((c) => ({
+        text: c.text,
+        range: { start: { x: col[c.start] + 1, y }, end: { x: col[c.end - 1] + 1, y } },
+        activate: (e) => this.openLink(e, c.text),
+        hover: (e) => this.showHint(e, c.text),
+        leave: () => this.hideHint(),
+        decorations: { underline: true, pointerCursor: true },
+      }));
+    return links.length ? links : undefined;
+  }
+
+  private openLink(e: MouseEvent, target: string) {
+    if (!armed(e)) return;
+    this.hideHint();
+    invoke('term_open_link', { pane: this.pane, target }).catch((err) => console.error('open link failed', err));
+  }
+
+  /** "Ctrl+click to open", by the pointer (xterm-hover keeps xterm's mouse handling off it). */
+  private showHint(e: MouseEvent, text: string) {
+    if (!this.term.element) return;
+    if (!this.hint) {
+      this.hint = document.createElement('div');
+      this.hint.className = 'xterm-hover link-hint';
+      this.term.element.append(this.hint);
+    }
+    this.hint.textContent = `${MOD}+click to open ${text.length > 60 ? text.slice(0, 57) + '…' : text}`;
+    const box = this.term.element.getBoundingClientRect();
+    this.hint.style.left = `${Math.max(0, Math.min(e.clientX - box.left, box.width - 240))}px`;
+    this.hint.style.top = `${e.clientY - box.top + 18}px`;
+    this.hint.hidden = false;
+  }
+
+  private hideHint() {
+    if (this.hint) this.hint.hidden = true;
+  }
+
+  // --- Find in scrollback ------------------------------------------------------------------
+  // Ctrl+Shift+F (⌘F) opens a bar over the pane. Typing finds the newest match; Enter goes to
+  // older ones, Shift+Enter to newer (F3 and Shift+F3 too). Esc closes it.
+
+  openFind() {
+    if (!this.find) {
+      const el = document.createElement('div');
+      el.className = 'find';
+      el.innerHTML =
+        '<input type="text" placeholder="Find" spellcheck="false" aria-label="Find in terminal">' +
+        '<span class="count"></span>' +
+        '<button type="button" data-way="older" title="Older (Enter)" aria-label="Older match">↑</button>' +
+        '<button type="button" data-way="newer" title="Newer (Shift+Enter)" aria-label="Newer match">↓</button>' +
+        '<button type="button" data-way="close" title="Close (Esc)" aria-label="Close">×</button>';
+      const input = el.querySelector('input')!;
+      const count = el.querySelector<HTMLSpanElement>('.count')!;
+      input.addEventListener('input', () => this.findStep(-1, true));
+      input.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') this.closeFind();
+        else if (e.key === 'Enter' || e.key === 'F3') this.findStep(e.shiftKey ? 1 : -1);
+        else if (mac && e.metaKey && e.code === 'KeyG') this.findStep(e.shiftKey ? 1 : -1);
+        else return;
+        e.preventDefault();
+        e.stopPropagation();
+      });
+      el.addEventListener('click', (e) => {
+        const way = (e.target as HTMLElement).closest('button')?.dataset.way;
+        if (way === 'close') this.closeFind();
+        else if (way) this.findStep(way === 'older' ? -1 : 1);
+      });
+      this.el.append(el);
+      this.find = { el, input, count };
+    }
+    const { el, input } = this.find;
+    el.hidden = false;
+    const sel = this.term.getSelection();
+    if (sel && !sel.includes('\n') && sel.length < 200) input.value = sel;
+    input.focus();
+    input.select();
+    if (input.value) this.findStep(-1, true);
+  }
+
+  /** F3 / Shift+F3 from the terminal: the next match if there's a query, else open the bar. */
+  findAgain(way: 1 | -1) {
+    if (this.find && this.find.input.value) {
+      this.find.el.hidden = false;
+      this.find.input.focus(); // so Esc closes it
+      this.findStep(way);
+    } else this.openFind();
+  }
+
+  /** Find the query older (-1) or newer (1) than the current match. Typing (`typed`) keeps
+   * the match it's on if it still fits, else finds the newest. */
+  private findStep(way: 1 | -1, typed = false) {
+    if (!this.find) return;
+    const q = this.find.input.value;
+    if (!q) {
+      this.search.clearDecorations();
+      this.term.clearSelection();
+      this.find.count.textContent = '';
+      return;
+    }
+    const opts: ISearchOptions = { caseSensitive: caseSensitive(q), incremental: typed, decorations: MATCHES };
+    const found = way < 0 ? this.search.findPrevious(q, opts) : this.search.findNext(q, opts);
+    if (!found) this.find.count.textContent = 'No results';
+  }
+
+  closeFind() {
+    if (!this.find || this.find.el.hidden) return false;
+    this.find.el.hidden = true;
+    this.search.clearDecorations();
+    this.term.clearSelection();
+    this.focus();
+    return true;
   }
 
   private log(line: string) {

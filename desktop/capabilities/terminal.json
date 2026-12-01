@@ -8,6 +8,8 @@
     "allow-term-panes",
     "allow-term-close",
     "allow-term-kill",
+    "allow-term-links",
+    "allow-term-open-link",
     "allow-term-close-window",
     "allow-viewer-url",
     "allow-term-diagnose",

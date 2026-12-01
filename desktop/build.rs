@@ -8,6 +8,8 @@ fn main() {
         "term_panes",
         "term_close",
         "term_kill",
+        "term_links",
+        "term_open_link",
         "term_close_window",
         "viewer_url",
         "term_diagnose",

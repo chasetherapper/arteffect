@@ -13,6 +13,10 @@ export type Action =
   | { do: 'maximize' }
   | { do: 'copy' }
   | { do: 'paste' }
+  /** Find in the active pane's scrollback (tty7's FindInTerminal, FindNext, FindPrevious);
+   * `way` -1 is older (up), 1 newer. */
+  | { do: 'find' }
+  | { do: 'findAgain'; way: 1 | -1 }
   | { do: 'font'; delta: number | null }
   | { do: 'diagnose' }
   /** An exhibit pane beside the active pane (D28); `before`: left of it or above. */
@@ -44,6 +48,9 @@ export function binding(e: Pick<KeyboardEvent, 'code' | 'ctrlKey' | 'shiftKey' |
     if (only(true, false, false) && /^Digit[1-9]$/.test(code)) return { do: 'tabAt', index: Number(code[5]) - 1 };
     if (only(true, false, false) && code === 'KeyC') return { do: 'copy' };
     if (only(true, false, false) && code === 'KeyV') return { do: 'paste' };
+    if (only(true, false, false) && code === 'KeyF') return { do: 'find' };
+    if (only(true, false, false) && code === 'KeyG') return { do: 'findAgain', way: -1 };
+    if (only(true, true, false) && code === 'KeyG') return { do: 'findAgain', way: 1 };
   } else {
     if (only(true, true, false) && code === 'KeyT') return { do: 'newTab' };
     if (only(true, true, false) && code === 'KeyW') return { do: 'closePane' };
@@ -61,6 +68,9 @@ export function binding(e: Pick<KeyboardEvent, 'code' | 'ctrlKey' | 'shiftKey' |
     if (only(false, false, true) && /^Digit[1-9]$/.test(code)) return { do: 'tabAt', index: Number(code[5]) - 1 };
     if (only(true, true, false) && code === 'KeyC') return { do: 'copy' };
     if (only(true, true, false) && code === 'KeyV') return { do: 'paste' };
+    if (only(true, true, false) && code === 'KeyF') return { do: 'find' };
+    if (only(false, false, false) && code === 'F3') return { do: 'findAgain', way: -1 };
+    if (only(false, true, false) && code === 'F3') return { do: 'findAgain', way: 1 };
   }
   // Same on every platform.
   if (e.ctrlKey && !e.metaKey && !alt && code === 'Tab') return { do: 'tab', delta: shift ? -1 : 1 };
