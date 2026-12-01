@@ -1,8 +1,14 @@
 name: Publish to npm
-# Ready but not yet used: publishing is a manual decision. Run it from the Actions tab
-# (Run workflow), type the version from package.json to confirm, and it packs, smoke tests
-# and publishes that exact tarball. Needs an NPM_TOKEN repository secret (an npm
-# automation token with publish rights to the "arteffect" package).
+# Publishing is a manual decision. Run it from the Actions tab (Run workflow), type the
+# version from package.json to confirm, and it packs, smoke tests and publishes that exact
+# tarball.
+#
+# Auth is npm trusted publishing (OIDC), so there is no token to store or rotate. One-time
+# setup on npmjs.com: package arteffect > Settings > Trusted Publisher > GitHub Actions, with
+#   Organization or user: chasetherapper   Repository: arteffect
+#   Workflow filename: publish.yml         Environment: npm
+# npm adds provenance automatically once the repository is public (it can't for a private one).
+# Fallback: an NPM_TOKEN repository secret (granular token with publish rights) also works.
 on:
   workflow_dispatch:
     inputs:
@@ -19,7 +25,7 @@ on:
         default: true
 permissions:
   contents: read
-  id-token: write # npm provenance
+  id-token: write # npm trusted publishing (OIDC)
 concurrency: publish
 jobs:
   publish:
@@ -37,6 +43,8 @@ jobs:
           want='${{ inputs.version }}'
           have=$(node -p "require('./package.json').version")
           [ "$want" = "$have" ] || { echo "Asked to publish $want but package.json is $have"; exit 1; }
+      - name: npm new enough for trusted publishing (11.5.1+)
+        run: npm install -g npm@11 && npm --version
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
@@ -44,6 +52,7 @@ jobs:
       - run: node scripts/smoke-pack.mjs arteffect-${{ inputs.version }}.tgz
       - name: Publish
         if: ${{ !inputs.dry_run }}
-        run: npm publish arteffect-${{ inputs.version }}.tgz --provenance --access public --tag '${{ inputs.tag }}'
+        run: npm publish arteffect-${{ inputs.version }}.tgz --access public --tag '${{ inputs.tag }}'
         env:
+          # Empty unless the NPM_TOKEN fallback secret exists; npm uses OIDC first either way.
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
