@@ -51,6 +51,19 @@ describe('find keys', () => {
 });
 
 describe('configurable keys', () => {
+  it('gives no two actions the same keys, on either platform (D48 added one)', async () => {
+    const { ACTIONS, parseChord } = await import('../desktop/web/term/keys.js');
+    for (const k of ['keys', 'mac'] as const) {
+      const seen = new Map<string, string>();
+      for (const a of ACTIONS) for (const c of a[k].split(',').filter((x) => x.trim())) {
+        const key = parseChord(c)!;
+        expect(key, `${a.name}: ${c}`).not.toBeNull();
+        expect(seen.get(key), `${a.name} and ${seen.get(key)} share ${c}`).toBeUndefined();
+        seen.set(key, a.name);
+      }
+    }
+  });
+
   it('parse key names into what a key press looks like', async () => {
     const { parseChord } = await import('../desktop/web/term/keys.js');
     expect(parseChord('Ctrl+Shift+T')).toBe('ctrl+shift+KeyT');

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { inPaneTest, paneOf, readPanes, savedPanes, savePanes } from '../src/workbench.js';
+import { inPaneTest, paneOf, publicPanes, readPanes, savedPanes, savePanes } from '../src/workbench.js';
 import { tempHome } from './helpers.js';
 
 describe('workbench panes (D41)', () => {
@@ -12,6 +12,15 @@ describe('workbench panes (D41)', () => {
       { pane: 1, title: 'fish', pids: [42, 43] },
       { pane: 2, title: '', pids: [] },
     ]);
+  });
+
+  it('keeps an agent\'s name and state, and leaves the processes out of what pages see (D47)', () => {
+    const panes = readPanes({ panes: [{ pane: 1, title: 'c', pids: [42], agent: 'Codex', status: { state: 'done', since: 5, unseen: true, message: '' } }, { pane: 2, agent: 7, status: { state: 'gone' } }] })!;
+    expect(panes).toEqual([
+      { pane: 1, title: 'c', pids: [42], agent: 'Codex', status: { state: 'done', since: 5, unseen: true } },
+      { pane: 2, title: '', pids: [] },
+    ]);
+    expect(publicPanes(panes)).toEqual([{ pane: 1, title: 'c', agent: 'Codex', status: { state: 'done', since: 5, unseen: true } }, { pane: 2, title: '' }]);
   });
 
   it('finds the pane by the agent or any of its MCP servers and hooks', () => {

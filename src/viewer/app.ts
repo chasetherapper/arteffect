@@ -128,6 +128,13 @@ export const APP_HTML = /* html */ `<!doctype html>
   .ti .sd.working { background: var(--accent); animation: pg-wait 1.4s ease-in-out infinite; }
   .ti .sd.needs { background: var(--warn); }
   .ti .sd.done { background: var(--live); }
+  /* The needs-you queue on top of the workbench sidebar (D48). */
+  .grp.queue .qh { padding: 0 6px 0 12px; font-size: 12.5px; font-weight: 500; color: var(--warn); }
+  ul.list a.qrow { height: 44px; }
+  ul.list a.qrow .qt { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+  ul.list a.qrow .qt .name { margin-right: 0; }
+  ul.list a.qrow .qm { color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  ul.list a.qrow .qa { flex: none; margin: 0 10px 0 4px; align-self: flex-start; padding-top: 7px; color: var(--faint); font-size: 11.5px; font-variant-numeric: tabular-nums; }
   ul.list a .tneed { flex: none; margin-left: auto; padding: 0 5px; border-radius: 4px; background: var(--warn-soft); color: var(--warn); font-size: 11px; font-weight: 500; line-height: 16px; }
   /* The pin button takes the row's right end on hover; the dot still says it. */
   ul.list a:hover .tneed, ul.list a:focus-within .tneed { visibility: hidden; }
@@ -1265,7 +1272,9 @@ const TYPE_ICON = {
   pdf: ti('<path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5"/><path d="M9 13h1.5a1.5 1.5 0 0 1 0 3H9v-3zM9 16v2"/>'),
   slides: ti('<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M12 16v4M8 20h8"/>'),
 };
-const state = { exhibits: [], repos: [], repoFilter: null, agents: [], onEx: null, contentOrigin: '', q: '', current: null, detail: null, version: null, tab: 'preview', diffFor: null, fbShow: 'open', fbType: 'all', openThread: null, picking: false, pick: null,
+const state = { exhibits: [], repos: [], repoFilter: null, agents: [], onEx: null,
+  // The workbench's shells: from the app in its sidebar, from the status bridge elsewhere (D47).
+  terms: [], contentOrigin: '', q: '', current: null, detail: null, version: null, tab: 'preview', diffFor: null, fbShow: 'open', fbType: 'all', openThread: null, picking: false, pick: null,
   // How each type is shown, set from the exhibit bar.
   view: { width: 'desktop', md: 'rendered', bg: 'checker', data: 'table', cad: 'model', shade: 'solid', cbg: 'light', deck: 'slide' },
   // A deck being presented full screen.
@@ -1491,7 +1500,9 @@ function profileChip(a) {
 function agentRow(a) {
   const o = state.onEx || {};
   const owner = o.owner && o.owner.agent === a.agent;
-  const what = a.stopped ? 'Stopped, takes no comments' : a.problem && a.state !== 'last' ? 'Signed out' : a.state === 'live' ? 'Working' : a.state === 'listening' ? 'Waiting for comments' : 'Last here ' + agoLong(a.at);
+  // In one of the app's shells, its hooks say best what it is doing (D44, D47).
+  const pst = a.state !== 'last' && a.place && Number.isInteger(a.place.pane) ? termStatus(termBy(a.place.pane)) : null;
+  const what = a.stopped ? 'Stopped, takes no comments' : a.problem && a.state !== 'last' ? 'Signed out' : pst ? pst.text : a.state === 'live' ? 'Working' : a.state === 'listening' ? 'Waiting for comments' : 'Last here ' + agoLong(a.at);
   const where = a.state === 'last' ? (a.folder ? ' in ' + (a.folderName || a.folder) : '') : (placeText(a) ? ' ' + placeText(a) : '');
   const pid = a.pids && a.pids[0];
   const tip = a.place && a.place.pid ? (a.folder || '') + ' · pid ' + a.place.pid + (a.place.tty ? ' · ' + a.place.tty : '') : a.folder || '';
@@ -1818,6 +1829,28 @@ function termRow(t) {
   const s = termStatus(t);
   return '<li data-row="#t' + Number(t.pane) + '"><a href="#" data-term="' + Number(t.pane) + '" data-key="t' + Number(t.pane) + '" draggable="false" aria-current="' + (state.alone === 't' + t.pane) + '" title="' + esc(termTip(t) + ' · drag onto another row to show them side by side') + '">' + termIcon(t) + '<span class="name">' + esc(t.title || 'shell') + (s ? '<span class="sr">, ' + esc(s.text) + '</span>' : '') + '</span>' + (s && s.cls === 'needs' ? '<span class="tneed">Needs you</span>' : '') + pinButton('#t' + t.pane, t.title || 'shell') + '</a></li>';
 }
+/** The needs-you queue (D48): shells whose agent waits on the person, longest waiting first,
+ * then finished turns not seen yet. A row shows the shell, where you answer it. */
+function queueHtml() {
+  const at = (t) => (t.status && typeof t.status.since === 'number' ? t.status.since : 0);
+  const waiting = state.terms.filter((t) => t.agent && t.status && t.status.state === 'waiting').sort((a, b) => at(a) - at(b));
+  const done = state.terms.filter((t) => t.agent && t.status && t.status.state === 'done' && t.status.unseen).sort((a, b) => at(a) - at(b));
+  if (!waiting.length && !done.length) return '';
+  const where = (t) => { const r = t.repo ? String(t.repo).split('/').filter(Boolean).pop() : ''; return [t.agent.name, r].filter(Boolean).join(' · '); };
+  const qrow = (t) => {
+    const s = termStatus(t);
+    const need = t.status.state === 'waiting';
+    const line = need ? (t.status.message || 'Waiting for you') : s.text;
+    const age = at(t) ? ago(new Date(at(t)).toISOString()) : '';
+    return '<li><a href="#" class="qrow" data-term="' + Number(t.pane) + '" draggable="false" title="' + esc(termTip(t) + ' · show the shell') + '">' + termIcon(t) +
+      '<span class="qt"><span class="name">' + esc(t.title || 'shell') + '<span class="sr">, ' + esc(s.text) + '</span></span><span class="qm">' + esc(line) + '</span></span>' +
+      '<span class="qa" title="' + esc(where(t)) + '">' + esc(age && age !== 'now' ? age : 'now') + '</span></a></li>';
+  };
+  const n = waiting.length;
+  const head = n ? 'Needs you' : 'Finished';
+  return '<li class="grp queue" aria-label="' + esc(n ? n + (n === 1 ? ' shell needs' : ' shells need') + ' you' : done.length + ' finished') + '"><div class="gh"><span class="qh">' + head + '</span><span class="gm"><span class="cnt">' + (n || done.length) + '</span></span></div>' +
+    '<div class="gb"><ul data-q="1">' + waiting.concat(done).map(qrow).join('') + '</ul></div></li>';
+}
 function pinButton(id, name) {
   const pinned = prefs.pinned.includes(id);
   return '<button class="rpin tip-l" data-pin="' + esc(id) + '" aria-label="' + (pinned ? 'Unpin ' : 'Pin ') + esc(name) + '" data-tip="' + (pinned ? 'Unpin' : 'Pin') + '" title="">' + (pinned ? I.pinned : I.pin) + '</button>';
@@ -1889,7 +1922,7 @@ function paintSide(items, list) {
   gs = gs.map((g) => Object.assign(g, { rows: arrange(g.lead.concat(g.items.map((a) => ({ id: a.id, a }))), prefs.order[g.key]) }));
   if (state.repoFilter) { const fk = state.repoFilter === LOOSE ? '' : state.repoFilter; gs = gs.filter((g) => g.key === fk); }
   const pinGroup = pins.length ? groupHtml({ key: PINNED, repo: null, name: 'Pinned', tip: 'Shells, split views and exhibits you pinned', items: [], rows: pins }) : '';
-  const body = pinGroup + gs.map(groupHtml).join('');
+  const body = queueHtml() + pinGroup + gs.map(groupHtml).join('');
   list.innerHTML = body || '<li class="side-empty">' + (q ? 'Nothing matches.' : 'No shells or exhibits yet.') + '</li>';
 }
 function paintList() {
@@ -2096,7 +2129,7 @@ if (LIST) {
   /** Tell the viewer server which processes run in which shell, so exhibits can show an agent's pane (D41). Only on change. */
   let panesSaid = '';
   const reportPanes = (items) => {
-    const panes = items.map((t) => ({ pane: t.pane, title: t.title || '', pids: Array.isArray(t.pids) ? t.pids : [] }));
+    const panes = items.map((t) => ({ pane: t.pane, title: t.title || '', pids: Array.isArray(t.pids) ? t.pids : [], agent: t.agent && t.agent.name ? t.agent.name : undefined, status: t.status || undefined }));
     const said = JSON.stringify(panes);
     if (said === panesSaid) return;
     panesSaid = said;
@@ -5779,6 +5812,13 @@ function connect() {
   es.addEventListener('presence', (e) => { state.agents = JSON.parse(e.data).agents || []; paintAgent(); loadExAgents(); });
   es.addEventListener('changed', (e) => refresh(JSON.parse(e.data).ids));
   es.addEventListener('requests', () => nxLoad());
+  // The workbench's shells and their agents' states (the status bridge, D47); the sidebar has them from the app.
+  if (!LIST) es.addEventListener('workbench', (e) => {
+    const panes = (JSON.parse(e.data).panes || []).filter((p) => p && Number.isInteger(p.pane));
+    state.terms = panes.map((p) => ({ pane: p.pane, title: p.title || '', agent: p.agent ? { name: p.agent } : null, status: p.status || null }));
+    renderList();
+    if (cv.menu === 'agents') paintMenus();
+  });
   // Catch up when the tab comes back into view, in case an event was missed.
   document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh([]); });
 }

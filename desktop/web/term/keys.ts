@@ -27,7 +27,9 @@ export type Action =
   /** Hide or show the tab's exhibit panes (tty7's side-panel toggle). */
   | { do: 'toggleExhibits' }
   /** Show or hide the sidebar (D29). */
-  | { do: 'sidebar' };
+  | { do: 'sidebar' }
+  /** The next shell in the needs-you queue (D48). */
+  | { do: 'needsYou' };
 
 const mac = typeof navigator !== 'undefined' && /Mac/.test(navigator.platform);
 
@@ -67,6 +69,8 @@ export const ACTIONS: { name: string; label: string; action: Action; keys: strin
   { name: 'fontBigger', label: 'Bigger text', action: { do: 'font', delta: 1 }, keys: 'ctrl+=, ctrl+shift+=', mac: 'cmd+=, cmd+shift+=' },
   { name: 'fontSmaller', label: 'Smaller text', action: { do: 'font', delta: -1 }, keys: 'ctrl+-', mac: 'cmd+-' },
   { name: 'fontReset', label: 'Text size from settings', action: { do: 'font', delta: null }, keys: 'ctrl+0', mac: 'cmd+0' },
+  // Ours: the needs-you queue's next shell, the one waiting longest (D48).
+  { name: 'needsYou', label: 'Go to the shell that needs you', action: { do: 'needsYou' }, keys: 'ctrl+shift+j', mac: 'cmd+shift+j' },
   { name: 'sidebar', label: 'Hide or show the sidebar', action: { do: 'sidebar' }, keys: 'ctrl+shift+b', mac: 'cmd+shift+b' },
   // Ours, not tty7's: write the page's state to a file in the session dir (desktop/src/terminal.rs).
   { name: 'diagnose', label: 'Write diagnostics', action: { do: 'diagnose' }, keys: 'ctrl+shift+f12', mac: 'cmd+shift+f12' },

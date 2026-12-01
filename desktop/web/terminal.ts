@@ -380,6 +380,20 @@ function markActive() {
   markNeeds();
 }
 
+/** The needs-you queue's order (D48, as the sidebar draws it): shells waiting on the person,
+ * longest first, then unseen finishes. The next one after `from`, so the key walks the queue. */
+function needsYouNext(from: number | null): number | null {
+  const at = (l: Live) => l.status?.since ?? 0;
+  const waiting = live.filter((l) => l.status?.state === 'waiting').sort((a, b) => at(a) - at(b));
+  const done = live
+    .filter((l) => l.status?.state === 'done' && (l.status.turns ?? 0) > (seenTurns.get(l.pane) ?? l.status.turns ?? 0))
+    .sort((a, b) => at(a) - at(b));
+  const q = [...waiting, ...done].map((l) => l.pane);
+  if (!q.length) return null;
+  const i = from === null ? -1 : q.indexOf(from);
+  return q[(i + 1) % q.length];
+}
+
 /** An amber edge on a shell whose agent waits on the person (D46), unless they're already in it. */
 function markNeeds() {
   const waiting = new Set(live.filter((l) => l.status?.state === 'waiting').map((l) => l.pane));
@@ -777,6 +791,11 @@ function run(a: Action) {
       return toggleExhibits();
     case 'sidebar':
       return toggleSidebar();
+    case 'needsYou': {
+      const next = needsYouNext(L.active?.kind === 'term' ? L.active.pane : null);
+      if (next !== null) showTerminal(next);
+      return;
+    }
     case 'tab':
       return cycleTerminal(a.delta);
     case 'tabAt':

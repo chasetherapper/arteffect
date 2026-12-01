@@ -13,6 +13,38 @@ export interface WorkbenchPane {
   title: string;
   /** Every process in the pane while something other than its shell runs. */
   pids: number[];
+  /** The agent running in it, by name (from tty7's agent list), if any. */
+  agent?: string;
+  /** What that agent is doing, from its hooks (D44), as the sidebar shows it. */
+  status?: PaneStatus;
+}
+
+/** An agent's state in a pane: working, waiting on the person, a finished turn (unseen while
+ * the person hasn't had the pane on screen since), or idle; since when (ms); what it said. */
+export interface PaneStatus {
+  state: 'idle' | 'working' | 'waiting' | 'done';
+  since?: number;
+  message?: string;
+  unseen?: boolean;
+}
+
+const STATES = new Set(['idle', 'working', 'waiting', 'done']);
+
+function readStatus(v: unknown): PaneStatus | undefined {
+  if (!v || typeof v !== 'object') return undefined;
+  const { state, since, message, unseen } = v as Record<string, unknown>;
+  if (typeof state !== 'string' || !STATES.has(state)) return undefined;
+  return {
+    state: state as PaneStatus['state'],
+    ...(typeof since === 'number' && since > 0 ? { since } : {}),
+    ...(typeof message === 'string' && message ? { message: message.slice(0, 200) } : {}),
+    ...(unseen === true ? { unseen: true } : {}),
+  };
+}
+
+/** What anyone watching the viewer may see of the panes (the status bridge, D47): no processes. */
+export function publicPanes(panes: WorkbenchPane[]): Omit<WorkbenchPane, 'pids'>[] {
+  return panes.map(({ pids: _pids, ...rest }) => rest);
 }
 
 /** Keeps the panes from the sidebar's latest report; checks what a page sent. */
@@ -21,10 +53,17 @@ export function readPanes(body: unknown): WorkbenchPane[] | undefined {
   const out: WorkbenchPane[] = [];
   for (const p of (body as { panes: unknown[] }).panes.slice(0, 500)) {
     if (!p || typeof p !== 'object') continue;
-    const { pane, title, pids } = p as Record<string, unknown>;
+    const { pane, title, pids, agent, status } = p as Record<string, unknown>;
     if (!Number.isInteger(pane) || (pane as number) < 0) continue;
     const ok = Array.isArray(pids) ? pids.filter((x): x is number => Number.isInteger(x) && x > 1).slice(0, 2000) : [];
-    out.push({ pane: pane as number, title: typeof title === 'string' ? title.slice(0, 200) : '', pids: ok });
+    const st = readStatus(status);
+    out.push({
+      pane: pane as number,
+      title: typeof title === 'string' ? title.slice(0, 200) : '',
+      pids: ok,
+      ...(typeof agent === 'string' && agent ? { agent: agent.slice(0, 60) } : {}),
+      ...(st ? { status: st } : {}),
+    });
   }
   return out;
 }

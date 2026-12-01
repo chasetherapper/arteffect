@@ -51,7 +51,7 @@ import { KINDS } from '../kinds.js';
 import { listPlans, removeFrame, reshapeFrame, resumePlan, retryFrame, stopPlan } from '../plans.js';
 
 import { TailnetShare, tailnetAccess, type ShareDeps, type Tailnet } from '../tailscale.js';
-import { paneOf, readPanes, savePanes, type WorkbenchPane } from '../workbench.js';
+import { paneOf, publicPanes, readPanes, savePanes, type WorkbenchPane } from '../workbench.js';
 import { paneTouches } from '../pane-env.js';
 
 const INSPECT_VERSION = createHash('sha256').update(INSPECT_JS).digest('hex').slice(0, 12);
@@ -868,6 +868,14 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
   const workbenches: ServerResponse[] = [];
   /** The workbench's shells and the processes in each, from its sidebar (D41); none while no workbench is connected. */
   let workbenchPanes: WorkbenchPane[] = [];
+  /** The workbench's shells and their agents' states as last sent out (the status bridge, D47). */
+  let panesSaid = JSON.stringify({ panes: [] });
+  const tellPanes = () => {
+    const said = JSON.stringify({ panes: publicPanes(workbenchPanes) });
+    if (said === panesSaid) return;
+    panesSaid = said;
+    for (const c of clients) c.write(`event: workbench\ndata: ${said}\n\n`);
+  };
   const launchInApp = (spec: LaunchSpec, line: string, o?: { background?: boolean }): boolean => {
     const w = workbenches.at(-1);
     if (!w) return false;
@@ -1233,13 +1241,17 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
         res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive' });
         res.write(`event: hello\ndata: ${JSON.stringify({ boot: BOOT_ID })}\n\n`);
         res.write(`event: presence\ndata: ${JSON.stringify({ agents: agents() })}\n\n`);
+        if (workbenchPanes.length) res.write(`event: workbench\ndata: ${panesSaid}\n\n`);
         clients.add(res);
         if (url.searchParams.get('workbench') === '1') workbenches.push(res);
         req.on('close', () => {
           clients.delete(res);
           const i = workbenches.indexOf(res);
           if (i >= 0) workbenches.splice(i, 1);
-          if (!workbenches.length) savePanes((workbenchPanes = []));
+          if (!workbenches.length) {
+            savePanes((workbenchPanes = []));
+            tellPanes();
+          }
         });
         return;
       }
@@ -1343,6 +1355,7 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
       if (!panes) return json(res, 400, { error: 'panes is required' });
       workbenchPanes = panes;
       savePanes(panes); // for comment routing in agents' own processes (D43)
+      tellPanes();
       return json(res, 200, { ok: true });
     }
     // Load timings for a Board, kept on this machine only (`arteffect perf dump`).
