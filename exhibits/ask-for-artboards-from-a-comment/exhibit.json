@@ -1,0 +1,20 @@
+{
+  "specVersion": "0.1",
+  "id": "ask-for-artboards-from-a-comment-43cbda",
+  "name": "Ask for artboards from a comment",
+  "description": "Design exploration: comment on empty canvas space, an agent plans placeholder frames, its cursor drafts them, and each artboard pops in when ready. Playable prototypes, every state, copy, motion and the agent protocol.",
+  "type": "canvas",
+  "entry": "canvas.json",
+  "tags": [
+    "design",
+    "board",
+    "comments"
+  ],
+  "provenance": {
+    "updatedBy": {
+      "agent": "opencode",
+      "model": "google/gemini-4-neon",
+      "task": "Address feedback on state-new-slot: remove the center pill and make the hover slot more refined and polished"
+    }
+  }
+}

@@ -264,10 +264,11 @@ describe('viewer', () => {
     const id = (await ws.create({ name: 'Page', type: 'html', files: { 'index.html': '<h1>Hi</h1>' }, provenance: { agent: 'claude-code' } })).manifest.id;
     await noteRepo(id, ws.repoPath);
     await addComment(ws, id, { body: 'first', author: chase });
+    // The session ran on this profile; its hook inherits the variable.
+    process.env.CLAUDE_CONFIG_DIR = join(home.dir, 'claude');
     await claimFeedback(ws, { agent: 'claude-code', session: 'sess-42' });
     await addComment(ws, id, { body: 'Make it blue', author: chase });
     // Claude Code still has that session, in the folder it ran in.
-    process.env.CLAUDE_CONFIG_DIR = join(home.dir, 'claude');
     const dir = claudeProjectDirs(proj)[0];
     mkdirSync(dir, { recursive: true });
     writeFileSync(join(dir, 'sess-42.jsonl'), '{}\n');
@@ -284,9 +285,9 @@ describe('viewer', () => {
 
       const rc = await (await post(`/api/exhibits/${id}/reconnect`, {})).json();
       expect(rc.ok).toBe(true);
-      expect(rc.command).toMatch(/^cd .+ && claude --resume sess-42 'A comment is waiting on arteffect exhibit /);
-      expect(rc.spec).toMatchObject({ argv: ['claude', '--resume', 'sess-42', expect.stringContaining('A comment is waiting')], title: `Claude Code · ${id}`, exhibit: id, agent: 'claude-code' });
-      expect(shellLine(rc.spec.argv, rc.spec.cwd)).toBe(rc.command);
+      expect(rc.command).toMatch(/^cd .+ && CLAUDE_CONFIG_DIR=\S+ claude --resume sess-42 'A comment is waiting on arteffect exhibit /);
+      expect(rc.spec).toMatchObject({ argv: ['claude', '--resume', 'sess-42', expect.stringContaining('A comment is waiting')], title: `Claude Code · ${id}`, exhibit: id, agent: 'claude-code', env: { CLAUDE_CONFIG_DIR: expect.any(String) } });
+      expect(shellLine(rc.spec.argv, rc.spec.cwd, rc.spec.env)).toBe(rc.command);
 
       expect((await (await post(`/api/exhibits/${id}/watch`, { on: true })).json()).watching).toBe(true);
       const as = await (await post('/api/agent-settings', { wakeVisible: true })).json();

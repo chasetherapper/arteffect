@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Empty and caught up</title>
+<link rel="stylesheet" href="../kit/kit.css"><script src="../kit/kit.js"></script>
+<style>
+  body { background: var(--bg); }
+  .grid { position: absolute; inset: 24px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+  .p { border-radius: 14px; background: var(--panel); box-shadow: var(--isle); display: flex; flex-direction: column; overflow: hidden; }
+  .p .bar { height: 44px; padding: 0 16px; }
+  .p .lbl { position: absolute; }
+  .c { flex: 1; display: grid; place-items: center; text-align: center; padding: 28px; }
+  .c h3 { font-size: 16px; letter-spacing: -0.01em; margin: 16px 0 6px; font-weight: 600; }
+  .c p { color: var(--muted); margin: 0 auto; max-width: 300px; font-size: 13px; }
+  .term { margin: 18px auto 0; text-align: left; border-radius: 10px; background: var(--ghost); box-shadow: 0 0 0 1px var(--line); padding: 10px 12px; font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 11.5px; color: var(--soft); max-width: 320px; white-space: pre-wrap; }
+  .orb { width: 64px; height: 64px; margin: 0 auto; border-radius: 20px; display: grid; place-items: center; background: var(--tint); color: var(--faint); }
+  .orb svg { width: 28px; height: 28px; }
+  .orb.done { background: var(--add); color: var(--add-fg); }
+  .working { margin: 20px auto 0; display: grid; gap: 8px; width: 300px; text-align: left; }
+  .working .r { display: flex; align-items: center; gap: 9px; padding: 8px 10px; border-radius: 10px; box-shadow: 0 0 0 1px var(--line); font-size: 12.5px; }
+  .working .shim { width: 34px; height: 6px; border-radius: 3px; margin-left: auto; }
+  .cap { padding: 10px 16px; border-top: 1px solid var(--line); font-size: 11.5px; color: var(--faint); }
+  .it { display: grid; grid-template-columns: 22px 1fr; gap: 12px; padding: 14px 16px; border-bottom: 1px solid var(--line); text-align: left; }
+</style></head>
+<body><div class="grid" id="g"></div>
+<script>
+  document.getElementById('g').innerHTML = `
+  <div class="p"><div class="bar"><h1>Review</h1></div>
+    <div class="c"><div><div class="orb">${K.ICON.inbox}</div><h3>Nothing to review yet</h3><p>When an agent finishes something and wants your eyes on it, it shows up here. You decide when.</p>
+      <div class="term">Ask your agent to use it:
+<span style="color:var(--fg)">"When you're done, request a review
+with arteffect."</span></div></div></div>
+    <div class="cap">First run</div></div>
+
+  <div class="p"><div class="bar"><h1>Review</h1></div>
+    <div class="c"><div><div class="orb done">${K.ICON.check}</div><h3>You're all caught up</h3><p>Nobody is waiting on you. Your next review is at 4:00 PM.</p>
+      <div class="working">
+        <div class="r">${K.av('claude', 'sm')}<span>Claude Code · <span class="muted">Checkout, payment</span></span><span class="shim"></span></div>
+        <div class="r">${K.av('cursor', 'sm')}<span>Cursor · <span class="muted">Onboarding, final art</span></span><span class="shim"></span></div>
+      </div></div></div>
+    <div class="cap">Caught up, agents still working</div></div>
+
+  <div class="p"><div class="bar"><h1>Review</h1><span class="grow"></span><span class="seg"><button aria-pressed="true">Answered</button></span></div>
+    <div style="flex:1">
+      <div class="it">${K.av('codex')}<div><div style="font-weight:600">Agents menu, owner picker</div><div class="faint" style="font-size:12px">You approved · 12m ago</div>
+        <div class="row" style="margin-top:8px;font-size:12.5px;color:var(--soft)"><span style="width:6px;height:6px;border-radius:50%;background:var(--done)"></span>Waiting for Codex to pick it up<span class="grow"></span><button class="btn sm">Reconnect</button></div></div></div>
+      <div class="it">${K.av('claude')}<div><div style="font-weight:600">Checkout, shipping step</div><div class="faint" style="font-size:12px">You approved with 2 answers · 1h ago</div>
+        <div class="row" style="margin-top:8px;font-size:12.5px;color:var(--soft)"><span class="live" style="width:6px;height:6px;box-shadow:none"></span>Claude Code is working on it</div></div></div>
+      <div class="it">${K.av('opencode')}<div><div style="font-weight:600">README hero screenshot</div><div class="faint" style="font-size:12px">You replied · Yesterday</div>
+        <div class="row" style="margin-top:8px;font-size:12.5px;color:var(--soft)">${K.ICON.done.replace('<svg', '<svg width="14" height="14" style="color:var(--live)"')}Done in v3</div></div></div>
+    </div>
+    <div class="cap">Answered: what happened next</div></div>`;
+</script>
+</body></html>

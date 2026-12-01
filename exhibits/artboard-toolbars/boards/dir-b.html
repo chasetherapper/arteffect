@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>B · Floating island</title>
+<link rel="stylesheet" href="../kit/tb.css"><script src="../kit/tb.js"></script>
+<style>
+  .wrap { position: absolute; inset: 0; padding: 32px 36px; }
+  .notes { width: 1080px; margin-bottom: 18px; }
+  .notes .cols { display: flex; gap: 40px; }
+  .notes .cols > div { flex: 1; }
+  .notes h3 { margin-top: 12px; }
+</style></head>
+<body class="paper"><div class="wrap">
+  <div class="notes">
+    <span class="pill">Direction</span>
+    <h2 style="margin-top:10px">B · Floating island</h2>
+    <p class="lede" style="margin-bottom:4px">A small island, like the viewer's own toolbars, floats over the board's top right corner on hover.</p>
+    <div class="cols"><div><h3>Good</h3><ul><li>Matches the floating islands in the rest of the viewer.</li><li>Bigger targets; reads clearly as controls.</li><li>Name row stays exactly as it is today.</li></ul></div><div><h3>Costs</h3><ul><li>Covers the board's own top right corner, often where its nav or buttons are, and comment pins land under it.</li><li>Pops in and out over content, which is busier on a page of many boards.</li></ul></div></div>
+  </div>
+  <div class="cap">Hover a board, light viewer</div><div id="l" style="margin-bottom:18px"></div>
+  <div class="cap">Dark viewer</div><div id="d"></div>
+</div>
+<script>
+  TB.canvas(document.getElementById('l'), { dir: 'b', theme: 'lt', w: 1180, h: 400, boards: TB.demo(40, 54, 340, 310, 40, { a: { force: true } }) });
+  TB.canvas(document.getElementById('d'), { dir: 'b', theme: 'dk', w: 1180, h: 400, boards: TB.demo(40, 54, 340, 310, 40, { b: { force: true, state: { dark: true } } }) });
+</script></body></html>

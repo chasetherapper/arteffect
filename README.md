@@ -207,6 +207,7 @@ The CLI covers everything the MCP tools do, so any agent with a shell can make e
 ```sh
 arteffect setup | doctor                # Connect your agents and check them
 arteffect dev [--port 4400]             # Open the viewer
+arteffect dev --tailscale               # ...and reach it from your other devices over your tailnet
 arteffect kinds ["what you're making"]  # Find the right kind of exhibit
 arteffect create --name <n> <files>...  # Make an exhibit from local files
 arteffect edit | write | set <id> ...   # Edit, replace files, or change the manifest (--base v for conflicts)
@@ -218,7 +219,10 @@ arteffect tail                          # Print comments, replies, and saves as 
 arteffect watch enable | disable | status   # Wake stopped agents on new comments
 arteffect hooks install                 # Add comment hooks to this repo's agents
 arteffect history share | unshare       # Push the repo's exhibit history with the repo
+arteffect perf dump | clear             # Board load timings, kept on this machine only
 ```
+
+Turn on **Settings > Sharing > Share on your tailnet** (or start with `arteffect dev --tailscale`) and the viewer runs `tailscale serve` so the viewer answers at `https://<this-computer>.<tailnet>.ts.net` (exhibits on port 8443). It only lets in your own tailnet login, from the `Tailscale-User-Login` header Serve adds; name others with `--allow login` or `"tailscale": {"allow": [...]}` in the config. The switch takes effect without a restart and is remembered for the next start (`"tailscale": {"enabled": true}`); it can only be changed from the computer running the viewer. Stopping the viewer stops the serve. The tailnet needs MagicDNS and HTTPS certificates turned on.
 
 Errors say what went wrong and the commands that fix it; with `--json` they're one JSON line on stderr. Reason codes are in [docs/errors.md](docs/errors.md).
 
@@ -270,6 +274,8 @@ npm run dev -- --no-dmabuf                           # Linux: try a WebKitGTK re
 UPDATE_SCHEMA=1 npx vitest run test/schema.test.ts   # regenerate the JSON Schema
 npm pack && npm run smoke:pack -- arteffect-*.tgz    # install the tarball in an empty folder and check it
 ```
+
+The website and docs live in [`website/`](website/README.md) (Astro, static).
 
 </details>
 

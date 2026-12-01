@@ -51,8 +51,10 @@ const CAN: Record<keyof Capabilities, string> = {
   handEdit: 'edit it by hand in the viewer',
   interactive: 'click through it (scripts run)',
   elementComments: 'comment on one element',
+  regionComments: 'pin a comment to a spot or a box (with a snapshot of it for agents)',
   pages: 'move between pages',
   text: 'be written as text with the exhibit tools',
+  present: 'present it full screen',
 };
 
 const KIND_TEXT: Record<ExhibitKind, Pick<KindEntry, 'intents' | 'useWhen' | 'avoidWhen'>> = {
@@ -76,6 +78,11 @@ const KIND_TEXT: Record<ExhibitKind, Pick<KindEntry, 'intents' | 'useWhen' | 'av
     useWhen: ['People compare several screens or options side by side', 'People click through a flow of screens'],
     avoidWhen: ['There is one screen and nothing to compare (Page)'],
   },
+  deck: {
+    intents: ['slides', 'slide', 'deck', 'slide deck', 'presentation', 'present', 'presenting', 'keynote', 'powerpoint', 'pitch', 'talk', 'readout'],
+    useWhen: ['People step through it one slide at a time, or present it to a room', 'A review, plan, readout or pitch in a few big points'],
+    avoidWhen: ['People read it top to bottom at their own pace (Page)', 'People compare screens side by side (Board)'],
+  },
 };
 
 const kindEntry = (k: ExhibitKind): KindEntry => ({
@@ -87,7 +94,7 @@ const kindEntry = (k: ExhibitKind): KindEntry => ({
   formats: formatsOf(k).map((f) => ({
     format: f,
     label: FORMAT_INFO[f].label,
-    files: f === 'canvas' ? 'canvas.json' : FORMAT_INFO[f].extensions.map((e) => '.' + e).join(' '),
+    files: f === 'canvas' ? 'canvas.json' : f === 'slides' ? 'slides.md slides.html' : FORMAT_INFO[f].extensions.map((e) => '.' + e).join(' '),
     can: (Object.keys(CAN) as (keyof Capabilities)[]).filter((c) => FORMAT_INFO[f].capabilities[c]).map((c) => CAN[c]),
   })),
   guides: GUIDES.filter((g) => g.kind === k).map((g) => g.id),
@@ -258,6 +265,7 @@ export const GUIDES: Guide[] = [
       'Write each option as its own HTML file under boards/.',
       'List them in canvas.json as artboards in a row, each with "mode": "static".',
       'To iterate, add a new artboard and file at x + width + 80 instead of overwriting, so people can compare.',
+      'To let people see a static board in light and dark, add "controls": ["theme"] to it instead of drawing both.',
     ],
     rules: [
       'A static artboard is a picture of a screen: its own scripts don\'t run, and clicks pin comments instead of pressing buttons.',
@@ -278,23 +286,60 @@ export const GUIDES: Guide[] = [
     kind: 'board',
     format: 'canvas',
     summary: 'Interactive artboards people click through: a flow of live screens that link to each other.',
-    intents: ['prototype', 'click through', 'clickable', 'flow', 'user flow', 'onboarding', 'signup', 'checkout', 'journey', 'interactive', 'live', 'navigate', 'wizard', 'screens'],
+    intents: ['prototype', 'click through', 'clickable', 'flow', 'user flow', 'onboarding', 'signup', 'checkout', 'journey', 'interactive', 'live', 'navigate', 'wizard', 'screens', 'animation', 'animated', 'replay', 'dark mode', 'controls'],
     useWhen: ['People walk through a flow screen by screen', 'Hover, state or animation matters'],
     avoidWhen: ['One screen that changes with state (web-page: a small app)', 'Options to compare, not a flow (mockups)'],
     steps: [
       'Write one HTML file per screen under boards/.',
       'List them in canvas.json as artboards; "mode": "interactive" is the default.',
+      'Whether a board counts as interactive (the pointer mark, the Interact button, the Interact tool) depends on its content: the viewer looks for buttons, fields and links people can use. Don\'t set "interactive" by default. Set "interactive": true only when clicks are handled from script with nothing button-like on screen (a canvas game), and false for a board whose links are incidental. Controls alone don\'t make a board interactive: a chart with Replay and Shuffle is not.',
       'Link screens with <a href="b.html"> (another board\'s file) or href="#board:<id>"; in the Play tool the canvas moves there.',
+      'Don\'t build Replay, Pause or dark mode buttons into a board. Declare them: "controls": ["replay", "pause", "theme"] on the artboard (or on the page for all its boards). The viewer draws them above the board and they need no code: replay reloads it, pause freezes CSS animations and video, theme flips its prefers-color-scheme styles and sets data-theme on <html>.',
+      'For the board\'s own helpers, add {"id": "next", "label": "Next step", "icon": "arrow-right"} (a button), with "toggle": true (on/off) or "options": ["Monthly", "Yearly"] (a choice), and handle them in the board: window.arteffectControls = { next() {...}, billing(v) {...} }. window.arteffect.set("next", { disabled: true }) greys one out.',
     ],
-    rules: ['Scripts run inside each board, sandboxed, with no network unless listed.', 'Every artboard file must exist; artboard ids are unique across the board.'],
+    rules: [
+      'Scripts run inside each board, sandboxed, with no network unless listed.',
+      'Every artboard file must exist; artboard ids are unique across the board.',
+      'Give inline <svg> icons a width and height (or CSS size): unsized, they fill the whole width.',
+      'Control icons: replay, play, pause, sun, moon, arrow-right, arrow-left, arrow-up, arrow-down, shuffle, grid, eye, layers, maximize, reset, plus, minus, check, star, refresh, list, type, image, zap. Without an icon the label shows. Up to 5 show; the rest fold into More. Expand is added to every board on its own, and Interact to boards whose content people use.',
+    ],
     example: {
       files: {
-        'canvas.json': JSON.stringify({ pages: [{ id: 'main', name: 'Signup', artboards: [board('start', 'Start', 'boards/start.html', 0, 'interactive'), board('done', 'Done', 'boards/done.html', 720, 'interactive')] }] }, null, 2) + '\n',
+        'canvas.json': JSON.stringify({ pages: [{ id: 'main', name: 'Signup', artboards: [{ ...board('start', 'Start', 'boards/start.html', 0, 'interactive'), controls: ['replay', 'theme'] }, board('done', 'Done', 'boards/done.html', 720, 'interactive')] }] }, null, 2) + '\n',
         'boards/start.html': '<!doctype html><body style="font:16px system-ui;padding:2rem"><h1>Create account</h1><a href="#board:done">Continue</a></body>\n',
         'boards/done.html': '<!doctype html><body style="font:16px system-ui;padding:2rem"><h1>You\'re in</h1><a href="start.html">Back</a></body>\n',
       },
     },
     related: ['mockups', 'web-page'],
+  },
+  {
+    id: 'deck',
+    title: 'Slide deck',
+    kind: 'deck',
+    format: 'slides',
+    summary: 'Slides in one file (slides.md or slides.html) that people step through, present full screen and export to PDF.',
+    intents: ['slides', 'slide deck', 'deck', 'presentation', 'present', 'keynote', 'powerpoint', 'pitch', 'talk', 'readout', 'review deck', 'all hands'],
+    useWhen: ['A review, plan, readout or pitch shown one point at a time', 'Someone will present it to people'],
+    avoidWhen: ['A long text people read at their own pace (document)', 'Several screens to compare (mockups)'],
+    steps: [
+      'Write slides.md: Markdown, with a line of --- between slides. A line starting "Note:" begins that slide\'s speaker notes.',
+      'Or write slides.html when you want your own design: one top-level <section> per slide, notes in <aside class="notes">.',
+      'Create it with exhibit_create, or `arteffect create --name <n> slides.md`.',
+    ],
+    rules: [
+      'Every slide is laid out at 1920 x 1080 and scaled to fit, so size text for that: 40-64px headings, 28-36px body. Never let a slide scroll.',
+      'Keep a slide to one idea: a title and up to five short points, one big number, one chart, or one quote.',
+      'In Markdown, put layout hints in a comment at the top of a slide: <!-- .title --> (cover), <!-- .ink --> (dark), <!-- .big --> (one big number), <!-- .center -->. Images and charts are files next to the entry.',
+      'A theme.css next to slides.md loads after the default theme, so it only needs what you change (section, h1, h2, .ink, --accent).',
+      'In slides.html style section, not body > section, and give each slide its own layout; scripts run sandboxed.',
+      'Comments carry the slide number (anchor page "3" is the third slide) and, when pinned, the element\'s selector.',
+    ],
+    example: {
+      files: {
+        'slides.md': '<!-- .title .ink -->\n# Launch review\n\nWhat shipped, what we learned\n\n---\n\n## Four things today\n\n1. What shipped\n2. Load time\n3. Usage\n4. What\'s next\n\nNote: Keep this quick.\n\n---\n\n<!-- .big -->\n## Boards open 33x faster\n\n**1.8s**\n\nwas 59s for 36 boards\n',
+      },
+    },
+    related: ['document', 'web-page'],
   },
 ];
 

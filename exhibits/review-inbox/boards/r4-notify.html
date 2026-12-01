@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Notifications and digest</title>
+<link rel="stylesheet" href="../kit/kit.css"><script src="../kit/kit.js"></script>
+<style>
+  body { background: var(--bg); }
+  .desk { position: absolute; left: 24px; top: 24px; width: 820px; bottom: 24px; border-radius: 14px; overflow: hidden; background: linear-gradient(160deg, #c9cbe8 0%, #e8dfd6 55%, #d9e4dc 100%); box-shadow: var(--isle); }
+  @media (prefers-color-scheme: dark) { .desk { background: linear-gradient(160deg, #23253a 0%, #2a2420 55%, #1e2a23 100%); } }
+  .mbar { height: 26px; display: flex; align-items: center; gap: 14px; padding: 0 12px; background: rgb(255 255 255 / 40%); -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); font-size: 12px; font-weight: 500; color: #1f1f1e; }
+  @media (prefers-color-scheme: dark) { .mbar { background: rgb(0 0 0 / 30%); color: #ececea; } }
+  .extra { display: inline-flex; align-items: center; gap: 5px; height: 20px; padding: 0 6px; border-radius: 5px; }
+  .extra.open { background: rgb(0 0 0 / 12%); }
+  .extra .n { min-width: 15px; height: 15px; border-radius: 8px; background: #1f1f1e; color: #fff; font-size: 10px; display: grid; place-items: center; padding: 0 4px; }
+  .glass { border-radius: 16px; background: rgb(246 246 244 / 82%); -webkit-backdrop-filter: blur(30px) saturate(1.6); backdrop-filter: blur(30px) saturate(1.6); box-shadow: 0 0 0 0.5px rgb(0 0 0 / 12%), 0 10px 30px rgb(0 0 0 / 18%); color: #1f1f1e; }
+  @media (prefers-color-scheme: dark) { .glass { background: rgb(40 40 38 / 82%); color: #ececea; box-shadow: 0 0 0 0.5px rgb(255 255 255 / 12%), 0 10px 30px rgb(0 0 0 / 50%); } }
+  .ban { position: absolute; right: 12px; width: 356px; padding: 12px 14px; animation: rise 420ms var(--move); transition: height 320ms var(--move), opacity 260ms; }
+  .ban .app { display: flex; align-items: center; gap: 7px; font-size: 11.5px; opacity: .7; }
+  .ban .app i { width: 15px; height: 15px; border-radius: 4px; background: #1f1f1e; display: inline-block; }
+  .ban .t { font-weight: 600; font-size: 13px; margin-top: 6px; display: flex; align-items: center; gap: 7px; }
+  .ban .m { font-size: 13px; margin-top: 2px; opacity: .85; }
+  .ban .acts { display: flex; gap: 6px; margin-top: 10px; }
+  .ban .acts button { flex: 1; height: 28px; border: 0; border-radius: 8px; background: rgb(0 0 0 / 7%); font-size: 12.5px; font-weight: 500; }
+  .ban .acts button:hover { background: rgb(0 0 0 / 12%); }
+  @media (prefers-color-scheme: dark) { .ban .acts button { background: rgb(255 255 255 / 9%); } .ban .acts button:hover { background: rgb(255 255 255 / 15%); } }
+  .drop { position: absolute; right: 120px; top: 30px; width: 320px; padding: 6px; }
+  .drop .h { display: flex; align-items: center; padding: 8px 10px 6px; font-size: 12px; font-weight: 600; }
+  .drop .r { display: flex; gap: 9px; align-items: center; padding: 7px 10px; border-radius: 9px; font-size: 12.5px; }
+  .drop .r:hover { background: rgb(0 0 0 / 6%); }
+  .drop .r .x { font-size: 11.5px; opacity: .6; }
+  .drop .f { display: flex; gap: 6px; padding: 6px; border-top: 0.5px solid rgb(0 0 0 / 10%); margin-top: 4px; }
+  .side { position: absolute; left: 868px; top: 24px; width: 388px; bottom: 24px; display: grid; grid-template-rows: auto 1fr; gap: 16px; }
+  .side > * { min-width: 0; }
+  .digest { border-radius: 14px; background: var(--panel); box-shadow: var(--isle); padding: 20px; }
+  .digest h3 { margin: 6px 0 2px; font-size: 18px; letter-spacing: -0.012em; }
+  .digest .r { display: flex; gap: 10px; align-items: center; padding: 8px 0; border-top: 1px solid var(--line); font-size: 12.5px; }
+  .phone { justify-self: center; width: 220px; height: 330px; border-radius: 36px; background: linear-gradient(170deg, #2b2d4a, #463a33); padding: 46px 12px 12px; box-shadow: 0 0 0 6px #1a1a19, var(--pop); position: relative; }
+  .phone .clock { text-align: center; color: #fff; font-size: 38px; font-weight: 300; letter-spacing: -0.02em; margin-bottom: 14px; }
+  .phone .ban { position: static; width: auto; padding: 10px 12px; }
+  .phone .soon { position: absolute; left: 0; right: 0; bottom: -26px; text-align: center; font-size: 11.5px; color: var(--faint); }
+</style></head>
+<body>
+<div class="desk">
+  <div class="mbar"><span></span>Finder<span style="font-weight:400">File</span><span style="font-weight:400">Edit</span><span class="grow"></span><span class="extra open" id="extra"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M2 9.5 3.6 3.4a1 1 0 0 1 1-.9h6.8a1 1 0 0 1 1 .9L14 9.5V12a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 2 12z"/></svg><span class="n">6</span></span><span style="font-weight:400">Thu 3:58 PM</span></div>
+  <div class="glass drop" id="drop"></div>
+  <div id="bans"></div>
+</div>
+<div class="side">
+  <div class="digest" id="digest"></div>
+  <div style="display:grid;place-items:center"><div class="phone"><div class="clock">3:58</div><div class="glass ban" id="pban"></div><div class="soon">Mobile, later</div></div></div>
+</div>
+<script>
+  const $ = (id) => document.getElementById(id);
+  const it = K.ITEMS[0], cx = K.ITEMS[1];
+  $('drop').innerHTML = `<div class="h">Review<span class="grow"></span><span style="font-weight:400;opacity:.6">6 asks</span></div>
+    ${K.ITEMS.slice(0, 4).map((x) => `<div class="r">${K.av(x.agent, 'sm')}<div class="grow"><div class="ell">${x.title}</div><div class="x">${K.AGENTS[x.agent].name} · ${x.urgency === 'blocking' ? 'waiting on you' : x.due.toLowerCase()}</div></div></div>`).join('')}
+    <div class="f"><button class="btn sm pri" style="flex:1;justify-content:center">Start review</button><button class="btn sm" style="flex:1;justify-content:center">Open Review</button></div>`;
+  function banner(x, top, kind) {
+    const A = K.AGENTS[x.agent];
+    const q = x.questions[0];
+    const acts = kind === 'choice' ? q.options.map((o) => `<button>${o}</button>`).join('') : `<button>Approve</button><button>Open</button>`;
+    return `<div class="glass ban" style="top:${top}px" data-agent="${x.agent}"><div class="app"><i></i>arteffect · now</div>
+      <div class="t">${K.av(x.agent, 'sm')}${A.name} is waiting on you</div><div class="m">${kind === 'choice' ? q.text : x.ask}</div><div class="acts">${acts}</div></div>`;
+  }
+  $('bans').innerHTML = banner(it, 330, 'choice') + banner(cx, 480, 'proposal');
+  $('bans').querySelectorAll('.ban').forEach((b) => b.querySelectorAll('button').forEach((btn) => btn.onclick = () => {
+    const A = K.AGENTS[b.dataset.agent];
+    b.innerHTML = `<div class="app"><i></i>arteffect</div><div class="t">${K.av(b.dataset.agent, 'sm')}Sent “${btn.textContent}” to ${A.name}</div><div class="m">It's back at work.</div>`;
+    setTimeout(() => { b.style.opacity = 0; }, 1600);
+  }));
+  $('extra').onclick = () => { const d = $('drop'); d.style.display = d.style.display === 'none' ? '' : 'none'; $('extra').classList.toggle('open'); };
+  $('digest').innerHTML = `<div class="faint" style="font-size:12px">Your 4:00 PM review</div><h3>5 asks, about 7 minutes</h3><div class="muted" style="font-size:12.5px;margin-bottom:12px">From 3 agents across storefront, mobile and analytics. Nothing is blocked.</div>
+    ${K.ITEMS.slice(2).map((x) => `<div class="r">${K.thumb(x.thumb, 54, 34)}<div class="grow"><div class="ell" style="font-weight:500">${x.title}</div><div class="faint ell" style="font-size:12px">${K.AGENTS[x.agent].name} · ${x.ask}</div></div></div>`).join('')}
+    <div class="row" style="margin-top:12px"><button class="btn pri">${K.ICON.play}Start review</button><button class="btn ghost">Push to tomorrow</button></div>`;
+  $('pban').innerHTML = `<div class="app" style="color:inherit"><i></i>arteffect · now</div><div class="t">${K.av('claude', 'sm')}Claude Code is waiting on you</div><div class="m">Which primary button?</div>`;
+</script>
+</body></html>

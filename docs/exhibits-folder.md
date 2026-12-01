@@ -101,6 +101,20 @@ merge commit. Comment threads from both sides are combined. File contents are ne
 for each exhibit, the merged tree keeps whichever side matches the files in `exhibits/` now
 (they arrive with the branch), and both sides' saves stay in History to compare or restore.
 
+**Comments on the branch: `exhibits/.comments/<id>.json`.** An agent that can push only
+its branch (a cloud or CI session) can't push the history ref, so its comments would never
+reach anyone. In those sessions (`CLAUDE_CODE_REMOTE`, `GITHUB_ACTIONS` or `CODESPACES` set,
+or `ARTEFFECT_COMMENTS_ON_BRANCH=1`, or `"commentsOnBranch": true` in the config) every
+comment change also writes the exhibit's threads to `exhibits/.comments/<id>.json`
+(`{"exhibit": id, "threads": [...]}`, the same thread format as below), which the agent
+commits with its branch. `arteffect history export [id]` writes the files by hand.
+Whichever clone opens the repo next folds each file into its own history ref, combining
+threads as for two clones. Each version of a file is brought in once (its hash is kept in
+the git dir, in `arteffect-branch-comments.json`), so a thread resolved afterwards stays
+resolved until the file changes again. A thread started on a save that clone doesn't have
+points at its latest save of the exhibit. Folders in `exhibits/` that start with a dot are
+never exhibits.
+
 ## Comment threads: `comments/<id>.json`
 
 `{"threads": [...]}`, oldest first. Every field below except `id`, `status`, `version`,

@@ -312,6 +312,17 @@ export function checkThreads(raw: unknown, report: Report, ctx: ThreadContext = 
       else {
         for (const f of ['x', 'y']) if (a[f] !== undefined && (typeof a[f] !== 'number' || !Number.isFinite(a[f]))) err(`anchor.${f}`, 'must be a number (a fraction of the width or height)');
         if (a.element !== undefined && (!isObj(a.element) || typeof a.element.selector !== 'string')) err('anchor.element', 'must be an object with a "selector"');
+        if (a.region !== undefined) {
+          const r = a.region;
+          const fr = (v: unknown) => typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 1;
+          if (!isObj(r)) err('anchor.region', 'must be an object');
+          else {
+            for (const f of ['x', 'y']) if (!fr(r[f])) err(`anchor.region.${f}`, 'must be a number from 0 to 1 (a fraction of the image or page)');
+            for (const f of ['w', 'h']) if (r[f] !== undefined && !fr(r[f])) err(`anchor.region.${f}`, 'must be a number from 0 to 1 (a fraction of the image or page)');
+            if (r.page !== undefined && !(Number.isInteger(r.page) && (r.page as number) >= 1)) err('anchor.region.page', 'must be a page number, counted from 1');
+            if (r.snapshot !== undefined && typeof r.snapshot !== 'string') err('anchor.region.snapshot', 'must be a file path');
+          }
+        }
       }
     }
 

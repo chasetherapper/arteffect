@@ -1,0 +1,500 @@
+/**
+ * "What do you want to create?": making a new exhibit from the viewer (design: exhibits/new-exhibit, direction A).
+ *
+ * The person describes it (an @Kind calls out the kind), picks the folder and the agent, and presses
+ * Enter. The server starts that agent in a new terminal window with the prompt; the sidebar shows the
+ * request at once, the card shows how far the agent has got (from real signals: started, connected,
+ * created, saved again, finished), and the first time the finished exhibit is opened it is revealed
+ * with the planned-artboard glow. See src/requests.ts.
+ *
+ * This code runs inside the viewer's page script, so it uses the app's globals ($, state, prefs, api,
+ * post, toast, esc, LOGO, TYPE_ICON, renderList, select...). It is a String.raw template, so regexes
+ * keep their backslashes; it must never contain a dollar sign followed by a brace.
+ */
+
+export const NEW_CSS = /* css */ `
+  .sact.nx-newb { margin-bottom: 2px; }
+  ul.list a .nx-st { position: absolute; right: 12px; top: 50%; margin-top: -6px; width: 12px; height: 12px; display: flex; align-items: center; justify-content: center; transition: opacity 140ms var(--fade), transform 200ms var(--move); }
+  ul.list a .nx-st.spin { border-radius: 50%; border: 1.6px solid var(--tint2); border-top-color: var(--soft); animation: nx-spin .8s linear infinite; }
+  ul.list a .nx-st.dot::after { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); animation: nx-dotin 420ms var(--spring) both; }
+  ul.list a:has(.nx-st) .name { margin-right: 34px; }
+  ul.list a:hover .nx-st { opacity: 0; transform: scale(.6); }
+  ul.list a.nx-pending .rpin { display: none; }
+  ul.list a.nx-pending:hover .nx-st { opacity: 1; transform: none; }
+  @keyframes nx-spin { to { transform: rotate(360deg); } }
+  @keyframes nx-dotin { from { transform: scale(0); opacity: 0; } 55% { transform: scale(1.35); opacity: 1; } }
+
+  /* the dialog */
+  .nx-bg { position: fixed; inset: 0; z-index: 50; display: flex; align-items: flex-start; justify-content: center; padding: 13vh 16px 16px; background: rgb(0 0 0 / 16%); animation: nx-fade 160ms var(--fade); }
+  @keyframes nx-fade { from { opacity: 0; } }
+  .nx-dlg { width: min(600px, 100%); padding: 6px 18px 14px; border-radius: 16px; background: var(--panel); color: var(--fg); box-shadow: var(--pop); animation: nx-pop 220ms var(--move); }
+  @keyframes nx-pop { from { opacity: 0; transform: translateY(6px) scale(.985); } }
+  .nx-dh { display: flex; align-items: center; gap: 12px; height: 50px; }
+  .nx-dh b { flex: 1; font-size: 15px; font-weight: 600; letter-spacing: -0.01em; }
+  .nx-x { all: unset; box-sizing: border-box; width: 30px; height: 30px; border-radius: 8px; color: var(--muted); display: inline-flex; align-items: center; justify-content: center; }
+  .nx-x:hover { background: var(--row-hover); color: var(--fg); }
+  .nx-x:focus-visible { box-shadow: 0 0 0 1.5px var(--accent); }
+
+  /* the composer: prompt with @Kind chips drawn on a layer behind the textarea, send inside the box */
+  .nx-comp { position: relative; border-radius: 12px; background: var(--panel); box-shadow: inset 0 0 0 1px var(--sep); padding: 10px 10px 8px 14px; transition: box-shadow 160ms var(--fade); }
+  .nx-comp:focus-within { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 55%, var(--sep)), 0 0 0 3px color-mix(in srgb, var(--accent) 14%, transparent); }
+  .nx-ta { position: relative; }
+  .nx-ta textarea, .nx-hl { font-family: inherit; font-size: 14.5px; line-height: 1.5; letter-spacing: normal; padding: 2px 0 8px; margin: 0; border: 0; }
+  .nx-ta textarea { position: relative; display: block; width: 100%; resize: none; outline: 0; background: none; color: transparent; caret-color: var(--fg); }
+  .nx-ta textarea::placeholder { color: var(--faint); }
+  .nx-ta textarea::selection { background: color-mix(in srgb, var(--accent) 22%, transparent); color: transparent; }
+  .nx-hl { position: absolute; inset: 0; white-space: pre-wrap; overflow-wrap: break-word; color: var(--fg); pointer-events: none; overflow: hidden; }
+  .nx-chip { color: var(--accent); background: var(--accent-soft); border-radius: 5px; box-shadow: 0 0 0 2px var(--accent-soft); }
+  .nx-send { display: flex; justify-content: flex-end; }
+  .nx-go { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; border-radius: 8px; background: var(--ink); color: var(--on-ink); transition: opacity 160ms var(--fade); }
+  .nx-go:disabled { opacity: .28; }
+  .nx-go:focus-visible { box-shadow: 0 0 0 2px var(--panel), 0 0 0 3.5px var(--accent); }
+  .nx-opts { display: flex; align-items: center; gap: 2px; margin: 8px 0 0 4px; }
+  .nx-ddw { position: relative; display: inline-flex; }
+  .nx-pill { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 6px; border-radius: 8px; color: var(--muted); font-size: 12.5px; font-weight: 500; white-space: nowrap; transition: background-color 120ms var(--fade), color 120ms var(--fade); }
+  .nx-pill > svg:last-child { opacity: 0; margin-left: -2px; color: var(--faint); transition: opacity 120ms var(--fade); }
+  .nx-pill:hover, .nx-pill[aria-expanded="true"], .nx-pill:focus-visible { background: var(--tint); color: var(--fg); }
+  .nx-pill:hover > svg:last-child, .nx-pill[aria-expanded="true"] > svg:last-child, .nx-pill:focus-visible > svg:last-child { opacity: 1; }
+  .nx-pill .nx-lg, .nx-dd .nx-lg { width: 14px; height: 14px; display: inline-flex; }
+  .nx-pill .nx-lg img, .nx-dd .nx-lg img, .nx-pill .nx-lg svg { width: 14px; height: 14px; }
+  .nx-pill .ti svg { width: 14px; height: 14px; }
+  .nx-dd { position: absolute; z-index: 5; left: 0; top: calc(100% + 6px); min-width: 200px; max-width: 300px; padding: 5px; border-radius: 12px; background: var(--panel); box-shadow: var(--pop); animation: nx-pop 160ms var(--move); }
+  .nx-dd button { all: unset; box-sizing: border-box; width: 100%; display: flex; align-items: center; gap: 10px; min-height: 34px; padding: 6px 10px; border-radius: 8px; color: var(--fg); font-size: 13.5px; }
+  .nx-dd button:hover, .nx-dd button.on { background: var(--row-hover); }
+  .nx-dd button > svg, .nx-dd button .ti { color: var(--soft); display: inline-flex; }
+  .nx-dd button .ti svg { width: 15px; height: 15px; }
+  .nx-dd .tx { display: flex; flex-direction: column; min-width: 0; line-height: 1.3; }
+  .nx-dd .tx .s { color: var(--muted); font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .nx-dd .ck { margin-left: auto; color: var(--fg); display: inline-flex; }
+  .nx-dd.nx-at { left: 10px; top: 38px; }
+  .nx-err { margin: 10px 2px 0; color: var(--warn); font-size: 12.5px; }
+
+  /* while the agent works */
+  .nx-card { display: flex; flex-direction: column; }
+  .nx-hd { height: 48px; flex: none; display: flex; align-items: center; gap: 9px; padding: 0 16px 0 20px; }
+  .nx-hd h1 { margin: 0; font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .nx-hd .k { color: var(--muted); font-size: 12px; white-space: nowrap; }
+  .nx-hd .sp { flex: 1; }
+  .nx-body { flex: 1; min-height: 0; display: flex; margin: 0 20px 20px; border-radius: 8px; background: var(--ghost); box-shadow: inset 0 0 0 0.5px var(--sep); }
+  .nx-draft { margin: auto; width: min(480px, 86%); display: flex; flex-direction: column; align-items: flex-start; animation: nx-in 420ms var(--move); }
+  @keyframes nx-in { from { opacity: 0; transform: translateY(4px); } }
+  .nx-draft .who { display: flex; align-items: center; gap: 8px; font-size: 12.5px; font-weight: 500; color: var(--muted); }
+  .nx-draft .who .nx-av { width: 21px; height: 21px; border-radius: 6px; display: inline-flex; align-items: center; justify-content: center; background: #fff; box-shadow: 0 0 0 0.5px var(--sep); animation: nx-pulse 1.6s ease-in-out infinite; }
+  .nx-draft .who .nx-av img, .nx-draft .who .nx-av svg { width: 13px; height: 13px; }
+  @keyframes nx-pulse { 0%, 100% { box-shadow: 0 0 0 0.5px var(--sep), 0 0 0 0 color-mix(in srgb, var(--accent) 30%, transparent); } 50% { box-shadow: 0 0 0 0.5px var(--sep), 0 0 0 7px color-mix(in srgb, var(--accent) 0%, transparent); } }
+  .nx-draft .ask { margin: 14px 0 22px; font-size: 19px; line-height: 1.45; letter-spacing: -0.015em; color: var(--fg); text-wrap: pretty; overflow-wrap: anywhere; }
+  .nx-draft .bar { align-self: stretch; display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
+  .nx-draft .bar i { position: relative; height: 3px; border-radius: 2px; background: var(--tint2); overflow: hidden; }
+  .nx-draft .bar i.done::after { content: ""; position: absolute; inset: 0; border-radius: inherit; background: var(--accent); transform-origin: left; }
+  .nx-draft .bar i.fill::after { animation: nx-fillbar 520ms var(--move); }
+  .nx-draft .bar i.now b { position: absolute; top: 0; bottom: 0; left: 0; width: 45%; border-radius: inherit; background: linear-gradient(90deg, transparent, var(--accent), transparent); animation: nx-sweep 1.6s var(--fade) infinite; }
+  .nx-draft .st { margin-top: 12px; font-size: 13px; }
+  .nx-draft .st.in { animation: nx-in 360ms var(--move); }
+  .nx-draft .st span { background: linear-gradient(90deg, var(--muted) 35%, var(--fg) 50%, var(--muted) 65%); background-size: 250% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: nx-shimmer 2s linear infinite; }
+  .nx-draft .st.stalled span { background: none; color: var(--muted); animation: none; }
+  .nx-draft .acts { margin-top: 16px; display: flex; gap: 8px; }
+  @keyframes nx-fillbar { from { transform: scaleX(0); } }
+  @keyframes nx-sweep { from { transform: translateX(-100%); } to { transform: translateX(230%); } }
+  @keyframes nx-shimmer { from { background-position: 100% 0; } to { background-position: 0% 0; } }
+
+  /* first open of a finished exhibit: the planned-artboard glow, then the exhibit lands */
+  .nx-reveal-host { position: relative; }
+  .nx-reveal { position: absolute; inset: 0; z-index: 6; overflow: hidden; pointer-events: none; border-radius: inherit; }
+  .nx-reveal .loom { position: absolute; inset: -10%; filter: blur(60px) saturate(1.25); opacity: .92; animation: nx-rvout 620ms var(--fade) 1000ms forwards; }
+  .nx-reveal .loom .loom-orb { position: absolute; border-radius: 50%; }
+  .nx-reveal-in { animation: nx-clear 700ms var(--fade) 1000ms both; }
+  .nx-reveal-host.ring::after { content: ""; position: absolute; inset: 0; z-index: 7; border-radius: inherit; pointer-events: none; animation: nx-ring 1000ms var(--fade) 1050ms forwards; box-shadow: inset 0 0 0 2px transparent; }
+  @keyframes nx-rvout { to { opacity: 0; } }
+  @keyframes nx-clear { from { opacity: 0; filter: blur(8px); transform: scale(1.015); } }
+  @keyframes nx-ring { from { box-shadow: inset 0 0 0 2px var(--accent); } to { box-shadow: inset 0 0 0 2px transparent; } }
+  :root[data-theme="dark"] .nx-reveal .loom { opacity: .68; }
+
+  /* no exhibits yet: the composer is the empty state */
+  .nx-es { margin: auto; width: min(520px, 88%); display: flex; flex-direction: column; align-items: center; text-align: center; animation: nx-in 300ms var(--move); }
+  .nx-esi { width: 52px; height: 52px; border-radius: 14px; display: flex; align-items: center; justify-content: center; background: var(--tint); color: var(--muted); margin-bottom: 14px; }
+  .nx-es > b { font-size: 16px; font-weight: 600; letter-spacing: -0.01em; margin-bottom: 18px; }
+  .nx-es .nx-wrap { align-self: stretch; text-align: left; }
+
+  /* ⌘K: create from what was typed */
+  .fi.nxf .ti img, .fi.nxf .ti svg { width: 16px; height: 16px; }
+  .fi.nxf .name { flex: 1; }
+  .fi.nxf .fwhere { margin-left: auto; padding-left: 12px; color: var(--faint); font-size: 12px; white-space: nowrap; }
+  @media (prefers-reduced-motion: reduce) {
+    .nx-draft, .nx-draft *, .nx-reveal, .nx-reveal *, .nx-reveal-in, .nx-reveal-host::after, ul.list a .nx-st { animation: none !important; }
+    .nx-draft .st span { color: var(--muted); background: none; }
+    .nx-reveal { display: none; }
+  }
+`;
+
+export const NEW_JS = String.raw`
+// ---- new exhibits: "What do you want to create?" (src/viewer/create.ts) ------------------------
+const NX = { opts: null, reqs: [], sig: '', timer: null, revealed: new Set(), shown: {}, draft: null };
+const NX_SV = (d, n) => '<svg width="' + (n || 16) + '" height="' + (n || 16) + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + '</svg>';
+const NX_I = {
+  compose: NX_SV('<path d="M12 20h8"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>'),
+  up: NX_SV('<path d="M12 19V5M6 11l6-6 6 6"/>', 16),
+  x: NX_SV('<path d="M6 6l12 12M18 6L6 18"/>', 15),
+  chev: NX_SV('<path d="M7 10l5 5 5-5"/>', 12),
+  wand: NX_SV('<path d="M15 4V2M15 10V8M11 6h2M17 6h2M4 20L14 10"/>', 14),
+  folder: NX_SV('<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>', 14),
+  home: NX_SV('<path d="M4 11l8-6 8 6v8a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z"/>', 14),
+  check: NX_SV('<path d="M5 12l5 5 9-10"/>', 14),
+  grid: NX_SV('<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>', 26),
+  deck: NX_SV('<rect x="3" y="4" width="18" height="12" rx="1.5"/><path d="M12 16v4M8 20h8"/>', 14),
+};
+const NX_KINDS = {
+  page: { name: 'Page', type: 'markdown', verbs: ['Outlining', 'Writing'] },
+  board: { name: 'Board', type: 'canvas', verbs: ['Sketching', 'Designing the screens'] },
+  deck: { name: 'Deck', type: 'canvas', verbs: ['Storyboarding', 'Building the slides'] },
+  picture: { name: 'Picture', type: 'svg', verbs: ['Sketching', 'Drawing'] },
+  '3d': { name: '3D', type: 'cad', verbs: ['Taking measurements', 'Modeling'] },
+};
+const nxKindIcon = (k) => k === 'deck' ? NX_I.deck : (TYPE_ICON[(NX_KINDS[k] || NX_KINDS.page).type] || '');
+const nxKinds = () => ((NX.opts && NX.opts.kinds) || ['page', 'board', 'picture', '3d']).filter((k) => NX_KINDS[k]);
+const nxLogo = (key) => key && LOGO(key) ? '<img src="' + LOGO(key) + '" alt="">' : I.spark;
+const nxAgentName = (key) => { const a = NX.opts && NX.opts.agents.find((x) => x.agent === key); return a ? a.name : agentLabel(key); };
+
+/** The kind the prompt sounds like, shown as "Auto · Board" before the agent has picked. Only a hint: the agent chooses. */
+function nxGuess(p) {
+  p = (p || '').toLowerCase();
+  if (/slide|deck|present|pitch|talk/.test(p) && nxKinds().includes('deck')) return 'deck';
+  if (/mock|screen|design|direction|flow|onboarding|\bui\b|layout|prototype/.test(p)) return 'board';
+  if (/diagram|architecture|chart|graph|map of|svg|logo|drawing/.test(p)) return 'picture';
+  if (/bracket|\bpart\b|\bcad\b|3d|enclosure|mount/.test(p)) return '3d';
+  return 'page';
+}
+const NX_MENTION = () => new RegExp('(^|\\s)(@(' + nxKinds().map((k) => NX_KINDS[k].name).join('|') + '))(?=\\s|$|[.,!?])', 'gi');
+/** The kind an @mention in the prompt names, if any. */
+function nxMentioned(p) {
+  const m = NX_MENTION().exec(p || '');
+  if (!m) return null;
+  const name = m[3].toLowerCase();
+  return nxKinds().find((k) => NX_KINDS[k].name.toLowerCase() === name) || null;
+}
+/** The prompt as HTML with each @Kind as a chip, for the layer behind the textarea and the progress view. */
+function nxHl(p) {
+  return esc(p || '').replace(NX_MENTION(), (_, pre, at) => pre + '<span class="nx-chip">' + at + '</span>') + '​';
+}
+/** The row's name until the agent names the exhibit. */
+function nxTitle() { return 'Untitled'; }
+
+// ---- requests: load, poll while any is working, and fold them into the sidebar ----------------
+async function nxLoad() {
+  try { NX.opts = await api('/api/new'); } catch { return; }
+  nxTake(NX.opts.requests || []);
+}
+function nxTake(reqs) {
+  const before = NX.reqs;
+  NX.reqs = reqs;
+  const sig = reqs.map((r) => r.key + r.step + r.done + r.stalled + (r.exhibit ? r.exhibit.id + r.exhibit.name : '')).join(',');
+  const changed = sig !== NX.sig;
+  NX.sig = sig;
+  clearTimeout(NX.timer);
+  if (reqs.some((r) => !r.done && !r.stalled)) NX.timer = setTimeout(nxLoad, 2000);
+  if (!changed) return;
+  // Something new landed: the library needs it (refresh() picks up new exhibits too).
+  if (reqs.some((r) => r.exhibit && !state.exhibits.some((a) => a.id === r.exhibit.id))) loadList().then(nxAfter); else { renderList(); nxAfter(); }
+  function nxAfter() {
+    const cur = nxReqFor(state.current);
+    if (!cur) return;
+    const was = before.find((r) => r.key === cur.key);
+    // It finished while you watched: show it, with the reveal.
+    if (cur.done && cur.exhibit && (!was || !was.done)) return nxOpenDone(cur);
+    // It now has an exhibit id: move the open view onto it.
+    if (cur.exhibit && state.current !== cur.exhibit.id) { history.replaceState(null, '', '#/' + cur.exhibit.id); state.current = cur.exhibit.id; renderList(); }
+    nxPaint();
+  }
+}
+/** The request a sidebar id stands for: "new:<key>" before the exhibit exists, its exhibit id after (until opened). */
+function nxReqFor(id) {
+  if (!id) return null;
+  if (id.startsWith('new:')) return NX.reqs.find((r) => r.key === id.slice(4)) || null;
+  return NX.reqs.find((r) => r.exhibit && r.exhibit.id === id) || null;
+}
+/** Requests with no exhibit yet, as rows in the sidebar: they sit at the top of their folder's group. */
+function nxRows() {
+  return NX.reqs.filter((r) => !r.exhibit).map((r) => ({
+    id: 'new:' + r.key, name: nxTitle(r.prompt), type: (NX_KINDS[r.kind] || NX_KINDS.page).type, kind: r.kind || 'page',
+    repo: r.store === 'repo' ? r.folder : undefined, updatedAt: new Date().toISOString(), tags: [], nx: r,
+  }));
+}
+/** The spinner (working) or accent dot (finished, not opened yet) at the end of a row. */
+function nxMark(id) {
+  const r = nxReqFor(id);
+  if (!r) return '';
+  if (r.done) return '<span class="nx-st dot" title="Ready" aria-label="Ready"></span>';
+  if (r.stalled) return '';
+  return '<span class="nx-st spin" title="' + esc(nxAgentName(r.agent)) + ' is making this" aria-label="Being made"></span>';
+}
+
+// ---- the open request: progress while the agent works -----------------------------------------
+/** Paints the open request's view, if the open id is a working request. True when it did. */
+function nxPaint() {
+  const r = nxReqFor(state.current);
+  if (!r || (r.done && r.exhibit)) return false;
+  state.detail = null;
+  paintTabs();
+  const k = r.kind || (r.exhibit && r.exhibit.kind) || null;
+  const name = r.exhibit ? r.exhibit.name : nxTitle(r.prompt);
+  const verbs = (NX_KINDS[k] || { verbs: ['Planning', 'Making it'] }).verbs;
+  const step = r.step || 0;
+  const label = r.stalled ? nxAgentName(r.agent) + ' hasn’t made it yet' : ['Thinking', verbs[0], verbs[1], 'Polishing'][step];
+  const last = NX.shown[r.key];
+  const fresh = last != null && last !== step;
+  NX.shown[r.key] = step;
+  const now = Date.now();
+  const sync = (p) => ' style="animation-delay:-' + (now % p) + 'ms"';
+  const bar = [0, 1, 2, 3].map((i) => i < step ? '<i class="done' + (fresh && i === step - 1 ? ' fill' : '') + '"></i>' : i === step && !r.stalled ? '<i class="now"><b' + sync(1600) + '></b></i>' : '<i></i>').join('');
+  $('#main').innerHTML = '<div class="card nx-card"><div class="nx-hd"><h1>' + esc(name) + '</h1>' + (k ? '<span class="k">' + esc(NX_KINDS[k].name) + '</span>' : '') + '<span class="sp"></span></div>' +
+    '<div class="nx-body"><div class="nx-draft"><div class="who"><span class="nx-av"' + sync(1600) + '>' + nxLogo(r.agent) + '</span>' + esc(nxAgentName(r.agent)) + '</div>' +
+    '<p class="ask">' + nxHl(r.prompt) + '</p><div class="bar">' + bar + '</div>' +
+    '<div class="st' + (fresh ? ' in' : '') + (r.stalled ? ' stalled' : '') + '"><span' + sync(2000) + '>' + esc(label) + '</span></div>' +
+    (r.stalled ? '<div class="acts"><button class="set-btn" type="button" data-nx-dismiss="' + esc(r.key) + '">Remove</button></div>' : '') +
+    '</div></div></div>';
+  const d = $('#main [data-nx-dismiss]');
+  if (d) d.onclick = async () => { const out = await post('/api/new/' + d.dataset.nxDismiss + '/dismiss', {}); location.hash = '#/'; nxTake(out.requests || []); };
+  return true;
+}
+/** Opens a finished request's exhibit; select() reveals it and forgets the request (the dot goes). */
+function nxOpenDone(r) {
+  if (state.current !== r.exhibit.id) location.hash = '#/' + r.exhibit.id;
+  else select(r.exhibit.id);
+}
+/** Glow over the freshly opened exhibit, then it lands. Runs once per exhibit. */
+function nxReveal() {
+  const id = state.current;
+  if (!id || !NX.revealed.has(id) || !state.detail) return;
+  NX.revealed.delete(id);
+  const host = $('#main .stage') || $('#main #cv') || $('#main .card');
+  if (!host) return;
+  host.classList.add('nx-reveal-host', 'ring');
+  for (const c of host.children) c.classList.add('nx-reveal-in');
+  const glow = document.createElement('div');
+  glow.className = 'nx-reveal';
+  glow.innerHTML = LOOM;
+  host.appendChild(glow);
+  setTimeout(() => { glow.remove(); host.classList.remove('ring'); for (const c of host.children) c.classList.remove('nx-reveal-in'); }, 2400);
+}
+
+// ---- the composer --------------------------------------------------------------------------------
+/** Where a new exhibit goes by default: the scope card's repo, else the open exhibit's, else the first repo. */
+function nxDefaultFolder() {
+  const f = state.repoFilter;
+  if (f === LOOSE) return '';
+  if (f) return f;
+  const a = state.exhibits.find((x) => x.id === state.current);
+  const r = a && repoOf(a);
+  if (r && state.repos.some((x) => x.path === r)) return r;
+  if (a) return '';
+  return state.repos.length ? state.repos[0].path : '';
+}
+function nxNewDraft(prompt) {
+  const agents = (NX.opts && NX.opts.agents) || [];
+  const agent = agents.some((a) => a.agent === prefs.nxAgent) ? prefs.nxAgent : agents[0] ? agents[0].agent : null;
+  return { prompt: prompt || '', kind: null, folder: nxDefaultFolder(), agent, dd: null, at: null, busy: false, err: '' };
+}
+const nxKind = (d) => d.kind || nxMentioned(d.prompt);
+function nxOptsHtml(d) {
+  const k = nxKind(d);
+  const kindLabel = k ? NX_KINDS[k].name : d.prompt.trim() ? 'Auto · ' + NX_KINDS[nxGuess(d.prompt)].name : 'Exhibit';
+  const folders = (NX.opts && NX.opts.folders) || [{ path: '', name: 'Loose' }];
+  const f = folders.find((x) => x.path === d.folder) || folders[0];
+  const agents = (NX.opts && NX.opts.agents) || [];
+  const ag = agents.find((a) => a.agent === d.agent);
+  const ck = (on) => on ? '<span class="ck">' + NX_I.check + '</span>' : '';
+  const pill = (key, icon, label, tip) => '<button type="button" class="nx-pill" data-nx-dd="' + key + '" aria-haspopup="menu" aria-expanded="' + (d.dd === key) + '" title="' + tip + '">' + icon + '<span>' + esc(label) + '</span>' + NX_I.chev + '</button>';
+  const kindDd = d.dd === 'kind' ? '<div class="nx-dd" role="menu">' + nxKinds().map((x) => '<button type="button" role="menuitemradio" aria-checked="' + (k === x) + '" data-nx-kind="' + x + '"><span class="ti">' + nxKindIcon(x) + '</span><span class="tx"><span>' + NX_KINDS[x].name + '</span></span>' + ck(k === x) + '</button>').join('') + '</div>' : '';
+  const folderDd = d.dd === 'folder' ? '<div class="nx-dd" role="menu">' + folders.map((x) => '<button type="button" role="menuitemradio" aria-checked="' + (x.path === f.path) + '" data-nx-folder="' + esc(x.path) + '">' + (x.path ? NX_I.folder : NX_I.home) + '<span class="tx"><span>' + esc(x.name) + '</span><span class="s">' + esc(x.path ? x.display || x.path : 'Your home folder, not a repo') + '</span></span>' + ck(x.path === f.path) + '</button>').join('') + '</div>' : '';
+  const prof = (a) => { const p = a.profiles && a.profiles[f.path]; return p ? 'Profile “' + p + '”' : 'Default profile'; };
+  const agentDd = d.dd === 'agent' ? '<div class="nx-dd" role="menu">' + agents.map((a) => '<button type="button" role="menuitemradio" aria-checked="' + (a.agent === d.agent) + '" data-nx-agent="' + esc(a.agent) + '"><span class="nx-lg">' + nxLogo(a.agent) + '</span><span class="tx"><span>' + esc(a.name) + '</span><span class="s">' + esc(prof(a)) + '</span></span>' + ck(a.agent === d.agent) + '</button>').join('') + '</div>' : '';
+  return '<div class="nx-opts">' +
+    '<span class="nx-ddw">' + pill('kind', k ? '<span class="ti">' + nxKindIcon(k) + '</span>' : NX_I.wand, kindLabel, 'What kind of exhibit. Type @ in the prompt to call one out') + kindDd + '</span>' +
+    '<span class="nx-ddw">' + pill('folder', f.path ? NX_I.folder : NX_I.home, f.name, 'Where it’s saved') + folderDd + '</span>' +
+    (ag ? '<span class="nx-ddw">' + pill('agent', '<span class="nx-lg">' + nxLogo(ag.agent) + '</span>', ag.name, 'Which agent makes it') + agentDd + '</span>' : '') +
+    '</div>';
+}
+function nxAtMenu(d) {
+  if (!d.at) return '';
+  const list = nxKinds().filter((k) => NX_KINDS[k].name.toLowerCase().startsWith(d.at.q.toLowerCase()));
+  if (!list.length) return '';
+  d.at.i = Math.min(d.at.i, list.length - 1);
+  d.at.list = list;
+  return '<div class="nx-dd nx-at" role="listbox" style="top:' + d.at.top + 'px;left:' + d.at.left + 'px">' + list.map((k, i) => '<button type="button" role="option" aria-selected="' + (i === d.at.i) + '" class="' + (i === d.at.i ? 'on' : '') + '" data-nx-at="' + k + '"><span class="ti">' + nxKindIcon(k) + '</span><span class="tx"><span>' + NX_KINDS[k].name + '</span></span></button>').join('') + '</div>';
+}
+/** The composer, in the dialog or as the empty state. */
+function nxComposerHtml(d, rows, ph) {
+  const agents = (NX.opts && NX.opts.agents) || [];
+  const can = d.prompt.trim() && d.agent && !d.busy;
+  return '<div class="nx-comp"><div class="nx-ta"><div class="nx-hl" aria-hidden="true">' + nxHl(d.prompt) + '</div>' +
+    '<textarea id="nxq" rows="' + rows + '" placeholder="' + esc(ph) + '" aria-label="What do you want to create?" spellcheck="true">' + esc(d.prompt) + '</textarea></div>' + nxAtMenu(d) +
+    '<div class="nx-send"><button type="button" class="nx-go" data-nx-go' + (can ? '' : ' disabled') + ' title="Create   ↩" aria-label="Create">' + NX_I.up + '</button></div></div>' +
+    nxOptsHtml(d) +
+    (!agents.length && NX.opts ? '<p class="nx-err">No agent can be started from here yet. Connect one in Settings › Agents.</p>' : d.err ? '<p class="nx-err">' + esc(d.err) + '</p>' : '');
+}
+/** Repaints the composer where it is (dialog or empty state), keeping the caret. */
+function nxPaintComposer() {
+  const root = $('#nxroot');
+  if (!root) return;
+  const d = NX.draft;
+  const ta = $('#nxq');
+  const focus = ta && document.activeElement === ta;
+  const a = ta ? ta.selectionStart : d.prompt.length, b = ta ? ta.selectionEnd : d.prompt.length;
+  const pill = document.activeElement && root.contains(document.activeElement) && document.activeElement.dataset.nxDd;
+  root.innerHTML = nxComposerHtml(d, Number(root.dataset.rows) || 4, root.dataset.ph || '');
+  const t = $('#nxq');
+  if (focus || root.dataset.autofocus) { t.focus({ preventScroll: true }); t.setSelectionRange(a, b); delete root.dataset.autofocus; }
+  else if (pill) { const p = root.querySelector('[data-nx-dd="' + pill + '"]'); if (p) p.focus({ preventScroll: true }); }
+  nxSyncScroll();
+}
+function nxSyncScroll() { const t = $('#nxq'), h = $('#nxroot .nx-hl'); if (t && h) h.scrollTop = t.scrollTop; }
+/** Where the caret is inside the box, for the @ menu: measured on the chip layer with a marker. */
+function nxCaretAt(ta, pos) {
+  const hl = ta.parentNode.querySelector('.nx-hl');
+  const keep = hl.innerHTML;
+  hl.innerHTML = esc(ta.value.slice(0, pos)) + '<span id="nxcaret">​</span>';
+  const m = $('#nxcaret');
+  const box = ta.closest('.nx-comp').getBoundingClientRect(), r = m.getBoundingClientRect();
+  hl.innerHTML = keep;
+  return { top: Math.round(r.bottom - box.top + 6), left: Math.max(8, Math.min(Math.round(r.left - box.left - 8), box.width - 210)) };
+}
+function nxOnInput(ta) {
+  const d = NX.draft;
+  d.prompt = ta.value;
+  d.err = '';
+  // A kind picked by @mention goes back to the agent choosing when its chip is deleted.
+  if (d.kind && d.kindByAt && !nxMentioned(d.prompt)) { d.kind = null; d.kindByAt = false; }
+  const upto = ta.value.slice(0, ta.selectionStart);
+  const m = /(^|\s)@([A-Za-z0-9]*)$/.exec(upto);
+  if (m) {
+    const pos = nxCaretAt(ta, ta.selectionStart - m[2].length - 1);
+    d.at = { q: m[2], i: d.at && d.at.q === m[2] ? d.at.i : 0, from: ta.selectionStart - m[2].length - 1, top: pos.top, left: pos.left };
+  } else d.at = null;
+  nxPaintComposer();
+}
+function nxPickAt(k) {
+  const d = NX.draft;
+  const ta = $('#nxq');
+  const end = ta ? ta.selectionStart : d.prompt.length;
+  const word = '@' + NX_KINDS[k].name + ' ';
+  const at = d.at.from + word.length;
+  d.prompt = d.prompt.slice(0, d.at.from) + word + d.prompt.slice(end).replace(/^ /, '');
+  d.kind = k; d.kindByAt = true; d.at = null;
+  nxPaintComposer();
+  const t = $('#nxq');
+  if (t) { t.focus(); t.setSelectionRange(at, at); }
+}
+function nxKey(e) {
+  const d = NX.draft;
+  const ta = e.target;
+  if (d.at && d.at.list && d.at.list.length) {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); d.at.i = (d.at.i + (e.key === 'ArrowDown' ? 1 : d.at.list.length - 1)) % d.at.list.length; return nxPaintComposer(); }
+    if ((e.key === 'Enter' && !e.metaKey && !e.ctrlKey && !e.shiftKey) || e.key === 'Tab') { e.preventDefault(); return nxPickAt(d.at.list[d.at.i]); }
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); d.at = null; return nxPaintComposer(); }
+  }
+  // Backspace right after a chip takes the whole @Kind.
+  if (e.key === 'Backspace' && ta.selectionStart === ta.selectionEnd) {
+    const upto = ta.value.slice(0, ta.selectionStart);
+    const m = new RegExp('(^|\\s)@(' + nxKinds().map((k) => NX_KINDS[k].name).join('|') + ') ?$', 'i').exec(upto);
+    if (m) {
+      e.preventDefault();
+      const from = upto.length - m[0].length + m[1].length;
+      ta.setRangeText('', from, ta.selectionStart, 'end');
+      return nxOnInput(ta);
+    }
+  }
+  if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); return nxCreate(); }
+  if (e.key === 'Escape' && $('#nxdlg')) { e.preventDefault(); e.stopPropagation(); if (d.dd) { d.dd = null; return nxPaintComposer(); } return nxClose(); }
+}
+function nxWire(root) {
+  root.addEventListener('input', (e) => { if (e.target.id === 'nxq') nxOnInput(e.target); });
+  root.addEventListener('keydown', (e) => { if (e.target.id === 'nxq') nxKey(e); else if (e.key === 'Escape' && NX.draft.dd) { e.stopPropagation(); NX.draft.dd = null; nxPaintComposer(); const q = $('#nxq'); if (q) q.focus(); } });
+  root.addEventListener('scroll', (e) => { if (e.target.id === 'nxq') nxSyncScroll(); }, true);
+  root.addEventListener('click', (e) => {
+    const d = NX.draft;
+    const b = e.target.closest('button');
+    if (!b) { if (d.dd && !e.target.closest('.nx-dd')) { d.dd = null; nxPaintComposer(); } return; }
+    const ds = b.dataset;
+    if (ds.nxDd) { d.dd = d.dd === ds.nxDd ? null : ds.nxDd; d.at = null; return nxPaintComposer(); }
+    if (ds.nxKind) { d.kind = d.kind === ds.nxKind || (!d.kind && nxMentioned(d.prompt) === ds.nxKind) ? null : ds.nxKind; d.kindByAt = false; if (!d.kind) d.prompt = d.prompt.replace(NX_MENTION(), '$1').replace(/\s{2,}/g, ' '); d.dd = null; nxPaintComposer(); return $('#nxq').focus(); }
+    if (ds.nxFolder != null) { d.folder = ds.nxFolder; d.dd = null; nxPaintComposer(); return $('#nxq').focus(); }
+    if (ds.nxAgent) { d.agent = ds.nxAgent; prefs.nxAgent = ds.nxAgent; savePrefs(); d.dd = null; nxPaintComposer(); return $('#nxq').focus(); }
+    if (ds.nxAt) return nxPickAt(ds.nxAt);
+    if (ds.nxGo != null) return nxCreate();
+  });
+}
+async function nxOpen(prompt) {
+  if (!NX.opts) await nxLoad();
+  NX.draft = nxNewDraft(prompt);
+  $('#modal').innerHTML = '<div class="nx-bg" id="nxbg"><div class="nx-dlg" id="nxdlg" role="dialog" aria-modal="true" aria-labelledby="nxh">' +
+    '<div class="nx-dh"><b id="nxh">What do you want to create?</b><button type="button" class="nx-x" data-nx-close aria-label="Close" title="Close   Esc">' + NX_I.x + '</button></div>' +
+    '<div id="nxroot" data-rows="4" data-autofocus="1" data-ph="Describe what you want. For example: mock up three directions for the onboarding screen. Type @ to call out a kind"></div></div></div>';
+  const bg = $('#nxbg');
+  bg.addEventListener('mousedown', (e) => { if (e.target === bg) nxClose(); });
+  bg.querySelector('[data-nx-close]').onclick = nxClose;
+  nxWire($('#nxroot'));
+  nxPaintComposer();
+}
+function nxClose() { if ($('#nxdlg')) $('#modal').innerHTML = ''; }
+
+async function nxCreate() {
+  const d = NX.draft;
+  if (!d || d.busy || !d.prompt.trim() || !d.agent) return;
+  d.busy = true; d.dd = null; d.at = null;
+  nxPaintComposer();
+  let out;
+  try {
+    out = await post('/api/new', { prompt: d.prompt.trim(), kind: nxKind(d), folder: d.folder, agent: d.agent });
+  } catch (e) {
+    d.busy = false; d.err = e.message; if (!$('#nxroot')) toast(d.err); return nxPaintComposer();
+  }
+  if (!out.ok) {
+    d.busy = false;
+    d.err = (out.error || 'Couldn’t open a terminal') + '.';
+    if (!$('#nxroot') && !out.command) toast(d.err);
+    nxPaintComposer();
+    if (out.command) toast('Couldn’t open a terminal.', { label: 'Copy command', run: () => copyText(out.command) });
+    return;
+  }
+  nxClose();
+  toast('Started ' + nxAgentName(d.agent) + ' in a new terminal window');
+  NX.draft = null;
+  nxTake(out.requests || []);
+  // Show the new row where it lives, and open it.
+  const r = (out.requests || []).find((x) => x.key === out.key);
+  if (r && state.repoFilter && state.repoFilter !== (r.store === 'repo' ? r.folder : LOOSE)) setScope(r.store === 'repo' ? r.folder : LOOSE);
+  location.hash = '#/new:' + out.key;
+}
+
+/** No exhibits at all yet: the composer is the empty state. */
+function nxEmpty() {
+  if (state.exhibits.length || !NX.opts) return false;
+  if (!NX.draft) NX.draft = nxNewDraft('');
+  $('#main').innerHTML = '<div class="card nx-card"><div class="nx-es"><div class="nx-esi">' + NX_I.grid + '</div><b>No exhibits yet</b>' +
+    '<div class="nx-wrap" id="nxroot" data-rows="3" data-ph="Describe your first exhibit. Type @ to call out a kind"></div></div></div>';
+  nxWire($('#nxroot'));
+  nxPaintComposer();
+  return true;
+}
+
+// ---- ⌘K: make what you typed ------------------------------------------------------------------------
+function nxFinderRows(q) {
+  const agents = (NX.opts && NX.opts.agents) || [];
+  const ag = agents.find((a) => a.agent === prefs.nxAgent) || agents[0];
+  const folders = (NX.opts && NX.opts.folders) || [];
+  const f = folders.find((x) => x.path === nxDefaultFolder());
+  const where = f ? '<span class="fwhere">' + esc(f.name) + '</span>' : '';
+  return '<div class="fh" role="presentation">Create</div><ul role="presentation">' +
+    (q && ag ? '<li role="option"><button class="fi nxf" data-nx-ask tabindex="-1"><span class="ti">' + nxLogo(ag.agent) + '</span><span class="name">Ask ' + esc(ag.name) + ' to make “' + esc(q) + '”</span>' + where + '</button></li>' : '') +
+    '<li role="option"><button class="fi nxf" data-nx-new tabindex="-1"><span class="ti">' + NX_I.compose + '</span><span class="name">New exhibit…</span>' + where + '</button></li></ul>';
+}
+async function nxFinderPick(b, q) {
+  closeSettings();
+  if (b.dataset.nxAsk != null) {
+    if (!NX.opts) await nxLoad();
+    NX.draft = nxNewDraft(q);
+    if (!NX.draft.agent) return nxOpen(q);
+    return nxCreate();
+  }
+  nxOpen(q);
+}
+`;

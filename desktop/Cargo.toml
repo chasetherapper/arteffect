@@ -24,6 +24,7 @@ tty7-core = { path = "../third_party/tty7/tty7-core" }
 # The Term mirror (src/mirror.rs, from tty7-gateway) redraws the screen for xterm.js on
 # attach and after resizes. Same fork and rev tty7 pins (it fixes panics upstream still has).
 alacritty_terminal = { git = "https://github.com/l0ng-ai/alacritty", rev = "fe249ca805b4813940fbaee3974357b7e73df30a" }
+tauri-plugin-updater = "2"
 
 [target.'cfg(unix)'.dependencies]
 signal-hook = "0.3"

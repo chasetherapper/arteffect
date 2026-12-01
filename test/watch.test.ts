@@ -85,6 +85,24 @@ describe('arteffect watch', () => {
     expect(await plan()).toEqual([]);
   });
 
+  it('wakes OpenCode with the model and effort picked in Settings', async () => {
+    await addComment(ws, id, { body: 'first', author: chase });
+    await claimFeedback(ws, { agent: 'opencode', session: 'ses_abc123' });
+    await addComment(ws, id, { body: 'second', author: chase });
+    const [p] = planWakes({
+      threads: await listFeedback(ws, { status: 'all' }),
+      ledger: await deliveries(),
+      presence: [],
+      repos: await exhibitRepos(),
+      repoPath: ws.repoPath,
+      resume: DEFAULT_RESUME,
+      now: Date.now() + LATER,
+      cli: 'arteffect',
+      defaults: { opencode: { model: 'anthropic/claude-sonnet-4-5', effort: 'high' } },
+    });
+    expect(p.argv.slice(0, 8)).toEqual(['opencode', 'run', '-m', 'anthropic/claude-sonnet-4-5', '--variant', 'high', '-s', 'ses_abc123']);
+  });
+
   it('never puts comment text on the command line', async () => {
     const evil = '$(touch /tmp/pwned) `rm -rf ~` {session} {prompt} --dangerously-bypass ; codex exec';
     await stoppedSession(evil);

@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>A · How a deck is made</title>
+<link rel="stylesheet" href="../kit/sd.css">
+<style>
+  .wrap { position: absolute; inset: 0; padding: 40px 44px; display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 36px; }
+  .notes h2 { font-size: 26px; } .notes h3 { margin-top: 22px; }
+  .sd-code { white-space: pre-wrap; }
+  table { border-collapse: collapse; width: 100%; font-size: 12.5px; }
+  td { padding: 6px 8px 6px 0; border-bottom: 1px solid #e6e6e2; vertical-align: top; color: #4a4a46; }
+  td:first-child { color: #1f1f1e; font-weight: 500; white-space: nowrap; padding-right: 14px; }
+</style></head>
+<body class="paper"><div class="wrap">
+  <div class="notes">
+    <span class="pill rec">Direction A · spec</span>
+    <h2 style="margin-top:12px">How a deck is made</h2>
+    <p class="lede">A new kind, <b>Deck</b>, with one format, <b>slides</b>. Agents write one file; the viewer does the rest.</p>
+    <h3>Which file makes a deck</h3>
+    <table>
+      <tr><td>slides.md</td><td>Markdown. <code>---</code> on its own line starts a new slide. <code>Note:</code> starts speaker notes to the end of that slide.</td></tr>
+      <tr><td>slides.html</td><td>HTML. Each top-level <code>&lt;section&gt;</code> is a slide; an <code>&lt;aside class="notes"&gt;</code> inside holds notes. Any CSS and scripts.</td></tr>
+      <tr><td>*.slides.md / .html</td><td>Same, with a name.</td></tr>
+      <tr><td>type: "slides"</td><td>Forces it for any entry.</td></tr>
+    </table>
+    <h3>Rules</h3>
+    <ul><li>Every slide is laid out at <b>1920 × 1080</b> and scaled to fit, so text never reflows. <code>"aspect": "4:3"</code> in exhibit.json for 1440 × 1080.</li>
+    <li>Markdown decks get a clean default theme (the one on these boards); <code>theme.css</code> beside the entry overrides it.</li>
+    <li>Layout hints in Markdown: <code>&lt;!-- .title --&gt;</code>, <code>.big</code>, <code>.cols</code>, <code>.quote</code>, <code>.ink</code> (dark).</li>
+    <li>Images and charts are files in the exhibit, as for a Page.</li></ul>
+    <h3>Capabilities</h3>
+    <ul><li>source, handEdit (Markdown), pages, elementComments, present, pdf. Interactive only in slides.html.</li></ul>
+  </div>
+  <div>
+    <div class="cap">slides.md</div>
+<pre class="sd-code"><span class="c">&lt;!-- .title .ink --&gt;</span>
+<span class="k"># Launch review</span>
+arteffect 0.2: what shipped, what we learned
+
+<span class="h">---</span>
+
+<span class="k">## Four things today</span>
+1. What shipped this month
+2. Board load time
+3. Exhibits per week
+4. What's next
+
+<span class="s">Note: Keep this quick. The numbers are the story.</span>
+
+<span class="h">---</span>
+<span class="c">&lt;!-- .big --&gt;</span>
+
+<span class="k">## Boards open 33× faster</span>
+**1.8s** was 59s for 36 boards
+
+<span class="h">---</span>
+
+<span class="k">## Exhibits made per week</span>
+![](chart.svg)</pre>
+    <div class="cap" style="margin-top:22px">slides.html</div>
+<pre class="sd-code">&lt;<span class="k">section</span> class=<span class="s">"title"</span>&gt;
+  &lt;h1&gt;Launch review&lt;/h1&gt;
+&lt;/<span class="k">section</span>&gt;
+&lt;<span class="k">section</span>&gt;
+  &lt;h2&gt;Boards open 33× faster&lt;/h2&gt;
+  &lt;p class=<span class="s">"big"</span>&gt;1.8s&lt;/p&gt;
+  &lt;<span class="k">aside</span> class=<span class="s">"notes"</span>&gt;Mention perf dump.&lt;/<span class="k">aside</span>&gt;
+&lt;/<span class="k">section</span>&gt;</pre>
+  </div>
+  <div class="notes">
+    <h3 style="margin-top:0">For agents</h3>
+<pre class="sd-code"><span class="c"># find it</span>
+arteffect kinds "slide deck"   <span class="c">→ guide: deck</span>
+
+<span class="c"># make it</span>
+arteffect create --name "Launch review" slides.md chart.svg
+
+<span class="c"># fix slide 3 only</span>
+arteffect edit &lt;id&gt; --find "33× faster" --replace "33× quicker"
+
+<span class="c"># export</span>
+arteffect export &lt;id&gt; --pdf    <span class="c">→ one page per slide</span></pre>
+    <h3>Viewer</h3>
+    <ul><li>Library icon: a small screen on a stand. <code>arteffect ls --kind deck</code>.</li>
+    <li>URL keeps the slide: <code>#launch-review/3</code>, so links and reloads land on the same slide.</li>
+    <li>Slide | Grid switch is remembered per exhibit.</li>
+    <li>History diff shows the slides that changed, side by side.</li>
+    <li>PR preview action posts the first slide plus any changed slides.</li></ul>
+    <h3>Export</h3>
+    <ul><li><b>PDF</b> from the ⋯ menu: one 16:9 page per slide, notes left out (a "with notes" option adds them below).</li>
+    <li>PNG of the current slide.</li></ul>
+    <h3>Not now</h3>
+    <ul><li>.pptx import or export, transitions and builds, recording, a slide editor with drag handles.</li></ul>
+  </div>
+</div></body></html>

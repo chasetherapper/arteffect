@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Tokens</title>
+<link rel="stylesheet" href="../kit/sb.css"><link rel="stylesheet" href="../kit/nc.css">
+<script src="../kit/sb.js"></script><script src="../kit/nc.js"></script></head>
+<body class="paper"><div class="nc-ov" id="sp"></div>
+<script>
+  const KEYS = ['bg', 'bar', 'panel', 'sel', 'hover', 'ghost', 'line', 'soft', 'muted', 'faint'];
+  const cell = (v) => '<td><span class="dot" style="background:' + v + '"></span><code>' + v + '</code></td>';
+  let h = '<span class="pill">Spec</span><h2>Tokens</h2><p class="nc-note">Drop-in values for the <code>:root</code> block in <b>src/viewer/app.ts</b>. ' +
+    'Names match the viewer\'s CSS variables. The last column is the WCAG contrast of <code>--muted</code> on <code>--bg</code>; every palette keeps it at 4.5:1 or better.</p>';
+  for (const theme of ['light', 'dark']) {
+    h += '<h3 style="margin:22px 0 10px;font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.06em;color:#8c8c86">' + theme + '</h3><table class="nc-tbl"><tr><th></th>' +
+      KEYS.map((k) => '<th>--' + k + '</th>').join('') + '<th>muted on bg</th></tr>';
+    for (const k of NC.ORDER) {
+      const t = NC.P[k][theme];
+      h += '<tr><td><b>' + NC.P[k].name + '</b>' + (k === NC.REC ? ' <span style="color:#4f5bd5">★</span>' : '') + '</td>' + KEYS.map((x) => cell(t[x])).join('') + '<td>' + NC.ratio(t.muted, t.bg).toFixed(2) + ':1</td></tr>';
+    }
+    h += '</table>';
+  }
+  h += '<p class="nc-note" style="margin-top:18px">Dawn also sets <code>--bg-img</code> and <code>--bar-img</code> gradients (see kit/nc.js); its flat values above are the fallbacks.</p>';
+  document.getElementById('sp').innerHTML = h;
+</script></body></html>

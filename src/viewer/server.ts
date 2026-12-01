@@ -4,16 +4,21 @@ import { unwatchFile, watch, watchFile, type FSWatcher } from 'node:fs';
 import { basename, join } from 'node:path';
 import type { AddressInfo } from 'node:net';
 import { marked } from 'marked';
+import { editDeckText, htmlDeckHtml, markdownDeckHtml } from './deck.js';
 import { userInfo } from 'node:os';
 import { execFileSync } from 'node:child_process';
 import { addComment, checkType, decideThread, ProposalConflictError, requestRefresh, updateThread } from '../comments.js';
 import { parseCanvas, textOf, type Manifest } from '../manifest.js';
 import { CAD_PAGE, vendorFile } from './cad.js';
 import { renderReact } from '../react.js';
-import { FORMAT_INFO, capabilitiesOf, kindOf } from '../kinds.js';
+import { FORMAT_INFO, capabilitiesOf, isHtmlDeck, kindOf } from '../kinds.js';
 import { NotFoundError, VersionConflictError, type ElementAnchor, type ModelAnchor, type Vec3 } from '../store.js';
 import { livePresence, liveWaiters } from '../presence.js';
-import { claudeSessionsMentioning, freshPrompt, isScratchFolder, installedTerminals, reconnect, reconnectConfig, reconnectPrompt, sessionResumable, setTerminal, summarizeAgents, terminalId } from '../reconnect.js';
+import { buildInfo, fixIssue, healthCheck } from '../health.js';
+import { setExperiment, listExperiments } from '../experiments.js';
+import { agentModels, DEFAULTS_AGENTS, openCodeMajor, readAgentDefaults, setAgentDefaults } from '../agent-defaults.js';
+import { claudeSessionsMentioning, freshPrompt, isScratchFolder, installedTerminals, reconnect, RECONNECT_FRESH, reconnectConfig, reconnectPrompt, sessionResumable, setTerminal, shellLine, summarizeAgents, terminalId } from '../reconnect.js';
+import { expectedProfile, mismatchMode, PROFILE_ENV, profileChoices, profileEnv, profileLabel, profileMismatch, readProfileRules, setProfileRule, tildePath } from '../profiles.js';
 import { reachesAgent } from '../comments.js';
 import { isWatched, readWatchConfig, setExhibitWatch, setWakeVisible, startWatcher, watchStatus } from '../watch.js';
 import { isFresh, readActivity } from '../activity.js';
@@ -22,24 +27,33 @@ import { agentOfArgs, isStopped, mentionsIn, MENTIONABLE, OWNER_HISTORY, ownerOf
 import { agentDisplayName, agentKey } from '../agent-names.js';
 import { canonical, libraryRepos } from '../repos.js';
 import { gitIn } from '../git.js';
+import { appendPerf, cleanRecord, ContentTimings } from '../perf.js';
 import type { Store } from '../store.js';
 import { readSettings, updateSettings } from '../settings.js';
-import type { CommentThread, HistoryEntry } from '../store.js';
+import type { CommentMessage, CommentThread, HistoryEntry } from '../store.js';
 import type { Workspace } from '../workspace.js';
 import { APP_HTML } from './app.js';
 import { INSPECT_JS } from './inspect.js';
+import { cleanRegion, saveSnapshot, snapshotBytes } from '../regions.js';
 import { AGENT_LOGOS } from './logos.js';
 import { editTable, tableRows } from './table.js';
-import { expandHome, readConfig, tildify, updateConfig } from '../config.js';
+import { configPath, expandHome, readConfig, tildify, updateConfig } from '../config.js';
 import { canPickFolder, connectAgent, detectAgents, doctor, isConnected, pickFolder, scanRoot, suggestRoots } from '../setup.js';
 import { defaultHomeStorePath, homeStorePath } from '../workspace.js';
 import { existsSync, statSync } from 'node:fs';
 import { writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { exportCanvas } from '../export.js';
+import { exportCanvas, exportDeckPdf } from '../export.js';
 import { EventReader } from '../events.js';
+import { isRequestKey, newRequestKey, NEW_KINDS, readRequest, removeRequest, requestPrompt, requestStatuses, saveRequest, type NewKind } from '../requests.js';
+import { cliCommand } from '../hooks.js';
+import { KINDS } from '../kinds.js';
+import { listPlans, removeFrame, reshapeFrame, resumePlan, retryFrame, stopPlan } from '../plans.js';
 
-const INSPECT_TAG = '<script src="/__arteffect/inspect.js"></script>';
+import { TailnetShare, tailnetAccess, type ShareDeps, type Tailnet } from '../tailscale.js';
+
+const INSPECT_VERSION = createHash('sha256').update(INSPECT_JS).digest('hex').slice(0, 12);
+const INSPECT_TAG = `<script src="/__arteffect/inspect.js?v=${INSPECT_VERSION}"></script>`;
 
 export interface ViewerOptions {
   /** Port for the app. The sandboxed content is served on its own port. 0 picks free ports. */
@@ -53,11 +67,25 @@ export interface ViewerOptions {
   live?: boolean;
   /** Run the comment watcher here when the config turns it on (default: when live). See watch.ts. */
   watch?: boolean;
+  /**
+   * Also answer through `tailscale serve` at these HTTPS origins, for these tailnet logins
+   * only (see tailscale.ts). Requests from this computer are let in as before.
+   */
+  tailnet?: Tailnet;
+  /**
+   * Let Settings turn sharing on the tailnet on and off (default: when live). It starts on
+   * when `share` is true or the config says `tailscale.enabled`. See TailnetShare.
+   */
+  tailscale?: { share?: boolean; allow?: string[]; deps?: ShareDeps };
 }
 
 export interface Viewer {
   url: string;
   contentOrigin: string;
+  appPort: number;
+  contentPort: number;
+  /** Sharing on the tailnet, when this viewer can do it. */
+  share?: TailnetShare;
   close(): Promise<void>;
 }
 
@@ -188,6 +216,7 @@ function ready(width, height, refit) {
   w = width; h = height;
   if (refit || grew) fit();
   pic.style.visibility = 'visible';
+  if (window.onPictureReady) window.onPictureReady();
 }
 /** Fits one part of the picture (a PDF page) between the toolbars, keeping its column centered. */
 function show(el) {
@@ -241,10 +270,179 @@ window.addEventListener('message', (e) => {
 
 const STAGE_STYLE = `html,body{margin:0;height:100%;overflow:hidden}#stage{position:fixed;inset:0;overflow:hidden;cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none}#stage.dragging{cursor:grabbing}.pic{position:absolute;left:0;top:0;margin:0;transform-origin:0 0;visibility:hidden}.pic svg,.pic img{display:block}`;
 
+/**
+ * Comments on an image or a PDF page: there are no elements to point at, so a comment pins
+ * to a spot (click) or an area (drag a box), stored as fractions of the image or page. The
+ * pins and boxes are drawn inside the zoomed picture, so they stay put at any zoom and pan.
+ * The drawing script lists its surfaces (window.surfaces: the image, or each PDF page, in
+ * picture units); this script does the rest. In comment mode, hold Space to pan.
+ *
+ * With a pick it sends a PNG of the area and a little around it, which the server keeps on
+ * disk for agents (see regions.ts). It replaces inspect.js on these pages, so it also
+ * forwards the viewer's keys.
+ */
+const REGION = String.raw`
+const post = (m) => parent.postMessage(Object.assign({ arteffect: 1 }, m), '*');
+const layer = document.createElement('div');
+layer.className = 'rgn';
+pic.append(layer);
+const hint = document.createElement('div');
+hint.id = 'rhint';
+hint.textContent = 'Click to pin a comment, or drag to mark an area';
+document.body.append(hint);
+let commenting = false, space = false, pins = [], ghost = null, sel = null;
+const list = () => (window.surfaces ? window.surfaces() : []);
+const surfaceOf = (n) => list().find((s) => (s.page || 0) === (n || 0));
+const toPic = (e) => { const r = stage.getBoundingClientRect(); return { x: (e.clientX - r.left - x) / k, y: (e.clientY - r.top - y) / k }; };
+const under = (pt) => list().find((s) => pt.x >= s.left && pt.x <= s.left + s.width && pt.y >= s.top && pt.y <= s.top + s.height);
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+/** A region's box in picture units (a pin is a point). */
+function rect(rg) {
+  const s = surfaceOf(rg.page);
+  if (!s) return null;
+  return { s, x: s.left + rg.x * s.width, y: s.top + rg.y * s.height, w: (rg.w || 0) * s.width, h: (rg.h || 0) * s.height };
+}
+function scaleUi() { pic.style.setProperty('--inv', String(1 / k)); }
+listeners.push(scaleUi);
+function mark(cls, rg, label, title) {
+  const r = rect(rg);
+  if (!r) return null;
+  const g = document.createElement('div');
+  g.className = 'rg ' + cls;
+  g.style.left = r.x + 'px'; g.style.top = r.y + 'px';
+  if (rg.w !== undefined) {
+    const b = document.createElement('div');
+    b.className = 'rbox';
+    b.style.width = r.w + 'px'; b.style.height = r.h + 'px';
+    g.append(b);
+  }
+  if (label !== undefined) {
+    const pin = document.createElement('button');
+    pin.className = 'rpin';
+    pin.textContent = label;
+    pin.title = title || '';
+    g.append(pin);
+  }
+  layer.append(g);
+  return g;
+}
+function paint() {
+  scaleUi();
+  layer.innerHTML = '';
+  for (const p of pins) {
+    const g = mark((p.on ? 'on' : '') + (p.done ? ' done' : ''), p.region, p.label, p.title);
+    if (g) g.querySelector('.rpin').onclick = (e) => { e.stopPropagation(); post({ type: 'thread', id: p.id }); };
+  }
+  if (ghost) mark('ghost', ghost, '');
+}
+window.onPictureReady = paint;
+/** Zooms to a region with room around it, never closer than a fifth of its page. */
+function focusRegion(rg) {
+  const r = rect(rg);
+  if (!r) return;
+  const fw = Math.max(r.w, r.s.width / 5), fh = Math.max(r.h, r.s.height / 5);
+  const cx = r.x + r.w / 2, cy = r.y + r.h / 2;
+  const W = stage.clientWidth - 64, H = stage.clientHeight - 144;
+  k = Math.min(W / (fw * 1.4), H / (fh * 1.4), 8);
+  x = stage.clientWidth / 2 - cx * k;
+  y = 64 + H / 2 - cy * k;
+  apply();
+}
+/** A PNG of the area and a margin around it, with the area outlined. */
+async function snapshot(rg) {
+  const r = rect(rg);
+  if (!r) return undefined;
+  // A box gets a quarter of its size around it; a pin, enough of the picture to see what is there.
+  const s = r.s, m = Math.max(Math.max(r.w, r.h) * 0.25, Math.min(s.width, s.height) * (rg.w !== undefined ? 0.04 : 0.15));
+  const c = { x: clamp(r.x - s.left - m, 0, s.width), y: clamp(r.y - s.top - m, 0, s.height) };
+  c.w = clamp(r.x - s.left + r.w + m, 0, s.width) - c.x;
+  c.h = clamp(r.y - s.top + r.h + m, 0, s.height) - c.y;
+  if (c.w < 1 || c.h < 1) return undefined;
+  // Sharp enough to read, small enough to send: 400 to 1600 pixels on the long side.
+  const src = s.el.naturalWidth ? s.el.naturalWidth / s.width : 2;
+  const scale = Math.min(Math.max(src, 1, 400 / Math.max(c.w, c.h)), 1600 / Math.max(c.w, c.h));
+  let out;
+  try {
+    if (s.crop) out = await s.crop(c, scale);
+    else {
+      out = document.createElement('canvas');
+      out.width = Math.max(1, Math.round(c.w * scale)); out.height = Math.max(1, Math.round(c.h * scale));
+      const fx = (s.el.naturalWidth || s.el.width) / s.width, fy = (s.el.naturalHeight || s.el.height) / s.height;
+      out.getContext('2d').drawImage(s.el, c.x * fx, c.y * fy, c.w * fx, c.h * fy, 0, 0, out.width, out.height);
+    }
+    const g = out.getContext('2d');
+    g.strokeStyle = '#4f5bd5';
+    g.lineWidth = Math.max(2, out.width / 300);
+    const bx = (r.x - s.left - c.x) * scale, by = (r.y - s.top - c.y) * scale;
+    if (rg.w !== undefined) g.strokeRect(bx - g.lineWidth, by - g.lineWidth, r.w * scale + g.lineWidth * 2, r.h * scale + g.lineWidth * 2);
+    else { g.beginPath(); g.arc(bx, by, Math.max(10, out.width / 40), 0, Math.PI * 2); g.stroke(); }
+    return out.toDataURL('image/png');
+  } catch (e) {
+    return undefined;
+  }
+}
+/** A pin at a (no b), or the box from a to b, as fractions of the surface. */
+function toRegion(s, a, b) {
+  const fx = (v) => clamp((v - s.left) / s.width, 0, 1), fy = (v) => clamp((v - s.top) / s.height, 0, 1);
+  const rg = { x: fx(b ? Math.min(a.x, b.x) : a.x), y: fy(b ? Math.min(a.y, b.y) : a.y), size: s.size, file: s.file };
+  if (s.page) rg.page = s.page;
+  if (b) { rg.w = fx(Math.max(a.x, b.x)) - rg.x; rg.h = fy(Math.max(a.y, b.y)) - rg.y; }
+  return rg;
+}
+window.addEventListener('pointerdown', (e) => {
+  if (!commenting || space || e.button !== 0 || (e.target.closest && e.target.closest('.rpin'))) return;
+  const at = toPic(e), s = under(at);
+  e.stopPropagation();
+  if (!s) return;
+  sel = { s, at, cx: e.clientX, cy: e.clientY };
+  stage.setPointerCapture(e.pointerId);
+}, true);
+window.addEventListener('pointermove', (e) => {
+  if (!sel) return;
+  e.stopPropagation();
+  if (Math.hypot(e.clientX - sel.cx, e.clientY - sel.cy) < 4) return;
+  ghost = toRegion(sel.s, sel.at, toPic(e));
+  paint();
+}, true);
+window.addEventListener('pointerup', async (e) => {
+  if (!sel) return;
+  e.stopPropagation();
+  const { s, at, cx, cy } = sel;
+  sel = null;
+  const moved = Math.hypot(e.clientX - cx, e.clientY - cy) >= 4;
+  const rg = moved ? toRegion(s, at, toPic(e)) : toRegion(s, at);
+  ghost = rg;
+  paint();
+  post({ type: 'pick', x: e.clientX / innerWidth, y: e.clientY / innerHeight, region: rg, snapshot: await snapshot(rg) });
+}, true);
+window.addEventListener('keydown', (e) => {
+  if (e.key === ' ' && commenting) { space = true; document.body.classList.add('panning'); e.preventDefault(); }
+  if (e.key === 'Backspace') e.preventDefault();
+  const kk = e.key.toLowerCase();
+  if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && /^[1-9]$/.test(e.key)) { e.preventDefault(); post({ type: 'key', key: 'tab' + e.key }); }
+  else if (kk === 'k' && (e.metaKey || e.ctrlKey) && !e.altKey) { e.preventDefault(); post({ type: 'key', key: 'find' }); }
+  else if (kk === 'escape' || ((kk === 'c' || (kk === 'v' && commenting)) && !e.metaKey && !e.ctrlKey && !e.altKey)) { e.preventDefault(); post({ type: 'key', key: kk }); }
+}, true);
+window.addEventListener('keyup', (e) => { if (e.key === ' ') { space = false; document.body.classList.remove('panning'); } });
+window.addEventListener('message', (e) => {
+  const m = e.data;
+  if (!m || m.arteffect !== 1 || e.source !== parent) return;
+  if (m.type === 'mode') { commenting = !!m.comment; document.body.classList.toggle('commenting', commenting); if (!commenting && ghost) { ghost = null; paint(); } }
+  if (m.type === 'pins' && Array.isArray(m.pins)) { pins = m.pins.filter((p) => p && p.region && typeof p.region.x === 'number' && typeof p.region.y === 'number'); ghost = null; paint(); }
+  if (m.type === 'unpick' && ghost) { ghost = null; paint(); }
+  if (m.type === 'focus' && m.region && typeof m.region.x === 'number') focusRegion(m.region);
+});
+post({ type: 'ready' });
+`;
+
+/** Pins (counter-scaled so they keep their size), boxes with a line that stays thin, and comment mode's cursor. */
+const REGION_STYLE = `.rgn{position:absolute;left:0;top:0;width:0;height:0;z-index:1}.rg{position:absolute;width:0;height:0}.rbox{position:absolute;left:0;top:0;box-sizing:border-box;border:calc(2px * var(--inv, 1)) solid #4f5bd5;background:rgba(79,91,213,.08);border-radius:calc(3px * var(--inv, 1))}.rg.done .rbox{border-color:#8a8f98;background:rgba(138,143,152,.06)}.rg.ghost .rbox{border-style:dashed}.rpin{position:absolute;left:0;top:-26px;width:26px;height:26px;margin:0;padding:0;border:2px solid #fff;border-radius:50% 50% 50% 0;background:#4f5bd5;color:#fff;font:600 12px/22px system-ui,sans-serif;text-align:center;cursor:pointer;transform:scale(var(--inv, 1));transform-origin:0 100%;box-shadow:0 2px 6px rgba(0,0,0,.25)}.rg.on .rpin{transform:scale(calc(var(--inv, 1) * 1.15))}.rg.done .rpin{background:#8a8f98}.rg.ghost .rpin{opacity:.6;pointer-events:none}body.commenting #stage{cursor:crosshair}body.commenting.panning #stage{cursor:grab}#rhint{position:fixed;left:50%;bottom:88px;transform:translateX(-50%);padding:6px 10px;border-radius:8px;background:rgba(20,20,24,.82);color:#fff;font:12px/1.3 system-ui,sans-serif;pointer-events:none;display:none}body.commenting #rhint{display:block}`;
+const REGION_TAG = `<script>${REGION}</script>`;
+
 /** The stage page for a Picture: its body inside the stage, then the script that draws it. */
-function picturePage(title: string, body: string, script: string, bg: string, extra = '', head = ''): string {
+function picturePage(title: string, body: string, script: string, bg: string, extra = '', head = '', tail = ''): string {
   const style = STAGE_STYLE + `body{${PICTURE_BG[bg] ?? PICTURE_BG.checker}}` + extra;
-  return page(title, `<div id="stage"><div class="pic">${body}</div></div>${head}<script>${STAGE}</script><script${script.trimStart().startsWith('import') ? ' type="module"' : ''}>${script}</script>`, style);
+  return page(title, `<div id="stage"><div class="pic">${body}</div></div>${head}<script>${STAGE}</script>${tail}<script${script.trimStart().startsWith('import') ? ' type="module"' : ''}>${script}</script>`, style);
 }
 
 /** An SVG drawn inline, so each shape, group and label can be picked for a comment. */
@@ -258,11 +456,17 @@ svg.setAttribute('width', W); svg.setAttribute('height', H); svg.style.maxWidth 
 ready(W, H, true);`, bg);
 }
 
+/**
+ * An image. Loaded with CORS (the content origin allows any origin) so a comment's
+ * snapshot can be cut from it without tainting the canvas.
+ */
 function imagePicture(title: string, entry: string, bg: string): string {
-  return picturePage(title, `<img alt="${escapeHtml(title)}" src="${escapeHtml(entry.split('/').map(encodeURIComponent).join('/'))}" draggable="false">`, String.raw`
+  return picturePage(title, `<img alt="${escapeHtml(title)}" crossorigin="anonymous" src="${escapeHtml(entry.split('/').map(encodeURIComponent).join('/'))}" draggable="false">`, String.raw`
 const img = pic.querySelector('img');
+const FILE = ${JSON.stringify(entry)};
+window.surfaces = () => (w ? [{ left: 0, top: 0, width: w, height: h, size: [img.naturalWidth || w, img.naturalHeight || h], el: img, file: FILE }] : []);
 const go = () => ready(img.naturalWidth || 300, img.naturalHeight || 150, true);
-img.complete ? go() : img.addEventListener('load', go);`, bg);
+img.complete ? go() : img.addEventListener('load', go);`, bg, REGION_STYLE, '', REGION_TAG);
 }
 
 /** A Mermaid diagram: drawn from its text, redrawn from drafts while a person edits it. */
@@ -336,7 +540,20 @@ for (let n = 1; n <= doc.numPages; n++) {
   top += vp.height + GAP;
   width = Math.max(width, vp.width);
 }
-for (const p of pages) p.c.style.left = (width - p.vp.width) / 2 + 'px';
+for (const p of pages) { p.left = (width - p.vp.width) / 2; p.c.style.left = p.left + 'px'; }
+// Comments pin to a spot or box on a page (see REGION). A snapshot is drawn fresh from the
+// page at a sharp scale, not cut from the canvas at whatever zoom it was last drawn.
+const FILE = ${JSON.stringify(entry)};
+window.surfaces = () => pages.map((p, i) => ({
+  page: i + 1, left: p.left, top: p.top, width: p.vp.width, height: p.vp.height, size: [Math.round(p.vp.width), Math.round(p.vp.height)], el: p.c, file: FILE,
+  async crop(r, scale) {
+    const c = document.createElement('canvas');
+    c.width = Math.max(1, Math.round(r.w * scale)); c.height = Math.max(1, Math.round(r.h * scale));
+    const vp = p.page.getViewport({ scale, offsetX: -r.x * scale, offsetY: -r.y * scale });
+    await p.page.render({ canvas: c, canvasContext: c.getContext('2d'), viewport: vp }).promise;
+    return c;
+  },
+}));
 pic.style.width = width + 'px';
 pic.style.height = top - GAP + 'px';
 // Fit shows the page in view whole; the first view is page 1.
@@ -369,7 +586,7 @@ async function draw() {
 }
 listeners.push(() => { clearTimeout(timer); timer = setTimeout(draw, 120); });
 window.showPage = (n) => { const p = pages[Math.min(Math.max(n, 1), pages.length) - 1]; if (p) show(p.c); };
-draw();`, bg);
+draw();`, bg, REGION_STYLE, '', REGION_TAG);
 }
 
 /** In edit mode, a Markdown page re-renders drafts the viewer sends while a person types. */
@@ -536,6 +753,32 @@ function userName(): string {
   return cachedName;
 }
 
+/** Every name this person has gone by here: login, git's user.name, the macOS full name. */
+let cachedSelf: Set<string> | undefined;
+function selfNames(): Set<string> {
+  if (cachedSelf) return cachedSelf;
+  const run = (cmd: string, args: string[]) => {
+    try {
+      return execFileSync(cmd, args, { encoding: 'utf8', timeout: 1500, stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+    } catch {
+      return '';
+    }
+  };
+  let login = '';
+  try {
+    login = userInfo().username;
+  } catch {}
+  const names = [login, run('git', ['config', '--global', 'user.name']), process.platform === 'darwin' ? run('id', ['-F']) : '', userName()];
+  cachedSelf = new Set(names.filter(Boolean).map((n) => n.toLowerCase()));
+  return cachedSelf;
+}
+
+/** Shows this person's older comments, saved under another of their names, under today's name. */
+export function asMe(threads: CommentThread[], self = selfNames(), name = userName()): CommentThread[] {
+  const fix = (a: CommentMessage['author']) => (a.kind === 'person' && a.name !== name && self.has(a.name.toLowerCase()) ? { ...a, name } : a);
+  return threads.map((t) => ({ ...t, messages: t.messages.map((m) => ({ ...m, author: fix(m.author) })), ...(t.decision ? { decision: { ...t.decision, by: fix(t.decision.by) } } : {}) }));
+}
+
 function send(res: ServerResponse, status: number, body: string | Uint8Array, headers: Record<string, string> = {}) {
   res.writeHead(status, { 'cache-control': 'no-store', ...headers });
   res.end(body);
@@ -618,13 +861,42 @@ export { editTable, tableRows };
 export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}): Promise<Viewer> {
   const host = opts.host ?? '127.0.0.1';
   const clients = new Set<ServerResponse>();
+  // Other viewer windows learn about a new or cleared request right away (they poll only while one is working).
+  const requestsChanged = () => {
+    for (const c of clients) c.write('event: requests\ndata: {}\n\n');
+  };
+  /** How long exhibit file requests take, for the load timings the page posts (see perf.ts). */
+  const perf = new ContentTimings();
   /** Connected agents, as the viewer shows them. */
   const agents = () => livePresence(workspace.home.root).map((a) => ({ agent: a.agent ?? 'agent', repo: a.repo ?? null, since: a.startedAt }));
 
   /** The terminal Reconnect opens and whether comment wakes open one too, for Settings. */
   const agentSettings = () => {
     const t = reconnectConfig().terminal;
-    return { terminal: Array.isArray(t) ? 'custom' : (terminalId(t) ?? null), terminals: installedTerminals(), wakeVisible: !!readWatchConfig().visible };
+    return {
+      terminal: Array.isArray(t) ? 'custom' : (terminalId(t) ?? null),
+      terminals: installedTerminals(),
+      wakeVisible: !!readWatchConfig().visible,
+      // Model and effort per agent, for the agents that take them.
+      defaults: Object.fromEntries(DEFAULTS_AGENTS.map((a) => [a, readAgentDefaults()[a] ?? {}])),
+    };
+  };
+
+  /** Settings: this build, the config file, and the settings that used to be config-only. */
+  const appConfig = () => {
+    const c = readConfig();
+    const b = buildInfo();
+    return {
+      version: b.version,
+      commit: b.commit ? b.commit.slice(0, 7) : null,
+      configPath: tildify(configPath()),
+      home: tildify(workspace.home.root),
+      defaultStore: c.defaultStore === 'home' ? 'home' : 'repo',
+      commentsOnBranch: typeof c.commentsOnBranch === 'boolean' ? c.commentsOnBranch : null,
+      // What Automatic means on this machine (on in cloud sessions, Actions and Codespaces).
+      commentsOnBranchAuto: process.env.CLAUDE_CODE_REMOTE === 'true' || process.env.GITHUB_ACTIONS === 'true' || process.env.CODESPACES === 'true',
+      experiments: listExperiments(c),
+    };
   };
 
   /** Who is on one exhibit now, or who was last, plus its waiting comments and Watch state. */
@@ -644,6 +916,7 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
       const ap = agentPidOf.get(pid);
       return ap ? `pid:${ap}` : undefined;
     };
+    const freshFolder = store.repoRoot ?? folders.find((f) => existsSync(f) && !isScratchFolder(f));
     const summary = summarizeAgents({
       presence,
       waiters,
@@ -654,7 +927,7 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
       // Sessions that opened, edited or talked about this exhibit, from Claude Code's own logs.
       sessions: folders.flatMap((f) => claudeSessionsMentioning(f, id)),
       resumable: sessionResumable,
-      freshFolder: store.repoRoot ?? folders.find((f) => existsSync(f) && !isScratchFolder(f)),
+      freshFolder,
       resume: cfg.resume,
       fresh: cfg.fresh,
     });
@@ -669,17 +942,81 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
       const pid = a.pids?.[0];
       const place = pid ? placeOf(pid, table, a.folder) : {};
       const off = isStopped(stopped, { session: a.session }) || (a.pids ?? []).some((p) => isStopped(stopped, { pid: p }));
-      return { ...a, ...(off ? { stopped: true } : {}), place: { terminal: place.terminal, tty: place.tty, pid: place.agentPid, canQuit: !!place.agent && !place.viaFolder } };
+      return { ...a, ...(off ? { stopped: true } : {}), ...wrongProfile(a), place: { terminal: place.terminal, tty: place.tty, pid: place.agentPid, canQuit: !!place.agent && !place.viaFolder && !place.shared, shared: !!place.shared } };
     });
     const owner = ownerOf(id, readOwners()[id] ? [] : await store.history(id, OWNER_HISTORY));
     const live = new Set(agents.filter((a) => !a.stopped).map((a) => a.agent));
+    // A new session starts on the profile the folder's rule names, else the one the last session used.
+    const last = summary.last && { ...summary.last, ...wrongProfile(summary.last), ...freshProfile(summary.last) };
     return {
       ...summary,
+      ...(summary.agents.length || summary.last ? {} : { start: startOptions(id, freshFolder, waiting) }),
+      last: last as (typeof last & { freshProfile?: string }) | undefined,
       agents,
       waiting,
       watching: isWatched(readWatchConfig(), id),
       owner: owner ? { agent: owner.agent, name: agentDisplayName(owner.agent), picked: owner.picked } : null,
       mentionable: MENTIONABLE.map((m) => ({ ...m, live: live.has(m.key) })),
+    };
+  }
+
+  /** For a session on another profile than its folder's rule: which one the rule asks for, and whether comments are held from it. */
+  function wrongProfile(a: { agent: string; profile?: string; folder?: string }) {
+    const m = profileMismatch(a.agent, a.profile, a.folder);
+    if (!m) return {};
+    const name = (dir: string) => profileLabel(m.agent, dir) ?? 'default';
+    return { wrongProfile: { expected: tildePath(m.expected), expectedName: name(m.expected), actualName: name(m.actual), rule: tildePath(m.rule), held: mismatchMode() === 'hold', command: shellLine((RECONNECT_FRESH[m.agent] ?? [m.agent]).filter((x) => x !== '{prompt}'), a.folder ?? m.folder, profileEnv(m.agent, m.expected)) } };
+  }
+  /**
+   * No agent has been on this exhibit: how to get one here. Agents that are installed, connected
+   * to arteffect and have a start command can be opened in the exhibit's folder; any other agent
+   * can be handed the prompt.
+   */
+  function startOptions(id: string, folder: string | undefined, waiting: number) {
+    const fresh = reconnectConfig().fresh;
+    const seen = new Set<string>();
+    const agents = folder
+      ? detectAgents().filter((a) => a.installed && isConnected(a) && fresh[a.kind] && !seen.has(a.kind) && seen.add(a.kind)).map((a) => ({ agent: a.kind, name: agentDisplayName(a.kind) }))
+      : [];
+    return { ...(folder ? { folder: tildePath(folder) } : {}), agents, prompt: freshPrompt(id, waiting) };
+  }
+  function freshProfile(l: { agent: string; folder?: string; profile?: string }) {
+    const p = expectedProfile(l.agent, l.folder);
+    return p ? { freshProfile: p } : {};
+  }
+
+  /**
+   * "What do you want to create?": the kinds to call out, the folders it can go in (each repo, or
+   * Loose in the home folder) and the agents that can be started there, with the profile a folder
+   * rule picks for each folder. Plus every open request and where it has got to.
+   */
+  async function newExhibitState() {
+    const lib = await library();
+    const fresh = reconnectConfig().fresh;
+    const folders = [...lib.repos.map((r) => ({ path: r.path, name: r.name, display: r.display })), { path: '', name: 'Loose', display: '' }];
+    const seen = new Set<string>();
+    const agents = detectAgents()
+      .filter((a) => a.installed && isConnected(a) && fresh[a.kind] && !seen.has(a.kind) && seen.add(a.kind))
+      .map((a) => ({
+        agent: a.kind,
+        name: agentDisplayName(a.kind),
+        profiles: Object.fromEntries(folders.map((f) => [f.path, profileLabel(a.kind, expectedProfile(a.kind, f.path || homedir())) ?? null])),
+      }));
+    const kinds = [...NEW_KINDS, ...((KINDS as readonly string[]).includes('deck') ? (['deck'] as const) : [])];
+    return { kinds, folders, agents, requests: requestStatuses(workspace.home.root, lib.exhibits, livePresence(workspace.home.root)) };
+  }
+
+  /** Settings > Agents > Profiles: the folder rules, and every profile folder per agent to pick from. */
+  function profileSettings() {
+    const choices = profileChoices();
+    const rules = readProfileRules();
+    // A rule may name a folder that isn't on this computer (yet): still offer it.
+    for (const r of rules) for (const [k, dir] of Object.entries(r.agents)) if (choices[k] && !choices[k].some((c) => c.dir === dir)) choices[k].push({ dir, name: profileLabel(k, dir) ?? 'default' });
+    const tilde = (list: { dir: string; name: string }[]) => list.map((c) => ({ dir: tildePath(c.dir), name: c.name }));
+    return {
+      mode: mismatchMode(),
+      rules: rules.map((r) => ({ folder: tildePath(r.folder), agents: Object.fromEntries(Object.entries(r.agents).map(([k, d]) => [k, tildePath(d)])) })),
+      choices: Object.fromEntries(Object.entries(choices).map(([k, v]) => [k, tilde(v)])),
     };
   }
 
@@ -690,10 +1027,21 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
     return agents.find((a) => a.pids?.includes(pid));
   }
 
+  /** Who may in: everyone local; over the tailnet, only allowed logins. */
+  let share: TailnetShare | undefined;
+  const tailnet = () => share?.tailnet ?? opts.tailnet;
+  const gate = (req: IncomingMessage): ReturnType<typeof tailnetAccess> => {
+    const t = tailnet();
+    return t ? tailnetAccess(req, t) : { ok: true, remote: false };
+  };
+
   // ---- sandboxed content origin ---------------------------------------------
   const content = createServer(async (req, res) => {
     try {
       await drainBody(req);
+      const access = gate(req);
+      if (!access.ok) return send(res, 403, access.reason);
+      const contentOrigin = access.remote ? tailnet()!.contentOrigin : localContentOrigin;
       const url = new URL(req.url ?? '/', 'http://x');
       if (url.pathname.startsWith('/__arteffect/vendor/')) {
         const file = await vendorFile(url.pathname.slice('/__arteffect/vendor/'.length));
@@ -701,12 +1049,16 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
         return send(res, 200, file.body, { 'content-type': file.type, 'x-content-type-options': 'nosniff', 'access-control-allow-origin': '*', 'cross-origin-resource-policy': 'cross-origin', 'cache-control': 'max-age=86400' });
       }
       if (url.pathname === '/__arteffect/inspect.js') {
-        return send(res, 200, INSPECT_JS, { 'content-type': MIME.js, 'x-content-type-options': 'nosniff', 'cross-origin-resource-policy': 'cross-origin' });
+        // Every artboard loads it; the ?v= in INSPECT_TAG changes with its content, so it can be kept.
+        return send(res, 200, INSPECT_JS, { 'content-type': MIME.js, 'x-content-type-options': 'nosniff', 'cross-origin-resource-policy': 'cross-origin', ...(url.searchParams.get('v') === INSPECT_VERSION ? { 'cache-control': 'max-age=86400, immutable' } : {}) });
       }
       const match = url.pathname.match(/^\/a\/([a-z0-9-]+)\/([0-9a-f]{4,64}|latest)(?:\/(.*))?$/);
       if (!match) return send(res, 404, 'Not found');
       const [, id, versionParam, rawPath] = match;
-      const snap = await workspace.read(id, versionParam === 'latest' ? undefined : versionParam);
+      const started = performance.now();
+      // A board's artboards ask for many files of one version: read it from git once.
+      const snap = versionParam === 'latest' ? await workspace.read(id) : await workspace.readVersion(id, versionParam);
+      perf.content(id, performance.now() - started);
       // A static artboard (?static=1) is a picture of a screen: only arteffect's own inspect.js
       // may run in it, so the page's scripts don't, and people comment instead of clicking.
       const csp = url.searchParams.has('static') ? staticPolicy(contentSecurityPolicy(snap.manifest, contentOrigin), contentOrigin) : contentSecurityPolicy(snap.manifest, contentOrigin);
@@ -716,6 +1068,8 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
         'access-control-allow-origin': '*',
         'cross-origin-resource-policy': 'cross-origin',
         'referrer-policy': 'no-referrer',
+        // A full version id always names the same files, so the browser can keep them.
+        ...(/^[0-9a-f]{40}$/.test(versionParam) ? { 'cache-control': 'private, max-age=3600' } : {}),
       };
       // The viewer asks for ?inspect=1 so people can point comments at elements.
       const inspect = url.searchParams.has('inspect');
@@ -731,6 +1085,12 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
         const md = withMermaid(await marked.parse(source, { async: true }));
         const drafts = url.searchParams.has('edit') ? MARKDOWN_DRAFTS : '';
         return send(res, 200, html(page(snap.manifest.name, md + drafts)), { ...headers, 'content-type': MIME.html });
+      }
+      // A deck: one slide at a time, a grid of all of them, or presented (see deck.ts).
+      if (isEntry && snap.manifest.type === 'slides') {
+        if (view === 'source') return send(res, 200, html(page(snap.manifest.name, `<pre>${escapeHtml(source)}</pre>`, SOURCE_STYLE)), { ...headers, 'content-type': MIME.html });
+        const deck = isHtmlDeck(snap.manifest.entry) ? htmlDeckHtml(source) : markdownDeckHtml(snap.manifest.name, source, 'theme.css' in snap.files);
+        return send(res, 200, html(deck), { ...headers, 'content-type': MIME.html });
       }
       // A React component: its source, or the page it bundles into (React inline, no network).
       if (isEntry && snap.manifest.type === 'react') {
@@ -748,8 +1108,9 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
       if (path === '' && snap.manifest.type === 'mermaid' && view === 'source') return send(res, 200, html(page(snap.manifest.name, `<pre>${escapeHtml(source)}</pre>`, SOURCE_STYLE)), { ...headers, 'content-type': MIME.html });
       if (path === '' && snap.manifest.type === 'mermaid') return send(res, 200, html(mermaidPicture(snap.manifest.name, source, bg)), { ...headers, 'content-type': MIME.html });
       if (path === '' && snap.manifest.type === 'svg') return send(res, 200, html(svgPicture(snap.manifest.name, source, bg)), { ...headers, 'content-type': MIME.html });
-      if (path === '' && snap.manifest.type === 'image') return send(res, 200, html(imagePicture(snap.manifest.name, snap.manifest.entry, bg)), { ...headers, 'content-type': MIME.html });
-      if (path === '' && snap.manifest.type === 'pdf') return send(res, 200, html(pdfPicture(snap.manifest.name, snap.manifest.entry, bg)), { ...headers, 'content-type': MIME.html });
+      // Images and PDFs pin comments to a spot or box themselves (see REGION), so inspect.js isn't added.
+      if (path === '' && snap.manifest.type === 'image') return send(res, 200, (imagePicture(snap.manifest.name, snap.manifest.entry, bg)), { ...headers, 'content-type': MIME.html });
+      if (path === '' && snap.manifest.type === 'pdf') return send(res, 200, (pdfPicture(snap.manifest.name, snap.manifest.entry, bg)), { ...headers, 'content-type': MIME.html });
       // A 3D model: a viewer page that fetches the model file from next to it. It does its
       // own picking (faces and edges), so inspect.js isn't added.
       // A model made from code shows its script with ?view=source.
@@ -817,19 +1178,26 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
   }
 
   /** Finds repos with exhibits under the scan roots (and ones agents worked in) and adds them. */
-  async function refreshRepos(): Promise<number> {
-    const found = await libraryRepos(workspace.home.root);
-    const added = await workspace.addRepos(found.map((r) => r.path));
+  /** Also drops repos that are gone (deleted, or their folder was removed from the library). */
+  async function refreshRepos(): Promise<{ added: number; removed: number }> {
+    const found = (await libraryRepos(workspace.home.root)).map((r) => r.path);
+    const removed = workspace.dropRepos(found);
+    for (const s of removed) unwatchStore(s);
+    const added = await workspace.addRepos(found);
     for (const s of added) watchStore(s);
-    if (added.length) schedule();
-    return added.length;
+    if (added.length || removed.length) schedule();
+    return { added: added.length, removed: removed.length };
   }
 
   // ---- app origin ---------------------------------------------------------
-  let contentOrigin = '';
+  let localContentOrigin = '';
   let appOrigins: string[] = [];
   const app = createServer(async (req, res) => {
     try {
+      const access = gate(req);
+      if (!access.ok) return send(res, 403, access.reason);
+      // Pages opened over the tailnet frame exhibits from the tailnet content origin.
+      const contentOrigin = access.remote ? tailnet()!.contentOrigin : localContentOrigin;
       const url = new URL(req.url ?? '/', 'http://x');
       const p = url.pathname;
       if (req.method === 'POST') return await handlePost(req, res, p);
@@ -848,7 +1216,10 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
         req.on('close', () => clients.delete(res));
         return;
       }
+      // The startup health check: only problems, each with a one-line fix. Empty when all is well.
+      if (p === '/api/health') return json(res, 200, { issues: (await healthCheck()).filter((i) => i.level === 'problem') });
       if (p === '/api/presence') return json(res, 200, { agents: agents() });
+      if (p === '/api/new') return json(res, 200, await newExhibitState());
       if (p === '/api/watch') return json(res, 200, { enabled: !!readConfig().watch?.enabled, wakes: await watchStatus(workspace.home.root) });
       const ag = p.match(/^\/api\/exhibits\/([a-z0-9-]+)\/agents$/);
       if (ag) {
@@ -859,10 +1230,16 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
       }
       if (p === '/api/settings') return json(res, 200, await readSettings(workspace.home.root));
       if (p === '/api/agent-settings') return json(res, 200, agentSettings());
-      if (p === '/api/setup') return json(res, 200, setupState());
+      if (p === '/api/profiles') return json(res, 200, profileSettings());
+      const am = p.match(/^\/api\/agent-models\/([a-z-]+)$/);
+      if (am) return json(res, 200, DEFAULTS_AGENTS.includes(am[1]) ? { models: await agentModels(am[1]), version: am[1] === 'opencode' ? (openCodeMajor() ?? null) : null } : { models: [], version: null });
+      // The folder picker opens on this computer, so not for a page opened over the tailnet.
+      if (p === '/api/setup') return json(res, 200, { ...setupState(), canPick: canPickFolder() && !access.remote });
+      if (p === '/api/app-config') return json(res, 200, appConfig());
+      if (p === '/api/tailscale') return json(res, 200, { ...(share ? share.status() : { state: 'off', installed: false, wanted: false, unavailable: true }), remote: access.remote });
       const logo = p.match(/^\/__arteffect\/logos\/([a-z-]+)\.svg$/);
       if (logo && AGENT_LOGOS[logo[1]]) return send(res, 200, AGENT_LOGOS[logo[1]], { 'content-type': 'image/svg+xml', 'cache-control': 'max-age=86400' });
-      if (p === '/api/exhibits') return json(res, 200, { contentOrigin, repo: workspace.repo ? workspace.repoPath : null, ...(await library()) });
+      if (p === '/api/exhibits') return json(res, 200, { contentOrigin, me: userName(), repo: workspace.repo ? workspace.repoPath : null, ...(await library()) });
       const src = p.match(/^\/api\/exhibits\/([a-z0-9-]+)\/source$/);
       if (src) {
         const snap = await workspace.storeFor(src[1]).read(src[1]);
@@ -893,8 +1270,10 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
           canvas,
           // Changes when anything but canvas.json changes, so moving a board doesn't reload the others.
           boardsKey: canvas ? boardsKey(snap.files, snap.manifest.entry) : undefined,
-          comments: await withProgress(workspace.home.root, await store.comments(id), history),
+          comments: await withProgress(workspace.home.root, asMe(await store.comments(id)), history),
           liveData: await liveData(store, id, snap.manifest),
+          // Open plans of new artboards, plus ones stopped or closed in the last minute (for Undo and the toast).
+          plans: canvas ? (await listPlans(workspace, id, { all: true })).filter((pl) => pl.status === 'open' || Date.now() - Date.parse(pl.updatedAt) < 60_000) : [],
         });
       }
       const diff = p.match(/^\/api\/exhibits\/([a-z0-9-]+)\/diff$/);
@@ -919,24 +1298,88 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
    */
   async function handlePost(req: IncomingMessage, res: ServerResponse, p: string) {
     const origin = req.headers.origin;
-    if (req.headers['x-arteffect'] !== '1' || !String(req.headers['content-type'] ?? '').startsWith('application/json') || (origin && !appOrigins.includes(origin))) {
+    if (req.headers['x-arteffect'] !== '1' || !String(req.headers['content-type'] ?? '').startsWith('application/json') || (origin && !appOrigins.includes(origin) && origin !== tailnet()?.origin)) {
       return json(res, 403, { error: 'Forbidden' });
     }
     let body: any;
     try {
-      body = JSON.parse(await readBody(req));
+      // A new comment may carry a PNG snapshot of the area it points at.
+      body = JSON.parse(await readBody(req, /^\/api\/exhibits\/[a-z0-9-]+\/comments$/.test(p) ? 8_000_000 : 1_000_000));
     } catch {
       return json(res, 400, { error: 'Invalid JSON' });
     }
+    // Load timings for a Board, kept on this machine only (`arteffect perf dump`).
+    if (p === '/api/perf') {
+      const record = cleanRecord(body);
+      if (!record) return json(res, 400, { error: 'Invalid timing record' });
+      const started = typeof body.startedAt === 'number' ? body.startedAt : Date.now() - (record.allMs ?? 0);
+      record.server = perf.since(record.exhibit, started - 1000);
+      appendPerf(workspace.home.root, record);
+      return json(res, 200, { ok: true });
+    }
     const person = { kind: 'person' as const, name: typeof body.name === 'string' && body.name.trim() ? body.name.trim().slice(0, 100) : userName() };
 
+    // "What do you want to create?": start the picked agent in the picked folder with the prompt.
+    if (p === '/api/new') {
+      const prompt = typeof body.prompt === 'string' ? body.prompt.trim().slice(0, 4000) : '';
+      if (!prompt) return json(res, 400, { error: 'Say what you want made' });
+      const st = await newExhibitState();
+      const place = st.folders.find((f) => f.path === (typeof body.folder === 'string' ? body.folder : ''));
+      if (!place) return json(res, 400, { error: 'That folder isn’t in your library' });
+      const pick = st.agents.find((a) => a.agent === body.agent);
+      if (!pick) return json(res, 409, { error: 'That agent can’t be started from here. Connect it in Settings › Agents' });
+      const kind = typeof body.kind === 'string' && (st.kinds as string[]).includes(body.kind) ? (body.kind as NewKind) : undefined;
+      const folder = place.path || homedir();
+      const r = { key: newRequestKey(), prompt, ...(kind ? { kind } : {}), folder, store: place.path ? ('repo' as const) : ('home' as const), agent: pick.agent, startedAt: new Date().toISOString() };
+      const out = await reconnect({ agent: pick.agent, folder, profile: expectedProfile(pick.agent, folder) }, requestPrompt(r, cliCommand()), { fresh: true });
+      if (!out.ok) return json(res, out.command ? 200 : 400, { ...out, request: null });
+      saveRequest(workspace.home.root, r);
+      requestsChanged();
+      schedule();
+      return json(res, 200, { ok: true, key: r.key, requests: (await newExhibitState()).requests });
+    }
+    const nr = p.match(/^\/api\/new\/(r_[0-9a-f]{12})\/(seen|dismiss)$/);
+    if (nr) {
+      if (isRequestKey(nr[1]) && readRequest(workspace.home.root, nr[1])) removeRequest(workspace.home.root, nr[1]);
+      requestsChanged();
+      return json(res, 200, { requests: (await newExhibitState()).requests });
+    }
     if (p === '/api/settings') return json(res, 200, await updateSettings(workspace.home.root, body));
+    if (p === '/api/profiles') {
+      if ('mode' in body) {
+        if (body.mode !== 'hold' && body.mode !== 'warn') return json(res, 400, { error: 'mode is hold or warn' });
+        updateConfig({ profileMismatch: body.mode === 'warn' ? 'warn' : undefined });
+      }
+      if ('folder' in body) {
+        const folder = typeof body.folder === 'string' ? body.folder.trim() : '';
+        if (!folder || !(folder.startsWith('/') || folder.startsWith('~'))) return json(res, 400, { error: 'Pick a folder' });
+        if (typeof body.agent !== 'string' || !PROFILE_ENV[body.agent]) return json(res, 400, { error: 'Unknown agent' });
+        if (body.profile !== null && typeof body.profile !== 'string') return json(res, 400, { error: 'Pick a profile' });
+        setProfileRule(folder, body.agent, body.profile ? tildePath(expandHome(body.profile)) : undefined);
+      }
+      if ('remove' in body) {
+        if (typeof body.remove !== 'string') return json(res, 400, { error: 'Which folder?' });
+        for (const k of Object.keys(PROFILE_ENV)) setProfileRule(body.remove, k, undefined);
+      }
+      return json(res, 200, profileSettings());
+    }
     if (p === '/api/agent-settings') {
       if ('terminal' in body) {
         if (body.terminal !== null && (typeof body.terminal !== 'string' || !terminalId(body.terminal))) return json(res, 400, { error: 'Unknown terminal' });
         setTerminal(body.terminal ?? undefined);
       }
       if (typeof body.wakeVisible === 'boolean') setWakeVisible(body.wakeVisible);
+      const d = body.defaults;
+      if (d && typeof d === 'object') {
+        const { agent, model, effort } = d as Record<string, unknown>;
+        const field = (v: unknown) => (v === null || typeof v === 'string' ? v : undefined);
+        if (typeof agent !== 'string' || !DEFAULTS_AGENTS.includes(agent)) return json(res, 400, { error: 'Unknown agent' });
+        try {
+          setAgentDefaults(agent, { model: field(model), effort: field(effort) });
+        } catch (e) {
+          return json(res, 400, { error: (e as Error).message });
+        }
+      }
       return json(res, 200, agentSettings());
     }
     const rc = p.match(/^\/api\/exhibits\/([a-z0-9-]+)\/reconnect$/);
@@ -944,9 +1387,18 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
       // Recomputed here, never taken from the request: the page only says which exhibit.
       const { last, waiting } = await exhibitAgents(rc[1]);
       const fresh = body.fresh === true;
+      if (fresh && typeof body.agent === 'string' && !last) {
+        // Nobody has been here: start the agent the person picked, in the exhibit's folder.
+        const ex = await exhibitAgents(rc[1]);
+        const pick = ex.start?.agents.find((a) => a.agent === body.agent);
+        if (!pick || !ex.start?.folder) return json(res, 409, { error: 'Can’t start that agent here' });
+        const folder = expandHome(ex.start.folder);
+        const r = await reconnect({ agent: pick.agent, folder, profile: expectedProfile(pick.agent, folder) }, freshPrompt(rc[1], waiting), { fresh: true, exhibit: rc[1] });
+        return json(res, r.ok ? 200 : r.command ? 200 : 400, r);
+      }
       if (!last || !(fresh ? last.canStartFresh : last.canReconnect)) return json(res, 409, { error: fresh ? 'No agent to start on this exhibit' : 'No session to reconnect on this exhibit' });
       const r = fresh
-        ? await reconnect({ agent: last.agent, folder: last.folder }, freshPrompt(rc[1], waiting), { fresh: true, exhibit: rc[1] })
+        ? await reconnect({ agent: last.agent, folder: last.folder, profile: last.freshProfile ?? last.profile }, freshPrompt(rc[1], waiting), { fresh: true, exhibit: rc[1] })
         : await reconnect(last, reconnectPrompt(rc[1], waiting), { exhibit: rc[1] });
       return json(res, r.ok ? 200 : r.command ? 200 : 400, r);
     }
@@ -970,7 +1422,7 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
       // Stop: it takes no more comments. Its listening hook (an arteffect process) ends now.
       const waiters = new Set(liveWaiters(workspace.home.root).map((w) => w.pid));
       for (const pid of pids) {
-        stopSession({ agent: a.agent, pid, ...(a.place.pid ? { agentPid: a.place.pid } : {}), ...(a.session ? { session: a.session } : {}) });
+        stopSession({ agent: a.agent, pid, ...(a.place.pid && !a.place.shared ? { agentPid: a.place.pid } : {}), ...(a.session ? { session: a.session } : {}) });
         if (waiters.has(pid)) {
           try {
             process.kill(pid, 'SIGTERM');
@@ -998,9 +1450,44 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
       setExhibitWatch(wt[1], body.on);
       return json(res, 200, { watching: isWatched(readWatchConfig(), wt[1]) });
     }
+    // Settings > Exhibits: where new exhibits go, and whether comments travel with the branch.
+    if (p === '/api/app-config') {
+      const patch: Record<string, unknown> = {};
+      if ('defaultStore' in body) {
+        if (body.defaultStore !== 'repo' && body.defaultStore !== 'home') return json(res, 400, { error: 'defaultStore is "repo" or "home"' });
+        // "repo" is the default, so it's stored as no setting.
+        patch.defaultStore = body.defaultStore === 'home' ? 'home' : undefined;
+      }
+      if ('commentsOnBranch' in body) {
+        if (body.commentsOnBranch !== null && typeof body.commentsOnBranch !== 'boolean') return json(res, 400, { error: 'commentsOnBranch is true, false or null (automatic)' });
+        patch.commentsOnBranch = body.commentsOnBranch ?? undefined;
+      }
+      if (Object.keys(patch).length) updateConfig(patch);
+      return json(res, 200, appConfig());
+    }
+    // Settings > Sharing: put this viewer on the tailnet, or take it off. Saved, so it comes
+    // back at the next start. Only from this computer: someone on the tailnet can't change it.
+    if (p === '/api/tailscale') {
+      if (!share) return json(res, 409, { error: "This viewer can't share on the tailnet." });
+      const g = gate(req);
+      if (g.ok && g.remote) return json(res, 403, { error: 'Change this on the computer running arteffect.' });
+      if (typeof body.on !== 'boolean') return json(res, 400, { error: 'on is required' });
+      const { enabled: _, ...rest } = readConfig().tailscale ?? {};
+      updateConfig({ tailscale: body.on ? { ...rest, enabled: true } : Object.keys(rest).length ? rest : undefined });
+      return json(res, 200, await share.set(body.on));
+    }
+    if (p === '/api/experiments') {
+      if (typeof body.id !== 'string' || typeof body.on !== 'boolean') return json(res, 400, { error: 'id and on are required' });
+      try {
+        setExperiment(body.id, body.on);
+      } catch (e) {
+        return json(res, 404, { error: (e as Error).message });
+      }
+      return json(res, 200, appConfig());
+    }
     if (p === '/api/repos/rescan') {
-      const added = await refreshRepos();
-      return json(res, 200, { added, ...(await library()) });
+      const changed = await refreshRepos();
+      return json(res, 200, { ...changed, ...(await library()) });
     }
     const mv = p.match(/^\/api\/exhibits\/([a-z0-9-]+)\/move$/);
     if (mv) {
@@ -1026,7 +1513,7 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
     }
     if (p === '/api/setup/root') {
       const path = typeof body.path === 'string' ? expandHome(body.path.trim()) : '';
-      if (!path || !existsSync(path) || !statSync(path).isDirectory()) return json(res, 400, { error: 'No such folder' });
+      if (!path || !isFolder(path)) return json(res, 400, { error: 'No such folder' });
       return json(res, 200, { ...scanRoot(path), path: tildify(path) });
     }
     if (p === '/api/setup/pick') {
@@ -1037,7 +1524,31 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
         return json(res, 501, { error: err instanceof Error ? err.message : String(err) });
       }
     }
+    // Settings > Exhibits, after setup: the library's code folders, and the home folder.
+    if (p === '/api/setup/roots') {
+      if (!Array.isArray(body.roots) || body.roots.some((r: unknown) => typeof r !== 'string')) return json(res, 400, { error: 'roots is a list of folders' });
+      const roots = [...new Set((body.roots as string[]).map((r) => tildify(expandHome(r.trim()))).filter(Boolean))];
+      const bad = roots.find((r) => !(readConfig().scanRoots ?? []).includes(r) && !isFolder(expandHome(r)));
+      if (bad) return json(res, 400, { error: `${bad}: no such folder` });
+      updateConfig({ scanRoots: roots });
+      const changed = await refreshRepos();
+      return json(res, 200, { ...changed, setup: setupState(), library: await library() });
+    }
+    if (p === '/api/setup/home') {
+      const path = typeof body.path === 'string' ? expandHome(body.path.trim()) : '';
+      if (process.env.ARTEFFECT_HOME) return json(res, 400, { error: 'ARTEFFECT_HOME sets the home folder for this session' });
+      if (!path) return json(res, 400, { error: 'Which folder?' });
+      if (existsSync(path) && !isFolder(path)) return json(res, 400, { error: `${tildify(path)} is a file` });
+      updateConfig({ home: path === defaultHomeStorePath() ? undefined : tildify(path) });
+      return json(res, 200, { ...appConfig(), restart: homeStorePath() !== workspace.home.root, newHome: tildify(homeStorePath()) });
+    }
     if (p === '/api/setup/doctor') return json(res, 200, { checks: await doctor() });
+    // Runs one fix from the health check, then checks again.
+    if (p === '/api/health/fix') {
+      if (typeof body.id !== 'string') return json(res, 400, { error: 'Which fix? Pass an id' });
+      const r = await fixIssue(body.id);
+      return json(res, 200, { ...r, issues: r.issues.filter((i) => i.level === 'problem') });
+    }
     if (p === '/api/setup/finish') {
       const patch: Record<string, unknown> = { onboarded: new Date().toISOString() };
       if (typeof body.home === 'string' && body.home.trim()) {
@@ -1063,6 +1574,35 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
         const next = await store.patch(id, {
           baseVersion: body.baseVersion,
           writes: [{ path, content: body.content }],
+          summary: typeof body.summary === 'string' && body.summary.trim() ? body.summary.trim().slice(0, 200) : `Edit ${path} by hand`,
+          provenance: { agent: `person:${person.name}`, task: 'Edited in the arteffect viewer' },
+        });
+        return json(res, 200, { version: next.version, changed: next.version !== snap.version });
+      } catch (err) {
+        if (err instanceof VersionConflictError) return json(res, 409, { error: 'conflict', latest: err.current.version, content: textOf(err.current.files[path]) });
+        throw err;
+      }
+    }
+
+    // A person typing on a Markdown deck's slides: each change is written back into slides.md
+    // where that text came from, and saved like a source edit.
+    const slideText = p.match(/^\/api\/exhibits\/([a-z0-9-]+)\/slide-text$/);
+    if (slideText) {
+      const id = slideText[1];
+      const store = workspace.storeFor(id);
+      const snap = await store.read(id);
+      const path = snap.manifest.entry;
+      if (snap.manifest.type !== 'slides' || !/\.(md|markdown)$/i.test(path)) return json(res, 400, { error: `${id} is not a Markdown deck` });
+      const edits = body.edits;
+      const valid = Array.isArray(edits) && edits.every((e: any) => e && Number.isInteger(e.slide) && e.slide > 0 && typeof e.old === 'string' && typeof e.text === 'string' && (e.nth === undefined || Number.isInteger(e.nth)));
+      if (!valid || typeof body.baseVersion !== 'string') return json(res, 400, { error: 'edits ([{ slide, old, nth?, text }]) and baseVersion are required' });
+      const current = body.baseVersion === snap.version ? snap : await store.read(id, body.baseVersion).catch(() => snap);
+      let content: string;
+      try { content = editDeckText(textOf(current.files[path]), edits); } catch (err) { return json(res, 400, { error: (err as Error).message }); }
+      try {
+        const next = await store.patch(id, {
+          baseVersion: body.baseVersion,
+          writes: [{ path, content }],
           summary: typeof body.summary === 'string' && body.summary.trim() ? body.summary.trim().slice(0, 200) : `Edit ${path} by hand`,
           provenance: { agent: `person:${person.name}`, task: 'Edited in the arteffect viewer' },
         });
@@ -1141,6 +1681,28 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
       }
     }
 
+    // A person acting on an agent's plan of new artboards: stop it, undo the stop, retry or remove a frame, resize one.
+    const pl = p.match(/^\/api\/exhibits\/([a-z0-9-]+)\/plans\/([A-Za-z0-9_-]+)\/(stop|resume)$/);
+    if (pl) {
+      try {
+        const plan = pl[3] === 'stop' ? await stopPlan(workspace, pl[1], { plan: pl[2] }, person) : await resumePlan(workspace, pl[1], pl[2], person);
+        return json(res, 200, { plan });
+      } catch (e) {
+        return json(res, 400, { error: (e as Error).message });
+      }
+    }
+    const fr = p.match(/^\/api\/exhibits\/([a-z0-9-]+)\/frames\/([A-Za-z0-9_-]+)\/(retry|remove|reshape)$/);
+    if (fr) {
+      try {
+        const [, id, frame, act] = fr;
+        const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : undefined);
+        const plan = act === 'retry' ? await retryFrame(workspace, id, frame, person) : act === 'remove' ? await removeFrame(workspace, id, frame, person) : await reshapeFrame(workspace, id, frame, { x: num(body.x), y: num(body.y), width: num(body.width), height: num(body.height) }, person);
+        return json(res, 200, { plan });
+      } catch (e) {
+        return json(res, 400, { error: (e as Error).message });
+      }
+    }
+
     const add = p.match(/^\/api\/exhibits\/([a-z0-9-]+)\/comments$/);
     if (add) {
       const a = body.anchor ?? {};
@@ -1151,9 +1713,19 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
         y: Number.isFinite(a.y) ? Math.min(1, Math.max(0, a.y)) : undefined,
         element: cleanElement(a.element),
         model: cleanModel(a.model),
+        // A point on a canvas page's empty space, in canvas units, and the artboard nearest it.
+        at: a.at && Number.isFinite(a.at.x) && Number.isFinite(a.at.y) && typeof a.page === 'string' ? { x: Math.round(a.at.x), y: Math.round(a.at.y) } : undefined,
+        near: typeof a.near === 'string' && /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(a.near) ? a.near : undefined,
+        // A pin or box on an image or PDF page. Its snapshot (a PNG of the area) is kept on
+        // disk for agents; the path, never the picture, goes in the comment.
+        region: cleanRegion(a.region),
       };
       let type;
       try { type = checkType(body.type); } catch (e) { return json(res, 400, { error: (e as Error).message }); }
+      const shot = anchor.region && snapshotBytes(body.snapshot);
+      if (anchor.region && shot) {
+        try { anchor.region.snapshot = await saveSnapshot(workspace.home.root, add[1], shot); } catch { /* the comment still goes in without it */ }
+      }
       const thread = await addComment(workspace, add[1], { body: String(body.body ?? ''), author: person, anchor, type });
       return json(res, 200, { thread });
     }
@@ -1163,6 +1735,16 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
     if (exp) {
       const version = typeof body.version === 'string' && /^[0-9a-f]{4,64}$/.test(body.version) ? body.version : undefined;
       const snap = await workspace.read(exp[1], version);
+      if (snap.manifest.type === 'slides') {
+        try {
+          const out = await exportDeckPdf(snap);
+          const path = await freePath(out.name);
+          await writeFile(path, out.pdf);
+          return json(res, 200, { path, file: tildify(path) });
+        } catch (e) {
+          return json(res, 422, { error: (e as Error).message });
+        }
+      }
       try {
         const img = await exportCanvas(snap, {
           page: typeof body.page === 'string' ? body.page : undefined,
@@ -1222,6 +1804,7 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
   // every write through arteffect moves it, and an empty id list means "refresh".
   const watchers: FSWatcher[] = [];
   const refs: string[] = [];
+  const storeWatchers = new Map<string, FSWatcher>();
   // The event log names exactly which exhibit changed, without re-scanning any files.
   // Each new event is also sent on as a "log" event, cursor-free (a reader resumes with `tail`).
   const log = opts.live !== false ? await EventReader.atEnd(() => workspace.stores().map((s) => ({ key: s.key, file: s.eventsFile }))) : undefined;
@@ -1242,14 +1825,14 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
     try {
       // A repo's exhibits/ folder may not exist until its first exhibit; the ref poll covers that.
       if (existsSync(s.exhibitsDir)) {
-        watchers.push(
-          watch(s.exhibitsDir, { recursive: true }, (_event, filename) => {
-            const folder = filename?.toString().split(/[\\/]/)[0];
-            const id = folder && s.idForFolder(folder);
-            if (id) pending.add(id);
-            schedule();
-          }),
-        );
+        const w = watch(s.exhibitsDir, { recursive: true }, (_event, filename) => {
+          const folder = filename?.toString().split(/[\\/]/)[0];
+          const id = folder && s.idForFolder(folder);
+          if (id) pending.add(id);
+          schedule();
+        });
+        watchers.push(w);
+        storeWatchers.set(s.key, w);
       }
     } catch {
       // Watching is a fast path only.
@@ -1265,11 +1848,24 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
       if (cur.mtimeMs !== prev.mtimeMs) schedule();
     });
   }
+  function unwatchStore(s: Store) {
+    const w = storeWatchers.get(s.key);
+    if (w) {
+      w.close();
+      watchers.splice(watchers.indexOf(w), 1);
+      storeWatchers.delete(s.key);
+    }
+    for (const f of [s.eventsFile, s.refFile]) {
+      unwatchFile(f);
+      const i = refs.indexOf(f);
+      if (i >= 0) refs.splice(i, 1);
+    }
+  }
   const live = opts.live !== false;
   if (live) for (const s of workspace.stores()) watchStore(s);
-  if (live) await refreshRepos().catch(() => 0);
+  if (live) await refreshRepos().catch(() => null);
   // Repos gain exhibits (and new repos appear) while the viewer runs.
-  const rescan = live ? setInterval(() => void refreshRepos().catch(() => 0), 5 * 60_000) : undefined;
+  const rescan = live ? setInterval(() => void refreshRepos().catch(() => null), 5 * 60_000) : undefined;
   // Hand-overs and "working" heartbeats live outside the exhibits; a change refreshes the open one.
   const signals = live ? ['delivered.json', 'activity.json'].map((f) => join(workspace.home.root, f)) : [];
   for (const f of signals) {
@@ -1302,13 +1898,22 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
     });
   const appPort = await listen(app, opts.port ?? 4400);
   const contentPort = await listen(content, opts.contentPort ?? (opts.port === 0 ? 0 : appPort + 1));
-  contentOrigin = `http://${host}:${contentPort}`;
+  localContentOrigin = `http://${host}:${contentPort}`;
   appOrigins = [`http://${host}:${appPort}`, `http://localhost:${appPort}`, `http://127.0.0.1:${appPort}`];
+  if (opts.tailscale ?? opts.live !== false) {
+    const t = opts.tailscale ?? {};
+    share = new TailnetShare({ app: appPort, content: contentPort }, () => [...(t.allow ?? []), ...(readConfig().tailscale?.allow ?? [])], t.deps);
+    if (t.share || readConfig().tailscale?.enabled) await share.set(true);
+  }
 
   return {
     url: `http://${host}:${appPort}`,
-    contentOrigin,
+    contentOrigin: localContentOrigin,
+    appPort,
+    contentPort,
+    share,
     async close() {
+      await share?.set(false);
       clearInterval(heartbeat);
       clearInterval(presencePoll);
       watcher?.stop();
@@ -1344,4 +1949,12 @@ function boardsKey(files: Record<string, string | Uint8Array>, entry: string): s
     h.update('\0');
   }
   return h.digest('hex').slice(0, 16);
+}
+
+function isFolder(p: string): boolean {
+  try {
+    return statSync(p).isDirectory();
+  } catch {
+    return false;
+  }
 }

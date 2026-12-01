@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>B · One page</title>
+<link rel="stylesheet" href="../kit/st.css"><script src="../kit/st.js"></script>
+<style>
+  .wrap { position: absolute; inset: 0; padding: 32px; display: flex; gap: 40px; }
+  .col { flex: none; display: flex; flex-direction: column; gap: 28px; }
+  .notes { width: 340px; padding-top: 4px; }
+</style></head>
+<body class="paper"><div class="wrap">
+  <div class="col"><div><div class="cap">Light · top</div><div id="l"></div></div><div><div class="cap">Dark · scrolled to the end, Experimental open</div><div id="d"></div></div></div>
+  <div class="notes">
+    <span class="pill">Direction B</span>
+    <h2 style="margin-top:12px">One page, tidied</h2>
+    <p class="lede">Keep today’s single scroll, but regroup it and give it a jump bar. Experimental folds up at the very end.</p>
+    <h3>What changes</h3>
+    <ul>
+      <li><b>Five groups in a fixed order</b>, always shown: General, Agents, Exhibits, Notifications, Health. The jump bar tracks where you are as you scroll.</li>
+      <li><b>Agents in one table</b> (same as A): one row per agent with model and effort side by side.</li>
+      <li><b>Experimental</b> is a closed row at the bottom (“5 early features · 2 on”). Labs in the jump bar opens it.</li>
+      <li>Same new settings as A: theme, where exhibits go, folders, comments on branch, health, version.</li>
+    </ul>
+    <h3>Good</h3>
+    <ul><li>Closest to today: same size, same scroll, least to build.</li><li>Everything is findable with ⌘F.</li></ul>
+    <h3>Cost</h3>
+    <ul><li>Still long: about 3 screens of scroll once everything is in. The jump bar helps, but it’s the same “too much in one place” feeling, just tidier.</li><li>Experimental is easy to miss at the bottom.</li></ul>
+  </div>
+</div>
+<script>
+  ST.b(document.getElementById('l'), { theme: 'light' });
+  ST.b(document.getElementById('d'), { theme: 'dark', jump: -1, labsOpen: true, scrolled: 1330 });
+</script></body></html>

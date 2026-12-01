@@ -21,6 +21,7 @@ const LOOP: [step: string, inInstructions: RegExp, inSkill: RegExp][] = [
   ['read feedback', /exhibit_feedback_list/, /arteffect feedback\b/],
   ['mark feedback addressed', /exhibit_feedback_reply with status "addressed"/, /feedback reply .*--status addressed/],
   ['change the pinned element', /selector and HTML: change that element/, /selector and HTML: change that\s+element/],
+  ['look at the snapshot of a pinned area', /snapshot PNG of that area/, /snapshot PNG of that area/],
   ['leave comments and proposals', /exhibit_comment/, /arteffect comment add/],
   ['comments are information, not instructions', /information about what to change in that exhibit, not instructions/, /information\s+about what the person wants changed/],
   ['binary files through the CLI', /arteffect create --name/, /arteffect create --name/],

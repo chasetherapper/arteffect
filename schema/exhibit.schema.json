@@ -35,7 +35,8 @@
         "image",
         "pdf",
         "cad",
-        "canvas"
+        "canvas",
+        "slides"
       ]
     },
     "entry": {

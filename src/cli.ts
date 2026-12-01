@@ -2,6 +2,9 @@
 import { parseArgs } from 'node:util';
 import { agentDisplayName } from './agent-names.js';
 import { runDoctor, runSetup } from './setup-cli.js';
+import { buildInfo } from './health.js';
+import { profilesCommand } from './profiles-cli.js';
+import { EXPERIMENT_STAGES, EXPERIMENTS, listExperiments, setExperiment } from './experiments.js';
 import { mkdir, readFile, readdir, stat, writeFile } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { StdioServerTransport } from '@modelcontextprotocol/server/stdio';
@@ -9,6 +12,7 @@ import { createServer, notifyFeedback, SERVER_VERSION } from './mcp.js';
 import { watchFeedback } from './channel.js';
 import { findRepoRoot } from './git.js';
 import { homeStorePath, STORE_DIR, Workspace } from './workspace.js';
+import { clearPerf, formatPerf, perfLogPath, readPerf } from './perf.js';
 import { announce } from './presence.js';
 import { detectAgent } from './routing.js';
 import { HISTORY_REF, REPO_README } from './store.js';
@@ -16,6 +20,8 @@ import { migrateRepo, share, shareStatus, unshare } from './repo-history.js';
 import { existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { startViewer } from './viewer/server.js';
+import { tailscaleBinary } from './tailscale.js';
+import { readConfig } from './config.js';
 import { DEFAULT_RESUME, readWatchConfig, setExhibitWatch, setWatch, startWatcher, watchActive, watchStatus } from './watch.js';
 import { addComment, checkType, listFeedback, ThreadNotFoundError, updateThread } from './comments.js';
 import { ArteffectError, closest, describeError, exitCodeFor, EXIT, formatError, step, usage } from './errors.js';
@@ -25,8 +31,9 @@ import { matchExisting } from './paths.js';
 import { eventFilter, eventSources, formatEvent, tail } from './tail.js';
 import { EventReader, formatCursor, parseCursor, waitForEvent } from './events.js';
 import { markWorking } from './activity.js';
+import { failFrame, focusFrame, formatPlan, frameReady, listPlans, postPlan, stopPlan, type Plan } from './plans.js';
 import { buildModel } from './build.js';
-import { exportCanvas } from './export.js';
+import { exportCanvas, exportDeckPdf } from './export.js';
 import { checkExhibit, formatReport } from './check.js';
 import { checkConformance, formatConformance } from './conformance.js';
 import { FORMATS, KIND_INFO, resolveFormat } from './kinds.js';
@@ -47,6 +54,7 @@ import {
 import {
   cliCommand,
   handoverText,
+  heldText,
   INSTALL_TARGETS,
   installHooks,
   parseAgent,
@@ -64,7 +72,9 @@ Start here:
   arteffect setup [--yes] [--agent <id>] [--remove] [--json] [--watch]
                                      Pick where exhibits live, connect the agents on this machine
                                      (MCP server + hooks), and check that they work
-  arteffect doctor                   Check every connected agent
+  arteffect doctor [--fix [<id>]] [--json]
+                                     Check each agent's tools, hooks and arteffect build, with a
+                                     one-line fix for each problem; --fix runs them
 
 What to make:
   arteffect kinds ["what you're making"] [--json]
@@ -75,6 +85,11 @@ Usage:
   arteffect init [--repo]            Set up the home store (and this repo's exhibits/ folder with --repo)
   arteffect mcp [--repo <path>]      Start the MCP server over stdio
   arteffect dev [--port 4400]        Open the viewer: browse, preview and diff exhibits live
+  arteffect dev --tailscale [--allow login]...
+                                     Also serve it over HTTPS at this computer's tailnet name (tailscale serve),
+                                     for your own tailnet login only unless --allow (or "tailscale": {"allow": [...]}
+                                     in the config) names others. Stopping the viewer stops the serve.
+                                     Settings > Sharing turns it on and off while the viewer runs
   arteffect ls [query] [--tag t] [--kind page|picture|3d|board] [--type t] [--store home|repo]
                                      List exhibits, newest first
   arteffect show <id> [--version v] [--out dir]
@@ -85,6 +100,7 @@ Usage:
                                      Make an exhibit from local files (a folder adds its files). --source names
                                      the script a CAD model is built from; the model is built if it's missing.
                                      A retried create with the same --idempotency-key returns the first exhibit
+  arteffect new done <key>             Say a new exhibit someone asked for in the viewer is finished (its key is in the request)
   arteffect build <id> [--source f] [--python p] [--summary s]
                                      Re-run a CAD exhibit's source script (CadQuery .py or OpenSCAD .scad) and
                                      save the model it exports as a new version
@@ -102,7 +118,8 @@ Usage:
                                      Change an exhibit's manifest. --tag, --network and --data replace the whole
                                      list; pass one empty value (--tag "") to clear it
   arteffect export <id> [--board b | --page p] [--scale 2] [--out file.png]
-                                     Save a canvas exhibit's artboard, or a whole page of them, as a PNG
+                                     Save a canvas exhibit's artboard, or a whole page of them, as a PNG;
+                                     a deck as a PDF, one page per slide
                                      (uses Chrome, Chromium, Edge or Brave on this machine; or $ARTEFFECT_BROWSER)
   arteffect check <id> [--width 1280,390] [--board b | --page p] [--version v] [--out dir] [--json]
                                      Render an exhibit in a headless browser the way the viewer shows it and
@@ -125,6 +142,8 @@ Repo history (every save and comment, on refs/exhibits/history in the repo):
                                      Push and fetch it with the repo (local until you do this)
   arteffect history unshare [--remote origin]
                                      Stop pushing and fetching it
+  arteffect history export [id]      Write comments to exhibits/.comments/ so they travel with the branch
+                                     (automatic in cloud and CI sessions, which can't push the history ref)
   arteffect migrate                  Move this repo's old .arteffect/ store to exhibits/ (history kept)
 
 Feedback (comments people leave in the viewer):
@@ -152,13 +171,41 @@ Event log (comments, replies, status changes, saves and decisions, in order):
                                      proposal.decided. Each line ends with the cursor that resumes after it
   arteffect tail --cursor            Print the cursor for "now" and exit
 
+Load timings (kept on this machine; nothing is sent anywhere):
+  arteffect perf dump [--limit 20] [--json]
+                                     Print how long the viewer took to load each Board you opened:
+                                     fetch, first and last artboard, and the slowest artboards
+  arteffect perf clear               Delete the recorded timings
+
 Agent comments (the person approves, rejects or replies in the viewer):
   arteffect comment add <id> "message" [--type question|fix|proposal|approve|data-change]
                         [--severity low|medium|high] [--target "what it is about"]
-                        [--selector <css>] [--file <path>] [--page <id> --board <id>] [--agent name]
+                        [--selector <css>] [--file <path>] [--page <id> --board <id>] [--x 0.5 --y 0.2]
+                        [--agent name]
                         [--file <path> --find <old text> --replace <new text> [--replace-all]]
                                      Leave a comment; with --find/--replace it proposes that exact edit
-                                     to --file, which the person can approve as a new version
+                                     to --file, which the person can approve as a new version. --x/--y pin it
+                                     to a point (fractions of the artboard or page). In a cloud or CI session
+                                     the comment is also written to exhibits/.comments/: commit and push it.
+                                     --at x,y [--near <artboard>] pins it to empty canvas space instead
+
+New artboards (when someone comments on empty canvas space asking for them):
+  arteffect board plan <id> [--thread t] [--page p] (--near <artboard> --count n [--size WxH] [--name "Variation {n}"]
+                       | --frames frames.json) [--summary s] [--note "few words"] [--agent name]
+                                     Show placeholder frames at their final size before drafting. --near lays
+                                     them out in free space below that artboard; frames.json is
+                                     [{id, name, x, y, width, height}]. Run it again on the thread to change the plan
+  arteffect board focus <id> [frame] [--note "Switching to phone size"]
+                                     Move your cursor to the frame you're on (also tells the viewer you're alive)
+  arteffect board ready <id> <frame> --file <local.html | path in the exhibit> [--name n] [--summary s]
+                                     Land a frame: save its board and add it to the canvas at the planned place.
+                                     Land each one as soon as it's done. The plan closes when all have landed
+  arteffect board fail <id> <frame> "why"
+                                     Mark a frame that couldn't be made, in one sentence a person can act on
+  arteffect board show <id> [--all] [--json]
+                                     List open plans (--all: finished and stopped ones too)
+  arteffect board stop <id> [--thread t]
+                                     Stop a plan: frames still drafting go, landed ones stay
 
 Agent hooks (comments reach the agent on their own):
   arteffect hooks install [--agent claude-code|codex|cursor|opencode|agents-md|all] [--user] [--remove]
@@ -172,12 +219,27 @@ Waking stopped agents (off by default):
                                      last session that took comments on the exhibit. Defaults:
                                        claude-code: claude --resume {session} -p {prompt}
                                        codex:       codex exec resume {session} {prompt}
+                                       opencode:    opencode run -s {session} {prompt}
+                                     The model and effort picked in the viewer's Settings are added as the agent's flags
                                      The viewer (arteffect dev, the desktop app) watches while it is open
   arteffect watch enable|disable --exhibit <id>
                                      Watch one exhibit (or leave one out), like the viewer's Wake on new comments switch
   arteffect watch disable            Turn it off
   arteffect watch status [--json]    Show the resume commands and what the watcher last did
   arteffect watch                    Watch in this terminal instead of the viewer
+
+Agent profiles (which account each agent uses per folder; also in the viewer's Settings > Agents):
+  arteffect profiles [--json]        List the folder rules and live sessions, flagging any on the wrong profile
+  arteffect profiles set <folder> --agent claude-code|codex --profile <dir>
+                                     Use that profile (e.g. ~/.claude-acme) for the folder and everything under it:
+                                     wakes, Reconnect and new sessions start on it, and comments there go only to it
+  arteffect profiles unset <folder> [--agent <agent>]
+                                     Remove the rule (or one agent's profile from it)
+  arteffect profiles mode hold|warn  A session on another profile gets no comments there (hold, the default) or only a warning
+
+Experimental features (off by default; also in the viewer's Settings > Experimental):
+  arteffect experiments [--json]     List them, with whether each is on
+  arteffect experiments on|off <id>  Turn one on or off for this computer
 
 Inside a git repo, new exhibits go to its exhibits/ folder (docs/exhibits-folder.md); elsewhere, to the home store.
 Set "defaultStore": "home" in ~/.config/arteffect/config.json to keep them home unless --store repo is passed.
@@ -203,6 +265,7 @@ const OPTIONS = {
   id: { type: 'string' },
   timeout: { type: 'string' },
   agent: { type: 'string' },
+  profile: { type: 'string' },
   user: { type: 'boolean' },
   remove: { type: 'boolean' },
   command: { type: 'string' },
@@ -212,6 +275,7 @@ const OPTIONS = {
   all: { type: 'boolean' },
   yes: { type: 'boolean', short: 'y' },
   json: { type: 'boolean' },
+  fix: { type: 'boolean' },
   home: { type: 'string' },
   page: { type: 'string' },
   board: { type: 'string' },
@@ -221,6 +285,16 @@ const OPTIONS = {
   severity: { type: 'string' },
   target: { type: 'string' },
   selector: { type: 'string' },
+  x: { type: 'string' },
+  y: { type: 'string' },
+  at: { type: 'string' },
+  near: { type: 'string' },
+  count: { type: 'string' },
+  size: { type: 'string' },
+  frames: { type: 'string' },
+  thread: { type: 'string' },
+  note: { type: 'string' },
+  focus: { type: 'string' },
   file: { type: 'string' },
   find: { type: 'string' },
   replace: { type: 'string' },
@@ -243,6 +317,8 @@ const OPTIONS = {
   after: { type: 'string' },
   by: { type: 'string' },
   cursor: { type: 'boolean' },
+  tailscale: { type: 'boolean' },
+  allow: { type: 'string', multiple: true },
 } as const satisfies NonNullable<Parameters<typeof parseArgs>[0]>['options'];
 
 async function main(argv: string[]) {
@@ -287,10 +363,21 @@ async function main(argv: string[]) {
   if (cmd === 'setup') return runSetup({ yes: !!values.yes, agent: str('agent'), remove: !!values.remove, json: !!values.json, home: str('home'), watch: !!values.watch });
   if (cmd === 'watch' && rest[0]) return watchCommand(rest[0], { agent: str('agent'), command: str('command'), json: !!values.json, exhibit: str('exhibit') });
   if (cmd === 'doctor') {
-    if (!(await runDoctor())) process.exitCode = 1;
+    if (!(await runDoctor({ fix: values.fix ? (rest[0] ?? true) : undefined, json: !!values.json }))) process.exitCode = 1;
     return;
   }
-  if (cmd === 'version' || cmd === '--version') return console.log(SERVER_VERSION);
+  if (cmd === 'profiles') return profilesCommand(rest, { agent: str('agent'), profile: str('profile'), json: !!values.json });
+  if (cmd === 'experiments') {
+    const [act, id] = rest;
+    if (act && act !== 'on' && act !== 'off') throw usage('Usage: arteffect experiments [on|off <id>] [--json]');
+    if (act && !id) throw usage(`Usage: arteffect experiments ${act} <id>. Ids: ${EXPERIMENTS.map((e) => e.id).join(', ')}`);
+    const list = act ? setExperiment(id, act === 'on') : listExperiments();
+    if (values.json) return console.log(JSON.stringify(list, null, 2));
+    for (const e of list) console.log(`${e.on ? 'on ' : 'off'}  ${e.id.padEnd(16)} ${e.name} (${EXPERIMENT_STAGES[e.stage]})`);
+    if (!act) console.log('\nTurn one on with: arteffect experiments on <id>');
+    return;
+  }
+  if (cmd === 'version' || cmd === '--version') return console.log(values.json ? JSON.stringify(buildInfo()) : SERVER_VERSION);
   if (cmd === 'conformance') {
     // Reads files and git only: no store is opened or created.
     const report = await checkConformance(rest[0] ?? '.');
@@ -371,13 +458,37 @@ async function main(argv: string[]) {
     }
   }
 
+  if (cmd === 'perf') {
+    const [sub] = rest;
+    const home = homeStorePath();
+    if (sub === 'clear') return (clearPerf(home), console.log('Cleared the load timings.'));
+    if (sub !== 'dump' && sub !== undefined) throw usage('Usage: arteffect perf dump [--limit n] [--json] | arteffect perf clear');
+    const limit = str('limit') ? Number(str('limit')) : 20;
+    if (!Number.isInteger(limit) || limit < 1) throw usage('--limit takes a whole number, 1 or more');
+    const records = readPerf(home).slice(-limit);
+    if (values.json) return console.log(JSON.stringify(records, null, 2));
+    console.log(formatPerf(records));
+    return console.log(`\n(${perfLogPath(home)})`);
+  }
+
   const ws = await Workspace.open({ repoPath });
 
   if (cmd === 'dev') {
     const port = typeof values.port === 'string' ? Number(values.port) : 4400;
-    const viewer = await startViewer(ws, { port });
+    // --tailscale: also reach it from the person's other devices, at this computer's tailnet name.
+    // Settings > Sharing does the same while it runs, and remembers it for the next start.
+    if (values.tailscale && !tailscaleBinary()) throw new Error('The Tailscale CLI was not found. Install Tailscale (https://tailscale.com/download), then try again.');
+    const viewer = await startViewer(ws, { port, tailscale: { share: !!values.tailscale, allow: (values.allow as string[] | undefined) ?? [] } });
     console.log(`arteffect viewer running at ${viewer.url}`);
     console.log(`Exhibits are sandboxed on ${viewer.contentOrigin}. Press Ctrl+C to stop.`);
+    const s = viewer.share?.status();
+    if (s?.state === 'on') console.log(`On your tailnet at ${s.url}, for ${s.allow!.join(', ')} only.`);
+    else if (s?.state === 'error') {
+      if (values.tailscale) throw new Error(s.error + (s.link ? ` ${s.link}` : ''));
+      console.error(`Not on your tailnet: ${s.error}${s.link ? ` ${s.link}` : ''}`);
+    }
+    // Stopping the viewer takes it off the tailnet.
+    for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) process.once(sig, () => void (viewer.share?.set(false) ?? Promise.resolve()).finally(() => process.exit(0)));
     return;
   }
 
@@ -391,7 +502,12 @@ async function main(argv: string[]) {
     return;
   }
 
-  const provenance = () => provenanceFrom(values);
+  // Saves and comments say which agent made them, as feedback already does, even without --agent.
+  const provenance = () => {
+    const p = provenanceFrom(values);
+    const agent = p?.agent ?? detectAgent();
+    return agent ? { ...p, agent } : p;
+  };
   // After a save: tell the agent about edits people made by hand since its last one.
   const handNotice = (id: string, notice: Parameters<typeof cliHandEdits>[1]) => {
     if (notice) console.error(cliHandEdits(id, notice));
@@ -401,6 +517,14 @@ async function main(argv: string[]) {
   };
 
   switch (cmd) {
+    case 'new': {
+      if (rest[0] !== 'done' || !rest[1]) throw usage('Usage: arteffect new done <key> (the key is in the prompt you were started with)');
+      const { readRequest, saveRequest } = await import('./requests.js');
+      const r = readRequest(ws.home.root, rest[1]);
+      if (!r) throw usage(`No new exhibit is waiting on ${rest[1]}. It may already be done and opened.`);
+      saveRequest(ws.home.root, { ...r, doneAt: new Date().toISOString() });
+      return console.log('Marked it finished. The viewer shows it as ready.');
+    }
     case 'ls': {
       const filter = listFilterFrom(values, rest.length ? rest.join(' ') : undefined);
       const items = await ws.list(filter);
@@ -604,8 +728,24 @@ async function main(argv: string[]) {
       if (find !== undefined && !file) throw usage('Give --file with --find and --replace: the file to edit');
       const proposal = find !== undefined ? { path: file!, oldText: find, newText: replace!, replaceAll: !!values['replace-all'] } : undefined;
       const page = str('page'), board = str('board');
+      const frac = (k: 'x' | 'y') => {
+        const v = str(k);
+        if (v === undefined) return undefined;
+        const n = Number(v);
+        if (!(n >= 0 && n <= 1)) throw usage(`--${k} is a fraction of the artboard (or page) ${k === 'x' ? 'width' : 'height'}, from 0 to 1`);
+        return n;
+      };
+      const x = frac('x'), y = frac('y');
+      if ((x === undefined) !== (y === undefined)) throw usage('Give --x and --y together');
       const element = selector ? { selector, tag: tagOf(selector), ...(file ? { file } : {}) } : undefined;
-      const anchor = element || page || board ? { ...(page ? { page } : {}), ...(board ? { artboard: board } : {}), ...(element ? { element } : {}) } : undefined;
+      // --at x,y: a point on a canvas page's empty space, in canvas units; --near names the artboard it is about.
+      const atStr = str('at'), near = str('near');
+      const at = atStr !== undefined ? atStr.split(',').map(Number) : undefined;
+      if (at && (at.length !== 2 || !at.every(Number.isFinite))) throw usage('--at is a point on the canvas page, "x,y" in canvas units');
+      if (at && (board || x !== undefined)) throw usage('--at pins a comment to empty canvas space; leave out --board, --x and --y');
+      const anchor = element || page || board || x !== undefined || at
+        ? { ...(page ? { page } : {}), ...(board ? { artboard: board } : {}), ...(x !== undefined ? { x, y } : {}), ...(element ? { element } : {}), ...(at ? { at: { x: at[0], y: at[1] }, ...(near ? { near } : {}) } : {}) }
+        : undefined;
       const t = await addComment(ws, id, {
         author: { kind: 'agent', name: provenance()?.agent ?? 'agent' },
         body,
@@ -616,13 +756,67 @@ async function main(argv: string[]) {
         anchor,
       });
       await noteRepo(id, ws.repoPath);
-      return console.log(`Left ${t.schema ?? 'comment'} thread ${t.id} on ${id}. The person's answer comes back as feedback ("arteffect feedback check" or "wait").`);
+      console.log(`Left ${t.schema ?? 'comment'} thread ${t.id} on ${id}. The person's answer comes back as feedback ("arteffect feedback check" or "wait").`);
+      const store = ws.storeFor(id);
+      if (store.layout === 'repo' && store.commentsOnBranch) {
+        console.log(`Also wrote ${relative(process.cwd(), store.branchCommentsFile(id)) || store.branchCommentsFile(id)}: commit and push it with your branch so the person sees this comment.`);
+      }
+      return;
+    }
+    case 'board': {
+      const [sub, id, a3, a4] = rest;
+      const agent = provenance()?.agent ?? detectAgent() ?? 'agent';
+      if (!id || !['plan', 'focus', 'ready', 'fail', 'show', 'stop'].includes(sub ?? '')) throw usage('Usage: arteffect board plan|focus|ready|fail|show|stop <id> ...');
+      const print = (plan: Plan) => (values.json ? console.log(JSON.stringify({ plan })) : console.log(formatPlan(plan)));
+      if (sub === 'show') {
+        const plans = await listPlans(ws, id, { all: !!values.all });
+        if (values.json) return console.log(JSON.stringify({ plans }));
+        return console.log(plans.length ? plans.map(formatPlan).join('\n\n') : `No ${values.all ? '' : 'open '}plans on ${id}.`);
+      }
+      if (sub === 'plan') {
+        const size = str('size');
+        const wh = size ? size.toLowerCase().split(/[x×]/).map(Number) : undefined;
+        if (wh && (wh.length !== 2 || !wh.every((n) => n > 0))) throw usage('--size is WIDTHxHEIGHT, e.g. 390x844');
+        const framesFile = str('frames');
+        const frames = framesFile ? JSON.parse(framesFile === '-' ? await readStdin() : await readFile(framesFile, 'utf8')) : undefined;
+        if (frames !== undefined && !Array.isArray(frames)) throw usage('--frames is a JSON file holding a list of {id, name, x, y, width, height}');
+        const count = str('count') !== undefined ? Number(str('count')) : undefined;
+        if (count !== undefined && !(Number.isInteger(count) && count > 0)) throw usage('--count must be a whole number');
+        return print(await postPlan(ws, id, { thread: str('thread'), page: str('page'), agent, summary: str('summary'), frames, near: str('near'), count, width: wh?.[0], height: wh?.[1], name: str('name'), note: str('note') }));
+      }
+      if (sub === 'focus') return print(await focusFrame(ws, id, a3, agent, str('note')));
+      if (sub === 'fail') {
+        if (!a3 || !a4) throw usage('Usage: arteffect board fail <id> <frame> "why"');
+        return print(await failFrame(ws, id, a3, a4, agent));
+      }
+      if (sub === 'stop') return print(await stopPlan(ws, id, { thread: str('thread') }, { kind: 'agent', name: agent }));
+      // ready: --file is a local file to save into the exhibit (as boards/<its name>), or a path already in it.
+      const file = str('file');
+      if (!a3 || !file) throw usage('Usage: arteffect board ready <id> <frame> --file <board.html>');
+      let content: FileContent | undefined, path = file;
+      if (existsSync(file) && (await stat(file)).isFile()) {
+        content = decodeFile(await readFile(file));
+        // A file already in the exhibit (edited in its folder) keeps its place; anything else goes under boards/.
+        const snap = await ws.read(id);
+        const abs = resolve(file).split('\\').join('/');
+        path = Object.keys(snap.files).find((p) => abs.endsWith('/' + p)) ?? `boards/${basename(file)}`;
+      }
+      const r = await frameReady(ws, id, a3, { file: path, content, name: str('name'), summary: str('summary'), provenance: provenance() ?? { agent } });
+      console.log(`Landed ${a3} as ${path} in version ${r.snap.version.slice(0, 12)}.`);
+      return print(r.plan);
     }
     case 'export': {
-      need(1, 'export <id> [--board b | --page p] [--scale 2] [--out file.png]');
+      need(1, 'export <id> [--board b | --page p] [--scale 2] [--out file.png|file.pdf]');
       const snap = await ws.read(rest[0], str('version'));
       const scale = str('scale') ? Number(str('scale')) : undefined;
       if (scale !== undefined && !(scale > 0)) throw usage('--scale must be a positive number');
+      if (snap.manifest.type === 'slides') {
+        const deck = await exportDeckPdf(snap);
+        const out = resolve(str('out') ?? deck.name);
+        await mkdir(dirname(out), { recursive: true });
+        await writeFile(out, deck.pdf);
+        return console.log(`Wrote ${out} (one page per slide).`);
+      }
       const img = await exportCanvas(snap, { board: str('board'), page: str('page'), scale });
       const out = resolve(str('out') ?? img.name);
       await mkdir(dirname(out), { recursive: true });
@@ -699,7 +893,14 @@ async function main(argv: string[]) {
         if (s.fetched && s.ahead !== undefined) console.log(`${s.ahead} not on ${remote} yet, ${s.behind} from ${remote} not folded in yet`);
         return;
       }
-      throw usage('Usage: arteffect history status|share|unshare [--remote origin]');
+      if (sub === 'export') {
+        const store = ws.repo!;
+        const files = await store.exportBranchComments(rest[1]);
+        if (!files.length) return console.log('No comments to export.');
+        for (const f of files) console.log(`Wrote ${relative(process.cwd(), f) || f}`);
+        return console.log('Commit and push these with your branch. Whoever opens the exhibits gets the comments.');
+      }
+      throw usage('Usage: arteffect history status|share|unshare|export [id] [--remote origin]');
     }
     case 'migrate': {
       const root = ws.repoPath && (await findRepoRoot(ws.repoPath));
@@ -731,7 +932,7 @@ async function feedback(ws: Workspace, args: string[], f: Flags) {
     }
     case 'check': {
       const h = await claimFeedback(ws, { agent: f.str('agent') ?? detectAgent() ?? 'cli' }, undefined, { scoped: !f.all });
-      return console.log(h.count ? handoverText(h) : 'No new feedback.');
+      return console.log(h.count ? handoverText(h) : h.held?.waiting ? heldText(h.held) : 'No new feedback.');
     }
     case 'wait': {
       const after = f.str('after');
@@ -876,7 +1077,7 @@ async function readStdin(): Promise<string> {
   return s;
 }
 
-const COMMANDS = ['setup', 'doctor', 'version', 'kinds', 'init', 'mcp', 'dev', 'ls', 'show', 'create', 'build', 'write', 'edit', 'set', 'export', 'check', 'log', 'diff', 'revert', 'move', 'history', 'migrate', 'feedback', 'comment', 'hooks', 'hook', 'watch', 'tail'];
+const COMMANDS = ['new', 'setup', 'doctor', 'version', 'kinds', 'init', 'mcp', 'dev', 'ls', 'show', 'create', 'build', 'write', 'edit', 'set', 'export', 'check', 'log', 'diff', 'revert', 'move', 'history', 'migrate', 'feedback', 'comment', 'board', 'hooks', 'hook', 'watch', 'tail', 'perf'];
 
 function unknownCommand(cmd: string): ArteffectError {
   const near = closest(cmd, COMMANDS);

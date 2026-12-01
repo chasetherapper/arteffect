@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>The idea</title>
+<link rel="stylesheet" href="../kit/kit.css"><script src="../kit/kit.js"></script>
+<style>
+  body { background: var(--panel); overflow: auto; }
+  .wrap { padding: 56px 64px; max-width: 980px; }
+  .eyebrow { font-size: 12px; color: var(--faint); font-weight: 500; }
+  h1 { font-size: 34px; line-height: 1.12; letter-spacing: -0.022em; font-weight: 600; margin: 10px 0 14px; }
+  h1 em { font-style: normal; color: var(--accent); }
+  .lede { font-size: 15px; color: var(--soft); max-width: 620px; line-height: 1.55; }
+  .flip { display: grid; grid-template-columns: 1fr 40px 1fr; align-items: center; margin: 40px 0 44px; }
+  .card { border-radius: 14px; background: var(--ghost); box-shadow: 0 0 0 0.5px var(--sep); padding: 18px 20px; min-height: 168px; }
+  .card h3 { margin: 0 0 4px; font-size: 13px; font-weight: 600; }
+  .card p { margin: 0 0 14px; font-size: 12.5px; color: var(--muted); }
+  .card.now { background: var(--panel); box-shadow: var(--isle); }
+  .lane { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--soft); }
+  .lane + .lane { margin-top: 8px; }
+  .flow { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; margin: 8px 0 44px; }
+  .step { position: relative; border-radius: 12px; padding: 14px; background: var(--ghost); box-shadow: 0 0 0 0.5px var(--sep); opacity: .45; transition: opacity 320ms var(--fade), box-shadow 320ms var(--fade), background-color 320ms var(--fade); }
+  .step.on { opacity: 1; background: var(--panel); box-shadow: var(--isle); }
+  .step .k { font-size: 11px; color: var(--faint); font-weight: 500; }
+  .step b { display: block; font-size: 13px; font-weight: 600; margin: 3px 0 4px; }
+  .step span { font-size: 12px; color: var(--muted); line-height: 1.45; display: block; }
+  .step code { font-size: 11px; color: var(--soft); }
+  h2 { font-size: 15px; font-weight: 600; margin: 0 0 12px; letter-spacing: -0.005em; }
+  .dirs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+  .dir { border-radius: 12px; padding: 16px; box-shadow: 0 0 0 0.5px var(--sep); }
+  .dir .l { font-size: 11px; font-weight: 600; color: var(--faint); }
+  .dir b { display: block; font-size: 14px; margin: 3px 0 6px; font-weight: 600; }
+  .dir p { margin: 0; font-size: 12.5px; color: var(--muted); }
+  .dir.rec { box-shadow: 0 0 0 1.5px var(--accent); }
+  .dir .chip { margin-top: 10px; }
+  ul.p { margin: 0; padding-left: 18px; color: var(--soft); font-size: 13px; line-height: 1.7; }
+</style></head>
+<body><div class="wrap">
+  <div class="eyebrow">Design exploration · Review inbox</div>
+  <h1>Stop visiting exhibits.<br><em>Let them come to you</em>, when you're ready.</h1>
+  <p class="lede">Today you go looking: open the library, find the exhibit, hope an agent left a note. With several agents working at once, that doesn't scale. Instead, an agent finishes something and <b style="color:var(--fg)">asks for a review</b>: here's what I built, here's what changed, here are the two things I need from you. It lands in one place. You answer in batches, on your schedule, and each answer wakes the agent that asked.</p>
+
+  <div class="flip">
+    <div class="card"><h3>Today: you go to the exhibit</h3><p>Pull. You poll the library and remember who's waiting.</p>
+      <div class="lane"><span class="av sm" style="background:var(--sel);box-shadow:none"></span>Open library → find exhibit → read diff → comment</div>
+      <div class="lane"><span class="av sm" style="background:var(--sel);box-shadow:none"></span>Agent idles until you happen to look</div>
+    </div>
+    <div style="display:grid;place-items:center;color:var(--faint)">→</div>
+    <div class="card now"><h3>Next: the exhibit comes to you</h3><p>Push, on your terms. Agents queue the ask; you choose when.</p>
+      <div class="lane" id="l1"></div><div class="lane" id="l2"></div>
+    </div>
+  </div>
+
+  <h2>The loop</h2>
+  <div class="flow" id="flow">
+    <div class="step"><div class="k">1 · Agent</div><b>Builds</b><span>Saves an exhibit as it works, like today.</span></div>
+    <div class="step"><div class="k">2 · Agent</div><b>Asks for review</b><span><code>arteffect review request</code> with asks, typed questions, a deadline.</span></div>
+    <div class="step"><div class="k">3 · Inbox</div><b>Holds it</b><span>Blocking asks surface now. The rest wait for your next review.</span></div>
+    <div class="step"><div class="k">4 · You</div><b>Answer</b><span>Approve, request changes, pick an option, reply. One keystroke each.</span></div>
+    <div class="step"><div class="k">5 · Agent</div><b>Wakes</b><span>Routed by @mention and owner. The next version comes back as a follow up.</span></div>
+  </div>
+
+  <h2>Three directions</h2>
+  <div class="dirs">
+    <div class="dir"><div class="l">A</div><b>Triage</b><p>A dense, keyboard-first list with a live preview. Linear inbox meets Superhuman. Fast for many small asks.</p></div>
+    <div class="dir"><div class="l">B</div><b>Sessions</b><p>Nothing interrupts you. Asks collect, then you sit down for a review session and go one at a time, full screen.</p></div>
+    <div class="dir"><div class="l">C</div><b>Desk</b><p>The inbox is a canvas. Every request is a live card in its project's lane. Spatial, ambient, Board-like.</p></div>
+  </div>
+  <div class="dir rec" style="margin-top:12px"><div class="l" style="color:var(--accent)">Recommended</div><b>A's list, B's focus, B's timing</b><p>A triage list for scanning and batch actions, a focused review mode for anything that deserves real attention, and "when I'm ready" delivery: only blocking asks interrupt, everything else arrives as a digest at the times you pick. Desk stays as a view option later.</p></div>
+
+  <h2 style="margin-top:44px">Open questions for you</h2>
+  <p class="note" style="margin:-6px 0 10px">Pinned as questions on the boards too. Answer in the Comments panel and I'll pick it up.</p>
+  <ul class="p">
+    <li>Should a request that blocks an agent ever interrupt you, or always wait for your next session?</li>
+    <li>Where does it live: a top-level "Review" in the sidebar, or the library's first row?</li>
+    <li>Is approving from a notification without opening it okay, or too easy?</li>
+  </ul>
+</div>
+<script>
+  document.getElementById('l1').innerHTML = K.av('claude', 'sm') + '<b style="font-weight:500;color:var(--fg)">Claude Code</b> asks: Which button reads better?';
+  document.getElementById('l2').innerHTML = K.av('codex', 'sm') + '<b style="font-weight:500;color:var(--fg)">Codex</b> asks: Approve the owner picker?';
+  const steps = [...document.querySelectorAll('.step')];
+  let i = 0;
+  setInterval(() => { steps.forEach((s, j) => s.classList.toggle('on', j <= i)); i = (i + 1) % (steps.length + 1); }, 900);
+</script>
+</body></html>

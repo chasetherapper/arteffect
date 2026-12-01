@@ -18,6 +18,7 @@ jobs:
       pull-requests: read
     outputs:
       desktop: ${{ steps.filter.outputs.desktop }}
+      website: ${{ steps.filter.outputs.website }}
     steps:
       - uses: actions/checkout@v4
       - uses: dorny/paths-filter@v3
@@ -30,6 +31,10 @@ jobs:
               - 'third_party/**'
               - 'Cargo.toml'
               - 'Cargo.lock'
+              - '.github/workflows/ci.yml'
+            website:
+              - 'website/**'
+              - 'docs/**'
               - '.github/workflows/ci.yml'
   test:
     runs-on: ubuntu-latest
@@ -62,6 +67,23 @@ jobs:
       - run: npm pack
       - run: ls -l arteffect-*.tgz
       - run: node scripts/smoke-pack.mjs arteffect-*.tgz
+  website:
+    # Builds the static site (website/) when it or the docs it renders change.
+    needs: changes
+    if: needs.changes.outputs.website == 'true'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: website
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: website/package-lock.json
+      - run: npm ci
+      - run: npm run build
   desktop:
     needs: changes
     if: needs.changes.outputs.desktop == 'true'

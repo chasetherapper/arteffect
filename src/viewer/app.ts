@@ -1,6 +1,8 @@
 /** The viewer's single-page app. Self-contained: no network access beyond its own API. */
 import { ONBOARDING_CSS, ONBOARDING_HTML, ONBOARDING_JS } from './onboarding.js';
+import { LAST_PAGE_JS } from './last-page.js';
 import { ORDER_JS } from './order.js';
+import { NEW_CSS, NEW_JS } from './create.js';
 
 export const APP_HTML = /* html */ `<!doctype html>
 <html lang="en">
@@ -11,9 +13,10 @@ export const APP_HTML = /* html */ `<!doctype html>
 <style>
   :root {
     color-scheme: light;
-    --bg: #efefed; --panel: #ffffff; --fg: #1f1f1e; --soft: #5c5c58; --muted: #64645f; --faint: #8c8c86; --line: #e6e6e3;
-    --hover: #f4f4f2; --sel: #e4e4e1; --ghost: #fafaf9; --bar: #e6e6e3;
-    --accent: #4f5bd5; --accent-soft: #eef0fd; --live: #1f9d55; --done: #b9b9b4;
+    /* Mist palette: cool slate surfaces (exhibits/nav-background-colors) */
+    --bg: #edf0f4; --panel: #ffffff; --fg: #1f1f1e; --soft: #56606b; --muted: #5e6772; --faint: #87909c; --line: #e1e6ec;
+    --hover: #f3f5f8; --sel: #dfe4eb; --ghost: #f9fafc; --bar: #e4e8ee;
+    --accent: #4f5bd5; --accent-soft: #eef0fd; --warn: #b45309; --warn-soft: #fff4e5; --live: #1f9d55; --done: #b9b9b4;
     --add: #e7f5ea; --add-fg: #145c2c; --del: #fdecec; --del-fg: #a40e26;
     --ring: 0 0 0 1px rgb(0 0 0 / 6%); --float: 0 0 0 1px rgb(0 0 0 / 6%), 0 2px 8px rgb(0 0 0 / 6%); --pop: 0 0 0 1px rgb(0 0 0 / 6%), 0 8px 24px rgb(0 0 0 / 12%);
     /* nav: one raised surface means selected, a tint means hover */
@@ -26,14 +29,14 @@ export const APP_HTML = /* html */ `<!doctype html>
     --tint: rgb(0 0 0 / 4.5%); --tint2: rgb(0 0 0 / 8.5%); --track: rgb(0 0 0 / 5%); --hair2: rgb(0 0 0 / 9%);
     --thumb: #ffffff; --thumb-ring: 0 0 0 0.5px rgb(0 0 0 / 10%), 0 1px 2px rgb(0 0 0 / 8%);
     --ink: #1f1f1e; --on-ink: #ffffff; --on-accent: #ffffff; --old: #9a3412; --old-bg: #fff1e6;
-    --move: cubic-bezier(.32, .72, 0, 1); --fade: cubic-bezier(.2, 0, 0, 1);
+    --move: cubic-bezier(.32, .72, 0, 1); --fade: cubic-bezier(.2, 0, 0, 1); --spring: cubic-bezier(.34, 1.36, .64, 1);
   }
   @media (prefers-color-scheme: dark) {
     :root:not([data-theme="light"]) {
       color-scheme: dark;
-      --bg: #141413; --panel: #1c1c1b; --fg: #ececea; --soft: #b4b4ae; --muted: #9a9a94; --faint: #76766f; --line: #2c2c2a;
-      --hover: #262624; --sel: #2e2e2b; --ghost: #20201f; --bar: #0e0e0d;
-      --accent: #8d96f0; --accent-soft: #262a4a; --live: #3fbf75; --done: #5a5a56;
+      --bg: #121419; --panel: #1a1d23; --fg: #ececea; --soft: #aeb5c1; --muted: #959cab; --faint: #727987; --line: #2a2e35;
+      --hover: #22252c; --sel: #2a2e36; --ghost: #1e2127; --bar: #0d0e12;
+      --accent: #8d96f0; --accent-soft: #262a4a; --warn: #fbbf24; --warn-soft: #3a2a10; --live: #3fbf75; --done: #5a5a56;
       --add: #12261a; --add-fg: #6fdd8b; --del: #2d1517; --del-fg: #ff8a8a;
       --ring: 0 0 0 1px rgb(255 255 255 / 7%); --float: 0 0 0 1px rgb(255 255 255 / 8%), 0 2px 8px rgb(0 0 0 / 40%); --pop: 0 0 0 1px rgb(255 255 255 / 8%), 0 8px 24px rgb(0 0 0 / 50%);
       --tab-hover: rgb(255 255 255 / 5%); --row-hover: rgb(255 255 255 / 5%); --press: rgb(255 255 255 / 9%); --sep: rgb(255 255 255 / 9%); --hair: rgb(255 255 255 / 7%);
@@ -46,9 +49,26 @@ export const APP_HTML = /* html */ `<!doctype html>
       --ink: #ececea; --on-ink: #141413; --on-accent: #141413; --old: #fdba74; --old-bg: #3a2414;
     }
   }
+  /* Settings > Theme > Dark: the same tokens, without the system asking for them */
+  :root[data-theme="dark"] {
+      color-scheme: dark;
+      --bg: #121419; --panel: #1a1d23; --fg: #ececea; --soft: #aeb5c1; --muted: #959cab; --faint: #727987; --line: #2a2e35;
+      --hover: #22252c; --sel: #2a2e36; --ghost: #1e2127; --bar: #0d0e12;
+      --accent: #8d96f0; --accent-soft: #262a4a; --warn: #fbbf24; --warn-soft: #3a2a10; --live: #3fbf75; --done: #5a5a56;
+      --add: #12261a; --add-fg: #6fdd8b; --del: #2d1517; --del-fg: #ff8a8a;
+      --ring: 0 0 0 1px rgb(255 255 255 / 7%); --float: 0 0 0 1px rgb(255 255 255 / 8%), 0 2px 8px rgb(0 0 0 / 40%); --pop: 0 0 0 1px rgb(255 255 255 / 8%), 0 8px 24px rgb(0 0 0 / 50%);
+      --tab-hover: rgb(255 255 255 / 5%); --row-hover: rgb(255 255 255 / 5%); --press: rgb(255 255 255 / 9%); --sep: rgb(255 255 255 / 9%); --hair: rgb(255 255 255 / 7%);
+      --lift: 0 0 0 0.5px rgb(255 255 255 / 10%), 0 1px 2px rgb(0 0 0 / 50%), 0 4px 10px -4px rgb(0 0 0 / 60%);
+      --drag: 0 0 0 0.5px rgb(255 255 255 / 12%), 0 10px 24px -6px rgb(0 0 0 / 70%);
+      --tip: #ececea; --tip-fg: #141413;
+      --isle-bg: #232322; --isle: 0 0 0 0.5px rgb(255 255 255 / 9%), 0 8px 24px rgb(0 0 0 / 50%);
+      --tint: rgb(255 255 255 / 6%); --tint2: rgb(255 255 255 / 11%); --track: rgb(255 255 255 / 6%); --hair2: rgb(255 255 255 / 9%);
+      --thumb: #3b3b39; --thumb-ring: 0 0 0 0.5px rgb(255 255 255 / 10%), 0 1px 2px rgb(0 0 0 / 50%);
+      --ink: #ececea; --on-ink: #141413; --on-accent: #141413; --old: #fdba74; --old-bg: #3a2414;
+  }
   * { box-sizing: border-box; }
   html, body { height: 100%; margin: 0; }
-  body { font: 13px/1.45 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--fg); background: var(--bg); display: grid; grid-template-columns: 252px minmax(0, 1fr); -webkit-font-smoothing: antialiased; }
+  body { font: 13px/1.45 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--fg); background: var(--bg); display: grid; grid-template-columns: 272px minmax(0, 1fr); -webkit-font-smoothing: antialiased; }
   body.focus { grid-template-columns: minmax(0, 1fr); }
   body.focus #side { display: none; }
   button, input, textarea { font: inherit; color: inherit; }
@@ -66,24 +86,40 @@ export const APP_HTML = /* html */ `<!doctype html>
   .tb[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); }
   .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--done); flex: none; }
   .dot.on { background: var(--live); box-shadow: 0 0 0 3px color-mix(in srgb, var(--live) 20%, transparent); }
+  .dot.warn { background: var(--warn); box-shadow: 0 0 0 3px color-mix(in srgb, var(--warn) 20%, transparent); }
 
-  /* sidebar */
-  #side { display: flex; flex-direction: column; min-height: 0; padding: 0 8px 10px; }
-  .brand { flex: none; display: flex; align-items: center; gap: 2px; height: 44px; padding: 0 0 0 10px; user-select: none; -webkit-user-select: none; }
-  .brand .grow { flex: 1; align-self: stretch; }
-  .brand .ib { width: 28px; height: 28px; border-radius: 7px; }
+  /* sidebar: a scope card and Search on top, the library in the middle, you and Settings at the bottom */
+  #side { display: flex; flex-direction: column; min-height: 0; padding: 0 10px; font-size: 14px; letter-spacing: -0.005em; }
+  .brand { flex: none; display: flex; align-items: center; height: 52px; user-select: none; -webkit-user-select: none; }
   .conn { display: none; }
-  #search { display: grid; grid-template-rows: 0fr; visibility: hidden; transition: grid-template-rows 260ms var(--move), visibility 0s 260ms; }
-  #search.on { grid-template-rows: 1fr; visibility: visible; transition: grid-template-rows 260ms var(--move); }
-  #search .sin { position: relative; min-height: 0; overflow: hidden; }
-  #search .sin > svg { position: absolute; left: 10px; top: 10px; color: var(--muted); pointer-events: none; }
-  #search input { display: block; width: 100%; height: 30px; margin: 2px 0 10px; padding: 0 10px 0 30px; border: 0; border-radius: 7px; background: var(--panel); box-shadow: var(--lift); outline: none; font-size: 13px; }
-  #search input:focus-visible { box-shadow: var(--lift), 0 0 0 1.5px var(--accent); }
-  #search input::placeholder { color: var(--muted); }
-  ul.list { list-style: none; margin: 0; padding: 2px 0 0; overflow: auto; flex: 1; display: flex; flex-direction: column; gap: 1px; }
-  ul.list a { display: flex; align-items: center; gap: 9px; height: 30px; padding: 0 0 0 10px; border-radius: 7px; color: var(--soft); text-decoration: none; letter-spacing: -0.003em; transition: background-color 180ms var(--fade), box-shadow 220ms var(--fade), color 180ms var(--fade); }
+  .scope { all: unset; box-sizing: border-box; cursor: default; flex: none; display: flex; align-items: center; gap: 11px; width: 100%; height: 34px; padding: 0 10px 0 12px; border-radius: 9px; color: var(--fg); transition: background-color 180ms var(--fade); user-select: none; -webkit-user-select: none; }
+  .scope:hover, .scope[aria-expanded="true"] { background: var(--row-hover); transition-duration: 70ms; }
+  .scope:focus-visible { box-shadow: 0 0 0 1.5px var(--accent); }
+  .scope .rp { flex: none; display: flex; color: var(--soft); }
+  .scope .st { flex: 1; min-width: 0; display: flex; align-items: center; gap: 7px; }
+  .scope .t { flex: none; max-width: 100%; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .scope .s { flex: 0 1 auto; display: flex; align-items: center; gap: 4px; min-width: 0; color: var(--muted); font-size: 12.5px; }
+  .scope .s span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .scope .s svg { align-self: center; }
+  .scope .ud { flex: none; display: flex; color: var(--faint); }
+  .sscope { position: relative; flex: none; margin-bottom: 2px; }
+  .sscope .menu { top: calc(100% + 4px); left: 0; right: 0; min-width: 0; padding: 5px; border-radius: 12px; z-index: 30; }
+  .sscope .menu .mh { padding: 6px 10px 4px; font-size: 11.5px; color: var(--muted); }
+  .sscope .menu button { height: 32px; gap: 10px; border-radius: 8px; font-size: 13.5px; }
+  .sscope .menu button svg { color: var(--soft); }
+  .sscope .menu button .k { margin-left: auto; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+  .sscope .menu .sepl { height: 1px; margin: 5px 8px; background: var(--sep); }
+  .sact { all: unset; box-sizing: border-box; cursor: default; flex: none; display: flex; align-items: center; gap: 11px; height: 34px; padding: 0 12px; margin-bottom: 14px; border-radius: 9px; color: var(--fg); transition: background-color 180ms var(--fade); }
+  .sact svg { color: var(--soft); }
+  .sact:hover { background: var(--row-hover); transition-duration: 70ms; }
+  .sact:active { background: var(--press); }
+  .sact:focus-visible { box-shadow: 0 0 0 1.5px var(--accent); }
+  ul.list { list-style: none; margin: 0 -10px; padding: 0 10px 12px; overflow: auto; flex: 1; display: flex; flex-direction: column; gap: 2px; scrollbar-width: none; -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent); }
+  ul.list::-webkit-scrollbar { display: none; }
+  ul.list a { display: flex; align-items: center; gap: 11px; height: 34px; padding: 0 0 0 12px; border-radius: 9px; color: var(--soft); text-decoration: none; transition: background-color 180ms var(--fade), box-shadow 220ms var(--fade), color 180ms var(--fade), opacity 180ms var(--fade); }
   ul.list a .ti { flex: none; display: flex; color: var(--faint); transition: color 180ms var(--fade); }
-  ul.list a .name { flex: 0 1 auto; min-width: 0; margin-right: 10px; font-weight: 400; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  ul.list a .ti svg { width: 16px; height: 16px; }
+  ul.list a .name { flex: 0 1 auto; min-width: 0; margin-right: 12px; font-weight: 400; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   ul.list a:hover { background: var(--row-hover); color: var(--fg); transition-duration: 70ms; }
   ul.list a:hover .ti { color: var(--soft); }
   ul.list a[aria-current="true"] { background: var(--panel); color: var(--fg); box-shadow: var(--lift); }
@@ -91,41 +127,47 @@ export const APP_HTML = /* html */ `<!doctype html>
   ul.list a:focus-visible { outline: none; box-shadow: 0 0 0 1.5px var(--accent); }
   .name { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .meta { color: var(--muted); font-size: 12px; }
-  .side-empty { color: var(--muted); padding: 6px 10px; font-size: 12px; }
-  ul.list ul { list-style: none; margin: 0; padding: 2px 0 0; display: flex; flex-direction: column; gap: 1px; }
-  ul.list a.away { opacity: .55; }
-  .grp + .grp { margin-top: 13px; }
-  .gh { display: flex; align-items: center; gap: 2px; height: 28px; padding: 0 8px 0 0; border-radius: 7px; color: var(--soft); transition: background-color 180ms var(--fade); }
-  .gh:hover { background: var(--row-hover); transition-duration: 70ms; }
-  .gh button { all: unset; box-sizing: border-box; cursor: default; display: flex; align-items: center; height: 28px; border-radius: 7px; }
+  .side-empty { color: var(--muted); padding: 6px 12px; font-size: 13px; }
+  ul.list ul { list-style: none; margin: 0; padding: 2px 0 0; display: flex; flex-direction: column; gap: 2px; }
+  ul.list a.away { opacity: .5; }
+  ul.list a.away:hover, ul.list a.away[aria-current="true"] { opacity: .8; }
+  ul.list a.more { color: var(--muted); font-size: 13px; }
+  ul.list a.more .ti { width: 16px; justify-content: center; }
+  .grp { padding-top: 4px; }
+  .grp + .grp { margin-top: 18px; }
+  .gh { display: flex; align-items: center; height: 30px; padding: 0 8px 0 0; border-radius: 8px; color: var(--muted); }
+  .gh button { all: unset; box-sizing: border-box; cursor: default; display: flex; align-items: center; height: 30px; border-radius: 8px; }
   .gh button:focus-visible { box-shadow: 0 0 0 1.5px var(--accent); }
-  .gh .gn { flex: 0 1 auto; min-width: 0; padding-left: 10px; font-size: 12px; letter-spacing: 0.005em; }
-  .gh .gn .name { font-weight: 600; }
-  .gh .gt { flex: none; width: 18px; justify-content: center; color: var(--muted); opacity: 0; transition: opacity 160ms var(--fade); }
-  .gh .gt svg { transition: transform 280ms var(--move); }
-  .gh:hover .gt, .gh .gt:focus-visible, .gh .gt[aria-expanded="false"] { opacity: 1; }
-  .gh .gt[aria-expanded="false"] svg { transform: rotate(-90deg); }
-  .gh .gm { position: relative; flex: 1; min-width: 24px; display: flex; justify-content: flex-end; align-items: center; height: 28px; overflow: hidden; color: var(--muted); font-size: 11.5px; font-variant-numeric: tabular-nums; }
-  .gh .cnt { flex: none; transition: opacity 160ms var(--fade), transform 220ms var(--move); }
-  .gh .br { position: absolute; right: 0; display: flex; align-items: center; gap: 4px; max-width: 100%; white-space: nowrap; opacity: 0; transform: translateX(4px); transition: opacity 160ms var(--fade), transform 220ms var(--move); }
+  .gh .gn { flex: 0 1 auto; min-width: 0; gap: 4px; padding: 0 6px 0 12px; font-size: 12.5px; letter-spacing: 0; transition: color 180ms var(--fade); }
+  .gh .gn .name { font-weight: 500; }
+  .gh:hover .gn { color: var(--soft); transition-duration: 70ms; }
+  .gh .gn .chev { flex: none; display: flex; color: var(--faint); }
+  .gh .gn .chev svg { transition: transform 280ms var(--move); }
+  .gh .gn[aria-expanded="false"] .chev svg { transform: rotate(-90deg); }
+  .gh .gm { position: relative; flex: 1; min-width: 24px; display: flex; justify-content: flex-end; align-items: center; height: 30px; overflow: hidden; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+  .gh .cnt { flex: none; color: var(--faint); transition: opacity 160ms var(--fade), transform 220ms var(--move); }
+  .gh .br { position: absolute; right: 0; display: flex; align-items: center; gap: 5px; max-width: 100%; white-space: nowrap; opacity: 0; transform: translateX(4px); transition: opacity 160ms var(--fade), transform 220ms var(--move); }
   .gh .br span { overflow: hidden; text-overflow: ellipsis; }
   .gh:hover .gm:has(.br) .cnt { opacity: 0; transform: translateX(-4px); }
   .gh:hover .br { opacity: 1; transform: none; transition-delay: 120ms; }
   .gb { display: grid; grid-template-rows: 1fr; transition: grid-template-rows 280ms var(--move), opacity 200ms var(--fade); }
   .gb > ul { min-height: 0; overflow: hidden; }
+  /* Room for the selected row's shadow, which the folding wrapper would otherwise clip. */
+  ul.list .gb > ul { margin: 0 -10px -6px; padding: 2px 10px 6px; }
   .grp.shut .gb { grid-template-rows: 0fr; opacity: 0; }
-  .gfilter button, .rescan button { all: unset; box-sizing: border-box; cursor: default; display: flex; align-items: center; gap: 8px; width: 100%; height: 28px; padding: 0 10px; border-radius: 7px; color: var(--muted); font-size: 12px; transition: background-color 180ms var(--fade), color 180ms var(--fade); }
-  .gfilter button:hover, .rescan button:hover { background: var(--row-hover); color: var(--soft); transition-duration: 70ms; }
-  .gfilter button:focus-visible, .rescan button:focus-visible { box-shadow: 0 0 0 1.5px var(--accent); }
-  .gfilter { margin-bottom: 6px; }
-  .rescan { margin-top: auto; padding-top: 14px; }
+  .sfoot { flex: none; display: flex; align-items: center; gap: 4px; margin: 0 -10px; padding: 4px 10px 10px; }
+  .sfoot .who { all: unset; box-sizing: border-box; cursor: default; flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; height: 40px; padding: 0 8px; border-radius: 10px; }
+  .sfoot .who[hidden] { display: none; }
+  .sfoot .me { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 50%; background: #c96442; color: #fff; font-size: 12px; font-weight: 600; letter-spacing: 0; }
+  .sfoot .who span:last-child { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .sfoot .ib { flex: none; width: 30px; height: 30px; border-radius: 8px; }
   /* Pin a row from its end; it sits over the name, which gives it room on hover. */
   ul.list { position: relative; }
   ul.list li { position: relative; }
   ul.list a { position: relative; -webkit-user-drag: none; user-select: none; -webkit-user-select: none; }
-  ul.list a .rpin { position: absolute; right: 5px; top: 5px; display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 5px; background: none; color: var(--muted); opacity: 0; transform: scale(.8); transition: opacity 140ms var(--fade), transform 200ms var(--move), background-color 120ms var(--fade), color 120ms var(--fade); }
+  ul.list a .rpin { position: absolute; right: 6px; top: 6px; display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--muted); opacity: 0; transform: scale(.8); transition: opacity 140ms var(--fade), transform 200ms var(--move), background-color 120ms var(--fade), color 120ms var(--fade); }
   ul.list a:hover .rpin, ul.list a .rpin:focus-visible { opacity: 1; transform: none; transition-duration: 70ms, 200ms, 70ms, 70ms; }
-  ul.list a:hover .name, ul.list a:focus-within .name { margin-right: 30px; }
+  ul.list a:hover .name, ul.list a:focus-within .name { margin-right: 34px; }
   ul.list a .rpin:hover { background: var(--press); color: var(--fg); }
   ul.list a .rpin:active { transform: scale(.9); }
   ul.list a .rpin:focus-visible { outline: none; box-shadow: 0 0 0 1.5px var(--accent); }
@@ -139,14 +181,14 @@ export const APP_HTML = /* html */ `<!doctype html>
   ul.list li.lifted > a { background: var(--panel); color: var(--fg); box-shadow: var(--drag); transition: background-color 180ms var(--fade), box-shadow 180ms var(--fade); }
   ul.list li.lifted > a .rpin { opacity: 0; }
   ul.list.settle li { transition: none !important; }
-  ul.list .dropline { position: absolute; left: 8px; right: 4px; height: 2px; margin-top: -1px; border-radius: 1px; background: var(--accent); pointer-events: none; opacity: 0; transition: opacity 120ms var(--fade); }
+  ul.list .dropline { position: absolute; left: 20px; right: 16px; height: 2px; margin-top: -1px; border-radius: 1px; background: var(--accent); pointer-events: none; opacity: 0; transition: opacity 120ms var(--fade); }
   ul.list .dropline.on { opacity: 1; }
   ul.list.dragging .grp.drop > .gh { background: var(--row-hover); }
   #side { position: relative; }
   .menu.ctx { top: 0; z-index: 30; }
   /* Quiet tooltips with the shortcut; the label stays the accessible name. */
   [data-tip] { position: relative; }
-  [data-tip]::after { content: attr(data-tip); position: absolute; top: calc(100% + 8px); left: 50%; transform: translate(-50%, -3px); padding: 5px 8px; border-radius: 7px; background: var(--tip); color: var(--tip-fg); font-size: 11.5px; font-weight: 500; line-height: 1.3; white-space: nowrap; opacity: 0; pointer-events: none; z-index: 60; transition: opacity 120ms var(--fade), transform 200ms var(--move); }
+  [data-tip]::after { content: attr(data-tip); position: absolute; top: calc(100% + 8px); left: 50%; margin-left: var(--tip-dx, 0px); transform: translate(-50%, -3px); padding: 5px 8px; border-radius: 7px; background: var(--tip); color: var(--tip-fg); font-size: 11.5px; font-weight: 500; line-height: 1.3; white-space: nowrap; opacity: 0; pointer-events: none; z-index: 60; transition: opacity 120ms var(--fade), transform 200ms var(--move); }
   [data-tip].tip-end::after { left: auto; right: 0; transform: translate(0, -3px); }
   [data-tip]:hover::after { opacity: 1; transform: translate(-50%, 0); transition-delay: 450ms; }
   [data-tip].tip-end:hover::after { transform: none; }
@@ -261,14 +303,14 @@ export const APP_HTML = /* html */ `<!doctype html>
   .msg .mh { display: flex; align-items: baseline; gap: 6px; height: 20px; line-height: 20px; }
   .msg .mh b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .msg .mh time { flex: none; color: var(--faint); font-size: 12px; }
-  .msg .mt { white-space: pre-wrap; word-break: break-word; color: var(--fg); }
+  .msg .mt { white-space: pre-wrap; word-break: break-word; overflow-wrap: anywhere; color: var(--fg); }
   /* Follow-ups from the same author sit under one name. */
   .msg.cont { margin-top: -8px; }
   .msg.cont .av { visibility: hidden; height: 0; }
   .msg.cont .mh { display: none; }
   .msg.arrive { animation: msg-in 260ms var(--move); }
   @keyframes msg-in { from { opacity: 0; transform: translateY(4px); } }
-  /* Long agent replies fold at six lines. */
+  /* Long comments fold at six lines, with Show more. */
   .msg .mt.fold { display: -webkit-box; -webkit-line-clamp: 6; -webkit-box-orient: vertical; overflow: hidden; -webkit-mask-image: linear-gradient(180deg, #000 calc(100% - 20px), transparent); mask-image: linear-gradient(180deg, #000 calc(100% - 20px), transparent); }
   .msg .more { margin: 1px 0 0 -5px; padding: 1px 5px; border: 0; border-radius: 5px; background: none; color: var(--soft); font-size: 12px; font-weight: 500; transition: background-color 180ms var(--fade), color 180ms var(--fade); }
   .msg .more:hover { background: var(--hover); color: var(--fg); transition-duration: 70ms; }
@@ -323,6 +365,8 @@ export const APP_HTML = /* html */ `<!doctype html>
   .isl.dim { opacity: .45; }
   .isl .sep { flex: none; width: 1px; height: 16px; margin: 0 4px; background: var(--hair2); }
   .isl .lbl { padding: 0 8px 0 4px; color: var(--muted); font-size: 12.5px; }
+  .isl .pdfp { display: flex; align-items: center; }
+  .isl .pdfp .lbl { padding: 0 4px; min-width: 44px; text-align: center; line-height: 1; }
   .isl .live { display: inline-flex; align-items: center; gap: 6px; padding-left: 6px; font-variant-numeric: tabular-nums; }
   .isl .live .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--live); }
   .isles .ib, .isles .tb, .isles .vm { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 28px; border: 0; border-radius: 8px; background: transparent; color: var(--soft); font-size: 13px; font-weight: 500; letter-spacing: -0.005em; white-space: nowrap; cursor: default; transition: background-color 180ms var(--fade), color 180ms var(--fade), transform 90ms var(--fade), opacity 160ms var(--fade); }
@@ -344,6 +388,8 @@ export const APP_HTML = /* html */ `<!doctype html>
   .isles .segs { display: inline-flex; padding: 2px; border-radius: 9px; background: var(--track); }
   .isles .segs button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 24px; padding: 0 10px; border: 0; border-radius: 7px; background: transparent; color: var(--muted); font-size: 12.5px; font-weight: 500; white-space: nowrap; cursor: default; transition: background-color 200ms var(--move), color 160ms var(--fade), box-shadow 200ms var(--move); }
   .isles .segs button.i { width: 30px; padding: 0; }
+  .isles .segs .swatch { width: 14px; height: 14px; border-radius: 4px; background: repeating-conic-gradient(currentColor 0 25%, transparent 0 50%) 0 0 / 7px 7px; box-shadow: inset 0 0 0 1px currentColor; opacity: .7; }
+  .isles .segs button[aria-pressed="true"] .swatch, .isles .segs button:hover .swatch { opacity: 1; }
   .isles .segs button:hover { color: var(--fg); transition-duration: 70ms; }
   .isles .segs button[aria-pressed="true"] { background: var(--thumb); color: var(--fg); box-shadow: var(--thumb-ring); }
   .isles .segs button:focus-visible { box-shadow: var(--thumb-ring), 0 0 0 2px var(--isle-bg), 0 0 0 3.5px var(--accent); }
@@ -355,9 +401,6 @@ export const APP_HTML = /* html */ `<!doctype html>
   .cbtn .n { color: var(--muted); font-weight: 500; font-variant-numeric: tabular-nums; }
   .cbtn .n.new { display: inline-flex; align-items: center; height: 18px; padding: 0 6px; border-radius: 9px; background: var(--accent); color: var(--on-accent); font-size: 11px; font-weight: 600; }
   .cbtn .n[hidden] { display: none; }
-  .cbtn .dot { display: none; position: relative; width: 6px; height: 6px; box-shadow: none; }
-  .cbtn .dot.on { display: block; background: var(--live); box-shadow: none; }
-  .cbtn .dot.on::after { content: ""; position: absolute; inset: -4px; border-radius: 50%; background: var(--live); opacity: 0; animation: live 2.4s ease-out infinite; }
   /* agents on this exhibit: logos and a live dot, or the last one greyed with when */
   #achip { display: inline-flex; align-items: center; }
   #achip .sep { flex: none; width: 1px; height: 16px; margin: 0 4px; background: var(--hair2); }
@@ -365,6 +408,7 @@ export const APP_HTML = /* html */ `<!doctype html>
   .achip .alogos { display: inline-flex; }
   .achip .alogos .av + .av { margin-left: -5px; box-shadow: 0 0 0 1.5px var(--isle-bg), 0 0 0 2px var(--hair); }
   .achip:not(.on) .alogos { filter: grayscale(1); opacity: 0.55; }
+  .achip.none .alogos .av { background: transparent; box-shadow: none; color: var(--muted); }
   .achip .when { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
   .achip .dot { width: 6px; height: 6px; box-shadow: none; }
   .amenu { width: 300px; padding: 6px; }
@@ -379,7 +423,11 @@ export const APP_HTML = /* html */ `<!doctype html>
   .amenu .abtn svg { color: var(--accent); }
   .amenu .abtn .k { font-weight: 400; }
   .amenu .anote { margin-top: -4px; padding: 0 10px 6px 38px; color: var(--muted); font-size: 12px; line-height: 1.4; }
-  .amenu .abtn:disabled { opacity: 0.5; cursor: default; }
+  .amenu .abtn:disabled, .amenu .astart:disabled { opacity: 0.5; cursor: default; }
+  .amenu .astartnote { margin: 0; padding: 0 10px 8px; white-space: normal; }
+  .amenu .astart .av { flex: none; }
+  .amenu .astart > svg { flex: none; width: 16px; color: var(--soft); }
+  .amenu .astart .al { flex: 1; }
   .amenu .awatch { height: auto !important; padding: 8px 10px !important; white-space: normal !important; align-items: center; }
   .amenu .awatch[aria-checked="true"] { background: none; }
   .amenu .awatch[aria-checked="true"]:hover { background: var(--hover); }
@@ -393,13 +441,24 @@ export const APP_HTML = /* html */ `<!doctype html>
   .amenu [aria-checked="true"] .tgl::after { transform: translateX(12px); }
   .amenu .arow { flex-wrap: wrap; }
   .amenu .arow.off .av { filter: grayscale(1); opacity: 0.6; }
+  .amenu .arow .awrong { flex-basis: 100%; display: flex; gap: 8px; align-items: flex-start; margin: 6px 0 2px; padding: 8px 10px; border-radius: 8px; background: var(--warn-soft); font-size: 12px; line-height: 1.45; color: var(--fg); }
+  .amenu .arow .awrong svg { flex: none; width: 14px; height: 14px; margin-top: 1px; color: var(--warn); }
+  .amenu .arow .awrong b { font-weight: 600; }
+  .amenu .arow .awrong { box-sizing: border-box; max-width: 100%; }
+  .amenu .arow .awrong > span { flex: 1; min-width: 0; white-space: normal; }
+  .amenu .arow .alink { border: 0; padding: 0; background: none; color: var(--accent); font: inherit; cursor: pointer; }
+  .amenu .arow .aprof { margin-left: 6px; padding: 0 6px; border-radius: 99px; background: var(--accent-soft); color: var(--accent); font-size: 11px; font-weight: 600; }
   .amenu .arow .own { margin-left: 6px; padding: 0 5px; border-radius: 4px; background: var(--hover); color: var(--soft); font-size: 11px; font-weight: 500; }
   .amenu .aacts { flex-basis: 100%; display: flex; gap: 0; padding-left: 28px; margin-top: -2px; }
   .amenu .aacts button { height: 24px; padding: 0 6px; border-radius: 6px; color: var(--soft); font-size: 12px; font-weight: 500; }
   .amenu .aacts button:hover { color: var(--fg); }
   .amenu .aacts button.warn { color: var(--danger, #d1242f); }
   .amenu .aowner .k { display: inline-flex; align-items: center; gap: 6px; }
-  .amenu .opick { padding-left: 18px !important; }
+  .amenu .aown { position: relative; display: flex; flex-direction: column; }
+  .amenu .aowner .chv { display: inline-flex; color: var(--muted); transition: transform 160ms var(--move); }
+  .amenu .aowner[aria-expanded="true"] .chv { transform: rotate(180deg); }
+  .amenu .opop { position: absolute; top: calc(100% + 2px); right: 0; width: 196px; padding: 4px; background: var(--panel); border-radius: 10px; box-shadow: var(--pop); display: flex; flex-direction: column; z-index: 8; }
+  .amenu .opick { padding-left: 10px !important; }
   .amenu .opick > .av, .mention-pick button > .av, .amenu .aowner .av { flex: none !important; overflow: visible !important; }
   .amenu .opick > span:nth-child(2), .mention-pick button > span:nth-child(2) { flex: 1; }
   .amenu .opick > .dot, .mention-pick button > .dot { flex: none; width: 6px; height: 6px; margin-left: auto; }
@@ -432,12 +491,6 @@ export const APP_HTML = /* html */ `<!doctype html>
   .pb:disabled { opacity: .28; transform: none; }
   .pb .k { opacity: .6; font-weight: 500; font-size: 12px; }
   .dock button:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--isle-bg), 0 0 0 3.5px var(--accent); }
-  /* Comment mode says so once, above the dock. */
-  .hint { position: absolute; bottom: 72px; left: 50%; display: inline-flex; align-items: center; gap: 8px; height: 30px; padding: 0 10px 0 12px; border-radius: 10px; background: var(--isle-bg); box-shadow: var(--isle); font-size: 12.5px; white-space: nowrap; opacity: 0; transform: translate(-50%, 4px); pointer-events: none !important; transition: opacity 160ms var(--fade), transform 220ms var(--move); }
-  .isles.commenting .hint { opacity: 1; transform: translate(-50%, 0); }
-  .isles.commenting:has(.dock:hover) .hint { opacity: 0; }
-  .hint i { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
-  .hint kbd { font: inherit; font-size: 11px; color: var(--muted); padding: 1px 5px; border-radius: 5px; background: var(--track); box-shadow: inset 0 0 0 0.5px var(--hair2); }
   /* Tooltips on the bottom islands open upward. */
   [data-tip].tip-up::after { top: auto; bottom: calc(100% + 8px); transform: translate(-50%, 3px); }
   [data-tip].tip-up:hover::after { transform: translate(-50%, 0); }
@@ -470,6 +523,11 @@ export const APP_HTML = /* html */ `<!doctype html>
   .stage iframe.page { flex: 1 1 auto; width: 100%; }
   .stage.w-tablet iframe.page { flex: 0 1 820px; box-shadow: var(--ring); }
   .stage.w-phone iframe.page { flex: 0 1 390px; box-shadow: var(--ring); }
+  /* A deck being presented: its frame covers the window (full screen where allowed) and shows one slide on black. */
+  body.presenting #frame { position: fixed !important; left: 0; top: 0; width: 100vw !important; height: 100vh !important; max-width: none !important; z-index: 2147483000; background: #000; border-radius: 0 !important; box-shadow: none !important; }
+  .tb.present { background: var(--ink); color: var(--on-ink); font-weight: 500; padding-left: 8px; }
+  .tb.present:hover, .isles .tb.present:hover { background: var(--ink); color: var(--on-ink); opacity: .88; }
+  .tb.present svg { color: var(--on-ink); }
 
   /* canvas */
   .cv { position: relative; flex: 1; min-width: 0; overflow: hidden; background: var(--bg); touch-action: none; -webkit-user-select: none; user-select: none; outline: none; }
@@ -481,8 +539,78 @@ export const APP_HTML = /* html */ `<!doctype html>
   @keyframes ab-arrive { 0% { box-shadow: 0 0 0 calc(3px * var(--inv, 1)) var(--accent); } 100% { box-shadow: 0 1px 3px rgb(0 0 0 / 8%); } }
   .pv-pop { position: absolute; z-index: 6; }
   .cv-world { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+  /* Fine dots on the canvas: fixed 16px on screen, moving with pan (--tx/--ty), not scaled by zoom. */
+  .cv::before { content: ''; position: absolute; inset: 0; pointer-events: none; background-image: radial-gradient(circle, color-mix(in srgb, var(--fg) 13%, transparent) 0.75px, transparent 1.25px); background-size: 16px 16px; background-position: var(--tx, 0) var(--ty, 0); }
   .ab { position: absolute; }
-  .ab-label { position: absolute; left: 0; bottom: 100%; padding: 0 0 6px; font-size: calc(12px * var(--inv, 1)); color: var(--muted); white-space: nowrap; cursor: grab; transform-origin: 0 100%; }
+  .ab-label { position: absolute; left: 0; bottom: 100%; padding: 0 0 calc(5px * var(--inv, 1) * var(--lk, 1)); font-size: calc(12px * var(--inv, 1) * var(--lk, 1)); line-height: calc(22px * var(--inv, 1) * var(--lk, 1)); color: var(--muted); white-space: nowrap; cursor: grab; transform-origin: 0 100%; max-width: calc(100% - (var(--tw, 0px) * var(--tk, 1) + 8px) * var(--inv, 1)); overflow: hidden; text-overflow: ellipsis; }
+  /* An interactive board's mark, before its name. */
+  .ab-lv { display: inline-flex; vertical-align: -0.18em; margin-right: 0.35em; color: var(--faint); }
+  .ab-lv svg { width: 1.1em; height: 1.1em; }
+  .ab.live .ab-lv { color: var(--accent); }
+  /* Board controls: a small island on the right of the name row, always visible, never over the board.
+     Drawn at screen size at any zoom (scaled by --inv), like the name. */
+  .ab-tools { position: absolute; right: 0; bottom: 100%; margin-bottom: calc((5px * var(--lk, 1) + 11px * (var(--lk, 1) - var(--tk, 1))) * var(--inv, 1)); transform: scale(calc(var(--inv, 1) * var(--tk, 1))); transform-origin: 100% 100%; display: flex; align-items: center; gap: 1px; padding: 1px; border-radius: 8px; background: color-mix(in srgb, var(--isle-bg) 82%, transparent); box-shadow: 0 0 0 0.5px var(--hair2); white-space: nowrap; z-index: 4; }
+  .ab > .ab-tools .abt { height: 20px; min-width: 20px; padding: 0 4px; border-radius: 6px; font-size: 11.5px; }
+  .ab > .ab-tools .abt.txt { padding: 0 6px; }
+  .ab > .ab-tools .abt svg { width: 13px; height: 13px; }
+  .ab > .ab-tools .abseg { height: 20px; border-radius: 6px; }
+  .ab > .ab-tools .abseg button { height: 18px; padding: 0 6px; border-radius: 5px; font-size: 11px; }
+  .ab > .ab-tools .sep { height: 12px; margin: 0 2px; }
+  .ab > .ab-tools .out { display: none; }
+  .ab-tools .abi { display: contents; }
+  .ab-tools .sep { flex: none; width: 1px; height: 14px; margin: 0 3px; background: var(--hair2); }
+  .abt { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 5px; height: 24px; min-width: 24px; padding: 0 5px; border: 0; border-radius: 7px; background: transparent; color: var(--soft); font-size: 12px; font-weight: 500; cursor: default; transition: background-color 180ms var(--fade), color 180ms var(--fade), transform 90ms var(--fade); }
+  .abt.txt { padding: 0 8px; }
+  .abt:hover { background: var(--tint); color: var(--fg); transition-duration: 70ms; }
+  .abt:active { background: var(--tint2); transform: scale(.94); }
+  .abt:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--accent); }
+  .abt.on { color: var(--accent); background: var(--accent-soft); }
+  .abt:disabled { opacity: .35; background: transparent; transform: none; }
+  .abseg { display: inline-flex; height: 24px; padding: 1px; gap: 1px; border-radius: 7px; }
+  .abseg button { height: 22px; padding: 0 7px; border: 0; border-radius: 6px; background: transparent; color: var(--muted); font-size: 11.5px; font-weight: 500; cursor: default; transition: background-color 180ms var(--fade), color 160ms var(--fade); }
+  .abseg button:hover { color: var(--fg); }
+  .abseg button[aria-pressed="true"] { background: var(--tint2); color: var(--fg); }
+  .abseg button:disabled { opacity: .35; }
+  .abmore { position: relative; display: none; }
+  .abmore.has, .ab.tight .abmore { display: inline-flex; }
+  .ab.tight .ab-tools .abi { display: none; }
+  .abm { position: absolute; top: calc(100% + 6px); right: -2px; min-width: 180px; padding: 4px; border-radius: 10px; background: var(--isle-bg); box-shadow: var(--pop); z-index: 9; }
+  .abm button { display: flex; width: 100%; align-items: center; gap: 8px; height: 30px; padding: 0 8px; border: 0; border-radius: 6px; background: transparent; color: var(--fg); font-size: 13px; text-align: left; cursor: default; }
+  .abm button:hover { background: var(--tint); }
+  .abm button:disabled { opacity: .4; }
+  .abm button svg, .abm button i { width: 14px; height: 14px; flex: none; color: var(--muted); }
+  .abm button.on svg { color: var(--accent); }
+  .abm .abm-h { padding: 6px 8px 2px; font-size: 11.5px; color: var(--faint); }
+  .abm hr { border: 0; height: 1px; margin: 4px 6px; background: var(--hair2); }
+  .abm .fit { display: none; }
+  .ab.tight .abm .fit { display: flex; }
+  .ab.tight .abm hr.fit, .ab.tight .abm .abm-grp.fit { display: block; }
+  /* Expand: the canvas zooms to one board and hides the rest. */
+  .cv.focusing .ab:not(.focus), .cv.focusing .pf, .cv.focusing .slot, .cv.focusing .acur, .cv.focusing #wpins, .cv.focusing .ab.focus .ab-label, .cv.focusing .ab.focus .ab-tools { visibility: hidden; }
+  .cv.focusing .isl.tl, .cv.focusing .isl.tc { visibility: hidden; }
+  /* Expand is a focus mode: no zoom, and the mode dock only for a board people use. */
+  .cv.focusing .isl.br, .cv.focusing:not(.fx-int) .dock:not(.bar) { visibility: hidden; }
+  .cv.focusing .ab.focus .ab-body { outline: none; box-shadow: 0 0 0 0.5px var(--hair2), 0 8px 30px rgb(0 0 0 / 10%); }
+  .fxbar { position: absolute; inset: 0 0 auto 0; height: 0; z-index: 9; }
+  .fxbar .isl { top: 10px; }
+  .fxbar .fx-l { left: 12px; }
+  .fxbar .fx-r { left: 50%; transform: translateX(-50%); }
+  .fxbar .ib { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border: 0; border-radius: 8px; background: transparent; color: var(--soft); cursor: default; }
+  .fxbar .ib:hover { background: var(--tint); color: var(--fg); }
+  /* Fixed widths so prev/next stay put while stepping through boards; long names end in an ellipsis. */
+  .fxbar .fx-name { flex: none; box-sizing: border-box; width: 208px; padding: 0 8px 0 4px; font-size: 13px; font-weight: 600; color: var(--fg); overflow: hidden; text-overflow: ellipsis; }
+  .fxbar .fx-n { flex: none; width: 56px; text-align: center; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .fxbar .ab-tools.in { position: static; transform: none; margin: 0; padding: 0; box-shadow: none; background: transparent; }
+  .fxbar .segs { display: inline-flex; padding: 2px; border-radius: 9px; background: var(--track); }
+  .fxbar .segs button { display: inline-flex; align-items: center; height: 24px; line-height: 1; padding: 0 10px; border: 0; border-radius: 7px; background: transparent; color: var(--muted); font-size: 12.5px; font-weight: 500; cursor: default; }
+  /* All three islands of the Expand bar share one shape: 36px tall, 28px controls, 4px inset. */
+  .fxbar .isl { box-sizing: border-box; height: 36px; padding: 0 4px; border-radius: 12px; }
+  .fxbar .ab-tools.in { display: inline-flex; align-items: center; height: 28px; gap: 2px; }
+  .fxbar .abt { height: 28px; min-width: 28px; border-radius: 8px; }
+  .fxbar .abseg { height: 28px; padding: 2px; border-radius: 9px; background: var(--track); }
+  .fxbar .abseg button { display: inline-flex; align-items: center; height: 24px; line-height: 1; padding: 0 10px; border-radius: 7px; font-size: 12.5px; }
+  .fxbar .abseg button[aria-pressed="true"] { background: var(--thumb); color: var(--fg); box-shadow: var(--thumb-ring); }
+  .fxbar .segs button[aria-pressed="true"] { background: var(--thumb); color: var(--fg); box-shadow: var(--thumb-ring); }
   .cv.tool-comment .ab-label { cursor: default; }
   .ab.sel .ab-label, .ab.live .ab-label { color: var(--accent); font-weight: 600; }
   .ab-body { position: absolute; inset: 0; background: #fff; border-radius: 4px; box-shadow: 0 1px 3px rgb(0 0 0 / 8%); overflow: hidden; }
@@ -498,8 +626,11 @@ export const APP_HTML = /* html */ `<!doctype html>
   .hl.on { opacity: 1; }
   .hl.snap { transition: opacity 120ms; }
   .ab.live .ab-hit { display: none; }
-  /* A static artboard is a picture of a screen: it never takes clicks, even in Play. */
-  .cv.tool-play .ab.static .ab-hit { display: block; cursor: default; }
+  /* A static artboard is a picture of a screen, and a board with nothing to press doesn't need
+     clicks: neither takes them, even in Interact. */
+  .cv.tool-play .ab.static .ab-hit, .cv.tool-play .ab.inert .ab-hit { display: block; cursor: default; }
+  /* One board in use while the dock is on View: the dock's Interact shows as partly on. */
+  .dock .m.part, .dock .m.part:hover { color: var(--accent); background: var(--accent-soft); }
   .cv.panning iframe, .cv.dragging iframe { pointer-events: none; }
   .pin { position: absolute; width: 28px; height: 28px; margin: -28px 0 0 0; padding: 0; border: 2px solid #fff; border-radius: 50% 50% 50% 0; background: var(--accent); color: #fff; font-size: 12px; font-weight: 600; line-height: 24px; text-align: center; transform: scale(var(--inv, 1)); transform-origin: 0 100%; box-shadow: 0 2px 6px rgb(0 0 0 / 18%); z-index: 2; }
   .pin.addressed { background: var(--live); }
@@ -508,6 +639,91 @@ export const APP_HTML = /* html */ `<!doctype html>
   /* A done comment whose thread is open in the sidebar: shown faintly so you can see where it was. */
   .pin.ghost { opacity: 0.5; pointer-events: none; box-shadow: none; animation: pin-ghost 220ms var(--fade); }
   @keyframes pin-ghost { from { opacity: 0; } }
+  /* ---- new artboards an agent is drafting (plans). Atmospheric Loom: light currents under frosted vellum, no fake progress. */
+  .wpins { position: absolute; left: 0; top: 0; width: 0; height: 0; z-index: 4; }
+  .wpins .pin { pointer-events: auto; }
+  .pf { position: absolute; pointer-events: none; transition: left 440ms var(--move), top 440ms var(--move), width 440ms var(--move), height 440ms var(--move), opacity 220ms var(--fade), transform 220ms var(--fade); }
+  .pf.enter { animation: pf-in 360ms var(--spring) both; animation-delay: var(--stagger, 0ms); }
+  @keyframes pf-in { from { opacity: 0; transform: scale(.94); } }
+  .pf.gone { opacity: 0; transform: scale(.98); }
+  .pf-label { position: absolute; left: 0; bottom: 100%; padding-bottom: calc(6px * var(--inv, 1)); display: flex; align-items: center; gap: calc(6px * var(--inv, 1)); font-size: calc(12px * var(--inv, 1)); color: var(--faint); white-space: nowrap; }
+  .pf-label .who { flex: none; display: inline-flex; align-items: center; justify-content: center; width: calc(14px * var(--inv, 1)); height: calc(14px * var(--inv, 1)); border-radius: calc(4px * var(--inv, 1)); background: #fff; box-shadow: 0 0 0 0.5px var(--hair); }
+  .pf-label .who img { width: 70%; height: 70%; }
+  .pf-body { position: absolute; inset: 0; overflow: hidden; border-radius: 4px; background: color-mix(in srgb, var(--panel) 88%, var(--bg)); box-shadow: inset 0 0 0 calc(1px * var(--inv, 1)) var(--hair); }
+  .pf-body::before { content: ''; position: absolute; inset: 0; z-index: 2; pointer-events: none; border-radius: inherit; background: radial-gradient(120% 90% at 50% 0%, rgb(255 255 255 / 42%), transparent 60%), radial-gradient(100% 80% at 50% 100%, rgb(0 0 0 / 2%), transparent 65%); box-shadow: inset 0 0 0 calc(1px * var(--inv, 1)) rgb(255 255 255 / 55%); }
+  .loom { position: absolute; inset: -32%; z-index: 1; filter: blur(34px) saturate(1.25); opacity: .92; pointer-events: none; }
+  .loom-orb { position: absolute; border-radius: 50%; will-change: transform, opacity; animation-delay: var(--phase, 0ms); }
+  .loom-orb.o1 { width: 66%; height: 60%; top: 4%; left: 4%; background: radial-gradient(circle at 45% 45%, color-mix(in srgb, #818cf8 38%, transparent) 0%, color-mix(in srgb, #c084fc 14%, transparent) 46%, transparent 72%); animation: loom-drift-1 6.4s cubic-bezier(.45, .05, .35, 1) infinite; }
+  .loom-orb.o2 { width: 62%; height: 64%; bottom: 2%; right: 2%; background: radial-gradient(circle at 50% 50%, color-mix(in srgb, #f472b6 26%, transparent) 0%, color-mix(in srgb, #fbbf24 14%, transparent) 46%, transparent 70%); animation: loom-drift-2 8.2s cubic-bezier(.45, .05, .35, 1) infinite; }
+  .loom-orb.o3 { width: 54%; height: 50%; top: 28%; left: 22%; background: radial-gradient(circle at 50% 50%, color-mix(in srgb, #2dd4bf 26%, transparent) 0%, color-mix(in srgb, #38bdf8 10%, transparent) 46%, transparent 70%); animation: loom-drift-3 9.7s cubic-bezier(.45, .05, .35, 1) infinite; }
+  @keyframes loom-drift-1 { 0%, 100% { transform: translate(0%, 0%) scale(1, .94) rotate(0deg); opacity: .78; } 35% { transform: translate(34%, 18%) scale(1.16, 1.02) rotate(14deg); opacity: 1; } 70% { transform: translate(14%, 36%) scale(.92, 1.14) rotate(-8deg); opacity: .85; } }
+  @keyframes loom-drift-2 { 0%, 100% { transform: translate(0%, 0%) scale(1.06, .96) rotate(0deg); opacity: .82; } 38% { transform: translate(-36%, -16%) scale(.9, 1.15) rotate(-16deg); opacity: 1; } 72% { transform: translate(-18%, -34%) scale(1.14, .94) rotate(10deg); opacity: .76; } }
+  @keyframes loom-drift-3 { 0%, 100% { transform: translate(-6%, 8%) scale(.92, 1.08) rotate(0deg); opacity: .68; } 42% { transform: translate(24%, -26%) scale(1.18, .92) rotate(18deg); opacity: .98; } 76% { transform: translate(-22%, -8%) scale(1.04, 1.14) rotate(-12deg); opacity: .78; } }
+  /* No word from the agent for a while: the light slows and greys. */
+  .pf.stall .loom { filter: blur(34px) grayscale(1); opacity: .45; }
+  .pf.stall .loom-orb { animation-duration: 18s; }
+  /* A frame the agent couldn't draft keeps its place and offers Retry. */
+  .pf.failed { pointer-events: auto; }
+  .pf.failed .pf-body { background: var(--ghost); box-shadow: none; outline: calc(1px * var(--inv, 1)) dashed var(--done); outline-offset: calc(-1px * var(--inv, 1)); }
+  .pf.failed .pf-body::before, .pf.failed .loom { display: none; }
+  .pf-fail { position: absolute; inset: 0; z-index: 3; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: calc(6px * var(--inv, 1)); padding: calc(12px * var(--inv, 1)); font-size: calc(12px * var(--inv, 1)); color: var(--muted); text-align: center; animation: pf-reveal 300ms var(--fade) both; }
+  .pf-fail b { color: var(--fg); font-weight: 600; font-size: calc(13px * var(--inv, 1)); }
+  .pf-fail .row { display: flex; gap: calc(6px * var(--inv, 1)); margin-top: calc(4px * var(--inv, 1)); }
+  .pf-fail button { height: calc(26px * var(--inv, 1)); padding: 0 calc(10px * var(--inv, 1)); border: 0; border-radius: calc(7px * var(--inv, 1)); background: var(--panel); box-shadow: 0 0 0 0.5px var(--hair2), 0 1px 2px rgb(0 0 0 / 6%); color: var(--fg); font-size: calc(12px * var(--inv, 1)); }
+  .pf-fail button.q { background: none; box-shadow: none; color: var(--muted); }
+  .pf-fail button:hover { background: var(--hover); }
+  /* An artboard that just landed: content clears from a soft blur, the frame settles, one accent ring fades. */
+  .ab.landed .ab-body { animation: pf-settle 380ms var(--spring); }
+  .ab.landed iframe { animation: pf-reveal 460ms var(--fade) both; }
+  .ab-ring { position: absolute; inset: 0; z-index: 2; border-radius: 4px; pointer-events: none; animation: pf-ring 1000ms var(--fade) both; }
+  @keyframes pf-reveal { from { opacity: 0; filter: blur(8px); transform: scale(1.015); } }
+  @keyframes pf-settle { 0% { transform: scale(.985); } }
+  @keyframes pf-ring { 0% { box-shadow: 0 0 0 calc(3px * var(--inv, 1)) var(--accent); } 100% { box-shadow: 0 0 0 calc(3px * var(--inv, 1)) transparent; } }
+  /* The agent's cursor: its mark and proper name, on the frame it is drafting. Hover shows Stop. */
+  .acur { position: absolute; left: 0; top: 0; z-index: 5; pointer-events: none; transition: transform 720ms var(--move), opacity 360ms var(--fade); will-change: transform; }
+  .acur.enter { animation: acur-in 360ms var(--fade) both; }
+  @keyframes acur-in { from { opacity: 0; } }
+  .acur.gone { opacity: 0; }
+  .acur > .in { transform: scale(var(--inv, 1)); transform-origin: 0 0; }
+  .acur .bob { animation: acur-bob 3200ms ease-in-out infinite; }
+  @keyframes acur-bob { 0%, 100% { transform: translate(0, 0); } 50% { transform: translate(1.5px, 2px); } }
+  .acur.idle { opacity: .6; }
+  .acur:has(.pill:hover) .bob { animation-play-state: paused; }
+  .acur.idle .bob { animation: none; }
+  .acur svg.arrow { display: block; width: 20px; height: 20px; filter: drop-shadow(0 1px 1.5px rgb(0 0 0 / 22%)); }
+  .acur .pill { position: absolute; left: 16px; top: 18px; display: flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px 0 4px; border-radius: 14px; background: var(--isle-bg); box-shadow: var(--isle); white-space: nowrap; font-size: 12px; pointer-events: auto; }
+  .acur .pill .lg { flex: none; display: flex; align-items: center; justify-content: center; width: 20px; height: 20px; border-radius: 10px; background: #fff; box-shadow: 0 0 0 0.5px var(--hair); }
+  .acur .pill .lg img { width: 12px; height: 12px; }
+  .acur .pill b { font-weight: 600; }
+  .acur .pill .st { color: var(--soft); max-width: 260px; overflow: hidden; text-overflow: ellipsis; }
+  .acur .pill .stop { display: none; margin-left: 2px; height: 20px; padding: 0 8px; border: 0; border-radius: 10px; background: var(--tint); color: var(--fg); font-size: 12px; }
+  .acur .pill .stop:hover { background: var(--tint2); }
+  .acur .pill:hover .stop, .acur .pill:focus-within .stop { display: inline-block; }
+  /* Comment mode over empty space: where a new artboard would go. */
+  .slot { position: absolute; z-index: 1; pointer-events: none; opacity: 0; transform: scale(.985); transition: opacity 220ms var(--fade), transform 260ms var(--move), left 260ms var(--move), top 260ms var(--move), width 260ms var(--move), height 260ms var(--move); }
+  .slot.on { opacity: 1; transform: scale(1); }
+  .slot-label { position: absolute; left: 0; bottom: calc(100% + 7px * var(--inv, 1)); font-size: calc(12px * var(--inv, 1)); font-weight: 500; letter-spacing: -0.005em; color: color-mix(in srgb, var(--accent) 55%, var(--muted)); white-space: nowrap; }
+  .slot-body { position: absolute; inset: 0; overflow: hidden; border-radius: calc(10px * var(--inv, 1)); background: color-mix(in srgb, var(--panel) 54%, transparent); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); box-shadow: inset 0 0 0 calc(1px * var(--inv, 1)) rgb(255 255 255 / 68%), 0 0 0 calc(0.5px * var(--inv, 1)) color-mix(in srgb, var(--accent) 18%, var(--hair)), 0 calc(10px * var(--inv, 1)) calc(28px * var(--inv, 1)) color-mix(in srgb, var(--accent) 9%, transparent); }
+  .slot .loom { inset: -34%; filter: blur(36px) saturate(1.2); opacity: .58; }
+  /* The new-comment box on empty space names the artboard "this" means. */
+  .nchip { display: inline-flex; align-items: center; gap: 5px; align-self: flex-start; height: 22px; margin: 2px 2px 0; padding: 0 8px; border-radius: 6px; background: var(--accent-soft); color: var(--accent); font-size: 12px; white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+  .nchip::before { content: ''; flex: none; width: 9px; height: 9px; border-radius: 2px; box-shadow: inset 0 0 0 1.5px currentColor; }
+  .pg .pf-x { margin-left: auto; align-self: center; height: 22px; padding: 0 8px; border: 0; border-radius: 6px; background: none; color: var(--muted); font-size: 12px; }
+  .pg .pf-x:hover { background: var(--hover); color: var(--fg); }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) .loom { opacity: .68; }
+    :root:not([data-theme="light"]) .slot .loom { opacity: .48; }
+    :root:not([data-theme="light"]) .pf-body::before { background: radial-gradient(120% 90% at 50% 0%, rgb(255 255 255 / 6%), transparent 60%), radial-gradient(100% 80% at 50% 100%, rgb(0 0 0 / 22%), transparent 65%); box-shadow: inset 0 0 0 calc(1px * var(--inv, 1)) rgb(255 255 255 / 8%); }
+    :root:not([data-theme="light"]) .slot-body { background: color-mix(in srgb, var(--panel) 48%, transparent); box-shadow: inset 0 0 0 calc(1px * var(--inv, 1)) rgb(255 255 255 / 12%), 0 0 0 calc(0.5px * var(--inv, 1)) color-mix(in srgb, var(--accent) 26%, transparent), 0 calc(10px * var(--inv, 1)) calc(32px * var(--inv, 1)) rgb(0 0 0 / 32%); }
+  }
+  :root[data-theme="dark"] .loom { opacity: .68; }
+  :root[data-theme="dark"] .slot .loom { opacity: .48; }
+  :root[data-theme="dark"] .pf-body::before { background: radial-gradient(120% 90% at 50% 0%, rgb(255 255 255 / 6%), transparent 60%), radial-gradient(100% 80% at 50% 100%, rgb(0 0 0 / 22%), transparent 65%); box-shadow: inset 0 0 0 calc(1px * var(--inv, 1)) rgb(255 255 255 / 8%); }
+  :root[data-theme="dark"] .slot-body { background: color-mix(in srgb, var(--panel) 48%, transparent); box-shadow: inset 0 0 0 calc(1px * var(--inv, 1)) rgb(255 255 255 / 12%), 0 0 0 calc(0.5px * var(--inv, 1)) color-mix(in srgb, var(--accent) 26%, transparent), 0 calc(10px * var(--inv, 1)) calc(32px * var(--inv, 1)) rgb(0 0 0 / 32%); }
+  @media (prefers-reduced-motion: reduce) {
+    .loom-orb, .acur .bob, .pf.enter, .acur.enter, .ab.landed .ab-body, .ab.landed iframe, .pf-fail, .ab-ring { animation: none !important; }
+    .pf, .acur, .slot { transition: opacity 160ms var(--fade) !important; }
+  }
   .float { position: absolute; top: 16px; display: flex; align-items: center; gap: 2px; padding: 4px; background: var(--panel); border-radius: 12px; box-shadow: var(--float); z-index: 5; }
   .float.left { left: 16px; }
   .float.right { right: 16px; }
@@ -531,12 +747,29 @@ export const APP_HTML = /* html */ `<!doctype html>
   .cv-pop.enter { animation: pop-in 160ms var(--move); }
   @keyframes pop-in { from { opacity: 0; transform: scale(0.97) translateY(2px); } }
   @media (prefers-reduced-motion: reduce) { .cv-pop { animation: none; } }
-  .cv-pop .acts { position: absolute; top: 6px; right: 6px; z-index: 1; display: flex; gap: 0; background: var(--panel); border-radius: 8px; opacity: 0.55; transition: opacity 140ms var(--fade); }
-  .cv-pop:hover .acts, .cv-pop:focus-within .acts { opacity: 1; }
+  .cv-pop .acts { position: absolute; top: 6px; right: 6px; z-index: 1; display: flex; gap: 0; background: var(--panel); border-radius: 8px; }
+  /* The buttons dim, not the island: its solid backing keeps scrolled thread text from showing through. */
+  .cv-pop .acts .ib { opacity: 0.55; transition: opacity 140ms var(--fade), background-color 180ms var(--fade), color 180ms var(--fade); }
+  .cv-pop:hover .acts .ib, .cv-pop:focus-within .acts .ib { opacity: 1; }
   .cv-pop .acts .ib { width: 26px; height: 26px; border-radius: 6px; }
   .cv-pop .acts .ib svg { width: 14px; height: 14px; }
-  .cv-pop .thread { display: flex; flex-direction: column; gap: 12px; padding: 6px 4px 8px; max-height: 320px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+  .cv-pop .thread { display: flex; flex-direction: column; gap: 12px; padding: 6px 12px 8px 4px; margin-right: -8px; max-height: min(400px, calc(100vh - 240px)); overflow-y: auto; overscroll-behavior: contain; }
+  /* The thread runs to the popover's right edge so a scrollbar sits in the corner, not over text.
+     Text keeps the same 12px inset as the left: paintPop trims the right padding by however wide the
+     scrollbar actually is (12px custom bar, thin Firefox bar, or 0 for overlay/hidden bars).
+     scrollbar-gutter isn't relied on: WebKit (the Mac app) ignores it, which left text touching the right edge. */
+  /* A real (non-overlay) scrollbar in its own reserved gutter, so it never sits over the text: a 4px pill inset in a 12px track.
+     WebKit (the Mac app) and Chromium both take ::-webkit-scrollbar as long as scrollbar-width/-color aren't set; Firefox gets thin. */
+  .cv-pop .thread::-webkit-scrollbar { width: 12px; background: transparent; }
+  .cv-pop .thread::-webkit-scrollbar-track { background: transparent; }
+  .cv-pop .thread::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--fg) 18%, transparent); background-clip: padding-box; border: 4px solid transparent; border-radius: 6px; min-height: 32px; }
+  .cv-pop .thread::-webkit-scrollbar-thumb:hover { background-color: color-mix(in srgb, var(--fg) 34%, transparent); }
+  @supports not selector(::-webkit-scrollbar) { .cv-pop .thread { scrollbar-width: thin; } }
   .cv-pop .thread > * { flex: none; }
+  /* When the thread scrolls, its clipped edges fade so it's clear there's more above or below. */
+  .cv-pop .thread.cvth-up { -webkit-mask-image: linear-gradient(180deg, transparent, #000 28px); mask-image: linear-gradient(180deg, transparent, #000 28px); }
+  .cv-pop .thread.cvth-down { -webkit-mask-image: linear-gradient(0deg, transparent, #000 28px); mask-image: linear-gradient(0deg, transparent, #000 28px); }
+  .cv-pop .thread.cvth-up.cvth-down { -webkit-mask-image: linear-gradient(180deg, transparent, #000 28px, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(180deg, transparent, #000 28px, #000 calc(100% - 28px), transparent); }
   .cv-pop .thread .msg:first-child .mh { padding-right: 52px; }
   .cv-pop .say { margin-top: 2px; }
   /* Switching pins moves the open popover instead of closing and reopening it. */
@@ -547,9 +780,48 @@ export const APP_HTML = /* html */ `<!doctype html>
   .banner { position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 5; box-shadow: var(--float); background: var(--panel); }
   .toast { position: fixed; left: 20px; bottom: 24px; padding: 8px 14px; border-radius: 999px; background: var(--fg); color: var(--panel); font-size: 12px; box-shadow: 0 4px 16px rgb(0 0 0 / 18%); z-index: 20; opacity: 0; transition: opacity 160ms; pointer-events: none; }
   .toast.on { opacity: 1; }
+  /* desktop app: an update is installed and a restart would start it */
+  .updpill, .updrow { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; gap: 7px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-size: 12px; font-weight: 500; white-space: nowrap; cursor: default; transition: background-color 180ms var(--fade); }
+  .updpill { flex: none; align-self: center; height: 26px; padding: 0 11px 0 9px; margin-right: 6px; }
+  .updrow { flex: none; display: flex; height: 34px; margin: 6px 0 2px; padding: 0 12px; border-radius: 10px; font-size: 12.5px; }
+  .updpill:hover, .updrow:hover { background: color-mix(in srgb, var(--accent) 14%, var(--accent-soft)); }
+  .updpill:focus-visible, .updrow:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .updpill[hidden], .updrow[hidden] { display: none; }
+  .updpill i, .updrow i { flex: none; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+  .updrow span { flex: 1; }
+  .updrow b { font-weight: 600; }
   body:not(.h):not(.focus) .toast { left: 272px; }
   .toast.act { display: flex; align-items: center; gap: 4px; padding: 4px 4px 4px 14px; border-radius: 10px; }
   .toast.act.on { pointer-events: auto; }
+
+  /* startup health check: one quiet card, bottom left, only when something is wrong */
+  #health { position: fixed; left: 8px; bottom: 8px; z-index: 19; width: 236px; max-width: calc(100vw - 16px); display: flex; flex-direction: column; gap: 2px; padding: 4px; border-radius: 12px; background: var(--isle-bg); box-shadow: var(--isle); font-size: 12px; line-height: 1.4; }
+  #health[hidden] { display: none; }
+  body.h #health, body.focus #health { width: 320px; }
+  .hc-row { display: flex; align-items: center; gap: 8px; min-height: 30px; padding: 3px 4px 3px 10px; border-radius: 8px; }
+  .hc-dot { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--old); }
+  .hc-ok .hc-dot { background: var(--live); }
+  .hc-t { flex: 1; min-width: 0; color: var(--fg); overflow-wrap: anywhere; }
+  .hc-b { flex: none; height: 24px; padding: 0 9px; border: 0; border-radius: 7px; background: var(--tint); color: var(--fg); font: inherit; font-weight: 600; cursor: default; transition: background-color 180ms var(--fade); }
+  .hc-b:hover { background: var(--tint2); transition-duration: 70ms; }
+  .hc-b.go { background: var(--ink); color: var(--on-ink); }
+  .hc-b.go:hover { opacity: .88; }
+  .hc-b:disabled { opacity: .45; }
+  .hc-x { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--muted); cursor: default; }
+  .hc-x:hover { background: var(--tint); color: var(--fg); }
+  .hc-more { all: unset; box-sizing: border-box; height: 24px; padding: 0 10px 0 24px; border-radius: 7px; color: var(--muted); cursor: default; }
+  .hc-more:hover { background: var(--tint); color: var(--fg); }
+  .hc-open { padding: 2px 10px 8px 24px; display: flex; flex-direction: column; gap: 8px; color: var(--muted); }
+  .hc-open ul { margin: 0; padding: 0 0 0 14px; }
+  .hc-open li { overflow-wrap: anywhere; }
+  .hc-cmd { display: flex; align-items: center; gap: 4px; padding: 4px 4px 4px 8px; border-radius: 7px; background: var(--tint); }
+  .hc-cmd { flex-direction: column; align-items: stretch; padding: 6px 4px 4px 8px; }
+  .hc-cmd .hc-b { align-self: flex-end; }
+  .hc-cmd code { flex: 1; min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; font: 10.5px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--soft); user-select: all; -webkit-user-select: all; }
+  /* keep the sidebar's last rows (Rescan) above the card */
+  body.hc-on:not(.h):not(.focus) #side { padding-bottom: calc(var(--hc-h, 80px) + 16px); }
+  .hc-acts { display: flex; justify-content: flex-end; gap: 6px; }
+  .hc-err { color: var(--del-fg); }
   .toast button { padding: 4px 10px; border: 0; border-radius: 7px; background: none; color: inherit; font: inherit; font-weight: 600; opacity: .8; transition: background-color 180ms var(--fade), opacity 180ms var(--fade); }
   .toast button:hover { background: color-mix(in srgb, var(--panel) 18%, transparent); opacity: 1; transition-duration: 70ms; }
 
@@ -617,33 +889,33 @@ export const APP_HTML = /* html */ `<!doctype html>
   #top > #addTab { margin-left: 4px; }
   #top > .ib + .ib { margin-left: 2px; }
   /* ⌘K: find an exhibit, open it in a new tab or switch to its tab. Quiet: no chips, no footer, no copy. */
-  .modal-bg.finder-bg { align-items: flex-start; padding-top: 16vh; background: rgb(0 0 0 / 16%); animation: fbg-in 160ms var(--fade); }
-  .finder { --pick: rgb(0 0 0 / 5.5%); width: 580px; max-width: 100%; display: flex; flex-direction: column; background: var(--panel); border-radius: 14px; overflow: hidden;
+  .modal-bg.finder-bg { align-items: flex-start; padding-top: 13vh; background: rgb(0 0 0 / 16%); animation: fbg-in 160ms var(--fade); }
+  .finder { --pick: rgb(0 0 0 / 5.5%); width: clamp(600px, 54vw, 780px); max-width: 100%; display: flex; flex-direction: column; background: var(--panel); border-radius: 16px; overflow: hidden;
     box-shadow: 0 0 0 0.5px rgb(0 0 0 / 12%), 0 2px 4px rgb(0 0 0 / 4%), 0 16px 40px -8px rgb(0 0 0 / 22%); animation: finder-in 200ms var(--move); transform-origin: 50% 0; }
   @keyframes finder-in { from { opacity: 0; transform: translateY(-4px) scale(.985); } }
   @keyframes fbg-in { from { background: transparent; } }
-  .fq { display: flex; align-items: center; gap: 11px; padding: 0 18px; height: 52px; color: var(--faint); }
-  .fq input { flex: 1; min-width: 0; height: 100%; border: 0; background: none; outline: none; font-size: 15px; letter-spacing: -0.005em; color: var(--fg); }
+  .fq { display: flex; align-items: center; gap: 12px; padding: 0 22px; height: 62px; color: var(--faint); }
+  .fq input { flex: 1; min-width: 0; height: 100%; border: 0; background: none; outline: none; font-size: 17px; letter-spacing: -0.01em; color: var(--fg); }
   .fq input::placeholder { color: var(--faint); }
   .fq input::-webkit-search-cancel-button { display: none; }
-  .flist { position: relative; overflow: auto; max-height: min(372px, 56vh); padding: 6px; border-top: 0.5px solid var(--sep); scrollbar-width: thin; }
+  .flist { position: relative; overflow: auto; max-height: min(540px, 62vh); padding: 8px; border-top: 0.5px solid var(--sep); scrollbar-width: thin; }
   .flist:empty, .finder.blank .flist { display: none; }
   .flist ul { list-style: none; margin: 0; padding: 0; }
-  .flist .fh { padding: 10px 10px 4px; color: var(--faint); font-size: 11.5px; font-weight: 500; }
+  .flist .fh { padding: 12px 12px 5px; color: var(--faint); font-size: 12px; font-weight: 500; }
   .flist .fh:first-child { padding-top: 4px; }
-  .fpick { position: absolute; left: 6px; right: 6px; top: 0; height: 34px; border-radius: 8px; background: var(--pick); pointer-events: none; transition: transform 140ms var(--move); }
+  .fpick { position: absolute; left: 8px; right: 8px; top: 0; height: 40px; border-radius: 9px; background: var(--pick); pointer-events: none; transition: transform 140ms var(--move); }
   .fpick.still { transition: none; }
-  .fi { all: unset; position: relative; box-sizing: border-box; display: flex; align-items: center; gap: 11px; width: 100%; height: 34px; padding: 0 10px; border-radius: 8px; cursor: default; color: var(--fg); }
+  .fi { all: unset; position: relative; box-sizing: border-box; display: flex; align-items: center; gap: 12px; width: 100%; height: 40px; padding: 0 12px; border-radius: 9px; cursor: default; color: var(--fg); }
   .fi .ti { flex: none; display: flex; color: var(--faint); transition: color 120ms var(--fade); }
   .fi.on .ti { color: var(--soft); }
-  .fi .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13.5px; }
+  .fi .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14.5px; }
   .finder.q .fi .name { color: var(--soft); }
   .fi .name b { font-weight: 500; color: var(--fg); }
   .fi .dot { flex: none; width: 5px; height: 5px; border-radius: 50%; background: var(--faint); opacity: .7; }
   .fi .ret { flex: none; display: flex; color: var(--faint); opacity: 0; transition: opacity 120ms var(--fade); }
   .fi.on .ret { opacity: 1; }
   .fi.on .dot { display: none; }
-  .fnone { padding: 22px 10px 24px; text-align: center; color: var(--faint); font-size: 13px; }
+  .fnone { padding: 28px 12px 30px; text-align: center; color: var(--faint); font-size: 14px; }
   @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .finder { --pick: rgb(255 255 255 / 6.5%); background: #222220; box-shadow: 0 0 0 0.5px rgb(255 255 255 / 12%), 0 16px 48px -8px rgb(0 0 0 / 70%); } :root:not([data-theme="light"]) .finder-bg { background: rgb(0 0 0 / 36%); } }
   :root[data-theme="dark"] .finder { --pick: rgb(255 255 255 / 6.5%); background: #222220; box-shadow: 0 0 0 0.5px rgb(255 255 255 / 12%), 0 16px 48px -8px rgb(0 0 0 / 70%); }
   :root[data-theme="dark"] .finder-bg { background: rgb(0 0 0 / 36%); }
@@ -654,32 +926,147 @@ export const APP_HTML = /* html */ `<!doctype html>
   body.overlay:not(.h) .dragstrip { display: block; position: fixed; left: 252px; right: 0; top: 0; height: 8px; z-index: 40; }
   body.overlay.h #top { padding-left: 84px; }
 
-  /* settings */
+  /* settings: a page per topic, nav on the left */
   .modal-bg { position: fixed; inset: 0; background: rgb(0 0 0 / 28%); display: flex; align-items: center; justify-content: center; padding: 16px; z-index: 50; }
-  .modal { width: 520px; max-width: 100%; max-height: calc(100vh - 32px); overflow: auto; background: var(--panel); border-radius: 14px; box-shadow: var(--pop); padding: 16px 24px 24px; display: flex; flex-direction: column; gap: 20px; }
-  .modal header { display: flex; align-items: center; }
-  .modal h2 { margin: 0; font-size: 15px; font-weight: 600; flex: 1; }
-  .modal h3 { margin: 0 0 8px; font-size: 13px; font-weight: 600; }
-  .choices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-  .choice { all: unset; box-sizing: border-box; display: flex; flex-direction: column; gap: 6px; padding: 10px; border-radius: 10px; box-shadow: 0 0 0 1px var(--line); cursor: pointer; }
-  .choice[aria-checked="true"] { box-shadow: 0 0 0 2px var(--accent); }
-  .choice:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-  .choice b { font-weight: 600; }
-  .choice > span:last-child { color: var(--soft); font-size: 12px; line-height: 1.4; }
-  .mini { display: flex; gap: 5px; height: 64px; padding: 6px; border-radius: 6px; background: var(--bg); }
-  .mini.h { flex-direction: column; gap: 0; }
-  .mini i { display: block; border-radius: 3px; background: var(--sel); }
-  .mini .p { flex: 1; background: var(--panel); border-radius: 4px; }
-  .sw { display: flex; align-items: center; gap: 12px; min-height: 48px; border-bottom: 1px solid var(--line); cursor: pointer; }
-  .sw:last-child { border-bottom: 0; }
-  .sw .t { flex: 1; display: flex; flex-direction: column; gap: 1px; }
-  .sw input { appearance: none; -webkit-appearance: none; flex: none; position: relative; width: 36px; height: 22px; margin: 0; border-radius: 11px; background: var(--done); cursor: pointer; transition: background 120ms; }
-  .sw input::after { content: ""; position: absolute; top: 2px; left: 2px; width: 18px; height: 18px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgb(0 0 0 / 20%); transition: left 120ms; }
-  .sw input:checked { background: var(--accent); }
-  .sw input:checked::after { left: 16px; }
-  .sw input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .set-dlg { --set-nav: #f5f7fa; --set-card: #f9fafc; --set-exp: #7a5af5; --set-exp-soft: #f1edfe; --set-warn: #b45309; position: relative; display: flex; width: clamp(780px, 72vw, 1040px); max-width: 100%; height: clamp(580px, 80vh, 760px); max-height: calc(100vh - 32px); background: var(--panel); border-radius: 16px; font-size: 14px; box-shadow: var(--pop); overflow: hidden; animation: set-in 160ms var(--fade); }
+  @keyframes set-in { from { opacity: 0; transform: scale(.985); } }
+  .set-nav { flex: none; width: 228px; display: flex; flex-direction: column; gap: 2px; padding: 18px 12px 14px; background: var(--set-nav); border-right: 1px solid var(--hair); }
+  .set-nav h2 { margin: 0; padding: 2px 10px 14px; font-size: 16px; font-weight: 600; }
+  .set-find { display: flex; align-items: center; gap: 8px; height: 34px; padding: 0 10px; margin: 0 0 12px; border-radius: 8px; background: var(--panel); box-shadow: 0 0 0 0.5px var(--hair); color: var(--faint); }
+  .set-find:focus-within { box-shadow: 0 0 0 2px var(--accent); }
+  .set-find input { flex: 1; min-width: 0; height: 100%; border: 0; padding: 0; background: none; outline: none; font-size: 13.5px; color: var(--fg); -webkit-appearance: none; appearance: none; }
+  .set-find input::placeholder { color: var(--faint); }
+  .set-find input::-webkit-search-cancel-button { display: none; }
+  .set-items { display: flex; flex-direction: column; gap: 2px; }
+  .set-ni { display: flex; align-items: center; gap: 10px; height: 36px; padding: 0 10px; border: 0; border-radius: 8px; background: none; color: var(--soft); font-size: 14px; text-align: left; }
+  .set-ni svg { color: var(--muted); }
+  .set-ni:hover { background: var(--row-hover); }
+  .set-ni[aria-selected="true"] { background: var(--sel); color: var(--fg); font-weight: 500; }
+  .set-ni[aria-selected="true"] svg { color: var(--fg); }
+  .set-ni.dim { opacity: .45; }
+  .set-ni:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+  .set-ni > span:first-of-type { flex: 1; }
+  .set-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--set-warn); }
+  .set-sep { height: 1px; margin: 8px 6px; background: var(--hair); }
+  .set-ver { margin-top: auto; padding: 8px 10px 0; font-size: 12px; color: var(--faint); }
+  .set-x { position: absolute; top: 14px; right: 14px; width: 28px; height: 28px; }
+  .set-main { flex: 1; min-width: 0; overflow: auto; padding: 30px 40px 36px; }
+  .set-main section[hidden] { display: none; }
+  .set-main h3 { margin: 0 0 3px; font-size: 20px; font-weight: 600; letter-spacing: -.01em; }
+  .set-sub { margin: 0 0 22px; color: var(--muted); font-size: 13.5px; }
+  .set-main.searching h3 { font-size: 14px; margin-bottom: 8px; }
+  .set-main.searching .set-sub { display: none; }
+  .set-main.searching section + section { margin-top: 18px; }
+  .set-none { color: var(--muted); }
+  .set-g { margin: 0 0 22px; }
+  .set-g[hidden], .set-row[hidden], .set-flag[hidden], .set-agrid[hidden] { display: none; }
+  .set-g > h4 { margin: 0 0 8px; font-size: 12.5px; font-weight: 600; color: var(--muted); }
+  .set-card { border-radius: 12px; background: var(--set-card); box-shadow: 0 0 0 0.5px var(--hair); }
+  .set-row { display: flex; align-items: center; gap: 14px; min-height: 56px; padding: 10px 16px; border-top: 1px solid var(--sep); }
+  .set-row:first-child, .set-card > [hidden] + .set-row { border-top: 0; }
+  .set-t { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+  /* A row's label keeps room to read; when the control doesn't fit beside it, the control goes under. */
+  .set-row { flex-wrap: wrap; }
+  .set-row > .set-t { min-width: 160px; }
+  .set-t > span:first-child { display: flex; align-items: center; gap: 7px; }
+  .set-m { color: var(--muted); font-size: 13px; line-height: 1.4; }
+  .set-path { font: 12.5px ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--soft); overflow-wrap: anywhere; }
+  .set-ic { display: inline-flex; }
+  .set-ok { color: var(--live); }
+  .set-bad { color: var(--set-warn); }
+  .set-acts { display: flex; gap: 8px; }
+  .set-seg { flex: none; display: inline-flex; padding: 2px; border-radius: 8px; background: var(--hover); box-shadow: 0 0 0 0.5px var(--hair); }
+  .set-seg button { display: inline-flex; align-items: center; gap: 5px; height: 28px; padding: 0 12px; border: 0; border-radius: 6px; background: none; color: var(--soft); font-size: 13px; }
+  .set-seg button[aria-checked="true"] { background: var(--panel); color: var(--fg); font-weight: 500; box-shadow: 0 0 0 0.5px var(--hair), 0 1px 2px rgb(0 0 0 / 8%); }
+  .set-seg button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .set-btn { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 13px; border: 0; border-radius: 8px; background: var(--hover); box-shadow: 0 0 0 0.5px var(--hair); font-size: 13px; font-weight: 500; white-space: nowrap; }
+  .set-btn:hover { background: var(--sel); }
+  .set-btn:disabled { opacity: .6; cursor: default; }
+  a.set-btn { color: inherit; text-decoration: none; }
+  .set-sw:disabled { opacity: .5; cursor: default; }
+  .set-ts-url { font: 13px ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--ink); overflow-wrap: anywhere; }
+  .set-ts-btns { display: flex; gap: 6px; flex: none; }
+  .set-btn.pri { background: var(--ink); color: var(--on-ink); box-shadow: none; }
+  .set-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .set-row > .set-t > span > .set-btn { margin-left: -13px; background: none; box-shadow: none; color: var(--accent); font-weight: 400; }
+  .set-sw { appearance: none; -webkit-appearance: none; flex: none; position: relative; width: 34px; height: 20px; margin: 0; border-radius: 10px; background: var(--done); cursor: pointer; transition: background 120ms; }
+  .set-sw::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgb(0 0 0 / 22%); transition: left 120ms var(--fade); }
+  .set-sw:checked { background: var(--accent); }
+  .set-sw.exp:checked { background: var(--set-exp); }
+  .set-sw:checked::after { left: 16px; }
+  .set-sw:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .set-agrid { display: grid; grid-template-columns: minmax(min-content, 1fr) minmax(128px, 224px) minmax(128px, 156px); }
+  .set-aname .set-t > span:first-child { white-space: nowrap; }
+  .set-aname .set-stat { white-space: normal; }
+  /* Too narrow for name, model and effort side by side: each agent's controls go under its name. */
+  @media (max-width: 740px) {
+    .set-agrid:not(.set-pfgrid) { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+    .set-agrid:not(.set-pfgrid) .set-hd:first-child { grid-column: span 2; }
+    .set-agrid:not(.set-pfgrid) .set-hd:not(:first-child) { display: none; }
+    .set-aname { grid-column: span 2; }
+    .set-aname + .set-acell { padding-left: 14px; border-top: 0; }
+    .set-aname + .set-acell + .set-acell { border-top: 0; }
+  }
+  .set-hd { padding: 11px 0 4px; font-size: 12px; color: var(--faint); }
+  .set-hd:first-child { padding-left: 16px; }
+  .set-acell { display: flex; align-items: center; min-width: 0; padding: 11px 12px 11px 0; border-top: 1px solid var(--sep); }
+  .set-aname { gap: 10px; padding-left: 16px; }
+  .set-acell .sel { width: 100%; max-width: 100%; min-width: 0; text-overflow: ellipsis; }
+  .set-acell input.ad-inp { width: 100%; height: 32px; padding: 0 10px; border: 0; border-radius: 8px; background: var(--hover); color: var(--fg); font: inherit; }
+  .set-acell input.ad-inp:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .set-afix { grid-column: span 2; color: var(--faint); font-size: 13px; }
+  .set-agrid + .set-row { border-top: 1px solid var(--sep); min-height: 46px; }
+  .set-dim { color: var(--muted); }
+  .set-pform { flex: 1; display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .set-pinp { flex: 1; min-width: 0; height: 32px; padding: 0 11px; border: 0; border-radius: 8px; background: var(--hover); box-shadow: 0 0 0 0.5px var(--hair); color: var(--fg); font: 12.5px ui-monospace, SFMono-Regular, Menlo, monospace; }
+  .set-pinp:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .set-stat { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); white-space: nowrap; }
+  /* Each folder on its own line, its Claude Code and Codex profiles side by side under it. */
+  .set-agrid.set-pfgrid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .set-pfgrid > .set-hd:first-child { display: none; }
+  .set-pfgrid > .set-hd:nth-child(2) { padding-left: 16px; }
+  .set-pfgrid > .set-pff { grid-column: span 2; padding-bottom: 0; }
+  .set-pfgrid > .set-pff + .set-acell { padding-left: 16px; border-top: 0; }
+  .set-pfgrid > .set-pff + .set-acell + .set-acell { border-top: 0; }
+  .set-pff { padding-left: 16px; gap: 4px; }
+  .set-pff .set-path { flex: 1; min-width: 0; overflow-wrap: anywhere; color: var(--fg); }
+  .set-pfgrid > .set-acell .sel { width: 100%; }
+  .set-pfx { flex: none; width: 24px; height: 24px; opacity: 0; }
+  .set-pff:hover .set-pfx, .set-pfx:focus-visible { opacity: 1; }
+  .set-pfx svg { width: 12px; height: 12px; }
+  .set-stat i { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--live); }
+  .set-stat.off i { background: var(--done); }
+  .set-flag { display: flex; gap: 14px; align-items: flex-start; padding: 15px 16px; border-top: 1px solid var(--sep); }
+  .set-flag:first-child { border-top: 0; }
+  .set-flag .set-t { gap: 3px; }
+  .set-fn { font-weight: 500; }
+  .set-flag .set-sw { margin-top: 1px; }
+  .set-badge { display: inline-flex; align-items: center; height: 18px; padding: 0 7px; border-radius: 99px; background: var(--set-exp-soft); color: var(--set-exp); font-size: 10.5px; font-weight: 600; letter-spacing: .02em; }
+  .set-badge.beta { background: var(--accent-soft); color: var(--accent); }
+  .set-badge.grad { background: color-mix(in srgb, var(--live) 14%, transparent); color: var(--live); }
+  .set-badge.new { background: var(--old-bg); color: var(--old); }
+  .set-banner { display: flex; gap: 10px; align-items: flex-start; margin: 0 0 18px; padding: 12px 14px; border-radius: 12px; background: var(--set-exp-soft); font-size: 13.5px; line-height: 1.45; }
+  .set-banner svg { color: var(--set-exp); margin-top: 1px; }
   .sel { flex: none; height: 30px; padding: 0 26px 0 10px; border: 0; border-radius: 8px; background: var(--hover) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10' viewBox='0 0 24 24' fill='none' stroke='%23888' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat right 9px center; color: var(--fg); appearance: none; -webkit-appearance: none; cursor: pointer; }
   .sel:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .sel:disabled { color: var(--faint); cursor: default; }
+  .sel.ad-sel { max-width: 200px; text-overflow: ellipsis; }
+  .set-acell .sel.ad-sel { max-width: 100%; }
+  .set-dlg .sel { height: 32px; font-size: 13.5px; }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .set-dlg { --set-nav: #16181d; --set-card: #1e2127; --set-exp: #a995ff; --set-exp-soft: #2a2442; --set-warn: #fbbf24; } }
+  :root[data-theme="dark"] .set-dlg { --set-nav: #16181d; --set-card: #1e2127; --set-exp: #a995ff; --set-exp-soft: #2a2442; --set-warn: #fbbf24; }
+  @media (max-width: 700px) {
+    .set-dlg { flex-direction: column; height: calc(100vh - 32px); }
+    .set-nav { width: auto; border-right: 0; border-bottom: 1px solid var(--hair); padding: 12px 12px 8px; }
+    .set-nav h2 { padding: 0 4px 10px; }
+    .set-items { flex-direction: row; overflow-x: auto; }
+    .set-ni { flex: none; }
+    .set-sep, .set-ver { display: none; }
+    .set-main { padding: 16px; }
+    .set-acell .sel { width: 100%; }
+    .set-row { flex-wrap: wrap; }
+  }
+  @media (prefers-reduced-motion: reduce) { .set-dlg { animation: none; } .set-sw, .set-sw::after { transition: none; } }
 
   @media (max-width: 760px) {
     body { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
@@ -697,7 +1084,6 @@ export const APP_HTML = /* html */ `<!doctype html>
     @keyframes fb-down { to { opacity: 0; transform: translateY(20px); } }
     .isl.tc { top: 54px; }
     .stage.sheet, .editor, .body.hist { padding-top: 98px; }
-    .cbtn .lbl { display: none; }
     .isl .rs, .isl .rf span { display: none; }
     .isles .tb.rf { padding: 0 6px; }
     .float .title, .float .agent { display: none; }
@@ -707,9 +1093,10 @@ export const APP_HTML = /* html */ `<!doctype html>
     .xtab { max-width: 120px; }
   }
   @media (prefers-reduced-motion: reduce) {
-    .isles, .isl, .isl.enter, .dock .thumb, .dock .m, .hint, .stage, .body > .fb, .cv > .fb, .cbtn .dot.on::after, .xind, .xtab, .xtab .x, .xtab .ti, ul.list a, .gh, .gh .gt svg, .gh .cnt, .gh .br, .gb, ul.list li, ul.list a .rpin, #search, .conn, [data-tip]::after { transition: none !important; animation: none !important; }
+    .isles, .isl, .isl.enter, .dock .thumb, .dock .m, .stage, .body > .fb, .cv > .fb, .xind, .xtab, .xtab .x, .xtab .ti, ul.list a, .gh, .gh .gn .chev svg, .gh .gn, .gh .cnt, .gh .br, .gb, ul.list li, ul.list a .rpin, .scope, .sact, .conn, [data-tip]::after { transition: none !important; animation: none !important; }
   }
 ${ONBOARDING_CSS}
+${NEW_CSS}
 </style>
 </head>
 <body>
@@ -718,25 +1105,33 @@ ${ONBOARDING_CSS}
   <div class="xstrip"><span class="xind" id="xind" aria-hidden="true"></span><nav class="xtabs" id="xtabs" aria-label="Open exhibits"></nav></div>
   <button class="ib" id="addTab" aria-label="Open an exhibit" data-tip="Open an exhibit" aria-haspopup="dialog"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
   <span class="grow" data-tauri-drag-region></span>
+  <button class="updpill" data-updpill hidden><i></i>Restart to update</button>
   <button class="ib" data-find aria-label="Search exhibits" data-tip="Search"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></svg></button>
   <button class="ib tip-end" data-settings aria-label="Settings" data-tip="Settings"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg></button>
 </header>
 <nav id="side" aria-label="Exhibits">
-  <div class="brand" data-tauri-drag-region>
-    <span class="conn" id="conn" hidden></span>
-    <span class="grow" data-tauri-drag-region></span>
-    <button class="ib tip-end" id="searchBtn" aria-label="Search exhibits" aria-expanded="false" aria-controls="search" data-tip="Search (/)"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></svg></button>
-    <button class="ib tip-end" data-settings aria-label="Settings" data-tip="Settings"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg></button>
+  <div class="brand" data-tauri-drag-region><span class="conn" id="conn" hidden></span></div>
+  <div class="sscope" id="sscope" hidden>
+    <button class="scope" id="scopeBtn" aria-haspopup="menu" aria-expanded="false"><span class="rp" id="scopeIcon"></span><span class="st"><span class="t" id="scopeName">All exhibits</span><span class="s" id="scopeSub" hidden></span></span><span class="ud"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 9l4-4 4 4M8 15l4 4 4-4"/></svg></span></button>
   </div>
-  <div id="search"><div class="sin"><label class="sr" for="q">Search exhibits</label><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></svg><input id="q" type="search" placeholder="Find an exhibit" autocomplete="off" spellcheck="false"></div></div>
+  <button class="sact nx-newb" data-new aria-label="New exhibit"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h8"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg><span>New exhibit</span></button>
+  <button class="sact" data-find aria-label="Search exhibits"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></svg><span>Search</span></button>
   <ul class="list" id="list"></ul>
+  <button class="updrow" data-updpill hidden><i></i><span>Update ready</span><b>Restart</b></button>
+  <div class="sfoot">
+    <div class="who" id="meBtn"><span class="me" id="meInit" aria-hidden="true"></span><span id="meName"></span></div>
+    <button class="ib tip-up tip-end" data-settings aria-label="Settings" data-tip="Settings"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg></button>
+  </div>
 </nav>
 <main id="main"></main>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
+<div id="health" role="region" aria-label="Setup problems" hidden></div>
 <div id="modal"></div>
 ${ONBOARDING_HTML}
 <script>
 ${ORDER_JS}
+${LAST_PAGE_JS}
+${NEW_JS}
 const I = {
   back: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>',
   down: '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>',
@@ -758,6 +1153,12 @@ const I = {
   spark: '<svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg>',
   close: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>',
   x: '<svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" aria-hidden="true"><path d="M2 2l6 6M8 2l-6 6"/></svg>',
+  folder: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>',
+  home: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11l8-6 8 6v8a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z"/></svg>',
+  stack: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l9 5-9 5-9-5z"/><path d="M3 13l9 5 9-5"/></svg>',
+  tick: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>',
+  dots: '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="19" cy="12" r="1.4"/></svg>',
+  hchev: '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 10l5 5 5-5"/></svg>',
   chev: '<svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 4l2.5 2.5L7.5 4"/></svg>',
   pin: '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4h6l-1 6 3 3v2H7v-2l3-3z"/><path d="M12 15v5"/></svg>',
   pinned: '<svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4h6l-1 6 3 3v2H7v-2l3-3z"/><path d="M12 15v5" fill="none"/></svg>',
@@ -767,13 +1168,16 @@ const I = {
 const sv = (d, n) => '<svg width="' + (n || 16) + '" height="' + (n || 16) + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + '</svg>';
 const J = {
   reconnect: sv('<rect x="3.5" y="5" width="17" height="14" rx="2.5"/><path d="M7.5 10l2.5 2-2.5 2M12.5 14h4"/>', 15),
+  copy: sv('<rect x="8.5" y="8.5" width="11" height="11" rx="2.5"/><path d="M15.5 8.5V6.5a2 2 0 0 0-2-2h-7a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h2"/>', 15),
   clock: sv('<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>', 15),
   chev: sv('<path d="M7 10l5 5 5-5"/>', 12),
   pointer: sv('<path d="M6 4l13 6.5-5.6 1.9L11.5 18z"/>', 18),
   comment: sv('<path d="M5 5.5h14a1 1 0 0 1 1 1V15a1 1 0 0 1-1 1H10l-4.5 3.5V16H5a1 1 0 0 1-1-1V6.5a1 1 0 0 1 1-1z"/>', 18),
+  present: sv('<path d="M8.5 6.5v11l9-5.5z" fill="currentColor" stroke="none"/>', 15),
   commentSm: sv('<path d="M5 5.5h14a1 1 0 0 1 1 1V15a1 1 0 0 1-1 1H10l-4.5 3.5V16H5a1 1 0 0 1-1-1V6.5a1 1 0 0 1 1-1z"/>', 15),
   pencil: sv('<path d="M5 19l1-4L16 5l3 3L9 18z"/><path d="M14 7l3 3"/>', 18),
   hand: sv('<path d="M8.5 12.5V6a1.5 1.5 0 0 1 3 0v5"/><path d="M11.5 10.5V4.8a1.5 1.5 0 0 1 3 0v5.7"/><path d="M14.5 10.5V6.3a1.5 1.5 0 0 1 3 0v7.2a6.5 6.5 0 0 1-6.5 6.5h-.6a5 5 0 0 1-4.2-2.3l-2.4-3.8a1.4 1.4 0 0 1 2.2-1.7l2 2"/>', 18),
+  click: sv('<path d="M9.5 9.5l10 3.8-4.4 1.5-1.5 4.4z"/><path d="M5.6 3.6l.7 2.5M3.6 5.6l2.5.7M10.6 4l-1.1 2.2M4 10.6l2.2-1.1"/>', 18),
   orbit: sv('<circle cx="12" cy="12" r="2.5"/><path d="M3.5 12c0-2.5 3.8-4.5 8.5-4.5s8.5 2 8.5 4.5-3.8 4.5-8.5 4.5"/><path d="M15 14.5l-3 2 3 2"/>', 18),
   more: sv('<circle cx="6" cy="12" r="1.1" fill="currentColor"/><circle cx="12" cy="12" r="1.1" fill="currentColor"/><circle cx="18" cy="12" r="1.1" fill="currentColor"/>'),
   desktop: sv('<rect x="3.5" y="4.5" width="17" height="11.5" rx="1.5"/><path d="M9 20h6M12 16v4"/>', 15),
@@ -787,10 +1191,10 @@ const J = {
   fit: sv('<path d="M4.5 9V4.5H9M19.5 9V4.5H15M4.5 15v4.5H9M19.5 15v4.5H15"/>'),
   reset: sv('<path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3"/><path d="M4.5 4.5v4h4"/>'),
 };
-const TYPE = { html: 'HTML', markdown: 'Markdown', svg: 'SVG', data: 'Table', canvas: 'Board', cad: 'CAD', mermaid: 'Diagram', image: 'Image', pdf: 'PDF' };
+const TYPE = { html: 'HTML', markdown: 'Markdown', svg: 'SVG', data: 'Table', canvas: 'Board', cad: 'CAD', mermaid: 'Diagram', image: 'Image', pdf: 'PDF', slides: 'Deck' };
 /** What people can do with an exhibit, by kind (see src/kinds.ts). */
-const KIND = { page: 'Page', picture: 'Picture', '3d': '3D', board: 'Board' };
-const KIND_OF = { html: 'page', markdown: 'page', data: 'page', svg: 'picture', mermaid: 'picture', image: 'picture', pdf: 'picture', cad: '3d', canvas: 'board' };
+const KIND = { page: 'Page', picture: 'Picture', '3d': '3D', board: 'Board', deck: 'Deck' };
+const KIND_OF = { html: 'page', markdown: 'page', data: 'page', svg: 'picture', mermaid: 'picture', image: 'picture', pdf: 'picture', cad: '3d', canvas: 'board', slides: 'deck' };
 const kindOf = (a) => a.kind || KIND_OF[a.type] || 'page';
 /** "Picture · PDF": the kind first, then the file format. */
 const typeLabel = (a) => (KIND[kindOf(a)] || '') + (TYPE[a.type] && TYPE[a.type] !== KIND[kindOf(a)] ? ' · ' + TYPE[a.type] : '');
@@ -806,10 +1210,13 @@ const TYPE_ICON = {
   cad: ti('<path d="M12 2l9 5v10l-9 5-9-5V7z"/><path d="M3 7l9 5 9-5M12 12v10"/>'),
   image: ti('<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 17l-5-5-9 8"/>'),
   pdf: ti('<path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5"/><path d="M9 13h1.5a1.5 1.5 0 0 1 0 3H9v-3zM9 16v2"/>'),
+  slides: ti('<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M12 16v4M8 20h8"/>'),
 };
 const state = { exhibits: [], repos: [], repoFilter: null, agents: [], onEx: null, contentOrigin: '', q: '', current: null, detail: null, version: null, tab: 'preview', diffFor: null, fbShow: 'open', fbType: 'all', openThread: null, picking: false, pick: null,
   // How each type is shown, set from the exhibit bar.
-  view: { width: 'desktop', md: 'rendered', bg: 'checker', data: 'table', cad: 'model', shade: 'solid', cbg: 'light' },
+  view: { width: 'desktop', md: 'rendered', bg: 'checker', data: 'table', cad: 'model', shade: 'solid', cbg: 'light', deck: 'slide' },
+  // A deck being presented full screen.
+  presenting: false,
   // A PDF's page count and the page in view, as its frame reports them.
   pdf: null };
 const $ = (s) => document.querySelector(s);
@@ -831,8 +1238,16 @@ if (!Array.isArray(prefs.open)) prefs.open = [];
 if (!Array.isArray(prefs.collapsed)) prefs.collapsed = [];
 if (!Array.isArray(prefs.pinned)) prefs.pinned = [];
 if (!prefs.order || typeof prefs.order !== 'object' || Array.isArray(prefs.order)) prefs.order = {};
+if (!Array.isArray(prefs.more)) prefs.more = [];
+if (typeof prefs.scope === 'string' && prefs.scope) state.repoFilter = prefs.scope;
 // A pane's one exhibit isn't a tab, so an embedded viewer leaves the saved tabs as they are.
 if (EMBED || LIST) prefs.open = [];
+/** Remembers the board page in view as this exhibit's last page (prefs.lastPage), so it reopens there. */
+function rememberPage(page) {
+  if (!state.current || !page || (prefs.lastPage && prefs.lastPage[state.current] === page)) return;
+  prefs.lastPage = notePage(prefs.lastPage, state.current, page);
+  savePrefs();
+}
 function savePrefs() {
   try {
     let out = prefs;
@@ -891,6 +1306,46 @@ function toast(text, action) {
   toastTimer = setTimeout(() => t.classList.remove('on'), action ? 4000 : 2400);
 }
 
+// ---- app updates ----------------------------------------------------------------
+// The desktop app installs new releases in the background (desktop/src/update.rs) and
+// reports its status here. Once one is installed, a pill offers the restart; quitting
+// works too. Null outside the app, and in app builds that don't update themselves.
+let appUpdate = null;
+const appInvoke = (cmd) => window.__TAURI_INTERNALS__ ? window.__TAURI_INTERNALS__.invoke(cmd) : Promise.reject(new Error('Not in the app'));
+function setAppUpdate(s) {
+  appUpdate = s && s.enabled ? s : null;
+  const ready = !!appUpdate && appUpdate.state === 'ready';
+  document.querySelectorAll('[data-updpill]').forEach((b) => {
+    b.hidden = !ready;
+    if (ready) b.dataset.tip = 'arteffect ' + appUpdate.version + ' is installed. Restart to use it';
+  });
+  if (document.querySelector('#modalbg [data-setsec="general"]')) setPaint('general');
+}
+async function restartToUpdate() {
+  try { await appInvoke('update_restart'); } catch (err) { toast('Could not restart: ' + err.message); }
+}
+async function checkAppUpdate() {
+  try {
+    const s = await appInvoke('update_check');
+    setAppUpdate(s);
+    if (s.state === 'idle') toast('arteffect ' + s.current + ' is the latest version');
+  } catch (err) { toast('Could not check for updates: ' + err.message); }
+}
+if (APP) {
+  window.addEventListener('arteffect:update', (e) => setAppUpdate(e.detail));
+  appInvoke('update_status').then(setAppUpdate, () => {});
+  document.querySelectorAll('[data-updpill]').forEach((b) => b.addEventListener('click', restartToUpdate));
+}
+/** Compares dotted versions numerically: negative when a is older than b. */
+function cmpVersion(a, b) {
+  const pa = String(a || '').split(/[.+-]/), pb = String(b || '').split(/[.+-]/);
+  for (let i = 0; i < 3; i++) {
+    const d = (parseInt(pa[i], 10) || 0) - (parseInt(pb[i], 10) || 0);
+    if (d) return d;
+  }
+  return 0;
+}
+
 // ---- routing ------------------------------------------------------------------
 function readHash() {
   const [id, query] = location.hash.replace(/^#\\/?/, '').split('?');
@@ -909,26 +1364,7 @@ function writeHash() {
 // state.onEx: who is on the open exhibit (from /api/exhibits/:id/agents), or null until loaded.
 /** Agents on the open exhibit that take comments (a stopped session doesn't). */
 const onAgents = () => state.onEx ? state.onEx.agents.filter((a) => !a.stopped) : [];
-function agentName() {
-  const list = state.onEx ? onAgents() : state.agents;
-  const names = [...new Set(list.map((x) => state.onEx ? x.name : agentLabel(x.agent)))];
-  if (!names.length) return null;
-  return names[0] + (names.length > 1 ? ' +' + (names.length - 1) : '');
-}
-function agentTitle() {
-  const name = agentName();
-  const o = state.onEx;
-  if (name && o && onAgents().every((a) => a.state === 'listening')) return name + ' is waiting and wakes when you comment';
-  if (name) return name + ' is on this exhibit and will pick up comments now';
-  if (o && o.last && o.watching && o.last.canReconnect) return 'Comments wake ' + o.last.name + ' again';
-  return 'No agent is on this exhibit. Comments wait until one checks in';
-}
 function paintAgent() {
-  const b = document.querySelector('.cbtn');
-  if (b) {
-    b.dataset.tip = agentTitle();
-    b.querySelector('.dot').classList.toggle('on', !!agentName());
-  }
   const chip = $('#achip');
   if (chip) chip.outerHTML = agentsChipHtml();
   wireAgentsChip();
@@ -952,16 +1388,26 @@ const agentMark = (key) => key && key !== 'agent' ? '<img src="' + LOGO(key) + '
 function agentsChipHtml() {
   const o = state.onEx;
   const live = o ? onAgents() : [];
-  if (!o || (!o.agents.length && !o.last)) return '<span id="achip" hidden></span>';
+  if (!o) return '<span id="achip" hidden></span>';
+  if (!o.agents.length && !o.last) {
+    const tip = 'No agent yet. Start one on this exhibit';
+    return '<span class="menuwrap" id="achip"><button class="tb achip none tip-end" data-menu="agents" aria-haspopup="menu" aria-expanded="' + (cv.menu === 'agents') + '" aria-label="' + esc(tip) + '" data-tip="' + esc(tip) + '">' +
+      '<span class="alogos"><span class="av av-agent av-sm">' + I.spark + '</span></span><span class="when">No agent</span>' +
+      '</button><div id="agentsmenu"></div><span class="sep"></span></span>';
+  }
   const list = live.length ? live : o.agents.length ? o.agents : [o.last];
   const keys = [...new Set(list.map((a) => a.agent))].slice(0, 3);
-  const names = [...new Set(list.map((a) => a.name))];
-  const tip = live.length
+  const names = [...new Set(list.map((a) => a.name + (profileName(a) ? ' (' + profileName(a) + ')' : '')))];
+  // Running, but every one of them failed to sign in: not someone who'll answer.
+  const stuck = live.length > 0 && live.every((a) => a.problem);
+  const tip = stuck
+    ? names.join(', ') + (names.length > 1 ? ' aren’t' : ' isn’t') + ' signed in, so comments wait'
+    : live.length
     ? names.join(', ') + (live.every((a) => a.state === 'listening') ? ' waiting for comments' : names.length > 1 ? ' are here' : ' is here')
-    : !o.last ? 'Stopped: no agent takes comments here' : o.last.name + ' was here ' + agoLong(o.last.at);
-  return '<span class="menuwrap" id="achip"><button class="tb achip tip-end' + (live.length ? ' on' : '') + '" data-menu="agents" aria-haspopup="menu" aria-expanded="' + (cv.menu === 'agents') + '" aria-label="' + esc(tip) + '" data-tip="' + esc(tip) + '">' +
+    : !o.last ? 'Stopped: no agent takes comments here' : o.last.name + (profileName(o.last) ? ' (' + profileName(o.last) + ')' : '') + ' was here ' + agoLong(o.last.at);
+  return '<span class="menuwrap" id="achip"><button class="tb achip tip-end' + (live.length && !stuck ? ' on' : '') + '" data-menu="agents" aria-haspopup="menu" aria-expanded="' + (cv.menu === 'agents') + '" aria-label="' + esc(tip) + '" data-tip="' + esc(tip) + '">' +
     '<span class="alogos">' + keys.map((k) => '<span class="av av-agent av-sm">' + agentMark(k) + '</span>').join('') + '</span>' +
-    (live.length ? '<span class="dot on" aria-hidden="true"></span>' : o.last ? '<span class="when">' + esc(agoLong(o.last.at)) + '</span>' : '') +
+    (live.length ? '<span class="dot ' + (stuck ? 'warn' : 'on') + '" aria-hidden="true"></span>' : o.last ? '<span class="when">' + esc(agoLong(o.last.at)) + '</span>' : '') +
     '</button><div id="agentsmenu"></div><span class="sep"></span></span>';
 }
 function wireAgentsChip() {
@@ -975,10 +1421,16 @@ function placeText(a) {
   const term = pl.terminal ? pl.terminal : pl.pid && !pl.tty ? 'no window' : '';
   return [where, term].filter(Boolean).join(' · ');
 }
+/** The account a session runs on, when it isn't the agent's default profile: "Acme" for ~/.claude-acme. */
+function profileName(a) { return a && a.profileName ? a.profileName.charAt(0).toUpperCase() + a.profileName.slice(1) : ''; }
+function profileChip(a) {
+  const n = profileName(a);
+  return n ? '<span class="aprof" title="' + esc('Runs on the ' + n + ' profile' + (a.profile ? ' (' + a.profile + ')' : '')) + '">' + esc(n) + '</span>' : '';
+}
 function agentRow(a) {
   const o = state.onEx || {};
   const owner = o.owner && o.owner.agent === a.agent;
-  const what = a.stopped ? 'Stopped, takes no comments' : a.state === 'live' ? 'Working' : a.state === 'listening' ? 'Waiting for comments' : 'Last here ' + agoLong(a.at);
+  const what = a.stopped ? 'Stopped, takes no comments' : a.problem && a.state !== 'last' ? 'Signed out' : a.state === 'live' ? 'Working' : a.state === 'listening' ? 'Waiting for comments' : 'Last here ' + agoLong(a.at);
   const where = a.state === 'last' ? (a.folder ? ' in ' + (a.folderName || a.folder) : '') : (placeText(a) ? ' ' + placeText(a) : '');
   const pid = a.pids && a.pids[0];
   const tip = a.place && a.place.pid ? (a.folder || '') + ' · pid ' + a.place.pid + (a.place.tty ? ' · ' + a.place.tty : '') : a.folder || '';
@@ -988,21 +1440,36 @@ function agentRow(a) {
       : '<button role="menuitem" data-sess="show" data-pid="' + pid + '">Show session</button><button role="menuitem" data-sess="stop" data-pid="' + pid + '">Stop</button>') +
     (a.place && a.place.canQuit ? '<button role="menuitem" data-sess="quit" data-pid="' + pid + '" data-name="' + esc(a.name) + '">Quit</button>' : '') + '</div>';
   return '<div class="arow' + (a.state === 'last' ? ' gone' : '') + (a.stopped ? ' off' : '') + '"><span class="av av-agent">' + agentMark(a.agent) + '</span>' +
-    '<span class="at"><b>' + esc(a.name) + (owner ? '<span class="own" title="Comments without an @mention go to the owner first">Owner</span>' : '') + '</b><span' + (tip ? ' title="' + esc(tip) + '"' : '') + '>' + esc(what) + esc(where) + '</span></span>' +
-    (a.state === 'last' || a.stopped ? '' : '<span class="dot on" aria-hidden="true"></span>') + acts + '</div>';
+    '<span class="at"><b>' + esc(a.name) + profileChip(a) + (owner ? '<span class="own" title="Comments without an @mention go to the owner first">Owner</span>' : '') + '</b><span' + (tip ? ' title="' + esc(tip) + '"' : '') + '>' + esc(what) + esc(where) + '</span></span>' +
+    (a.state === 'last' || a.stopped ? '' : '<span class="dot ' + (a.problem ? 'warn' : 'on') + '" aria-hidden="true"></span>') + acts + signInNote(a) + wrongProfileNote(a) + '</div>';
+}
+/** A session whose last turn failed to sign in: it takes no comments until it can. */
+function signInNote(a) {
+  if (!a.problem || a.state === 'last' || a.stopped) return '';
+  const prof = profileName(a) ? 'the ' + profileName(a) + ' profile' : 'its default profile';
+  return '<div class="awrong" role="note">' + SET_ICON.warn + '<span><b>It can’t take comments.</b> It said “' + esc(a.problem) + '”. Run /login in its window (' + esc(prof) + '), then send it any message. Comments wait for it, or for another agent.</span></div>';
+}
+/** A session on another profile than its folder's rule asks for: say so, and how to start one on the right profile. */
+function wrongProfileNote(a) {
+  const w = a.wrongProfile;
+  if (!w || a.state === 'last') return '';
+  const cap = (n) => n.charAt(0).toUpperCase() + n.slice(1);
+  return '<div class="awrong" role="note">' + SET_ICON.warn + '<span>This session runs on <b>' + esc(cap(w.actualName)) + '</b>, but ' + esc(w.rule) + ' uses <b>' + esc(cap(w.expectedName)) + '</b>.' +
+    (w.held ? ' It gets no comments here.' : '') + ' <button type="button" class="alink" data-copyline="' + esc(w.command) + '">Copy a command for ' + esc(cap(w.expectedName)) + '</button></span></div>';
 }
 /** The owner: who gets a comment without an @mention first. A person can pick one, or leave it to the agent that made the exhibit. */
 function ownerHtml(o) {
   const cur = o.owner;
   const head = '<button role="menuitem" class="aowner" data-ownermenu aria-expanded="' + !!cv.ownerOpen + '"><span>Owner</span><span class="k">' +
-    (cur ? '<span class="av av-agent av-sm">' + agentMark(cur.agent) + '</span>' + esc(cur.name) : 'None yet') + '</span></button>';
-  if (!cv.ownerOpen) return head;
+    (cur ? '<span class="av av-agent av-sm">' + agentMark(cur.agent) + '</span>' + esc(cur.name) : 'None yet') + '<span class="chv">' + I.chev + '</span></span></button>';
+  if (!cv.ownerOpen) return '<div class="aown">' + head + '</div>';
   const opts = (o.mentionable || []).map((m) => '<button role="menuitemradio" class="opick" aria-checked="' + !!(cur && cur.picked && cur.agent === m.key) + '" data-owner="' + m.key + '"><span class="av av-agent av-sm">' + agentMark(m.key) + '</span><span>' + esc(m.name) + '</span>' + (m.live ? '<span class="dot on" aria-hidden="true"></span>' : '') + '</button>').join('');
-  return head + opts + '<button role="menuitemradio" class="opick" aria-checked="' + !!(cur ? !cur.picked : true) + '" data-owner=""><span>Whoever made it</span></button>';
+  return '<div class="aown">' + head + '<div class="opop" role="menu">' + opts + '<button role="menuitemradio" class="opick" aria-checked="' + !!(cur ? !cur.picked : true) + '" data-owner=""><span>Whoever made it</span></button></div></div>';
 }
 function agentsMenu() {
   const o = state.onEx;
   if (!o) return '';
+  if (!o.agents.length && !o.last) return startMenu(o.start || { agents: [] });
   const last = o.last;
   const who = last ? last.name : 'the last agent';
   const on = onAgents();
@@ -1019,6 +1486,34 @@ function agentsMenu() {
       (on.length ? 'When no agent is here, a comment resumes ' + esc((o.owner && o.owner.name) || on[0].name) : last && !last.canReconnect ? 'Starts working once an agent takes a comment here' : 'A comment resumes ' + esc(who) + ' in the background') +
     '</span></span><span class="tgl" aria-hidden="true"></span></button>' +
     '</div>';
+}
+/** No agent has been on this exhibit: start one in its folder, or hand any agent the prompt. */
+function startMenu(st) {
+  const where = st.folder ? st.folder.split('/').filter(Boolean).pop() : '';
+  return '<div class="menu r amenu" role="menu">' +
+    '<div class="mhead">No agent on this exhibit yet</div>' +
+    '<div class="anote astartnote">Comments wait here until an agent picks them up.' + (st.agents.length ? ' Start one' + (where ? ' in ' + esc(where) : '') + ' and it opens in a new terminal window.' : '') + '</div>' +
+    st.agents.map((a) => '<button class="astart" role="menuitem" data-start="' + esc(a.agent) + '"><span class="av av-agent av-sm">' + agentMark(a.agent) + '</span><span class="al">Start ' + esc(a.name) + '</span></button>').join('') +
+    '<button class="astart" role="menuitem" data-copyline="' + esc(st.prompt || '') + '" data-copywhat="prompt">' + J.copy + '<span class="al">Copy a prompt for any agent</span></button>' +
+    '<div class="msep"></div>' +
+    '<button role="menuitem" data-setagents><span>Agent settings</span></button>' +
+    '</div>';
+}
+async function startAgent(btn) {
+  const key = btn.dataset.start;
+  const a = ((state.onEx && state.onEx.start && state.onEx.start.agents) || []).find((x) => x.agent === key);
+  btn.disabled = true;
+  try {
+    const r = await post('/api/exhibits/' + encodeURIComponent(state.current) + '/reconnect', { fresh: true, agent: key });
+    cv.menu = null; paintMenus();
+    if (r.ok) toast('Started ' + (a ? a.name : 'the agent') + ' in a new terminal window');
+    else toast((r.error || 'Could not open a terminal') + '.', r.command ? { label: 'Copy command', run: () => copyText(r.command) } : undefined);
+    loadExAgents();
+  } catch (e) {
+    toast('Could not start it: ' + e.message);
+  } finally {
+    if (btn.isConnected) btn.disabled = false;
+  }
 }
 /** Show, Stop, Resume or Quit one running session from the agents menu. Quit asks once more, in place. */
 async function sessionAction(btn) {
@@ -1064,7 +1559,7 @@ async function pickOwner(key) {
     toast('Could not change the owner: ' + e.message);
   }
 }
-function copyText(text) {
+function copyText(text, done = 'Copied. Paste it in a terminal') {
   const fallback = () => {
     const t = document.createElement('textarea');
     t.value = text; t.style.position = 'absolute'; t.style.opacity = '0';
@@ -1072,8 +1567,8 @@ function copyText(text) {
     try { document.execCommand('copy'); } catch {}
     t.remove();
   };
-  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(() => toast('Copied. Paste it in a terminal'), () => { fallback(); toast('Copied. Paste it in a terminal'); });
-  else { fallback(); toast('Copied. Paste it in a terminal'); }
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(() => toast(done), () => { fallback(); toast(done); });
+  else { fallback(); toast(done); }
 }
 async function reconnectAgent(btn, fresh) {
   const o = state.onEx;
@@ -1114,7 +1609,8 @@ async function loadList() {
   state.exhibits = data.exhibits;
   state.repos = data.repos || [];
   state.contentOrigin = data.contentOrigin;
-  if (state.repoFilter && !state.repos.some((r) => r.path === state.repoFilter)) state.repoFilter = null;
+  if (data.me) state.me = data.me;
+  if (state.repoFilter && state.repoFilter !== LOOSE && !state.repos.some((r) => r.path === state.repoFilter)) state.repoFilter = null;
   renderList();
   paintTabs();
 }
@@ -1144,21 +1640,31 @@ function row(a) {
   const title = typeLabel(a) + (away ? ' · in your home folder, not in ' + repoName(a.madeIn) : '');
   const pinned = prefs.pinned.includes(a.id);
   // title="" keeps the row's own tooltip off the pin button, which has its own.
-  return '<li><a href="#/' + esc(a.id) + '" data-id="' + esc(a.id) + '" draggable="false" aria-current="' + (a.id === state.current) + '" title="' + esc(title) + '"' + (away ? ' class="away"' : '') + '><span class="ti">' + (TYPE_ICON[a.type] || '') + '</span><span class="name">' + esc(a.name) + '</span>' +
+  const cls = [away ? 'away' : '', a.nx ? 'nx-pending' : ''].filter(Boolean).join(' ');
+  return '<li><a href="#/' + esc(a.id) + '" data-id="' + esc(a.id) + '" draggable="false" aria-current="' + (a.id === state.current) + '" title="' + esc(a.nx ? 'Being made by ' + nxAgentName(a.nx.agent) : title) + '"' + (cls ? ' class="' + cls + '"' : '') + '><span class="ti">' + (TYPE_ICON[a.type] || '') + '</span><span class="name">' + esc(a.name) + '</span>' + nxMark(a.id) +
     '<button class="rpin tip-l" data-pin="' + esc(a.id) + '" aria-label="' + (pinned ? 'Unpin ' : 'Pin ') + esc(a.name) + '" data-tip="' + (pinned ? 'Unpin' : 'Pin') + '" title="">' + (pinned ? I.pinned : I.pin) + '</button></a></li>';
 }
+/** Long groups show their first rows and a "Show N more" row, until it's clicked (remembered per group). */
+const MORE_AT = 8, MORE_SHOW = 6;
 function groupHtml(g) {
-  const open = state.q || state.repoFilter || !prefs.collapsed.includes(g.key);
-  // Folder name and count; the branch slides in over the count on hover.
+  const open = state.q || !prefs.collapsed.includes(g.key);
+  // The open exhibit is never hidden behind the cap: its group shows in full while it's open (not remembered).
+  const capped = g.key !== PINNED && !state.q && !state.repoFilter && g.items.length >= MORE_AT && !prefs.more.includes(g.key) &&
+    !g.items.slice(MORE_SHOW).some((a) => a.id === state.current);
+  const items = capped ? g.items.slice(0, MORE_SHOW) : g.items;
+  const more = capped ? '<li><a class="more" href="#" role="button" data-more="' + esc(g.key) + '"><span class="ti">' + I.dots + '</span><span class="name">Show ' + (g.items.length - MORE_SHOW) + ' more</span></a></li>' : '';
+  const rest = capped ? ' data-rest="' + esc(g.items.slice(MORE_SHOW).map((a) => a.id).join(' ')) + '"' : '';
+  // A quiet label with a chevron folds the group; the branch slides in over the count on hover.
   return '<li class="grp' + (g.key === PINNED ? ' pinned' : '') + (open ? '' : ' shut') + '"><div class="gh">' +
-    '<button class="gn" ' + (g.repo ? 'data-filter="' + esc(g.key) + '"' : 'data-collapse="' + esc(g.key) + '"') + ' title="' + esc(g.tip) + '"><span class="name">' + esc(g.name) + '</span></button>' +
-    '<button class="gt" data-collapse="' + esc(g.key) + '" aria-expanded="' + !!open + '" aria-label="' + (open ? 'Collapse ' : 'Expand ') + esc(g.name) + '">' + I.chev + '</button>' +
+    '<button class="gn" data-collapse="' + esc(g.key) + '" aria-expanded="' + !!open + '" title="' + esc(g.tip) + '"><span class="name">' + esc(g.name) + '</span><span class="chev">' + I.hchev + '</span></button>' +
     '<span class="gm"><span class="cnt">' + g.items.length + '</span>' + (g.repo && g.repo.branch ? '<span class="br" aria-hidden="true">' + I.branch + '<span>' + esc(g.repo.branch) + '</span></span>' : '') + '</span></div>' +
-    '<div class="gb"' + (open ? '' : ' inert') + '><ul data-g="' + esc(g.key) + '">' + (g.items.length ? g.items.map(row).join('') : '<li class="side-empty">No exhibits yet</li>') + '</ul></div></li>';
+    '<div class="gb"' + (open ? '' : ' inert') + '><ul data-g="' + esc(g.key) + '"' + rest + '>' + (g.items.length ? items.map(row).join('') + more : '<li class="side-empty">No exhibits yet</li>') + '</ul></div></li>';
 }
 function renderList() {
   // A drag holds the rows still; it repaints when it lands.
   if (rowDrag && rowDrag.on) { rowDrag.stale = true; return; }
+  paintScope();
+  paintMe();
   paintList();
   numberList();
 }
@@ -1183,7 +1689,8 @@ function termsHtml() {
     '<div class="gb"' + (open ? '' : ' inert') + '><ul>' + (items.length ? items.map((t) => '<li><a href="#" data-term="' + Number(t.pane) + '" draggable="false" aria-current="' + !!t.active + '" class="' + (t.shown ? 'shown' : '') + '" title="' + esc((t.cwd || '') + (t.shown ? ' · on screen' : ' · running')) + '"><span class="ti">' + TERM_ICON + '</span><span class="name">' + esc(t.title || 'shell') + '</span></a></li>').join('') : '<li class="side-empty">No shells</li>') + '</ul></div></li>';
 }
 function paintList() {
-  const items = visible();
+  const q = state.q.toLowerCase();
+  const items = nxRows().filter((a) => !q || a.name.toLowerCase().includes(q)).concat(visible());
   const list = $('#list');
   closeRowMenu();
   delete list.dataset.g;
@@ -1194,7 +1701,7 @@ function paintList() {
   }
   // Pinned exhibits leave their group for Pinned, in the order they were pinned or dragged to.
   const pinnedIds = new Set(prefs.pinned);
-  const pins = arrange(items.filter((a) => pinnedIds.has(a.id) && (!state.repoFilter || repoOf(a) === state.repoFilter)), prefs.pinned);
+  const pins = arrange(items.filter((a) => pinnedIds.has(a.id) && inScope(a)), prefs.pinned);
   const rest = items.filter((a) => !pinnedIds.has(a.id));
   const pinGroup = pins.length ? groupHtml({ key: PINNED, repo: null, name: 'Pinned', tip: 'Exhibits you pinned', items: pins }) : '';
   if (!state.repos.length) {
@@ -1208,9 +1715,9 @@ function paintList() {
       name: g.repo ? g.repo.name : 'Loose',
       tip: g.repo ? g.repo.display + (g.repo.branch ? ' · ' + g.repo.branch : '') : 'Home-store exhibits not made from a repo',
     }));
-    const shown = state.repoFilter ? gs.filter((g) => g.key === state.repoFilter) : gs;
-    list.innerHTML = termsHtml() + (state.repoFilter ? '<li class="gfilter"><button data-allrepos>' + I.back + '<span>All repos</span></button></li>' : '') + pinGroup + shown.map(groupHtml).join('') +
-      '<li class="rescan"><button data-rescan title="Look for repos with exhibits in your code folders again">' + I.reload + '<span>Rescan code folders</span></button></li>';
+    const fk = state.repoFilter === LOOSE ? '' : state.repoFilter;
+    const shown = state.repoFilter ? gs.filter((g) => g.key === fk) : gs;
+    list.innerHTML = termsHtml() + (pinGroup + shown.map(groupHtml).join('') || '<li class="side-empty">No exhibits here yet.</li>');
   }
   wireTerms(list);
   // Fold in place so the height can animate; a full repaint would jump.
@@ -1221,28 +1728,127 @@ function paintList() {
     if (shut) prefs.collapsed.push(k); else prefs.collapsed.splice(i, 1);
     savePrefs();
     const grp = b.closest('.grp');
-    const name = grp.querySelector('.gn .name').textContent;
     grp.classList.toggle('shut', shut);
     grp.querySelector('.gb').inert = shut;
-    const gt = grp.querySelector('.gt');
-    gt.setAttribute('aria-expanded', String(!shut));
-    gt.setAttribute('aria-label', (shut ? 'Expand ' : 'Collapse ') + name);
+    b.setAttribute('aria-expanded', String(!shut));
     numberList();
   }));
-  list.querySelectorAll('[data-filter]').forEach((b) => (b.onclick = () => { state.repoFilter = state.repoFilter === b.dataset.filter ? null : b.dataset.filter; renderList(); }));
-  const all = list.querySelector('[data-allrepos]');
-  if (all) all.onclick = () => { state.repoFilter = null; renderList(); };
-  const rs = list.querySelector('[data-rescan]');
-  if (rs) rs.onclick = async () => {
-    rs.disabled = true;
-    rs.lastChild.textContent = 'Looking…';
-    try {
-      const out = await post('/api/repos/rescan', {});
-      state.exhibits = out.exhibits; state.repos = out.repos || [];
-      toast(out.added ? 'Found ' + out.added + ' more repo' + (out.added === 1 ? '' : 's') + ' with exhibits' : 'No new repos with exhibits');
-    } catch (e) { toast('Could not rescan: ' + e.message); }
+  list.querySelectorAll('[data-more]').forEach((b) => (b.onclick = (e) => {
+    e.preventDefault();
+    if (!prefs.more.includes(b.dataset.more)) prefs.more.push(b.dataset.more);
+    savePrefs();
     renderList();
+  }));
+}
+
+// ---- scope: the card on top picks which exhibits the sidebar shows (all, one repo, or Loose)
+const LOOSE = '#loose';
+function inScope(a) {
+  const f = state.repoFilter;
+  if (!f) return true;
+  const r = repoOf(a);
+  const known = !!r && state.repos.some((x) => x.path === r);
+  return f === LOOSE ? !known : known && r === f;
+}
+function paintScope() {
+  const box = $('#sscope');
+  box.hidden = !state.repos.length;
+  const f = state.repoFilter;
+  const repo = f && f !== LOOSE ? state.repos.find((r) => r.path === f) : null;
+  $('#scopeIcon').innerHTML = f === LOOSE ? I.home : I.folder;
+  $('#scopeName').textContent = repo ? repo.name : f === LOOSE ? 'Loose' : 'All exhibits';
+  const sub = $('#scopeSub');
+  sub.hidden = !(repo && repo.branch);
+  sub.innerHTML = repo && repo.branch ? I.branch + '<span>' + esc(repo.branch) + '</span>' : '';
+  $('#scopeBtn').title = repo ? repo.display + (repo.branch ? ' · ' + repo.branch : '') : f === LOOSE ? 'Exhibits in your home folder, not made from a repo' : 'Every exhibit, grouped by repo';
+}
+let scopeMenu = null;
+function closeScope(focus) {
+  if (!scopeMenu) return;
+  scopeMenu.remove();
+  scopeMenu = null;
+  $('#scopeBtn').setAttribute('aria-expanded', 'false');
+  if (focus) $('#scopeBtn').focus();
+}
+function setScope(f) {
+  state.repoFilter = f || null;
+  prefs.scope = state.repoFilter;
+  savePrefs();
+  renderList();
+}
+function openScope() {
+  closeScope();
+  const count = (key) => state.exhibits.filter((a) => { const r = repoOf(a); const known = !!r && state.repos.some((x) => x.path === r); return key === LOOSE ? !known : known && r === key; }).length;
+  const cur = state.repoFilter || '';
+  const item = (key, icon, name, n) => '<button role="menuitemradio" aria-checked="' + (cur === key) + '" data-scope="' + esc(key) + '">' + icon + '<span>' + esc(name) + '</span><span class="k">' + (cur === key ? I.tick : n) + '</span></button>';
+  const loose = count(LOOSE);
+  const m = document.createElement('div');
+  m.className = 'menu';
+  m.setAttribute('role', 'menu');
+  m.innerHTML = '<div class="mh">Show exhibits from</div>' + item('', I.stack, 'All exhibits', state.exhibits.length) + '<div class="sepl" role="separator"></div>' +
+    state.repos.map((r) => item(r.path, I.folder, r.name, count(r.path))).join('') + (loose ? item(LOOSE, I.home, 'Loose', loose) : '') +
+    '<div class="sepl" role="separator"></div><button role="menuitem" data-rescan>' + I.reload + '<span>Rescan code folders</span></button>';
+  $('#sscope').appendChild(m);
+  scopeMenu = m;
+  $('#scopeBtn').setAttribute('aria-expanded', 'true');
+  m.onclick = (ev) => {
+    const b = ev.target.closest('button');
+    if (!b) return;
+    if (b.dataset.rescan != null) return rescan(b);
+    closeScope(true);
+    setScope(b.dataset.scope);
   };
+  m.onkeydown = (ev) => {
+    const bs = [...m.querySelectorAll('button')];
+    const i = bs.indexOf(document.activeElement);
+    if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') { ev.preventDefault(); bs[(i + (ev.key === 'ArrowDown' ? 1 : bs.length - 1)) % bs.length].focus(); }
+    if (ev.key === 'Tab') closeScope();
+  };
+  (m.querySelector('[aria-checked="true"]') || m.querySelector('button')).focus({ preventScroll: true });
+}
+async function rescan(b) {
+  b.disabled = true;
+  b.querySelector('span').textContent = 'Looking…';
+  try {
+    const out = await post('/api/repos/rescan', {});
+    state.exhibits = out.exhibits; state.repos = out.repos || [];
+    if (state.repoFilter && state.repoFilter !== LOOSE && !state.repos.some((r) => r.path === state.repoFilter)) state.repoFilter = null;
+    toast(out.added ? 'Found ' + out.added + ' more repo' + (out.added === 1 ? '' : 's') + ' with exhibits' : 'No new repos with exhibits');
+  } catch (e) { toast('Could not rescan: ' + e.message); }
+  closeScope(true);
+  renderList();
+}
+$('#scopeBtn').onclick = () => (scopeMenu ? closeScope() : openScope());
+/** Keeps a tooltip inside the window and any clipping panel: nudges it sideways before it shows. */
+let tipRuler = null;
+function fitTip(e) {
+  const el = e.target && e.target.closest && e.target.closest('[data-tip]');
+  if (!el || !el.dataset.tip) return;
+  if (!tipRuler) { tipRuler = document.createElement('span'); tipRuler.style.cssText = 'position:fixed;left:-9999px;top:0;visibility:hidden;white-space:nowrap;padding:0 8px;font-size:11.5px;font-weight:500;'; document.body.appendChild(tipRuler); }
+  tipRuler.textContent = el.dataset.tip;
+  const w = tipRuler.getBoundingClientRect().width, r = el.getBoundingClientRect();
+  let lo = 0, hi = window.innerWidth;
+  for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) {
+    const cs = getComputedStyle(p);
+    if (cs.overflowX !== 'visible') { const pr = p.getBoundingClientRect(); lo = Math.max(lo, pr.left); hi = Math.min(hi, pr.right); }
+  }
+  const left = el.classList.contains('tip-end') ? r.right - w : r.left + r.width / 2 - w / 2;
+  const pad = 8, dx = left < lo + pad ? lo + pad - left : left + w > hi - pad ? hi - pad - (left + w) : 0;
+  el.style.setProperty('--tip-dx', Math.round(dx) + 'px');
+}
+document.addEventListener('pointerover', fitTip, true);
+document.addEventListener('focusin', fitTip, true);
+document.addEventListener('pointerdown', (e) => { if (scopeMenu && !$('#sscope').contains(e.target)) closeScope(); }, true);
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape' || !scopeMenu) return;
+  e.stopImmediatePropagation();
+  closeScope(true);
+}, true);
+function paintMe() {
+  const n = state.me || '';
+  $('#meName').textContent = n;
+  $('#meInit').textContent = (n.trim().charAt(0) || '·').toUpperCase();
+  $('#meBtn').hidden = !n;
 }
 
 function wireTerms(list) {
@@ -1441,14 +2047,16 @@ function rowUp(e) {
       prefs.pinned = putBefore(prefs.pinned, id, d.pin < d.pinIds.length ? d.pinIds[d.pin] : null);
       savePrefs();
     } else if (d.to !== d.from) {
-      const ids = d.lis.map((x) => x.firstElementChild.dataset.id);
-      const rest = ids.filter((x) => x !== id);
-      const before = d.to < rest.length ? rest[d.to] : null;
+      // Rows behind "Show N more" keep their place after the ones in view.
+      const hidden = (d.ul.dataset.rest || '').split(' ').filter(Boolean);
+      const ids = d.lis.map((x) => x.firstElementChild.dataset.id).concat(hidden);
+      const rest = d.lis.map((x) => x.firstElementChild.dataset.id).filter((x) => x !== id);
+      const before = d.to < rest.length ? rest[d.to] : hidden[0] || null;
       if (d.key === PINNED) prefs.pinned = putBefore(prefs.pinned, id, before);
       else prefs.order[d.key] = putBefore(ids, id, before);
       savePrefs();
       // Move the row itself so nothing repaints: drop the shifts and put it in its new place in one frame.
-      if (d.li.isConnected) d.ul.insertBefore(d.li, before ? d.lis.find((x) => x.firstElementChild.dataset.id === before) : null);
+      if (d.li.isConnected) { const more = d.ul.querySelector('a.more'); d.ul.insertBefore(d.li, (before && d.lis.find((x) => x.firstElementChild.dataset.id === before)) || (more ? more.parentElement : null)); }
     }
     d.list.classList.add('settle');
     d.lis.forEach((x) => { x.style.transform = ''; x.style.transition = ''; });
@@ -1629,7 +2237,7 @@ function togglePicker(on) {
   if (on === false || (on === undefined && open)) { if (open) closeSettings(); return; }
   if (open) return $('#fq').focus();
   $('#modal').innerHTML = '<div class="modal-bg finder-bg" id="modalbg"><div class="finder" id="finder" role="dialog" aria-modal="true" aria-label="Open an exhibit">' +
-    '<div class="fq"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></svg>' +
+    '<div class="fq"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></svg>' +
     '<input id="fq" type="search" placeholder="Search exhibits" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="true" aria-controls="flist" aria-autocomplete="list"></div>' +
     '<div class="flist" id="flist" role="listbox" aria-label="Exhibits"></div></div></div>';
   const bg = $('#modalbg');
@@ -1671,6 +2279,7 @@ function togglePicker(on) {
       : '<div class="fpick still" aria-hidden="true"></div>' + (tabs.length && tabs.length < items.length
         ? '<div class="fh" role="presentation">Tabs</div>' + rows(0, tabs.length) + '<div class="fh" role="presentation">Library</div>' + rows(tabs.length, items.length)
         : rows(0, items.length, true));
+    list.insertAdjacentHTML('beforeend', nxFinderRows(q.value.trim()));
     list.scrollTop = 0;
     pick(true);
   };
@@ -1691,6 +2300,8 @@ function togglePicker(on) {
     const a = finder.items[i];
     if (!a) return;
     closeSettings();
+    // An exhibit from another repo (or Loose) moves the scope card to where it lives, so the sidebar shows it.
+    if (!inScope(a)) { const r = repoOf(a); setScope(r && state.repos.some((x) => x.path === r) ? r : LOOSE); }
     if (a.id !== state.current) location.hash = '#/' + a.id;
   };
   // Hover selects only when the pointer really moves, not when rows scroll under a still pointer.
@@ -1699,73 +2310,610 @@ function togglePicker(on) {
     const at = e.clientX + ',' + e.clientY;
     if (at === last) return;
     last = at;
-    const b = e.target.closest('.fi');
+    const b = e.target.closest('.fi:not(.nxf)');
     if (b && Number(b.dataset.i) !== finder.sel) move(Number(b.dataset.i) - finder.sel, false);
   };
-  list.onclick = (e) => { const b = e.target.closest('.fi'); if (b) choose(Number(b.dataset.i)); };
+  list.onclick = (e) => { const n = e.target.closest('.nxf'); if (n) return nxFinderPick(n, q.value.trim()); const b = e.target.closest('.fi'); if (b) choose(Number(b.dataset.i)); };
   q.oninput = () => { finder.sel = 0; paint(); };
   q.onkeydown = (e) => {
     if (e.key === 'ArrowDown' || (e.ctrlKey && e.key === 'n')) { e.preventDefault(); move(1); }
     else if (e.key === 'ArrowUp' || (e.ctrlKey && e.key === 'p')) { e.preventDefault(); move(-1); }
-    else if (e.key === 'Enter') { e.preventDefault(); choose(finder.sel); }
+    else if (e.key === 'Enter') { e.preventDefault(); if (!finder.items.length && q.value.trim()) { const n = list.querySelector('[data-nx-ask]') || list.querySelector('[data-nx-new]'); if (n) nxFinderPick(n, q.value.trim()); } else choose(finder.sel); }
   };
   paint();
   q.focus();
 }
 
 // ---- settings ---------------------------------------------------------------------
+// One dialog, a page per topic: General, Agents, Exhibits, Notifications, Health, and
+// Experimental below a divider. Every page is drawn once; the nav shows one at a time, and
+// search shows the matching rows from all of them.
 let appSettings = null;
-async function openSettings() {
-  if (APP && !appSettings) { try { appSettings = await api('/api/settings'); } catch { appSettings = null; } }
-  let ag = null;
-  try { ag = await api('/api/agent-settings'); } catch {}
+const SV = (p, s) => '<svg width="' + (s || 15) + '" height="' + (s || 15) + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + p + '</svg>';
+const SET_ICON = {
+  general: SV('<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-2.7 1.1V21a2 2 0 1 1-4 0v-.1a1.6 1.6 0 0 0-2.7-1.1l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.6 1.6 0 0 0-1.1-2.7H3a2 2 0 1 1 0-4h.1a1.6 1.6 0 0 0 1.1-2.7l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.6 1.6 0 0 0 2.7-1.1V3a2 2 0 1 1 4 0v.1a1.6 1.6 0 0 0 2.7 1.1l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.6 1.6 0 0 0 1.1 2.7H21a2 2 0 1 1 0 4h-.1a1.6 1.6 0 0 0-1.5 1z"/>'),
+  agents: SV('<circle cx="9" cy="9" r="3.2"/><path d="M3.5 19c.8-3 3-4.6 5.5-4.6s4.7 1.6 5.5 4.6"/><path d="M16 6.2a3 3 0 0 1 0 5.6M17.5 14.6c1.6.6 2.6 2 3 4.4"/>'),
+  exhibits: SV('<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>'),
+  notify: SV('<path d="M6 16V11a6 6 0 1 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/>'),
+  health: SV('<path d="M3 12h4l2.5-6 5 12 2.5-6h4"/>'),
+  share: SV('<rect x="2.5" y="5" width="12" height="9" rx="1.6"/><path d="M5.5 17.5h6"/><rect x="16.5" y="8" width="5" height="10.5" rx="1.3"/><path d="M14.5 9.5h2"/>'),
+  labs: SV('<path d="M9 3h6M10 3v6.5L4.6 18.4A1.7 1.7 0 0 0 6 21h12a1.7 1.7 0 0 0 1.4-2.6L14 9.5V3"/><path d="M7.5 14h9"/>'),
+  search: SV('<circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/>', 13),
+  ok: SV('<path d="M5 12l5 5 9-10"/>', 14),
+  warn: SV('<path d="M12 4l9 16H3z"/><path d="M12 10v4M12 17h.01"/>', 14),
+  system: SV('<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>', 13),
+  light: SV('<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>', 13),
+  dark: SV('<path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/>', 13),
+};
+const SET_PAGES = [['general', 'General', 'How the viewer looks.'], ['agents', 'Agents', 'Who arteffect works with, and how it starts them when a comment wakes one or you reconnect.'], ['exhibits', 'Exhibits', 'Where exhibits are saved and found.'], ['share', 'Sharing', 'Open this viewer on your phone or another computer, over Tailscale.'], ['notify', 'Notifications', 'While the window is in the background.'], ['health', 'Health', 'Checks that your agents can reach arteffect. Same as arteffect doctor.'], ['labs', 'Experimental', 'Early features. Try them, and they may change or go away.']];
+const SET_STAGE = { new: ['New', 'new'], experimental: ['Experimental', ''], beta: ['Beta', 'beta'], graduating: ['Graduating', 'grad'] };
+// What the health check looks at, for the all-clear list (src/health.ts).
+const SET_CHECKS = [['Agent hooks and MCP', 'Each connected agent has arteffect’s tools and hooks'], ['OpenCode plugin', 'Loads in OpenCode’s latest session'], ['arteffect build', 'Hooks call a build that starts and is up to date'], ['Comment leases', 'No comment stuck with an agent that went away']];
+const set = { page: 'general', q: '', ag: null, cfg: null, setup: null, busy: null, ts: null, edit: null, pf: null, pfAdd: false };
+
+// Theme: System follows the computer; Light or Dark pins the viewer (not the exhibits).
+function applyTheme() {
+  const t = prefs.theme === 'light' || prefs.theme === 'dark' ? prefs.theme : null;
+  if (t) document.documentElement.dataset.theme = t;
+  else delete document.documentElement.dataset.theme;
+}
+applyTheme();
+
+const setRow = (title, meta, ctl, attrs) => '<div class="set-row"' + (attrs || '') + '><span class="set-t"><span>' + title + '</span>' + (meta ? '<span class="set-m">' + meta + '</span>' : '') + '</span>' + (ctl || '') + '</div>';
+const setGroup = (h, inner) => '<div class="set-g">' + (h ? '<h4>' + h + '</h4>' : '') + '<div class="set-card">' + inner + '</div></div>';
+const setSeg = (name, opts, cur, label) => '<span class="set-seg" role="radiogroup" aria-label="' + label + '">' + opts.map(([v, l]) => '<button type="button" role="radio" data-' + name + '="' + v + '" aria-checked="' + (v === cur) + '">' + l + '</button>').join('') + '</span>';
+const setSwitch = (attr, on, label, exp) => '<input type="checkbox" role="switch" class="set-sw' + (exp ? ' exp' : '') + '" ' + attr + (on ? ' checked' : '') + ' aria-label="' + esc(label) + '">';
+const setBtn = (attr, text, pri) => '<button type="button" class="set-btn' + (pri ? ' pri' : '') + '" ' + attr + '>' + text + '</button>';
+
+function setPageGeneral() {
+  const cfg = set.cfg;
+  return setGroup('Appearance',
+    setRow('Theme', 'Exhibits keep their own colors', setSeg('settheme', [['system', SET_ICON.system + 'System'], ['light', SET_ICON.light + 'Light'], ['dark', SET_ICON.dark + 'Dark']], prefs.theme === 'light' || prefs.theme === 'dark' ? prefs.theme : 'system', 'Theme')) +
+    setRow('Exhibit list', 'Where open exhibits sit', setSeg('settabs', [['vertical', 'Sidebar'], ['horizontal', 'Tabs on top']], prefs.tabs, 'Exhibit list'))) +
+    (cfg ? setGroup('About',
+      setAppRow() + setCliRow(cfg) +
+      setRow('Config file', '<span class="set-path">' + esc(cfg.configPath) + '</span>', setBtn('data-setcopy="' + esc(cfg.configPath) + '"', 'Copy path'))) : '');
+}
+
+/** The desktop app's version and updates, in app builds that update themselves. */
+function setAppRow() {
+  const u = appUpdate;
+  if (!u) return '';
+  const pct = u.progress != null ? ' · ' + Math.round(u.progress * 100) + '%' : '';
+  const [meta, btn] =
+    u.state === 'ready' ? [esc(u.version) + ' is installed. Restart to use it', setBtn('data-setupd="restart"', 'Restart', true)]
+    : u.state === 'downloading' ? ['Downloading ' + esc(u.version) + pct, setBtn('disabled', 'Updating…')]
+    : u.state === 'checking' ? ['Updates install automatically', setBtn('disabled', 'Checking…')]
+    : u.state === 'error' ? ['Couldn’t check for updates', setBtn('data-setupd="check"', 'Try again')]
+    : [u.checkedAt ? 'Up to date. Updates install automatically' : 'Updates install automatically', setBtn('data-setupd="check"', 'Check for updates')];
+  return setRow('arteffect app ' + esc(u.current), meta, btn);
+}
+/** The CLI the viewer runs on. The app doesn't update it, so say when it falls behind. */
+function setCliRow(cfg) {
+  const build = cfg.commit ? 'Build ' + esc(cfg.commit) : '';
+  if (!appUpdate) return setRow('arteffect ' + esc(cfg.version), build);
+  if (cmpVersion(cfg.version, appUpdate.current) < 0) return setRow('arteffect CLI ' + esc(cfg.version), 'Older than the app. Update it with npm i -g arteffect', setBtn('data-setcopy="npm i -g arteffect"', 'Copy command'));
+  return setRow('arteffect CLI ' + esc(cfg.version), build);
+}
+
+function setPageAgents() {
+  const ag = set.ag, s = set.setup;
+  // One row per agent kind found on this computer; its profiles share the row.
+  const kinds = [];
+  for (const a of (s && s.agents) || []) {
+    if (!a.installed) continue;
+    let k = kinds.find((x) => x.kind === a.kind);
+    if (!k) kinds.push((k = { kind: a.kind, name: a.name, profiles: 0, connected: 0 }));
+    k.profiles++;
+    if (a.connected) k.connected++;
+  }
+  // An agent that isn't on this computer still shows if it has defaults saved, so they can be cleared.
+  for (const [key, d] of Object.entries((ag && ag.defaults) || {})) if ((d.model || d.effort) && !kinds.some((k) => k.kind === key)) kinds.push({ kind: key, name: adName(key), profiles: 0, connected: 0 });
+  const status = (k) => !k.profiles ? '<span class="set-stat off"><i></i>Not found</span>' : k.connected ? '<span class="set-stat"><i></i>Connected' + (k.connected > 1 ? ' · ' + k.connected + ' profiles' : '') + '</span>' : '<span class="set-stat off"><i></i>Not connected</span>';
+  const rows = kinds.map((k) => {
+    const name = '<span class="set-acell set-aname"><span class="av av-agent">' + agentMark(k.kind) + '</span><span class="set-t"><span>' + esc(k.name || adName(k.kind)) + '</span>' + status(k) + '</span></span>';
+    if (ag && ag.defaults && k.kind in ag.defaults) return name + '<span class="set-acell" data-admodel="' + esc(k.kind) + '"></span><span class="set-acell" data-adeffort="' + esc(k.kind) + '"></span>';
+    if (k.kind === 'cursor') return name + '<span class="set-acell set-afix">Uses the model picked in Cursor</span>';
+    return name + '<span class="set-acell set-afix">Starts with its own defaults</span>';
+  }).join('');
+  const none = kinds.length ? '' : setRow('No agents found on this computer', 'arteffect works with Claude Code, Codex, Cursor and OpenCode');
+  return (kinds.length ? '<div class="set-g"><div class="set-card"><div class="set-agrid" role="group" aria-label="Agents"><span class="set-hd">Agent</span><span class="set-hd">Model</span><span class="set-hd">Effort</span>' + rows + '</div></div></div>' : '') +
+    setConnections(none) +
+    setProfiles() +
+    (ag && ag.terminals.length ? setGroup('Reconnect', setRow('Terminal', 'Where Reconnect opens an agent’s session', '<select class="sel" data-terminal aria-label="Terminal">' +
+      (ag.terminal === 'custom' ? '<option value="custom" selected>Custom (from config)</option>' : '') +
+      ag.terminals.map((t, i) => '<option value="' + esc(t.id) + '"' + (ag.terminal === t.id || (!ag.terminal && i === 0) ? ' selected' : '') + '>' + esc(t.name) + '</option>').join('') +
+      (ag.terminal && ag.terminal !== 'custom' && !ag.terminals.some((t) => t.id === ag.terminal) ? '<option value="' + esc(ag.terminal) + '" selected>' + esc(ag.terminal) + '</option>' : '') +
+      '</select>')) : '');
+}
+
+// Connect or disconnect each agent (and each of its profiles) right here: the same as the
+// onboarding's agents step and arteffect setup, one switch per config folder.
+function setConnections(none) {
+  const s = set.setup;
+  if (!s) return '';
+  const here = s.agents.filter((a) => a.installed);
+  const missing = [...new Set(s.agents.filter((a) => !a.installed && !here.some((x) => x.kind === a.kind)).map((a) => a.name))];
+  const rows = here.map((a) => {
+    const busy = set.busy === 'conn:' + a.id;
+    const meta = busy ? (a.connected ? 'Disconnecting…' : 'Connecting…') : a.partial ? 'Half set up. Turn on to finish.' : a.kind === 'codex' && a.connected ? 'Run /hooks in Codex once to trust the hooks' : '<span class="set-path">' + esc(a.configDir) + '</span>';
+    return setRow('<span class="av av-agent">' + agentMark(a.kind) + '</span>' + esc(a.name) + (a.profile ? '<span class="set-m">' + esc(a.profile) + '</span>' : ''), meta,
+      setSwitch('data-setconn="' + esc(a.id) + '"' + (busy ? ' disabled' : ''), a.connected, 'Connect ' + a.name + (a.profile ? ' (' + a.profile + ')' : '')));
+  }).join('');
+  return setGroup('Connected to arteffect', (none || '') + rows +
+    (missing.length ? setRow('Not on this computer', esc(missing.join(', ')) + '. Install one, then turn it on here.') : ''));
+}
+
+// Which profile (account) each agent uses per folder. The most specific folder wins; see profiles.ts.
+const PF_AGENTS = [['claude-code', 'Claude Code'], ['codex', 'Codex']];
+function setProfiles() {
+  const pf = set.pf;
+  if (!pf) return '';
+  const pick = (folder, k, cur) => {
+    const list = (pf.choices[k] || []);
+    const name = (c) => c.name === 'default' ? 'Default' : c.name.charAt(0).toUpperCase() + c.name.slice(1);
+    return '<select class="sel" data-pfpick="' + esc(k) + '" data-pffolder="' + esc(folder) + '" aria-label="' + esc(adName(k) + ' profile for ' + folder) + '">' +
+      '<option value=""' + (cur ? '' : ' selected') + '>Not set</option>' + list.map((c) => '<option value="' + esc(c.dir) + '" title="' + esc(c.dir) + '"' + (c.dir === cur ? ' selected' : '') + '>' + esc(name(c)) + '</option>').join('') + '</select>';
+  };
+  const rows = pf.rules.map((r) =>
+    '<span class="set-acell set-pff"><span class="set-path" title="' + esc(r.folder) + '">' + esc(r.folder).split('/').join('/<wbr>') + '</span><button type="button" class="ib set-pfx" data-pfremove="' + esc(r.folder) + '" aria-label="Remove ' + esc(r.folder) + '" data-tip="Remove">' + I.close + '</button></span>' +
+    PF_AGENTS.map(([k]) => '<span class="set-acell">' + pick(r.folder, k, r.agents[k]) + '</span>').join('')).join('');
+  const grid = pf.rules.length ? '<div class="set-agrid set-pfgrid" role="group" aria-label="Profiles by folder"><span class="set-hd">Folder</span>' + PF_AGENTS.map(([, n]) => '<span class="set-hd">' + n + '</span>').join('') + rows + '</div>' : '';
+  const add = set.pfAdd
+    ? setRow('<input class="set-pinp" data-pfnew placeholder="~/Clients/acme" aria-label="Folder" spellcheck="false" autocomplete="off">', '', '<span class="set-ts-btns">' + setBtn('data-pfaddok', 'Add', true) + setBtn('data-pfaddno', 'Cancel') + '</span>')
+    : setRow(setBtn('data-pfadd', 'Add a folder…'), pf.rules.length ? '' : 'Tie a folder, like the one for a client, to an agent profile. Wakes, Reconnect and new sessions there start on it.');
+  return setGroup('Profiles', grid + add) +
+    (pf.rules.length ? setGroup('', setRow('A session on another profile', 'In a folder with a profile set', setSeg('pfmode', [['warn', 'Warn only'], ['hold', 'Warn and hold comments']], pf.mode, 'A session on another profile'))) : '');
+}
+
+function setPageExhibits() {
+  const cfg = set.cfg, s = set.setup;
+  if (!cfg) return '<p class="set-m">Could not load these settings.</p>';
+  const roots = ((s && s.roots) || []).filter((r) => r.selected);
+  const cob = cfg.commentsOnBranch === null ? 'auto' : cfg.commentsOnBranch ? 'on' : 'off';
+  return setGroup('Saving',
+    setRow('New exhibits go to', 'When an agent doesn’t say. Outside a repo they always go home.', setSeg('setstore', [['repo', 'The repo'], ['home', 'Home']], cfg.defaultStore, 'New exhibits go to')) +
+    (set.edit === 'home' ? setPathForm('home', 'Folder for exhibits outside a repo', cfg.home) :
+      setRow('Home folder', '<span class="set-path">' + esc(cfg.home) + '</span> · for work outside a repo', s && s.homeFromEnv ? '<span class="set-m">Set by ARTEFFECT_HOME</span>' : setBtn('data-sethome', 'Change…')))) +
+    setGroup('Library', setLibrary(roots)) +
+    setGroup('Comments',
+      setRow('Keep comments on the branch', 'Also writes them to exhibits/.comments/ so cloud agents see them', '<select class="sel" data-setcob aria-label="Keep comments on the branch">' +
+        [['auto', 'Automatic (' + (cfg.commentsOnBranchAuto ? 'on' : 'off') + ' here)'], ['on', 'On'], ['off', 'Off']].map(([v, l]) => '<option value="' + v + '"' + (v === cob ? ' selected' : '') + '>' + l + '</option>').join('') + '</select>'));
+}
+
+// Sharing: tailscale serve from inside the viewer, so nobody has to restart it with --tailscale.
+function setPageShare() {
+  const t = set.ts;
+  if (!t || t.unavailable) return setGroup('', setRow('Sharing isn’t available here', 'Start the viewer with arteffect dev to share it on your tailnet.'));
+  const wanted = t.state !== 'off';
+  const stat = t.state === 'on' ? '<span class="set-stat"><i></i>On</span>' : t.state === 'starting' ? '<span class="set-stat off"><i></i>Connecting…</span>' : t.state === 'error' ? '<span class="set-stat off"><i></i>Not shared</span>' : '';
+  const meta = t.remote ? 'Change this on the computer running arteffect' : stat || 'Anyone signed in to your Tailscale account can open it, over HTTPS';
+  const lock = t.remote || t.state === 'starting' || (!t.installed && !wanted);
+  let out = setGroup('', setRow('Share on your tailnet', meta, setSwitch('data-setts' + (lock ? ' disabled' : ''), wanted, 'Share on your tailnet')));
+  if (!t.installed && !wanted) {
+    out += setGroup('', setRow('<span class="set-ic set-bad">' + SET_ICON.warn + '</span>Tailscale isn’t installed', 'Install it and sign in, then turn this on.',
+      '<a class="set-btn" href="https://tailscale.com/download" target="_blank" rel="noopener">Get Tailscale</a>'));
+  } else if (t.state === 'error') {
+    out += setGroup('', setRow('<span class="set-ic set-bad">' + SET_ICON.warn + '</span>' + esc(t.error || 'Couldn’t share on the tailnet'), '',
+      '<span class="set-ts-btns">' + (t.link ? '<a class="set-btn pri" href="' + esc(t.link) + '" target="_blank" rel="noopener">Open Tailscale</a>' : '') + setBtn('data-settsretry', 'Try again') + '</span>'));
+  } else if (t.state === 'on') {
+    out += setGroup('Link',
+      setRow('<span class="set-ts-url">' + esc(t.url) + '</span>', 'Works on any device signed in to your tailnet',
+        '<span class="set-ts-btns">' + setBtn('data-setcopy="' + esc(t.url) + '"', 'Copy link') + '<a class="set-btn" href="' + esc(t.url) + '" target="_blank" rel="noopener">Open</a></span>') +
+      setRow('Who can open it', esc((t.allow || []).join(', ')) + ' · add others under "tailscale": {"allow": [...]} in the config file'));
+  }
+  return out;
+}
+
+async function setRefreshShare() {
+  const t = await api('/api/tailscale').catch(() => null);
+  if (!document.querySelector('#modalbg [data-setsec="share"]')) return false;
+  if (JSON.stringify(t) !== JSON.stringify(set.ts)) { set.ts = t; setPaint('share'); }
+  return true;
+}
+
+function setPageNotify() {
   const n = (appSettings && appSettings.notify) || {};
-  const sw = (key, label, hint) => '<label class="sw"><span class="t"><span>' + label + '</span><span class="meta">' + hint + '</span></span><input type="checkbox" role="switch" data-notify="' + key + '"' + (n[key] !== false ? ' checked' : '') + '></label>';
-  $('#modal').innerHTML = '<div class="modal-bg" id="modalbg"><div class="modal" role="dialog" aria-modal="true" aria-labelledby="settings-h">' +
-    '<header><h2 id="settings-h">Settings</h2><button class="ib" data-closemodal aria-label="Close" title="Close">' + I.close + '</button></header>' +
-    '<section><h3 id="tabs-h">Tabs</h3><div class="choices" role="radiogroup" aria-labelledby="tabs-h">' +
-      '<button class="choice" role="radio" data-tabs="vertical" aria-checked="' + !horizontal() + '"><span class="mini" aria-hidden="true"><span style="width:30%;display:flex;flex-direction:column;gap:4px"><i style="height:8px"></i><i style="height:8px"></i><i style="height:8px"></i></span><span class="p"></span></span><b>Vertical</b><span>Exhibits in a sidebar, newest first. Best for long lists.</span></button>' +
-      '<button class="choice" role="radio" data-tabs="horizontal" aria-checked="' + horizontal() + '"><span class="mini h" aria-hidden="true"><span style="display:flex;gap:3px;height:12px"><i style="width:28%;background:var(--panel);border-radius:3px 3px 0 0"></i><i style="width:22%;margin-bottom:3px"></i><i style="width:22%;margin-bottom:3px"></i></span><span class="p" style="border-radius:0 4px 4px 4px"></span></span><b>Horizontal</b><span>Open exhibits as tabs along the top, with the actions beside them. More room for the exhibit.</span></button>' +
-    '</div></section>' +
-    '<section><h3>Agents and folders</h3><div class="sw" style="cursor:default"><span class="t"><span>Connect agents, or change where exhibits live</span><span class="meta">Runs setup again. Same as arteffect setup in a terminal.</span></span><button class="ob-btn2" type="button" data-opensetup>Open setup</button></div></section>' +
-    (ag && ag.terminals.length ? '<section><h3>Reconnecting agents</h3>' +
-      '<div class="sw" style="cursor:default"><span class="t"><span>Terminal</span><span class="meta">Where Reconnect opens an agent’s session</span></span><select class="sel" data-terminal aria-label="Terminal">' +
-        (ag.terminal === 'custom' ? '<option value="custom" selected>Custom (from config)</option>' : '') +
-        ag.terminals.map((t, i) => '<option value="' + esc(t.id) + '"' + (ag.terminal === t.id || (!ag.terminal && i === 0) ? ' selected' : '') + '>' + esc(t.name) + '</option>').join('') +
-        (ag.terminal && ag.terminal !== 'custom' && !ag.terminals.some((t) => t.id === ag.terminal) ? '<option value="' + esc(ag.terminal) + '" selected>' + esc(ag.terminal) + '</option>' : '') +
-      '</select></div>' +
-      '<label class="sw"><span class="t"><span>Open a window when a comment wakes an agent</span><span class="meta">Otherwise it picks up in the background. For exhibits set to wake on new comments.</span></span><input type="checkbox" role="switch" data-wakevisible' + (ag.wakeVisible ? ' checked' : '') + '></label>' +
-    '</section>' : '') +
-    (APP && appSettings ? '<section><h3>Notifications</h3>' +
-      sw('replies', 'When an agent replies to a comment', 'Only while the window is in the background') +
-      sw('exhibits', 'When an agent makes a new exhibit', 'Opens it when you come back') +
-      sw('badge', 'Show a count on the dock icon', 'Clears when you focus the window') + '</section>' : '') +
-    '</div></div>';
+  if (!(APP && appSettings)) return setGroup('', setRow('Notifications are in the Mac app', 'Open arteffect from the app to get a notification when an agent replies or makes an exhibit.'));
+  const sw = (key, label, hint) => setRow(label, hint, setSwitch('data-notify="' + key + '"', n[key] !== false, label));
+  return setGroup('', sw('replies', 'When an agent replies to a comment', '') + sw('exhibits', 'When an agent makes a new exhibit', 'Opens it when you come back') + sw('badge', 'Show a count on the dock icon', 'Clears when you focus the window'));
+}
+
+function setPageHealth() {
+  const issues = health.issues || [];
+  const bad = issues.map((i) => setRow('<span class="set-ic set-bad">' + SET_ICON.warn + '</span>' + esc(i.title), esc(i.detail || ''),
+    i.fixable ? setBtn('data-setfix="' + esc(i.id) + '"' + (set.busy === i.id ? ' disabled' : ''), set.busy === i.id ? 'Fixing…' : 'Fix', true) : setBtn('data-setcopy="' + esc(i.command) + '"', 'Copy fix'))).join('');
+  const ok = issues.length ? '' : SET_CHECKS.map(([t, m]) => setRow('<span class="set-ic set-ok">' + SET_ICON.ok + '</span>' + t, m)).join('');
+  return setGroup(issues.length ? issues.length + ' problem' + (issues.length === 1 ? '' : 's') : 'All good', bad + ok) +
+    '<div class="set-acts">' + setBtn('data-setrecheck', I.reload + '<span>Check again</span>') + '</div>';
+}
+
+function setPageLabs() {
+  const list = (set.cfg && set.cfg.experiments) || [];
+  const on = list.filter((e) => e.on).length;
+  return '<div class="set-banner">' + SET_ICON.labs + '<span>Off by default, and only for this computer. Agents can see which are on with <span class="set-path">arteffect experiments</span>.</span></div>' +
+    (list.length ? setGroup('', list.map((e) => '<div class="set-flag"><span class="set-t"><span class="set-fn">' + esc(e.name) + '<span class="set-badge ' + SET_STAGE[e.stage][1] + '">' + SET_STAGE[e.stage][0] + '</span></span><span class="set-m">' + esc(e.description) + '</span></span>' + setSwitch('data-setexp="' + esc(e.id) + '"', e.on, e.name, true) + '</div>').join('')) : setGroup('', setRow('Nothing to try right now', 'New experiments show up here.'))) +
+    (on ? '<div class="set-acts">' + setBtn('data-setexpoff', 'Turn all off') + '</div>' : '');
+}
+
+const plural = (n, one) => n + ' ' + one + (n === 1 ? '' : 's');
+// The code folders the library looks in. Add with the system's folder picker (or by typing
+// a path where there is none, like a page opened over the tailnet); remove in place.
+function setLibrary(roots) {
+  const s = set.setup;
+  const busy = set.busy === 'roots';
+  const offer = ((s && s.roots) || []).filter((r) => !r.selected && r.repos > 0);
+  const count = (r) => plural(r.repos, 'repo') + (r.withExhibits ? ' · ' + r.withExhibits + ' with exhibits' : '');
+  return (roots.length ? roots.map((r) => setRow('<span class="set-path">' + esc(r.path) + '</span>', count(r), setBtn('data-setrmroot="' + esc(r.path) + '"' + (busy ? ' disabled' : ''), 'Remove'))).join('')
+    : setRow('No code folders yet', 'Add the folder that holds your repos to see their exhibits')) +
+    offer.map((r) => setRow('<span class="set-path set-dim">' + esc(r.path) + '</span>', 'Not in your library · ' + count(r), setBtn('data-setaddroot="' + esc(r.path) + '"' + (busy ? ' disabled' : ''), 'Add'))).join('') +
+    (set.edit === 'root' ? setPathForm('root', 'Folder that holds your repos', '')
+      : setRow(setBtn('data-setpickroot' + (busy ? ' disabled' : ''), 'Add folder…'), '', setBtn('data-setrescan', I.reload + '<span>Rescan</span>')));
+}
+// A path typed by hand, where the system's folder picker isn't available.
+function setPathForm(which, label, value) {
+  return '<div class="set-row"><form class="set-pform" data-setform="' + which + '"><input class="set-pinp" name="path" value="' + esc(value) + '" placeholder="~/Code" spellcheck="false" autocomplete="off" aria-label="' + esc(label) + '">' +
+    '<button type="submit" class="set-btn pri">' + (which === 'home' ? 'Save' : 'Add') + '</button>' + setBtn('data-setcancel', 'Cancel') + '</form></div>';
+}
+const setRoots = () => ((set.setup && set.setup.roots) || []).filter((r) => r.selected).map((r) => r.path);
+async function setSaveRoots(roots, done) {
+  set.busy = 'roots'; set.edit = null; setPaint('exhibits');
+  try {
+    const r = await post('/api/setup/roots', { roots: roots });
+    set.setup = r.setup;
+    state.exhibits = r.library.exhibits; state.repos = r.library.repos || [];
+    renderList();
+    toast(done);
+  } catch (err) { toast('Could not save: ' + err.message); }
+  set.busy = null; setPaint('exhibits');
+}
+async function setAddRoot(path) {
+  if (setRoots().includes(path)) return toast(path + ' is already in your library');
+  let scanned;
+  try { scanned = await post('/api/setup/root', { path: path }); } catch (err) { return toast(path + ': ' + err.message); }
+  await setSaveRoots(setRoots().concat(scanned.path), 'Added ' + scanned.path + (scanned.repos ? ' · ' + plural(scanned.repos, 'repo') : ''));
+}
+async function setSaveHome(path) {
+  try {
+    const r = await post('/api/setup/home', { path: path });
+    set.edit = null; set.cfg = Object.assign({}, set.cfg, r);
+    if (r.restart) toast('Restart arteffect to use ' + r.newHome + ' for exhibits outside a repo');
+    setPaint('exhibits');
+  } catch (err) { toast('Could not save: ' + err.message); }
+}
+/** Opens the system's folder picker; with none, shows a path field in its place. */
+async function setPick(which) {
+  if (!(set.setup && set.setup.canPick)) { set.edit = which; setPaint('exhibits'); const i = document.querySelector('#modalbg [data-setform] input'); if (i) i.focus(); return; }
+  let r;
+  try { r = await post('/api/setup/pick', which === 'home' ? { prompt: 'Choose where to keep exhibits that aren’t in a repo', start: set.cfg.home } : { prompt: 'Choose a folder that holds your code', start: '~' }); }
+  catch (err) { set.edit = which; setPaint('exhibits'); return toast('Could not open the folder picker: ' + err.message); }
+  if (!r.path) return;
+  if (which === 'home') await setSaveHome(r.path); else await setAddRoot(r.path);
+}
+
+const SET_BODY = { general: setPageGeneral, agents: setPageAgents, exhibits: setPageExhibits, share: setPageShare, notify: setPageNotify, health: setPageHealth, labs: setPageLabs };
+
+async function openSettings(page) {
+  if (page) set.page = page;
+  const [as, ag, cfg, setup, ts, pf] = await Promise.all([
+    APP && !appSettings ? api('/api/settings').catch(() => null) : Promise.resolve(appSettings),
+    api('/api/agent-settings').catch(() => null), api('/api/app-config').catch(() => null), api('/api/setup').catch(() => null), api('/api/tailscale').catch(() => null),
+    api('/api/profiles').catch(() => null),
+  ]);
+  appSettings = as; set.ag = ag; set.cfg = cfg; set.setup = setup; set.ts = ts; set.pf = pf; set.pfAdd = false; set.q = ''; set.edit = null;
+  $('#modal').innerHTML = '<div class="modal-bg" id="modalbg"><div class="set-dlg" role="dialog" aria-modal="true" aria-labelledby="set-h">' +
+    '<nav class="set-nav"><h2 id="set-h">Settings</h2><label class="set-find">' + SET_ICON.search + '<input type="search" data-setq placeholder="Search settings" aria-label="Search settings" autocomplete="off" spellcheck="false"></label>' +
+    '<div class="set-items" role="tablist" aria-orientation="vertical"></div><span class="set-ver">' + (cfg ? 'arteffect ' + esc(cfg.version) : '') + '</span></nav>' +
+    '<div class="set-main"><div class="set-pages"></div><p class="set-none" hidden>No settings match.</p></div>' +
+    '<button class="ib set-x" data-closemodal aria-label="Close" data-tip="Close">' + I.close + '</button></div></div>';
   const bg = $('#modalbg');
+  SET_PAGES.forEach(([k]) => setPaint(k));
+  setNav();
+  setShow();
   bg.onclick = (e) => { if (e.target === bg || e.target.closest('[data-closemodal]')) closeSettings(); };
-  bg.querySelectorAll('[data-tabs]').forEach((b) => (b.onclick = () => {
-    prefs.tabs = b.dataset.tabs;
-    savePrefs();
-    bg.querySelectorAll('[data-tabs]').forEach((x) => x.setAttribute('aria-checked', String(x === b)));
-    relayout();
-  }));
-  bg.querySelectorAll('[data-notify]').forEach((inp) => (inp.onchange = async () => {
-    const next = { notify: Object.assign({}, appSettings.notify, { [inp.dataset.notify]: inp.checked }) };
-    try { appSettings = await post('/api/settings', next); } catch (e) { inp.checked = !inp.checked; toast('Could not save: ' + e.message); }
-  }));
-  bg.querySelector('[data-opensetup]').onclick = () => { closeSettings(); openOnboarding(2, null, true); };
-  const tsel = bg.querySelector('[data-terminal]');
-  if (tsel) tsel.onchange = async () => {
-    if (tsel.value === 'custom') return;
+  bg.querySelector('[data-setq]').oninput = (e) => { set.q = e.target.value.trim().toLowerCase(); setShow(); };
+  bg.querySelector('.set-items').onclick = (e) => {
+    const b = e.target.closest('[data-setpage]');
+    if (!b) return;
+    set.page = b.dataset.setpage;
+    const q = bg.querySelector('[data-setq]');
+    if (set.q) { q.value = ''; set.q = ''; }
+    setNav(); setShow();
+  };
+  bg.querySelector('.set-items').onkeydown = (e) => {
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+    e.preventDefault();
+    const i = SET_PAGES.findIndex(([k]) => k === set.page);
+    set.page = SET_PAGES[(i + (e.key === 'ArrowDown' ? 1 : SET_PAGES.length - 1)) % SET_PAGES.length][0];
+    setNav(); setShow();
+    bg.querySelector('[data-setpage="' + set.page + '"]').focus();
+  };
+  bg.querySelector('.set-pages').addEventListener('click', setClick);
+  bg.querySelector('.set-pages').addEventListener('change', setChange);
+  bg.querySelector('.set-pages').addEventListener('submit', (e) => {
+    const f = e.target.closest('[data-setform]');
+    if (!f) return;
+    e.preventDefault();
+    const path = f.path.value.trim();
+    if (!path) return;
+    if (f.dataset.setform === 'home') setSaveHome(path); else setAddRoot(path);
+  });
+  bg.querySelector('.set-pages').addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && e.target.closest('[data-setform]')) { e.stopPropagation(); set.edit = null; setPaint('exhibits'); }
+  });
+  bg.querySelector('[data-setpage="' + set.page + '"]').focus();
+  // Tailscale can finish connecting, or the person can fix it elsewhere, while this is open.
+  const poll = setInterval(async () => { if (set.page === 'share' && !(await setRefreshShare())) clearInterval(poll); else if (!$('#modalbg')) clearInterval(poll); }, 3000);
+}
+
+function setNav() {
+  const box = document.querySelector('#modalbg .set-items');
+  if (!box) return;
+  const item = ([k, name]) => '<button type="button" role="tab" class="set-ni" data-setpage="' + k + '" aria-selected="' + (k === set.page && !set.q) + '" tabindex="' + (k === set.page ? 0 : -1) + '">' + SET_ICON[k] + '<span>' + name + '</span>' +
+    (k === 'health' && health.issues.length ? '<span class="set-dot" aria-label="Needs attention"></span>' : '') + '</button>';
+  box.innerHTML = SET_PAGES.slice(0, -1).map(item).join('') + '<span class="set-sep"></span>' + item(SET_PAGES[SET_PAGES.length - 1]);
+}
+
+// Draws one page into its section (kept between page switches, so selects keep their state).
+function setPaint(k) {
+  const host = document.querySelector('#modalbg .set-pages');
+  if (!host) return;
+  const [, name, sub] = SET_PAGES.find(([x]) => x === k);
+  let sec = host.querySelector('[data-setsec="' + k + '"]');
+  if (!sec) { sec = document.createElement('section'); sec.dataset.setsec = k; sec.setAttribute('role', 'tabpanel'); host.appendChild(sec); }
+  sec.innerHTML = '<h3>' + name + '</h3><p class="set-sub">' + sub + '</p>' + SET_BODY[k]();
+  if (k === 'agents' && set.ag && set.ag.defaults) for (const key of Object.keys(set.ag.defaults)) wireAgentDefaults(sec, key, set.ag);
+  if (set.q) setShow();
+}
+
+// One page, or with a search, every row that matches on any page.
+function setShow() {
+  const bg = $('#modalbg');
+  if (!bg) return;
+  const q = set.q;
+  let any = false;
+  bg.querySelectorAll('[data-setsec]').forEach((sec) => {
+    if (!q) {
+      sec.hidden = sec.dataset.setsec !== set.page;
+      sec.querySelectorAll('[data-setmiss]').forEach((r) => { r.hidden = false; delete r.dataset.setmiss; });
+      return;
+    }
+    const title = sec.querySelector('h3').textContent.toLowerCase();
+    let hits = 0;
+    sec.querySelectorAll('.set-row, .set-flag, .set-agrid').forEach((r) => {
+      const hit = title.includes(q) || r.textContent.toLowerCase().includes(q);
+      r.hidden = !hit;
+      if (hit) { hits++; delete r.dataset.setmiss; } else r.dataset.setmiss = '1';
+    });
+    sec.querySelectorAll('.set-g').forEach((g) => { g.hidden = !g.querySelector('.set-row:not([hidden]), .set-flag:not([hidden]), .set-agrid:not([hidden])'); });
+    sec.hidden = !hits;
+    if (hits) any = true;
+  });
+  if (!q) bg.querySelectorAll('.set-g[hidden]').forEach((g) => (g.hidden = false));
+  bg.querySelector('.set-main').classList.toggle('searching', !!q);
+  bg.querySelector('.set-none').hidden = !q || any;
+  bg.querySelectorAll('.set-ni').forEach((b) => {
+    const k = b.dataset.setpage;
+    b.setAttribute('aria-selected', String(!q && k === set.page));
+    b.classList.toggle('dim', !!q && bg.querySelector('[data-setsec="' + k + '"]').hidden);
+  });
+  bg.querySelector('.set-main').scrollTop = 0;
+}
+
+async function setClick(e) {
+  const b = e.target.closest('button');
+  if (!b) return;
+  const d = b.dataset;
+  if ('pfadd' in d || 'pfaddok' in d || 'pfaddno' in d) {
+    let folder = null;
+    if ('pfaddok' in d) {
+      folder = (document.querySelector('#modalbg [data-pfnew]') || {}).value;
+      folder = folder && folder.trim();
+      if (!folder || !/^[~/]/.test(folder)) return toast('Type a folder path, like ~/Clients/acme');
+    } else if ('pfadd' in d) {
+      // The Mac's folder chooser; elsewhere (or if it fails), type the path.
+      try { const r = await post('/api/setup/pick', { prompt: 'Choose a folder to tie to an agent profile', start: '~' }); if (!r.path) return; folder = r.path; } catch { set.pfAdd = true; setPaint('agents'); const i = document.querySelector('#modalbg [data-pfnew]'); if (i) i.focus(); return; }
+    }
+    set.pfAdd = false;
+    if (folder && !set.pf.rules.some((r) => r.folder === folder)) set.pf.rules.push({ folder, agents: {} });
+    setPaint('agents');
+    return;
+  }
+  if (d.pfremove) {
+    try { set.pf = await post('/api/profiles', { remove: d.pfremove }); } catch (err) { toast('Could not save: ' + err.message); }
+    setPaint('agents');
+    return;
+  }
+  if (d.pfmode) {
+    try { set.pf = await post('/api/profiles', { mode: d.pfmode }); } catch (err) { toast('Could not save: ' + err.message); }
+    setPaint('agents');
+    return;
+  }
+  if (d.settheme) {
+    prefs.theme = d.settheme === 'system' ? undefined : d.settheme;
+    savePrefs(); applyTheme(); setPaint('general');
+  } else if (d.settabs) {
+    prefs.tabs = d.settabs;
+    savePrefs(); relayout(); setPaint('general');
+  } else if (d.setupd) {
+    if (d.setupd === 'restart') await restartToUpdate(); else await checkAppUpdate();
+  } else if (d.setcopy) {
+    try { await navigator.clipboard.writeText(d.setcopy); toast('Copied'); } catch { toast('Could not copy'); }
+  } else if ('sethome' in d) {
+    await setPick('home');
+  } else if ('setpickroot' in d) {
+    await setPick('root');
+  } else if (d.setaddroot) {
+    await setAddRoot(d.setaddroot);
+  } else if (d.setrmroot) {
+    await setSaveRoots(setRoots().filter((x) => x !== d.setrmroot), 'Removed ' + d.setrmroot + ' from your library');
+  } else if ('setcancel' in d) {
+    set.edit = null; setPaint('exhibits');
+  } else if (d.setstore) {
+    try { set.cfg = await post('/api/app-config', { defaultStore: d.setstore }); } catch (err) { toast('Could not save: ' + err.message); }
+    setPaint('exhibits');
+  } else if ('setrescan' in d) {
+    b.disabled = true;
+    b.lastChild.textContent = 'Looking…';
+    try {
+      const out = await post('/api/repos/rescan', {});
+      state.exhibits = out.exhibits; state.repos = out.repos || [];
+      renderList();
+      const said = [out.added ? 'Found ' + plural(out.added, 'more repo') + ' with exhibits' : '', out.removed ? 'Dropped ' + plural(out.removed, 'repo') + ' that ' + (out.removed === 1 ? 'is' : 'are') + ' gone' : ''].filter(Boolean);
+      toast(said.length ? said.join('. ') : 'No new repos with exhibits');
+      set.setup = await api('/api/setup').catch(() => set.setup);
+    } catch (err) { toast('Could not rescan: ' + err.message); }
+    setPaint('exhibits');
+  } else if (d.setfix) {
+    set.busy = d.setfix; setPaint('health');
+    try {
+      const r = await post('/api/health/fix', { id: d.setfix });
+      health.issues = r.issues || [];
+      if (!(r.ok && r.fixed)) toast(r.error || 'Still not right after the fix. Try the command in a terminal.');
+    } catch (err) { toast('Could not run the fix: ' + err.message); }
+    set.busy = null; paintHealth(); setPaint('health'); setNav();
+  } else if ('setrecheck' in d) {
+    b.disabled = true;
+    await checkHealth();
+    setPaint('health'); setNav();
+  } else if ('settsretry' in d) {
+    await setShare(true);
+  } else if ('setexpoff' in d) {
+    for (const x of set.cfg.experiments.filter((x) => x.on)) {
+      try { set.cfg = await post('/api/experiments', { id: x.id, on: false }); } catch (err) { toast('Could not save: ' + err.message); }
+    }
+    setPaint('labs'); setNav();
+  }
+}
+
+async function setShare(on) {
+  set.ts = Object.assign({}, set.ts, { state: on ? 'starting' : 'off' });
+  setPaint('share');
+  try { set.ts = await post('/api/tailscale', { on }); } catch (err) { toast('Could not save: ' + err.message); await setRefreshShare(); return; }
+  setPaint('share');
+  if (set.ts.state === 'on') toast('Shared on your tailnet');
+}
+
+async function setChange(e) {
+  const t = e.target;
+  const d = t.dataset;
+  if (d.pfpick) {
+    try { set.pf = await post('/api/profiles', { folder: d.pffolder, agent: d.pfpick, profile: t.value || null }); } catch (err) { toast('Could not save: ' + err.message); }
+    setPaint('agents');
+  } else if (d.notify) {
+    const next = { notify: Object.assign({}, appSettings.notify, { [d.notify]: t.checked }) };
+    try { appSettings = await post('/api/settings', next); } catch (err) { t.checked = !t.checked; toast('Could not save: ' + err.message); }
+  } else if ('terminal' in d) {
+    if (t.value === 'custom') return;
     // The first choice is the default, so picking it clears the setting.
-    const first = ag.terminals[0] && ag.terminals[0].id;
-    try { ag = await post('/api/agent-settings', { terminal: tsel.value === first ? null : tsel.value }); } catch (e) { toast('Could not save: ' + e.message); }
+    const first = set.ag.terminals[0] && set.ag.terminals[0].id;
+    try { set.ag = await post('/api/agent-settings', { terminal: t.value === first ? null : t.value }); } catch (err) { toast('Could not save: ' + err.message); }
+  } else if ('setcob' in d) {
+    try { set.cfg = await post('/api/app-config', { commentsOnBranch: t.value === 'auto' ? null : t.value === 'on' }); } catch (err) { toast('Could not save: ' + err.message); }
+  } else if (d.setconn) {
+    const a = set.setup.agents.find((x) => x.id === d.setconn);
+    const want = t.checked, label = a.name + (a.profile ? ' (' + a.profile + ')' : '');
+    set.busy = 'conn:' + a.id; setPaint('agents');
+    try {
+      const r = await post('/api/setup/agent', { id: a.id, connect: want });
+      set.setup = r.state;
+      let problem = '';
+      if (want) {
+        const c = ((await post('/api/setup/doctor', {}).catch(() => ({ checks: [] }))).checks || []).find((x) => x.id === a.id);
+        if (c && !c.ok) problem = c.problem;
+      }
+      toast(problem ? label + ': ' + problem : want ? 'Connected ' + label + (a.kind === 'codex' ? '. Run /hooks in Codex once to trust the hooks' : '. Restart its open sessions to load arteffect') : 'Disconnected ' + label);
+      checkHealth().then(setNav).catch(() => {});
+    } catch (err) { toast('Could not ' + (want ? 'connect ' : 'disconnect ') + label + ': ' + err.message); }
+    set.busy = null; setPaint('agents');
+  } else if ('setts' in d) {
+    await setShare(t.checked);
+  } else if (d.setexp) {
+    try { set.cfg = await post('/api/experiments', { id: d.setexp, on: t.checked }); } catch (err) { t.checked = !t.checked; toast('Could not save: ' + err.message); }
+    setNav();
+  }
+}
+
+// Agent defaults: the model and effort arteffect starts an agent with. Models come from the
+// agent itself (its signed-in providers), so they load after the dialog opens.
+const AD_NAMES = { opencode: 'OpenCode', 'claude-code': 'Claude Code', codex: 'Codex' };
+const adName = (key) => AD_NAMES[key] || key;
+function wireAgentDefaults(bg, key, ag) {
+  const mBox = bg.querySelector('[data-admodel="' + key + '"]');
+  const eBox = bg.querySelector('[data-adeffort="' + key + '"]');
+  if (!mBox || !eBox) return;
+  let cur = Object.assign({}, ag.defaults[key]);
+  let models = null; // null: loading; []: the agent didn't list any
+  let version = null; // the agent's major version, when it changes how effort works
+  const meta = bg.querySelector('[data-admeta="' + key + '"]');
+  const opt = (v, label, sel) => '<option value="' + esc(v) + '"' + (sel ? ' selected' : '') + '>' + esc(label) + '</option>';
+  const save = async (patch) => {
+    try {
+      const r = await post('/api/agent-settings', { defaults: Object.assign({ agent: key }, patch) });
+      cur = Object.assign({}, r.defaults[key]);
+      return true;
+    } catch (e) { toast('Could not save: ' + e.message); return false; }
   };
-  const wv = bg.querySelector('[data-wakevisible]');
-  if (wv) wv.onchange = async () => {
-    try { ag = await post('/api/agent-settings', { wakeVisible: wv.checked }); } catch (e) { wv.checked = !wv.checked; toast('Could not save: ' + e.message); }
+  // Efforts the chosen model offers; with the agent's own default model, any model's.
+  const efforts = () => {
+    if (!models) return [];
+    const m = cur.model && models.find((x) => x.id === cur.model);
+    if (m) return m.efforts;
+    const all = [];
+    for (const x of models) for (const e of x.efforts) if (!all.includes(e)) all.push(e);
+    return all;
   };
-  bg.querySelector('[data-tabs="' + prefs.tabs + '"]').focus();
+  const textInput = (box, field, ph) => {
+    box.innerHTML = '<input class="ad-inp" type="text" spellcheck="false" autocomplete="off" placeholder="' + ph + '" aria-label="' + (field === 'model' ? 'Model' : 'Effort') + '" value="' + esc(cur[field] || '') + '">';
+    const inp = box.firstChild;
+    inp.onchange = async () => { const v = inp.value.trim(); if (!(await save({ [field]: v || null }))) inp.value = cur[field] || ''; };
+  };
+  const paint = () => {
+    // OpenCode 2 takes the effort on the model (provider/model#effort); OpenCode 1 only on background wakes.
+    const onModel = key === 'opencode' && version >= 2;
+    const mmeta = bg.querySelector('[data-admodelmeta="' + key + '"]');
+    // OpenCode 2's window (Reconnect, visible wakes) takes no model: it opens on OpenCode's own default.
+    if (mmeta) mmeta.textContent = onModel ? 'Used when a comment wakes it in the background' : 'Used when a comment wakes it or you reconnect';
+    if (meta) meta.textContent = key !== 'opencode' || version === null ? 'How hard it thinks' : onModel ? 'Goes with the model, for background wakes.' : 'For background wakes. A reopened window keeps ' + adName(key) + '’s last pick.';
+    if (models && !models.length) {
+      textInput(mBox, 'model', 'provider/model');
+      textInput(eBox, 'effort', 'Default');
+      return;
+    }
+    const byProvider = {};
+    for (const m of models || []) (byProvider[m.provider] = byProvider[m.provider] || []).push(m);
+    const known = models && cur.model && models.some((m) => m.id === cur.model);
+    mBox.innerHTML = '<select class="sel ad-sel" aria-label="' + esc(adName(key)) + ' model">' +
+      opt('', 'Default', !cur.model) +
+      (cur.model && !known ? opt(cur.model, cur.model, true) : '') +
+      (models ? Object.keys(byProvider).map((p) => '<optgroup label="' + esc(p) + '">' + byProvider[p].map((m) => opt(m.id, m.name, m.id === cur.model)).join('') + '</optgroup>').join('') + opt('__other', 'Other…', false) : '<option disabled>Loading models…</option>') +
+      '</select>';
+    const ef = efforts();
+    if (models && onModel && !cur.model) {
+      eBox.innerHTML = '<select class="sel ad-sel" disabled aria-label="' + esc(adName(key)) + ' effort"><option>Pick a model first</option></select>';
+    } else if (models && !ef.length) {
+      // The agent doesn't say which efforts a model has: type one, as the agent names it.
+      textInput(eBox, 'effort', 'e.g. high');
+    } else eBox.innerHTML = '<select class="sel ad-sel" aria-label="' + esc(adName(key)) + ' effort">' +
+      opt('', 'Model default', !cur.effort) +
+      (cur.effort && !ef.includes(cur.effort) ? opt(cur.effort, cur.effort, true) : '') +
+      ef.map((e) => opt(e, e === 'xhigh' ? 'Extra high' : e.charAt(0).toUpperCase() + e.slice(1), e === cur.effort)).join('') +
+      '</select>';
+    const ms = mBox.firstChild, es = eBox.querySelector('select:not([disabled])');
+    ms.onchange = async () => {
+      // A model the agent didn't list, by its full name.
+      if (ms.value === '__other') { textInput(mBox, 'model', key === 'opencode' ? 'provider/model' : 'Model name'); mBox.firstChild.focus(); return; }
+      const patch = { model: ms.value || null };
+      // An effort the new model doesn't have would be ignored or refused; drop it.
+      const m = models && models.find((x) => x.id === ms.value);
+      if (cur.effort && m && m.efforts.length && !m.efforts.includes(cur.effort)) patch.effort = null;
+      await save(patch);
+      paint();
+    };
+    if (es) es.onchange = async () => { await save({ effort: es.value || null }); paint(); };
+  };
+  paint();
+  api('/api/agent-models/' + encodeURIComponent(key)).then((r) => { models = (r && r.models) || []; version = r && typeof r.version === 'number' ? r.version : null; }, () => { models = []; }).then(() => { if (mBox.isConnected) paint(); });
 }
 function closeSettings() { $('#modal').innerHTML = ''; }
 function relayout() {
@@ -1782,10 +2930,11 @@ function readOnly() { return !!state.version && state.version !== state.detail.v
 
 async function select(id, version, tab) {
   const from = state.current;
-  if (id !== state.current) { state.openThread = null; cv.pop = null; state.edit = null; state.pdf = null; state.onEx = null; if (cv.menu === 'agents') cv.menu = null; }
+  if (id !== state.current) { if (state.presenting) { state.presenting = false; document.body.classList.remove('presenting'); } state.deckAt = 0; state.openThread = null; cv.pop = null; state.edit = null; state.pdf = null; state.onEx = null; if (cv.menu === 'agents') cv.menu = null; }
+  if (id && id.startsWith('new:')) { const r = nxReqFor(id); if (r && r.exhibit) { id = r.exhibit.id; history.replaceState(null, '', '#/' + id); } }
   state.current = id;
   if (EMBED) { prefs.open = id ? [id] : []; if (id && $('#finder')) closeSettings(); }
-  else if (id && !prefs.open.includes(id)) {
+  else if (id && !id.startsWith('new:') && !prefs.open.includes(id)) {
     const at = prefs.open.indexOf(from);
     prefs.open.splice(at < 0 ? prefs.open.length : at + 1, 0, id);
     savePrefs();
@@ -1793,10 +2942,15 @@ async function select(id, version, tab) {
   state.version = version || null;
   state.tab = tab || 'preview';
   renderList();
+  // A newly opened exhibit's row scrolls into the sidebar's view (search can open one far down the list).
+  if (id && id !== from) { const r = document.querySelector('#list a[aria-current="true"]'); if (r) r.scrollIntoView({ block: 'nearest' }); }
   if (!id) { state.detail = null; toHost({ type: 'exhibit', id: null, name: null }); return renderEmpty(); }
+  if (nxPaint()) return;
   try {
+    const t = performance.now();
     state.detail = await api(detailUrl());
     toHost({ type: 'exhibit', id, name: state.detail.manifest.name });
+    state.fetched = { id, ms: performance.now() - t };
   } catch (e) {
     state.detail = null;
     toHost({ type: 'exhibit', id, name: null, missing: true });
@@ -1805,18 +2959,31 @@ async function select(id, version, tab) {
     return;
   }
   state.diffFor = state.version || state.detail.version;
+  // A finished exhibit asked for from here, opened for the first time: reveal it, and its dot goes.
+  const nr = nxReqFor(id);
+  if (nr && nr.done) { NX.revealed.add(id); post('/api/new/' + nr.key + '/seen', {}).then((o) => nxTake(o.requests || [])).catch(() => {}); }
   render();
+  nxReveal();
   loadExAgents();
+}
+
+/** Settings for someone who finished setup; the onboarding only for someone who hasn't. */
+async function openSetup(page) {
+  let s = null;
+  try { s = await api('/api/setup'); } catch {}
+  if (s && !s.onboarded) openOnboarding(page === 'agents' ? 2 : 1, s, true);
+  else openSettings(page);
 }
 
 function renderEmpty() {
   paintTabs();
   writeHash();
+  if (nxEmpty()) return;
   $('#main').innerHTML = '<div class="card">' + (state.exhibits.length
     ? (EMBED ? '<div class="empty"><h2>Pick an exhibit</h2><p>Choose what this pane shows.</p><button class="ob-btn2" type="button" data-emptypick>Choose an exhibit</button></div>' : '<div class="empty"><h2>Pick an exhibit</h2><p>Choose one from the list to see it, its history and its comments.</p></div>')
     : '<div class="empty"><h2>No exhibits yet</h2><p>Ask a connected agent to make something, like "make an exhibit that explains this repo". It shows up here as soon as it exists.</p><button class="ob-btn2" type="button" data-emptysetup>Connect agents</button></div>') + '</div>';
   const b = $('#main [data-emptysetup]');
-  if (b) b.onclick = () => openOnboarding(2, null, true);
+  if (b) b.onclick = () => openSetup('agents');
   const pk = $('#main [data-emptypick]');
   if (pk) pk.onclick = () => togglePicker(true);
 }
@@ -1855,6 +3022,10 @@ function frameQuery() {
   if (t === 'markdown' && v.md === 'source') q.set('view', 'source');
   if (t === 'data' && v.data === 'raw') q.set('view', 'raw');
   if ((t === 'mermaid' || t === 'react') && v.md === 'source') q.set('view', 'source');
+  if (t === 'slides') {
+    if (v.deck === 'source') q.set('view', 'source');
+    else { q.set('deck', state.presenting ? 'present' : v.deck); if (state.pdf && state.pdf.current > 1) q.set('slide', String(state.pdf.current)); }
+  }
   if (isPicture()) q.set('bg', pictureBg());
   if (t === 'cad') { if (codeShown()) q.set('view', 'source'); q.set('shade', v.shade); q.set('bg', v.cbg); }
   return '?' + q;
@@ -1885,9 +3056,41 @@ function pictureBg() {
 function mermaidSource() { return state.detail.manifest.type === 'mermaid' && state.view.md === 'source'; }
 /** A Picture on its zoomable stage (not its source). */
 function isPicture() { return kindOf(state.detail.manifest) === 'picture' && !mermaidSource(); }
+/** A deck shown as slides (not its source). */
+function isDeck() { return !!state.detail && state.detail.manifest.type === 'slides' && state.view.deck !== 'source'; }
+/** Presents a deck: the frame fills the window (full screen where the browser allows) and shows one slide on black. */
+function setPresenting(on) {
+  if (!isDeck() || state.presenting === on) return;
+  state.presenting = on;
+  document.body.classList.toggle('presenting', on);
+  if (on) {
+    const el = document.documentElement;
+    try { const p = el.requestFullscreen && el.requestFullscreen(); if (p && p.catch) p.catch(() => {}); } catch {}
+  } else if (document.fullscreenElement) {
+    try { document.exitFullscreen(); } catch {}
+  }
+  toFrame({ type: 'deck', mode: on ? 'present' : state.view.deck });
+  const f = $('#frame');
+  if (f) f.focus();
+}
+document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && state.presenting) setPresenting(false); });
+/** Open comments per slide, for the deck's filmstrip and grid. */
+function deckCounts() {
+  const c = {};
+  for (const t of state.detail.comments || []) if (t.status === 'open' && t.anchor && t.anchor.page && /^[0-9]+$/.test(t.anchor.page)) c[t.anchor.page] = (c[t.anchor.page] || 0) + 1;
+  return c;
+}
 /** Pages (and any source view) sit on a sheet that scrolls; pictures, 3D and boards fill the card. */
+/** A Markdown deck shown as slides, where the pencil edits text on the slide itself. */
+function deckText() {
+  return isDeck() && /[.](md|markdown)$/i.test(state.detail.manifest.entry);
+}
+/** A deck showing its slides.md / slides.html text. */
+function deckSource() {
+  return !!state.detail && state.detail.manifest.type === 'slides' && state.view.deck === 'source';
+}
 function onSheet() {
-  return kindOf(state.detail.manifest) === 'page' || mermaidSource() || codeShown();
+  return kindOf(state.detail.manifest) === 'page' || mermaidSource() || codeShown() || deckSource();
 }
 // 1, top left: which version (and which page of a canvas).
 function whereHtml() {
@@ -1896,7 +3099,7 @@ function whereHtml() {
   const when = v.h ? agoLong(v.h.date) + (whoMade(v.h) ? ' by ' + whoMade(v.h) : '') : '';
   let out = '<div class="menuwrap"><button class="vm" data-menu="versions" aria-haspopup="menu" aria-expanded="false" aria-label="' + esc(v.label + (when ? ', ' + when : '') + '. Versions and history') + '">' + J.clock + '<b>' + esc(v.label) + '</b>' + (readOnly() ? '<span class="old">Old</span>' : '') + '<span class="chev">' + J.chev + '</span></button><div id="versionsmenu"></div></div>';
   if (state.tab !== 'history') out += liveHtml();
-  if (state.detail.manifest.type === 'pdf' && state.tab !== 'history') out += SEP + '<span id="pdfpages" class="pdfp">' + pdfPagesHtml() + '</span>';
+  if ((state.detail.manifest.type === 'pdf' || (isDeck() && state.view.deck === 'slide')) && state.tab !== 'history') out += SEP + '<span id="pdfpages" class="pdfp">' + pdfPagesHtml() + '</span>';
   if (isCanvas() && state.tab !== 'history' && state.detail.canvas.pages.length > 1) out += SEP + '<div class="menuwrap"><button class="vm" data-menu="pages" aria-haspopup="menu" aria-expanded="false"><span id="pagename"></span><span class="pc" id="pagecount"></span><span class="chev">' + J.chev + '</span></button><div id="pagesmenu"></div></div>';
   return out;
 }
@@ -1934,9 +3137,10 @@ async function requestRefresh(b) {
 function pdfPagesHtml() {
   const p = state.pdf;
   if (!p || p.count < 2) return '';
-  return ibtn(J.prev, 'Previous page', '', 'data-pg="-1"' + (p.current <= 1 ? ' disabled' : '')) +
+  const what = isDeck() ? 'slide' : 'page';
+  return ibtn(J.prev, 'Previous ' + what, isDeck() ? '←' : '', 'data-pg="-1"' + (p.current <= 1 ? ' disabled' : '')) +
     '<span class="lbl" style="font-variant-numeric:tabular-nums">' + p.current + ' of ' + p.count + '</span>' +
-    ibtn(J.next, 'Next page', '', 'data-pg="1"' + (p.current >= p.count ? ' disabled' : ''));
+    ibtn(J.next, 'Next ' + what, isDeck() ? '→' : '', 'data-pg="1"' + (p.current >= p.count ? ' disabled' : ''));
 }
 function paintPdfPages() {
   const el = $('#pdfpages');
@@ -1954,6 +3158,7 @@ function showHtml() {
   if (t === 'markdown') return segHtml('md', 'Show', [['rendered', 'Rendered'], ['source', 'Source']]);
   if (t === 'data') return segHtml('data', 'Show', [['table', 'Table'], ['raw', 'Raw']]);
   if (t === 'mermaid') return segHtml('md', 'Show', [['rendered', 'Diagram'], ['source', 'Source']]);
+  if (t === 'slides') return segHtml('deck', 'Show', [['slide', 'Slide'], ['grid', 'Grid']].concat(caps().source ? [['source', 'Source']] : []));
   if (t === 'cad' && state.detail.manifest.source) return segHtml('cad', 'Show', [['model', 'Model'], ['code', 'Code']]);
   return '';
 }
@@ -1961,7 +3166,8 @@ function showHtml() {
 function talkHtml() {
   const n = openCount(), fresh = newCount();
   const cnt = fresh ? '<span class="n new">' + fresh + ' new</span>' : '<span class="n"' + (n ? '' : ' hidden') + '>' + n + '</span>';
-  return agentsChipHtml() + '<button class="tb cbtn tip-end" data-tab="comments" aria-label="Comments, ' + n + ' open" data-tip="' + esc(agentTitle()) + '">' + J.commentSm + '<span class="lbl">Comments</span>' + cnt + '<span class="dot' + (agentName() ? ' on' : '') + '" aria-hidden="true"></span></button>' + SEP +
+  const pres = isDeck() && state.tab !== 'history' && !state.edit ? '<button class="tb present" data-present aria-label="Present" data-tip="Full screen">' + J.present + '<span>Present</span></button>' + SEP : '';
+  return pres + agentsChipHtml() + '<button class="tb cbtn tip-end" data-tab="comments" aria-label="Comments, ' + n + ' open" data-tip="Comments">' + J.commentSm + cnt + '</button>' + SEP +
     '<div class="menuwrap"><button class="ib tip-end" data-menu="more" aria-haspopup="menu" aria-expanded="false" aria-label="More" data-tip="More">' + J.more + '</button><div id="moremenu"></div></div>';
 }
 // 5, bottom right: how close, on what background. Documents scroll instead.
@@ -1982,11 +3188,11 @@ function viewHtml() {
 // 4, bottom center: the dock. The pointer modes this type has, in a fixed order.
 function modes() {
   const t = state.detail.manifest.type;
-  if (t === 'canvas') return [['select', J.pointer, 'Select and move', 'V'], ['play', J.hand, 'Interact: click through like a prototype', 'P'], ['comment', J.comment, 'Comment', 'C']];
+  if (t === 'canvas') return [['select', J.pointer, 'Select and move', 'V'], ['play', J.click, 'Interact: click through like a prototype', 'P'], ['comment', J.comment, 'Comment', 'C']];
   const model = t === 'cad' && !codeShown();
   const p = isPicture() ? [J.hand, 'Pan'] : model ? [J.orbit, 'Orbit'] : [J.pointer, 'Pointer'];
   const out = [['pointer', p[0], p[1], 'V'], ['comment', J.comment, model ? 'Comment on a face or edge' : codeShown() ? 'Comment on a line' : 'Comment', 'C']];
-  if (caps().handEdit) out.push(['edit', J.pencil, state.detail.manifest.type === 'data' && state.view.data !== 'raw' ? 'Edit table' : 'Edit source', 'E']);
+  if (caps().handEdit) out.push(['edit', J.pencil, state.detail.manifest.type === 'data' && state.view.data !== 'raw' ? 'Edit table' : deckText() ? 'Edit text' : 'Edit source', 'E']);
   return out;
 }
 function activeMode() { return isCanvas() ? cv.tool : state.picking ? 'comment' : 'pointer'; }
@@ -2009,8 +3215,6 @@ function editDockHtml() {
 }
 /** Moves the dock's thumb to the active mode in place, so it glides. */
 function paintDock() {
-  const isles = $('#isles');
-  if (isles) isles.classList.toggle('commenting', activeMode() === 'comment' && !readOnly() && !state.edit && state.tab !== 'history');
   const dock = document.querySelector('#isles .dock:not(.bar)');
   if (!dock) return;
   const a = activeMode();
@@ -2021,6 +3225,8 @@ function paintDock() {
   th.style.transform = 'translateX(' + Math.max(i, 0) * 38 + 'px)';
   th.style.opacity = i < 0 ? '0' : '';
   th.classList.toggle('c', a === 'comment');
+  const play = dock.querySelector('[data-mode="play"]');
+  if (play) play.classList.toggle('part', isCanvas() && cv.tool !== 'play' && !!cv.live);
 }
 function setMode(m) {
   if (isCanvas()) return setTool(m);
@@ -2031,10 +3237,9 @@ function setMode(m) {
 function barHtml() {
   const isle = (cls, inner, label) => inner ? '<div class="isl ' + cls + '" role="toolbar" aria-label="' + label + '">' + inner + '</div>' : '';
   const fb = state.tab === 'comments';
-  const commenting = activeMode() === 'comment' && !readOnly() && !state.edit && state.tab !== 'history';
-  return '<div class="isles cv-ui' + (fb ? ' fbon' : '') + (commenting ? ' commenting' : '') + '" id="isles">' +
+  return '<div class="isles cv-ui' + (fb ? ' fbon' : '') + '" id="isles">' +
     isle('tl', whereHtml(), 'Version') + isle('tc', showHtml(), 'Show') + (fb ? '' : isle('tr' + (state.edit ? ' dim' : ''), talkHtml(), 'Comments')) + isle('br', viewHtml(), 'View') +
-    '<div class="hint" aria-hidden="true"><i></i>' + (isCanvas() ? 'Click a board to comment' : 'Click anything to comment') + '<kbd>Esc</kbd></div>' + dockHtml() + '</div>';
+    dockHtml() + '</div>';
 }
 /** Agent replies in open threads that came in since you last had the comments open. */
 let seen = {};
@@ -2057,6 +3262,11 @@ async function startEdit() {
   try { src = await api('/api/exhibits/' + encodeURIComponent(state.current) + '/source'); } catch (err) { return toast('Could not open the source: ' + err.message); }
   setPicking(false);
   state.edit = { text: src.content, orig: src.content, base: src.version, conflict: null, saving: false, discard: false };
+  // A Markdown deck is edited on its slides: typed changes are written back into slides.md.
+  if (deckText()) {
+    Object.assign(state.edit, { slides: true, edits: {} });
+    if (state.view.deck === 'grid') state.view.deck = 'slide';
+  }
   // A data exhibit that reads as a table is edited cell by cell (unless Raw is shown).
   if (src.table && state.view.data !== 'raw') {
     const rows = tableEditRows(src.table);
@@ -2081,7 +3291,9 @@ async function saveEdit(force) {
   e.saving = true;
   repaintBar();
   const baseVersion = force ? e.conflict.latest : e.base;
-  const r = e.rows
+  const r = e.slides
+    ? await fetch('/api/exhibits/' + encodeURIComponent(state.current) + '/slide-text', { method: 'POST', headers: { 'content-type': 'application/json', 'x-arteffect': '1' }, body: JSON.stringify({ edits: Object.values(e.edits).filter((x) => x.text !== x.old), baseVersion }) })
+    : e.rows
     ? await fetch('/api/exhibits/' + encodeURIComponent(state.current) + '/table', { method: 'POST', headers: { 'content-type': 'application/json', 'x-arteffect': '1' }, body: JSON.stringify({ rows: e.rows, baseVersion }) })
     : await fetch('/api/exhibits/' + encodeURIComponent(state.current) + '/source', { method: 'POST', headers: { 'content-type': 'application/json', 'x-arteffect': '1' }, body: JSON.stringify({ content: e.text, baseVersion }) });
   const out = await r.json().catch(() => ({}));
@@ -2095,7 +3307,7 @@ async function saveEdit(force) {
 }
 /** Rows of a table being edited: each remembers which row of the file it came from. */
 function tableEditRows(t) { return t.rows.map((cells, i) => ({ from: i, cells: t.head.map((_, c) => cells[c] == null ? '' : String(cells[c])) })); }
-function editDirty(e) { return e.rows ? JSON.stringify(e.rows) !== e.orig : e.text !== e.orig; }
+function editDirty(e) { return e.slides ? Object.values(e.edits).some((x) => x.text !== x.old) : e.rows ? JSON.stringify(e.rows) !== e.orig : e.text !== e.orig; }
 function gridHtml() {
   const e = state.edit;
   const th = e.head.map((h) => '<th scope="col">' + esc(h) + '</th>').join('');
@@ -2150,6 +3362,7 @@ function wireGrid() {
 }
 function wireEditor() {
   if (state.edit && state.edit.rows) return wireGrid();
+  if (state.edit && state.edit.slides) return;
   const ta = $('#src');
   if (!ta || !state.edit) return;
   ta.value = state.edit.text;
@@ -2198,6 +3411,7 @@ function wireBar() {
   bar.querySelectorAll('[data-tool]').forEach((b) => (b.onclick = () => setTool(b.dataset.tool)));
   bar.querySelectorAll('[data-opt]').forEach((b) => (b.onclick = () => setView(b.dataset.opt, b.dataset.val)));
   bar.querySelectorAll('[data-refresh]').forEach((b) => (b.onclick = () => requestRefresh(b)));
+  bar.querySelectorAll('[data-present]').forEach((b) => (b.onclick = () => setPresenting(true)));
   bar.querySelectorAll('[data-reload]').forEach((b) => (b.onclick = () => { const f = $('#frame'); if (f) f.src = f.src; }));
   bar.querySelectorAll('[data-fit]').forEach((b) => (b.onclick = () => toFrame({ type: 'cad', fit: true })));
   bar.querySelectorAll('[data-edit]').forEach((b) => (b.onclick = startEdit));
@@ -2205,6 +3419,7 @@ function wireBar() {
   bar.querySelectorAll('[data-edkeep]').forEach((b) => (b.onclick = () => saveEdit(true)));
   bar.querySelectorAll('[data-edtheirs]').forEach((b) => (b.onclick = () => {
     const e = state.edit;
+    if (e.slides) { state.edit = null; refresh([]).then(render); return; }
     if (e.rows && e.conflict.table) { e.head = e.conflict.table.head; e.rows = tableEditRows(e.conflict.table); e.orig = JSON.stringify(e.rows); }
     else { e.rows = null; e.text = e.orig = e.conflict.content; }
     e.base = e.conflict.latest; e.conflict = null; render();
@@ -2230,6 +3445,11 @@ function setView(key, val) {
   if ((key === 'shade' || key === 'cbg') && state.detail.manifest.type === 'cad' && !codeShown()) {
     document.querySelectorAll('[data-opt="' + key + '"]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.val === val)));
     return toFrame({ type: 'cad', shade: state.view.shade, bg: state.view.cbg });
+  }
+  if (key === 'deck' && val !== 'source' && state.detail.manifest.type === 'slides' && $('#frame') && !/view=source/.test($('#frame').src)) {
+    if (state.tab !== 'preview') return render();
+    toFrame({ type: 'deck', mode: val });
+    return repaintBar();
   }
   if (key !== 'width') return render();
   document.querySelectorAll('[data-opt="width"]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.val === val)));
@@ -2260,6 +3480,8 @@ function render() {
     $('#main').innerHTML = '<div class="card">' +
       '<div class="body' + (state.tab === 'history' ? ' hist' : '') + (state.tab === 'comments' ? ' fbon' : '') + '" id="body">' + (state.tab === 'history'
         ? '<ul class="versions" id="versions"></ul><div class="diffpane" id="diffpane"></div>'
+        : state.edit && state.edit.slides
+        ? '<div class="stage w-desktop"><iframe class="page" id="frame" title="' + esc(m.name) + '" sandbox="allow-scripts allow-popups allow-forms" src="' + frameSrc() + frameQuery() + '&textedit=1"></iframe></div>'
         : state.edit && state.edit.rows
         ? '<div class="editor"><div class="grid" id="grid">' + gridHtml() + '</div></div>'
         : state.edit
@@ -2288,9 +3510,16 @@ function setPicking(on) {
   syncInspect();
 }
 function closePick() {
+  const had = state.pick;
   state.pick = null;
+  const f = $('#frame');
+  if (had && had.anchor && had.anchor.region && f && f.contentWindow) f.contentWindow.postMessage({ arteffect: 1, type: 'unpick' }, '*');
   const host = $('#ppop');
   if (host) host.innerHTML = '';
+}
+function focusRegion(rg) {
+  const f = $('#frame');
+  if (f && f.contentWindow) f.contentWindow.postMessage({ arteffect: 1, type: 'focus', region: rg }, '*');
 }
 function paintPick() {
   const host = $('#ppop');
@@ -2298,8 +3527,10 @@ function paintPick() {
   if (!host || !frame || !state.pick) return;
   const body = $('#body').getBoundingClientRect();
   const r = frame.getBoundingClientRect();
-  const x = r.left - body.left + state.pick.anchor.x * r.width;
-  const y = r.top - body.top + state.pick.anchor.y * r.height;
+  // A pin or box on an image or PDF says where on screen it was made; other picks are at their anchor.
+  const at = state.pick.at || state.pick.anchor;
+  const x = r.left - body.left + at.x * r.width;
+  const y = r.top - body.top + at.y * r.height;
   host.innerHTML = '<div class="cv-pop pv-pop" role="dialog" aria-label="Comment">' + sayHtml('pick', 'Add a comment') + '</div>';
   const pop = host.firstChild;
   pop.style.left = Math.max(8, Math.min(body.width - 272, x + 12)) + 'px';
@@ -2466,7 +3697,7 @@ function boardName(id) {
 }
 function threadMeta(t) {
   const last = t.messages[t.messages.length - 1];
-  const where = t.anchor && t.anchor.artboard ? boardName(t.anchor.artboard) : t.anchor && t.anchor.model ? modelPlace(t.anchor.model) : '';
+  const where = t.anchor && t.anchor.at ? (t.anchor.near ? 'Near ' + boardName(t.anchor.near) : 'On the canvas') : t.anchor && t.anchor.artboard ? boardName(t.anchor.artboard) : t.anchor && t.anchor.model ? modelPlace(t.anchor.model) : t.anchor && t.anchor.region ? regionPlace(t.anchor.region) : t.anchor && t.anchor.page && state.detail.manifest.type === 'slides' ? 'Slide ' + t.anchor.page : '';
   const replies = t.messages.length - 1;
   const who = replies ? replies + (replies === 1 ? ' reply' : ' replies') + ' · ' + ago(last.at) : ago(t.messages[0].at);
   return [where, who].filter(Boolean).map(esc).join(' · ');
@@ -2498,9 +3729,22 @@ function progressRow(t) {
   const note = p.state === 'working' && p.note ? '<span class="pg-note">' + esc(p.note) + '</span>' : '';
   return '<div class="pg ' + p.state + '" role="status">' + av + '<div class="pgb"><span class="st">' + esc(p.state === 'waiting' ? waitingWord(p) : progressWord(p.state)) + '</span>' + note + '</div></div>';
 }
-/** Agent replies the person unfolded, by thread id + message index. */
+/** The progress row, plus the plan's count and Stop while an agent is drafting new artboards for this comment. */
+function planRow(t) {
+  const pl = isCanvas() ? lastPlanFor(t.id) : null;
+  if (pl && pl.status === 'stopped' && !(t.progress && t.progress.at && t.progress.at > pl.updatedAt)) {
+    const kept = pl.frames.filter((f) => f.status === 'ready').length;
+    return '<div class="pg" role="status">' + avatarHtml({ kind: 'agent', name: pl.agent }) + '<div class="pgb"><span class="st">Stopped</span><span class="pg-note">Kept ' + kept + ' of ' + pl.frames.length + '</span></div>' + (readOnly() ? '' : '<button class="pf-x" type="button" data-resumeplan="' + esc(pl.id) + '">Undo</button>') + '</div>';
+  }
+  if (!pl || pl.status !== 'open') return progressRow(t);
+  const s = planStatus(pl);
+  const stop = readOnly() ? '' : '<button class="pf-x" type="button" data-stopplan="' + esc(pl.id) + '">Stop</button>';
+  return '<div class="pg working" role="status">' + avatarHtml({ kind: 'agent', name: pl.agent }) + '<div class="pgb"><span class="st">' + esc(s.text) + '</span>' + (pl.summary ? '<span class="pg-note">' + esc(pl.summary) + '</span>' : '') + '</div>' + stop + '</div>';
+}
+/** Long comments the person unfolded, by thread id + message index. */
 const unfolded = new Set();
-function isLong(m) { return m.author.kind === 'agent' && (m.body.length > 280 || m.body.split('\\n').length > 6); }
+/** Any long comment folds, a person's or an agent's, and always with Show more. */
+function isLong(m) { return m.body.length > 280 || m.body.split('\\n').length > 6; }
 function msgsHtml(t, from, arriveFrom) {
   return t.messages.slice(from).map((m, j) => {
     const i = from + j, prev = t.messages[i - 1];
@@ -2593,7 +3837,14 @@ function paintFilter() {
 function openThread(id) {
   const t = state.detail.comments.find((x) => x.id === id);
   if (!t) return;
-  if (!isCanvas()) { state.openThread = state.openThread === id ? null : id; return paintFeedback(); }
+  if (!isCanvas()) {
+    state.openThread = state.openThread === id ? null : id;
+    if (state.openThread && isDeck() && t.anchor && /^[0-9]+$/.test(t.anchor.page || '')) toFrame({ type: 'deck', page: Number(t.anchor.page) });
+    paintFeedback();
+    // A comment on an image or PDF page zooms the picture to the spot it points at.
+    if (state.openThread && t.anchor && t.anchor.region) focusRegion(t.anchor.region);
+    return;
+  }
   if (state.fbShow === 'done') {
     // Expand in the list; its pin shows faintly on the page while it is open.
     state.openThread = state.openThread === id ? null : id;
@@ -2724,7 +3975,7 @@ async function say(id, text) {
   const base = '/api/exhibits/' + encodeURIComponent(state.current) + '/comments';
   try {
     if (id === 'pick') {
-      const out = await post(base, type ? { body, anchor: state.pick.anchor, type } : { body, anchor: state.pick.anchor });
+      const out = await post(base, Object.assign({ body, anchor: state.pick.anchor }, type ? { type } : {}, state.pick.snapshot ? { snapshot: state.pick.snapshot } : {}));
       state.openThread = out.thread.id;
       closePick();
       setPicking(false);
@@ -2763,28 +4014,61 @@ async function setStatus(id, status) {
 }
 
 // ---- canvas -------------------------------------------------------------------
-const cv = { id: null, page: null, z: 1, tx: 0, ty: 0, tool: 'select', fitted: {}, act: null, space: false, sel: null, live: null, pop: null, menu: null };
+const cv = { id: null, page: null, z: 1, tx: 0, ty: 0, tool: 'select', fitted: {}, act: null, stale: false, space: false, sel: null, live: null, pop: null, menu: null, located: {}, asked: {}, plans: {}, ctl: {}, inter: {}, ctlMenu: null, focus: null };
+/** Where a pin sits on its artboard: its stored point, else where its element was found in the board (see locatePins). */
+function pinAt(a) {
+  if (typeof a.x === 'number' && typeof a.y === 'number') return { x: a.x, y: a.y };
+  const l = a.element && a.artboard && (cv.located[state.current + '|' + a.artboard] || {})[a.element.selector];
+  return l || { x: 0, y: 0 };
+}
+/**
+ * Comments pinned to an element without a point (an agent's \`comment add --selector\`): asks each
+ * board's frame where its elements are, once per frame load. Answers come back as "located".
+ */
+function locatePins() {
+  const world = $('#world');
+  if (!world || !state.detail || !state.detail.comments) return;
+  const want = {};
+  for (const t of state.detail.comments) {
+    const a = t.anchor || {};
+    if (!a.artboard || !a.element || !a.element.selector || (typeof a.x === 'number' && typeof a.y === 'number')) continue;
+    const key = state.current + '|' + a.artboard;
+    if ((cv.located[key] || {})[a.element.selector]) continue;
+    const asked = cv.asked[key] || (cv.asked[key] = {});
+    if (asked[a.element.selector]) continue;
+    asked[a.element.selector] = true;
+    (want[a.artboard] = want[a.artboard] || []).push(a.element.selector);
+  }
+  for (const [board, selectors] of Object.entries(want)) {
+    const f = world.querySelector('[data-board="' + CSS.escape(board) + '"] iframe');
+    if (f && f.contentWindow) f.contentWindow.postMessage({ arteffect: 1, type: 'locate', selectors }, '*');
+  }
+}
 
 function currentPage() {
   const pages = state.detail.canvas.pages;
   return pages.find((p) => p.id === cv.page) || pages[0];
 }
 function canvasHtml() {
-  return '<div class="cv tool-' + cv.tool + '" id="cv" tabindex="0" aria-label="Canvas"><div class="cv-world" id="world"></div>' +
+  return '<div class="cv tool-' + cv.tool + '" id="cv" tabindex="0" aria-label="Canvas"><div class="cv-world" id="world"><div class="wpins" id="wpins"></div></div>' +
     '<div id="pop"></div>' + barHtml() + (state.tab === 'comments' ? fbHtml() : '') + '</div>';
 }
 
 function mountCanvas() {
   const el = $('#cv');
-  if (cv.id !== state.current) { cv.id = state.current; cv.page = null; cv.fitted = {}; cv.sel = null; cv.live = null; cv.pop = null; }
-  if (!state.detail.canvas.pages.some((p) => p.id === cv.page)) cv.page = state.detail.canvas.pages[0].id;
+  if (cv.id !== state.current) { cv.id = state.current; cv.page = (prefs.lastPage || {})[state.current] || null; cv.fitted = {}; cv.sel = null; cv.live = null; cv.pop = null; cv.plans = {}; cv.ctl = {}; cv.inter = {}; cv.ctlMenu = null; cv.focus = null; }
+  cv.page = pickPage(state.detail.canvas.pages, cv.page);
   cv.menu = null;
   el.addEventListener('wheel', onWheel, { passive: false });
   el.addEventListener('pointerdown', onDown);
   el.addEventListener('pointermove', onMove);
   el.addEventListener('pointerup', onUp);
   el.addEventListener('pointercancel', onUp);
+  el.addEventListener('pointerleave', () => { clearHovers(null); paintSlot(null); });
+  // Moving straight from empty space into a board's frame sends the canvas no more moves.
+  el.addEventListener('pointerover', (e) => { if (e.target.tagName === 'IFRAME') paintSlot(null); });
   el.addEventListener('dblclick', onDouble);
+  $('#world').addEventListener('click', onToolsClick);
   paintCanvas();
   paintMenus();
   if (state.tab === 'comments') paintFeedback();
@@ -2807,9 +4091,11 @@ function paintMenus() {
     const boards = canvas ? currentPage().artboards : [];
     mm.innerHTML = cv.menu === 'more' ? '<div class="menu r exp" role="menu"><a role="menuitem" href="' + frameSrc() + '" target="_blank" rel="noopener" data-openext><span>' + (APP ? 'Open in your browser' : 'Open in a new tab') + '</span></a>' +
       (canvas ? '<div class="msep"></div><div class="mhead">Export PNG</div><button role="menuitem" data-export=""><span>All boards on this page</span><span class="k">⇧' + MOD + 'E</span></button>' +
-        boards.map((b) => '<button role="menuitem" data-export="' + esc(b.id) + '"' + (cv.sel === b.id ? ' aria-checked="true"' : '') + '><span>' + esc(b.name) + '</span><span class="k">' + b.width + '×' + b.height + '</span></button>').join('') : '') + '</div>' : '';
+        boards.map((b) => '<button role="menuitem" data-export="' + esc(b.id) + '"' + (cv.sel === b.id ? ' aria-checked="true"' : '') + '><span>' + esc(b.name) + '</span><span class="k">' + b.width + '×' + b.height + '</span></button>').join('') : '') +
+      (state.detail.manifest.type === 'slides' ? '<div class="msep"></div><button role="menuitem" data-exportpdf><span>Export PDF</span><span class="k">1 page per slide</span></button>' : '') + '</div>' : '';
     mm.querySelectorAll('[data-openext]').forEach((a) => (a.onclick = () => { cv.menu = null; paintMenus(); }));
     mm.querySelectorAll('[data-export]').forEach((b) => (b.onclick = () => { cv.menu = null; paintMenus(); exportPng(b.dataset.export || undefined); }));
+    mm.querySelectorAll('[data-exportpdf]').forEach((b) => (b.onclick = () => { cv.menu = null; paintMenus(); exportPdf(); }));
   }
   const am = $('#agentsmenu');
   if (am) {
@@ -2817,6 +4103,9 @@ function paintMenus() {
     am.querySelectorAll('[data-reconnect]').forEach((b) => (b.onclick = () => reconnectAgent(b, b.hasAttribute('data-fresh'))));
     am.querySelectorAll('[data-watch]').forEach((b) => (b.onclick = () => toggleWatch()));
     am.querySelectorAll('[data-sess]').forEach((b) => (b.onclick = (e) => { e.stopPropagation(); sessionAction(b); }));
+    am.querySelectorAll('[data-copyline]').forEach((b) => (b.onclick = (e) => { e.stopPropagation(); copyText(b.dataset.copyline, b.dataset.copywhat === 'prompt' ? 'Copied. Paste it into any agent' : undefined); }));
+    am.querySelectorAll('[data-start]').forEach((b) => (b.onclick = (e) => { e.stopPropagation(); startAgent(b); }));
+    am.querySelectorAll('[data-setagents]').forEach((b) => (b.onclick = () => { cv.menu = null; paintMenus(); openSettings('agents'); }));
     am.querySelectorAll('[data-ownermenu]').forEach((b) => (b.onclick = (e) => { e.stopPropagation(); cv.ownerOpen = !cv.ownerOpen; paintMenus(); }));
     am.querySelectorAll('[data-owner]').forEach((b) => (b.onclick = (e) => { e.stopPropagation(); pickOwner(b.dataset.owner); }));
   }
@@ -2861,6 +4150,20 @@ async function exportPng(board) {
     exporting = false;
   }
 }
+/** Saves a deck as a PDF in Downloads, one page per slide. */
+async function exportPdf() {
+  if (exporting) return toast('Already exporting');
+  exporting = true;
+  toast('Exporting ' + state.detail.manifest.name + '…');
+  try {
+    const out = await post('/api/exhibits/' + encodeURIComponent(state.current) + '/export', { version: state.detail.shownVersion || state.detail.version });
+    toast('Saved to ' + out.file);
+  } catch (e) {
+    toast('Could not export: ' + e.message);
+  } finally {
+    exporting = false;
+  }
+}
 function zoomCmd(k) {
   const el = $('#cv');
   if (!el) return;
@@ -2875,6 +4178,7 @@ function paintCanvas() {
   if (!el || !state.detail.canvas) return;
   const world = $('#world');
   const page = currentPage();
+  rememberPage(page.id);
   const keep = new Set();
   const base = state.contentOrigin + '/a/' + encodeURIComponent(state.current) + '/' + (state.detail.shownVersion || state.detail.version) + '/';
   for (const b of page.artboards) {
@@ -2884,7 +4188,7 @@ function paintCanvas() {
       node = document.createElement('div');
       node.className = 'ab';
       node.dataset.board = b.id;
-      node.innerHTML = '<div class="ab-label"></div><div class="ab-body"><iframe sandbox="allow-scripts allow-popups allow-forms"></iframe><div class="ab-hit"></div></div><div class="hl"></div><div class="pins"></div>';
+      node.innerHTML = '<div class="ab-label"></div><div class="ab-tools cv-ui" role="toolbar" aria-label="Board controls"></div><div class="ab-body"><iframe sandbox="allow-scripts allow-popups allow-forms"></iframe><div class="ab-hit"></div></div><div class="hl"></div><div class="pins"></div>';
       world.appendChild(node);
     }
     const src = base + b.file.split('/').map(encodeURIComponent).join('/') + '?inspect=1' + (b.mode === 'static' ? '&static=1' : '');
@@ -2892,39 +4196,676 @@ function paintCanvas() {
     // Keep a board's page when only the layout changed (a move saves a new version, but the
     // board's files are the same), so moving one board doesn't reload every other one.
     const same = frame.dataset.file === b.file && frame.dataset.key && frame.dataset.key === state.detail.boardsKey;
-    if (frame.dataset.src !== src && !same) { frame.dataset.src = src; frame.src = src; }
+    // The frame loads when its turn comes (see loadFrames), not here.
+    if (frame.dataset.src !== src && !same) { frame.dataset.src = src; perfMark(frame, 'queued'); }
     frame.dataset.file = b.file;
     frame.dataset.key = state.detail.boardsKey || '';
     frame.title = b.name;
     if (!(cv.act && cv.act.kind === 'drag' && cv.act.board === b.id)) { node.style.left = b.x + 'px'; node.style.top = b.y + 'px'; }
     node.style.width = b.width + 'px';
     node.style.height = b.height + 'px';
-    node.querySelector('.ab-label').textContent = b.name;
     node.classList.toggle('sel', cv.sel === b.id && cv.live !== b.id);
     node.classList.toggle('live', cv.live === b.id);
     node.classList.toggle('static', b.mode === 'static');
+    node.classList.toggle('inert', !isInteractive(b));
+    node.classList.toggle('focus', !!cv.focus && cv.focus.board === b.id);
+    // Interactive boards say so by their name, at rest too.
+    node.querySelector('.ab-label').innerHTML = (!isInteractive(b) ? '' : '<span class="ab-lv" title="Interactive: press Interact or double-click to use it">' + CTL_ICON.click + '</span>') + esc(b.name);
+    paintTools(node, b);
   }
   world.querySelectorAll('.ab').forEach((n) => { if (!keep.has(n.dataset.board)) n.remove(); });
   paintPins();
+  paintPlans();
+  paintFocus();
+  paintDock();
   applyTransform();
 }
+
+// ---- artboard controls -----------------------------------------------------------------
+// canvas.json lists controls per board (or per page). The viewer draws them in a small island
+// on the right of the board's name row, always visible. Stock ones (replay, pause, theme) are
+// done by inspect.js inside the board with no code there; custom ones are sent to the board.
+// Interact and Expand are added to every board. Their state lives here, for this session only.
+const STOCK_CTL = {
+  replay: { id: 'replay', label: 'Replay', icon: 'replay' },
+  pause: { id: 'pause', label: 'Pause', icon: 'pause', toggle: true },
+  theme: { id: 'theme', label: 'Dark', icon: 'moon', toggle: true },
+};
+const CI = (d) => sv(d, 14);
+const CTL_ICON = {
+  replay: CI('<path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3"/><path d="M4.5 4.5v4h4"/>'),
+  play: CI('<path d="M8 5.5v13l10-6.5z" fill="currentColor"/>'),
+  pause: CI('<path d="M9 5.5v13M15 5.5v13"/>'),
+  sun: CI('<circle cx="12" cy="12" r="3.8"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.4 1.4M5.6 18.4 7 17M17 7l1.4-1.4"/>'),
+  moon: CI('<path d="M19.5 14.5A8 8 0 0 1 9.5 4.5a8 8 0 1 0 10 10z"/>'),
+  'arrow-right': CI('<path d="M5 12h14M13 6l6 6-6 6"/>'),
+  'arrow-left': CI('<path d="M19 12H5M11 6l-6 6 6 6"/>'),
+  'arrow-up': CI('<path d="M12 19V5M6 11l6-6 6 6"/>'),
+  'arrow-down': CI('<path d="M12 5v14M6 13l6 6 6-6"/>'),
+  shuffle: CI('<path d="M3.5 7h3c4.5 0 6.5 10 11 10H20M3.5 17h3c1.7 0 3-1.4 4-3.2M13.5 10.2c1-1.8 2.3-3.2 4-3.2H20"/><path d="M17.5 4.5 20 7l-2.5 2.5M17.5 14.5 20 17l-2.5 2.5"/>'),
+  grid: CI('<rect x="4" y="4" width="6.5" height="6.5" rx="1.2"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.2"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.2"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.2"/>'),
+  eye: CI('<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.7"/>'),
+  layers: CI('<path d="M12 3.5 21 8.5l-9 5-9-5z"/><path d="M3 12.5l9 5 9-5"/>'),
+  maximize: CI('<path d="M14.5 4.5h5v5M9.5 19.5h-5v-5M19.5 4.5l-6 6M4.5 19.5l6-6"/>'),
+  minimize: CI('<path d="M19.5 4.5l-6 6M13.5 5.5v5h5M4.5 19.5l6-6M5.5 13.5h5v5"/>'),
+  reset: CI('<path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3"/><path d="M4.5 4.5v4h4"/>'),
+  refresh: CI('<path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3"/><path d="M19.5 4.5v4h-4"/>'),
+  plus: CI('<path d="M12 6v12M6 12h12"/>'),
+  minus: CI('<path d="M6 12h12"/>'),
+  check: CI('<path d="M5 12.5l4.5 4.5L19 7.5"/>'),
+  star: CI('<path d="M12 4l2.5 5.2 5.5.8-4 3.9.9 5.6L12 16.9 7.1 19.5l.9-5.6-4-3.9 5.5-.8z"/>'),
+  list: CI('<path d="M9 6.5h11M9 12h11M9 17.5h11"/><circle cx="4.8" cy="6.5" r=".9" fill="currentColor"/><circle cx="4.8" cy="12" r=".9" fill="currentColor"/><circle cx="4.8" cy="17.5" r=".9" fill="currentColor"/>'),
+  type: CI('<path d="M5 6.5V5h14v1.5M12 5v14M9 19h6"/>'),
+  image: CI('<rect x="3.5" y="4.5" width="17" height="15" rx="2"/><circle cx="9" cy="10" r="1.8"/><path d="M20.5 16l-5-5-9 8.5"/>'),
+  zap: CI('<path d="M13 3 5 13.5h6L10 21l8-10.5h-6z"/>'),
+  hand: sv('<path d="M8.5 12.5V6a1.5 1.5 0 0 1 3 0v5"/><path d="M11.5 10.5V4.8a1.5 1.5 0 0 1 3 0v5.7"/><path d="M14.5 10.5V6.3a1.5 1.5 0 0 1 3 0v7.2a6.5 6.5 0 0 1-6.5 6.5h-.6a5 5 0 0 1-4.2-2.3l-2.4-3.8a1.4 1.4 0 0 1 2.2-1.7l2 2"/>', 14),
+  // A cursor clicking: "you can use this", for interactive boards and the Interact control.
+  click: CI('<path d="M9.5 9.5l10 3.8-4.4 1.5-1.5 4.4z"/><path d="M5.6 3.6l.7 2.5M3.6 5.6l2.5.7M10.6 4l-1.1 2.2M4 10.6l2.2-1.1"/>'),
+  more: CI('<circle cx="6" cy="12" r="1.1" fill="currentColor"/><circle cx="12" cy="12" r="1.1" fill="currentColor"/><circle cx="18" cy="12" r="1.1" fill="currentColor"/>'),
+};
+/** Declared controls that fit before the rest fold into More. */
+const CTL_SHOWN = 5;
+
+/** Does this board's content take clicks or typing? Declared in canvas.json, else what the board's
+ *  page showed (buttons, fields, links), else no. Controls alone don't make a board interactive. */
+function isInteractive(b) {
+  if (!b || b.mode === 'static') return false;
+  if (typeof b.interactive === 'boolean') return b.interactive;
+  return !!cv.inter[b.id];
+}
+function boardControls(b) {
+  const list = b.controls || currentPage().controls || [];
+  return list.map((c) => (typeof c === 'string' ? STOCK_CTL[c] : c)).filter(Boolean);
+}
+function ctlState(id) {
+  return (cv.ctl[id] = cv.ctl[id] || { paused: false, theme: null, dark: false, choice: {}, toggles: {}, disabled: {} });
+}
+/** A control's icon, label and whether it is on, right now. */
+function ctlLook(c, s, boardId) {
+  let icon = c.icon, label = c.label, on = false;
+  if (c.id === 'pause') { on = s.paused; icon = on ? 'play' : 'pause'; label = on ? 'Play' : 'Pause'; }
+  else if (c.id === 'theme') { const dark = s.theme ? s.theme === 'dark' : s.dark; on = !!s.theme; icon = dark ? 'sun' : 'moon'; label = dark ? 'Light' : 'Dark'; }
+  else if (c.id === 'interact') { on = cv.live === boardId || cv.tool === 'play'; label = on ? 'Stop interacting' : 'Interact'; }
+  else if (c.toggle) on = !!s.toggles[c.id];
+  return { icon, label, on };
+}
+/** One control as a button (or a small choice), as it looks right now. */
+function ctlHtml(c, s, boardId) {
+  const dis = s.disabled[c.id] ? ' disabled' : '';
+  const at = ' data-ctl="' + esc(c.id) + '" data-for="' + esc(boardId) + '"';
+  if (c.options) {
+    const val = s.choice[c.id] || c.options[0];
+    return '<span class="abseg" role="group" aria-label="' + esc(c.label) + '">' + c.options.map((o) => '<button' + at + ' data-v="' + esc(o) + '" aria-pressed="' + (o === val) + '"' + dis + '>' + esc(o) + '</button>').join('') + '</span>';
+  }
+  const { icon, label, on } = ctlLook(c, s, boardId);
+  const svg = icon && CTL_ICON[icon];
+  return '<button class="abt' + (on ? ' on' : '') + (svg ? '' : ' txt') + '"' + at + (svg ? ' data-tip="' + esc(label) + '" aria-label="' + esc(label) + '"' : '') + (c.toggle ? ' aria-pressed="' + on + '"' : '') + dis + '>' + (svg || '<span>' + esc(label) + '</span>') + '</button>';
+}
+function menuRow(c, s, boardId, cls) {
+  const at = ' data-ctl="' + esc(c.id) + '" data-for="' + esc(boardId) + '"' + (s.disabled[c.id] ? ' disabled' : '');
+  if (c.options) {
+    const val = s.choice[c.id] || c.options[0];
+    return '<div class="abm-grp ' + cls + '"><div class="abm-h">' + esc(c.label) + '</div>' + c.options.map((o) => '<button role="menuitemradio" aria-checked="' + (o === val) + '"' + at + ' data-v="' + esc(o) + '">' + (o === val ? CTL_ICON.check : '<i></i>') + esc(o) + '</button>').join('') + '</div>';
+  }
+  const { icon, label, on } = ctlLook(c, s, boardId);
+  return '<button role="menuitem" class="' + cls + (on ? ' on' : '') + '"' + at + '>' + ((icon && CTL_ICON[icon]) || '<i></i>') + esc(label) + '</button>';
+}
+/** The island above a board: its declared controls, then Interact and Expand. */
+function toolsHtml(b, fit) {
+  const s = ctlState(b.id);
+  const ctls = boardControls(b);
+  const cut = ctls.length > CTL_SHOWN ? CTL_SHOWN - 1 : ctls.length;
+  const n = Math.min(cut, fit == null ? cut : fit);
+  const view = (!isInteractive(b) ? [] : [{ id: 'interact', label: 'Interact', icon: 'click', toggle: true }]).concat([{ id: 'expand', label: 'Expand', icon: 'maximize' }]);
+  let html = '', stock = null;
+  ctls.slice(0, cut).forEach((c, i) => {
+    const isStock = !!STOCK_CTL[c.id];
+    const out = i >= n ? ' out' : '';
+    if (stock === true && !isStock) html += '<span class="sep abi' + out + '"></span>';
+    stock = isStock;
+    html += '<span class="abi' + out + '" data-i="' + i + '">' + ctlHtml(c, s, b.id) + '</span>';
+  });
+  if (n) html += '<span class="sep abi"></span>';
+  html += view.map((c) => '<span class="abi">' + ctlHtml(c, s, b.id) + '</span>').join('');
+  // More holds what didn't fit; when the board is too small on screen it holds everything.
+  const rows = ctls.map((c, i) => menuRow(c, s, b.id, i < n ? 'fit' : 'over')).join('') + '<hr class="fit">' + view.map((c) => menuRow(c, s, b.id, 'fit')).join('');
+  const open = cv.ctlMenu === b.id;
+  html += '<span class="abmore' + (n < ctls.length ? ' has' : '') + '"><button class="abt" data-ctl-more="' + esc(b.id) + '" data-tip="More" aria-label="More" aria-expanded="' + open + '">' + CTL_ICON.more + '</button>' +
+    (open ? '<div class="abm" role="menu">' + rows + '</div>' : '') + '</span>';
+  return html;
+}
+function paintTools(node, b) {
+  const tools = node.querySelector('.ab-tools');
+  const full = toolsHtml(b);
+  if (tools.dataset.html !== full) {
+    // Measure every piece once, all shown, so zooming only does arithmetic.
+    tools.dataset.html = full;
+    tools.innerHTML = full;
+    node.classList.remove('tight');
+    const more = tools.querySelector('.abmore');
+    more.classList.add('has');
+    const ow = (x) => (x ? x.offsetWidth : 0);
+    const items = [...tools.querySelectorAll('.abi[data-i]')];
+    node._tw = {
+      items: items.map((x) => ow(x.firstElementChild) + 1 + (x.previousElementSibling && x.previousElementSibling.classList.contains('sep') ? 7 : 0)),
+      view: [...tools.querySelectorAll('.abi:not([data-i]):not(.sep)')].reduce((t, x) => t + ow(x.firstElementChild) + 1, 0),
+      more: ow(more) + 1,
+    };
+    node._fit = null;
+  }
+  fitTools(node, b);
+}
+/** The island's size on screen: a little smaller below 100% zoom, about 12% larger at 100% and growing above it
+ *  (up to 1.4x), so it stays in proportion with the board without ever getting huge. */
+function toolsScale() { return Math.max(0.78, Math.min(1.4, 0.6 + 0.52 * cv.z)); }
+/** Declared controls fold into More one at a time as the board gets small on screen, and
+ *  come back as you zoom in. Too small for even Interact and Expand: everything folds. */
+function fitTools(node, b) {
+  const m = node._tw;
+  if (!m) return;
+  const k = toolsScale();
+  const room = Math.min(b.width * cv.z - 88, b.width * cv.z * 0.6) / k; // the name keeps at least 40%
+  const all = boardControls(b).length;
+  const width = (n) => 2 + m.view + m.items.slice(0, n).reduce((t, x) => t + x, 0) + (n ? 7 : 0) + (n < all ? m.more : 0);
+  let n = m.items.length;
+  while (n > 0 && width(n) > room) n--;
+  const tight = width(n) > room;
+  node.classList.toggle('tight', tight);
+  node.style.setProperty('--tk', k);
+  node.style.setProperty('--lk', Math.max(1, k)); // the name grows with the island, never shrinks
+  node.style.setProperty('--tw', (tight ? 2 + m.more : width(n)) + 'px');
+  if (node._fit !== n) { node._fit = n; node.querySelector('.ab-tools').innerHTML = toolsHtml(b, n); }
+}
+function sendControl(boardId, id, value) {
+  const f = $('#world [data-board="' + CSS.escape(boardId) + '"] iframe');
+  if (f && f.contentWindow) f.contentWindow.postMessage({ arteffect: 1, type: 'control', id, value }, '*');
+}
+/** After a board (re)loads, put back what its controls had set. */
+function restoreControls(boardId) {
+  const s = cv.ctl[boardId];
+  if (!s) return;
+  if (s.theme) sendControl(boardId, 'theme', s.theme);
+  if (s.paused) sendControl(boardId, 'pause', true);
+  for (const [id, v] of Object.entries(s.choice)) sendControl(boardId, id, v);
+  for (const [id, v] of Object.entries(s.toggles)) if (v) sendControl(boardId, id, true);
+}
+function pressControl(boardId, id, v, all) {
+  const b = currentPage().artboards.find((x) => x.id === boardId);
+  if (!b) return;
+  if (id === 'interact') {
+    // With the dock's Interact on, every interactive board is in use: stopping one stops them all.
+    if (cv.tool === 'play') return setTool('select');
+    cv.live = cv.live === boardId ? null : boardId; cv.sel = boardId; return paintCanvas();
+  }
+  if (id === 'expand') return expandBoard(boardId);
+  const s = ctlState(boardId);
+  const c = boardControls(b).find((x) => x.id === id);
+  if (!c) return;
+  // ⌥-click a stock control: the same on every board on the page that has it.
+  const others = all && STOCK_CTL[id] ? currentPage().artboards.filter((x) => x.id !== boardId && boardControls(x).some((y) => y.id === id)) : [];
+  if (id === 'replay') { s.paused = false; sendControl(boardId, 'replay'); for (const o of others) { ctlState(o.id).paused = false; sendControl(o.id, 'replay'); } }
+  else if (id === 'pause') { s.paused = !s.paused; sendControl(boardId, 'pause', s.paused); for (const o of others) { ctlState(o.id).paused = s.paused; sendControl(o.id, 'pause', s.paused); } }
+  else if (id === 'theme') {
+    const to = s.theme ? null : s.dark ? 'light' : 'dark';
+    s.theme = to;
+    sendControl(boardId, 'theme', to);
+    // Every other board ends up showing the same theme as this one.
+    for (const o of others) { const os = ctlState(o.id); const want = to || (s.dark ? 'dark' : 'light'); os.theme = (want === 'dark') === os.dark ? null : want; sendControl(o.id, 'theme', os.theme); }
+  } else if (c.options) { s.choice[id] = v; sendControl(boardId, id, v); }
+  else if (c.toggle) { s.toggles[id] = !s.toggles[id]; sendControl(boardId, id, s.toggles[id]); }
+  else sendControl(boardId, id);
+  cv.ctlMenu = null;
+  paintCanvas();
+}
+function onToolsClick(e) {
+  const more = e.target.closest('[data-ctl-more]');
+  if (more) { cv.ctlMenu = cv.ctlMenu === more.dataset.ctlMore ? null : more.dataset.ctlMore; return paintCanvas(); }
+  const t = e.target.closest('[data-ctl]');
+  if (!t || t.disabled) return;
+  e.stopPropagation();
+  pressControl(t.dataset.for, t.dataset.ctl, t.dataset.v, e.altKey);
+}
+
+// ---- Expand: one board fills the canvas, ready to use ---------------------------------------
+// The board keeps its frame (and whatever state it is in): the canvas zooms to it and hides
+// the rest, so nothing reloads. Esc or the collapse button puts the canvas back.
+function expandBoard(id, fill) {
+  const b = currentPage().artboards.find((x) => x.id === id);
+  if (!b) return;
+  if (!cv.focus) cv.focus = { prev: { z: cv.z, tx: cv.tx, ty: cv.ty } };
+  cv.focus.board = id;
+  cv.focus.fill = fill === undefined ? !!cv.focus.fill : fill;
+  cv.sel = id;
+  cv.live = isInteractive(b) ? id : null;
+  cv.ctlMenu = null;
+  paintCanvas();
+  animateView(focusView(b));
+}
+function focusView(b) {
+  const r = $('#cv').getBoundingClientRect();
+  // Clear of the bar on top, and of the mode dock at the bottom when the board shows it.
+  const top = 60, pad = 24, bottom = isInteractive(b) ? 76 : 24;
+  const z = Math.min(4, cv.focus.fill ? (r.width - pad * 2) / b.width : Math.min((r.width - pad * 2) / b.width, (r.height - top - bottom) / b.height));
+  return { z, tx: (r.width - b.width * z) / 2 - b.x * z, ty: (cv.focus.fill ? top : top + (r.height - top - bottom - b.height * z) / 2) - b.y * z };
+}
+/** Expand pins the board: in Fill, the wheel scrolls through a board taller than the screen,
+ *  and that's the only way it moves. Returns the allowed range for cv.ty. */
+function focusScroll() {
+  const b = cv.focus && currentPage().artboards.find((x) => x.id === cv.focus.board);
+  if (!b || !cv.focus.fill) return null;
+  const r = $('#cv').getBoundingClientRect();
+  const top = 60, bottom = isInteractive(b) ? 76 : 24;
+  const max = top - b.y * cv.z, min = Math.min(max, r.height - bottom - (b.y + b.height) * cv.z);
+  return { min, max };
+}
+function collapseBoard(quiet) {
+  if (!cv.focus) return;
+  const prev = cv.focus.prev;
+  cv.focus = null;
+  cv.live = null;
+  paintCanvas();
+  if (!quiet) animateView(prev);
+}
+function paintFocus() {
+  const el = $('#cv');
+  if (!el) return;
+  const page = currentPage();
+  const b = cv.focus && page.artboards.find((x) => x.id === cv.focus.board);
+  if (cv.focus && !b) { cv.focus = null; cv.live = null; }
+  el.classList.toggle('focusing', !!b);
+  el.classList.toggle('fx-int', !!b && isInteractive(b));
+  let bar = $('#fxbar');
+  if (!b) { if (bar) bar.remove(); return; }
+  if (!bar) { bar = document.createElement('div'); bar.id = 'fxbar'; bar.className = 'fxbar cv-ui'; el.appendChild(bar); bar.addEventListener('click', onFocusClick); }
+  const i = page.artboards.indexOf(b), n = page.artboards.length, s = ctlState(b.id);
+  const ctls = boardControls(b);
+  const html = '<div class="isl fx-l" role="toolbar" aria-label="Expanded board">' +
+    '<button class="ib" data-fx="close" data-tip="Back to the canvas   Esc" aria-label="Back to the canvas">' + CTL_ICON.minimize + '</button>' +
+    '<span class="fx-name" title="' + esc(b.name) + '">' + esc(b.name) + '</span>' +
+    (n > 1 ? '<span class="sep"></span><button class="ib" data-fx="prev" data-tip="Previous board" aria-label="Previous board">' + J.prev + '</button><span class="fx-n">' + (i + 1) + ' of ' + n + '</span><button class="ib" data-fx="next" data-tip="Next board" aria-label="Next board">' + J.next + '</button>' : '') +
+    '</div><div class="isl fx-r" role="toolbar" aria-label="Board controls">' +
+    (ctls.length ? '<span class="ab-tools in">' + ctls.map((c) => ctlHtml(c, s, b.id)).join('') + '</span><span class="sep"></span>' : '') +
+    '<span class="segs">' + ['Fit', 'Fill'].map((o) => '<button data-fx="fit" data-v="' + o + '" aria-pressed="' + ((o === 'Fill') === !!cv.focus.fill) + '" data-tip="' + (o === 'Fit' ? 'Whole board in view' : 'Full width, scroll for the rest') + '">' + o + '</button>').join('') + '</span></div>';
+  if (bar.dataset.html !== html) { bar.innerHTML = html; bar.dataset.html = html; }
+}
+function onFocusClick(e) {
+  const t = e.target.closest('[data-fx]');
+  if (t) {
+    const page = currentPage(), i = page.artboards.findIndex((x) => x.id === cv.focus.board), n = page.artboards.length;
+    if (t.dataset.fx === 'close') return collapseBoard();
+    if (t.dataset.fx === 'prev' || t.dataset.fx === 'next') return expandBoard(page.artboards[(i + (t.dataset.fx === 'next' ? 1 : n - 1)) % n].id);
+    if (t.dataset.fx === 'fit') return expandBoard(cv.focus.board, t.dataset.v === 'Fill');
+  }
+  onToolsClick(e);
+}
+
+// ---- loading artboards ----------------------------------------------------------------
+// A board with many artboards would start every frame at once, and the ones on screen would
+// wait behind the rest. Frames load a few at a time instead, nearest the middle of the screen
+// first, and only once they are on screen or close to it; one that has loaded stays loaded.
+const FRAME_SLOTS = 4;
+const ld = { busy: new Set(), raf: 0 };
+
+function scheduleFrames() {
+  if (!ld.raf) ld.raf = requestAnimationFrame(() => { ld.raf = 0; loadFrames(); });
+}
+
+/** The screen in canvas units, grown by half a screen on every side. */
+function nearView() {
+  const el = $('#cv');
+  const r = el.getBoundingClientRect();
+  const w = (r.width || innerWidth) / cv.z, h = (r.height || innerHeight) / cv.z;
+  const x = -cv.tx / cv.z, y = -cv.ty / cv.z;
+  return { x0: x - w / 2, y0: y - h / 2, x1: x + w * 1.5, y1: y + h * 1.5, cx: x + w / 2, cy: y + h / 2 };
+}
+
+function loadFrames() {
+  const world = $('#world');
+  if (!world || !$('#cv') || !state.detail || !state.detail.canvas) return;
+  // Wait for the first Fit, so "on screen" means what the person will see.
+  if (!cv.fitted[cv.page]) return;
+  for (const f of ld.busy) if (!f.isConnected) ld.busy.delete(f);
+  if (ld.busy.size >= FRAME_SLOTS) return;
+  const v = nearView();
+  const want = [];
+  for (const b of currentPage().artboards) {
+    const node = world.querySelector('[data-board="' + CSS.escape(b.id) + '"]');
+    const f = node && node.querySelector('iframe');
+    if (!f || !f.dataset.src || f.dataset.set === f.dataset.src || ld.busy.has(f)) continue;
+    if (b.x + b.width < v.x0 || b.x > v.x1 || b.y + b.height < v.y0 || b.y > v.y1) continue;
+    want.push({ f, d: Math.hypot(b.x + b.width / 2 - v.cx, b.y + b.height / 2 - v.cy) });
+  }
+  want.sort((a, b) => a.d - b.d);
+  for (const { f } of want) {
+    if (ld.busy.size >= FRAME_SLOTS) break;
+    startFrame(f);
+  }
+  perfMaybeSend();
+}
+
+function startFrame(f) {
+  ld.busy.add(f);
+  f.dataset.set = f.dataset.src;
+  perfMark(f, 'started');
+  let timer = 0;
+  const done = (loaded) => {
+    clearTimeout(timer);
+    f.removeEventListener('load', onLoad);
+    perfMark(f, loaded ? 'loaded' : 'gaveUp');
+    ld.busy.delete(f);
+    scheduleFrames();
+  };
+  const onLoad = () => done(true);
+  // A page that never finishes loading gives its slot to the next one after a while.
+  timer = setTimeout(() => done(false), 8000);
+  f.addEventListener('load', onLoad);
+  f.src = f.dataset.src;
+}
+
+// ---- load timings (local only: posted to this viewer's server, see "arteffect perf dump") ----
+let perfRec = null;
+
+function perfBrowser() {
+  const ua = navigator.userAgent;
+  return ua.includes('Chrome/') ? 'chromium' : ua.includes('Firefox/') ? 'firefox' : ua.includes('AppleWebKit/') ? 'webkit' : 'other';
+}
+
+/** Notes when an artboard frame was queued, started or loaded, for the current board load. */
+function perfMark(frame, what) {
+  const ab = frame.closest('.ab');
+  if (!ab || !state.detail) return;
+  const page = cv.page, version = state.detail.shownVersion || state.detail.version;
+  if (what === 'queued' && (!perfRec || perfRec.exhibit !== state.current || perfRec.page !== page || perfRec.version !== version)) {
+    perfSend();
+    const f = state.fetched && state.fetched.id === state.current ? state.fetched.ms : undefined;
+    state.fetched = null;
+    perfRec = { exhibit: state.current, page, version, t0: performance.now(), startedAt: Date.now(), fetchMs: f, timings: {}, sent: false };
+  }
+  if (!perfRec || perfRec.sent || perfRec.exhibit !== state.current) return;
+  const t = perfRec.timings[ab.dataset.board] || (perfRec.timings[ab.dataset.board] = { id: ab.dataset.board });
+  t[what] = performance.now() - perfRec.t0;
+  if (what === 'started' && ab.classList.contains('static')) t.static = true;
+  if (what === 'loaded') perfMaybeSend();
+}
+
+/** Sends the record once every artboard on or near the screen has loaded. */
+function perfMaybeSend() {
+  if (!perfRec || perfRec.sent || ld.busy.size) return;
+  const ts = Object.values(perfRec.timings);
+  if (!ts.some((t) => t.loaded !== undefined)) return;
+  // Something near the screen still waiting means more loads are coming.
+  if (ts.some((t) => t.started !== undefined && t.loaded === undefined && t.gaveUp === undefined)) return;
+  perfSend();
+}
+
+function perfSend() {
+  if (!perfRec || perfRec.sent) return;
+  perfRec.sent = true;
+  const ts = Object.values(perfRec.timings);
+  const loaded = ts.map((t) => t.loaded).filter((n) => n !== undefined);
+  if (!loaded.length) return;
+  post('/api/perf', {
+    exhibit: perfRec.exhibit, page: perfRec.page, version: perfRec.version, browser: perfBrowser(), startedAt: perfRec.startedAt,
+    fetchMs: perfRec.fetchMs, firstMs: Math.min(...loaded), allMs: Math.max(...loaded), boards: ts.length, loadedBoards: loaded.length, zoom: cv.z, timings: ts,
+  }).catch(() => {});
+}
+
+// ---- new artboards from a comment on empty space ------------------------------------
+// A comment on empty canvas space can ask an agent for new artboards. The agent posts a plan
+// (frames with a name, a place and a size); they show here at that size with the Loom light,
+// its cursor sits on the one it is drafting, and each one becomes a real artboard when it lands.
+const LOOM = '<div class="loom" aria-hidden="true"><i class="loom-orb o1"></i><i class="loom-orb o2"></i><i class="loom-orb o3"></i></div>';
+const CURSOR_TINT = { 'claude-code': '#D97757', codex: '#5b5fe6', cursor: '#3a3a38', opencode: '#6b6b66' };
+const PLAN_STALL_MS = 120000;
+/** A point in canvas units for a comment anchor: its spot on empty space, or its spot on its artboard. */
+function anchorPoint(a) {
+  if (!a) return null;
+  if (a.at) return { x: a.at.x, y: a.at.y };
+  const b = a.artboard && currentPage().artboards.find((x) => x.id === a.artboard);
+  if (!b) return null;
+  const pt = pinAt(a);
+  return { x: b.x + pt.x * b.width, y: b.y + pt.y * b.height };
+}
+function toWorld(clientX, clientY) {
+  const r = $('#cv').getBoundingClientRect();
+  return { x: (clientX - r.left - cv.tx) / cv.z, y: (clientY - r.top - cv.ty) / cv.z };
+}
+function rectGap(b, p) {
+  const dx = Math.max(b.x - p.x, 0, p.x - (b.x + b.width)), dy = Math.max(b.y - p.y, 0, p.y - (b.y + b.height));
+  return Math.hypot(dx, dy);
+}
+/** The artboard nearest a point on empty space, if it is close enough to be what "this" means. */
+function nearBoard(p) {
+  let best = null, bestD = Infinity;
+  for (const b of currentPage().artboards) {
+    const d = rectGap(b, p);
+    if (d < bestD) { best = b; bestD = d; }
+  }
+  return best && bestD <= Math.max(480, Math.max(best.width, best.height) * 0.75) ? best : null;
+}
+function openPlans() { return ((state.detail && state.detail.plans) || []).filter((pl) => pl.status === 'open' && pl.page === cv.page); }
+function planFor(threadId) { return ((state.detail && state.detail.plans) || []).find((pl) => pl.thread === threadId && pl.status === 'open') || null; }
+/** The thread's newest plan in any state (stopped and closed ones stay in the detail for a minute). */
+function lastPlanFor(threadId) { return ((state.detail && state.detail.plans) || []).filter((pl) => pl.thread === threadId).sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : -1))[0] || null; }
+/** Where a new artboard would go next to the nearest one: below it or to its right, whichever side the pointer is on, clear of anything already there. */
+function slotFor(p) {
+  const b = nearBoard(p);
+  if (!b) return null;
+  const gap = 64;
+  const right = p.x > b.x + b.width && p.y < b.y + b.height;
+  const taken = currentPage().artboards.concat(...openPlans().map((pl) => pl.frames.filter((f) => f.status !== 'ready')));
+  const hit = (r) => taken.some((t) => r.x < t.x + t.width + 8 && r.x + r.width + 8 > t.x && r.y < t.y + t.height + 8 && r.y + r.height + 8 > t.y);
+  let r = { x: right ? b.x + b.width + gap : b.x, y: right ? b.y : b.y + b.height + gap, width: b.width, height: b.height };
+  for (let i = 0; i < 24 && hit(r); i++) {
+    if (right) r.y += b.height + gap; else r.x += b.width + gap;
+  }
+  return { rect: r, near: b };
+}
+function paintSlot(e) {
+  const world = $('#world');
+  if (!world) return;
+  let g = world.querySelector('.slot');
+  const show = e && cv.tool === 'comment' && !cv.act && !cv.space && !cv.pop && !readOnly() && !e.target.closest('.ab, .pf, .cv-ui, .fb, .pin, .acur');
+  const s = show ? slotFor(toWorld(e.clientX, e.clientY)) : null;
+  if (!s) { if (g) g.classList.remove('on'); return; }
+  if (!g) {
+    g = document.createElement('div');
+    g.className = 'slot';
+    g.setAttribute('aria-hidden', 'true');
+    g.innerHTML = '<div class="slot-label">New artboard</div><div class="slot-body">' + LOOM + '</div>';
+    world.appendChild(g);
+  }
+  // Appear in place the first time; glide between spots after that.
+  if (!g.classList.contains('on')) g.style.transition = 'none';
+  g.style.left = s.rect.x + 'px'; g.style.top = s.rect.y + 'px';
+  g.style.width = s.rect.width + 'px'; g.style.height = s.rect.height + 'px';
+  void g.offsetWidth;
+  g.style.transition = '';
+  g.classList.add('on');
+}
+/** A click on empty space in comment mode: a new comment there, naming the artboard nearest it. */
+function commentAt(clientX, clientY) {
+  if (readOnly()) return toast('Old versions are read only');
+  const p = toWorld(clientX, clientY);
+  const near = nearBoard(p);
+  cv.pop = { anchor: Object.assign({ page: cv.page, at: { x: Math.round(p.x), y: Math.round(p.y) } }, near ? { near: near.id } : {}) };
+  paintSlot(null);
+  paintPins();
+  paintPop();
+}
+function planStatus(pl) {
+  const n = pl.frames.length;
+  const ready = pl.frames.filter((f) => f.status === 'ready').length;
+  const failed = pl.frames.filter((f) => f.status === 'failed').length;
+  const drafting = n - ready - failed;
+  const quiet = Date.now() - Date.parse(pl.updatedAt);
+  if (quiet > PLAN_STALL_MS && drafting) return { text: 'No word for ' + Math.round(quiet / 60000) + ' min', idle: true };
+  if (pl.note) return { text: pl.note };
+  if (!drafting && failed) return { text: failed === 1 ? '1 couldn\\u2019t be drafted' : failed + ' couldn\\u2019t be drafted' };
+  if (ready) return { text: ready + ' of ' + n + ' ready' };
+  return { text: 'Drafting ' + n + (n === 1 ? ' artboard' : ' artboards') };
+}
+function cursorNode(world, key, au) {
+  let c = world.querySelector('.acur[data-cur="' + CSS.escape(key) + '"]');
+  if (c) { c.classList.remove('gone'); return c; }
+  const ag = agentOf(au);
+  c = document.createElement('div');
+  c.className = 'acur enter';
+  c.dataset.cur = key;
+  c.innerHTML = '<div class="in"><div class="bob"><svg class="arrow" viewBox="0 0 20 20" aria-hidden="true"><path d="M3 2.5 16.5 9.2 10.3 10.6 7.4 16.6Z" fill="' + ((ag && CURSOR_TINT[ag.kind]) || '#4f5bd5') + '" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/></svg>' +
+    '<div class="pill" role="status"><span class="lg">' + (ag ? '<img src="' + LOGO(ag.kind) + '" alt="">' : I.spark) + '</span><b>' + esc(agentLabel(au)) + '</b><span class="st"></span><button class="stop" type="button">Stop</button></div></div></div>';
+  world.appendChild(c);
+  return c;
+}
+function placeCursor(c, x, y, text, idle, plan) {
+  c.style.transform = 'translate(' + x + 'px,' + y + 'px)';
+  const st = c.querySelector('.st');
+  if (st.textContent !== text) st.textContent = text;
+  c.classList.toggle('idle', !!idle);
+  const stop = c.querySelector('.stop');
+  stop.style.display = plan && !readOnly() ? '' : 'none';
+  stop.onclick = plan ? () => stopPlanNow(plan) : null;
+  stop.setAttribute('aria-label', 'Stop ' + c.querySelector('b').textContent);
+}
+/** Paints every plan on this page: placeholders, failed frames, cursors, and the moment a board lands. */
+function paintPlans() {
+  const world = $('#world');
+  if (!world || !state.detail || !state.detail.canvas) return;
+  const plans = (state.detail.plans || []).filter((pl) => pl.page === cv.page);
+  const seen = cv.plans || (cv.plans = {});
+  const keepF = new Set(), keepC = new Set();
+  for (const pl of plans) {
+    const was = seen[pl.id];
+    if (pl.status === 'open') {
+      const quiet = Date.now() - Date.parse(pl.updatedAt) > PLAN_STALL_MS;
+      let i = 0;
+      for (const f of pl.frames) {
+        if (f.status === 'ready') continue;
+        const key = pl.id + '/' + f.id;
+        keepF.add(key);
+        let node = world.querySelector('.pf[data-pf="' + CSS.escape(key) + '"]');
+        if (!node) {
+          node = document.createElement('div');
+          node.className = 'pf enter';
+          node.dataset.pf = key;
+          node.style.setProperty('--stagger', (i * 60) + 'ms');
+          node.style.setProperty('--phase', (-(i * 1700) % 9000) + 'ms');
+          world.appendChild(node);
+        }
+        i++;
+        const k = f.status + '|' + f.name + '|' + (f.reason || '');
+        if (node.dataset.k !== k) {
+          node.dataset.k = k;
+          const ag = agentOf(pl.agent);
+          const label = '<div class="pf-label">' + (ag ? '<span class="who"><img src="' + LOGO(ag.kind) + '" alt=""></span>' : '') + '<span>' + esc(f.name) + '</span></div>';
+          node.innerHTML = label + '<div class="pf-body">' + (f.status === 'failed'
+            ? '<div class="pf-fail"><b>Couldn\\u2019t draft this one</b><span>' + esc(f.reason || 'The agent gave up on it.') + '</span>' + (readOnly() ? '' : '<div class="row"><button type="button" data-retry="' + esc(f.id) + '">Retry</button><button type="button" class="q" data-remove="' + esc(f.id) + '">Remove</button></div>') + '</div>'
+            : LOOM) + '</div>';
+          node.querySelectorAll('[data-retry]').forEach((b) => (b.onclick = () => frameAct(b.dataset.retry, 'retry')));
+          node.querySelectorAll('[data-remove]').forEach((b) => (b.onclick = () => frameAct(b.dataset.remove, 'remove')));
+          node.setAttribute('aria-label', f.status === 'failed' ? f.name + ': could not be drafted' : f.name + ': ' + agentLabel(pl.agent) + ' is drafting it');
+        }
+        node.classList.toggle('failed', f.status === 'failed');
+        node.classList.toggle('stall', quiet);
+        node.style.left = f.x + 'px'; node.style.top = f.y + 'px';
+        node.style.width = f.width + 'px'; node.style.height = f.height + 'px';
+      }
+      // The cursor sits on the frame it is drafting, else the next one still drafting, else the last to land.
+      const on = pl.frames.find((f) => f.id === pl.focus && f.status === 'drafting') || pl.frames.find((f) => f.status === 'drafting') || pl.frames.find((f) => f.status === 'failed') || pl.frames[pl.frames.length - 1];
+      if (on) {
+        keepC.add('plan:' + pl.id);
+        const s = planStatus(pl);
+        placeCursor(cursorNode(world, 'plan:' + pl.id, pl.agent), on.x + on.width * 0.62, on.y + on.height * 0.42, s.text, s.idle, pl);
+      }
+    }
+    // A board that was drafting a moment ago and now exists: reveal it.
+    if (was) {
+      for (const f of pl.frames) {
+        if (f.status === 'ready' && was.frames[f.id] === 'drafting') {
+          const ab = world.querySelector('[data-board="' + CSS.escape(f.id) + '"]');
+          if (ab) landBoard(ab);
+        }
+      }
+      if (was.status === 'open' && pl.status === 'stopped') {
+        const kept = pl.frames.filter((f) => f.status === 'ready').length;
+        toast('Stopped ' + agentLabel(pl.agent) + '. Kept ' + kept + ' of ' + pl.frames.length + '.', readOnly() ? null : { label: 'Undo', run: () => planAct('/plans/' + encodeURIComponent(pl.id) + '/resume') });
+      } else if (was.status === 'open' && pl.status === 'closed') {
+        const landed = pl.frames.filter((f) => f.status === 'ready');
+        if (landed.length) toast(landed.length === 1 ? '1 new artboard' : landed.length + ' new artboards', { label: 'Show', run: () => showBoards(landed.map((f) => f.id)) });
+      }
+    }
+    seen[pl.id] = { status: pl.status, frames: Object.fromEntries(pl.frames.map((f) => [f.id, f.status])) };
+  }
+  // An agent working on a comment on empty space, before it has posted a plan: its cursor waits at the pin.
+  for (const t of threads('open')) {
+    const a = t.anchor || {};
+    const p = t.progress;
+    const last = lastPlanFor(t.id);
+    if (!a.at || (a.page && a.page !== cv.page) || !p || (p.state !== 'picked' && p.state !== 'working') || (last && (last.status === 'open' || !p.at || p.at <= last.updatedAt))) continue;
+    keepC.add('thread:' + t.id);
+    placeCursor(cursorNode(world, 'thread:' + t.id, p.agent || ''), a.at.x + 12, a.at.y + 6, p.note || 'Planning', false, null);
+  }
+  world.querySelectorAll('.pf').forEach((n) => {
+    if (keepF.has(n.dataset.pf) || n.classList.contains('gone')) return;
+    n.classList.remove('enter');
+    n.classList.add('gone');
+    setTimeout(() => n.remove(), 240);
+  });
+  world.querySelectorAll('.acur').forEach((n) => {
+    if (keepC.has(n.dataset.cur) || n.classList.contains('gone')) return;
+    n.classList.add('gone');
+    setTimeout(() => { if (n.classList.contains('gone')) n.remove(); }, 380);
+  });
+}
+function landBoard(ab) {
+  ab.classList.remove('landed');
+  void ab.offsetWidth;
+  ab.classList.add('landed');
+  const old = ab.querySelector('.ab-ring');
+  if (old) old.remove();
+  const ring = document.createElement('div');
+  ring.className = 'ab-ring';
+  ab.appendChild(ring);
+  setTimeout(() => { ab.classList.remove('landed'); ring.remove(); }, 1100);
+}
+function showBoards(ids) {
+  const el = $('#cv');
+  const bs = currentPage().artboards.filter((b) => ids.includes(b.id));
+  if (!el || !bs.length) return;
+  const r = el.getBoundingClientRect();
+  const minX = Math.min(...bs.map((b) => b.x)), minY = Math.min(...bs.map((b) => b.y));
+  const maxX = Math.max(...bs.map((b) => b.x + b.width)), maxY = Math.max(...bs.map((b) => b.y + b.height));
+  const top = 64, pad = 64;
+  const z = Math.max(0.05, Math.min(1, (r.width - pad * 2) / (maxX - minX), (r.height - top - pad) / (maxY - minY)));
+  animateView({ z, tx: (r.width - (maxX - minX) * z) / 2 - minX * z, ty: top + (r.height - top - pad - (maxY - minY) * z) / 2 - minY * z });
+}
+async function planAct(path, body) {
+  try { await post('/api/exhibits/' + encodeURIComponent(state.current) + path, body || {}); } catch (e) { toast('Could not save: ' + e.message); }
+  refresh([]);
+}
+function stopPlanNow(pl) { return planAct('/plans/' + encodeURIComponent(pl.id) + '/stop'); }
+function frameAct(frame, act) { return planAct('/frames/' + encodeURIComponent(frame) + '/' + act); }
+// A plan that goes quiet shows it: repaint now and then so "No word for N min" stays true.
+setInterval(() => { if (isCanvas() && $('#world') && openPlans().length) paintPlans(); }, 15000);
 
 function paintPins() {
   const world = $('#world');
   if (!world || !state.detail.canvas) return;
-  world.querySelectorAll('.pins').forEach((p) => (p.innerHTML = ''));
+  world.querySelectorAll('.pins, .wpins').forEach((p) => (p.innerHTML = ''));
+  const wpins = world.querySelector('.wpins');
   const shown = threads('open');
   const ghost = state.tab === 'comments' && state.fbShow === 'done' && state.openThread ? threads('done').find((t) => t.id === state.openThread) : null;
   if (ghost) shown.push(ghost);
   for (const t of shown) {
     const a = t.anchor || {};
-    if (!a.artboard || (a.page && a.page !== cv.page)) continue;
-    const node = world.querySelector('[data-board="' + CSS.escape(a.artboard) + '"] .pins');
+    if ((!a.artboard && !a.at) || (a.page && a.page !== cv.page)) continue;
+    // A comment on empty space sits at its canvas point; one on an artboard rides with the board.
+    const node = a.at ? wpins : world.querySelector('[data-board="' + CSS.escape(a.artboard) + '"] .pins');
     if (!node) continue;
     const pin = document.createElement('button');
     pin.className = 'pin ' + t.status + (t === ghost ? ' ghost' : '') + (cv.pop && cv.pop.thread === t.id ? ' on' : '');
-    pin.style.left = ((a.x || 0) * 100) + '%';
-    pin.style.top = ((a.y || 0) * 100) + '%';
+    if (a.at) { pin.style.left = a.at.x + 'px'; pin.style.top = a.at.y + 'px'; }
+    else { const pt = pinAt(a); pin.style.left = (pt.x * 100) + '%'; pin.style.top = (pt.y * 100) + '%'; }
     const au = t.messages[0].author, ag = au.kind === 'agent' ? agentOf(au.name) : null;
     if (ag) pin.innerHTML = '<img src="' + LOGO(ag.kind) + '" alt="" style="width:13px;height:13px;vertical-align:-2px;filter:brightness(0) invert(1)">';
     else pin.textContent = authorName(au).charAt(0).toUpperCase();
@@ -2934,28 +4875,30 @@ function paintPins() {
     node.appendChild(pin);
   }
   if (cv.pop && cv.pop.anchor) {
-    const node = world.querySelector('[data-board="' + CSS.escape(cv.pop.anchor.artboard) + '"] .pins');
+    const pa = cv.pop.anchor;
+    const node = pa.at ? wpins : world.querySelector('[data-board="' + CSS.escape(pa.artboard) + '"] .pins');
     if (node) {
       const pin = document.createElement('span');
       pin.className = 'pin on';
-      pin.style.left = (cv.pop.anchor.x * 100) + '%';
-      pin.style.top = (cv.pop.anchor.y * 100) + '%';
+      pin.style.left = pa.at ? pa.at.x + 'px' : (pa.x * 100) + '%';
+      pin.style.top = pa.at ? pa.at.y + 'px' : (pa.y * 100) + '%';
       pin.textContent = '+';
       node.appendChild(pin);
     }
   }
+  locatePins();
 }
 
 /** Pans the canvas, keeping the zoom, when a thread's pin is out of view. */
 function revealPin(t) {
   const a = t.anchor || {};
-  const b = a.artboard && currentPage().artboards.find((x) => x.id === a.artboard);
+  const w = anchorPoint(a);
   const el = $('#cv');
-  if (!b || !el) return;
+  if (!w || !el) return;
   const r = el.getBoundingClientRect();
   const fb = $('#cv > .fb');
   const right = fb ? fb.getBoundingClientRect().left - r.left : r.width;
-  const wx = b.x + (a.x || 0) * b.width, wy = b.y + (a.y || 0) * b.height;
+  const wx = w.x, wy = w.y;
   const x = cv.tx + wx * cv.z, y = cv.ty + wy * cv.z;
   if (x > 48 && x < right - 48 && y > 72 && y < r.height - 48) return;
   animateView({ z: cv.z, tx: right / 2 - wx * cv.z, ty: r.height / 2 - wy * cv.z });
@@ -2966,10 +4909,10 @@ function popTarget() {
   const t = p.thread ? state.detail.comments.find((x) => x.id === p.thread) : null;
   if (p.thread && !t) return null;
   const a = t ? t.anchor : p.anchor;
-  if (!a || !a.artboard || (a.page && a.page !== cv.page)) return null;
-  const b = currentPage().artboards.find((x) => x.id === a.artboard);
-  if (!b) return null;
-  return { t, at: { x: cv.tx + (b.x + (a.x || 0) * b.width) * cv.z, y: cv.ty + (b.y + (a.y || 0) * b.height) * cv.z } };
+  if (!a || (!a.artboard && !a.at) || (a.page && a.page !== cv.page)) return null;
+  const w = anchorPoint(a);
+  if (!w) return null;
+  return { t, at: { x: cv.tx + w.x * cv.z, y: cv.ty + w.y * cv.z } };
 }
 function placePop(node, at) {
   const r = $('#cv').getBoundingClientRect();
@@ -2979,8 +4922,13 @@ function placePop(node, at) {
   const w = node.offsetWidth;
   let x = at.x + 22;
   if (x + w > right) x = at.x - w - 10;
-  node.style.left = Math.max(8, Math.min(right - w, x)) + 'px';
-  node.style.top = Math.max(8, Math.min(r.height - node.offsetHeight - 8, at.y - 34)) + 'px';
+  const left = Math.max(8, Math.min(right - w, x));
+  node.style.left = left + 'px';
+  // Keep the Reply box clear of the tool dock along the bottom edge.
+  const dock = $('#isles .dock');
+  const dr = dock && dock.getBoundingClientRect();
+  const under = dr && dr.height && dr.right > r.left + left && dr.left < r.left + left + w ? dr.top - r.top - 8 : r.height - 8;
+  node.style.top = Math.max(8, Math.min(under - node.offsetHeight, at.y - 34)) + 'px';
 }
 function paintPop() {
   const host = $('#pop');
@@ -3002,7 +4950,11 @@ function paintPop() {
       : '<button class="ib" data-status="resolved" data-t="' + t.id + '" aria-label="Resolve" title="Resolve">' + I.check + '</button>';
     inner = '<div class="acts">' + resolveBtn + '<button class="ib" data-closepop aria-label="Close" title="Close (Esc)">' + I.close + '</button></div>' +
       (tagsHtml(t) ? '<div style="padding:4px 56px 0 4px">' + tagsHtml(t) + '</div>' : '') +
-      '<div class="thread">' + msgsHtml(t, 0, seen) + proposalHtml(t) + '</div>' + progressRow(t) + (readOnly() || t.status === 'resolved' ? '' : sayHtml(t.id, 'Reply')) + decideHtml(t);
+      '<div class="thread">' + msgsHtml(t, 0, seen) + proposalHtml(t) + '</div>' + planRow(t) + (readOnly() || t.status === 'resolved' ? '' : sayHtml(t.id, 'Reply')) + decideHtml(t);
+  } else if (cv.pop.anchor && cv.pop.anchor.at) {
+    // On empty space: say which artboard "this" means, and that new artboards are fair game.
+    const near = cv.pop.anchor.near;
+    inner = (near ? '<span class="nchip" title="Near ' + esc(boardName(near)) + '">' + esc(boardName(near)) + '</span>' : '') + sayHtml('new', 'Ask for new artboards, or leave a note');
   } else {
     inner = sayHtml('new', 'Add a comment');
   }
@@ -3027,12 +4979,24 @@ function paintPop() {
   }
   placePop(node, target.at);
   const th = host.querySelector('.thread');
-  // Keep the reader's place on live repaints; follow new messages when they were at the bottom.
-  if (th) th.scrollTop = fresh ? 0 : pinned && seen != null && t.messages.length > seen ? th.scrollHeight : scroll;
+  // A thread opens on its newest message, right above Reply. Live repaints keep the reader's place
+  // and follow new messages when they were at the bottom.
+  if (th) {
+    th.style.paddingRight = Math.max(0, 12 - (th.offsetWidth - th.clientWidth)) + 'px';
+    th.scrollTop = fresh ? th.scrollHeight : pinned && seen != null && t.messages.length > seen ? th.scrollHeight : scroll;
+    const edges = () => {
+      th.classList.toggle('cvth-up', th.scrollTop > 2);
+      th.classList.toggle('cvth-down', th.scrollHeight - th.scrollTop - th.clientHeight > 2);
+    };
+    th.onscroll = edges;
+    edges();
+  }
   wireMore(host, paintPop);
   wireSay(host);
   host.querySelectorAll('[data-status]').forEach((b) => (b.onclick = () => setStatus(b.dataset.t, b.dataset.status)));
   host.querySelectorAll('[data-closepop]').forEach((b) => (b.onclick = () => closePop()));
+  host.querySelectorAll('[data-resumeplan]').forEach((b) => (b.onclick = () => planAct('/plans/' + encodeURIComponent(b.dataset.resumeplan) + '/resume')));
+  host.querySelectorAll('[data-stopplan]').forEach((b) => (b.onclick = () => planAct('/plans/' + encodeURIComponent(b.dataset.stopplan) + '/stop')));
   const inp = host.querySelector('[data-say]');
   if (inp) { inp.value = draft; inp.oninput(); if (!t || hadFocus) inp.focus({ preventScroll: true }); }
 }
@@ -3048,7 +5012,10 @@ function applyTransform() {
   const world = $('#world');
   if (!el || !world) return;
   world.style.transform = 'translate(' + cv.tx + 'px,' + cv.ty + 'px) scale(' + cv.z + ')';
+  scheduleFrames();
   el.style.setProperty('--inv', 1 / cv.z);
+  el.style.setProperty('--tx', cv.tx + 'px'); el.style.setProperty('--ty', cv.ty + 'px');
+  for (const node of world.querySelectorAll('.ab')) { const b = currentPage().artboards.find((x) => x.id === node.dataset.board); if (b) fitTools(node, b); }
   const zoom = $('#zoom');
   if (zoom) zoom.textContent = Math.round(cv.z * 100) + '%';
   const pop = $('#pop .cv-pop');
@@ -3062,9 +5029,11 @@ function fit() {
   if (!el || !page) return;
   cv.fitted[cv.page] = true;
   const r = el.getBoundingClientRect();
-  if (!page.artboards.length) { cv.z = 1; cv.tx = r.width / 2; cv.ty = r.height / 2; return applyTransform(); }
-  const minX = Math.min(...page.artboards.map((b) => b.x)), minY = Math.min(...page.artboards.map((b) => b.y));
-  const maxX = Math.max(...page.artboards.map((b) => b.x + b.width)), maxY = Math.max(...page.artboards.map((b) => b.y + b.height));
+  // Frames an agent is drafting count too, so Fit shows where new artboards are coming.
+  const all = page.artboards.concat(...openPlans().map((pl) => pl.frames.filter((f) => f.status !== 'ready')));
+  if (!all.length) { cv.z = 1; cv.tx = r.width / 2; cv.ty = r.height / 2; return applyTransform(); }
+  const minX = Math.min(...all.map((b) => b.x)), minY = Math.min(...all.map((b) => b.y));
+  const maxX = Math.max(...all.map((b) => b.x + b.width)), maxY = Math.max(...all.map((b) => b.y + b.height));
   const padX = 64, top = 64, bottom = 80;
   cv.z = Math.max(0.05, Math.min(1, Math.min((r.width - padX * 2) / (maxX - minX), (r.height - top - bottom) / (maxY - minY))));
   cv.tx = (r.width - (maxX - minX) * cv.z) / 2 - minX * cv.z;
@@ -3073,6 +5042,7 @@ function fit() {
 }
 
 function zoomAt(factor, cx, cy) {
+  if (cv.focus) return;
   const z = Math.max(0.05, Math.min(4, cv.z * factor));
   const wx = (cx - cv.tx) / cv.z, wy = (cy - cv.ty) / cv.z;
   cv.z = z;
@@ -3081,21 +5051,44 @@ function zoomAt(factor, cx, cy) {
   applyTransform();
 }
 
+/** Esc on a Board, innermost first: a menu, the comment popover, a control's menu, the comment
+ * tool (back to select and move), an expanded board, Interact, then the selection. */
+function canvasEscape() {
+  if (cv.menu) { cv.menu = null; return paintMenus(); }
+  if (cv.pop) return closePop();
+  if (cv.ctlMenu) { cv.ctlMenu = null; return paintCanvas(); }
+  if (cv.tool === 'comment') return setTool('select');
+  if (cv.focus) return collapseBoard();
+  if (cv.tool === 'play') return setTool('select');
+  if (cv.live) { cv.live = null; return paintCanvas(); }
+  cv.sel = null;
+  return paintCanvas();
+}
 function setTool(t) {
   cv.tool = t;
-  cv.live = null;
+  // An expanded board stays in use; anywhere else a tool change ends Interact.
+  if (!cv.focus) cv.live = null;
   const el = $('#cv');
   if (!el) return;
   el.className = 'cv tool-' + t + (cv.space ? ' space' : '');
   paintDock();
   syncInspect();
   if (cv.pop && !cv.pop.thread) closePop();
+  paintSlot(null);
   paintCanvas();
 }
 
 function onWheel(e) {
   if (e.target.closest('.fb, .menu')) return;
+  // The comment popover scrolls its own thread: leave the wheel to it. Pinch still must not zoom the page.
+  if (e.target.closest('.cv-pop')) { if (e.ctrlKey || e.metaKey) e.preventDefault(); return; }
   e.preventDefault();
+  if (cv.focus) {
+    // Pinned: no zoom, no sideways; Fill scrolls a tall board.
+    const sc = !(e.ctrlKey || e.metaKey) && focusScroll();
+    if (sc) { cv.ty = Math.max(sc.min, Math.min(sc.max, cv.ty - e.deltaY)); applyTransform(); }
+    return;
+  }
   const r = $('#cv').getBoundingClientRect();
   if (e.ctrlKey || e.metaKey) zoomAt(Math.exp(-e.deltaY * 0.01), e.clientX - r.left, e.clientY - r.top);
   else { cv.tx -= e.deltaX; cv.ty -= e.deltaY; applyTransform(); }
@@ -3145,11 +5138,18 @@ function onDown(e) {
   el.focus({ preventScroll: true });
   const pin = e.target.closest('button.pin');
   if (pin) { openThread(pin.dataset.thread); return; }
+  if (e.target.closest('.pf.failed button, .acur .pill')) return;
   const board = boardAt(e.target);
+  // Expand pins the board: the space around it doesn't drag.
+  if (cv.focus && (cv.space || e.button === 1 || !board)) { closePop(); return; }
   if (cv.space || e.button === 1 || !board) {
+    // In comment mode a click (not a drag) on empty space places a comment there.
+    const click = !board && !cv.space && e.button === 0 && cv.tool === 'comment' && !e.target.closest('.pf');
+    const hadPop = !!cv.pop;
     closePop();
     if (!board && (cv.sel || cv.live)) { cv.sel = null; cv.live = null; paintCanvas(); }
-    cv.act = { kind: 'pan', sx: e.clientX, sy: e.clientY, tx: cv.tx, ty: cv.ty };
+    cv.act = { kind: 'pan', sx: e.clientX, sy: e.clientY, tx: cv.tx, ty: cv.ty, click: click && !hadPop, moved: false };
+    paintSlot(null);
     el.classList.add('panning');
     el.setPointerCapture(e.pointerId);
     return;
@@ -3180,8 +5180,12 @@ function onDown(e) {
 
 function onMove(e) {
   const a = cv.act;
-  if (!a) return;
-  if (a.kind === 'pan') { cv.tx = a.tx + e.clientX - a.sx; cv.ty = a.ty + e.clientY - a.sy; applyTransform(); return; }
+  // The canvas only sees moves outside the boards' frames, so no board is under the pointer.
+  if (!a) { if (cv.tool === 'comment') { clearHovers(null); paintSlot(e); } return; }
+  if (a.kind === 'pan') {
+    if (Math.abs(e.clientX - a.sx) + Math.abs(e.clientY - a.sy) > 4) a.moved = true;
+    cv.tx = a.tx + e.clientX - a.sx; cv.ty = a.ty + e.clientY - a.sy; applyTransform(); return;
+  }
   const dx = (e.clientX - a.sx) / cv.z, dy = (e.clientY - a.sy) / cv.z;
   if (Math.abs(dx) + Math.abs(dy) > 3 / cv.z) a.moved = true;
   if (!a.moved) return;
@@ -3198,17 +5202,20 @@ async function onUp() {
   cv.act = null;
   const el = $('#cv');
   if (el) el.classList.remove('panning', 'dragging');
+  if (cv.stale) { cv.stale = false; if (!(a && a.kind === 'drag' && a.moved)) refresh([]); }
+  if (a && a.kind === 'pan' && a.click && !a.moved) return commentAt(a.sx, a.sy);
   if (!a || a.kind !== 'drag' || !a.moved) return;
   const b = currentPage().artboards.find((x) => x.id === a.board);
   try {
     await post('/api/exhibits/' + encodeURIComponent(state.current) + '/layout', { moves: [{ artboard: b.id, x: b.x, y: b.y }] });
-  } catch (err) { toast('Could not save the move: ' + err.message); refresh([]); }
+  } catch (err) { toast('Could not save the move: ' + err.message); }
+  refresh([]);
 }
 
 function onDouble(e) {
   if (cv.tool !== 'select' || e.target.closest('.cv-ui, .fb, .pin, .ab-label')) return;
   const board = boardAt(e.target);
-  if (!board || board.mode === 'static') return;
+  if (!isInteractive(board)) return;
   cv.live = board.id;
   cv.sel = board.id;
   paintCanvas();
@@ -3218,7 +5225,9 @@ function onDouble(e) {
 async function refresh(ids) {
   const before = new Set(state.exhibits.map((a) => a.id));
   await loadList();
+  if (NX.reqs.some((r) => !r.done)) nxLoad();
   if (LIST) return;
+  if (nxPaint()) return;
   const added = state.exhibits.find((a) => !before.has(a.id));
   if (!state.current && added) return select(added.id);
   if (!state.current) return renderEmpty();
@@ -3226,13 +5235,15 @@ async function refresh(ids) {
   let detail;
   try { detail = await api(detailUrl()); } catch { return select(null); }
   loadExAgents();
-  const sig = (d) => d.version + '|' + (d.comments || []).map((t) => t.id + t.updatedAt + (t.progress ? t.progress.state + (t.progress.at || '') + (t.progress.note || '') : '')).join(',');
+  const sig = (d) => d.version + '|' + (d.comments || []).map((t) => t.id + t.updatedAt + (t.progress ? t.progress.state + (t.progress.at || '') + (t.progress.note || '') : '')).join(',') +
+    '|' + (d.plans || []).map((pl) => pl.id + pl.status + pl.updatedAt).join(',');
   if (state.detail && sig(detail) === sig(state.detail)) return;
   const sameVersion = state.detail && detail.version === state.detail.version;
   if (!state.version) state.diffFor = detail.version;
   if (isCanvas() && $('#cv') && detail.manifest.type === 'canvas') {
     // Repaint in place so artboards keep their loaded pages and the view keeps its zoom.
-    if (cv.act) return;
+    // Mid pan or drag, hold the update and apply it on pointer up, so it is never dropped.
+    if (cv.act) { cv.stale = true; return; }
     state.detail = detail;
     if (!state.detail.canvas.pages.some((p) => p.id === cv.page)) cv.page = state.detail.canvas.pages[0].id;
     paintCanvas();
@@ -3273,6 +5284,7 @@ function connect() {
   });
   es.addEventListener('presence', (e) => { state.agents = JSON.parse(e.data).agents || []; paintAgent(); loadExAgents(); });
   es.addEventListener('changed', (e) => refresh(JSON.parse(e.data).ids));
+  es.addEventListener('requests', () => nxLoad());
   // Catch up when the tab comes back into view, in case an event was missed.
   document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh([]); });
 }
@@ -3321,16 +5333,25 @@ document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') { const c = document.querySelector('[data-edcancel]'); if (c) c.click(); }
     return;
   }
-  if (e.target.closest('textarea, input, select')) return;
+  // A native select (the comment type picker) keeps focus after use; Esc still belongs to the viewer.
+  if (e.key === 'Escape' && e.target.tagName === 'SELECT') e.target.blur();
+  else if (e.target.closest('textarea, input, select')) return;
+  if (e.key === 'Escape' && cv.menu === 'agents' && cv.ownerOpen) { cv.ownerOpen = false; return paintMenus(); }
   if (e.key === 'Escape' && cv.menu) { cv.menu = null; return paintMenus(); }
   const k = e.key.toLowerCase();
   if (k === '/' && horizontal()) { e.preventDefault(); togglePicker(true); return; }
-  if (k === '/' && !$('#cv')) { e.preventDefault(); $('#search').classList.add('on'); $('#searchBtn').setAttribute('aria-expanded', 'true'); $('#q').focus(); return; }
+  if (k === '/' && !$('#cv')) { e.preventDefault(); togglePicker(true); return; }
   if (!$('#cv')) {
     if (!$('#frame') || e.metaKey || e.ctrlKey || e.altKey) return;
     if (e.shiftKey && (k === '!' || k === '1')) return fitView(false);
     if (e.shiftKey && (k === ')' || k === '0')) return fitView(true);
     if (isPicture() && (k === '=' || k === '+' || k === '-')) return toFrame({ type: 'view', zoom: k === '-' ? -1 : 1 });
+    if (isDeck()) {
+      if (k === 'escape' && state.presenting) return setPresenting(false);
+      if (k === 'p' && !e.shiftKey) { e.preventDefault(); return setPresenting(true); }
+      const step = { arrowright: 1, arrowdown: 1, pagedown: 1, ' ': 1, arrowleft: -1, arrowup: -1, pageup: -1 }[k];
+      if (step && state.pdf && state.view.deck === 'slide') { e.preventDefault(); state.pdf.current = Math.min(Math.max(state.pdf.current + step, 1), state.pdf.count); paintPdfPages(); return toFrame({ type: 'view', page: state.pdf.current }); }
+    }
     if (readOnly()) return;
     if (k === 'escape' && state.picking) { if (state.pick) closePick(); else setPicking(false); return; }
     if (k === 'v') setPicking(false);
@@ -3340,18 +5361,14 @@ document.addEventListener('keydown', (e) => {
   }
   // ⇧⌘E: export the selected board, or the whole page when none is selected.
   if (k === 'e' && e.shiftKey && (e.metaKey || e.ctrlKey)) { e.preventDefault(); return exportPng(cv.sel || undefined); }
+  if (cv.focus && k !== 'escape' && (k === ' ' || k === '=' || k === '+' || k === '-' || (e.shiftKey && (k === ')' || k === '0')))) { e.preventDefault(); return; }
+  if (cv.focus && e.shiftKey && (k === '!' || k === '1')) return expandBoard(cv.focus.board, false);
   if (k === ' ') { if (!cv.space) { cv.space = true; $('#cv').classList.add('space'); } e.preventDefault(); return; }
   if (e.shiftKey && (k === '!' || k === '1')) return fit();
   if (e.shiftKey && (k === ')' || k === '0')) return zoomCmd('100');
   if (k === '=' || k === '+') return zoomCmd('in');
   if (k === '-') return zoomCmd('out');
-  if (k === 'escape') {
-    if (cv.menu) { cv.menu = null; return paintMenus(); }
-    if (cv.pop) return closePop();
-    if (cv.live) { cv.live = null; return paintCanvas(); }
-    cv.sel = null;
-    return paintCanvas();
-  }
+  if (k === 'escape') return canvasEscape();
   if (e.metaKey || e.ctrlKey || e.altKey) return;
   if (k === 'v') setTool('select');
   if (k === 'c') setTool('comment');
@@ -3363,15 +5380,21 @@ document.addEventListener('pointerdown', (e) => {
 });
 $('#addTab').onclick = () => togglePicker(true);
 $('#addTab').dataset.tip = 'Open an exhibit   ' + MOD + 'K';
-document.querySelectorAll('[data-find]').forEach((b) => (b.dataset.tip = 'Search   ' + MOD + 'K'));
+document.querySelectorAll('#top [data-find]').forEach((b) => (b.dataset.tip = 'Search   ' + MOD + 'K'));
 document.querySelectorAll('[data-find]').forEach((b) => (b.onclick = () => togglePicker(true)));
+document.querySelectorAll('[data-new]').forEach((b) => (b.onclick = () => nxOpen()));
 document.querySelectorAll('[data-settings]').forEach((b) => (b.onclick = () => openSettings()));
 
-$('#searchBtn').onclick = () => { const s = $('#search'); const on = s.classList.toggle('on'); $('#searchBtn').setAttribute('aria-expanded', String(on)); if (on) $('#q').focus(); else { $('#q').value = ''; state.q = ''; renderList(); } };
-$('#q').oninput = (e) => { state.q = e.target.value; renderList(); };
-$('#q').onkeydown = (e) => { if (e.key === 'Escape') $('#searchBtn').onclick(); };
 window.addEventListener('hashchange', () => { const h = readHash(); if (h.id !== state.current || h.version !== state.version || h.tab !== state.tab) select(h.id, h.version, h.tab); });
-window.addEventListener('resize', () => { if ($('#cv')) applyTransform(); if (state.pick) paintPick(); });
+window.addEventListener('resize', () => {
+  if ($('#cv')) {
+    // An expanded board stays fitted to the window.
+    const b = cv.focus && currentPage().artboards.find((x) => x.id === cv.focus.board);
+    if (b) Object.assign(cv, focusView(b));
+    applyTransform();
+  }
+  if (state.pick) paintPick();
+});
 
 // ---- element picking inside exhibit frames ------------------------------------------
 function inspectMode(frame) {
@@ -3400,13 +5423,41 @@ function cleanModel(o) {
   const edge = Array.isArray(o.edge) && o.edge.length === 2 && v(o.edge[0]) && v(o.edge[1]) ? [v(o.edge[0]), v(o.edge[1])] : undefined;
   return { part: String(o.part || 'part').slice(0, 200), face: Number.isInteger(o.face) && o.face > 0 ? o.face : undefined, point, normal: v(o.normal) || undefined, edge, file: state.detail.manifest.entry };
 }
+/** A pin or box from an image's or PDF's frame, checked: fractions of the image or page. */
+function cleanRegion(o) {
+  if (!o || typeof o !== 'object') return null;
+  const f = (n) => typeof n === 'number' && isFinite(n) ? Math.max(0, Math.min(1, n)) : undefined;
+  const x = f(o.x), y = f(o.y);
+  if (x === undefined || y === undefined) return null;
+  const rg = { x, y, file: state.detail.manifest.entry };
+  if (Number.isInteger(o.page) && o.page > 0) rg.page = o.page;
+  if (f(o.w) !== undefined && f(o.h) !== undefined) { rg.w = f(o.w); rg.h = f(o.h); }
+  if (Array.isArray(o.size) && o.size.length === 2 && o.size.every((n) => typeof n === 'number' && isFinite(n) && n > 0)) rg.size = o.size.slice();
+  return rg;
+}
 function modelPlace(md) {
   return (md.edge ? 'Edge' : md.face ? 'Face ' + md.face : 'Point') + ' of ' + md.part;
 }
-/** Shows comments pinned to a 3D model as pins in its frame. */
+/** "Area on page 2", "Pin on the image": where a comment on an image or PDF points. */
+function regionPlace(rg) {
+  return (rg.w !== undefined ? 'Area' : 'Pin') + ' on ' + (rg.page ? 'page ' + rg.page : 'the image');
+}
+/** Images and PDFs take comments pinned to a spot or box (see REGION in server.ts). */
+function hasRegions() {
+  return !!state.detail && ['image', 'pdf'].includes(state.detail.manifest.type);
+}
+/** Shows comments pinned to a 3D model, an image or a PDF page as pins in its frame. */
 function sendPins() {
   const f = $('#frame');
-  if (!f || !f.contentWindow || !state.detail || state.detail.manifest.type !== 'cad') return;
+  if (f && f.contentWindow && state.detail && isDeck()) f.contentWindow.postMessage({ arteffect: 1, type: 'deck', counts: deckCounts() }, '*');
+  if (!f || !f.contentWindow || !state.detail) return;
+  if (hasRegions()) {
+    const pins = (state.detail.comments || [])
+      .filter((t) => t.anchor && t.anchor.region && (state.fbShow === 'all' || t.status !== 'resolved' || state.openThread === t.id))
+      .map((t) => ({ id: t.id, region: t.anchor.region, label: (authorName(t.messages[0].author) || '?').charAt(0).toUpperCase(), title: regionPlace(t.anchor.region) + ': ' + t.messages[0].body.slice(0, 80), on: state.openThread === t.id, done: t.status !== 'open' }));
+    return f.contentWindow.postMessage({ arteffect: 1, type: 'pins', pins }, '*');
+  }
+  if (state.detail.manifest.type !== 'cad') return;
   const pins = (state.detail.comments || [])
     .filter((t) => t.anchor && t.anchor.model && (state.fbShow === 'all' || t.status !== 'resolved'))
     .map((t) => ({ id: t.id, point: t.anchor.model.point, label: (authorName(t.messages[0].author) || '?').charAt(0).toUpperCase(), title: modelPlace(t.anchor.model) + ': ' + t.messages[0].body.slice(0, 80), on: state.openThread === t.id, done: t.status !== 'open' }));
@@ -3418,6 +5469,9 @@ function showHover(frame, r) {
   if (!hl) return;
   const ok = r && [r.x, r.y, r.w, r.h].every((n) => typeof n === 'number' && isFinite(n));
   if (!ok || cv.tool !== 'comment') { hl.classList.remove('on'); return; }
+  // Only the board under the pointer shows an outline, and the New artboard slot hides.
+  clearHovers(frame);
+  paintSlot(null);
   const pad = 3 / cv.z;
   // Slide from element to element, but appear in place.
   hl.classList.toggle('snap', !hl.classList.contains('on'));
@@ -3426,6 +5480,16 @@ function showHover(frame, r) {
   hl.style.width = (Math.max(r.w, 0) + pad * 2) + 'px';
   hl.style.height = (Math.max(r.h, 0) + pad * 2) + 'px';
   hl.classList.add('on');
+}
+/** Takes comment mode's hover outline off every board but the one holding keep, and tells
+ * those frames, so they show it again when the pointer comes back to the same element. */
+function clearHovers(keep) {
+  for (const h of document.querySelectorAll('#world .hl.on')) {
+    const f = h.closest('.ab') && h.closest('.ab').querySelector('iframe');
+    if (f && f === keep) continue;
+    h.classList.remove('on');
+    if (f && f.contentWindow) f.contentWindow.postMessage({ arteffect: 1, type: 'unhover' }, '*');
+  }
 }
 function syncInspect() {
   if (cv.tool !== 'comment') document.querySelectorAll('#world .hl').forEach((h) => h.classList.remove('on'));
@@ -3439,20 +5503,82 @@ window.addEventListener('message', (e) => {
   if (!frame) return;
   const m = e.data;
   if (m.type === 'pages' && frame.id === 'frame') {
+    const had = state.pdf && state.pdf.count;
     state.pdf = { count: Math.max(0, Number(m.count) || 0), current: Math.max(1, Number(m.current) || 1) };
+    if (isDeck() && had !== state.pdf.count) return repaintBar();
     return paintPdfPages();
   }
-  if (m.type === 'ready') { frame.contentWindow.postMessage(Object.assign({ arteffect: 1, type: 'mode' }, inspectMode(frame)), '*'); return sendPins(); }
+  if (m.type === 'deck-exit' && frame.id === 'frame') return setPresenting(false);
+  if (m.type === 'deck-text' && frame.id === 'frame' && state.edit && state.edit.slides && typeof m.old === 'string' && typeof m.text === 'string') {
+    const e = state.edit, was = editDirty(e), key = m.slide + ':' + (m.nth || 0) + ':' + m.old;
+    e.edits[key] = { slide: Number(m.slide), nth: Number(m.nth) || 0, old: m.old, text: m.text };
+    e.discard = false;
+    if (was !== editDirty(e)) repaintBar();
+    return;
+  }
+  if (m.type === 'deck-save' && frame.id === 'frame' && state.edit) return saveEdit(false);
+  if (m.type === 'deck-done' && frame.id === 'frame' && state.edit) { const c = document.querySelector('[data-edcancel]'); if (c) c.click(); return; }
+  if (m.type === 'deck-at' && frame.id === 'frame') { state.deckAt = Number(m.slide) || 0; return; }
+  if (m.type === 'deck-mode' && frame.id === 'frame' && isDeck() && (m.mode === 'slide' || m.mode === 'grid') && state.view.deck !== m.mode) {
+    state.view.deck = m.mode;
+    return repaintBar();
+  }
+  if (m.type === 'interactive') {
+    const ab = frame.id !== 'frame' && frame.closest('.ab');
+    if (ab && cv.inter[ab.dataset.board] !== !!m.value) { cv.inter[ab.dataset.board] = !!m.value; paintCanvas(); }
+    return;
+  }
+  if (m.type === 'ready') {
+    frame.contentWindow.postMessage(Object.assign({ arteffect: 1, type: 'mode' }, inspectMode(frame)), '*');
+    // A board's page (re)loaded: ask it again where its pinned elements are.
+    const ab = frame.id !== 'frame' && frame.closest('.ab');
+    if (ab) {
+      delete cv.asked[state.current + '|' + ab.dataset.board]; locatePins();
+      const s = ctlState(ab.dataset.board);
+      // A fresh page reports its own state again; forget what the last one said.
+      const stale = Object.keys(s.disabled).length > 0;
+      s.disabled = {};
+      const id = ab.dataset.board, took = !!m.interactive;
+      if (s.dark !== !!m.dark || stale || cv.inter[id] !== took) { s.dark = !!m.dark; cv.inter[id] = took; paintCanvas(); }
+      restoreControls(ab.dataset.board);
+    }
+    return sendPins();
+  }
+  if (m.type === 'located' && frame.id !== 'frame' && m.at && typeof m.at === 'object') {
+    const ab = frame.closest('.ab');
+    if (!ab) return;
+    const key = state.current + '|' + ab.dataset.board;
+    const into = cv.located[key] || (cv.located[key] = {});
+    for (const [sel, p] of Object.entries(m.at)) {
+      const x = Number(p && p.x), y = Number(p && p.y);
+      if (isFinite(x) && isFinite(y)) into[sel] = { x: Math.max(0, Math.min(1, x)), y: Math.max(0, Math.min(1, y)) };
+    }
+    paintPins();
+    if (cv.pop && cv.pop.thread) paintPop();
+    return;
+  }
   if (m.type === 'thread' && frame.id === 'frame') {
     const id = String(m.id || '');
     state.openThread = id;
     if (state.tab !== 'comments') return go('comments');
     return paintFeedback();
   }
+  if (m.type === 'control-state' && frame.id !== 'frame' && typeof m.id === 'string') {
+    const ab = frame.closest('.ab');
+    const b = ab && currentPage().artboards.find((x) => x.id === ab.dataset.board);
+    const c = b && boardControls(b).find((x) => x.id === m.id);
+    if (!c) return;
+    const s = ctlState(b.id);
+    if ('disabled' in m && m.disabled !== undefined) s.disabled[c.id] = !!m.disabled;
+    if (m.value !== undefined) { if (c.options && c.options.includes(m.value)) s.choice[c.id] = m.value; else if (c.toggle) s.toggles[c.id] = !!m.value; }
+    return paintCanvas();
+  }
   if (m.type === 'key') {
     if (m.key === 'find') return togglePicker();
     if (/^tab[1-9]$/.test(m.key)) return goTab(Number(m.key.slice(3)));
-    if (m.key === 'escape') { if (frame.id === 'frame') return state.pick ? closePick() : setPicking(false); return cv.pop ? closePop() : setTool('select'); }
+    // Esc inside a board the viewer is letting you use (Interact or Expand), that the board didn't take for itself.
+    if (m.key === 'board-escape') { if (frame.id === 'frame') return; if (cv.focus) return collapseBoard(); if (cv.tool === 'play') return setTool('select'); if (cv.live) { cv.live = null; paintCanvas(); } return; }
+    if (m.key === 'escape') { if (frame.id === 'frame') return state.pick ? closePick() : setPicking(false); return canvasEscape(); }
     if (frame.id === 'frame') return m.key === 'c' ? setPicking(!state.picking) : setPicking(false);
     return setTool(m.key === 'c' ? 'comment' : m.key === 'p' ? 'play' : 'select');
   }
@@ -3469,9 +5595,17 @@ window.addEventListener('message', (e) => {
   const element = el ? { selector: String(el.selector || '').slice(0, 500), tag: String(el.tag || 'element').slice(0, 120), text: String(el.text || '').slice(0, 300), html: String(el.html || '').slice(0, 2000) } : undefined;
   if (frame.id === 'frame') {
     if (!state.picking) return;
+    const rg = cleanRegion(m.region);
+    if (rg) {
+      const snap = typeof m.snapshot === 'string' && m.snapshot.startsWith('data:image/png;base64,') ? m.snapshot : undefined;
+      state.pick = { anchor: { region: rg }, at: { x: fx, y: fy }, snapshot: snap };
+      return paintPick();
+    }
     if (element) element.file = state.detail.manifest.entry;
     const model = cleanModel(m.model);
     state.pick = { anchor: model ? { x: fx, y: fy, model } : { x: fx, y: fy, element } };
+    // On a deck the comment belongs to the slide shown (the grid shows them all, so the element's slide).
+    if (isDeck() && state.pdf) state.pick.anchor.page = String(state.view.deck === 'grid' && state.deckAt ? state.deckAt : state.pdf.current);
     return paintPick();
   }
   if (cv.tool !== 'comment') return;
@@ -3484,12 +5618,94 @@ window.addEventListener('message', (e) => {
   paintPop();
 });
 
+
+// ---- startup health check -------------------------------------------------------------
+// The server checks each agent's install (tools, hooks, plugin, the arteffect build they
+// run, stuck comments). Each problem gets one quiet row with a Fix button: it shows what
+// will change and the command, runs the fix, then checks again. All well shows nothing.
+const health = { issues: [], open: null, more: false, busy: null, done: null, error: null };
+const healthHidden = (() => { try { return new Set(JSON.parse(sessionStorage.getItem('arteffect.healthHidden') || '[]')); } catch { return new Set(); } })();
+function hideHealth(id) {
+  healthHidden.add(id);
+  try { sessionStorage.setItem('arteffect.healthHidden', JSON.stringify([...healthHidden])); } catch {}
+  paintHealth();
+}
+async function checkHealth() {
+  try { health.issues = (await api('/api/health')).issues || []; } catch { return; }
+  paintHealth();
+}
+function paintHealth() {
+  const el = $('#health');
+  const list = health.issues.filter((i) => !healthHidden.has(i.id));
+  const done = health.done;
+  if (!list.length && !done) { el.hidden = true; el.innerHTML = ''; document.body.classList.remove('hc-on'); return; }
+  const shown = health.more ? list : list.slice(0, 1);
+  let h = '';
+  if (done) {
+    h += '<div class="hc-row hc-ok"><span class="hc-dot"></span><span class="hc-t" title="' + esc(done) + '">' + esc(done) + '</span><button class="hc-x" data-hc-done aria-label="Dismiss">' + I.x + '</button></div>';
+  }
+  for (const i of shown) {
+    const open = health.open === i.id;
+    h += '<div class="hc-row"><span class="hc-dot"></span><span class="hc-t" title="' + esc(i.title) + '">' + esc(i.title) + '</span>'
+      + (open ? '' : '<button class="hc-b" data-hc-open="' + esc(i.id) + '">Fix</button>')
+      + '<button class="hc-x" data-hc-hide="' + esc(i.id) + '" aria-label="Hide until next launch" data-tip="Hide">' + I.x + '</button></div>';
+    if (!open) continue;
+    const busy = health.busy === i.id;
+    h += '<div class="hc-open">'
+      + (i.detail ? '<div>' + esc(i.detail) + '</div>' : '')
+      + (i.changes && i.changes.length ? '<div>Fix will:<ul>' + i.changes.map((c) => '<li>' + esc(c) + '</li>').join('') + '</ul></div>' : '')
+      + (i.after ? '<div>Then: ' + esc(i.after) + '</div>' : '')
+      + '<div class="hc-cmd"><code title="' + esc(i.command) + '">' + esc(i.command) + '</code><button class="hc-b" data-hc-copy="' + esc(i.id) + '">Copy</button></div>'
+      + (health.error && health.error.id === i.id ? '<div class="hc-err">' + esc(health.error.text) + '</div>' : '')
+      + '<div class="hc-acts"><button class="hc-b" data-hc-cancel>Cancel</button>'
+      + (i.fixable ? '<button class="hc-b go" data-hc-run="' + esc(i.id) + '"' + (busy ? ' disabled' : '') + '>' + (busy ? 'Fixing…' : 'Fix') + '</button>' : '')
+      + '</div></div>';
+  }
+  if (list.length > 1) h += '<button class="hc-more" data-hc-more>' + (health.more ? 'Show less' : list.length - 1 + ' more') + '</button>';
+  el.innerHTML = h;
+  el.hidden = false;
+  document.body.classList.add('hc-on');
+  document.body.style.setProperty('--hc-h', el.offsetHeight + 'px');
+}
+async function runHealthFix(id) {
+  health.busy = id; health.error = null; paintHealth();
+  try {
+    const r = await post('/api/health/fix', { id });
+    health.issues = r.issues || [];
+    if (r.ok && r.fixed) {
+      health.open = null;
+      health.done = 'Fixed.' + (r.after ? ' ' + r.after : '');
+      if (!r.after) setTimeout(() => { health.done = null; paintHealth(); }, 3000);
+    } else {
+      health.error = { id, text: r.error || 'Still not right after the fix. Try the command in a terminal.' };
+    }
+  } catch (e) {
+    health.error = { id, text: 'Could not run the fix: ' + e.message };
+  }
+  health.busy = null;
+  paintHealth();
+}
+$('#health').addEventListener('click', (e) => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  const d = b.dataset;
+  const find = (id) => health.issues.find((i) => i.id === id);
+  if (d.hcOpen) { health.open = d.hcOpen; health.error = null; health.more = health.more || health.issues[0].id !== d.hcOpen; }
+  else if (d.hcHide) { if (health.open === d.hcHide) health.open = null; return hideHealth(d.hcHide); }
+  else if ('hcCancel' in d) health.open = null;
+  else if ('hcMore' in d) health.more = !health.more;
+  else if ('hcDone' in d) health.done = null;
+  else if (d.hcCopy) { const i = find(d.hcCopy); if (i) copyText(i.command); return; }
+  else if (d.hcRun) return runHealthFix(d.hcRun);
+  paintHealth();
+});
 ${ONBOARDING_JS}
 
 (async () => {
   applyLayout();
   if (!EMBED && !LIST) await maybeOnboard();
   await loadList();
+  await nxLoad();
   if (LIST) { toHost({ type: 'ready' }); return connect(); }
   try { state.agents = (await api('/api/presence')).agents; } catch {}
   const h = readHash();
@@ -3498,6 +5714,8 @@ ${ONBOARDING_JS}
   await select(h.id || (EMBED ? null : last || (state.exhibits[0] && state.exhibits[0].id)) || null, h.version, h.tab);
   if (EMBED && !h.id && horizontal() && state.exhibits.length) togglePicker(true);
   connect();
+  checkHealth();
+  setInterval(checkHealth, 10 * 60_000);
 })();
 </script>
 </body>

@@ -1,0 +1,21 @@
+{
+  "specVersion": "0.1",
+  "id": "review-inbox-5ba58d",
+  "name": "Review inbox",
+  "description": "Design exploration: agents send review requests that land in one inbox, so the exhibit comes to you when you're ready. Three directions and a recommended one, all clickable.",
+  "type": "canvas",
+  "entry": "canvas.json",
+  "tags": [
+    "design",
+    "review-inbox"
+  ],
+  "provenance": {
+    "createdBy": {
+      "agent": "claude-code",
+      "task": "Design an agent review inbox"
+    },
+    "updatedBy": {
+      "agent": "claude-code"
+    }
+  }
+}

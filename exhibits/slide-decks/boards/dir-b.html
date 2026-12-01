@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>B · Board, laid out as a deck</title>
+<link rel="stylesheet" href="../kit/sd.css"><script src="../kit/sd.js"></script>
+<style>
+  .wrap { position: absolute; inset: 0; padding: 32px; display: flex; gap: 40px; }
+  .col { flex: none; display: flex; flex-direction: column; gap: 28px; }
+  .notes { width: 340px; padding-top: 4px; }
+</style></head>
+<body class="paper"><div class="wrap">
+  <div class="col"><div><div class="cap">Light</div><div id="l"></div></div><div><div class="cap">Dark</div><div id="d"></div></div></div>
+  <div class="notes">
+    <span class="pill">Direction B</span>
+    <h2 style="margin-top:12px">Board, laid out as a deck</h2>
+<p class="lede">No new kind. A Board with <code>"layout": "deck"</code> in canvas.json: every artboard is a 16:9 slide, in reading order.</p>
+<h3>How it looks</h3>
+<ul><li>The canvas you know: slides as artboards in rows, zoom and pan, the same tool island.</li>
+<li><b>Present</b> steps through the artboards in order, full screen.</li></ul>
+<h3>How agents write it</h3>
+<ul><li>One HTML file per slide plus canvas.json listing them.</li></ul>
+<h3>Good</h3>
+<ul><li>Least new code: artboard comments, Interact, controls and Expand all work already.</li>
+<li>A slide can be interactive (a live prototype inside a deck).</li></ul>
+<h3>Cost</h3>
+<ul><li>Eight files and a layout for eight slides: heavy for agents, and a reorder means editing coordinates.</li>
+<li>Reads as a design canvas, not a deck. Hard to read one slide at a time without zooming.</li>
+<li>A deck is not something people compare side by side, which is what Board is for.</li></ul>
+  </div>
+</div>
+<script>
+  SD.win(document.getElementById('l'), Object.assign({ theme: 'light' }, { dir: 'b' }));
+  SD.win(document.getElementById('d'), Object.assign({ theme: 'dark' }, { dir: 'b' }));
+</script></body></html>

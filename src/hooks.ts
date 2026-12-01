@@ -1,5 +1,5 @@
 import { execFile, execFileSync } from 'node:child_process';
-import { appendFileSync, existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, closeSync, existsSync, fstatSync, mkdirSync, openSync, readFileSync, readSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { delimiter, dirname, join } from 'node:path';
@@ -9,6 +9,7 @@ import { homeStorePath, Workspace } from './workspace.js';
 import { announceWaiter } from './presence.js';
 import { callerStopped, readStopped } from './routing.js';
 import { canonical } from './repos.js';
+import { PROFILE_ENV, tildePath } from './profiles.js';
 
 /**
  * Hooks that hand people's exhibit comments to coding agents, and an installer that
@@ -74,19 +75,91 @@ export function handoverText(h: Handover, cli = cliCommand()): string {
   ].join('\n\n');
 }
 
+/** What a session on the wrong profile is told, once: comments wait, but not for it, and how to fix that. */
+export function heldText(m: NonNullable<Handover['held']>): string {
+  const n = m.waiting === 1 ? '1 comment waits' : `${m.waiting} comments wait`;
+  const v = PROFILE_ENV[m.agent];
+  return [
+    `arteffect: ${n} on exhibits in this repo, but they won't come to this session. The person set ${tildePath(m.rule)} to use the profile in ${tildePath(m.expected)}, and this session runs on ${tildePath(m.actual)}.`,
+    `Tell the person in one line, and suggest they start a session here on the right profile${v ? `: \`${v}=${tildePath(m.expected)} ${m.agent === 'codex' ? 'codex' : 'claude'}\`` : ''}. Don't try to fetch the comments another way.`,
+  ].join('\n');
+}
+
+/** True the first time `key` is asked for in this home store, false after. */
+function firstTime(key: string): boolean {
+  const file = join(homeStorePath(), 'hooks', `told-${key.replace(/[^\w.-]/g, '_')}`);
+  if (existsSync(file)) return false;
+  try {
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, new Date().toISOString());
+  } catch {}
+  return true;
+}
+
 /** Threads in a hand-over that an earlier agent had and let run out, with the epoch now held. */
 function retaken(h: Handover): [string, number][] {
   return Object.entries(h.epochs ?? {}).filter(([, n]) => n > 1);
+}
+
+/** An agent's own message that it can't reach its model: signed out, an expired or bad key. */
+const SIGNIN_TROUBLE = /please run \/login|login expired|not logged in|invalid api key|oauth token (has )?expired|authentication_error|invalid x-api-key|credit balance is too low/i;
+
+/**
+ * Why the session that just stopped can't work, when its last reply was a sign-in error
+ * ("Login expired · Please run /login"). Read from the hook input when the agent passes its
+ * last message, else from the end of its transcript. Such a session must not take comments:
+ * it would only stop on them again, and they'd sit claimed by an agent that can't answer.
+ */
+export function signInProblem(input: HookInput): string | undefined {
+  const direct = typeof input.last_assistant_message === 'string' ? input.last_assistant_message : undefined;
+  const text = direct ?? lastAssistantText(typeof input.transcript_path === 'string' ? input.transcript_path : undefined);
+  if (!text || !SIGNIN_TROUBLE.test(text)) return undefined;
+  return text.split('\n').map((l) => l.trim()).find((l) => SIGNIN_TROUBLE.test(l))?.slice(0, 160);
+}
+
+/** The text of the last assistant entry in a Claude Code transcript (JSONL), reading only its tail. */
+export function lastAssistantText(path: string | undefined, maxBytes = 64 * 1024): string | undefined {
+  if (!path) return undefined;
+  let fd: number | undefined;
+  try {
+    fd = openSync(path, 'r');
+    const size = fstatSync(fd).size;
+    const len = Math.min(size, maxBytes);
+    const buf = Buffer.alloc(len);
+    readSync(fd, buf, 0, len, size - len);
+    const lines = buf.toString('utf8').split('\n').filter(Boolean);
+    for (let i = lines.length - 1; i >= 0; i--) {
+      let e: { type?: string; message?: { content?: unknown } };
+      try {
+        e = JSON.parse(lines[i]);
+      } catch {
+        continue; // The first line can be cut mid-way.
+      }
+      if (e.type === 'user') return undefined;
+      if (e.type !== 'assistant') continue;
+      const c = e.message?.content;
+      if (typeof c === 'string') return c;
+      if (Array.isArray(c)) return c.map((x: { type?: string; text?: string }) => (x && x.type === 'text' ? x.text ?? '' : '')).join('\n');
+      return undefined;
+    }
+  } catch {
+    // No transcript (or not readable): nothing to say.
+  } finally {
+    if (fd !== undefined) closeSync(fd);
+  }
+  return undefined;
 }
 
 /** Answers a Stop hook: the agent-specific JSON that hands new comments over, or `{}` to let it stop. */
 export async function stopHook(agent: HookAgent, input: HookInput): Promise<string> {
   // Cursor reports a turn the person stopped as "aborted"; don't push them straight back in.
   if (agent === 'cursor' && input.status && input.status !== 'completed') return '{}';
+  // Signed out: don't hand it comments it can't answer.
+  if (signInProblem(input)) return '{}';
   const ws = await Workspace.open({ repoPath: repoOf(input) });
   const h = await claimFeedback(ws, { agent, session: sessionOf(input) });
-  if (!h.count) return '{}';
-  const text = handoverText(h);
+  const text = h.count ? handoverText(h) : h.held?.waiting && firstTime(`profile-${sessionOf(input) ?? 'default'}`) ? heldText(h.held) : '';
+  if (!text) return '{}';
   switch (agent) {
     case 'claude-code':
       return JSON.stringify({ hookSpecificOutput: { hookEventName: 'Stop', additionalContext: text } });
@@ -134,7 +207,9 @@ export async function wakeHook(agent: HookAgent, input: HookInput, opts: WakeOpt
   }
   writeFileSync(pidFile, String(process.pid));
   // So the viewer can show this session as listening on the exhibits of its project.
-  const unannounce = announceWaiter(homeStorePath(), { agent, session: sessionOf(input), repo: canonical(repoOf(input)) });
+  // A session that can't sign in still shows in the viewer, with why, but takes no comments.
+  const problem = signInProblem(input);
+  const unannounce = announceWaiter(homeStorePath(), { agent, session: sessionOf(input), repo: canonical(repoOf(input)), ...(problem ? { problem } : {}) });
   const mine = () => {
     try {
       return Number(readFileSync(pidFile, 'utf8')) === process.pid;
@@ -156,7 +231,7 @@ export async function wakeHook(agent: HookAgent, input: HookInput, opts: WakeOpt
   const until = Date.now() + opts.timeoutMs;
   try {
     while (Date.now() < until && mine() && watch.every(alive)) {
-      const h = await claimFeedback(ws, { agent, session: sessionOf(input) }).catch(() => undefined);
+      const h = problem ? undefined : await claimFeedback(ws, { agent, session: sessionOf(input) }).catch(() => undefined);
       if (h?.count) return h;
       await new Promise((r) => setTimeout(r, opts.intervalMs ?? 2000));
     }
@@ -268,6 +343,8 @@ export interface InstallOptions {
   remove?: boolean;
   /** With `user`: the agent's config folder, instead of the default (~/.claude, ~/.codex, ~/.cursor, ~/.config/opencode). */
   configDir?: string;
+  /** Work out the result without writing anything; `after` holds what would be written. */
+  dryRun?: boolean;
 }
 
 export interface InstallResult {
@@ -275,6 +352,8 @@ export interface InstallResult {
   file: string;
   changed: boolean;
   note?: string;
+  /** With `dryRun`: the config as it would be written (parsed JSON, or the plugin's text). */
+  after?: unknown;
 }
 
 /** Seconds Claude Code lets the background waiter run, and how long the waiter itself waits. */
@@ -336,7 +415,7 @@ export async function installHooks(target: InstallTarget, o: InstallOptions): Pr
   const file = configFile(target, o);
   const cli = o.command ?? cliCommand();
   if (target === 'agents-md') return installAgentsMd(file, cli, !!o.remove);
-  if (target === 'opencode') return installOpenCode(file, cli, !!o.remove);
+  if (target === 'opencode') return installOpenCode(file, cli, !!o.remove, !!o.dryRun);
 
   const before = await readJson(file);
   const cfg: Json = structuredClone(before);
@@ -362,6 +441,7 @@ export async function installHooks(target: InstallTarget, o: InstallOptions): Pr
     if (!cfg.hooks.stop.length) delete cfg.hooks.stop;
   }
   const changed = JSON.stringify(before) !== JSON.stringify(cfg);
+  if (o.dryRun) return { target, file, changed, note, after: cfg };
   if (changed) await writeJson(file, cfg);
   return { target, file, changed, note };
 }
@@ -400,38 +480,111 @@ async function installAgentsMd(file: string, cli: string, remove: boolean): Prom
 }
 
 /**
- * The OpenCode plugin. When a session goes idle, and every few seconds while it stays
- * idle, it asks arteffect for comments no agent has picked up and sends them into the
- * session with `promptAsync`, which starts a new turn.
+ * The OpenCode plugin. When the session the person talks to goes idle, and every few
+ * seconds while it stays idle, it asks arteffect for comments no agent has picked up and
+ * sends them into the session as a new prompt.
+ *
+ * One file serves both plugin APIs. OpenCode 2 loads `default` as `{ id, setup }` and
+ * hands `setup` its session domain (`experimental.idle` hook, `session.get/list/prompt`).
+ * OpenCode 1 loads `default` as `{ id, server }` and hands `server` the SDK client and its
+ * events. Each ignores the other's key.
  */
 export function openCodePlugin(cli: string): string {
   return `// Written by \`arteffect hooks install --agent opencode\`. Remove it with --remove.
 // Sends people's exhibit comments into the OpenCode session when it is idle.
+// Works with OpenCode 2 (default { id, setup }) and OpenCode 1 (default { id, server }).
 import { spawn } from 'node:child_process';
 
 const CLI = ${JSON.stringify(cli)};
 const POLL_MS = 3000;
 
-export const ArteffectFeedback = async ({ client, directory }) => {
+// Comments no agent has picked up yet, claimed for OpenCode, as prompt text ('' if none).
+const check = (session, directory) =>
+  new Promise((resolve) => {
+    const p = spawn(\`\${CLI} hook check --agent opencode\`, { shell: true, cwd: directory });
+    let out = '';
+    p.stdout.on('data', (d) => (out += d));
+    p.on('error', () => resolve(''));
+    p.on('close', () => resolve(out.trim()));
+    p.stdin.end(JSON.stringify({ session_id: session, cwd: directory }));
+  });
+
+const newestRoot = (sessions) =>
+  sessions.filter((s) => s && !s.parentID).sort((a, b) => (b.time?.updated ?? 0) - (a.time?.updated ?? 0))[0]?.id;
+
+// ---- OpenCode 2 -----------------------------------------------------------------------
+async function setup(ctx) {
+  const directory = ctx.location?.directory ?? process.cwd();
+  let session;
+  let running = false;
+  const info = (id) => ctx.session.get({ sessionID: id }).catch(() => undefined);
+  const idle = (s) => !!s && (!s.time?.busy || (s.time?.idle ?? 0) >= s.time.busy);
+  const discover = async () => {
+    const r = await ctx.session.list({ directory, order: 'desc', limit: 50 }).catch(() => undefined);
+    return newestRoot(r?.data ?? []);
+  };
+  // fromHook: OpenCode just told us this session is going idle.
+  const deliver = async (fromHook) => {
+    if (running) return;
+    running = true;
+    try {
+      if (!session) session = await discover();
+      if (!session) return;
+      if (!fromHook && !idle(await info(session))) return;
+      const text = await check(session, directory);
+      if (!text) return;
+      await ctx.session.prompt({ sessionID: session, text, delivery: 'queue', resume: true });
+    } catch {
+      // Try again on the next tick.
+    } finally {
+      running = false;
+    }
+  };
+  const reg = await ctx.session.hook('experimental.idle', async ({ sessionID }) => {
+    // Skip subagent sessions: comments go to the session the person talks to.
+    const s = await info(sessionID);
+    if (!s || s.parentID) return;
+    session = sessionID;
+    await deliver(true);
+  });
+  const timer = setInterval(() => deliver(false), POLL_MS);
+  timer.unref?.();
+  return async () => {
+    clearInterval(timer);
+    await reg?.dispose?.();
+  };
+}
+
+// ---- OpenCode 1 -----------------------------------------------------------------------
+async function server({ client, directory }) {
   let session;
   let idle = false;
   let running = false;
 
-  const check = () =>
-    new Promise((resolve) => {
-      const p = spawn(\`\${CLI} hook check --agent opencode\`, { shell: true, cwd: directory });
-      let out = '';
-      p.stdout.on('data', (d) => (out += d));
-      p.on('error', () => resolve(''));
-      p.on('close', () => resolve(out.trim()));
-      p.stdin.end(JSON.stringify({ session_id: session, cwd: directory }));
-    });
+  // The session the person talks to, when no session.idle has named it yet.
+  const discover = async () => {
+    const r = await client.session.list().catch(() => undefined);
+    return newestRoot((r?.data ?? []).filter((s) => !s.directory || s.directory === directory));
+  };
+  // Asks OpenCode whether the session is idle, so a missed event doesn't stall delivery.
+  // Its status list only holds sessions that are busy or retrying.
+  const idleNow = async () => {
+    if (!client.session.status) return idle;
+    const r = await client.session.status().catch(() => undefined);
+    if (!r?.data) return idle;
+    const s = r.data[session];
+    return !s || s.type === 'idle';
+  };
 
   const deliver = async () => {
-    if (!session || !idle || running) return;
+    if (running) return;
     running = true;
     try {
-      const text = await check();
+      if (!session) session = await discover();
+      if (!session) return;
+      if (!idle) idle = await idleNow();
+      if (!idle) return;
+      const text = await check(session, directory);
       if (!text) return;
       idle = false;
       const send = client.session.promptAsync ?? client.session.prompt;
@@ -462,12 +615,18 @@ export const ArteffectFeedback = async ({ client, directory }) => {
       }
     },
   };
-};
+}
+
+export default { id: 'arteffect', setup, server };
 `;
 }
 
-async function installOpenCode(file: string, cli: string, remove: boolean): Promise<InstallResult> {
+async function installOpenCode(file: string, cli: string, remove: boolean, dryRun = false): Promise<InstallResult> {
   const before = existsSync(file) ? await readFile(file, 'utf8') : undefined;
+  if (dryRun) {
+    const after = remove ? undefined : openCodePlugin(cli);
+    return { target: 'opencode', file, changed: after !== before, after };
+  }
   if (remove) {
     if (before !== undefined) rmSync(file, { force: true });
     return { target: 'opencode', file, changed: before !== undefined };

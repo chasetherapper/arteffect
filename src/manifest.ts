@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { CAD_FORMATS, FORMATS, FORMAT_INFO, formatFromPath, type ExhibitFormat } from './kinds.js';
+import { CAD_FORMATS, FORMATS, FORMAT_INFO, SLIDE_EXTENSIONS, formatFromPath, type ExhibitFormat } from './kinds.js';
 
 /** Version of the exhibit.json format this package reads and writes. */
 export const SPEC_VERSION = '0.1';
@@ -157,6 +157,10 @@ export function validateManifest(input: unknown, files: Record<string, FileConte
     sourced.add(file);
   }
   if (manifest.type === 'canvas') parseCanvas(textOf(files[manifest.entry]), files);
+  if (manifest.type === 'slides') {
+    const ext = manifest.entry.split('.').pop()?.toLowerCase() ?? '';
+    if (!SLIDE_EXTENSIONS.includes(ext)) throw new Error('A deck\'s entry must be Markdown (slides.md, --- between slides) or HTML (slides.html, one <section> per slide)');
+  }
   if (manifest.type === 'cad') {
     const ext = manifest.entry.split('.').pop()?.toLowerCase() ?? '';
     if (!CAD_FORMATS.includes(ext)) throw new Error(`A 3D exhibit's entry must be one of: ${CAD_FORMATS.map((f) => '.' + f).join(', ')}`);
@@ -167,6 +171,36 @@ export function validateManifest(input: unknown, files: Record<string, FileConte
 // ---- canvas exhibits --------------------------------------------------------
 
 const BoardId = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/);
+
+/** Controls the viewer draws above an artboard without any code in it. */
+export const STOCK_CONTROLS = ['replay', 'pause', 'theme'] as const;
+/** Controls the viewer adds to every artboard on its own; they can't be declared. */
+export const VIEW_CONTROLS = ['interact', 'expand'] as const;
+/** Icons a custom control can name. Anything else shows the control's label instead. */
+export const CONTROL_ICONS = [
+  'replay', 'play', 'pause', 'sun', 'moon', 'arrow-right', 'arrow-left', 'arrow-up', 'arrow-down', 'shuffle', 'grid',
+  'eye', 'layers', 'maximize', 'reset', 'plus', 'minus', 'check', 'star', 'refresh', 'list', 'type', 'image', 'zap',
+] as const;
+
+const ControlId = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/);
+export const CustomControlSchema = z
+  .object({
+    id: ControlId.describe('What the artboard is told when the control is pressed, e.g. "next".'),
+    label: z.string().min(1).max(60).describe('Shown as the tooltip, or as the button text when there is no icon.'),
+    icon: z.string().max(40).optional().describe(`One of: ${CONTROL_ICONS.join(', ')}. Leave out to show the label.`),
+    toggle: z.boolean().optional().describe('An on/off control. The artboard is sent true or false.'),
+    options: z.array(z.string().min(1).max(40)).min(2).max(6).optional().describe('A small choice, e.g. ["Monthly", "Yearly"]. The artboard is sent the picked option; the first is the default.'),
+  })
+  .refine((c) => !(c.toggle && c.options), { message: 'A control is a toggle or has options, not both' })
+  .refine((c) => !(STOCK_CONTROLS as readonly string[]).includes(c.id) && !(VIEW_CONTROLS as readonly string[]).includes(c.id), {
+    message: `Control ids ${[...STOCK_CONTROLS, ...VIEW_CONTROLS].join(', ')} are built in; use the plain string for a stock control`,
+  });
+export const ControlSchema = z.union([z.enum(STOCK_CONTROLS), CustomControlSchema]);
+export type Control = z.infer<typeof ControlSchema>;
+const ControlsSchema = z
+  .array(ControlSchema)
+  .max(12)
+  .describe('Controls the viewer draws in a small toolbar above the artboard. Stock: "replay" (reload it), "pause" (freeze its animations), "theme" (flip light/dark), which need no code in the artboard. Custom: {id, label, icon?, toggle?, options?}; the artboard handles them with window.arteffectControls = { id(value) {...} }.');
 
 export const ArtboardSchema = z.object({
   id: BoardId,
@@ -179,7 +213,12 @@ export const ArtboardSchema = z.object({
   mode: z
     .enum(['static', 'interactive'])
     .optional()
-    .describe('"static": a picture of a screen to compare and comment on; its own scripts don\'t run. "interactive" (the default): a live screen people click through.'),
+    .describe('"static": a picture of a screen to compare and comment on; its own scripts don\'t run. "interactive" (the default): its scripts run, so it can animate and answer controls.'),
+  interactive: z
+    .boolean()
+    .optional()
+    .describe('Whether people use the board\'s content: buttons to press, fields to type in, links to follow. Leave it out and the viewer looks for those itself; set true when clicks are handled only from script (e.g. a canvas game), false to stop a board with incidental links being treated as usable. Controls don\'t make a board interactive. Ignored for "static" boards.'),
+  controls: ControlsSchema.optional(),
 });
 export type Artboard = z.infer<typeof ArtboardSchema>;
 
@@ -187,6 +226,7 @@ export const CanvasPageSchema = z.object({
   id: BoardId,
   name: z.string().min(1).max(200),
   artboards: z.array(ArtboardSchema).max(500).default([]),
+  controls: ControlsSchema.optional().describe('Controls for every artboard on this page that doesn\'t list its own.'),
 });
 
 export const CanvasSchema = z.object({
@@ -212,9 +252,20 @@ export function parseCanvas(text: string, files: Record<string, unknown>): Canva
       if (boardIds.has(board.id)) throw new Error(`Duplicate artboard id "${board.id}" in canvas.json`);
       boardIds.add(board.id);
       if (!(board.file in files)) throw new Error(`Artboard "${board.id}" points at missing file "${board.file}"`);
+      checkControls(board.controls, `artboard "${board.id}"`);
     }
+    checkControls(page.controls, `page "${page.id}"`);
   }
   return canvas;
+}
+
+function checkControls(controls: Control[] | undefined, where: string): void {
+  const seen = new Set<string>();
+  for (const c of controls ?? []) {
+    const id = typeof c === 'string' ? c : c.id;
+    if (seen.has(id)) throw new Error(`Duplicate control "${id}" on ${where} in canvas.json`);
+    seen.add(id);
+  }
 }
 
 /** A display name as a readable folder name, e.g. "Launch dashboard" to "launch-dashboard". */

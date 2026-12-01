@@ -7,6 +7,8 @@ import type { DeliveryRecord } from './delivery.js';
 import { livePresence, liveWaiters, type Presence, type Waiter } from './presence.js';
 import { canonical } from './repos.js';
 import { homeStorePath } from './workspace.js';
+import { readConfig, type Config } from './config.js';
+import { heldForProfile } from './profiles.js';
 
 /**
  * Which agent a comment goes to. Several agents can be running on the same project (a
@@ -141,7 +143,7 @@ function alive(pid: number | undefined): boolean {
 /** Sessions stopped now. Forgets stops on processes that exited, unless a session id could bring them back. */
 export function readStopped(home = homeStorePath(), now = Date.now()): StoppedSession[] {
   const list = readJson<StoppedSession[]>(join(home, STOPPED), 'sessions') ?? [];
-  return list.filter((s) => alive(s.agentPid ?? s.pid) || (s.session && now - Date.parse(s.at) < STOP_KEEP_MS));
+  return list.filter((s) => alive(stopAgentPid(s) ?? s.pid) || (s.session && now - Date.parse(s.at) < STOP_KEEP_MS));
 }
 
 export function stopSession(s: Omit<StoppedSession, 'at'>): StoppedSession[] {
@@ -162,19 +164,22 @@ function sameSession(a: Pick<StoppedSession, 'pid' | 'session'>, b: Pick<Stopped
 
 /** Whether a presence or waiter entry belongs to a stopped session. */
 export function isStopped(stopped: StoppedSession[], e: { pid?: number; session?: string }): boolean {
-  return stopped.some((s) => sameSession(s, e) || (!!s.agentPid && s.agentPid === e.pid));
+  return stopped.some((s) => {
+    const own = stopAgentPid(s);
+    return sameSession(s, e) || (!!own && own === e.pid);
+  });
 }
 
 /**
  * Whether this process works for a stopped session: its session id was stopped, or a
  * stopped agent process is one of its ancestors (the hook, CLI or MCP server it runs).
  */
-export function callerStopped(stopped: StoppedSession[], session?: string, table?: ProcTable): boolean {
+export function callerStopped(stopped: StoppedSession[], session?: string, table?: ProcTable, self = process.pid): boolean {
   if (!stopped.length) return false;
   if (session && stopped.some((s) => s.session === session)) return true;
-  const pids = new Set(stopped.flatMap((s) => [s.agentPid, s.pid].filter((p): p is number => !!p)));
+  const pids = new Set(stopped.flatMap((s) => [stopAgentPid(s), s.pid].filter((p): p is number => !!p)));
   if (!pids.size) return false;
-  return ancestorsOf(process.pid, table ?? procTable()).some((p) => pids.has(p.pid));
+  return ancestorsOf(self, table ?? procTable()).some((p) => pids.has(p.pid));
 }
 
 // ---- processes -----------------------------------------------------------------
@@ -268,6 +273,11 @@ export interface SessionPlace {
    * process: good enough to show, not to quit (agentPid is the background process).
    */
   viaFolder?: boolean;
+  /**
+   * agentPid is a background server that serves every session of this agent (OpenCode's
+   * `opencode serve`), not this session's own process: never stop or quit it for one session.
+   */
+  shared?: boolean;
 }
 
 const hasTty = (p: Proc | undefined) => !!p && p.tty !== '??' && p.tty !== '?' && p.tty !== '-';
@@ -349,9 +359,11 @@ export function placeOf(pid: number, table: ProcTable = procTable(), folder?: st
       terminal = terminalIn(ancestorsOf(same[0].pid, table).slice(1)) ?? terminal;
     }
   }
+  const shared = !!agent && SERVER_AGENTS.has(agent) && !!agentProc && !hasTty(agentProc);
   return {
     ...(agentProc ? { agentPid: agentProc.pid, command: agentProc.args.slice(0, 160) } : {}),
     ...(agent ? { agent } : {}),
+    ...(shared ? { shared: true } : {}),
     ...(terminal ? { terminal } : {}),
     ...(ttyProc ? { tty: ttyProc.tty } : {}),
     ...(viaFolder ? { viaFolder: true } : {}),
@@ -360,6 +372,15 @@ export function placeOf(pid: number, table: ProcTable = procTable(), folder?: st
 
 /** Agents that run tools from a background server, apart from the terminal the person sees. */
 const SERVER_AGENTS = new Set(['opencode']);
+
+/**
+ * The agent process a stop can rely on. For agents that run tools from one shared server
+ * (OpenCode), that process serves every session, so it must never stand for one session:
+ * a stop recorded against it would stop them all, for as long as the server runs.
+ */
+function stopAgentPid(s: StoppedSession): number | undefined {
+  return SERVER_AGENTS.has(s.agent) ? undefined : s.agentPid;
+}
 
 /** The agent that runs this process, from its environment or its parent processes. */
 export function detectAgent(env = process.env): string | undefined {
@@ -456,30 +477,46 @@ export interface RouteContext {
   liveOn: (exhibit: string) => Set<string>;
   /** The exhibit's owner key, if any. */
   ownerOf: (exhibit: string) => string | undefined;
+  /** When the person picked the owner in the viewer, if they did. */
+  ownerPickedAt?: (exhibit: string) => string | undefined;
   ledger: Record<string, DeliveryRecord>;
   now?: number;
 }
 
 /**
- * Who a person's message is meant for: the agents it @mentions (strict), or the agent
- * preferred for it (the one that took earlier messages in the thread, else the owner).
+ * Who a person's message is meant for: the agents it @mentions (strict), or those a message
+ * sent with it @mentions (the person's messages since the last agent reply count as one),
+ * or the thread starter's mentions; else the agent preferred for it (the one that took
+ * earlier messages in the thread, unless the person picked an owner since, else the owner).
  */
-export function targetOf(t: FeedbackItem, messageId: string, ctx: Pick<RouteContext, 'ownerOf' | 'ledger'>): { mentions: string[]; preferred?: string } {
+export function targetOf(t: FeedbackItem, messageId: string, ctx: Pick<RouteContext, 'ownerOf' | 'ownerPickedAt' | 'ledger'>): { mentions: string[]; preferred?: string } {
   const i = t.messages.findIndex((m) => m.id === messageId);
   const m = t.messages[i];
   const mentions = m ? mentionsIn(m.body) : [];
   if (mentions.length) return { mentions };
+  // The burst this message belongs to: the person's messages since the last agent message.
+  let from = i;
+  while (from > 0 && t.messages[from - 1].author.kind === 'person') from--;
+  let to = i;
+  while (to + 1 < t.messages.length && t.messages[to + 1].author.kind === 'person') to++;
+  const burst = [...new Set(t.messages.slice(from, to + 1).flatMap((x) => (x.author.kind === 'person' ? mentionsIn(x.body) : [])))];
+  if (burst.length) return { mentions: burst };
   // A reply in a thread follows the mentions of the message that started it.
   const first = t.messages.find((x) => x.author.kind === 'person');
   const firstMentions = first && first.id !== messageId ? mentionsIn(first.body) : [];
   if (firstMentions.length) return { mentions: firstMentions };
-  // The agent that took earlier messages in this thread keeps it.
+  const owner = ctx.ownerOf(t.exhibit.id);
+  const pickedAt = ctx.ownerPickedAt?.(t.exhibit.id);
+  // The agent that took earlier messages in this thread keeps it, unless the person picked
+  // an owner after that.
   for (let j = i - 1; j >= 0; j--) {
     const r = ctx.ledger[t.messages[j].id];
     const k = agentKey(r?.to);
-    if (k) return { mentions: [], preferred: k };
+    if (!k) continue;
+    if (pickedAt && r?.at && r.at < pickedAt) break;
+    return { mentions: [], preferred: k };
   }
-  return { mentions: [], preferred: ctx.ownerOf(t.exhibit.id) };
+  return { mentions: [], preferred: owner };
 }
 
 /** Whether `me` may take this person message now. */
@@ -494,11 +531,13 @@ export function mayTake(t: FeedbackItem, messageId: string, me: Claimer, ctx: Ro
 }
 
 /** Agent keys live on a set of folders, leaving out stopped sessions. */
-export function liveKeys(presence: Presence[], waiters: Waiter[], folders: string[], stopped: StoppedSession[]): Set<string> {
+export function liveKeys(presence: Presence[], waiters: Waiter[], folders: string[], stopped: StoppedSession[], cfg: Config = readConfig()): Set<string> {
   const set = new Set(folders.map(canonical));
   const out = new Set<string>();
-  for (const p of presence) if (p.repo && set.has(canonical(p.repo)) && !isStopped(stopped, p) && agentKey(p.agent)) out.add(agentKey(p.agent)!);
-  for (const w of waiters) if (w.repo && set.has(canonical(w.repo)) && !isStopped(stopped, w) && agentKey(w.agent)) out.add(agentKey(w.agent)!);
+  // A session kept from comments for being on the wrong profile doesn't count as there.
+  const counts = (x: { agent?: string; repo?: string; profile?: string }) => !heldForProfile(agentKey(x.agent), x.profile, x.repo, cfg);
+  for (const p of presence) if (p.repo && set.has(canonical(p.repo)) && !isStopped(stopped, p) && agentKey(p.agent) && counts(p)) out.add(agentKey(p.agent)!);
+  for (const w of waiters) if (w.repo && set.has(canonical(w.repo)) && !isStopped(stopped, w) && agentKey(w.agent) && counts(w)) out.add(agentKey(w.agent)!);
   return out;
 }
 
@@ -507,10 +546,11 @@ export function liveOnFactory(folders: (exhibit: string) => string[], home = hom
   const presence = livePresence(home);
   const waiters = liveWaiters(home);
   const stopped = readStopped(home);
+  const cfg = readConfig();
   const cache = new Map<string, Set<string>>();
   return (exhibit) => {
     let s = cache.get(exhibit);
-    if (!s) cache.set(exhibit, (s = liveKeys(presence, waiters, folders(exhibit), stopped)));
+    if (!s) cache.set(exhibit, (s = liveKeys(presence, waiters, folders(exhibit), stopped, cfg)));
     return s;
   };
 }

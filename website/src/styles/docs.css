@@ -1,0 +1,160 @@
+/* arteffect docs. Same face, ink and indigo as the landing page, set for long reading.
+   Golden ratio throughout: type steps by √φ from 16px (13 · 16 · 20 · 26 · 33 · 42),
+   space by φ (5 · 8 · 13 · 21 · 34 · 55 · 89), body line-height φ (1.618). */
+
+@font-face{font-family:"Schibsted Grotesk";src:url(/fonts/schibsted.woff2) format("woff2");font-weight:400 900;font-display:swap}
+@font-face{font-family:"Plex Mono";src:url(/fonts/plex400.woff2) format("woff2");font-weight:400;font-display:swap}
+@font-face{font-family:"Plex Mono";src:url(/fonts/plex500.woff2) format("woff2");font-weight:500;font-display:swap}
+
+:root{
+  --bg:#fbfaf8; --surface:#ffffff; --code-bg:#f3f2ef;
+  --ink:#131412; --ink-2:#4f514b; --ink-3:#6c6e67; --ink-soft:#8d8f87;
+  --line:#e2e3dc; --line-2:#ecede7;
+  --hot:#4f5bd5; --hot-ink:#3c47b8; --hot-pale:color-mix(in oklab,var(--hot) 9%,#fff);
+  --mark:#131412; --mark-in:#ffffff;
+  --font:"Schibsted Grotesk",system-ui,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  --mono:"Plex Mono",ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+  --top:55px;
+  --t-sm:13px; --t-base:16px; --t-md:20px; --t-lg:26px; --t-xl:33px; --t-2xl:42px;
+  --s-1:5px; --s-2:8px; --s-3:13px; --s-4:21px; --s-5:34px; --s-6:55px; --s-7:89px;
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){
+  :root{
+    --bg:#111210; --surface:#171816; --code-bg:#1a1c19;
+    --ink:#efefe9; --ink-2:#b9bab3; --ink-3:#8f918a; --ink-soft:#6f716a;
+    --line:#2a2c28; --line-2:#222420;
+    --hot:#8b94ff; --hot-ink:#a7aeff; --hot-pale:color-mix(in oklab,var(--hot) 14%,#111210);
+    --mark:#efefe9; --mark-in:#111210;
+    color-scheme:dark;
+  }
+}
+
+*{box-sizing:border-box;margin:0;padding:0}
+html{scroll-padding-top:calc(var(--top) + 24px)}
+body{background:var(--bg);color:var(--ink);font-family:var(--font);font-size:16px;line-height:1.618;-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
+a{color:inherit;text-decoration:none}
+:focus-visible{outline:2px solid var(--hot);outline-offset:2px;border-radius:4px}
+
+/* brand */
+svg.mark{width:28px;height:28px;flex:none;display:block;color:var(--mark)}
+svg.mark .mk-f{fill:var(--mark-in)}
+svg.mark .mk-s{fill:none;stroke:var(--mark-in);stroke-width:5}
+.wordmark{font-weight:700;letter-spacing:-.045em;display:inline-flex;align-items:baseline}
+.wm-dot{display:inline-block;width:.2em;height:.2em;border-radius:.035em;background:#FFD21F;margin-left:.06em}
+
+/* top bar */
+.d-top{position:sticky;top:0;z-index:20;height:var(--top);background:color-mix(in oklab,var(--bg) 86%,transparent);backdrop-filter:saturate(1.4) blur(14px);-webkit-backdrop-filter:saturate(1.4) blur(14px);border-bottom:1px solid var(--line)}
+.d-top-in{max-width:1440px;height:100%;margin:0 auto;padding:0 var(--s-5);display:flex;align-items:center;gap:var(--s-3)}
+.d-brand{display:flex;align-items:center;gap:12px;font-size:20px}
+.d-section{font-size:var(--t-base);color:var(--ink-3);padding-left:var(--s-3);border-left:1px solid var(--line);line-height:20px}
+.d-section:hover{color:var(--ink)}
+.d-links{margin-left:auto;display:flex;align-items:center;gap:var(--s-4);font-size:var(--t-sm);color:var(--ink-2)}
+.d-links a:hover{color:var(--ink)}
+.d-install{height:34px;display:inline-flex;align-items:center;padding:0 15px;border-radius:999px;background:var(--ink);color:var(--bg)!important;font-weight:600}
+
+/* three columns */
+.d-shell{max-width:1440px;margin:0 auto;padding:0 var(--s-5);display:grid;grid-template-columns:233px minmax(0,1fr) 233px;gap:var(--s-6)}
+.d-side,.d-toc{position:sticky;top:var(--top);align-self:start;max-height:calc(100vh - var(--top));overflow:auto;padding:var(--s-5) 0 var(--s-6)}
+.d-side nav{padding-right:var(--s-3)}
+.d-group{margin-bottom:var(--s-5)}
+.d-group:last-child{margin-bottom:0}
+.d-group p{font-size:var(--t-sm);font-weight:550;letter-spacing:.01em;color:var(--ink-soft);margin:0 0 var(--s-2);padding:0 var(--s-3)}
+.d-group a{display:block;padding:var(--s-1) var(--s-3);border-radius:6px;font-size:14px;line-height:1.5;color:var(--ink-3);transition:background .12s,color .12s}
+.d-group a:hover{color:var(--ink)}
+.d-group a[aria-current="page"]{color:var(--ink);font-weight:550;background:color-mix(in oklab,var(--ink) 5%,transparent)}
+.d-menu{display:none}
+
+.d-toc p{font-size:var(--t-sm);font-weight:600;color:var(--ink-soft);margin-bottom:var(--s-3)}
+.d-toc a{display:block;font-size:var(--t-sm);line-height:1.4;color:var(--ink-3);padding:var(--s-1) 0 var(--s-1) var(--s-3);border-left:1px solid var(--line);transition:color .12s,border-color .12s}
+.d-toc a.sub{padding-left:var(--s-5)}
+.d-toc a:hover{color:var(--ink)}
+.d-toc a.on{color:var(--ink);border-left-color:var(--ink)}
+
+/* content */
+.d-main{min-width:0;padding:var(--s-5) 0 var(--s-7);max-width:720px;overflow-wrap:break-word}
+.d-eyebrow{font-size:var(--t-sm);font-weight:600;color:var(--hot-ink);margin-bottom:var(--s-3)}
+.prose>h1,.prose h1{font-size:var(--t-2xl);line-height:1.08;letter-spacing:-.035em;font-weight:700;margin-bottom:var(--s-3);text-wrap:balance}
+.d-lede{font-size:var(--t-md);line-height:1.5;color:var(--ink-2);margin-bottom:var(--s-6);text-wrap:pretty}
+.prose h2{font-size:var(--t-lg);line-height:1.236;letter-spacing:-.025em;font-weight:650;margin:var(--s-6) 0 var(--s-3);padding-top:var(--s-5);border-top:1px solid var(--line)}
+.prose h3{font-size:var(--t-md);line-height:1.309;letter-spacing:-.015em;font-weight:650;margin:var(--s-5) 0 var(--s-2)}
+.prose h2+h3{margin-top:var(--s-4)}
+.prose p,.prose ul,.prose ol{margin:0 0 var(--s-4);color:var(--ink-2);text-wrap:pretty}
+.prose ul,.prose ol{padding-left:var(--s-4)}
+.prose li{margin:var(--s-2) 0}
+.prose li::marker{color:var(--ink-soft)}
+.prose strong{color:var(--ink);font-weight:600}
+.prose a{color:var(--ink);text-decoration:underline;text-decoration-color:color-mix(in oklab,var(--hot) 45%,transparent);text-underline-offset:3px;text-decoration-thickness:1.5px;transition:text-decoration-color .12s}
+.prose a:hover{text-decoration-color:var(--hot)}
+.prose blockquote{margin:0 0 18px;padding:14px 18px;border-radius:10px;background:var(--surface);box-shadow:0 0 0 1px var(--line)}
+.prose blockquote p{margin:0;color:var(--ink)}
+.prose hr{border:0;border-top:1px solid var(--line);margin:40px 0}
+.prose details{margin:0 0 18px}
+
+.prose :not(pre)>code{font-family:var(--mono);font-size:.86em;padding:.12em .36em;border-radius:5px;background:var(--code-bg);box-shadow:0 0 0 1px var(--line-2);color:var(--ink);overflow-wrap:break-word}
+
+/* code blocks: shiki writes both themes as CSS variables */
+.d-code{position:relative;margin:0 0 var(--s-4)}
+.prose pre{font-family:var(--mono);font-size:var(--t-sm);line-height:1.618;padding:var(--s-4);border-radius:var(--s-3);background:var(--surface)!important;box-shadow:0 0 0 1px var(--line);overflow-x:auto;tab-size:2}
+.prose pre code{font-family:inherit}
+.astro-code,.astro-code span{color:var(--shiki-light)}
+@media (prefers-color-scheme:dark){.astro-code,.astro-code span{color:var(--shiki-dark)}}
+.d-copy{position:absolute;top:9px;right:9px;height:28px;padding:0 11px;border:0;border-radius:7px;font:500 12.5px var(--font);color:var(--ink-2);background:var(--surface);box-shadow:0 0 0 1px var(--line);cursor:pointer;opacity:0;transition:opacity .15s}
+.d-code:hover .d-copy,.d-copy:focus-visible{opacity:1}
+@media (hover:none){.d-copy{opacity:1}}
+
+/* tables scroll on their own when they don't fit */
+.prose table{display:block;max-width:100%;overflow-x:auto;border-collapse:collapse;margin:0 0 var(--s-5);font-size:14px;line-height:1.5}
+.prose th{text-align:left;font-weight:600;color:var(--ink);font-size:var(--t-sm);padding:0 var(--s-4) var(--s-3) 0;border-bottom:1px solid var(--line);white-space:nowrap}
+.prose td{padding:var(--s-3) var(--s-4) var(--s-3) 0;border-bottom:1px solid var(--line-2);color:var(--ink-2);vertical-align:top}
+/* Columns never squeeze below a readable width; a wide table scrolls sideways instead of clipping. */
+.prose td{min-width:8em}
+.prose td:first-child{color:var(--ink);min-width:10em}
+.prose td code{white-space:normal}
+.prose td code:not(:has(.nw)),.prose td code .nw{white-space:nowrap}
+.prose th code{white-space:nowrap}
+
+/* page foot */
+.d-foot{margin-top:var(--s-7);padding-top:var(--s-4);border-top:1px solid var(--line)}
+.d-edit{font-size:13.5px;color:var(--ink-3)}
+.d-edit:hover{color:var(--ink)}
+.d-pn{display:grid;grid-template-columns:1fr 1fr;gap:var(--s-3);margin-top:var(--s-4)}
+.d-pn a{display:flex;flex-direction:column;gap:2px;padding:var(--s-4);border-radius:var(--s-3);background:var(--surface);box-shadow:0 0 0 1px var(--line);font-weight:600;font-size:15.5px;transition:box-shadow .15s}
+.d-pn a:hover{box-shadow:0 0 0 1px var(--ink-soft)}
+.d-pn span{font-size:12.5px;font-weight:500;color:var(--ink-3)}
+.d-next{text-align:right;grid-column:2}
+.d-legal{margin-top:var(--s-6);font-size:13px;color:var(--ink-soft)}
+
+/* narrower screens */
+@media (max-width:1180px){
+  .d-side nav{padding-right:0}
+  .d-shell{grid-template-columns:200px minmax(0,1fr);gap:var(--s-5)}
+  .d-toc{display:none}
+}
+@media (max-width:820px){
+  .d-top-in{padding:0 16px}
+  .d-links a:not(.d-install){display:none}
+  .d-shell{display:block;padding:0 16px}
+  .d-side{display:none}
+  .d-menu{display:block;position:sticky;top:var(--top);z-index:10;margin:0 -16px;background:var(--bg);border-bottom:1px solid var(--line)}
+  .d-menu summary{list-style:none;display:flex;align-items:center;justify-content:space-between;height:48px;padding:0 16px;font-size:15px;font-weight:550;cursor:pointer}
+  .d-menu summary::-webkit-details-marker{display:none}
+  .d-menu summary svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;transition:transform .15s}
+  .d-menu[open] summary svg{transform:rotate(180deg)}
+  .d-menu nav{padding:8px 6px 16px;max-height:70vh;overflow:auto}
+  .d-main{padding:var(--s-5) 0 var(--s-6)}
+  .prose>h1,.prose h1{font-size:var(--t-xl)}
+  .d-lede{font-size:17px;margin-bottom:var(--s-5)}
+  .prose h2{font-size:22px;margin-top:var(--s-6)}
+  .d-pn{grid-template-columns:1fr}
+  /* Tables stack on phones: each row becomes a block, its first cell the heading. */
+  .prose table,.prose tbody,.prose tr,.prose td{display:block;min-width:0}
+  .prose thead{display:none}
+  .prose tr{padding:var(--s-3) 0;border-bottom:1px solid var(--line-2)}
+  .prose td{padding:0;border:0}
+  .prose td:first-child{font-weight:600;margin-bottom:var(--s-1)}
+  .prose td+td{margin-top:var(--s-2)}
+  .prose td+td[data-label]::before{content:attr(data-label);display:block;font-size:12px;font-weight:600;color:var(--ink-soft);margin-bottom:2px}
+  .d-next{grid-column:1}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}

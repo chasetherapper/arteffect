@@ -104,9 +104,25 @@ arteffect feedback reply <id> <thread> "what you changed" --status addressed --a
 
 Mark each thread **addressed** when its change is done, with a short note on what you
 changed. A comment pinned to an element includes its selector and HTML: change that
-element. Threads marked "started by an agent" are a person answering a comment an agent
+element. A comment on an image or PDF page says the page and the pin or box (as fractions
+of the page, and in pixels or points) and gives the path of a snapshot PNG of that area:
+look at the snapshot to see what was pointed at. Threads marked "started by an agent" are a person answering a comment an agent
 left (an approval, rejection or reply): take it into account; reply only if there is
 something to say.
+
+A comment on empty canvas space (the thread says "On empty canvas space ... near artboard
+X") that asks for new artboards: plan them first, so the person sees them at their final
+size, then land each one as soon as it is done, one version per board:
+
+```sh
+arteffect board plan <id> --thread <thread> --near <artboard> --count 5 --size 480x360 --name "Variation {n}"
+arteffect board focus <id> new-2 --note "Trying a serif price"   # your cursor moves to that frame
+arteffect board ready <id> new-1 --file v1.html                  # saves it and adds it to the canvas
+arteffect board fail <id> new-5 "One sentence the person can act on"
+```
+
+If a `board` command fails with `plan_stopped`, the person pressed Stop: stop drafting
+and end your turn.
 
 ### 7. Leave your own comments (optional)
 
@@ -115,6 +131,11 @@ arteffect comment add <id> "Should the table be sorted by revenue?" --type quest
 arteffect comment add <id> "Fix the typo in the title" --type proposal \
   --file index.html --find "Pricng" --replace "Pricing" --agent <your-name>
 ```
+
+Pin a comment with `--page <id> --board <id>` plus `--selector <css>` (the element) or
+`--x 0.4 --y 0.2` (a point, as fractions of the artboard). In a cloud or CI session the
+comment is also written to `exhibits/.comments/<id>.json`: commit and push that file with
+your branch, or the person never sees it.
 
 A proposal with `--find/--replace` is an exact edit the person can approve in the viewer,
 which saves it as a new version. Don't use comments for changes the person already asked
@@ -137,6 +158,22 @@ contact anyone): ask the user first.
   it in the manifest's `dataSources`. When the user asks to refresh it, or a
   "data refresh request" comment arrives, fetch new numbers, `write` them into the same
   files, then reply `addressed`.
+
+## Board controls
+
+Don't build Replay, Pause or dark mode buttons into an artboard. List them in `canvas.json`
+on the artboard (or its page): `"controls": ["replay", "pause", "theme"]`. The viewer draws
+them above the board and they need no code there. For the board's own helpers add
+`{"id": "next", "label": "Next step", "icon": "arrow-right"}` (with `"toggle": true` or
+`"options": ["Monthly", "Yearly"]` for on/off or a choice) and handle them in the board with
+`window.arteffectControls = { next() {...}, billing(v) {...} }`. `arteffect kinds show prototype`
+has the details.
+
+Controls don't make a board interactive. A board is interactive when people use its content
+(buttons, fields, links); the viewer finds those itself and only then shows the pointer mark and
+the Interact button. Don't set `"interactive"` by default: set `true` only when clicks are
+handled from script with nothing button-like on screen (a canvas game), or `false` when a
+board's links are incidental.
 
 ## Limits
 
@@ -168,3 +205,4 @@ contact anyone): ask the user first.
 | Feedback | `arteffect feedback`, `arteffect feedback check` |
 | Reply | `arteffect feedback reply <id> <thread> "..." --status addressed --agent <you>` |
 | Comment | `arteffect comment add <id> "..." --type question\|fix\|proposal` |
+| New artboards | `arteffect board plan <id> --thread <t> --near <b> --count n`, then `board ready` per frame |

@@ -25,7 +25,28 @@ export interface Config {
    * The viewer's Reconnect button: per agent, the command that resumes a session interactively
    * (argv, placeholders {session} {prompt}), and the terminal to open it in. See reconnect.ts.
    */
+  /**
+   * Also write comments to exhibits/.comments/ so they travel with the branch. Default: on in
+   * cloud agent sessions, GitHub Actions and Codespaces, off elsewhere. See workspace.ts.
+   */
+  commentsOnBranch?: boolean;
   reconnect?: { resume?: Record<string, string[]>; fresh?: Record<string, string[]>; terminal?: string | string[] };
+  /** Per agent, the model and effort arteffect starts it with (wakes, Reconnect). See agent-defaults.ts. */
+  agents?: Record<string, { model?: string; effort?: string }>;
+  /**
+   * Sharing the viewer on the tailnet (Settings > Sharing, or `arteffect dev --tailscale`):
+   * whether it starts on, and tailnet logins let in besides this computer's own. See tailscale.ts.
+   */
+  tailscale?: { enabled?: boolean; allow?: string[] };
+  /**
+   * Which agent profile (account) to use per folder: [{ folder, "claude-code": dir, codex: dir }].
+   * The most specific folder wins. See profiles.ts.
+   */
+  profiles?: Record<string, string>[];
+  /** A session on another profile than its folder's rule: "hold" (default) keeps comments from it, "warn" only warns. */
+  profileMismatch?: 'warn' | 'hold';
+  /** Experimental features turned on, by id. See experiments.ts. */
+  experiments?: Record<string, boolean>;
 }
 
 /** `$ARTEFFECT_CONFIG`, else `$XDG_CONFIG_HOME/arteffect/config.json` (~/.config by default). */

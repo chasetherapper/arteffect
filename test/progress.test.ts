@@ -35,6 +35,30 @@ describe('comment progress', () => {
     return (t as { progress?: { state: string; agent?: string; note?: string } }).progress;
   };
 
+  it('hands a reply on an addressed thread to the agent and reopens the thread', async () => {
+    const t = await addComment(ws, id, { body: 'Make the logo red', author: chase });
+    await claimFeedback(ws, { agent: 'opencode' });
+    await updateThread(ws, id, t.id, { author: { kind: 'agent', name: 'opencode' }, body: 'Done', status: 'addressed' });
+    const after = await updateThread(ws, id, t.id, { author: chase, body: 'Now on every artboard @OpenCode' });
+    expect(after.status).toBe('open');
+    const h = await claimFeedback(ws, { agent: 'opencode' });
+    expect(h.count).toBe(1);
+  });
+
+  it('still hands over a reply saved on an addressed thread before replies reopened it', async () => {
+    const t = await addComment(ws, id, { body: 'Make the logo red', author: chase });
+    await claimFeedback(ws, { agent: 'opencode' });
+    await updateThread(ws, id, t.id, { author: { kind: 'agent', name: 'opencode' }, body: 'Done', status: 'addressed' });
+    // As an older build saved it: the person's reply, with the thread left addressed.
+    await ws.storeFor(id).updateComments(id, 'reply', { agent: 'person:chase' }, (threads) => {
+      const x = threads.find((y) => y.id === t.id)!;
+      x.messages.push({ id: 'abc123', author: chase, body: 'Every artboard @OpenCode', at: new Date().toISOString() });
+      return x;
+    });
+    expect((await claimFeedback(ws, { agent: 'codex' })).count).toBe(0);
+    expect((await claimFeedback(ws, { agent: 'opencode' })).count).toBe(1);
+  });
+
   it('goes waiting, picked up, working, changed, then clears on the reply', async () => {
     const t = await addComment(ws, id, { body: 'Make it red', author: chase });
     expect(await progress()).toEqual({ state: 'waiting' });
@@ -56,5 +80,18 @@ describe('comment progress', () => {
     await new Promise((r) => setTimeout(r, 1100));
     await ws.storeFor(id).patch(id, { writes: [{ path: 'index.html', content: '<h1 style="color:red">Hi</h1>' }], provenance: { agent: 'codex' } });
     expect(await progress()).toMatchObject({ state: 'changed', agent: 'codex' });
+  });
+});
+
+describe('one name per person', () => {
+  it('shows older comments under any of their names as today\'s name', async () => {
+    const { asMe } = await import('../src/viewer/server.js');
+    const t = { id: 't', status: 'open', messages: [
+      { id: 'a', author: { kind: 'person', name: 'dana-local' }, body: 'make the logo red', at: '2026-11-05T00:00:00Z' },
+      { id: 'b', author: { kind: 'agent', name: 'dana-local' }, body: 'done', at: '2026-11-13T00:00:00Z' },
+      { id: 'c', author: { kind: 'person', name: 'Dana' }, body: 'nice', at: '2026-11-14T00:00:00Z' },
+    ] } as never;
+    const [out] = asMe([t], new Set(['dana-local', 'dana-gh']), 'dana-gh');
+    expect(out.messages.map((m) => m.author.name)).toEqual(['dana-gh', 'dana-local', 'Dana']);
   });
 });

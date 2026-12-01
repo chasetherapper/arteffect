@@ -1,0 +1,19 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>Queued</title>
+<link rel="stylesheet" href="kit.css"><script src="logos.js"></script><script src="kit.js"></script><script src="stories.js"></script></head>
+<body>
+<div class="sb">
+  <div class="mc" id="cv"></div>
+  <div class="cap">
+    <div class="l"><h2>1. Queued</h2><p>The comment is in, but no agent has taken it. No placeholders and no cursor yet: nothing is promised until an agent plans. The pin&#x27;s progress row carries the state.</p><div class="copy"><span><em>Row</em>Waiting for an agent</span><span><em>Row, agent busy</em>Claude Code will start after its current task</span><span><em>Row, picked up</em>Claude Code is planning</span></div></div>
+    <div class="r"><button class="ib" id="replay" title="Replay"></button><button class="ib" id="theme" title="Light or dark"></button></div>
+  </div>
+</div>
+<script>
+  const cv = new AAB.Canvas(document.getElementById('cv'), { pad: { top: 36, right: 28, bottom: 28, left: 28 } });
+  const go = () => cv.play(STORIES.queued, { hold: 1400 });
+  document.getElementById('replay').innerHTML = AAB.ICON.replay; document.getElementById('replay').onclick = go;
+  document.getElementById('theme').innerHTML = AAB.ICON.theme; AAB.themeToggle(document.getElementById('theme'));
+  go();
+</script>
+</body></html>

@@ -1,0 +1,130 @@
+{
+  "pages": [
+    {
+      "id": "idea",
+      "name": "Start here",
+      "artboards": [
+        {
+          "id": "idea",
+          "name": "The idea",
+          "file": "boards/idea.html",
+          "x": 0,
+          "y": 0,
+          "width": 1080,
+          "height": 1300
+        }
+      ]
+    },
+    {
+      "id": "directions",
+      "name": "Three directions",
+      "artboards": [
+        {
+          "id": "a-triage",
+          "name": "A \u00b7 Triage",
+          "file": "boards/dir-a-triage.html",
+          "x": 0,
+          "y": 0,
+          "width": 1280,
+          "height": 800
+        },
+        {
+          "id": "b-sessions",
+          "name": "B \u00b7 Sessions",
+          "file": "boards/dir-b-sessions.html",
+          "x": 1380,
+          "y": 0,
+          "width": 1280,
+          "height": 800
+        },
+        {
+          "id": "c-desk",
+          "name": "C \u00b7 Desk",
+          "file": "boards/dir-c-desk.html",
+          "x": 2760,
+          "y": 0,
+          "width": 1280,
+          "height": 800
+        }
+      ]
+    },
+    {
+      "id": "recommended",
+      "name": "Recommended",
+      "artboards": [
+        {
+          "id": "inbox",
+          "name": "Inbox",
+          "file": "boards/r1-inbox.html",
+          "x": 0,
+          "y": 0,
+          "width": 1280,
+          "height": 800
+        },
+        {
+          "id": "review",
+          "name": "Review mode",
+          "file": "boards/r2-review.html",
+          "x": 1380,
+          "y": 0,
+          "width": 1280,
+          "height": 800
+        },
+        {
+          "id": "ready",
+          "name": "When I'm ready",
+          "file": "boards/r3-ready.html",
+          "x": 0,
+          "y": 900,
+          "width": 1280,
+          "height": 640
+        },
+        {
+          "id": "notify",
+          "name": "Notifications and digest",
+          "file": "boards/r4-notify.html",
+          "x": 1380,
+          "y": 900,
+          "width": 1280,
+          "height": 800
+        },
+        {
+          "id": "wake",
+          "name": "After you answer",
+          "file": "boards/r5-wake.html",
+          "x": 0,
+          "y": 1800,
+          "width": 1280,
+          "height": 740
+        },
+        {
+          "id": "states",
+          "name": "Empty and caught up",
+          "file": "boards/r6-states.html",
+          "x": 1380,
+          "y": 1800,
+          "width": 1280,
+          "height": 520
+        },
+        {
+          "id": "agent",
+          "name": "Agent side",
+          "file": "boards/r7-agent.html",
+          "x": 0,
+          "y": 2640,
+          "width": 1280,
+          "height": 700
+        },
+        {
+          "id": "spec",
+          "name": "Keyboard, copy, motion",
+          "file": "boards/r8-spec.html",
+          "x": 1380,
+          "y": 2640,
+          "width": 1280,
+          "height": 680
+        }
+      ]
+    }
+  ]
+}

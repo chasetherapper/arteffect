@@ -20,7 +20,8 @@ Everything an agent can do through arteffect's MCP tools, it can also do with th
 | `exhibit_diff` | `arteffect diff <id> <from> [to]` | |
 | `exhibit_revert` | `arteffect revert <id> <version>` | `--agent`, `--model`, `--task` for provenance |
 | `exhibit_move` | `arteffect move <id> --to home\|repo` | `--agent`, `--model`, `--task` for provenance |
-| `exhibit_comment` | `arteffect comment add <id> "message" [--type t] [--severity s] [--target t] [--selector css] [--file f] [--page p --board b] [--find old --replace new [--replace-all]] [--agent name]` | |
+| `exhibit_comment` | `arteffect comment add <id> "message" [--type t] [--severity s] [--target t] [--selector css] [--file f] [--page p --board b \| --page p --at x,y [--near b]] [--find old --replace new [--replace-all]] [--agent name]` | `--at` pins it to empty canvas space, in canvas units |
+| `exhibit_board` | `arteffect board plan\|focus\|ready\|fail\|show\|stop <id> ...` | New artboards asked for by a comment on empty canvas space. `frames` → `--frames frames.json` (`-` reads stdin), or `near`, `count`, `width`/`height`, `name` → `--near`, `--count`, `--size WxH`, `--name "Variation {n}"`; `file`/`content` → `--file` (a local file, or a path already in the exhibit) |
 | `exhibit_feedback_list` | `arteffect feedback [list] [--status open\|addressed\|resolved\|all] [--id <exhibit>]` | `feedback check` and `feedback wait` also hand new comments over, as the hooks do |
 | `exhibit_feedback_working` | `arteffect feedback working <id> <thread> ["note"] [--agent name] [--epoch n]` | |
 | `exhibit_feedback_reply` | `arteffect feedback reply <id> <thread> [message] [--status s] [--agent name] [--after-message id] [--epoch n]` | |
@@ -47,3 +48,40 @@ arteffect set sales-dashboard-3f9a1c --tag q3 --tag sales --network cdn.jsdelivr
 ```
 
 A value that starts with `-` needs the `=` form: `--find=-1px`.
+
+## Comments on images and PDFs
+
+An image or a PDF has no elements to point at, so in comment mode a person clicks to drop a pin or drags a box, on any page of a PDF (hold Space to pan). The pin stays on its spot at any zoom, and opening the thread zooms the picture to it. The comment stores the place as fractions of the image or page (`anchor.region`: `page`, `x`, `y`, and `w`/`h` for a box, plus the image's size in pixels or the page's in points), and the viewer saves a PNG of the area with a little margin around it under `<home store>/snapshots/<exhibit>/`. `arteffect feedback`, `feedback check` and the MCP tools print both:
+
+```text
+On page 2 of report.pdf: a box from 12% across, 40% down, 30% wide and 8% tall (x 73, y 317, 184×63 pt of 612×792), measured from the top left.
+Snapshot of that area: /Users/you/.arteffect/snapshots/report-3f9a1c/2026-11-24-1a2b3c4d5e.png (open it to see what was pointed at)
+```
+
+## New artboards from a comment on empty space
+
+When a person comments on empty canvas space ("build 5 artboards with 10 variations of this"), the thread says where, and which artboard "this" means. Plan the frames first so the person sees them at their final size, with your cursor on the one you're drafting, then land each one as soon as it's done:
+
+```sh
+arteffect feedback working pricing-3f9a1c 26f84b64 "Reading the Pricing board" --agent claude-code
+arteffect board plan pricing-3f9a1c --thread 26f84b64 --near pricing --count 5 --size 480x360 --name "Variation {n}" \
+  --summary "Five takes on the Pro card"
+arteffect board focus pricing-3f9a1c new-2 --note "Trying a serif price"
+arteffect board ready pricing-3f9a1c new-1 --file v1.html      # saves boards/v1.html and adds it to the canvas
+arteffect board fail pricing-3f9a1c new-5 "The brand font isn't in this repo."
+arteffect feedback reply pricing-3f9a1c 26f84b64 "Four variations are in; the fifth needs the brand font." --status addressed
+```
+
+A plan is review state, kept next to the comments, not in `canvas.json`: a frame reaches the canvas only when its board is saved. Plan again on the same thread to change sizes, places or the number of frames. If the person presses Stop, `focus`, `ready` and `fail` exit with `plan_stopped`: stop drafting and end your turn; what already landed stays.
+
+## New exhibits asked for from the viewer
+
+When a person asks for a new exhibit from the viewer ("What do you want to create?"), the viewer starts their agent in the chosen folder with a prompt that carries a request key such as `r_1a2b3c4d5e6f`. Create the exhibit with that key so the viewer knows which exhibit answers the request, keep saving as you go (the viewer shows Making, then Polishing), and say when it's finished:
+
+```sh
+arteffect create --name "Pricing page" --idempotency-key r_1a2b3c4d5e6f index.html
+arteffect write pricing-page-3f9a1c index.html
+arteffect new done r_1a2b3c4d5e6f
+```
+
+Without `new done`, the viewer treats the exhibit as finished once it has gone a minute and a half without a save.

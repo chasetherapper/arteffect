@@ -1,0 +1,181 @@
+{
+  "pages": [
+    {
+      "id": "flow",
+      "name": "Make artboards",
+      "artboards": [
+        {
+          "id": "overview",
+          "name": "Overview",
+          "file": "boards/overview.html",
+          "x": 0,
+          "y": 0,
+          "width": 1200,
+          "height": 1560
+        },
+        {
+          "id": "flow",
+          "name": "Play the flow",
+          "file": "boards/flow.html",
+          "x": 1280,
+          "y": 0,
+          "width": 1440,
+          "height": 900
+        }
+      ]
+    },
+    {
+      "id": "states",
+      "name": "States",
+      "artboards": [
+        {
+          "id": "state-queued",
+          "name": "1. Queued",
+          "file": "boards/state-queued.html",
+          "x": 0,
+          "y": 0,
+          "width": 880,
+          "height": 640
+        },
+        {
+          "id": "state-working",
+          "name": "2. Working",
+          "file": "boards/state-working.html",
+          "x": 960,
+          "y": 0,
+          "width": 880,
+          "height": 640
+        },
+        {
+          "id": "state-partial",
+          "name": "3. Partial results",
+          "file": "boards/state-partial.html",
+          "x": 1920,
+          "y": 0,
+          "width": 880,
+          "height": 640
+        },
+        {
+          "id": "state-working-options",
+          "name": "2b. Working — 3 refined options",
+          "file": "boards/state-working-options.html",
+          "x": 2880,
+          "y": 0,
+          "width": 1240,
+          "height": 640
+        },
+        {
+          "id": "state-new-slot",
+          "name": "0. New artboard (hover)",
+          "file": "boards/state-new-slot.html",
+          "x": 2880,
+          "y": 720,
+          "width": 880,
+          "height": 640
+        },
+        {
+          "id": "state-done",
+          "name": "4. Done",
+          "file": "boards/state-done.html",
+          "x": 0,
+          "y": 720,
+          "width": 880,
+          "height": 640
+        },
+        {
+          "id": "state-failed",
+          "name": "5. Failed",
+          "file": "boards/state-failed.html",
+          "x": 960,
+          "y": 720,
+          "width": 880,
+          "height": 640
+        },
+        {
+          "id": "state-cancelled",
+          "name": "6. Cancelled",
+          "file": "boards/state-cancelled.html",
+          "x": 1920,
+          "y": 720,
+          "width": 880,
+          "height": 640
+        },
+        {
+          "id": "state-multi",
+          "name": "7. Multiple agents",
+          "file": "boards/state-multi.html",
+          "x": 0,
+          "y": 1440,
+          "width": 880,
+          "height": 640
+        },
+        {
+          "id": "state-resize",
+          "name": "8. Resize mid-flight",
+          "file": "boards/state-resize.html",
+          "x": 960,
+          "y": 1440,
+          "width": 880,
+          "height": 640
+        },
+        {
+          "id": "state-stalled",
+          "name": "9. Stalled",
+          "file": "boards/state-stalled.html",
+          "x": 1920,
+          "y": 1440,
+          "width": 880,
+          "height": 640
+        }
+      ]
+    },
+    {
+      "id": "empty-space",
+      "name": "Comment on empty space",
+      "artboards": [
+        {
+          "id": "affordance",
+          "name": "Try it",
+          "file": "boards/affordance.html",
+          "x": 0,
+          "y": 0,
+          "width": 1200,
+          "height": 760
+        }
+      ]
+    },
+    {
+      "id": "spec",
+      "name": "Spec",
+      "artboards": [
+        {
+          "id": "copy",
+          "name": "Copy",
+          "file": "boards/copy.html",
+          "x": 0,
+          "y": 0,
+          "width": 1100,
+          "height": 2220
+        },
+        {
+          "id": "motion",
+          "name": "Motion",
+          "file": "boards/motion.html",
+          "x": 1180,
+          "y": 0,
+          "width": 1100,
+          "height": 2110
+        },
+        {
+          "id": "protocol",
+          "name": "Agent protocol",
+          "file": "boards/protocol.html",
+          "x": 2360,
+          "y": 0,
+          "width": 1100,
+          "height": 2890
+        }
+      ]
+    }
+  ]
+}

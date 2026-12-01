@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>C · One repo at a time</title>
+<link rel="stylesheet" href="../kit/sb.css"><script src="../kit/sb.js"></script>
+<style>
+  .wrap { position: absolute; inset: 0; padding: 32px; display: flex; gap: 24px; }
+  .col { flex: none; }
+  .notes { width: 320px; margin-left: 8px; padding-top: 4px; }
+</style></head>
+<body class="paper"><div class="wrap">
+  <div class="col"><div class="cap">Light</div><div id="l"></div></div>
+  <div class="col"><div class="cap">Dark · repo picker open</div><div id="d"></div></div>
+  <div class="notes">
+<span class="pill">Direction C</span>
+<h2 style="margin-top:12px">One repo at a time</h2>
+<p class="lede">A repo picker at the top scopes the whole list, like a workspace switcher.</p>
+<h3>What changes</h3>
+<ul>
+<li>The <b>scope card</b> shows repo and branch; the menu lists repos with counts, Loose, and Everything.</li>
+<li>The list is just Pinned and Recent for that repo, with a quiet age on the right.</li>
+<li>Same footer as B.</li>
+</ul>
+<h3>Good</h3>
+<ul><li>Calmest list by far; your current repo gets the whole column.</li><li>Matches how agents work: one repo, one branch.</li></ul>
+<h3>Cost</h3>
+<ul><li>Hides other repos behind a click, and Loose becomes a place you visit.</li><li>Biggest change to how the library works today.</li></ul></div>
+</div>
+<script>
+  SB.live(document.getElementById('l'), Object.assign({ v: 'c', theme: 'light' }, {}), 440, 950);
+  SB.live(document.getElementById('d'), Object.assign({ v: 'c', theme: 'dark' }, { menu: 'scope' }), 440, 950);
+</script></body></html>

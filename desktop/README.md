@@ -60,3 +60,24 @@ home store (~/.arteffect): exhibits, comments, presence, delivered.json
 ## App icon
 
 The icon is the arteffect Gallery mark: a 4x4 grid of tiles on violet with one yellow tile. Its sources are the SVGs in `icons/src/` (`icon.svg`, plus simpler 3x3 and 2x2 grids that are used at 64 px and below so the tiles stay readable). To regenerate the PNGs, `icon.icns` and `icon.ico` after changing them, run `node desktop/icons/src/render.mjs`. It needs Playwright (Chromium) and Python 3 with Pillow.
+
+## Releases
+
+Pushing a `vX.Y.Z` tag runs `.github/workflows/release.yml`: one macOS runner builds a universal `.dmg` (Apple silicon and Intel), attaches it to a draft GitHub Release along with a stable-named `arteffect-macos.dmg` for the website's download link, and leaves the draft for a person to publish. The tag must match `version` in `package.json`, `desktop/tauri.conf.json` and `desktop/Cargo.toml`. Until the Apple Developer ID secrets listed in that workflow are set, the app is ad-hoc signed and macOS shows an "unidentified developer" warning on first open.
+
+### Automatic updates
+
+Release builds update themselves (`src/update.rs`, Tauri's updater plugin). About 20 seconds after launch, and every six hours after that, the app reads `latest.json` from the newest published release (`releases/latest/download/latest.json`), downloads the universal `arteffect_universal.app.tar.gz` it points to, checks its signature against the public key built into the app, and installs it over the running app. The viewer then shows **Restart to update** in the top bar (or **Update ready** in the sidebar); quitting and reopening does the same. Settings > General > About shows the app's version and a **Check for updates** button, and the menu bar item has the same.
+
+- Only builds made with `scripts/updater.mjs config` merged in (the release workflow and `scripts/release-mac.sh`) have the updater. `cargo run` and the arteffect-dev app never update.
+- Drafts and prereleases are skipped: an update reaches people when its release is published.
+- The app doesn't update the `arteffect` CLI it runs. When the CLI is older than the app, Settings says so and offers the `npm i -g arteffect` command.
+- v0.1.0 was built before the updater, so people on it download the first updater-enabled release by hand once. Every release after that installs itself.
+
+The update signing key is separate from the Apple certificate. Make it once on a Mac with `scripts/updater-key.sh`: it keeps the key in `~/.tauri/arteffect-updater.key` (password in the login Keychain) and sets the `TAURI_SIGNING_PRIVATE_KEY`, `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` secrets and the `TAURI_UPDATER_PUBKEY` variable. Back the key and password up: installed apps accept only updates signed with it. A release fails without the key rather than ship an app that can't update.
+
+If GitHub's macOS runners won't pick the job up, build the same draft on a Mac instead with `scripts/release-mac.sh vX.Y.Z`. It signs with the Developer ID in your keychain, notarizes with your App Store Connect key, signs the update with the updater key, checks the result with `spctl`, and uploads the app, update bundle and `latest.json` to the draft release.
+
+## Dev build
+
+`scripts/install-dev-app.sh` builds this checkout as **arteffect-dev** (bundle id `dev.arteffect.desktop.dev`, from `tauri.dev.conf.json`) and installs it to `~/Applications/arteffect-dev.app`. It runs side by side with the released app.

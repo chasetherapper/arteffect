@@ -1,0 +1,19 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>Multiple agents</title>
+<link rel="stylesheet" href="kit.css"><script src="logos.js"></script><script src="kit.js"></script><script src="stories.js"></script></head>
+<body>
+<div class="sb">
+  <div class="mc" id="cv"></div>
+  <div class="cap">
+    <div class="l"><h2>7. Multiple agents</h2><p>Each agent has its own cursor, colour and logo, and its frames carry its logo in the label. Plans never overlap: a second plan that would collide gets the next free space.</p><div class="copy"><span><em>Cursor</em>Claude Code · Drafting 2 artboards</span><span><em>Cursor</em>Codex · Drafting 3 artboards</span><span><em>Label</em>[logo] Dark 1</span></div></div>
+    <div class="r"><button class="ib" id="replay" title="Replay"></button><button class="ib" id="theme" title="Light or dark"></button></div>
+  </div>
+</div>
+<script>
+  const cv = new AAB.Canvas(document.getElementById('cv'), { pad: { top: 36, right: 28, bottom: 28, left: 28 } });
+  const go = () => cv.play(STORIES.multi, { hold: 1400 });
+  document.getElementById('replay').innerHTML = AAB.ICON.replay; document.getElementById('replay').onclick = go;
+  document.getElementById('theme').innerHTML = AAB.ICON.theme; AAB.themeToggle(document.getElementById('theme'));
+  go();
+</script>
+</body></html>

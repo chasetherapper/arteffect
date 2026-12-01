@@ -150,15 +150,45 @@ export const INSPECT_JS = String.raw`(() => {
     else { box.remove(); style.remove(); last = null; }
   }
 
+  // Where comments pinned to an element (by an agent, with a selector but no point) belong:
+  // a spot just inside the element, as fractions of this page. Pages that build themselves
+  // with script get a few seconds to do it.
+  function locate(selectors, tries) {
+    const at = {}, missing = [];
+    for (const sel of selectors) {
+      let el = null;
+      try { el = document.querySelector(sel); } catch {}
+      const r = el && el.getBoundingClientRect();
+      if (!r || (!r.width && !r.height)) { missing.push(sel); continue; }
+      const w = innerWidth || 1, h = innerHeight || 1;
+      at[sel] = { x: Math.max(0, Math.min(1, (r.left + Math.min(r.width / 2, 18)) / w)), y: Math.max(0, Math.min(1, (r.top + Math.min(r.height / 2, 18)) / h)) };
+    }
+    if (Object.keys(at).length) post({ type: 'located', at });
+    if (missing.length && tries > 0) setTimeout(() => locate(missing, tries - 1), 600);
+  }
+
   window.addEventListener('message', (e) => {
     if (e.source !== window.parent || !e.data || e.data.arteffect !== 1) return;
+    if (e.data.type === 'locate' && Array.isArray(e.data.selectors)) {
+      const sels = e.data.selectors.filter((x) => typeof x === 'string').slice(0, 200);
+      if (document.readyState === 'complete') locate(sels, 5);
+      else window.addEventListener('load', () => locate(sels, 5), { once: true });
+      return;
+    }
+    // The viewer cleared this board's outline (the pointer is on another board or the
+    // canvas). Forget what was last sent so coming back to the same element shows it again.
+    if (e.data.type === 'unhover') { last = null; sent = JSON.stringify(null); if (box) box.style.display = 'none'; return; }
+    if (e.data.type === 'control' && typeof e.data.id === 'string') return control(e.data.id, e.data.value);
     if (e.data.type === 'mode') { play = !!e.data.play; boards = e.data.boards && typeof e.data.boards === 'object' ? e.data.boards : {}; setMode(e.data.comment, e.data.wheel, e.data.overlay); }
   });
 
   const block = (e) => { if (!on || ours(e.target)) return; e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation(); };
   for (const t of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'dblclick', 'submit', 'contextmenu', 'touchstart']) window.addEventListener(t, block, true);
   window.addEventListener('mousemove', (e) => { if (on) show(at(e)); }, true);
-  window.addEventListener('mouseleave', () => { if (on) show(null); }, true);
+  // Leaving the page clears its outline. mouseout with no element to go to is the
+  // reliable signal; a fast move out of a frame can skip mouseleave.
+  document.addEventListener('mouseout', (e) => { if (on && !e.relatedTarget) show(null); }, true);
+  document.documentElement.addEventListener('mouseleave', () => { if (on) show(null); });
   window.addEventListener('scroll', () => { if (on && last) show(last); }, true);
   window.addEventListener('click', (e) => {
     if (!on || ours(e.target)) return;
@@ -205,6 +235,8 @@ export const INSPECT_JS = String.raw`(() => {
   window.addEventListener('keydown', (e) => {
     if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && /^[1-9]$/.test(e.key)) { e.preventDefault(); post({ type: 'key', key: 'tab' + e.key }); }
   }, true);
+  // Esc the board didn't use for itself hands the canvas back (ends Interact or Expand).
+  window.addEventListener('keydown', (e) => { if (!on && e.key === 'Escape' && !e.defaultPrevented) post({ type: 'key', key: 'board-escape' }); });
   window.addEventListener('keydown', (e) => {
     if (!on) return;
     const k = e.key.toLowerCase();
@@ -212,5 +244,106 @@ export const INSPECT_JS = String.raw`(() => {
     // ⌘K / Ctrl+K opens the viewer's exhibit search even while focus is inside the exhibit.
     else if (k === 'k' && (e.metaKey || e.ctrlKey) && !e.altKey) { e.preventDefault(); post({ type: 'key', key: 'find' }); }
   }, true);
-  post({ type: 'ready' });
+  // ---- artboard controls (see canvas.json "controls") --------------------------------
+  // The viewer draws the controls; pressing one sends {type:"control", id, value} here.
+  // Stock ones (replay, pause, theme) work with no code in the board. Custom ones, and a
+  // board that wants to handle a stock one itself, go to window.arteffectControls[id], or
+  // to handlers added with window.arteffect.on(id, fn).
+  const handlers = {};
+  window.arteffect = {
+    on(id, fn) { if (typeof fn === 'function') handlers[id] = fn; },
+    /** Tell the viewer about state the board changed itself, e.g. set('next', { disabled: true }). */
+    set(id, s) { post(Object.assign({ type: 'control-state', id: String(id) }, s && typeof s === 'object' ? { value: s.value, disabled: s.disabled } : { value: s })); },
+  };
+  function handler(id) {
+    const own = window.arteffectControls;
+    if (own && typeof own[id] === 'function') return own[id].bind(own);
+    return handlers[id] || null;
+  }
+  function call(fn, value) { try { fn(value); } catch (err) { console.error(err); } }
+  function control(id, value) {
+    const fn = handler(id);
+    if (id === 'replay') { if (fn) call(fn); else location.reload(); return; }
+    if (id === 'pause') pause(!!value);
+    if (id === 'theme') theme(value === 'dark' || value === 'light' ? value : null);
+    if (fn) call(fn, value);
+  }
+
+  // Pause: every CSS animation and transition, and video and audio. Script-driven animation
+  // is the board's own (it gets the "pause" message). Only what we paused is resumed.
+  let paused = null, freeze = null;
+  function pause(on) {
+    if (on && !paused) {
+      paused = [];
+      for (const a of document.getAnimations ? document.getAnimations() : []) if (a.playState === 'running') { a.pause(); paused.push(a); }
+      for (const m of document.querySelectorAll('video, audio')) if (!m.paused) { m.pause(); paused.push(m); }
+      freeze = document.createElement('style');
+      freeze.setAttribute('data-arteffect-ui', '');
+      freeze.textContent = '*,*::before,*::after{animation-play-state:paused!important}';
+      (document.head || document.documentElement).appendChild(freeze);
+    } else if (!on && paused) {
+      freeze.remove();
+      for (const a of paused) { try { a.play(); } catch {} }
+      paused = null; freeze = null;
+    }
+  }
+
+  // Theme: flip the board's own prefers-color-scheme rules (and <link media>), and set
+  // color-scheme and data-theme on <html> for boards that style by attribute.
+  const SCHEME = /\(\s*prefers-color-scheme\s*:\s*(dark|light)\s*\)/gi;
+  const original = new Map();
+  let want = null;
+  const rewrite = (media, to) => (to ? media.replace(SCHEME, (_, s) => (s.toLowerCase() === to ? '(min-width: 0px)' : '(max-width: -1px)')) : media);
+  function walk(rules, fn) {
+    for (const r of rules) {
+      if (r.media && r.cssRules) fn(r);
+      if (r.cssRules) walk(r.cssRules, fn);
+    }
+  }
+  function applyTheme() {
+    for (const sheet of document.styleSheets) {
+      let rules;
+      try { rules = sheet.cssRules; } catch { continue; }
+      walk(rules, (r) => {
+        const was = original.has(r) ? original.get(r) : r.media.mediaText;
+        if (!/prefers-color-scheme/i.test(was)) return;
+        original.set(r, was);
+        r.media.mediaText = rewrite(was, want);
+      });
+    }
+    for (const el of document.querySelectorAll('link[media], source[media], style[media]')) {
+      const was = el.hasAttribute('data-arteffect-media') ? el.getAttribute('data-arteffect-media') : el.getAttribute('media');
+      if (!/prefers-color-scheme/i.test(was)) continue;
+      el.setAttribute('data-arteffect-media', was);
+      el.setAttribute('media', rewrite(was, want));
+    }
+    const root = document.documentElement;
+    if (want) { root.style.colorScheme = want; root.setAttribute('data-theme', want); }
+    else if (root.hasAttribute('data-theme')) { root.style.colorScheme = ''; root.removeAttribute('data-theme'); }
+  }
+  function theme(to) {
+    if (to === want) return;
+    want = to;
+    applyTheme();
+  }
+  // Stylesheets that arrive later (a board that builds itself) are flipped too.
+  window.addEventListener('load', () => { if (want) applyTheme(); });
+
+  // Does the page take clicks or typing? Things a person can press or type into, shown on screen.
+  // Click handlers added from script can't be seen, so a board that only has those should
+  // declare "interactive": true. Unsure means no.
+  const TAKES = 'button, a[href], input:not([type="hidden"]), select, textarea, summary, [contenteditable=""], [contenteditable="true"], [onclick], [role="button"], [role="link"], [role="tab"], [role="checkbox"], [role="switch"], [role="slider"], [role="menuitem"], [role="textbox"]';
+  const takesInput = () => {
+    try {
+      for (const el of document.querySelectorAll(TAKES)) if (!ours(el) && !el.disabled && el.getClientRects().length) return true;
+    } catch (e) {}
+    return false;
+  };
+  let said = takesInput();
+  const recheck = () => { const now = takesInput(); if (now !== said) { said = now; post({ type: 'interactive', value: now }); } };
+  // A page that builds itself (React, a script) may add its buttons after this runs.
+  window.addEventListener('load', () => { recheck(); setTimeout(recheck, 600); });
+  setTimeout(recheck, 1500);
+
+  post({ type: 'ready', dark: !!(window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches), interactive: said });
 })();`;

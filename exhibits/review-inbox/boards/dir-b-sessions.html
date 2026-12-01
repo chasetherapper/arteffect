@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>B · Sessions</title>
+<link rel="stylesheet" href="../kit/kit.css"><script src="../kit/kit.js"></script>
+<style>
+  body { background: var(--bg); }
+  .scene { position: absolute; inset: 0; display: grid; place-items: center; transition: opacity 260ms var(--fade), transform 420ms var(--move); }
+  .scene.hide { opacity: 0; transform: scale(.98); pointer-events: none; }
+  .start { width: 520px; text-align: center; }
+  .stack { display: flex; justify-content: center; margin-bottom: 22px; }
+  .stack .av { margin-left: -6px; box-shadow: 0 0 0 2px var(--bg), 0 0 0 2.5px var(--sep); }
+  .start h1 { font-size: 30px; letter-spacing: -0.02em; margin: 0 0 8px; font-weight: 600; }
+  .start p { color: var(--muted); margin: 0 0 24px; font-size: 14px; }
+  .start .btn.pri { height: 38px; padding: 0 18px; border-radius: 10px; font-size: 14px; }
+  .fan { position: relative; height: 150px; margin: 0 auto 26px; width: 360px; }
+  .fan > div { position: absolute; left: 50%; top: 0; border-radius: 10px; box-shadow: var(--pop); overflow: hidden; transform-origin: 50% 120%; }
+  .sched { margin-top: 28px; display: flex; justify-content: center; gap: 6px; align-items: center; font-size: 12px; color: var(--faint); }
+  .run { position: absolute; inset: 0; display: flex; flex-direction: column; }
+  .top { height: 52px; display: flex; align-items: center; gap: 10px; padding: 0 20px; }
+  .dots { display: flex; gap: 5px; margin: 0 auto; }
+  .dots i { width: 22px; height: 4px; border-radius: 2px; background: var(--tint2); transition: background-color 320ms var(--fade); }
+  .dots i.done { background: var(--fg); } .dots i.cur { background: var(--accent); }
+  .stage { flex: 1; display: grid; place-items: center; min-height: 0; }
+  .card { border-radius: 14px; box-shadow: var(--pop); overflow: hidden; animation: rise 420ms var(--move); }
+  .dock { margin: 0 auto 24px; width: 720px; border-radius: 16px; background: var(--panel); box-shadow: var(--isle); padding: 16px 18px; animation: rise 420ms var(--move); }
+  .opts { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
+  .opt { border: 0; border-radius: 10px; height: 34px; padding: 0 12px; background: var(--tint); display: inline-flex; gap: 8px; align-items: center; }
+  .opt:hover { background: var(--tint2); }
+  .opt .kbd { background: var(--panel); }
+</style></head>
+<body>
+<div class="scene" id="s0"><div class="start">
+  <div class="fan" id="fan"></div>
+  <div class="stack" id="stack"></div>
+  <h1>6 asks are ready for you</h1>
+  <p>2 have paused an agent. About 8 minutes, one at a time.</p>
+  <button class="btn pri" id="go">Start review <span class="kbd">↵</span></button>
+  <div class="sched">${K_CLOCK} Next session collects at 4:00 PM · <a style="color:var(--accent)">Change</a></div>
+</div></div>
+<div class="scene hide" id="s1"><div class="run">
+  <div class="top"><button class="ib" id="quit" title="End session">${'x'}</button><div class="dots" id="dots"></div><span class="faint" id="pos" style="font-size:12px;width:40px;text-align:right"></span></div>
+  <div class="stage" id="stage"></div>
+  <div class="dock" id="dock"></div>
+</div></div>
+<div class="scene hide" id="s2"><div class="start">
+  <div style="width:44px;height:44px;margin:0 auto 18px;border-radius:50%;background:var(--add);color:var(--add-fg);display:grid;place-items:center">${'ok'}</div>
+  <h1>Done for now</h1><p id="sum"></p><button class="btn" id="again">Replay</button>
+</div></div>
+<script>
+  document.body.innerHTML = document.body.innerHTML.replace('${K_CLOCK}', K.ICON.clock).replace("${'x'}", K.ICON.x).replace("${'ok'}", K.ICON.check);
+  const $ = (id) => document.getElementById(id);
+  $('stack').innerHTML = ['claude', 'codex', 'cursor', 'opencode'].map((a) => K.av(a, 'lg')).join('');
+  $('fan').innerHTML = ['dash', 'illus', 'checkout'].map((t, j) => `<div style="margin-left:-110px;transform:rotate(${(j - 1) * 7}deg) translateY(${j === 1 ? -6 : 4}px);z-index:${j === 2 ? 3 : j}">${K.thumb(t, 220, 138)}</div>`).join('');
+  const items = K.ITEMS; let i = 0; const woke = new Set();
+  function show(n) { ['s0', 's1', 's2'].forEach((s, j) => $(s).classList.toggle('hide', j !== n)); }
+  function step() {
+    if (i >= items.length) { $('sum').textContent = `${woke.size} agents are back at work. You'll hear from them when they need you again.`; show(2); return; }
+    const it = items[i];
+    $('dots').innerHTML = items.map((_, j) => `<i class="${j < i ? 'done' : j === i ? 'cur' : ''}"></i>`).join('');
+    $('pos').textContent = `${i + 1} of ${items.length}`;
+    $('stage').innerHTML = `<div class="card">${K.thumb(it.thumb, 720, 450)}</div>`;
+    const q = it.questions[0];
+    const opts = q.type === 'choice' ? q.options : q.type === 'pick' ? q.options.slice(0, 3) : q.type === 'proposal' ? ['Approve edit', 'Reject'] : q.type === 'yesno' ? ['Yes', 'No, needs changes'] : ['Looks good', 'Needs changes'];
+    $('dock').innerHTML = `<div class="row">${K.av(it.agent, 'sm')}<b>${K.AGENTS[it.agent].name}</b><span class="faint">· ${it.project} · ${it.title}</span><span class="grow"></span>${K.chip(it.urgency)}</div>
+      <div style="font-size:16px;margin-top:10px;letter-spacing:-0.01em">${it.ask}</div>
+      <div class="opts">${opts.map((o, j) => `<button class="opt" data-j="${j}"><span class="kbd">${j + 1}</span>${o}</button>`).join('')}<button class="opt" data-j="s"><span class="kbd">S</span>Skip</button></div>`;
+    $('dock').querySelectorAll('.opt').forEach((b) => b.onclick = () => answer(b.dataset.j));
+  }
+  function answer(j) { if (j !== 's') woke.add(items[i].agent); i++; step(); }
+  $('go').onclick = () => { i = 0; woke.clear(); show(1); step(); };
+  $('quit').onclick = () => show(0);
+  $('again').onclick = () => show(0);
+  addEventListener('keydown', (e) => {
+    if ($('s0').classList.contains('hide') === false && e.key === 'Enter') $('go').click();
+    else if (!$('s1').classList.contains('hide')) { if (/^[1-3]$/.test(e.key)) answer(e.key - 1); if (e.key === 's') answer('s'); if (e.key === 'Escape') show(0); }
+  });
+</script>
+</body></html>

@@ -7,6 +7,8 @@ import { homedir, platform, tmpdir } from 'node:os';
 import { dirname, extname, join, relative, resolve } from 'node:path';
 import { parseCanvas, textOf, type Artboard } from './manifest.js';
 import type { ExhibitSnapshot } from './store.js';
+import { isHtmlDeck } from './kinds.js';
+import { htmlDeckHtml, markdownDeckHtml } from './viewer/deck.js';
 
 /**
  * Exports canvas artboards as PNG images. Boards are real web pages, so they are drawn by
@@ -111,6 +113,50 @@ iframe{position:absolute;border:0;background:#fff;${single ? '' : 'border-radius
       const png = await screenshot(url, { width, height, scale, browser });
       const base = snap.manifest.name + (single ? ' - ' + boards[0].name : canvas.pages.length > 1 ? ' - ' + page.name : '');
       return { png, width: Math.round(width * scale), height: Math.round(height * scale), scale, boards: boards.length, name: safeName(base) + '.png' };
+    } finally {
+      server.close();
+    }
+  } finally {
+    await rm(dir, { recursive: true, force: true }).catch(() => {});
+  }
+}
+
+/** Prints a deck to PDF, one 16:9 page per slide, with the same Chrome-family browser. */
+export async function exportDeckPdf(snap: ExhibitSnapshot, opts: { browser?: string } = {}): Promise<{ pdf: Buffer; name: string }> {
+  if (snap.manifest.type !== 'slides') throw new Error('Only decks can be exported as PDF');
+  const browser = opts.browser ?? findBrowser();
+  if (!browser) throw new Error('Exporting a PDF needs Chrome, Chromium, Edge or Brave installed (or set ARTEFFECT_BROWSER to a Chrome-family browser)');
+  const source = textOf(snap.files[snap.manifest.entry]);
+  const html = isHtmlDeck(snap.manifest.entry) ? htmlDeckHtml(source) : markdownDeckHtml(snap.manifest.name, source, 'theme.css' in snap.files);
+  const dir = await mkdtemp(join(tmpdir(), 'arteffect-pdf-'));
+  const site = join(dir, 'site');
+  const entry = '__arteffect_print.html';
+  try {
+    for (const [path, content] of Object.entries(snap.files)) {
+      const dest = resolve(site, path);
+      if (relative(site, dest).startsWith('..')) continue;
+      await mkdir(dirname(dest), { recursive: true });
+      await writeFile(dest, content);
+    }
+    // The entry's own folder, so relative images resolve the same as in the viewer.
+    const at = join(site, dirname(snap.manifest.entry), entry);
+    await mkdir(dirname(at), { recursive: true });
+    await writeFile(at, html);
+    const server = await serve(site);
+    try {
+      const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/${relative(site, at).split('\\').join('/')}`;
+      const out = join(dir, 'out.pdf');
+      await runBrowser(browser, [
+        '--headless=new', '--disable-gpu', '--mute-audio', '--no-first-run', '--no-default-browser-check',
+        '--disable-extensions', '--disable-background-networking', '--disable-sync',
+        `--user-data-dir=${join(dir, 'profile')}`, '--virtual-time-budget=4000', '--run-all-compositor-stages-before-draw',
+        '--no-pdf-header-footer', `--print-to-pdf=${out}`,
+        ...(platform() === 'linux' && process.getuid?.() === 0 ? ['--no-sandbox'] : []),
+        url,
+      ]);
+      const pdf = await readFile(out).catch(() => null);
+      if (!pdf || pdf.length < 8) throw new Error('The browser did not write a PDF');
+      return { pdf, name: safeName(snap.manifest.name) + '.pdf' };
     } finally {
       server.close();
     }

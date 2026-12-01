@@ -185,6 +185,64 @@ describe('hooks install', () => {
     expect(await json('.cursor/hooks.json')).toEqual({ version: 1, hooks: {} });
   });
 
+  it('OpenCode 1 plugin delivers to the newest idle session without seeing an idle event', async () => {
+    const cli = `node -e "process.stdout.write('comment for you')"`;
+    const r = await installHooks('opencode', { project, command: cli });
+    const mod = await import(r.file + '?t=' + Date.now());
+    const sent: { id: string; text: string }[] = [];
+    const client = {
+      session: {
+        list: async () => ({ data: [
+          { id: 'old', directory: project, time: { updated: 1 } },
+          { id: 'child', parentID: 'new', directory: project, time: { updated: 3 } },
+          { id: 'new', directory: project, time: { updated: 2 } },
+        ] }),
+        status: async () => ({ data: {} }),
+        promptAsync: async (a: { path: { id: string }; body: { parts: { text: string }[] } }) => void sent.push({ id: a.path.id, text: a.body.parts[0].text }),
+      },
+    };
+    await mod.default.server({ client, directory: project });
+    for (let i = 0; i < 60 && !sent.length; i++) await new Promise((res) => setTimeout(res, 100));
+    expect(sent[0]).toEqual({ id: 'new', text: 'comment for you' });
+  });
+
+  it('OpenCode 2 plugin hands comments to the session going idle, and polls while it stays idle', async () => {
+    const marker = join(project, 'once');
+    // Prints the comment the first time only, like a claim.
+    const cli = `node -e "const f=require('fs');if(!f.existsSync(process.argv[1])){f.writeFileSync(process.argv[1],'');process.stdout.write('comment for you')}" ${JSON.stringify(marker)}`;
+    const r = await installHooks('opencode', { project, command: cli });
+    const mod = await import(r.file + '?t=' + Date.now());
+    const sent: { sessionID: string; text: string; delivery?: string }[] = [];
+    let idleHook: ((i: { sessionID: string }) => Promise<void>) | undefined;
+    const sessions: Record<string, { id: string; parentID?: string; time: { updated: number; busy?: number; idle?: number } }> = {
+      main: { id: 'main', time: { updated: 2, busy: 5, idle: 4 } },
+      sub: { id: 'sub', parentID: 'main', time: { updated: 3 } },
+    };
+    const ctx = {
+      location: { directory: project },
+      session: {
+        get: async ({ sessionID }: { sessionID: string }) => sessions[sessionID],
+        list: async () => ({ data: Object.values(sessions) }),
+        prompt: async (i: { sessionID: string; text: string; delivery?: string }) => void sent.push(i),
+        hook: async (name: string, cb: (i: { sessionID: string }) => Promise<void>) => {
+          if (name === 'experimental.idle') idleHook = cb;
+          return { dispose: async () => {} };
+        },
+      },
+    };
+    const cleanup = await mod.default.setup(ctx);
+    expect(idleHook).toBeDefined();
+    // A subagent going idle is not the person's session.
+    await idleHook!({ sessionID: 'sub' });
+    expect(sent).toEqual([]);
+    // The main session is busy, so polling waits; then it goes idle.
+    await new Promise((res) => setTimeout(res, 3500));
+    expect(sent).toEqual([]);
+    await idleHook!({ sessionID: 'main' });
+    expect(sent).toEqual([{ sessionID: 'main', text: 'comment for you', delivery: 'queue', resume: true }]);
+    await cleanup();
+  }, 15000);
+
   it('writes and removes the OpenCode plugin', async () => {
     const r = await installHooks('opencode', { project, command: 'npx -y arteffect' });
     expect(r.file).toBe(join(project, '.opencode/plugin/arteffect.js'));
@@ -194,7 +252,13 @@ describe('hooks install', () => {
     expect(src).toContain('promptAsync');
     // The plugin must at least parse as an ES module.
     const mod = await import(r.file + '?t=' + Date.now());
-    expect(typeof mod.ArteffectFeedback).toBe('function');
+    // OpenCode 2 needs default { id, setup | effect }; OpenCode 1 reads default { id?, server } and
+    // refuses one that also has tui, or any other export that isn't a plugin.
+    expect(Object.keys(mod)).toEqual(['default']);
+    expect(typeof mod.default.id).toBe('string');
+    expect(typeof mod.default.setup).toBe('function');
+    expect(typeof mod.default.server).toBe('function');
+    expect(mod.default.tui).toBeUndefined();
     expect((await installHooks('opencode', { project, command: 'npx -y arteffect' })).changed).toBe(false);
     await installHooks('opencode', { project, remove: true });
     expect(existsSync(r.file)).toBe(false);

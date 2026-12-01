@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Review mode</title>
+<link rel="stylesheet" href="../kit/kit.css"><script src="../kit/kit.js"></script>
+<style>
+  .win { flex-direction: column; }
+  .head { height: 52px; flex: none; display: flex; align-items: center; gap: 10px; padding: 0 14px 0 86px; }
+  .crumb { font-size: 13px; color: var(--muted); } .crumb b { color: var(--fg); font-weight: 600; }
+  .body { flex: 1; min-height: 0; display: flex; gap: 8px; padding: 0 8px 8px; }
+  .stagewrap { flex: 1; min-width: 0; border-radius: 12px; background: var(--panel); box-shadow: var(--isle); display: flex; flex-direction: column; overflow: hidden; }
+  .tools { height: 44px; display: flex; align-items: center; gap: 8px; padding: 0 12px; border-bottom: 1px solid var(--line); }
+  .stage { flex: 1; display: grid; place-items: center; background: var(--bg); position: relative; }
+  .frame { position: relative; width: 704px; height: 440px; border-radius: 10px; overflow: hidden; box-shadow: var(--pop); }
+  .frame .layer { position: absolute; inset: 0; }
+  .frame .layer > .th { border-radius: 0; box-shadow: none; }
+  .frame .before { clip-path: inset(0 calc(100% - var(--x, 50%)) 0 0); }
+  .frame .knob { position: absolute; top: 0; bottom: 0; left: var(--x, 50%); width: 2px; margin-left: -1px; background: var(--accent); cursor: ew-resize; }
+  .frame .knob::after { content: ""; position: absolute; top: 50%; left: 50%; width: 22px; height: 22px; margin: -11px; border-radius: 50%; background: var(--panel); box-shadow: var(--lift), 0 0 0 2px var(--accent); }
+  .frame .lbl { position: absolute; top: 10px; height: 20px; padding: 0 7px; border-radius: 6px; font-size: 11px; font-weight: 500; background: rgb(0 0 0 / 55%); color: #fff; display: flex; align-items: center; }
+  .pin { position: absolute; width: 24px; height: 24px; margin: -12px; border-radius: 50% 50% 50% 4px; background: var(--panel); box-shadow: var(--lift); display: grid; place-items: center; transition: transform 320ms var(--move), box-shadow 180ms; z-index: 3; }
+  .pin img { width: 13px; height: 13px; }
+  .pin b { position: absolute; right: -5px; top: -5px; width: 14px; height: 14px; border-radius: 50%; background: var(--accent); color: #fff; font-size: 9px; display: grid; place-items: center; }
+  .pin.hot { transform: scale(1.15); box-shadow: var(--lift), 0 0 0 3px color-mix(in srgb, var(--accent) 30%, transparent); }
+  .rail { width: 380px; flex: none; border-radius: 12px; background: var(--panel); box-shadow: var(--isle); display: flex; flex-direction: column; overflow: hidden; }
+  .rail .sc { flex: 1; overflow: auto; padding: 18px; }
+  .who { display: flex; gap: 10px; align-items: center; }
+  .who b { font-weight: 600; }
+  .said { margin: 14px 0 0; font-size: 14px; line-height: 1.5; letter-spacing: -0.003em; }
+  .changes { margin: 12px 0 0; padding: 0; list-style: none; font-size: 12.5px; color: var(--soft); }
+  .changes li { display: flex; gap: 8px; padding: 3px 0; } .changes li::before { content: "+"; color: var(--add-fg); font-weight: 600; width: 10px; }
+  .hr { height: 1px; background: var(--line); margin: 18px -18px; }
+  .q { border-radius: 12px; padding: 12px; box-shadow: 0 0 0 1px var(--line); margin-bottom: 10px; transition: box-shadow 180ms var(--fade); }
+  .q.hot { box-shadow: 0 0 0 1.5px var(--accent); }
+  .q .qt { display: flex; gap: 8px; font-weight: 500; }
+  .q .num { width: 18px; height: 18px; border-radius: 50%; background: var(--accent-soft); color: var(--accent); font-size: 10.5px; font-weight: 600; display: grid; place-items: center; flex: none; margin-top: 1px; }
+  .q .num.done { background: var(--live); color: #fff; }
+  .opts { display: grid; gap: 6px; margin-top: 10px; }
+  .opts.two { grid-template-columns: 1fr 1fr; }
+  .opt { border: 0; height: 32px; border-radius: 8px; background: var(--tint); text-align: left; padding: 0 10px; display: flex; align-items: center; gap: 8px; transition: background-color 120ms, box-shadow 120ms; }
+  .opt:hover { background: var(--tint2); }
+  .opt[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); font-weight: 500; }
+  .opt .kbd { margin-left: auto; }
+  textarea { width: 100%; border: 0; border-radius: 8px; background: var(--tint); padding: 8px 10px; resize: none; outline: none; height: 60px; margin-top: 10px; }
+  textarea:focus { box-shadow: inset 0 0 0 1px var(--accent); }
+  .foot { padding: 12px 14px; border-top: 1px solid var(--line); }
+  .verdict { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .verdict .opt { justify-content: center; }
+  .send { width: 100%; justify-content: center; height: 36px; margin-top: 8px; border-radius: 10px; }
+  .sent { animation: rise 420ms var(--move); }
+  .tl { margin-top: 16px; display: grid; gap: 12px; }
+  .tl .s { display: flex; gap: 10px; align-items: center; font-size: 12.5px; color: var(--soft); opacity: 0; animation: rise 320ms var(--move) forwards; }
+</style></head>
+<body><div class="win" id="win"></div>
+<script>
+  const it = K.ITEMS[0];
+  const A = K.AGENTS[it.agent];
+  const win = document.getElementById('win');
+  win.innerHTML = K.lights() + `
+  <div class="head"><button class="btn ghost sm">← Review <span class="kbd">Esc</span></button><span class="crumb">${it.project} / <b>${it.title}</b></span>${K.chip('blocking')}<span class="grow"></span><span class="faint" style="font-size:12px">1 of 6</span><button class="ib" title="Previous (K)">↑</button><button class="ib" title="Next (J)">↓</button></div>
+  <div class="body">
+    <div class="stagewrap">
+      <div class="tools"><div class="seg" id="mode"><button aria-pressed="true" data-m="swipe">Swipe</button><button data-m="side">Side by side</button><button data-m="new">v4 only</button></div><span class="faint" style="font-size:12px;margin-left:6px">v3 → v4 · ${it.changed}</span><span class="grow"></span><button class="btn sm ghost">Open exhibit ↗</button></div>
+      <div class="stage" id="stage"></div>
+    </div>
+    <div class="rail">
+      <div class="sc" id="sc">
+        <div class="who">${K.av(it.agent, 'lg')}<div><b>${A.name}</b><div class="faint" style="font-size:12px">asked for a review ${it.time} ago · paused until you answer</div></div></div>
+        <p class="said">I tightened the shipping step and moved the order summary up. Before I wire it to the rates API, two quick calls from you.</p>
+        <ul class="changes"><li>Address fields cut from 8 to 5</li><li>Delivery speed as two cards instead of three</li><li>Order summary pinned beside the form</li></ul>
+        <div class="hr"></div>
+        <div id="qs"></div>
+      </div>
+      <div class="foot" id="foot">
+        <div class="verdict"><button class="opt" aria-pressed="true" data-v="approve">${K.ICON.check}Approve</button><button class="opt" data-v="changes">${K.ICON.edit}Request changes</button></div>
+        <button class="btn pri send" id="send"></button>
+      </div>
+    </div>
+  </div>`;
+
+  const $ = (id) => document.getElementById(id);
+  const answers = {}; let verdict = 'approve', mode = 'swipe';
+  function stage() {
+    const pins = it.questions.filter((q) => q.pin).map((q, n) => `<span class="pin" data-q="${q.id}" style="left:${q.pin.x * 100}%;top:${q.pin.y * 100}%"><img src="${A.logo}" alt=""><b>${n + 1}</b></span>`).join('');
+    if (mode === 'side') $('stage').innerHTML = `<div class="row" style="gap:16px"><div><div class="faint" style="font-size:11.5px;margin-bottom:6px">v3</div><div class="frame" style="width:380px;height:238px">${K.thumb('checkoutOld', 380, 238)}</div></div><div><div class="faint" style="font-size:11.5px;margin-bottom:6px">v4</div><div class="frame" style="width:380px;height:238px">${K.thumb('checkout', 380, 238)}${pins}</div></div></div>`;
+    else if (mode === 'new') $('stage').innerHTML = `<div class="frame">${K.thumb('checkout', 704, 440)}${pins}</div>`;
+    else $('stage').innerHTML = `<div class="frame" id="fr"><div class="layer">${K.thumb('checkout', 704, 440)}</div><div class="layer before">${K.thumb('checkoutOld', 704, 440)}</div><span class="lbl" style="left:10px">v3</span><span class="lbl" style="right:10px">v4</span><span class="knob" id="knob"></span>${pins}</div>`;
+    const fr = $('fr');
+    if (fr) {
+      fr.style.setProperty('--x', '38%');
+      let drag = false;
+      const move = (e) => { if (!drag) return; const r = fr.getBoundingClientRect(); fr.style.setProperty('--x', Math.max(0, Math.min(100, (e.clientX - r.left) / r.width * 100)) + '%'); };
+      $('knob').onpointerdown = (e) => { drag = true; e.preventDefault(); };
+      addEventListener('pointermove', move); addEventListener('pointerup', () => drag = false);
+    }
+    document.querySelectorAll('.pin').forEach((p) => { p.onmouseenter = () => hot(p.dataset.q, true); p.onmouseleave = () => hot(p.dataset.q, false); p.onclick = () => { const q = document.querySelector(`.q[data-q="${p.dataset.q}"]`); q.scrollIntoView({ behavior: 'smooth', block: 'center' }); }; });
+  }
+  function hot(id, on) { document.querySelectorAll(`[data-q="${id}"]`).forEach((n) => n.classList.toggle('hot', on)); }
+  function questions() {
+    let k = 1;
+    $('qs').innerHTML = it.questions.map((q, n) => {
+      let body = '';
+      if (q.type === 'choice') body = `<div class="opts">${q.options.map((o) => `<button class="opt" data-a="${o}" aria-pressed="${answers[q.id] === o}">${o}<span class="kbd">${k++}</span></button>`).join('')}</div>`;
+      if (q.type === 'yesno') body = `<div class="opts two">${['Yes', 'No'].map((o) => `<button class="opt" data-a="${o}" aria-pressed="${answers[q.id] === o}">${o}<span class="kbd">${k++}</span></button>`).join('')}</div>${answers[q.id] === 'Yes' ? '<textarea placeholder="What would you cut? (optional)"></textarea>' : ''}`;
+      if (q.type === 'text') body = `<textarea placeholder="Reply to ${A.name}… (optional)"></textarea>`;
+      const done = answers[q.id] || q.type === 'text';
+      return `<div class="q" data-q="${q.id}"><div class="qt"><span class="num ${answers[q.id] ? 'done' : ''}">${n + 1}</span>${q.text}${q.type === 'text' ? '<span class="faint" style="font-weight:400;margin-left:auto">Optional</span>' : ''}</div>${body}</div>`;
+    }).join('');
+    $('qs').querySelectorAll('.q').forEach((qn) => {
+      qn.onmouseenter = () => hot(qn.dataset.q, true); qn.onmouseleave = () => hot(qn.dataset.q, false);
+      qn.querySelectorAll('.opt').forEach((b) => b.onclick = () => { answers[qn.dataset.q] = b.dataset.a; questions(); foot(); });
+    });
+  }
+  function foot() {
+    const need = it.questions.filter((q) => q.type !== 'text' && !answers[q.id]).length;
+    document.querySelectorAll('.verdict .opt').forEach((b) => b.setAttribute('aria-pressed', b.dataset.v === verdict));
+    $('send').innerHTML = need ? `Answer ${need} more to send` : `Send to ${A.name} <span class="kbd">⌘↵</span>`;
+    $('send').disabled = !!need; $('send').style.opacity = need ? .45 : 1;
+  }
+  function send() {
+    if ($('send').disabled) return;
+    const sum = Object.entries(answers).map(([q, a]) => `<div class="row" style="font-size:12.5px;padding:3px 0"><span class="num done" style="width:16px;height:16px;border-radius:50%;background:var(--live);color:#fff;font-size:9.5px;display:grid;place-items:center">${it.questions.findIndex((x) => x.id === q) + 1}</span>${a}</div>`).join('');
+    $('sc').innerHTML = `<div class="sent"><div class="who">${K.av(it.agent, 'lg')}<div><b>${A.name}</b><div class="faint" style="font-size:12px">${verdict === 'approve' ? 'Approved' : 'Changes requested'} · just now</div></div></div>
+      <div style="margin-top:14px">${sum}</div>
+      <div class="tl">
+        <div class="s" style="animation-delay:200ms">${K.ICON.arrow}Sent to ${A.name}, the owner of this exhibit</div>
+        <div class="s" style="animation-delay:900ms"><span class="live"></span>${A.name} woke up in storefront</div>
+        <div class="s" style="animation-delay:1700ms"><span class="shim" style="width:16px;height:16px;border-radius:5px"></span>Working on the payment button</div>
+      </div>
+      <div class="note" style="margin-top:22px">The next version comes back here as a follow up, threaded under this request.</div></div>`;
+    $('foot').innerHTML = `<button class="btn pri send">Next ask <span class="kbd">J</span></button>`;
+  }
+  $('send').onclick = send;
+  document.querySelector('.verdict').onclick = (e) => { const b = e.target.closest('.opt'); if (b) { verdict = b.dataset.v; foot(); } };
+  $('mode').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; mode = b.dataset.m; $('mode').querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', x === b)); stage(); };
+  addEventListener('keydown', (e) => {
+    if (e.target.tagName === 'TEXTAREA') { if (e.key === 'Enter' && e.metaKey) send(); return; }
+    const flat = []; it.questions.forEach((q) => (q.type === 'choice' ? q.options : q.type === 'yesno' ? ['Yes', 'No'] : []).forEach((o) => flat.push([q.id, o])));
+    const n = +e.key; if (n >= 1 && n <= flat.length) { answers[flat[n - 1][0]] = flat[n - 1][1]; questions(); foot(); }
+    if (e.key === 'Enter' && e.metaKey) send();
+  });
+  stage(); questions(); foot();
+</script>
+</body></html>
