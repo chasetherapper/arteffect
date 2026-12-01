@@ -11,16 +11,9 @@
   html, body { height: 100%; margin: 0; background: var(--bg); overflow: hidden; }
   body { display: flex; flex-direction: row; font: 12px/1 ui-sans-serif, system-ui, sans-serif; }
 
-  /* The sidebar (D29): the viewer's list, with the shells on top. Ctrl+Shift+B hides it. */
+  /* The sidebar (D29, D31): the viewer's list, shells and exhibits by repo. Ctrl+Shift+B hides it. */
   #sidebar { flex: 0 0 252px; border: 0; border-right: 1px solid var(--line); background: var(--bar); }
   body.no-sidebar #sidebar { display: none; }
-  /* The + menu (the sidebar's Terminals +): a new shell, a pane of either kind beside the active one, layout. */
-  #add-menu { position: fixed; z-index: 10; min-width: 240px; padding: 4px; background: var(--bg); border: 1px solid var(--line); border-radius: 7px; box-shadow: 0 6px 20px rgb(0 0 0 / 18%); }
-  #add-menu[hidden] { display: none; }
-  #add-menu .h { padding: 6px 8px 3px; color: var(--muted); font-size: 11px; }
-  #add-menu button { display: flex; width: 100%; padding: 6px 8px; border: 0; border-radius: 4px; background: none; color: var(--fg); font: inherit; text-align: left; cursor: pointer; }
-  #add-menu button:hover { background: var(--line); }
-  #add-menu kbd { margin-left: auto; padding-left: 16px; color: var(--muted); font: inherit; }
   body.dragging iframe { pointer-events: none; }
 
   #panes { position: relative; display: flex; flex: 1; min-width: 0; min-height: 0; }
@@ -47,23 +40,6 @@
 </head>
 <body>
   <iframe id="sidebar" title="Terminals and exhibits"></iframe>
-  <div id="add-menu" hidden>
-    <button data-add="new">New terminal here<kbd>Ctrl+Shift+T</kbd></button>
-    <div class="h">Beside this pane</div>
-    <button data-add="term:left">Terminal on the left</button>
-    <button data-add="term:right">Terminal on the right<kbd>Ctrl+Shift+D</kbd></button>
-    <button data-add="term:up">Terminal above</button>
-    <button data-add="term:down">Terminal below<kbd>Ctrl+Alt+Shift+D</kbd></button>
-    <button data-add="exhibit:left">Exhibit on the left</button>
-    <button data-add="exhibit:right">Exhibit on the right<kbd>Ctrl+Alt+Shift+E</kbd></button>
-    <button data-add="exhibit:up">Exhibit above</button>
-    <button data-add="exhibit:down">Exhibit below</button>
-    <div class="h">Layout</div>
-    <button data-add="swap">Swap left and right (or top and bottom)</button>
-    <button data-add="toggle">Hide or show exhibits<kbd>Ctrl+Shift+E</kbd></button>
-    <button data-add="sidebar">Hide the sidebar<kbd>Ctrl+Shift+B</kbd></button>
-    <button data-add="close">Close this pane (a terminal's shell ends)<kbd>Ctrl+Shift+W</kbd></button>
-  </div>
   <div id="panes"></div>
   <script type="module" src="terminal/terminal.js"></script>
 </body>

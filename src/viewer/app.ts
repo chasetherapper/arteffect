@@ -864,12 +864,12 @@ export const APP_HTML = /* html */ `<!doctype html>
   a.ghost .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   a.ghost .rpin, a.ghost .cx, a.ghost .num { display: none; }
   a.ghost.out { opacity: .7; }
-  /* New terminal, by New exhibit (the workbench sidebar only); its ⋯ has the panes and layout menu. */
+  /* New terminal, by New exhibit (the workbench sidebar only). */
   .sact.sterm { display: none; }
-  body.sidelist .sact.sterm { display: flex; margin-top: -12px; }
-  .sact.sterm .tmenu { all: unset; margin-left: auto; margin-right: -6px; display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; border-radius: 7px; color: var(--muted); opacity: 0; transition: opacity 140ms var(--fade); }
-  .sact.sterm:hover .tmenu, .sact.sterm .tmenu:focus-visible { opacity: 1; }
-  .sact.sterm .tmenu:hover { background: var(--press); color: var(--fg); }
+  body.sidelist .sact.sterm { display: flex; margin-bottom: 2px; }
+  /* A split view's right-click menu, like a browser's. */
+  .menu.ctx .sepl { height: 1px; margin: 4px 8px; background: var(--sep); }
+  .menu.ctx button svg { flex: none; color: var(--soft); }
   /* Dropping between rows puts it there, on its own. */
   ul.list .dropline.on { opacity: 1; }
   body.h #top { display: flex; align-items: center; gap: 0; height: 44px; padding: 0 8px 0 14px; background: var(--bar); min-width: 0; user-select: none; -webkit-user-select: none; cursor: default; }
@@ -1144,7 +1144,7 @@ ${NEW_CSS}
     <button class="scope" id="scopeBtn" aria-haspopup="menu" aria-expanded="false"><span class="rp" id="scopeIcon"></span><span class="st"><span class="t" id="scopeName">All exhibits</span><span class="s" id="scopeSub" hidden></span></span><span class="ud"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 9l4-4 4 4M8 15l4 4 4-4"/></svg></span></button>
   </div>
   <button class="sact nx-newb" data-new aria-label="New exhibit"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h8"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg><span>New exhibit</span></button>
-  <div class="sact sterm" role="button" tabindex="0" data-newterm-top aria-label="New terminal" title="A new shell (Ctrl+Shift+T)"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4.5" width="18" height="15" rx="2.5"/><path d="M7.5 10l2.5 2-2.5 2M12.5 14h4"/></svg><span>New terminal</span><button class="tmenu" data-termmenu aria-label="Panes and layout" title="Panes and layout"></button></div>
+  <div class="sact sterm" role="button" tabindex="0" data-newterm-top aria-label="New terminal" title="A new shell (Ctrl+Shift+T)"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4.5" width="18" height="15" rx="2.5"/><path d="M7.5 10l2.5 2-2.5 2M12.5 14h4"/></svg><span>New terminal</span></div>
   <button class="sact" data-find aria-label="Search exhibits"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></svg><span>Search</span></button>
   <ul class="list" id="list"></ul>
   <button class="updrow" data-updpill hidden><i></i><span>Update ready</span><b>Restart</b></button>
@@ -1942,9 +1942,6 @@ function paintMe() {
 
 if (LIST) {
   const top = $('[data-newterm-top]');
-  const menu = top.querySelector('[data-termmenu]');
-  menu.innerHTML = I.dots;
-  menu.onclick = (e) => { e.stopPropagation(); const r = menu.getBoundingClientRect(); toHost({ type: 'menu', x: r.left, y: r.bottom + 4 }); };
   top.onclick = () => toHost({ type: 'newterm', cwd: null });
   top.onkeydown = (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target === top) { e.preventDefault(); top.click(); } };
 }
@@ -2094,7 +2091,58 @@ $('#list').addEventListener('click', (e) => {
 });
 let rowMenu = null;
 function closeRowMenu() { if (rowMenu) { rowMenu.remove(); rowMenu = null; } }
+/** Opens a menu of html buttons at the pointer (or under a from the keyboard); act gets the clicked one. */
+function popMenu(e, a, html, act) {
+  closeRowMenu();
+  const m = document.createElement('div');
+  m.className = 'menu ctx';
+  m.setAttribute('role', 'menu');
+  m.innerHTML = html;
+  const side = $('#side');
+  side.appendChild(m);
+  const r = side.getBoundingClientRect();
+  const at = e.clientX || e.clientY ? { x: e.clientX, y: e.clientY } : (() => { const b = a.getBoundingClientRect(); return { x: b.left + 12, y: b.bottom + 2 }; })();
+  m.style.left = Math.max(4, Math.min(at.x - r.left, r.width - m.offsetWidth - 4)) + 'px';
+  m.style.top = Math.max(4, Math.min(at.y - r.top, r.height - m.offsetHeight - 4)) + 'px';
+  m.onclick = (ev) => { const b = ev.target.closest('[data-act]'); if (!b) return; closeRowMenu(); act(b); };
+  m.onkeydown = (ev) => {
+    const bs = [...m.querySelectorAll('button')];
+    const i = bs.indexOf(document.activeElement);
+    if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') { ev.preventDefault(); bs[(i + (ev.key === 'ArrowDown' ? 1 : bs.length - 1)) % bs.length].focus(); }
+    if (ev.key === 'Tab') closeRowMenu();
+  };
+  rowMenu = m;
+  m.querySelector('button').focus({ preventScroll: true });
+}
+const SPLIT_ICON = {
+  separate: sv('<path d="M14 4h6v6M10 20H4v-6M20 4l-6.5 6.5M4 20l6.5-6.5"/>'),
+  left: sv('<rect x="3.5" y="5" width="17" height="14" rx="2"/><path d="M9.5 5v14"/>'),
+  right: sv('<rect x="3.5" y="5" width="17" height="14" rx="2"/><path d="M14.5 5v14"/>'),
+  top: sv('<rect x="3.5" y="5" width="17" height="14" rx="2"/><path d="M3.5 10h17"/>'),
+  bottom: sv('<rect x="3.5" y="5" width="17" height="14" rx="2"/><path d="M3.5 14h17"/>'),
+  stack: sv('<rect x="3.5" y="5" width="17" height="14" rx="2"/><path d="M3.5 12h17"/>'),
+  side: sv('<rect x="3.5" y="5" width="17" height="14" rx="2"/><path d="M12 5v14"/>'),
+  reverse: sv('<path d="M7 8h12l-3-3M17 16H5l3 3"/>'),
+};
+/** A split view's menu (right-click a chip): separate, close one, stacked or side by side, reverse. */
+function splitMenu(e, a) {
+  const v = state.splits.find((x) => x.id === Number(a.dataset.split));
+  if (!v) return;
+  const n = v.members.length;
+  const where = n === 2 ? (v.dir === 'column' ? ['top', 'bottom'] : ['left', 'right']) : null;
+  const name = (m) => (m.term != null ? (termBy(m.term) || {}).title || 'shell' : (exBy(m.exhibit) || {}).name || 'exhibit');
+  // Closing an exhibit's view takes it out (it stays in the library); a shell's ends the shell.
+  const close = v.members.map((m, i) => '<button role="menuitem" data-act="close" data-at="' + i + '">' + (where ? SPLIT_ICON[where[i]] : SPLIT_ICON.left) + '<span>' +
+    esc(m.term != null ? 'End ' + (where ? where[i] + ' shell' : name(m)) : 'Close ' + (where ? where[i] + ' view' : name(m))) + '</span></button>').join('');
+  const html = '<button role="menuitem" data-act="separate">' + SPLIT_ICON.separate + '<span>Separate views</span></button><div class="sepl" role="separator"></div>' + close +
+    '<div class="sepl" role="separator"></div>' +
+    (n === 2 ? '<button role="menuitem" data-act="stack">' + (v.dir === 'column' ? SPLIT_ICON.side + '<span>Show side by side' : SPLIT_ICON.stack + '<span>Show stacked') + '</span></button>' : '') +
+    '<button role="menuitem" data-act="reverse">' + SPLIT_ICON.reverse + '<span>Reverse views</span></button>';
+  popMenu(e, a, html, (b) => toHost({ type: 'splitop', split: v.id, op: b.dataset.act, at: b.dataset.at != null ? Number(b.dataset.at) : null }));
+}
 $('#list').addEventListener('contextmenu', (e) => {
+  const chip = LIST && e.target.closest('a.chip[data-split]');
+  if (chip) { e.preventDefault(); return splitMenu(e, chip); }
   const a = e.target.closest('a[data-id]');
   if (!a) return;
   e.preventDefault();

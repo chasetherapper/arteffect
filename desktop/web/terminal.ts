@@ -48,7 +48,6 @@ let layoutKey = 'arteffect.terminal.layout.v1';
 const FIRST_EXHIBIT_RATIO = 0.65;
 const FONT_KEY = 'arteffect.terminal.fontSize';
 const SIDEBAR_KEY = 'arteffect.terminal.sidebar';
-const addMenu = document.getElementById('add-menu')!;
 const panesEl = document.getElementById('panes')!;
 const sidebar = document.getElementById('sidebar') as HTMLIFrameElement;
 
@@ -118,31 +117,6 @@ window.addEventListener('keydown', (e) => {
   hooks.key(e);
 });
 
-// --- The + menu --------------------------------------------------------------------------
-
-function openMenu(x: number, y: number) {
-  addMenu.hidden = false;
-  addMenu.style.left = `${Math.max(4, Math.min(x, innerWidth - addMenu.offsetWidth - 4))}px`;
-  addMenu.style.top = `${Math.max(4, Math.min(y, innerHeight - addMenu.offsetHeight - 4))}px`;
-}
-addMenu.addEventListener('click', (e) => {
-  const b = (e.target as HTMLElement).closest<HTMLElement>('[data-add]');
-  if (!b) return;
-  addMenu.hidden = true;
-  const [what, where] = b.dataset.add!.split(':');
-  if (what === 'new') return newTerminal();
-  if (what === 'swap') return swap();
-  if (what === 'toggle') return toggleExhibits();
-  if (what === 'sidebar') return toggleSidebar();
-  if (what === 'close') return closePane(L.active, true);
-  const dir: Dir = where === 'right' || where === 'left' ? 'row' : 'column';
-  const before = where === 'left' || where === 'up';
-  if (what === 'term') split(dir, before);
-  else splitExhibit(dir, before);
-});
-document.addEventListener('click', () => (addMenu.hidden = true));
-window.addEventListener('blur', () => (addMenu.hidden = true));
-
 // --- The sidebar -------------------------------------------------------------------------
 
 let sidebarOrigin = '';
@@ -159,7 +133,7 @@ function tellSidebar() {
     });
     const members = (s: SplitView) =>
       leaves(s.root).map((x, i) => ({ ...(typeof x === 'number' ? { term: x } : { exhibit: x.exhibit }), active: s.id === cur ? onScreen()[i] === L.active : i === s.active }));
-    const views = splits.map((s) => ({ id: s.id, members: members(s), current: s.id === cur }));
+    const views = splits.map((s) => ({ id: s.id, members: members(s), current: s.id === cur, dir: s.root.kind === 'split' ? s.root.dir : 'row' }));
     const a = toSaved(L.active);
     const alone = cur === null && a !== null ? keyOf(a) : null;
     sidebar.contentWindow.postMessage({ arteffectHost: 1, type: 'terminals', items, splits: views, alone }, sidebarOrigin);
@@ -176,7 +150,7 @@ window.addEventListener('message', (e) => {
   else if (m.type === 'split' && typeof m.a === 'string' && typeof m.b === 'string') join(m.a, m.b);
   else if (m.type === 'unsplit' && typeof m.key === 'string') unsplit(m.key);
   else if (m.type === 'newterm') newTerminal(typeof m.cwd === 'string' && m.cwd ? m.cwd : undefined);
-  else if (m.type === 'menu') openMenu(Number(m.x) || 0, Number(m.y) || 0);
+  else if (m.type === 'splitop' && typeof m.op === 'string') void splitOp(Number(m.split), m.op, Number.isInteger(m.at) ? m.at : undefined);
   else if (m.type === 'key') runKey({ key: String(m.key), code: String(m.code), ctrlKey: !!m.ctrlKey, shiftKey: !!m.shiftKey, altKey: !!m.altKey, metaKey: !!m.metaKey });
 });
 
@@ -412,6 +386,54 @@ function join(a: string, b: string) {
   showSplit(v.id);
 }
 
+/** The split view menu (right-click a chip in the sidebar). On screen, it acts on the panes;
+ * otherwise on the saved tree, except ending a shell, which shows the split view first. */
+async function splitOp(id: number, op: string, at?: number) {
+  const s = splits.find((x) => x.id === id);
+  if (!s) return;
+  const flip = (n: Node<SavedLeaf> | Node<Leaf>) => (n.kind === 'split' ? { ...n, dir: n.dir === 'row' ? ('column' as const) : ('row' as const) } : n);
+  const reverse = <P>(n: Node<P>): Node<P> => (n.kind === 'split' ? { ...n, a: n.b, b: n.a, ratio: 1 - n.ratio } : n);
+  const saved = leaves(s.root)[at ?? -1];
+  if (cur !== id) {
+    if (op === 'separate') splits = splits.filter((x) => x !== s);
+    else if (op === 'stack') s.root = flip(s.root) as Node<SavedLeaf>;
+    else if (op === 'reverse') s.root = reverse(s.root);
+    else if (op === 'close' && saved !== undefined && typeof saved !== 'number') splits = splits.flatMap((x) => (x === s ? prune(x, (y) => y !== saved) : [x]));
+    else if (op === 'close' && typeof saved === 'number') {
+      showSplit(id);
+      // Its pane attaches a frame or two later; end the shell once it has.
+      const p = terms().find((x) => x.pane === saved);
+      if (p) await Promise.race([p.ready, new Promise((r) => setTimeout(r, 3000))]);
+      if (p && onScreen().includes(p)) closePane(p, true);
+      return;
+    }
+    save();
+    tellSidebar();
+    return;
+  }
+  if (op === 'separate') {
+    // Each shows on its own; the one in use stays on screen.
+    const keep = L.active;
+    for (const p of onScreen()) if (p !== keep) p.kind === 'term' ? p.close(false) : p.close();
+    L.root = leaf(keep);
+    L.zoomed = false;
+    L.exhibitsHidden = false;
+  } else if (op === 'close') {
+    const p = onScreen()[at ?? -1];
+    if (p) closePane(p, p.kind === 'term');
+    return;
+  } else if (op === 'stack') {
+    L.root = flip(L.root) as Node<Leaf>;
+    L.zoomed = false;
+  } else if (op === 'reverse') {
+    L.root = reverse(L.root);
+    L.zoomed = false;
+  } else return;
+  render();
+  L.active.focus();
+  save();
+}
+
 /** Take a shell or exhibit out of its split view (a chip's ×, or dragged out of its row). */
 function unsplit(key: string) {
   const p = onScreen().find((x) => leafKey(x) === key);
@@ -450,16 +472,6 @@ function place(p: Leaf, dir: Dir, before: boolean, ratio = 0.5) {
   L.zoomed = false;
   render();
   p.focus();
-  save();
-}
-
-/** Swap the layout's two halves (exhibits left ⇄ right of the terminals), sizes going with them. */
-function swap() {
-  if (L.root.kind === 'leaf') return;
-  L.root = { ...L.root, a: L.root.b, b: L.root.a, ratio: 1 - L.root.ratio };
-  L.zoomed = false;
-  render();
-  L.active.focus();
   save();
 }
 
