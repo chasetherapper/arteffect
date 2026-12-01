@@ -3,7 +3,7 @@
 // tabs and the app reload themselves when the server restarts.
 //   npm run dev -- --no-desktop     just the viewer, for a browser tab
 //   npm run dev -- --port 4500      other args go to `arteffect dev`
-//   npm run dev -- --terminal       also open the in-app terminal window (TTY7 spike)
+//   npm run dev -- --terminal       the workbench: terminals beside exhibits (off without it)
 // Linux: switches for comparing WebKitGTK rendering paths in the app (combine freely):
 //   --no-dmabuf        WEBKIT_DISABLE_DMABUF_RENDERER=1  (older buffer-sharing path)
 //   --no-compositing   WEBKIT_DISABLE_COMPOSITING_MODE=1 (no GPU compositing)
@@ -57,14 +57,18 @@ function startServer() {
     const set = Object.entries(appEnv).map(([k, v]) => `${k}=${v}`).join(' ');
     if (set) console.log(`Opening the desktop app with ${set}`);
     const failed = (e) => console.error(`Couldn't start the desktop app (${e.message}). Open ${url} in a browser, or install Rust: https://rustup.rs`);
-    // The terminal window starts the session daemon from the binary next to the app's, so
+    const run = () => {
+      app = spawn('cargo', ['run'], { cwd: 'desktop', stdio: 'inherit', env: { ...process.env, ...appEnv, ARTEFFECT_URL: url } });
+      app.on('error', failed);
+    };
+    if (!terminal) return run();
+    // The workbench starts the session daemon from the binary next to the app's, so
     // build it first (cargo run only builds the desktop package).
     app = spawn('cargo', ['build', '-p', 'arteffect-session'], { stdio: 'inherit' });
     app.on('error', failed);
     app.on('exit', (code) => {
       if (code !== 0) return console.error('Building arteffect-session failed; the in-app terminal will not work.');
-      app = spawn('cargo', ['run'], { cwd: 'desktop', stdio: 'inherit', env: { ...process.env, ...appEnv, ARTEFFECT_URL: url } });
-      app.on('error', failed);
+      run();
     });
   });
 }

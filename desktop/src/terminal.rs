@@ -23,19 +23,16 @@ use std::time::{Duration, Instant};
 use crate::mirror::Mirror;
 
 use tauri::ipc::{Channel, InvokeResponseBody};
-use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindowBuilder};
+use tauri::{AppHandle, Manager};
 use tty7_core::client::{DaemonMsg, PaneClient, PaneInput, PaneOutput, ShellSpec, WinSize};
 use tty7_core::core::cli_agent::CLIAgent;
 
-/// The label of the separate terminal window (when the main window shows only the viewer).
-pub const WINDOW: &str = "terminal";
-
-/// Windows whose page may drive panes: the terminal window, and the main window when it
-/// is the workbench (terminal and exhibit panes, D27, D28). Either way only the app's own page,
-/// never the viewer's http origin.
+/// The one window whose page may drive panes: the main window when it is the workbench
+/// (`--terminal`, D27, D28, D40), and only the app's own page, never the viewer's http origin.
+/// Without `--terminal` there are no terminals at all.
 pub fn check(window: &tauri::WebviewWindow) -> Result<(), String> {
     let own_page = window.url().is_ok_and(|u| u.scheme() == "tauri" || u.host_str() == Some("tauri.localhost"));
-    if (window.label() == WINDOW || window.label() == "main") && own_page {
+    if window.label() == "main" && own_page && window.app_handle().state::<crate::State>().workbench {
         Ok(())
     } else {
         Err("terminal commands are only for the app's terminal page".into())
@@ -60,24 +57,6 @@ enum Cmd {
 #[derive(Default)]
 pub struct Terms {
     live: Mutex<HashMap<(String, u32), mpsc::Sender<Cmd>>>,
-}
-
-/// Open (or focus) the terminal window.
-pub fn open_window(app: &AppHandle) {
-    if let Some(w) = app.get_webview_window(WINDOW) {
-        let _ = w.show();
-        let _ = w.unminimize();
-        let _ = w.set_focus();
-        return;
-    }
-    let built = WebviewWindowBuilder::new(app, WINDOW, WebviewUrl::App("terminal.html".into()))
-        .title("arteffect terminal")
-        .inner_size(960.0, 620.0)
-        .min_inner_size(320.0, 200.0)
-        .build();
-    if let Err(e) = built {
-        eprintln!("could not open the terminal window: {e}");
-    }
 }
 
 /// The window closed: detach its panes, which keep running in the daemon.

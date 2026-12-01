@@ -47,10 +47,6 @@ fn main() {
     let mut builder = tauri::Builder::default()
         // A second launch (e.g. `arteffect-desktop <exhibit>`) focuses this one instead.
         .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
-            if wants_terminal(&argv) && !app.state::<State>().workbench {
-                terminal::open_window(app);
-                return;
-            }
             show(app);
             if let Some(id) = exhibit_arg(&argv) {
                 open_exhibit(app, &id);
@@ -159,7 +155,7 @@ fn main() {
                 let _ = window.hide();
             }
             // A window with terminals closing detaches its panes; the shells live on.
-            WindowEvent::Destroyed if window.label() == terminal::WINDOW || window.label() == "main" => {
+            WindowEvent::Destroyed if window.label() == "main" && window.app_handle().state::<State>().workbench => {
                 terminal::window_gone(window.app_handle(), window.label());
             }
             WindowEvent::Focused(true) if window.label() == "main" => {
@@ -259,8 +255,8 @@ fn exhibit_arg(argv: &[String]) -> Option<String> {
         .cloned()
 }
 
-/// `--terminal` (or ARTEFFECT_TERMINAL=1) opens the terminal window; run it again
-/// to reopen the window after closing it.
+/// `--terminal` (or ARTEFFECT_TERMINAL=1) makes the main window the workbench (D27). It is
+/// the whole feature's switch (D40): without it there are no terminals, panes or daemon.
 fn wants_terminal(argv: &[String]) -> bool {
     argv.iter().skip(1).any(|a| a == "--terminal") || std::env::var_os("ARTEFFECT_TERMINAL").is_some_and(|v| v == "1")
 }
@@ -359,7 +355,6 @@ fn tray_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
         }
     }
     menu.append(&PredefinedMenuItem::separator(app)?)?;
-    menu.append(&MenuItem::with_id(app, "terminal", "Open terminal", true, None::<&str>)?)?;
     menu.append(&MenuItem::with_id(app, "browser", "Open in browser", true, None::<&str>)?)?;
     let up = update::status(app);
     if up.enabled {
@@ -389,8 +384,6 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
         .tooltip(tooltip(app))
         .on_menu_event(|app, e| match e.id().as_ref() {
             "open" => show(app),
-            "terminal" if app.state::<State>().workbench => show(app),
-            "terminal" => terminal::open_window(app),
             "browser" => {
                 if let Some(url) = app.state::<State>().url.lock().unwrap().clone() {
                     let _ = open::that_detached(url);
