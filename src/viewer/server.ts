@@ -17,7 +17,7 @@ import { livePresence, liveWaiters } from '../presence.js';
 import { buildInfo, fixIssue, healthCheck } from '../health.js';
 import { setExperiment, listExperiments } from '../experiments.js';
 import { agentModels, DEFAULTS_AGENTS, openCodeMajor, readAgentDefaults, setAgentDefaults } from '../agent-defaults.js';
-import { claudeSessionsMentioning, freshPrompt, isScratchFolder, installedTerminals, reconnect, RECONNECT_FRESH, reconnectConfig, reconnectPrompt, sessionResumable, setTerminal, shellLine, summarizeAgents, terminalId } from '../reconnect.js';
+import { claudeSessionsMentioning, freshPrompt, isScratchFolder, installedTerminals, reconnect, RECONNECT_FRESH, reconnectConfig, reconnectPrompt, sessionResumable, setTerminal, shellLine, summarizeAgents, terminalId, type LaunchSpec } from '../reconnect.js';
 import { expectedProfile, mismatchMode, PROFILE_ENV, profileChoices, profileEnv, profileLabel, profileMismatch, readProfileRules, setProfileRule, tildePath } from '../profiles.js';
 import { reachesAgent } from '../comments.js';
 import { isWatched, readWatchConfig, setExhibitWatch, setWakeVisible, startWatcher, watchStatus } from '../watch.js';
@@ -861,6 +861,15 @@ export { editTable, tableRows };
 export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}): Promise<Viewer> {
   const host = opts.host ?? '127.0.0.1';
   const clients = new Set<ServerResponse>();
+  /** Event streams from desktop workbenches (the sidebar, ?workbench=1), newest last: an
+   * in-app wake opens in the newest (D38). */
+  const workbenches: ServerResponse[] = [];
+  const launchInApp = (spec: LaunchSpec, line: string): boolean => {
+    const w = workbenches.at(-1);
+    if (!w) return false;
+    w.write(`event: launch\ndata: ${JSON.stringify({ cwd: spec.cwd, command: line, title: spec.title })}\n\n`);
+    return true;
+  };
   // Other viewer windows learn about a new or cleared request right away (they poll only while one is working).
   const requestsChanged = () => {
     for (const c of clients) c.write('event: requests\ndata: {}\n\n');
@@ -1213,7 +1222,12 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
         res.write(`event: hello\ndata: ${JSON.stringify({ boot: BOOT_ID })}\n\n`);
         res.write(`event: presence\ndata: ${JSON.stringify({ agents: agents() })}\n\n`);
         clients.add(res);
-        req.on('close', () => clients.delete(res));
+        if (url.searchParams.get('workbench') === '1') workbenches.push(res);
+        req.on('close', () => {
+          clients.delete(res);
+          const i = workbenches.indexOf(res);
+          if (i >= 0) workbenches.splice(i, 1);
+        });
         return;
       }
       // The startup health check: only problems, each with a one-line fix. Empty when all is well.
@@ -1387,19 +1401,21 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
       // Recomputed here, never taken from the request: the page only says which exhibit.
       const { last, waiting } = await exhibitAgents(rc[1]);
       const fresh = body.fresh === true;
+      // From the desktop app's workbench, which can open the session in a pane (D38).
+      const inApp = body.inApp === true;
       if (fresh && typeof body.agent === 'string' && !last) {
         // Nobody has been here: start the agent the person picked, in the exhibit's folder.
         const ex = await exhibitAgents(rc[1]);
         const pick = ex.start?.agents.find((a) => a.agent === body.agent);
         if (!pick || !ex.start?.folder) return json(res, 409, { error: 'Can’t start that agent here' });
         const folder = expandHome(ex.start.folder);
-        const r = await reconnect({ agent: pick.agent, folder, profile: expectedProfile(pick.agent, folder) }, freshPrompt(rc[1], waiting), { fresh: true, exhibit: rc[1] });
+        const r = await reconnect({ agent: pick.agent, folder, profile: expectedProfile(pick.agent, folder) }, freshPrompt(rc[1], waiting), { fresh: true, exhibit: rc[1], inApp });
         return json(res, r.ok ? 200 : r.command ? 200 : 400, r);
       }
       if (!last || !(fresh ? last.canStartFresh : last.canReconnect)) return json(res, 409, { error: fresh ? 'No agent to start on this exhibit' : 'No session to reconnect on this exhibit' });
       const r = fresh
-        ? await reconnect({ agent: last.agent, folder: last.folder, profile: last.freshProfile ?? last.profile }, freshPrompt(rc[1], waiting), { fresh: true, exhibit: rc[1] })
-        : await reconnect(last, reconnectPrompt(rc[1], waiting), { exhibit: rc[1] });
+        ? await reconnect({ agent: last.agent, folder: last.folder, profile: last.freshProfile ?? last.profile }, freshPrompt(rc[1], waiting), { fresh: true, exhibit: rc[1], inApp })
+        : await reconnect(last, reconnectPrompt(rc[1], waiting), { exhibit: rc[1], inApp });
       return json(res, r.ok ? 200 : r.command ? 200 : 400, r);
     }
     const own = p.match(/^\/api\/exhibits\/([a-z0-9-]+)\/owner$/);
@@ -1875,7 +1891,7 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
   }
   // Resumes stopped agent sessions when someone comments, if the person turned it on
   // (it checks the config on every tick, so enabling it later needs no restart).
-  const watcher = (opts.watch ?? opts.live !== false) === false ? undefined : startWatcher(workspace);
+  const watcher = (opts.watch ?? opts.live !== false) === false ? undefined : startWatcher(workspace, { launch: launchInApp });
   // Agents come and go without touching any exhibit, so presence is polled.
   // Idle sessions listening for comments count too: they change who the header shows.
   const listening = () => liveWaiters(workspace.home.root).map((w) => [w.agent, w.repo, w.session]);

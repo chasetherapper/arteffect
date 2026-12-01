@@ -506,8 +506,15 @@ export function installedTerminals(platform: NodeJS.Platform = process.platform,
 export function terminalId(terminal: string | undefined): string | undefined {
   if (!terminal) return undefined;
   const t = terminal.toLowerCase().replace(/[^a-z]/g, '').replace(/^iterm\d*$/, 'iterm');
-  return TERMINALS.some((x) => x.id === t) ? t : undefined;
+  return t === APP_TERMINAL || TERMINALS.some((x) => x.id === t) ? t : undefined;
 }
+
+/**
+ * "In the app": sessions open in a pane of the desktop app's workbench (TTY7 D38). Where no
+ * workbench asks for them (a browser, the app without terminals, a wake with no workbench
+ * open) they fall back to the system default terminal: terminalArgv treats it as unset.
+ */
+export const APP_TERMINAL = 'app';
 
 /**
  * How to open a terminal window running `line`, as argv, or undefined where we don't know
@@ -544,6 +551,8 @@ export interface ReconnectResult {
   command: string;
   /** The structured launch the command was derived from, when there is one. */
   spec?: LaunchSpec;
+  /** Nothing was opened: the workbench that asked opens `command` in a pane of its own. */
+  inApp?: boolean;
   error?: string;
 }
 
@@ -582,7 +591,7 @@ const launch: Launcher = (argv) =>
 export async function reconnect(
   last: Pick<AgentOnExhibit, 'agent' | 'session' | 'folder' | 'profile'>,
   prompt: string,
-  deps: { launcher?: Launcher; platform?: NodeJS.Platform; fresh?: boolean; exhibit?: string } = {},
+  deps: { launcher?: Launcher; platform?: NodeJS.Platform; fresh?: boolean; exhibit?: string; inApp?: boolean } = {},
 ): Promise<ReconnectResult> {
   const cfg = reconnectConfig();
   // The model and effort picked in Settings, on the profile (account) the session ran under,
@@ -591,6 +600,8 @@ export async function reconnect(
   if (!spec) return { ok: false, command: '', error: `Don't know how to ${deps.fresh ? 'start' : 'resume'} ${agentDisplayName(last.agent) || 'this agent'}` };
   if (!existsSync(spec.cwd)) return { ok: false, command: '', error: `The folder ${spec.cwd} is gone` };
   const command = specLine(spec);
+  // Asked from the workbench, with "In the app" picked: the workbench opens it.
+  if (deps.inApp && cfg.terminal === APP_TERMINAL) return { ok: true, command, spec, inApp: true };
   const term = terminalArgv(command, deps.platform, cfg.terminal);
   if (!term) return { ok: false, command, spec, error: 'No terminal to open here. Copy the command instead' };
   const r = await (deps.launcher ?? launch)(term);

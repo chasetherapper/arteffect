@@ -73,7 +73,19 @@ fn is_tty7_var(name: &str) -> bool {
     name == "TTY7" || name.starts_with("TTY7_")
 }
 
-/// Scrub inherited `TTY7*` variables and pin tty7-core to our directory.
+/// Variables a running coding agent sets for itself and its children (the same list as
+/// `cleanAgentEnv` in src/reconnect.ts). An app started from inside an agent session would
+/// otherwise hand them to every shell, and an agent started there would run as that
+/// session's child: on its short-lived sign-in, without saving its transcript.
+fn is_agent_var(name: &str) -> bool {
+    name == "CLAUDECODE"
+        || (name.starts_with("CLAUDE_") && name != "CLAUDE_CONFIG_DIR")
+        || ["CODEX_SANDBOX", "CODEX_THREAD", "CODEX_SESSION", "OPENCODE_SESSION", "CURSOR_AGENT", "CURSOR_TRACE"].iter().any(|p| name.starts_with(p))
+        || name == "OPENCODE"
+}
+
+/// Scrub inherited `TTY7*` variables and coding agents' session markers, and pin tty7-core
+/// to our directory.
 ///
 /// Call this at the very start of `main`, before any thread exists (removing
 /// environment variables is only sound while the process is single-threaded)
@@ -95,7 +107,7 @@ pub fn isolate(dir: Option<PathBuf>) -> anyhow::Result<PathBuf> {
     }
     let names: Vec<_> = std::env::vars_os()
         .filter_map(|(k, _)| k.into_string().ok())
-        .filter(|k| is_tty7_var(k))
+        .filter(|k| is_tty7_var(k) || is_agent_var(k))
         .collect();
     for name in names {
         // SAFETY: documented precondition: called before other threads start.
@@ -180,6 +192,16 @@ mod tests {
         assert!(is_tty7_var("TTY7_CONTROL_SOCK"));
         assert!(!is_tty7_var("TTY70"));
         assert!(!is_tty7_var("ARTEFFECT_SESSION_DIR"));
+    }
+
+    #[test]
+    fn agent_session_markers_are_scrubbed_but_not_the_profile() {
+        for v in ["CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT", "CLAUDE_CODE_SSE_PORT", "CODEX_SANDBOX_NETWORK_DISABLED", "CODEX_THREAD_ID", "OPENCODE", "OPENCODE_SESSION_ID", "CURSOR_AGENT"] {
+            assert!(is_agent_var(v), "{v}");
+        }
+        for v in ["CLAUDE_CONFIG_DIR", "CODEX_HOME", "ANTHROPIC_API_KEY", "OPENCODE_CONFIG", "PATH", "CLAUDECODE2"] {
+            assert!(!is_agent_var(v), "{v}");
+        }
     }
 
     #[test]

@@ -1275,6 +1275,8 @@ const LIST = APP && QS.get('embed') === 'list';
 // ?embed=settings: Settings over the whole workbench window (D37), opened by the sidebar or a
 // pane, which are too small for it. Closing it tells the app to take it away.
 const SETTINGS = APP && QS.get('embed') === 'settings';
+/** Framed by the desktop app's workbench, which can open agent sessions in its panes. */
+const WORKBENCH = (EMBED || LIST || SETTINGS) && window.parent !== window;
 /** Per-viewer preferences, kept in this browser (or the app's webview). */
 const prefs = { tabs: APP ? 'horizontal' : 'vertical', open: [] };
 try { Object.assign(prefs, JSON.parse(localStorage.getItem('arteffect.prefs') || '{}')); } catch {}
@@ -1549,9 +1551,10 @@ async function startAgent(btn) {
   const a = ((state.onEx && state.onEx.start && state.onEx.start.agents) || []).find((x) => x.agent === key);
   btn.disabled = true;
   try {
-    const r = await post('/api/exhibits/' + encodeURIComponent(state.current) + '/reconnect', { fresh: true, agent: key });
+    const r = await post('/api/exhibits/' + encodeURIComponent(state.current) + '/reconnect', { fresh: true, agent: key, inApp: WORKBENCH });
     cv.menu = null; paintMenus();
-    if (r.ok) toast('Started ' + (a ? a.name : 'the agent') + ' in a new terminal window');
+    if (r.ok && r.inApp) launchInApp(r);
+    else if (r.ok) toast('Started ' + (a ? a.name : 'the agent') + ' in a new terminal window');
     else toast((r.error || 'Could not open a terminal') + '.', r.command ? { label: 'Copy command', run: () => copyText(r.command) } : undefined);
     loadExAgents();
   } catch (e) {
@@ -1615,14 +1618,19 @@ function copyText(text, done = 'Copied. Paste it in a terminal') {
   if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(() => toast(done), () => { fallback(); toast(done); });
   else { fallback(); toast(done); }
 }
+/** The workbench opens a session in a pane of its own ("In the app", D38). */
+function launchInApp(r) {
+  toHost({ type: 'launch', cwd: r.spec ? r.spec.cwd : null, command: r.command, title: r.spec ? r.spec.title : '' });
+}
 async function reconnectAgent(btn, fresh) {
   const o = state.onEx;
   if (!o || !o.last) return;
   if (btn) btn.disabled = true;
   try {
-    const r = await post('/api/exhibits/' + encodeURIComponent(state.current) + '/reconnect', fresh ? { fresh: true } : {});
+    const r = await post('/api/exhibits/' + encodeURIComponent(state.current) + '/reconnect', fresh ? { fresh: true, inApp: WORKBENCH } : { inApp: WORKBENCH });
     cv.menu = null; paintMenus();
-    if (r.ok) toast((fresh ? 'Started ' : 'Opened ') + o.last.name + ' in a new terminal window');
+    if (r.ok && r.inApp) launchInApp(r);
+    else if (r.ok) toast((fresh ? 'Started ' : 'Opened ') + o.last.name + ' in a new terminal window');
     else toast((r.error || 'Could not open a terminal') + '.', r.command ? { label: 'Copy command', run: () => copyText(r.command) } : undefined);
   } catch (e) {
     toast('Could not reconnect: ' + e.message);
@@ -2742,10 +2750,12 @@ function setPageAgents() {
   return (kinds.length ? '<div class="set-g"><div class="set-card"><div class="set-agrid" role="group" aria-label="Agents"><span class="set-hd">Agent</span><span class="set-hd">Model</span><span class="set-hd">Effort</span>' + rows + '</div></div></div>' : '') +
     setConnections(none) +
     setProfiles() +
-    (ag && ag.terminals.length ? setGroup('Reconnect', setRow('Terminal', 'Where Reconnect opens an agent’s session', '<select class="sel" data-terminal aria-label="Terminal">' +
+    (ag && ag.terminals.length ? setGroup('Reconnect', setRow('Terminal', ag.terminal === 'app' ? 'Reconnect and visible wakes open in the app’s terminal panes; the first terminal here when the app’s terminals aren’t open' : 'Where Reconnect opens an agent’s session', '<select class="sel" data-terminal aria-label="Terminal">' +
       (ag.terminal === 'custom' ? '<option value="custom" selected>Custom (from config)</option>' : '') +
       ag.terminals.map((t, i) => '<option value="' + esc(t.id) + '"' + (ag.terminal === t.id || (!ag.terminal && i === 0) ? ' selected' : '') + '>' + esc(t.name) + '</option>').join('') +
-      (ag.terminal && ag.terminal !== 'custom' && !ag.terminals.some((t) => t.id === ag.terminal) ? '<option value="' + esc(ag.terminal) + '" selected>' + esc(ag.terminal) + '</option>' : '') +
+      // The desktop app's own terminals (D38).
+      (APP || ag.terminal === 'app' ? '<option value="app"' + (ag.terminal === 'app' ? ' selected' : '') + '>In the app</option>' : '') +
+      (ag.terminal && ag.terminal !== 'custom' && ag.terminal !== 'app' && !ag.terminals.some((t) => t.id === ag.terminal) ? '<option value="' + esc(ag.terminal) + '" selected>' + esc(ag.terminal) + '</option>' : '') +
       '</select>')) : '');
 }
 
@@ -5643,7 +5653,9 @@ async function refresh(ids) {
 
 function connect() {
   const conn = $('#conn');
-  const es = new EventSource('/api/events');
+  // The workbench's sidebar is where in-app wakes arrive (D38).
+  const es = new EventSource('/api/events' + (LIST ? '?workbench=1' : ''));
+  if (LIST) es.addEventListener('launch', (e) => { const d = JSON.parse(e.data); toHost({ type: 'launch', cwd: d.cwd, command: d.command, title: d.title }); });
   let dropped = false;
   es.onopen = () => {
     conn.className = 'conn on';

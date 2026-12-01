@@ -132,6 +132,35 @@ describe('reconnect commands', () => {
   });
 });
 
+describe('in the app (D38)', () => {
+  it('is a terminal choice, and a window opens it only when asked from the workbench', async () => {
+    const home = await tempHome();
+    try {
+      expect(terminalId('app')).toBe('app');
+      setTerminal('app');
+      expect(reconnectConfig().terminal).toBe('app');
+      // Anywhere but the workbench, the system default.
+      expect(terminalArgv('ls', 'darwin', 'app')).toEqual(terminalArgv('ls', 'darwin'));
+      const folder = realpathSync(tmpdir());
+      const seen: string[][] = [];
+      const launcher = async (a: string[]) => (seen.push(a), { ok: true });
+      const r = await reconnect({ agent: 'claude-code', session: 'abc', folder }, '', { platform: 'darwin', launcher, inApp: true });
+      expect(r).toMatchObject({ ok: true, inApp: true, command: `cd ${folder} && claude --resume abc` });
+      expect(seen).toEqual([]);
+      const r2 = await reconnect({ agent: 'claude-code', session: 'abc', folder }, '', { platform: 'darwin', launcher });
+      expect(r2.inApp).toBeUndefined();
+      expect(seen[0][0]).toBe('osascript');
+      // Another terminal picked: the workbench asking doesn't matter.
+      setTerminal('iterm');
+      seen.length = 0;
+      expect((await reconnect({ agent: 'claude-code', session: 'abc', folder }, '', { platform: 'darwin', launcher, inApp: true })).inApp).toBeUndefined();
+      expect(seen.length).toBe(1);
+    } finally {
+      await home.cleanup();
+    }
+  });
+});
+
 describe('launch specs', () => {
   it('builds argv, cwd and title from the resume command', () => {
     const p = reconnectPrompt('page', 1, 'arteffect');

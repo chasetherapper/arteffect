@@ -7,7 +7,7 @@ import { readConfig, updateConfig } from './config.js';
 import { deliveries, exhibitRepos, isHeld, type DeliveryRecord } from './delivery.js';
 import { cliCommand } from './hooks.js';
 import { livePresence, type Presence } from './presence.js';
-import { cleanAgentEnv, launchSpec, reconnectConfig, sessionResumable, specLine, terminalArgv, WAKE_VISIBLE, type LaunchSpec } from './reconnect.js';
+import { APP_TERMINAL, cleanAgentEnv, launchSpec, reconnectConfig, sessionResumable, specLine, terminalArgv, WAKE_VISIBLE, type LaunchSpec } from './reconnect.js';
 import { homeStorePath, type Workspace } from './workspace.js';
 import { agentKey } from './agent-names.js';
 import { expectedProfile, mismatchMode, profileEnv, profileMismatch, readProfileRules, type MismatchMode, type ProfileRule } from './profiles.js';
@@ -173,9 +173,15 @@ export interface WakePlan {
   env?: Record<string, string>;
   /** True when argv opens a terminal window rather than running the agent headless. */
   visible?: boolean;
-  /** For a visible wake, the launch argv was built from (for an in-app terminal later; unused today). */
+  /** For a visible wake, the launch argv was built from. */
   spec?: LaunchSpec;
+  /** "In the app" is the terminal (D38): a workbench opens it in a pane, if one is open;
+   * argv (the system default terminal) is the fallback. */
+  inApp?: boolean;
 }
+
+/** Opens a visible wake in the desktop app's workbench: false when no workbench is open. */
+export type AppLauncher = (spec: LaunchSpec, line: string) => boolean;
 
 export interface PlanInput {
   /** Every comment thread (any status), with its exhibit. */
@@ -288,7 +294,7 @@ export function planWakes(input: PlanInput): WakePlan[] {
       const interactive = withAgentDefaults(agentKey(last.to) ?? last.to, fillCommand(WAKE_VISIBLE[last.to], { session: last.session!, prompt, exhibit, thread: ids[0], repo }), input.defaults ?? {});
       const spec = launchSpec(interactive, repo, { agent: last.to, exhibit, env });
       const term = terminalArgv(specLine(spec), input.visible.platform, input.visible.terminal);
-      if (term) Object.assign(plans[plans.length - 1], { argv: term, visible: true, spec });
+      if (term) Object.assign(plans[plans.length - 1], { argv: term, visible: true, spec, ...(input.visible.terminal === APP_TERMINAL ? { inApp: true } : {}) });
     }
   }
   return plans;
@@ -354,7 +360,7 @@ export const runCommand: Runner = (argv, cwd, env) =>
  */
 export async function runWake(
   plan: WakePlan,
-  deps: { run?: Runner; sleep?: (ms: number) => Promise<void>; stillWaiting?: () => Promise<boolean> } = {},
+  deps: { run?: Runner; sleep?: (ms: number) => Promise<void>; stillWaiting?: () => Promise<boolean>; launch?: AppLauncher } = {},
 ): Promise<WakeStatus> {
   const run = deps.run ?? runCommand;
   const sleep = deps.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms)));
@@ -366,8 +372,10 @@ export async function runWake(
   let error: string | undefined;
   for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
     await recordStatus({ ...base, state: 'running', attempts: attempt, at: new Date().toISOString() }).catch(() => {});
-    // A visible wake carries the variables in its terminal line already.
-    const r = await run(plan.argv, plan.repo, plan.visible ? undefined : plan.env);
+    // A visible wake carries the variables in its terminal line already. In the app, the
+    // workbench runs that line in a pane.
+    const inApp = plan.inApp && plan.spec && deps.launch?.(plan.spec, specLine(plan.spec));
+    const r = inApp ? { ok: true } : await run(plan.argv, plan.repo, plan.visible ? undefined : plan.env);
     if (r.ok) {
       const s: WakeStatus = { ...base, state: 'resumed', attempts: attempt, at: new Date().toISOString() };
       await recordStatus(s).catch(() => {});
@@ -401,7 +409,7 @@ export interface Watcher {
  */
 export function startWatcher(
   ws: Workspace,
-  opts: { intervalMs?: number; run?: Runner; sleep?: (ms: number) => Promise<void>; config?: WatchConfig; autostart?: boolean } = {},
+  opts: { intervalMs?: number; run?: Runner; sleep?: (ms: number) => Promise<void>; config?: WatchConfig; autostart?: boolean; launch?: AppLauncher } = {},
 ): Watcher {
   const home = homeStorePath();
   const lock = join(home, 'watch.pid');
@@ -471,7 +479,7 @@ export function startWatcher(
     for (const p of plans) {
       for (const id of p.messageIds) tried.add(id);
       busy.add(p.session);
-      void runWake(p, { run: opts.run, sleep: opts.sleep })
+      void runWake(p, { run: opts.run, sleep: opts.sleep, launch: opts.launch })
         .catch(() => {})
         .finally(() => busy.delete(p.session));
     }

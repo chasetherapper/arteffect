@@ -170,6 +170,10 @@ window.addEventListener('message', (e) => {
   if (!m || m.arteffectEmbed !== 1 || !sidebarOrigin || e.origin !== sidebarOrigin) return;
   if (m.type === 'termSettings' && m.terminal && typeof m.terminal === 'object') applySettings(m.terminal);
   else if (m.type === 'settings') openSettings(typeof m.page === 'string' ? m.page : null);
+  // An agent session to open in a pane: Reconnect from an exhibit, or a visible wake through
+  // the sidebar ("In the app", D38). The line is what an external terminal would run.
+  else if (m.type === 'launch' && typeof m.command === 'string' && m.command.trim())
+    newTerminal(typeof m.cwd === 'string' && m.cwd ? m.cwd : undefined, m.command);
   else if (e.source === settingsFrame.contentWindow && m.type === 'ready')
     settingsFrame.contentWindow!.postMessage({ arteffectHost: 1, type: 'termKeys', actions: defaultKeys() }, sidebarOrigin);
   else if (e.source === settingsFrame.contentWindow && m.type === 'closesettings') closeSettings();
@@ -544,9 +548,9 @@ function unsplit(key: string) {
 
 // --- Panes -------------------------------------------------------------------------------
 
-async function openPane(p: Pane, pane?: number, cwdOf?: number, cwd?: string) {
+async function openPane(p: Pane, pane?: number, cwdOf?: number, cwd?: string, command?: string) {
   try {
-    await p.open(pane, cwdOf, cwd);
+    await p.open(pane, cwdOf, cwd, command);
   } catch (e) {
     if (pane !== undefined) {
       // A saved pane that can't be reattached any more: drop it quietly.
@@ -580,10 +584,10 @@ function split(dir: Dir, before = false) {
 
 /** Ctrl+Shift+T, or a repo's + in the sidebar: a new shell, alone, in `cwd` or where the
  * terminal in use is. */
-function newTerminal(cwd?: string) {
+function newTerminal(cwd?: string, command?: string) {
   const from = cwd ? undefined : termNow()?.pane || undefined;
   const p = new Pane(hooks, fontSize);
-  showAlone(p, () => openPane(p, undefined, from, cwd));
+  showAlone(p, () => openPane(p, undefined, from, cwd, command));
 }
 
 /** Show a shell (from the sidebar, or moving through them by key): focus it if it's on

@@ -114,6 +114,15 @@ fn user_shell() -> Option<ShellSpec> {
     Some(ShellSpec { program: shell, args: vec![], args_are_tty7_defaults: false })
 }
 
+/// A shell that runs `line` and then stays open as a login shell: what an external terminal
+/// runs for Reconnect and visible wakes (src/reconnect.ts terminalArgv), so PATH, quoting
+/// and the shell left afterwards are the same in a pane (D38).
+fn command_shell(line: &str) -> ShellSpec {
+    let shell = std::env::var("SHELL").ok().filter(|s| std::path::Path::new(s).is_file()).unwrap_or_else(|| "/bin/sh".into());
+    let quoted = format!("'{}'", shell.replace('\'', r"'\''"));
+    ShellSpec { program: shell, args: vec!["-lc".into(), format!("{line}; exec {quoted} -l")], args_are_tty7_defaults: false }
+}
+
 /// Shells: a pane whose foreground program is one of these is at its prompt, or running
 /// something the shell started, so there's no agent to look for.
 const SHELLS: [&str; 10] = ["fish", "bash", "zsh", "sh", "dash", "ksh", "tcsh", "nu", "elvish", "pwsh"];
@@ -187,8 +196,8 @@ pub fn repo_of(dir: &std::path::Path) -> Option<PathBuf> {
 
 /// Attach to `pane` if given, else spawn a shell in `cwd` (a new shell from a repo's + in
 /// the sidebar), or in `cwd_of`'s directory (a split opens where the focused pane is), else
-/// in HOME.
-fn connect(pane: Option<u64>, cwd: Option<PathBuf>, cwd_of: Option<u64>, at: WinSize) -> Result<(PaneInput, PaneOutput, bool), String> {
+/// in HOME. With `command`, the new shell runs that line first (command_shell).
+fn connect(pane: Option<u64>, cwd: Option<PathBuf>, cwd_of: Option<u64>, command: Option<String>, at: WinSize) -> Result<(PaneInput, PaneOutput, bool), String> {
     ensure_daemon()?;
     let client = PaneClient::local();
     if let Some(id) = pane {
@@ -202,7 +211,11 @@ fn connect(pane: Option<u64>, cwd: Option<PathBuf>, cwd_of: Option<u64>, at: Win
         .filter(|d| d.is_dir())
         .or_else(|| cwd_of.and_then(|id| client.list().ok()?.into_iter().find(|p| p.pane_id == id)?.cwd).filter(|d| d.is_dir()))
         .or_else(|| std::env::var_os("HOME").map(PathBuf::from));
-    let s = client.spawn(cwd, at, user_shell(), Some(OWNER.into()), None).map_err(|e| format!("spawn: {e}"))?;
+    let shell = match command.as_deref() {
+        Some(line) => Some(command_shell(line)),
+        None => user_shell(),
+    };
+    let s = client.spawn(cwd, at, shell, Some(OWNER.into()), None).map_err(|e| format!("spawn: {e}"))?;
     let (i, o) = s.split();
     Ok((i, o, false))
 }
@@ -247,6 +260,7 @@ pub async fn term_open(
     pane: Option<u64>,
     cwd: Option<String>,
     cwd_of: Option<u64>,
+    command: Option<String>,
     cols: u16,
     rows: u16,
     on_event: Channel<InvokeResponseBody>,
@@ -254,7 +268,7 @@ pub async fn term_open(
     check(&window)?;
     let label = window.label().to_string();
     let at = size(cols, rows);
-    let (input, output, reattached) = tauri::async_runtime::spawn_blocking(move || connect(pane, cwd.map(PathBuf::from), cwd_of, at))
+    let (input, output, reattached) = tauri::async_runtime::spawn_blocking(move || connect(pane, cwd.map(PathBuf::from), cwd_of, command.filter(|c| !c.trim().is_empty()), at))
         .await
         .map_err(|e| e.to_string())??;
     let pane = input.pane_id();
