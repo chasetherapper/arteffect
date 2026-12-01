@@ -25,6 +25,7 @@ use crate::mirror::Mirror;
 use tauri::ipc::{Channel, InvokeResponseBody};
 use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindowBuilder};
 use tty7_core::client::{DaemonMsg, PaneClient, PaneInput, PaneOutput, ShellSpec, WinSize};
+use tty7_core::core::cli_agent::CLIAgent;
 
 /// The label of the separate terminal window (when the main window shows only the viewer).
 pub const WINDOW: &str = "terminal";
@@ -113,6 +114,70 @@ fn user_shell() -> Option<ShellSpec> {
     Some(ShellSpec { program: shell, args: vec![], args_are_tty7_defaults: false })
 }
 
+/// Shells: a pane whose foreground program is one of these is at its prompt, or running
+/// something the shell started, so there's no agent to look for.
+const SHELLS: [&str; 10] = ["fish", "bash", "zsh", "sh", "dash", "ksh", "tcsh", "nu", "elvish", "pwsh"];
+
+/// The coding agent running in a pane, if any: the shallowest process under its shell whose
+/// command line names one (tty7's detection). The command line, not the executable's name,
+/// because Claude Code's executable is named for its version and many agents run as `node`.
+fn agent_in(client: &PaneClient, pane: u64, foreground: &str) -> Option<CLIAgent> {
+    if foreground.is_empty() || SHELLS.contains(&foreground) {
+        return None;
+    }
+    let mut procs = client.procs(pane).ok()?.procs;
+    procs.sort_by_key(|p| (!p.foreground, p.depth));
+    let none = HashMap::new();
+    procs.iter().find_map(|p| {
+        let argv = cmdline(p.pid).unwrap_or_else(|| vec![p.name.clone()]);
+        let argv: Vec<String> = argv.iter().map(|a| a.to_ascii_lowercase()).collect();
+        CLIAgent::detect_from_argv_with(&argv, &none)
+    })
+}
+
+fn cmdline(pid: u32) -> Option<Vec<String>> {
+    let bytes = std::fs::read(format!("/proc/{pid}/cmdline")).ok()?;
+    let argv: Vec<String> = bytes.split(|b| *b == 0).filter(|a| !a.is_empty()).map(|a| String::from_utf8_lossy(a).into_owned()).collect();
+    (!argv.is_empty()).then_some(argv)
+}
+
+/// tty7's mark for each agent (third_party/tty7/agent-icons), by file name.
+const AGENT_ICONS: [(&str, &str); 19] = [
+    ("amp", include_str!("../../third_party/tty7/agent-icons/amp.svg")),
+    ("claude", include_str!("../../third_party/tty7/agent-icons/claude.svg")),
+    ("codebuddy", include_str!("../../third_party/tty7/agent-icons/codebuddy.svg")),
+    ("codex", include_str!("../../third_party/tty7/agent-icons/codex.svg")),
+    ("copilot", include_str!("../../third_party/tty7/agent-icons/copilot.svg")),
+    ("crush", include_str!("../../third_party/tty7/agent-icons/crush.svg")),
+    ("cursor", include_str!("../../third_party/tty7/agent-icons/cursor.svg")),
+    ("droid", include_str!("../../third_party/tty7/agent-icons/droid.svg")),
+    ("gemini", include_str!("../../third_party/tty7/agent-icons/gemini.svg")),
+    ("goose", include_str!("../../third_party/tty7/agent-icons/goose.svg")),
+    ("grok", include_str!("../../third_party/tty7/agent-icons/grok.svg")),
+    ("kimi", include_str!("../../third_party/tty7/agent-icons/kimi.svg")),
+    ("omp", include_str!("../../third_party/tty7/agent-icons/omp.svg")),
+    ("opencode", include_str!("../../third_party/tty7/agent-icons/opencode.svg")),
+    ("pi", include_str!("../../third_party/tty7/agent-icons/pi.svg")),
+    ("qodercli", include_str!("../../third_party/tty7/agent-icons/qodercli.svg")),
+    ("qoderclicn", include_str!("../../third_party/tty7/agent-icons/qoderclicn.svg")),
+    ("qwen", include_str!("../../third_party/tty7/agent-icons/qwen.svg")),
+    ("traecli", include_str!("../../third_party/tty7/agent-icons/traecli.svg")),
+];
+
+/// What the sidebar draws for an agent: its mark (None for one tty7 has no mark for) in
+/// `fg` on a badge of its colour `bg`, as tty7 draws its tabs.
+fn agent_json(a: CLIAgent) -> serde_json::Value {
+    let file = a.icon_path().rsplit('/').next().unwrap_or("").trim_end_matches(".svg");
+    let icon = a.icon_path().starts_with("icons/agents/").then(|| AGENT_ICONS.iter().find(|(n, _)| *n == file).map(|(_, s)| *s)).flatten();
+    serde_json::json!({
+        "slug": a.slug(),
+        "name": a.display_name(),
+        "bg": format!("#{:06x}", a.accent_rgb()),
+        "fg": format!("#{:06x}", a.icon_rgb()),
+        "icon": icon,
+    })
+}
+
 /// The git repo `dir` is in: the nearest folder up from it with a `.git` (a folder, or a
 /// file in a worktree). The sidebar groups shells under it, beside its exhibits (D31).
 pub fn repo_of(dir: &std::path::Path) -> Option<PathBuf> {
@@ -150,17 +215,20 @@ pub async fn term_panes(window: tauri::WebviewWindow) -> Result<serde_json::Valu
     check(&window)?;
     tauri::async_runtime::spawn_blocking(|| {
         ensure_daemon()?;
-        let panes = PaneClient::local().list().map_err(|e| format!("list panes: {e}"))?;
+        let client = PaneClient::local();
+        let panes = client.list().map_err(|e| format!("list panes: {e}"))?;
         let panes: Vec<_> = panes
             .into_iter()
             .filter(|p| p.alive && p.owner.as_deref() == Some(OWNER))
             .map(|p| {
                 let repo = p.cwd.as_deref().and_then(repo_of);
+                let agent = agent_in(&client, p.pane_id, &p.title).map(agent_json);
                 serde_json::json!({
                     "pane": p.pane_id,
                     "title": p.osc_title.filter(|t| !t.is_empty()).unwrap_or(p.title),
                     "cwd": p.cwd,
                     "repo": repo,
+                    "agent": agent,
                 })
             })
             .collect();
@@ -476,5 +544,30 @@ mod repo_tests {
         assert_eq!(repo_of(&root.join("w/x")), Some(std::fs::canonicalize(root.join("w")).unwrap()));
         assert_eq!(repo_of(&root.join("missing")), None);
         std::fs::remove_dir_all(&root).unwrap();
+    }
+}
+
+#[cfg(test)]
+mod agent_tests {
+    use super::{agent_json, cmdline, CLIAgent};
+    use std::collections::HashMap;
+
+    #[test]
+    fn every_agent_with_a_mark_gets_it() {
+        for a in CLIAgent::ALL {
+            let j = agent_json(a);
+            assert_eq!(j["icon"].is_string(), a.icon_path().starts_with("icons/agents/"), "{a:?}");
+            assert!(j["bg"].as_str().unwrap().len() == 7 && j["fg"].as_str().unwrap().len() == 7);
+        }
+    }
+
+    #[test]
+    fn claude_code_is_found_by_its_command_line() {
+        // The native install's executable is named for its version; argv[0] is "claude".
+        let argv = vec!["claude".to_string(), "--resume".to_string()];
+        assert_eq!(CLIAgent::detect_from_argv_with(&argv, &HashMap::new()), Some(CLIAgent::Claude));
+        let node = vec!["node".to_string(), "/usr/lib/node_modules/@google/gemini-cli/dist/index.js".to_string()];
+        assert_eq!(CLIAgent::detect_from_argv_with(&node, &HashMap::new()), Some(CLIAgent::Gemini));
+        assert!(cmdline(std::process::id()).is_some());
     }
 }

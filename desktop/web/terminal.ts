@@ -36,6 +36,8 @@ interface Layout {
 interface Live {
   pane: number;
   title: string;
+  /** The coding agent running in it (terminal.rs agent_json): its mark, drawn in fg on bg. */
+  agent?: { slug: string; name: string; bg: string; fg: string; icon: string | null } | null;
   cwd?: string | null;
   /** The git repo its folder is in (the sidebar groups it there). */
   repo?: string | null;
@@ -131,7 +133,7 @@ function tellSidebar() {
     commit();
     const items = live.map((l) => {
       const p = terms().find((x) => x.pane === l.pane);
-      return { pane: l.pane, title: p?.title || l.title, cwd: l.cwd ?? null, repo: l.repo ?? null };
+      return { pane: l.pane, title: p?.title || l.title, cwd: l.cwd ?? null, repo: l.repo ?? null, agent: l.agent ?? null };
     });
     const members = (s: SplitView) =>
       leaves(s.root).map((x, i) => ({ ...(typeof x === 'number' ? { term: x } : { exhibit: x.exhibit }), active: s.id === cur ? onScreen()[i] === L.active : i === s.active }));

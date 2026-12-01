@@ -119,6 +119,10 @@ export const APP_HTML = /* html */ `<!doctype html>
   ul.list a { display: flex; align-items: center; gap: 11px; height: 34px; padding: 0 0 0 12px; border-radius: 9px; color: var(--soft); text-decoration: none; transition: background-color 180ms var(--fade), box-shadow 220ms var(--fade), color 180ms var(--fade), opacity 180ms var(--fade); }
   ul.list a .ti { flex: none; display: flex; color: var(--faint); transition: color 180ms var(--fade); }
   ul.list a .ti svg { width: 16px; height: 16px; }
+  /* A shell running an agent: the agent's mark on a badge of its colour (colours inline). */
+  .ti.ag { width: 16px; height: 16px; border-radius: 4px; align-items: center; justify-content: center; box-shadow: inset 0 0 0 1px rgb(127 127 127 / 0.18); }
+  .ti.ag svg { width: 12px !important; height: 12px !important; }
+  .ti.ag .agm { display: block; width: 11px; height: 11px; background: currentColor; -webkit-mask: var(--m) center / contain no-repeat; mask: var(--m) center / contain no-repeat; }
   ul.list a .name { flex: 0 1 auto; min-width: 0; margin-right: 12px; font-weight: 400; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   ul.list a:hover { background: var(--row-hover); color: var(--fg); transition-duration: 70ms; }
   ul.list a:hover .ti { color: var(--soft); }
@@ -1718,8 +1722,20 @@ const TERM_ICON = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" s
 const termBy = (pane) => state.terms.find((t) => t.pane === pane);
 const exBy = (id) => state.exhibits.find((a) => a.id === id);
 const memberKey = (m) => (m.term != null ? 't' + m.term : m.exhibit ? 'e' + m.exhibit : null);
+/** A shell's icon: the mark of the agent running in it (from tty7, drawn as tty7 draws its
+ * tabs: the mark in fg on a badge of the agent's colour), else the terminal glyph. */
+function termIcon(t) {
+  const ag = t && t.agent;
+  if (!ag || typeof ag !== 'object') return '<span class="ti">' + TERM_ICON + '</span>';
+  const hex = (c, d) => (/^#[0-9a-f]{6}$/i.test(c || '') ? c : d);
+  const mark = typeof ag.icon === 'string' && ag.icon.startsWith('<svg')
+    ? '<i class="agm" style="' + esc('--m: url("data:image/svg+xml,' + encodeURIComponent(ag.icon) + '")') + '"></i>'
+    : TERM_ICON;
+  return '<span class="ti ag" style="background:' + hex(ag.bg, '#6b6b66') + ';color:' + hex(ag.fg, '#ffffff') + '" title="' + esc(String(ag.name || 'Agent')) + '">' + mark + '</span>';
+}
+const termTip = (t) => (t && t.agent && t.agent.name ? t.agent.name + ' · ' : '') + ((t && t.cwd) || '');
 function termRow(t) {
-  return '<li data-row="#t' + Number(t.pane) + '"><a href="#" data-term="' + Number(t.pane) + '" data-key="t' + Number(t.pane) + '" draggable="false" aria-current="' + (state.alone === 't' + t.pane) + '" title="' + esc((t.cwd || '') + ' · drag onto another row to show them side by side') + '"><span class="ti">' + TERM_ICON + '</span><span class="name">' + esc(t.title || 'shell') + '</span>' + pinButton('#t' + t.pane, t.title || 'shell') + '</a></li>';
+  return '<li data-row="#t' + Number(t.pane) + '"><a href="#" data-term="' + Number(t.pane) + '" data-key="t' + Number(t.pane) + '" draggable="false" aria-current="' + (state.alone === 't' + t.pane) + '" title="' + esc(termTip(t) + ' · drag onto another row to show them side by side') + '">' + termIcon(t) + '<span class="name">' + esc(t.title || 'shell') + '</span>' + pinButton('#t' + t.pane, t.title || 'shell') + '</a></li>';
 }
 function pinButton(id, name) {
   const pinned = prefs.pinned.includes(id);
@@ -1736,8 +1752,8 @@ function splitRow(v) {
     const t = m.term != null ? termBy(m.term) : null;
     const a = m.exhibit ? exBy(m.exhibit) : null;
     const name = m.term != null ? (t ? t.title || 'shell' : 'shell') : a ? a.name : m.exhibit || 'Choose an exhibit';
-    const icon = m.term != null ? TERM_ICON : a ? TYPE_ICON[a.type] || '' : '';
-    return '<a href="#" class="chip" data-split="' + Number(v.id) + '" data-at="' + i + '"' + (k ? ' data-key="' + esc(k) + '"' : '') + ' draggable="false" aria-current="' + !!(v.current && m.active) + '" title="' + esc(name) + '"><span class="ti">' + icon + '</span><span class="name">' + esc(name) + '</span>' +
+    const icon = m.term != null ? termIcon(t) : '<span class="ti">' + (a ? TYPE_ICON[a.type] || '' : '') + '</span>';
+    return '<a href="#" class="chip" data-split="' + Number(v.id) + '" data-at="' + i + '"' + (k ? ' data-key="' + esc(k) + '"' : '') + ' draggable="false" aria-current="' + !!(v.current && m.active) + '" title="' + esc(t && t.agent ? termTip(t) : name) + '">' + icon + '<span class="name">' + esc(name) + '</span>' +
       (k ? '<button class="cx" data-unsplit="' + esc(k) + '" aria-label="Show ' + esc(name) + ' on its own" title="Show on its own">' + I.popout + '</button>' : '') + '</a>';
   };
   return '<li class="sv' + (v.current ? ' cur' : '') + '" data-row="' + esc(splitRowKey(v)) + '"><div class="svrow">' + v.members.map(chip).join('') + '</div></li>';

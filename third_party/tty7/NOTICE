@@ -3,7 +3,9 @@ Copyright the tty7 authors
 
 This directory contains tty7-core, copied from tty7
 (https://github.com/l0ng-ai/tty7, crates/tty7-core) at commit
-5cc39fd486becd36425691184f98beb56ec4d8a2.
+5cc39fd486becd36425691184f98beb56ec4d8a2, and tty7's agent icons (agent-icons/,
+from assets/icons/agents at commit 6ef2ed4e). Each agent's mark belongs to its owner
+and is used only to name that agent.
 
 It is licensed under the Apache License, Version 2.0; a copy is in LICENSE in
 this directory. It is not covered by arteffect's MIT License.
