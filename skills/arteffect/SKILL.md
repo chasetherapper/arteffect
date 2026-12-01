@@ -104,7 +104,9 @@ arteffect feedback reply <id> <thread> "what you changed" --status addressed --a
 
 Mark each thread **addressed** when its change is done, with a short note on what you
 changed. A comment pinned to an element includes its selector and HTML: change that
-element. Threads marked "started by an agent" are a person answering a comment an agent
+element. A comment on an image or PDF page says the page and the pin or box (as fractions
+of the page, and in pixels or points) and gives the path of a snapshot PNG of that area:
+look at the snapshot to see what was pointed at. Threads marked "started by an agent" are a person answering a comment an agent
 left (an approval, rejection or reply): take it into account; reply only if there is
 something to say.
 

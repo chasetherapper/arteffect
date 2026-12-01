@@ -34,6 +34,7 @@ import type { CommentMessage, CommentThread, HistoryEntry } from '../store.js';
 import type { Workspace } from '../workspace.js';
 import { APP_HTML } from './app.js';
 import { INSPECT_JS } from './inspect.js';
+import { cleanRegion, saveSnapshot, snapshotBytes } from '../regions.js';
 import { AGENT_LOGOS } from './logos.js';
 import { editTable, tableRows } from './table.js';
 import { configPath, expandHome, readConfig, tildify, updateConfig } from '../config.js';
@@ -213,6 +214,7 @@ function ready(width, height, refit) {
   w = width; h = height;
   if (refit || grew) fit();
   pic.style.visibility = 'visible';
+  if (window.onPictureReady) window.onPictureReady();
 }
 /** Fits one part of the picture (a PDF page) between the toolbars, keeping its column centered. */
 function show(el) {
@@ -266,10 +268,179 @@ window.addEventListener('message', (e) => {
 
 const STAGE_STYLE = `html,body{margin:0;height:100%;overflow:hidden}#stage{position:fixed;inset:0;overflow:hidden;cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none}#stage.dragging{cursor:grabbing}.pic{position:absolute;left:0;top:0;margin:0;transform-origin:0 0;visibility:hidden}.pic svg,.pic img{display:block}`;
 
+/**
+ * Comments on an image or a PDF page: there are no elements to point at, so a comment pins
+ * to a spot (click) or an area (drag a box), stored as fractions of the image or page. The
+ * pins and boxes are drawn inside the zoomed picture, so they stay put at any zoom and pan.
+ * The drawing script lists its surfaces (window.surfaces: the image, or each PDF page, in
+ * picture units); this script does the rest. In comment mode, hold Space to pan.
+ *
+ * With a pick it sends a PNG of the area and a little around it, which the server keeps on
+ * disk for agents (see regions.ts). It replaces inspect.js on these pages, so it also
+ * forwards the viewer's keys.
+ */
+const REGION = String.raw`
+const post = (m) => parent.postMessage(Object.assign({ arteffect: 1 }, m), '*');
+const layer = document.createElement('div');
+layer.className = 'rgn';
+pic.append(layer);
+const hint = document.createElement('div');
+hint.id = 'rhint';
+hint.textContent = 'Click to pin a comment, or drag to mark an area';
+document.body.append(hint);
+let commenting = false, space = false, pins = [], ghost = null, sel = null;
+const list = () => (window.surfaces ? window.surfaces() : []);
+const surfaceOf = (n) => list().find((s) => (s.page || 0) === (n || 0));
+const toPic = (e) => { const r = stage.getBoundingClientRect(); return { x: (e.clientX - r.left - x) / k, y: (e.clientY - r.top - y) / k }; };
+const under = (pt) => list().find((s) => pt.x >= s.left && pt.x <= s.left + s.width && pt.y >= s.top && pt.y <= s.top + s.height);
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+/** A region's box in picture units (a pin is a point). */
+function rect(rg) {
+  const s = surfaceOf(rg.page);
+  if (!s) return null;
+  return { s, x: s.left + rg.x * s.width, y: s.top + rg.y * s.height, w: (rg.w || 0) * s.width, h: (rg.h || 0) * s.height };
+}
+function scaleUi() { pic.style.setProperty('--inv', String(1 / k)); }
+listeners.push(scaleUi);
+function mark(cls, rg, label, title) {
+  const r = rect(rg);
+  if (!r) return null;
+  const g = document.createElement('div');
+  g.className = 'rg ' + cls;
+  g.style.left = r.x + 'px'; g.style.top = r.y + 'px';
+  if (rg.w !== undefined) {
+    const b = document.createElement('div');
+    b.className = 'rbox';
+    b.style.width = r.w + 'px'; b.style.height = r.h + 'px';
+    g.append(b);
+  }
+  if (label !== undefined) {
+    const pin = document.createElement('button');
+    pin.className = 'rpin';
+    pin.textContent = label;
+    pin.title = title || '';
+    g.append(pin);
+  }
+  layer.append(g);
+  return g;
+}
+function paint() {
+  scaleUi();
+  layer.innerHTML = '';
+  for (const p of pins) {
+    const g = mark((p.on ? 'on' : '') + (p.done ? ' done' : ''), p.region, p.label, p.title);
+    if (g) g.querySelector('.rpin').onclick = (e) => { e.stopPropagation(); post({ type: 'thread', id: p.id }); };
+  }
+  if (ghost) mark('ghost', ghost, '');
+}
+window.onPictureReady = paint;
+/** Zooms to a region with room around it, never closer than a fifth of its page. */
+function focusRegion(rg) {
+  const r = rect(rg);
+  if (!r) return;
+  const fw = Math.max(r.w, r.s.width / 5), fh = Math.max(r.h, r.s.height / 5);
+  const cx = r.x + r.w / 2, cy = r.y + r.h / 2;
+  const W = stage.clientWidth - 64, H = stage.clientHeight - 144;
+  k = Math.min(W / (fw * 1.4), H / (fh * 1.4), 8);
+  x = stage.clientWidth / 2 - cx * k;
+  y = 64 + H / 2 - cy * k;
+  apply();
+}
+/** A PNG of the area and a margin around it, with the area outlined. */
+async function snapshot(rg) {
+  const r = rect(rg);
+  if (!r) return undefined;
+  // A box gets a quarter of its size around it; a pin, enough of the picture to see what is there.
+  const s = r.s, m = Math.max(Math.max(r.w, r.h) * 0.25, Math.min(s.width, s.height) * (rg.w !== undefined ? 0.04 : 0.15));
+  const c = { x: clamp(r.x - s.left - m, 0, s.width), y: clamp(r.y - s.top - m, 0, s.height) };
+  c.w = clamp(r.x - s.left + r.w + m, 0, s.width) - c.x;
+  c.h = clamp(r.y - s.top + r.h + m, 0, s.height) - c.y;
+  if (c.w < 1 || c.h < 1) return undefined;
+  // Sharp enough to read, small enough to send: 400 to 1600 pixels on the long side.
+  const src = s.el.naturalWidth ? s.el.naturalWidth / s.width : 2;
+  const scale = Math.min(Math.max(src, 1, 400 / Math.max(c.w, c.h)), 1600 / Math.max(c.w, c.h));
+  let out;
+  try {
+    if (s.crop) out = await s.crop(c, scale);
+    else {
+      out = document.createElement('canvas');
+      out.width = Math.max(1, Math.round(c.w * scale)); out.height = Math.max(1, Math.round(c.h * scale));
+      const fx = (s.el.naturalWidth || s.el.width) / s.width, fy = (s.el.naturalHeight || s.el.height) / s.height;
+      out.getContext('2d').drawImage(s.el, c.x * fx, c.y * fy, c.w * fx, c.h * fy, 0, 0, out.width, out.height);
+    }
+    const g = out.getContext('2d');
+    g.strokeStyle = '#4f5bd5';
+    g.lineWidth = Math.max(2, out.width / 300);
+    const bx = (r.x - s.left - c.x) * scale, by = (r.y - s.top - c.y) * scale;
+    if (rg.w !== undefined) g.strokeRect(bx - g.lineWidth, by - g.lineWidth, r.w * scale + g.lineWidth * 2, r.h * scale + g.lineWidth * 2);
+    else { g.beginPath(); g.arc(bx, by, Math.max(10, out.width / 40), 0, Math.PI * 2); g.stroke(); }
+    return out.toDataURL('image/png');
+  } catch (e) {
+    return undefined;
+  }
+}
+/** A pin at a (no b), or the box from a to b, as fractions of the surface. */
+function toRegion(s, a, b) {
+  const fx = (v) => clamp((v - s.left) / s.width, 0, 1), fy = (v) => clamp((v - s.top) / s.height, 0, 1);
+  const rg = { x: fx(b ? Math.min(a.x, b.x) : a.x), y: fy(b ? Math.min(a.y, b.y) : a.y), size: s.size, file: s.file };
+  if (s.page) rg.page = s.page;
+  if (b) { rg.w = fx(Math.max(a.x, b.x)) - rg.x; rg.h = fy(Math.max(a.y, b.y)) - rg.y; }
+  return rg;
+}
+window.addEventListener('pointerdown', (e) => {
+  if (!commenting || space || e.button !== 0 || (e.target.closest && e.target.closest('.rpin'))) return;
+  const at = toPic(e), s = under(at);
+  e.stopPropagation();
+  if (!s) return;
+  sel = { s, at, cx: e.clientX, cy: e.clientY };
+  stage.setPointerCapture(e.pointerId);
+}, true);
+window.addEventListener('pointermove', (e) => {
+  if (!sel) return;
+  e.stopPropagation();
+  if (Math.hypot(e.clientX - sel.cx, e.clientY - sel.cy) < 4) return;
+  ghost = toRegion(sel.s, sel.at, toPic(e));
+  paint();
+}, true);
+window.addEventListener('pointerup', async (e) => {
+  if (!sel) return;
+  e.stopPropagation();
+  const { s, at, cx, cy } = sel;
+  sel = null;
+  const moved = Math.hypot(e.clientX - cx, e.clientY - cy) >= 4;
+  const rg = moved ? toRegion(s, at, toPic(e)) : toRegion(s, at);
+  ghost = rg;
+  paint();
+  post({ type: 'pick', x: e.clientX / innerWidth, y: e.clientY / innerHeight, region: rg, snapshot: await snapshot(rg) });
+}, true);
+window.addEventListener('keydown', (e) => {
+  if (e.key === ' ' && commenting) { space = true; document.body.classList.add('panning'); e.preventDefault(); }
+  if (e.key === 'Backspace') e.preventDefault();
+  const kk = e.key.toLowerCase();
+  if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && /^[1-9]$/.test(e.key)) { e.preventDefault(); post({ type: 'key', key: 'tab' + e.key }); }
+  else if (kk === 'k' && (e.metaKey || e.ctrlKey) && !e.altKey) { e.preventDefault(); post({ type: 'key', key: 'find' }); }
+  else if (kk === 'escape' || ((kk === 'c' || (kk === 'v' && commenting)) && !e.metaKey && !e.ctrlKey && !e.altKey)) { e.preventDefault(); post({ type: 'key', key: kk }); }
+}, true);
+window.addEventListener('keyup', (e) => { if (e.key === ' ') { space = false; document.body.classList.remove('panning'); } });
+window.addEventListener('message', (e) => {
+  const m = e.data;
+  if (!m || m.arteffect !== 1 || e.source !== parent) return;
+  if (m.type === 'mode') { commenting = !!m.comment; document.body.classList.toggle('commenting', commenting); if (!commenting && ghost) { ghost = null; paint(); } }
+  if (m.type === 'pins' && Array.isArray(m.pins)) { pins = m.pins.filter((p) => p && p.region && typeof p.region.x === 'number' && typeof p.region.y === 'number'); ghost = null; paint(); }
+  if (m.type === 'unpick' && ghost) { ghost = null; paint(); }
+  if (m.type === 'focus' && m.region && typeof m.region.x === 'number') focusRegion(m.region);
+});
+post({ type: 'ready' });
+`;
+
+/** Pins (counter-scaled so they keep their size), boxes with a line that stays thin, and comment mode's cursor. */
+const REGION_STYLE = `.rgn{position:absolute;left:0;top:0;width:0;height:0;z-index:1}.rg{position:absolute;width:0;height:0}.rbox{position:absolute;left:0;top:0;box-sizing:border-box;border:calc(2px * var(--inv, 1)) solid #4f5bd5;background:rgba(79,91,213,.08);border-radius:calc(3px * var(--inv, 1))}.rg.done .rbox{border-color:#8a8f98;background:rgba(138,143,152,.06)}.rg.ghost .rbox{border-style:dashed}.rpin{position:absolute;left:0;top:-26px;width:26px;height:26px;margin:0;padding:0;border:2px solid #fff;border-radius:50% 50% 50% 0;background:#4f5bd5;color:#fff;font:600 12px/22px system-ui,sans-serif;text-align:center;cursor:pointer;transform:scale(var(--inv, 1));transform-origin:0 100%;box-shadow:0 2px 6px rgba(0,0,0,.25)}.rg.on .rpin{transform:scale(calc(var(--inv, 1) * 1.15))}.rg.done .rpin{background:#8a8f98}.rg.ghost .rpin{opacity:.6;pointer-events:none}body.commenting #stage{cursor:crosshair}body.commenting.panning #stage{cursor:grab}#rhint{position:fixed;left:50%;bottom:88px;transform:translateX(-50%);padding:6px 10px;border-radius:8px;background:rgba(20,20,24,.82);color:#fff;font:12px/1.3 system-ui,sans-serif;pointer-events:none;display:none}body.commenting #rhint{display:block}`;
+const REGION_TAG = `<script>${REGION}</script>`;
+
 /** The stage page for a Picture: its body inside the stage, then the script that draws it. */
-function picturePage(title: string, body: string, script: string, bg: string, extra = '', head = ''): string {
+function picturePage(title: string, body: string, script: string, bg: string, extra = '', head = '', tail = ''): string {
   const style = STAGE_STYLE + `body{${PICTURE_BG[bg] ?? PICTURE_BG.checker}}` + extra;
-  return page(title, `<div id="stage"><div class="pic">${body}</div></div>${head}<script>${STAGE}</script><script${script.trimStart().startsWith('import') ? ' type="module"' : ''}>${script}</script>`, style);
+  return page(title, `<div id="stage"><div class="pic">${body}</div></div>${head}<script>${STAGE}</script>${tail}<script${script.trimStart().startsWith('import') ? ' type="module"' : ''}>${script}</script>`, style);
 }
 
 /** An SVG drawn inline, so each shape, group and label can be picked for a comment. */
@@ -283,11 +454,17 @@ svg.setAttribute('width', W); svg.setAttribute('height', H); svg.style.maxWidth 
 ready(W, H, true);`, bg);
 }
 
+/**
+ * An image. Loaded with CORS (the content origin allows any origin) so a comment's
+ * snapshot can be cut from it without tainting the canvas.
+ */
 function imagePicture(title: string, entry: string, bg: string): string {
-  return picturePage(title, `<img alt="${escapeHtml(title)}" src="${escapeHtml(entry.split('/').map(encodeURIComponent).join('/'))}" draggable="false">`, String.raw`
+  return picturePage(title, `<img alt="${escapeHtml(title)}" crossorigin="anonymous" src="${escapeHtml(entry.split('/').map(encodeURIComponent).join('/'))}" draggable="false">`, String.raw`
 const img = pic.querySelector('img');
+const FILE = ${JSON.stringify(entry)};
+window.surfaces = () => (w ? [{ left: 0, top: 0, width: w, height: h, size: [img.naturalWidth || w, img.naturalHeight || h], el: img, file: FILE }] : []);
 const go = () => ready(img.naturalWidth || 300, img.naturalHeight || 150, true);
-img.complete ? go() : img.addEventListener('load', go);`, bg);
+img.complete ? go() : img.addEventListener('load', go);`, bg, REGION_STYLE, '', REGION_TAG);
 }
 
 /** A Mermaid diagram: drawn from its text, redrawn from drafts while a person edits it. */
@@ -361,7 +538,20 @@ for (let n = 1; n <= doc.numPages; n++) {
   top += vp.height + GAP;
   width = Math.max(width, vp.width);
 }
-for (const p of pages) p.c.style.left = (width - p.vp.width) / 2 + 'px';
+for (const p of pages) { p.left = (width - p.vp.width) / 2; p.c.style.left = p.left + 'px'; }
+// Comments pin to a spot or box on a page (see REGION). A snapshot is drawn fresh from the
+// page at a sharp scale, not cut from the canvas at whatever zoom it was last drawn.
+const FILE = ${JSON.stringify(entry)};
+window.surfaces = () => pages.map((p, i) => ({
+  page: i + 1, left: p.left, top: p.top, width: p.vp.width, height: p.vp.height, size: [Math.round(p.vp.width), Math.round(p.vp.height)], el: p.c, file: FILE,
+  async crop(r, scale) {
+    const c = document.createElement('canvas');
+    c.width = Math.max(1, Math.round(r.w * scale)); c.height = Math.max(1, Math.round(r.h * scale));
+    const vp = p.page.getViewport({ scale, offsetX: -r.x * scale, offsetY: -r.y * scale });
+    await p.page.render({ canvas: c, canvasContext: c.getContext('2d'), viewport: vp }).promise;
+    return c;
+  },
+}));
 pic.style.width = width + 'px';
 pic.style.height = top - GAP + 'px';
 // Fit shows the page in view whole; the first view is page 1.
@@ -394,7 +584,7 @@ async function draw() {
 }
 listeners.push(() => { clearTimeout(timer); timer = setTimeout(draw, 120); });
 window.showPage = (n) => { const p = pages[Math.min(Math.max(n, 1), pages.length) - 1]; if (p) show(p.c); };
-draw();`, bg);
+draw();`, bg, REGION_STYLE, '', REGION_TAG);
 }
 
 /** In edit mode, a Markdown page re-renders drafts the viewer sends while a person types. */
@@ -912,8 +1102,9 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
       if (path === '' && snap.manifest.type === 'mermaid' && view === 'source') return send(res, 200, html(page(snap.manifest.name, `<pre>${escapeHtml(source)}</pre>`, SOURCE_STYLE)), { ...headers, 'content-type': MIME.html });
       if (path === '' && snap.manifest.type === 'mermaid') return send(res, 200, html(mermaidPicture(snap.manifest.name, source, bg)), { ...headers, 'content-type': MIME.html });
       if (path === '' && snap.manifest.type === 'svg') return send(res, 200, html(svgPicture(snap.manifest.name, source, bg)), { ...headers, 'content-type': MIME.html });
-      if (path === '' && snap.manifest.type === 'image') return send(res, 200, html(imagePicture(snap.manifest.name, snap.manifest.entry, bg)), { ...headers, 'content-type': MIME.html });
-      if (path === '' && snap.manifest.type === 'pdf') return send(res, 200, html(pdfPicture(snap.manifest.name, snap.manifest.entry, bg)), { ...headers, 'content-type': MIME.html });
+      // Images and PDFs pin comments to a spot or box themselves (see REGION), so inspect.js isn't added.
+      if (path === '' && snap.manifest.type === 'image') return send(res, 200, (imagePicture(snap.manifest.name, snap.manifest.entry, bg)), { ...headers, 'content-type': MIME.html });
+      if (path === '' && snap.manifest.type === 'pdf') return send(res, 200, (pdfPicture(snap.manifest.name, snap.manifest.entry, bg)), { ...headers, 'content-type': MIME.html });
       // A 3D model: a viewer page that fetches the model file from next to it. It does its
       // own picking (faces and edges), so inspect.js isn't added.
       // A model made from code shows its script with ?view=source.
@@ -1106,7 +1297,8 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
     }
     let body: any;
     try {
-      body = JSON.parse(await readBody(req));
+      // A new comment may carry a PNG snapshot of the area it points at.
+      body = JSON.parse(await readBody(req, /^\/api\/exhibits\/[a-z0-9-]+\/comments$/.test(p) ? 8_000_000 : 1_000_000));
     } catch {
       return json(res, 400, { error: 'Invalid JSON' });
     }
@@ -1516,9 +1708,16 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
         // A point on a canvas page's empty space, in canvas units, and the artboard nearest it.
         at: a.at && Number.isFinite(a.at.x) && Number.isFinite(a.at.y) && typeof a.page === 'string' ? { x: Math.round(a.at.x), y: Math.round(a.at.y) } : undefined,
         near: typeof a.near === 'string' && /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(a.near) ? a.near : undefined,
+        // A pin or box on an image or PDF page. Its snapshot (a PNG of the area) is kept on
+        // disk for agents; the path, never the picture, goes in the comment.
+        region: cleanRegion(a.region),
       };
       let type;
       try { type = checkType(body.type); } catch (e) { return json(res, 400, { error: (e as Error).message }); }
+      const shot = anchor.region && snapshotBytes(body.snapshot);
+      if (anchor.region && shot) {
+        try { anchor.region.snapshot = await saveSnapshot(workspace.home.root, add[1], shot); } catch { /* the comment still goes in without it */ }
+      }
       const thread = await addComment(workspace, add[1], { body: String(body.body ?? ''), author: person, anchor, type });
       return json(res, 200, { thread });
     }
