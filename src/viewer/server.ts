@@ -51,6 +51,7 @@ import { KINDS } from '../kinds.js';
 import { listPlans, removeFrame, reshapeFrame, resumePlan, retryFrame, stopPlan } from '../plans.js';
 
 import { TailnetShare, tailnetAccess, type ShareDeps, type Tailnet } from '../tailscale.js';
+import { paneOf, readPanes, type WorkbenchPane } from '../workbench.js';
 
 const INSPECT_VERSION = createHash('sha256').update(INSPECT_JS).digest('hex').slice(0, 12);
 const INSPECT_TAG = `<script src="/__arteffect/inspect.js?v=${INSPECT_VERSION}"></script>`;
@@ -864,6 +865,8 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
   /** Event streams from desktop workbenches (the sidebar, ?workbench=1), newest last: an
    * in-app wake opens in the newest (D38). */
   const workbenches: ServerResponse[] = [];
+  /** The workbench's shells and the processes in each, from its sidebar (D41); none while no workbench is connected. */
+  let workbenchPanes: WorkbenchPane[] = [];
   const launchInApp = (spec: LaunchSpec, line: string): boolean => {
     const w = workbenches.at(-1);
     if (!w) return false;
@@ -951,7 +954,9 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
       const pid = a.pids?.[0];
       const place = pid ? placeOf(pid, table, a.folder) : {};
       const off = isStopped(stopped, { session: a.session }) || (a.pids ?? []).some((p) => isStopped(stopped, { pid: p }));
-      return { ...a, ...(off ? { stopped: true } : {}), ...wrongProfile(a), place: { terminal: place.terminal, tty: place.tty, pid: place.agentPid, canQuit: !!place.agent && !place.viaFolder && !place.shared, shared: !!place.shared } };
+      // In one of the workbench's own shells (D34): shown and ended there.
+      const pane = paneOf(workbenchPanes, [place.agentPid, ...(a.pids ?? [])]);
+      return { ...a, ...(off ? { stopped: true } : {}), ...wrongProfile(a), place: { terminal: place.terminal, tty: place.tty, pid: place.agentPid, canQuit: !!place.agent && !place.viaFolder && !place.shared, shared: !!place.shared, ...(pane ? { pane: pane.pane, paneTitle: pane.title } : {}) } };
     });
     const owner = ownerOf(id, readOwners()[id] ? [] : await store.history(id, OWNER_HISTORY));
     const live = new Set(agents.filter((a) => !a.stopped).map((a) => a.agent));
@@ -1227,6 +1232,7 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
           clients.delete(res);
           const i = workbenches.indexOf(res);
           if (i >= 0) workbenches.splice(i, 1);
+          if (!workbenches.length) workbenchPanes = [];
         });
         return;
       }
@@ -1321,6 +1327,15 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
       body = JSON.parse(await readBody(req, /^\/api\/exhibits\/[a-z0-9-]+\/comments$/.test(p) ? 8_000_000 : 1_000_000));
     } catch {
       return json(res, 400, { error: 'Invalid JSON' });
+    }
+    // The workbench sidebar's shells and their processes (D41). Only from this machine.
+    if (p === '/api/workbench/panes') {
+      const g = gate(req);
+      if (!g.ok || g.remote) return json(res, 403, { error: 'Forbidden' });
+      const panes = readPanes(body);
+      if (!panes) return json(res, 400, { error: 'panes is required' });
+      workbenchPanes = panes;
+      return json(res, 200, { ok: true });
     }
     // Load timings for a Board, kept on this machine only (`arteffect perf dump`).
     if (p === '/api/perf') {

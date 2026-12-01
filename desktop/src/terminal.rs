@@ -109,18 +109,24 @@ const SHELLS: [&str; 10] = ["fish", "bash", "zsh", "sh", "dash", "ksh", "tcsh", 
 /// The coding agent running in a pane, if any: the shallowest process under its shell whose
 /// command line names one (tty7's detection). The command line, not the executable's name,
 /// because Claude Code's executable is named for its version and many agents run as `node`.
-fn agent_in(client: &PaneClient, pane: u64, foreground: &str) -> Option<CLIAgent> {
+/// With it, every process in the pane, so the viewer can tell which of its agent sessions
+/// runs here (D34, D41).
+fn agent_in(client: &PaneClient, pane: u64, foreground: &str) -> (Option<CLIAgent>, Vec<u32>) {
     if foreground.is_empty() || SHELLS.contains(&foreground) {
-        return None;
+        return (None, Vec::new());
     }
-    let mut procs = client.procs(pane).ok()?.procs;
+    let Ok(procs) = client.procs(pane) else { return (None, Vec::new()) };
+    let mut procs = procs.procs;
     procs.sort_by_key(|p| (!p.foreground, p.depth));
     let none = HashMap::new();
-    procs.iter().find_map(|p| {
+    let agent = procs.iter().find_map(|p| {
         let argv = cmdline(p.pid).unwrap_or_else(|| vec![p.name.clone()]);
         let argv: Vec<String> = argv.iter().map(|a| a.to_ascii_lowercase()).collect();
         CLIAgent::detect_from_argv_with(&argv, &none)
-    })
+    });
+    let mut pids: Vec<u32> = procs.iter().map(|p| p.pid).collect();
+    pids.sort_unstable();
+    (agent, pids)
 }
 
 fn cmdline(pid: u32) -> Option<Vec<String>> {
@@ -214,13 +220,15 @@ pub async fn term_panes(window: tauri::WebviewWindow) -> Result<serde_json::Valu
             .filter(|p| p.alive && p.owner.as_deref() == Some(OWNER))
             .map(|p| {
                 let repo = p.cwd.as_deref().and_then(repo_of);
-                let agent = agent_in(&client, p.pane_id, &p.title).map(agent_json);
+                let (agent, pids) = agent_in(&client, p.pane_id, &p.title);
+                let agent = agent.map(agent_json);
                 serde_json::json!({
                     "pane": p.pane_id,
                     "title": p.osc_title.filter(|t| !t.is_empty()).unwrap_or(p.title),
                     "cwd": p.cwd,
                     "repo": repo,
                     "agent": agent,
+                    "pids": pids,
                 })
             })
             .collect();

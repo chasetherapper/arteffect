@@ -1461,11 +1461,13 @@ function wireAgentsChip() {
   const b = document.querySelector('#achip [data-menu]');
   if (b) b.onclick = () => { cv.menu = cv.menu === 'agents' ? null : 'agents'; paintMenus(); };
 }
+/** The workbench pane a running session is in (D34, D41): only in the workbench, which can show it. */
+function inPane(a) { return WORKBENCH && a && a.state !== 'last' && a.place && Number.isInteger(a.place.pane) ? a.place.pane : null; }
 /** Where a running session is: its folder and terminal, or that it has no window. */
 function placeText(a) {
   const pl = a.place || {};
   const where = a.folder ? 'in ' + (a.folderName || a.folder) : '';
-  const term = pl.terminal ? pl.terminal : pl.pid && !pl.tty ? 'no window' : '';
+  const term = inPane(a) ? (pl.paneTitle ? '“' + pl.paneTitle + '”' : 'a shell here') : pl.terminal ? pl.terminal : pl.pid && !pl.tty ? 'no window' : '';
   return [where, term].filter(Boolean).join(' · ');
 }
 /** The account a session runs on, when it isn't the agent's default profile: "Acme" for ~/.claude-acme. */
@@ -1481,11 +1483,13 @@ function agentRow(a) {
   const where = a.state === 'last' ? (a.folder ? ' in ' + (a.folderName || a.folder) : '') : (placeText(a) ? ' ' + placeText(a) : '');
   const pid = a.pids && a.pids[0];
   const tip = a.place && a.place.pid ? (a.folder || '') + ' · pid ' + a.place.pid + (a.place.tty ? ' · ' + a.place.tty : '') : a.folder || '';
+  const pane = inPane(a);
   const acts = a.state === 'last' || !pid ? '' : '<div class="aacts">' +
     (a.stopped
       ? '<button role="menuitem" data-sess="resume" data-pid="' + pid + '">Resume</button>'
       : '<button role="menuitem" data-sess="show" data-pid="' + pid + '">Show session</button><button role="menuitem" data-sess="stop" data-pid="' + pid + '">Stop</button>') +
-    (a.place && a.place.canQuit ? '<button role="menuitem" data-sess="quit" data-pid="' + pid + '" data-name="' + esc(a.name) + '">Quit</button>' : '') + '</div>';
+    (a.place && a.place.canQuit ? '<button role="menuitem" data-sess="quit" data-pid="' + pid + '" data-name="' + esc(a.name) + '">Quit</button>' : '') +
+    (pane ? '<button role="menuitem" data-sess="endshell" data-pid="' + pid + '" data-name="' + esc(a.name) + '">End shell</button>' : '') + '</div>';
   return '<div class="arow' + (a.state === 'last' ? ' gone' : '') + (a.stopped ? ' off' : '') + '"><span class="av av-agent">' + agentMark(a.agent) + '</span>' +
     '<span class="at"><b>' + esc(a.name) + profileChip(a) + (owner ? '<span class="own" title="Comments without an @mention go to the owner first">Owner</span>' : '') + '</b><span' + (tip ? ' title="' + esc(tip) + '"' : '') + '>' + esc(what) + esc(where) + '</span></span>' +
     (a.state === 'last' || a.stopped ? '' : '<span class="dot ' + (a.problem ? 'warn' : 'on') + '" aria-hidden="true"></span>') + acts + signInNote(a) + wrongProfileNote(a) + '</div>';
@@ -1513,6 +1517,14 @@ function ownerHtml(o) {
   const opts = (o.mentionable || []).map((m) => '<button role="menuitemradio" class="opick" aria-checked="' + !!(cur && cur.picked && cur.agent === m.key) + '" data-owner="' + m.key + '"><span class="av av-agent av-sm">' + agentMark(m.key) + '</span><span>' + esc(m.name) + '</span>' + (m.live ? '<span class="dot on" aria-hidden="true"></span>' : '') + '</button>').join('');
   return '<div class="aown">' + head + '<div class="opop" role="menu">' + opts + '<button role="menuitemradio" class="opick" aria-checked="' + !!(cur ? !cur.picked : true) + '" data-owner=""><span>Whoever made it</span></button></div></div>';
 }
+/** Running sessions: in the workbench, those in its own shells first, then the rest under "Elsewhere" (D34). */
+function agentGroups(list) {
+  if (!list.length) return '';
+  const here = list.filter((a) => inPane(a) !== null);
+  if (!here.length) return '<div class="mhead">On this exhibit</div>' + list.map(agentRow).join('');
+  const away = list.filter((a) => inPane(a) === null);
+  return '<div class="mhead">In the app</div>' + here.map(agentRow).join('') + (away.length ? '<div class="mhead">Elsewhere</div>' + away.map(agentRow).join('') : '');
+}
 function agentsMenu() {
   const o = state.onEx;
   if (!o) return '';
@@ -1521,7 +1533,7 @@ function agentsMenu() {
   const who = last ? last.name : 'the last agent';
   const on = onAgents();
   return '<div class="menu r amenu" role="menu">' +
-    (o.agents.length ? '<div class="mhead">On this exhibit</div>' + o.agents.map(agentRow).join('') : '') +
+    agentGroups(o.agents) +
     (last ? agentRow(last) +
       (last.canReconnect
         ? '<button class="abtn" role="menuitem" data-reconnect>' + J.reconnect + '<span>Reconnect</span></button>'
@@ -1571,6 +1583,22 @@ async function sessionAction(btn) {
     btn.classList.add('warn');
     btn.textContent = 'Quit ' + btn.dataset.name + '?';
     setTimeout(() => { if (btn.isConnected) { delete btn.dataset.sure; btn.classList.remove('warn'); btn.textContent = 'Quit'; } }, 4000);
+    return;
+  }
+  if (what === 'endshell' && !btn.dataset.sure) {
+    btn.dataset.sure = '1';
+    btn.classList.add('warn');
+    btn.textContent = 'End ' + btn.dataset.name + '’s shell?';
+    setTimeout(() => { if (btn.isConnected) { delete btn.dataset.sure; btn.classList.remove('warn'); btn.textContent = 'End shell'; } }, 4000);
+    return;
+  }
+  // In one of the workbench's shells: the app shows or ends that pane itself (D41).
+  const mine = (state.onEx.agents || []).find((x) => x.pids && x.pids.includes(pid));
+  const pane = inPane(mine);
+  if (pane !== null && (what === 'show' || what === 'endshell')) {
+    cv.menu = null; paintMenus();
+    toHost({ type: what === 'show' ? 'showpane' : 'endpane', pane });
+    if (what === 'endshell') setTimeout(loadExAgents, 800);
     return;
   }
   btn.disabled = true;
@@ -2029,11 +2057,21 @@ if (LIST) {
     else if (a.dataset.term) toHost({ type: 'terminal', pane: Number(a.dataset.term) });
     else toHost({ type: 'open', id: a.dataset.id });
   }, true);
+  /** Tell the viewer server which processes run in which shell, so exhibits can show an agent's pane (D41). Only on change. */
+  let panesSaid = '';
+  const reportPanes = (items) => {
+    const panes = items.map((t) => ({ pane: t.pane, title: t.title || '', pids: Array.isArray(t.pids) ? t.pids : [] }));
+    const said = JSON.stringify(panes);
+    if (said === panesSaid) return;
+    panesSaid = said;
+    post('/api/workbench/panes', { panes }).catch(() => { panesSaid = ''; });
+  };
   window.addEventListener('message', (e) => {
     const m = e.data;
     if (e.source !== window.parent || !m || m.arteffectHost !== 1) return;
     if (m.type === 'terminals') {
       state.terms = Array.isArray(m.items) ? m.items : [];
+      reportPanes(state.terms);
       state.splits = Array.isArray(m.splits) ? m.splits.filter((v) => v && Array.isArray(v.members)) : [];
       state.alone = typeof m.alone === 'string' ? m.alone : null;
       state.current = state.alone && state.alone[0] === 'e' ? state.alone.slice(1) : null;

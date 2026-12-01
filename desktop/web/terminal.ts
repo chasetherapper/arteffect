@@ -41,6 +41,8 @@ interface Live {
   cwd?: string | null;
   /** The git repo its folder is in (the sidebar groups it there). */
   repo?: string | null;
+  /** Every process in it while something other than the shell runs (D41): the viewer matches its agent sessions to panes by these. */
+  pids?: number[];
 }
 
 // Keyed by session dir once known (pane ids are per daemon; a scratch daemon mustn't
@@ -149,7 +151,7 @@ function tellSidebar() {
     commit();
     const items = live.map((l) => {
       const p = terms().find((x) => x.pane === l.pane);
-      return { pane: l.pane, title: p?.title || l.title, cwd: l.cwd ?? null, repo: l.repo ?? null, agent: l.agent ?? null };
+      return { pane: l.pane, title: p?.title || l.title, cwd: l.cwd ?? null, repo: l.repo ?? null, agent: l.agent ?? null, pids: l.pids ?? [] };
     });
     const members = (s: SplitView) =>
       leaves(s.root).map((x, i) => ({ ...(typeof x === 'number' ? { term: x } : { exhibit: x.exhibit }), active: s.id === cur ? onScreen()[i] === L.active : i === s.active }));
@@ -174,6 +176,9 @@ window.addEventListener('message', (e) => {
   // the sidebar ("In the app", D38). The line is what an external terminal would run.
   else if (m.type === 'launch' && typeof m.command === 'string' && m.command.trim())
     newTerminal(typeof m.cwd === 'string' && m.cwd ? m.cwd : undefined, m.command);
+  // An exhibit's agents menu (D34, D41): Show session and End shell for an agent in one of our panes.
+  else if (m.type === 'showpane' && Number.isInteger(m.pane) && live.some((l) => l.pane === m.pane)) void showTerminal(m.pane);
+  else if (m.type === 'endpane' && Number.isInteger(m.pane) && live.some((l) => l.pane === m.pane)) void endShell(m.pane);
   else if (e.source === settingsFrame.contentWindow && m.type === 'ready')
     settingsFrame.contentWindow!.postMessage({ arteffectHost: 1, type: 'termKeys', actions: defaultKeys() }, sidebarOrigin);
   else if (e.source === settingsFrame.contentWindow && m.type === 'closesettings') closeSettings();

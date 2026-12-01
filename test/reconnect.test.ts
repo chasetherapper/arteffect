@@ -346,6 +346,13 @@ describe('viewer', () => {
       r = await (await fetch(`${viewer.url}/api/exhibits/${id}/agents`)).json();
       expect(r.agents).toEqual([expect.objectContaining({ name: 'Claude Code', state: 'listening' })]);
       expect(r.last).toBeUndefined();
+      expect(r.agents[0].place.pane).toBeUndefined();
+      // The workbench says this process runs in its pane 7 (D41): the session is shown there.
+      expect((await post('/api/workbench/panes', { panes: 'x' })).status).toBe(400);
+      expect((await post('/api/workbench/panes', { panes: [{ pane: 3, title: 'fish', pids: [] }, { pane: 7, title: 'claude', pids: [1, process.pid] }] })).status).toBe(200);
+      r = await (await fetch(`${viewer.url}/api/exhibits/${id}/agents`)).json();
+      expect(r.agents[0].place).toMatchObject({ pane: 7, paneTitle: 'claude' });
+      await post('/api/workbench/panes', { panes: [] });
       p.stop();
       stop();
       expect(liveWaiters(home.dir)).toEqual([]);
