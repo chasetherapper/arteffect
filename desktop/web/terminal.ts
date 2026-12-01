@@ -15,8 +15,8 @@
 // localStorage as split trees of daemon pane ids and exhibit ids; on open, shells still
 // alive are reattached. Ctrl+Shift+W ends a pane's shell; closing the window only detaches.
 import { invoke } from '@tauri-apps/api/core';
-import { Pane, DEFAULT_FONT_SIZE } from './term/pane.js';
-import { binding, type Action } from './term/keys.js';
+import { Pane, DEFAULT_FONT_SIZE, DEFAULT_PREFS, fontFamily, isDark, setPrefs, type Prefs } from './term/pane.js';
+import { binding, defaultKeys, setKeys, type Action } from './term/keys.js';
 import { clampRatio, leaf, leaves, mapLeaves, neighbor, parse, remove, splitAt, type Dir, type Node, type Rect, type Saved as SavedLeaf } from './term/layout.js';
 import { dedupe, firstWins, keyOf, pair, parseKey, prune, type SplitView } from './term/views.js';
 import { runBench } from './term/bench.js';
@@ -50,8 +50,14 @@ let layoutKey = 'arteffect.terminal.layout.v1';
 const FIRST_EXHIBIT_RATIO = 0.65;
 const FONT_KEY = 'arteffect.terminal.fontSize';
 const SIDEBAR_KEY = 'arteffect.terminal.sidebar';
+/** The last terminal settings the viewer sent (settings.json terminal), for the next start. */
+const SETTINGS_KEY = 'arteffect.terminal.settings';
 const panesEl = document.getElementById('panes')!;
 const sidebar = document.getElementById('sidebar') as HTMLIFrameElement;
+/** Settings over the whole window (the viewer's ?embed=settings, D37). */
+const settingsFrame = document.getElementById('settings') as HTMLIFrameElement;
+/** The viewer's address for an exhibit pane (?embed=1), once known. */
+let viewerUrl = '';
 
 declare global {
   interface Window {
@@ -64,7 +70,17 @@ window.arteffectOpenExhibit = (id) => openExhibit(id, true);
 window.showError = (msg) => {
   for (const p of onScreen()) if (p.kind === 'exhibit') p.fail(`Couldn't start the viewer: ${msg}`);
 };
-let fontSize = loadNumber(FONT_KEY) ?? DEFAULT_FONT_SIZE;
+/** settings.json's terminal section (D37), as the viewer last sent it. */
+interface TermSettings extends Prefs {
+  fontSize: number;
+  keys: Record<string, string>;
+}
+let settings: TermSettings = { ...DEFAULT_PREFS, fontSize: DEFAULT_FONT_SIZE, keys: {}, ...loadJson(SETTINGS_KEY) };
+setPrefs(settings);
+setKeys(settings.keys);
+document.documentElement.dataset.theme = isDark() ? 'dark' : 'light';
+/** The size on screen: the settings' size until Ctrl+= or Ctrl+- (kept for the window). */
+let fontSize = loadNumber(FONT_KEY) ?? settings.fontSize;
 /** Every live shell in the daemon, in the order it lists them (the sidebar's order). */
 let live: Live[] = [];
 /** The terminal pane last focused: where a shell clicked in the sidebar shows. */
@@ -72,7 +88,7 @@ let lastTerm: Pane | null = null;
 
 // Measure the grid with the real font: if it arrives after a terminal opens, the cell size
 // is wrong until the next resize. Local fonts load fast; don't wait long for a missing one.
-await Promise.race([document.fonts.load(`${fontSize}px Hack`), new Promise((r) => setTimeout(r, 500))]).catch(() => {});
+await Promise.race([document.fonts.load(`${fontSize}px ${fontFamily()}`), new Promise((r) => setTimeout(r, 500))]).catch(() => {});
 
 const hooks = {
   key: (e: KeyboardEvent) => {
@@ -148,6 +164,33 @@ function tellSidebar() {
   }, 30);
 }
 
+// Terminal settings, from whichever viewer saved them or the sidebar as it loads (D37).
+window.addEventListener('message', (e) => {
+  const m = e.data;
+  if (!m || m.arteffectEmbed !== 1 || !sidebarOrigin || e.origin !== sidebarOrigin) return;
+  if (m.type === 'termSettings' && m.terminal && typeof m.terminal === 'object') applySettings(m.terminal);
+  else if (m.type === 'settings') openSettings(typeof m.page === 'string' ? m.page : null);
+  else if (e.source === settingsFrame.contentWindow && m.type === 'ready')
+    settingsFrame.contentWindow!.postMessage({ arteffectHost: 1, type: 'termKeys', actions: defaultKeys() }, sidebarOrigin);
+  else if (e.source === settingsFrame.contentWindow && m.type === 'closesettings') closeSettings();
+});
+
+function openSettings(page: string | null) {
+  if (!viewerUrl) return;
+  const u = new URL(viewerUrl);
+  u.searchParams.set('embed', 'settings');
+  if (page) u.searchParams.set('page', page);
+  settingsFrame.src = u.toString();
+  settingsFrame.hidden = false;
+  settingsFrame.focus();
+}
+
+function closeSettings() {
+  settingsFrame.hidden = true;
+  settingsFrame.src = 'about:blank';
+  (L.active ?? termNow())?.focus();
+}
+
 window.addEventListener('message', (e) => {
   const m = e.data;
   if (!m || m.arteffectEmbed !== 1 || e.origin !== sidebarOrigin || e.source !== sidebar.contentWindow) return;
@@ -164,6 +207,35 @@ window.addEventListener('message', (e) => {
   else if (m.type === 'newterm') newTerminal(typeof m.cwd === 'string' && m.cwd ? m.cwd : undefined);
   else if (m.type === 'splitop' && typeof m.op === 'string') void splitOp(Number(m.split), m.op, Number.isInteger(m.at) ? m.at : undefined);
   else if (m.type === 'key') runKey({ key: String(m.key), code: String(m.code), ctrlKey: !!m.ctrlKey, shiftKey: !!m.shiftKey, altKey: !!m.altKey, metaKey: !!m.metaKey });
+});
+
+/** Draw every terminal with new settings. A new font size replaces the one Ctrl+= set. */
+function applySettings(t: Partial<TermSettings>) {
+  const next: TermSettings = { ...settings, ...t, keys: t.keys && typeof t.keys === 'object' ? t.keys : settings.keys };
+  const said = JSON.stringify(next);
+  if (said === JSON.stringify(settings)) return;
+  if (next.fontSize !== settings.fontSize) {
+    fontSize = next.fontSize;
+    try {
+      localStorage.removeItem(FONT_KEY);
+    } catch {}
+  }
+  settings = next;
+  try {
+    localStorage.setItem(SETTINGS_KEY, said);
+  } catch {}
+  setPrefs(settings);
+  const bad = setKeys(settings.keys);
+  if (bad.length) console.warn('terminal.keys: keys not understood:', bad.join('; '));
+  restyle();
+}
+
+function restyle() {
+  document.documentElement.dataset.theme = isDark() ? 'dark' : 'light';
+  for (const p of terms()) p.configure(fontSize);
+}
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
+  if (settings.theme === 'system') restyle();
 });
 
 function toggleSidebar(on = document.body.classList.contains('no-sidebar')) {
@@ -692,9 +764,10 @@ function run(a: Action) {
         .catch((e) => console.error(e));
       return;
     case 'font':
-      fontSize = a.delta === null ? DEFAULT_FONT_SIZE : Math.min(40, Math.max(8, fontSize + a.delta));
+      fontSize = a.delta === null ? settings.fontSize : Math.min(40, Math.max(8, fontSize + a.delta));
       try {
-        localStorage.setItem(FONT_KEY, String(fontSize));
+        if (a.delta === null) localStorage.removeItem(FONT_KEY);
+        else localStorage.setItem(FONT_KEY, String(fontSize));
       } catch {}
       for (const p of terms()) p.setFontSize(fontSize);
       return;
@@ -780,6 +853,15 @@ function restore(saved: Saved | null): { split: number } | { alone: SavedLeaf } 
   return null;
 }
 
+function loadJson(key: string): object {
+  try {
+    const v = JSON.parse(localStorage.getItem(key) ?? '{}');
+    return v && typeof v === 'object' ? v : {};
+  } catch {
+    return {};
+  }
+}
+
 function loadNumber(key: string): number | null {
   try {
     const n = Number(localStorage.getItem(key));
@@ -806,6 +888,7 @@ async function main() {
   else newTerminal();
   if (v.open) openExhibit(v.open, true);
   if (v.url) {
+    viewerUrl = v.url;
     const url = v.url.replace('embed=1', 'embed=list');
     sidebarOrigin = new URL(url).origin;
     sidebar.src = url;

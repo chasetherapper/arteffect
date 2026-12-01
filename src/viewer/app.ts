@@ -964,6 +964,8 @@ export const APP_HTML = /* html */ `<!doctype html>
   body.overlay.h #top { padding-left: 84px; }
 
   /* settings: a page per topic, nav on the left */
+  html:has(body.setonly), body.setonly { background: transparent; }
+  body.setonly > :not(#modal) { display: none !important; }
   .modal-bg { position: fixed; inset: 0; background: rgb(0 0 0 / 28%); display: flex; align-items: center; justify-content: center; padding: 16px; z-index: 50; }
   .set-dlg { --set-nav: #f5f7fa; --set-card: #f9fafc; --set-exp: #7a5af5; --set-exp-soft: #f1edfe; --set-warn: #b45309; position: relative; display: flex; width: clamp(780px, 72vw, 1040px); max-width: 100%; height: clamp(580px, 80vh, 760px); max-height: calc(100vh - 32px); background: var(--panel); border-radius: 16px; font-size: 14px; box-shadow: var(--pop); overflow: hidden; animation: set-in 160ms var(--fade); }
   @keyframes set-in { from { opacity: 0; transform: scale(.985); } }
@@ -1270,6 +1272,9 @@ const OVERLAY = APP && QS.get('chrome') === 'overlay';
 // click asks the app to show that exhibit or terminal. Both pass on the app's layout keys.
 const EMBED = APP && QS.get('embed') === '1';
 const LIST = APP && QS.get('embed') === 'list';
+// ?embed=settings: Settings over the whole workbench window (D37), opened by the sidebar or a
+// pane, which are too small for it. Closing it tells the app to take it away.
+const SETTINGS = APP && QS.get('embed') === 'settings';
 /** Per-viewer preferences, kept in this browser (or the app's webview). */
 const prefs = { tabs: APP ? 'horizontal' : 'vertical', open: [] };
 try { Object.assign(prefs, JSON.parse(localStorage.getItem('arteffect.prefs') || '{}')); } catch {}
@@ -1296,12 +1301,13 @@ function savePrefs() {
 }
 const horizontal = () => EMBED || (!LIST && prefs.tabs === 'horizontal');
 /** To the app around an embedded viewer. */
-function toHost(m) { if ((EMBED || LIST) && window.parent !== window) window.parent.postMessage(Object.assign({ arteffectEmbed: 1 }, m), '*'); }
+function toHost(m) { if ((EMBED || LIST || SETTINGS) && window.parent !== window) window.parent.postMessage(Object.assign({ arteffectEmbed: 1 }, m), '*'); }
 function applyLayout() {
   document.body.classList.toggle('h', horizontal());
   document.body.classList.toggle('overlay', OVERLAY);
   document.body.classList.toggle('embed', EMBED);
   document.body.classList.toggle('sidelist', LIST);
+  document.body.classList.toggle('setonly', SETTINGS);
 }
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const short = (v) => (v || '').slice(0, 7);
@@ -1980,6 +1986,17 @@ function paintMe() {
   $('#meBtn').hidden = !n;
 }
 
+// Settings over the workbench: the app sends its terminal shortcuts once this page is ready.
+if (SETTINGS) {
+  window.addEventListener('message', (e) => {
+    const m = e.data;
+    if (e.source !== window.parent || !m || m.arteffectHost !== 1) return;
+    if (m.type === 'termKeys' && Array.isArray(m.actions)) {
+      set.termKeys = m.actions.filter((a) => a && typeof a.name === 'string' && typeof a.label === 'string' && typeof a.keys === 'string');
+      setPaint('terminal');
+    }
+  });
+}
 if (LIST) {
   const top = $('[data-newterm-top]');
   top.onclick = () => toHost({ type: 'newterm', cwd: null });
@@ -2638,6 +2655,7 @@ const SET_ICON = {
   general: SV('<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-2.7 1.1V21a2 2 0 1 1-4 0v-.1a1.6 1.6 0 0 0-2.7-1.1l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.6 1.6 0 0 0-1.1-2.7H3a2 2 0 1 1 0-4h.1a1.6 1.6 0 0 0 1.1-2.7l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.6 1.6 0 0 0 2.7-1.1V3a2 2 0 1 1 4 0v.1a1.6 1.6 0 0 0 2.7 1.1l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.6 1.6 0 0 0 1.1 2.7H21a2 2 0 1 1 0 4h-.1a1.6 1.6 0 0 0-1.5 1z"/>'),
   agents: SV('<circle cx="9" cy="9" r="3.2"/><path d="M3.5 19c.8-3 3-4.6 5.5-4.6s4.7 1.6 5.5 4.6"/><path d="M16 6.2a3 3 0 0 1 0 5.6M17.5 14.6c1.6.6 2.6 2 3 4.4"/>'),
   exhibits: SV('<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>'),
+  terminal: SV('<rect x="3" y="4.5" width="18" height="15" rx="2"/><path d="M7 9.5l3 2.5-3 2.5M12.5 15h4.5"/>'),
   notify: SV('<path d="M6 16V11a6 6 0 1 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/>'),
   health: SV('<path d="M3 12h4l2.5-6 5 12 2.5-6h4"/>'),
   share: SV('<rect x="2.5" y="5" width="12" height="9" rx="1.6"/><path d="M5.5 17.5h6"/><rect x="16.5" y="8" width="5" height="10.5" rx="1.3"/><path d="M14.5 9.5h2"/>'),
@@ -2649,11 +2667,11 @@ const SET_ICON = {
   light: SV('<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>', 13),
   dark: SV('<path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/>', 13),
 };
-const SET_PAGES = [['general', 'General', 'How the viewer looks.'], ['agents', 'Agents', 'Who arteffect works with, and how it starts them when a comment wakes one or you reconnect.'], ['exhibits', 'Exhibits', 'Where exhibits are saved and found.'], ['share', 'Sharing', 'Open this viewer on your phone or another computer, over Tailscale.'], ['notify', 'Notifications', 'While the window is in the background.'], ['health', 'Health', 'Checks that your agents can reach arteffect. Same as arteffect doctor.'], ['labs', 'Experimental', 'Early features. Try them, and they may change or go away.']];
+const SET_PAGES = [['general', 'General', 'How the viewer looks.'], ...(APP ? [['terminal', 'Terminal', 'The app’s terminals: text, colors, cursor and keyboard shortcuts.']] : []), ['agents', 'Agents', 'Who arteffect works with, and how it starts them when a comment wakes one or you reconnect.'], ['exhibits', 'Exhibits', 'Where exhibits are saved and found.'], ['share', 'Sharing', 'Open this viewer on your phone or another computer, over Tailscale.'], ['notify', 'Notifications', 'While the window is in the background.'], ['health', 'Health', 'Checks that your agents can reach arteffect. Same as arteffect doctor.'], ['labs', 'Experimental', 'Early features. Try them, and they may change or go away.']];
 const SET_STAGE = { new: ['New', 'new'], experimental: ['Experimental', ''], beta: ['Beta', 'beta'], graduating: ['Graduating', 'grad'] };
 // What the health check looks at, for the all-clear list (src/health.ts).
 const SET_CHECKS = [['Agent hooks and MCP', 'Each connected agent has arteffect’s tools and hooks'], ['OpenCode plugin', 'Loads in OpenCode’s latest session'], ['arteffect build', 'Hooks call a build that starts and is up to date'], ['Comment leases', 'No comment stuck with an agent that went away']];
-const set = { page: 'general', q: '', ag: null, cfg: null, setup: null, busy: null, ts: null, edit: null, pf: null, pfAdd: false };
+const set = { page: 'general', q: '', ag: null, cfg: null, setup: null, busy: null, ts: null, edit: null, pf: null, pfAdd: false, termKeys: null };
 
 // Theme: System follows the computer; Light or Dark pins the viewer (not the exhibits).
 function applyTheme() {
@@ -2823,6 +2841,43 @@ function setPageNotify() {
   return setGroup('', sw('replies', 'When an agent replies to a comment', '') + sw('exhibits', 'When an agent makes a new exhibit', 'Opens it when you come back') + sw('badge', 'Show a count on the dock icon', 'Clears when you focus the window'));
 }
 
+/** The app's terminals (settings.json terminal, D37). The shortcuts come from the app
+ * (set.termKeys: each action's name, label and default keys), when Settings is open over it. */
+function setPageTerminal() {
+  const t = appSettings && appSettings.terminal;
+  if (!t) return setGroup('', setRow('Terminals are in the desktop app', ''));
+  const inp = (key, v, extra, label) => '<input class="set-pinp" data-tset="' + key + '" value="' + esc(String(v)) + '" aria-label="' + label + '" spellcheck="false" autocomplete="off" ' + extra + '>';
+  const keys = set.termKeys;
+  const keyRows = keys
+    ? keys.map((a) => {
+        const own = Object.prototype.hasOwnProperty.call(t.keys, a.name);
+        const v = own ? t.keys[a.name] : a.keys;
+        return setRow(esc(a.label), own ? 'Default: ' + esc(a.keys || 'none') : '',
+          inp('', v, 'data-tkey="' + esc(a.name) + '" placeholder="Unbound" style="width:170px"', esc(a.label) + ' keys') +
+          (own ? setBtn('data-tkeyreset="' + esc(a.name) + '"', 'Default') : ''));
+      }).join('')
+    : setRow('Change a shortcut', 'Open Settings from the terminal window to list them here');
+  return setGroup('Text',
+      setRow('Font', 'Tried first; Hack and symbol fonts fill in', inp('fontFamily', t.fontFamily, 'placeholder="Hack" style="width:170px"', 'Font')) +
+      setRow('Size', 'Ctrl+= and Ctrl+- change it for the window', inp('fontSize', t.fontSize, 'type="number" min="8" max="40" step="1" style="width:70px"', 'Size')) +
+      setRow('Line spacing', 'Row height, as a multiple of the font’s', inp('lineHeight', t.lineHeight, 'type="number" min="1" max="2" step="0.01" style="width:70px"', 'Line spacing'))) +
+    setGroup('Look',
+      setRow('Colors', '', setSeg('tsettheme', [['system', SET_ICON.system + 'System'], ['light', SET_ICON.light + 'Light'], ['dark', SET_ICON.dark + 'Dark']], t.theme, 'Terminal colors')) +
+      setRow('Cursor', '', setSeg('tsetcursor', [['block', 'Block'], ['bar', 'Bar'], ['underline', 'Underline']], t.cursorStyle, 'Cursor')) +
+      setRow('Blinking cursor', '', setSwitch('data-tset="cursorBlink"', t.cursorBlink, 'Blinking cursor'))) +
+    (/Linux/.test(navigator.platform) ? setGroup('Selection', setRow('Copy on select', 'Selected text pastes with a middle click', setSwitch('data-tset="copyOnSelect"', t.copyOnSelect, 'Copy on select'))) : '') +
+    setGroup('Keyboard shortcuts', (keys ? setRow('', 'Keys like ctrl+shift+t, several separated by commas; empty to turn one off') : '') + keyRows);
+}
+
+/** Save terminal settings and pass them to the app's terminals. */
+async function saveTerm(patch) {
+  try {
+    appSettings = await post('/api/settings', { terminal: patch });
+    toHost({ type: 'termSettings', terminal: appSettings.terminal });
+  } catch (err) { toast('Could not save: ' + err.message); }
+  setPaint('terminal');
+}
+
 function setPageHealth() {
   const issues = health.issues || [];
   const bad = issues.map((i) => setRow('<span class="set-ic set-bad">' + SET_ICON.warn + '</span>' + esc(i.title), esc(i.detail || ''),
@@ -2895,9 +2950,11 @@ async function setPick(which) {
   if (which === 'home') await setSaveHome(r.path); else await setAddRoot(r.path);
 }
 
-const SET_BODY = { general: setPageGeneral, agents: setPageAgents, exhibits: setPageExhibits, share: setPageShare, notify: setPageNotify, health: setPageHealth, labs: setPageLabs };
+const SET_BODY = { general: setPageGeneral, terminal: setPageTerminal, agents: setPageAgents, exhibits: setPageExhibits, share: setPageShare, notify: setPageNotify, health: setPageHealth, labs: setPageLabs };
 
 async function openSettings(page) {
+  // In the workbench, Settings opens over the whole window (the host makes a SETTINGS frame).
+  if ((EMBED || LIST) && window.parent !== window) return toHost({ type: 'settings', page: page || null });
   if (page) set.page = page;
   const [as, ag, cfg, setup, ts, pf] = await Promise.all([
     APP && !appSettings ? api('/api/settings').catch(() => null) : Promise.resolve(appSettings),
@@ -3033,6 +3090,14 @@ async function setClick(e) {
     setPaint('agents');
     return;
   }
+  if (d.tsettheme || d.tsetcursor) {
+    await saveTerm(d.tsettheme ? { theme: d.tsettheme } : { cursorStyle: d.tsetcursor });
+    return;
+  }
+  if (d.tkeyreset) {
+    await saveTerm({ keys: { [d.tkeyreset]: null } });
+    return;
+  }
   if (d.settheme) {
     prefs.theme = d.settheme === 'system' ? undefined : d.settheme;
     savePrefs(); applyTheme(); setPaint('general');
@@ -3104,6 +3169,14 @@ async function setChange(e) {
   if (d.pfpick) {
     try { set.pf = await post('/api/profiles', { folder: d.pffolder, agent: d.pfpick, profile: t.value || null }); } catch (err) { toast('Could not save: ' + err.message); }
     setPaint('agents');
+  } else if (d.tkey) {
+    const a = (set.termKeys || []).find((x) => x.name === d.tkey);
+    const v = t.value.trim().toLowerCase();
+    await saveTerm({ keys: { [d.tkey]: a && v === a.keys ? null : v } });
+  } else if (d.tset) {
+    const k = d.tset;
+    const v = t.type === 'checkbox' ? t.checked : t.type === 'number' ? Number(t.value) : t.value;
+    await saveTerm({ [k]: v });
   } else if (d.notify) {
     const next = { notify: Object.assign({}, appSettings.notify, { [d.notify]: t.checked }) };
     try { appSettings = await post('/api/settings', next); } catch (err) { t.checked = !t.checked; toast('Could not save: ' + err.message); }
@@ -3219,7 +3292,7 @@ function wireAgentDefaults(bg, key, ag) {
   paint();
   api('/api/agent-models/' + encodeURIComponent(key)).then((r) => { models = (r && r.models) || []; version = r && typeof r.version === 'number' ? r.version : null; }, () => { models = []; }).then(() => { if (mBox.isConnected) paint(); });
 }
-function closeSettings() { $('#modal').innerHTML = ''; }
+function closeSettings() { $('#modal').innerHTML = ''; if (SETTINGS) toHost({ type: 'closesettings' }); }
 function relayout() {
   applyLayout();
   if (horizontal() && state.current && !prefs.open.includes(state.current)) { prefs.open.push(state.current); savePrefs(); }
@@ -6007,10 +6080,21 @@ ${ONBOARDING_JS}
 
 (async () => {
   applyLayout();
+  if (SETTINGS) {
+    toHost({ type: 'ready' });
+    await openSettings(QS.get('page') || undefined);
+    checkHealth().then(setNav).catch(() => {});
+    return;
+  }
   if (!EMBED && !LIST) await maybeOnboard();
   await loadList();
   await nxLoad();
-  if (LIST) { toHost({ type: 'ready' }); return connect(); }
+  if (LIST) {
+    toHost({ type: 'ready' });
+    // The app's terminals draw with settings.json's terminal settings (D37).
+    api('/api/settings').then((st) => { appSettings = st; toHost({ type: 'termSettings', terminal: st.terminal }); }).catch(() => {});
+    return connect();
+  }
   try { state.agents = (await api('/api/presence')).agents; } catch {}
   const h = readHash();
   // With tabs along the top, come back to the last open tab. A new pane asks what to show.

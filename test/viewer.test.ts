@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { readConfig } from '../src/config.js';
+import { DEFAULT_TERMINAL } from '../src/settings.js';
 import { Workspace } from '../src/workspace.js';
 import { editTable, startViewer, tableRows, type Viewer } from '../src/viewer/server.js';
 import { tempHome } from './helpers.js';
@@ -184,13 +185,13 @@ describe('viewer', () => {
 
   it('reads and saves app settings, ignoring unknown keys', async () => {
     const get = async () => (await fetch(`${viewer.url}/api/settings`)).json();
-    expect(await get()).toEqual({ notify: { replies: true, exhibits: true, badge: true } });
+    expect(await get()).toEqual({ notify: { replies: true, exhibits: true, badge: true }, terminal: DEFAULT_TERMINAL });
     const save = (body: unknown, headers: Record<string, string> = { 'x-arteffect': '1' }) =>
       fetch(`${viewer.url}/api/settings`, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(body) });
     expect((await save({ notify: { badge: false } }, {})).status).toBe(403);
     const res = await save({ notify: { badge: false, replies: 'no', sneaky: true }, other: 1 });
-    expect(await res.json()).toEqual({ notify: { replies: true, exhibits: true, badge: false } });
-    expect(await get()).toEqual({ notify: { replies: true, exhibits: true, badge: false } });
+    expect(await res.json()).toEqual({ notify: { replies: true, exhibits: true, badge: false }, terminal: DEFAULT_TERMINAL });
+    expect(await get()).toEqual({ notify: { replies: true, exhibits: true, badge: false }, terminal: DEFAULT_TERMINAL });
   });
 
   it('reads and saves the settings that used to be config-only, and experiments', async () => {

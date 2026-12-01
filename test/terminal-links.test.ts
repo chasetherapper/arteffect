@@ -49,3 +49,34 @@ describe('find keys', () => {
     expect(k('ArrowUp', { ctrlKey: true })).toBeNull();
   });
 });
+
+describe('configurable keys', () => {
+  it('parse key names into what a key press looks like', async () => {
+    const { parseChord } = await import('../desktop/web/term/keys.js');
+    expect(parseChord('Ctrl+Shift+T')).toBe('ctrl+shift+KeyT');
+    expect(parseChord('shift+ctrl+t')).toBe('ctrl+shift+KeyT');
+    expect(parseChord('cmd+alt+left')).toBe('alt+meta+ArrowLeft');
+    expect(parseChord('ctrl++')).toBe('ctrl+Equal');
+    expect(parseChord('f3')).toBe('F3');
+    expect(parseChord('ctrl+pagedown')).toBe('ctrl+PageDown');
+    expect(parseChord('hyper+t')).toBeNull();
+    expect(parseChord('ctrl+')).toBeNull();
+  });
+
+  it('override and unbind actions, and report what they could not read', async () => {
+    const { binding, setKeys } = await import('../desktop/web/term/keys.js');
+    const k = (code: string, mods: Partial<Record<'ctrlKey' | 'shiftKey' | 'altKey' | 'metaKey', boolean>> = {}) =>
+      binding({ code, ctrlKey: false, shiftKey: false, altKey: false, metaKey: false, ...mods });
+    try {
+      expect(setKeys({ newTab: 'ctrl+alt+n, ctrl+shift+n', find: '', copy: 'hyper+c' })).toEqual(['copy: hyper+c']);
+      expect(k('KeyN', { ctrlKey: true, altKey: true })).toEqual({ do: 'newTab' });
+      expect(k('KeyN', { ctrlKey: true, shiftKey: true })).toEqual({ do: 'newTab' });
+      expect(k('KeyT', { ctrlKey: true, shiftKey: true })).toBeNull();
+      expect(k('KeyF', { ctrlKey: true, shiftKey: true })).toBeNull();
+      expect(k('KeyW', { ctrlKey: true, shiftKey: true })).toEqual({ do: 'closePane' });
+    } finally {
+      setKeys();
+    }
+    expect(k('KeyT', { ctrlKey: true, shiftKey: true })).toEqual({ do: 'newTab' });
+  });
+});

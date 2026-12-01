@@ -23,17 +23,39 @@ export interface PaneHooks {
 // (Hack ≈ 1.16em), so 1.17 lands on the same rows. The Nerd Font symbols are Doom's icons.
 export const FONT_FAMILY = 'Hack, "Symbols Nerd Font Mono", "Maple Mono NF CN", "DejaVu Sans Mono", "Noto Sans CJK SC", "Noto Color Emoji", monospace';
 export const DEFAULT_FONT_SIZE = 15;
-const LINE_HEIGHT = 1.17;
 
-const dark = matchMedia('(prefers-color-scheme: dark)').matches;
-const THEME = dark
-  ? { background: '#141413', foreground: '#ececea' }
-  : { background: '#fbfbfa', foreground: '#1f1f1e', cursor: '#1f1f1e', selectionBackground: '#c9cdf5' };
+/** The terminal settings a pane draws with (settings.json terminal, D37; the font size is
+ * the page's, as Ctrl+= changes it). */
+export interface Prefs {
+  /** Tried before the default fonts; empty for those alone. */
+  fontFamily: string;
+  lineHeight: number;
+  theme: 'system' | 'light' | 'dark';
+  cursorStyle: 'block' | 'bar' | 'underline';
+  cursorBlink: boolean;
+  copyOnSelect: boolean;
+}
+export const DEFAULT_PREFS: Prefs = { fontFamily: '', lineHeight: 1.17, theme: 'system', cursorStyle: 'block', cursorBlink: true, copyOnSelect: true };
+let prefs: Prefs = DEFAULT_PREFS;
+const systemDark = matchMedia('(prefers-color-scheme: dark)');
+
+/** Every pane draws with these from now on; call configure() on the open ones. */
+export function setPrefs(p: Prefs) {
+  prefs = p;
+}
+export const isDark = () => prefs.theme === 'dark' || (prefs.theme === 'system' && systemDark.matches);
+export const fontFamily = () => (prefs.fontFamily ? `${prefs.fontFamily}, ${FONT_FAMILY}` : FONT_FAMILY);
+
+const theme = () =>
+  isDark()
+    ? { background: '#141413', foreground: '#ececea', cursor: '#ececea', cursorAccent: '#141413', selectionBackground: '#3b3f6b' }
+    : { background: '#fbfbfa', foreground: '#1f1f1e', cursor: '#1f1f1e', cursorAccent: '#fbfbfa', selectionBackground: '#c9cdf5' };
 
 // Search matches (#RRGGBB only): every match, and the one the find bar is on.
-const MATCHES: ISearchOptions['decorations'] = dark
-  ? { matchBackground: '#4d3f12', activeMatchBackground: '#a3730a', matchOverviewRuler: '#a3730a', activeMatchColorOverviewRuler: '#f0b429' }
-  : { matchBackground: '#fbe7a1', activeMatchBackground: '#f0b429', matchOverviewRuler: '#d69e2e', activeMatchColorOverviewRuler: '#b7791f' };
+const matches = (): ISearchOptions['decorations'] =>
+  isDark()
+    ? { matchBackground: '#4d3f12', activeMatchBackground: '#a3730a', matchOverviewRuler: '#a3730a', activeMatchColorOverviewRuler: '#f0b429' }
+    : { matchBackground: '#fbe7a1', activeMatchBackground: '#f0b429', matchOverviewRuler: '#d69e2e', activeMatchColorOverviewRuler: '#b7791f' };
 
 const mac = /Mac/.test(navigator.platform);
 /** Links open on Ctrl+click (⌘-click on macOS), as in tty7; a plain click selects. */
@@ -98,12 +120,13 @@ export class Pane {
     this.el.append(host);
     this.term = new Terminal({
       allowProposedApi: true,
-      cursorBlink: true,
-      fontFamily: FONT_FAMILY,
+      cursorBlink: prefs.cursorBlink,
+      cursorStyle: prefs.cursorStyle,
+      fontFamily: fontFamily(),
       fontSize,
-      lineHeight: LINE_HEIGHT,
+      lineHeight: prefs.lineHeight,
       scrollback: 10000,
-      theme: THEME,
+      theme: theme(),
       // OSC 8 hyperlinks (ls --hyperlink, gcc, delta): open as the plain ones do.
       linkHandler: {
         activate: (e, text) => this.openLink(e, text),
@@ -255,7 +278,7 @@ export class Pane {
       clearTimeout(timer);
       timer = window.setTimeout(() => {
         const text = this.term.getSelection();
-        if (text) invoke('term_primary_set', { text }).catch(() => {});
+        if (text && prefs.copyOnSelect) invoke('term_primary_set', { text }).catch(() => {});
       }, 120);
     });
     const ours = (e: MouseEvent) => e.button === 1 && (this.term.modes.mouseTrackingMode === 'none' || e.shiftKey);
@@ -427,7 +450,7 @@ export class Pane {
       this.find.count.textContent = '';
       return;
     }
-    const opts: ISearchOptions = { caseSensitive: caseSensitive(q), incremental: typed, decorations: MATCHES };
+    const opts: ISearchOptions = { caseSensitive: caseSensitive(q), incremental: typed, decorations: matches() };
     const found = way < 0 ? this.search.findPrevious(q, opts) : this.search.findNext(q, opts);
     if (!found) this.find.count.textContent = 'No results';
   }
@@ -457,6 +480,18 @@ export class Pane {
 
   setFontSize(px: number) {
     this.term.options.fontSize = px;
+    this.refit();
+  }
+
+  /** Draw with the current settings (setPrefs) and `fontSize`. */
+  configure(fontSize: number) {
+    const o = this.term.options;
+    o.fontFamily = fontFamily();
+    o.fontSize = fontSize;
+    o.lineHeight = prefs.lineHeight;
+    o.cursorStyle = prefs.cursorStyle;
+    o.cursorBlink = prefs.cursorBlink;
+    o.theme = theme();
     this.refit();
   }
 

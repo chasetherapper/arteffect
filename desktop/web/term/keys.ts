@@ -1,6 +1,7 @@
 // Keybindings: tty7's Linux/Windows defaults (src/ui/keymap.rs at 5cc39fd), so muscle
 // memory carries over; on macOS, ⌘ takes Ctrl's place as tty7's "secondary" does.
-// Configurable bindings come with M1 settings.
+// Each action has a name; settings.json's terminal.keys can rebind any of them (D37):
+// "newTab": "ctrl+t", several keys separated by commas, or "" to unbind it.
 
 export type Action =
   | { do: 'newTab' }
@@ -28,69 +29,107 @@ export type Action =
   /** Show or hide the sidebar (D29). */
   | { do: 'sidebar' };
 
-const mac = /Mac/.test(navigator.platform);
+const mac = typeof navigator !== 'undefined' && /Mac/.test(navigator.platform);
 
-export function binding(e: Pick<KeyboardEvent, 'code' | 'ctrlKey' | 'shiftKey' | 'altKey' | 'metaKey'>): Action | null {
-  const sec = mac ? e.metaKey : e.ctrlKey; // tty7's "secondary"
-  const { shiftKey: shift, altKey: alt, code } = e;
-  const only = (s: boolean, sh: boolean, al: boolean) => sec === s && shift === sh && alt === al && (mac ? !e.ctrlKey : !e.metaKey);
-
-  if (mac) {
-    if (only(true, false, false) && code === 'KeyT') return { do: 'newTab' };
-    if (only(true, false, false) && code === 'KeyW') return { do: 'closePane' };
-    if (only(true, false, false) && code === 'KeyD') return { do: 'split', dir: 'row' };
-    if (only(true, true, false) && code === 'KeyD') return { do: 'split', dir: 'column' };
-    if (only(true, false, false) && code === 'KeyE') return { do: 'toggleExhibits' };
-    if (only(true, true, false) && code === 'KeyE') return { do: 'exhibit', dir: 'row' };
-    if (only(true, false, false) && code === 'BracketRight') return { do: 'cyclePane', delta: 1 };
-    if (only(true, false, false) && code === 'BracketLeft') return { do: 'cyclePane', delta: -1 };
-    if (only(true, true, false) && code === 'BracketRight') return { do: 'tab', delta: 1 };
-    if (only(true, true, false) && code === 'BracketLeft') return { do: 'tab', delta: -1 };
-    if (only(true, false, true) && code.startsWith('Arrow')) return { do: 'focus', way: arrow(code) };
-    if (only(true, false, false) && /^Digit[1-9]$/.test(code)) return { do: 'tabAt', index: Number(code[5]) - 1 };
-    if (only(true, false, false) && code === 'KeyC') return { do: 'copy' };
-    if (only(true, false, false) && code === 'KeyV') return { do: 'paste' };
-    if (only(true, false, false) && code === 'KeyF') return { do: 'find' };
-    if (only(true, false, false) && code === 'KeyG') return { do: 'findAgain', way: -1 };
-    if (only(true, true, false) && code === 'KeyG') return { do: 'findAgain', way: 1 };
-    if (only(true, false, false) && code === 'ArrowUp') return { do: 'prompt', way: -1 };
-    if (only(true, false, false) && code === 'ArrowDown') return { do: 'prompt', way: 1 };
-  } else {
-    if (only(true, true, false) && code === 'KeyT') return { do: 'newTab' };
-    if (only(true, true, false) && code === 'KeyW') return { do: 'closePane' };
-    if (only(true, true, false) && code === 'KeyD') return { do: 'split', dir: 'row' };
-    if (only(true, true, true) && code === 'KeyD') return { do: 'split', dir: 'column' };
-    // tty7's side-panel toggle; here it hides and shows the tab's exhibit panes (D28). With
-    // Alt, another exhibit pane beside this one.
-    if (only(true, true, false) && code === 'KeyE') return { do: 'toggleExhibits' };
-    if (only(true, true, true) && code === 'KeyE') return { do: 'exhibit', dir: 'row' };
-    if (only(true, true, false) && code === 'BracketRight') return { do: 'cyclePane', delta: 1 };
-    if (only(true, true, false) && code === 'BracketLeft') return { do: 'cyclePane', delta: -1 };
-    if (only(true, false, false) && code === 'PageDown') return { do: 'tab', delta: 1 };
-    if (only(true, false, false) && code === 'PageUp') return { do: 'tab', delta: -1 };
-    if (only(false, false, true) && code.startsWith('Arrow')) return { do: 'focus', way: arrow(code) };
-    if (only(false, false, true) && /^Digit[1-9]$/.test(code)) return { do: 'tabAt', index: Number(code[5]) - 1 };
-    if (only(true, true, false) && code === 'KeyC') return { do: 'copy' };
-    if (only(true, true, false) && code === 'KeyV') return { do: 'paste' };
-    if (only(true, true, false) && code === 'KeyF') return { do: 'find' };
-    if (only(false, false, false) && code === 'F3') return { do: 'findAgain', way: -1 };
-    if (only(false, true, false) && code === 'F3') return { do: 'findAgain', way: 1 };
-    if (only(true, true, false) && code === 'ArrowUp') return { do: 'prompt', way: -1 };
-    if (only(true, true, false) && code === 'ArrowDown') return { do: 'prompt', way: 1 };
-  }
-  // Same on every platform.
-  if (e.ctrlKey && !e.metaKey && !alt && code === 'Tab') return { do: 'tab', delta: shift ? -1 : 1 };
-  if (only(true, true, false) && code === 'Enter') return { do: 'maximize' };
-  if (only(true, false, false) && code === 'Equal') return { do: 'font', delta: 1 };
-  if (only(true, true, false) && code === 'Equal') return { do: 'font', delta: 1 }; // Ctrl++ on US layouts
-  if (only(true, false, false) && code === 'Minus') return { do: 'font', delta: -1 };
-  if (only(true, false, false) && code === 'Digit0') return { do: 'font', delta: null };
-  if (only(true, true, false) && code === 'KeyB') return { do: 'sidebar' };
+/** Every action by name, what it does, and its keys on Linux/Windows and on macOS. */
+export const ACTIONS: { name: string; label: string; action: Action; keys: string; mac: string }[] = [
+  { name: 'newTab', label: 'New terminal', action: { do: 'newTab' }, keys: 'ctrl+shift+t', mac: 'cmd+t' },
+  { name: 'closePane', label: 'End the pane’s shell', action: { do: 'closePane' }, keys: 'ctrl+shift+w', mac: 'cmd+w' },
+  { name: 'splitRight', label: 'Split right', action: { do: 'split', dir: 'row' }, keys: 'ctrl+shift+d', mac: 'cmd+d' },
+  { name: 'splitDown', label: 'Split down', action: { do: 'split', dir: 'column' }, keys: 'ctrl+alt+shift+d', mac: 'cmd+shift+d' },
+  // tty7's side-panel toggle; here it hides and shows the exhibit panes (D28).
+  { name: 'toggleExhibits', label: 'Hide or show exhibit panes', action: { do: 'toggleExhibits' }, keys: 'ctrl+shift+e', mac: 'cmd+e' },
+  { name: 'exhibitRight', label: 'Exhibit pane beside this one', action: { do: 'exhibit', dir: 'row' }, keys: 'ctrl+alt+shift+e', mac: 'cmd+shift+e' },
+  { name: 'nextPane', label: 'Next pane', action: { do: 'cyclePane', delta: 1 }, keys: 'ctrl+shift+]', mac: 'cmd+]' },
+  { name: 'prevPane', label: 'Previous pane', action: { do: 'cyclePane', delta: -1 }, keys: 'ctrl+shift+[', mac: 'cmd+[' },
+  { name: 'nextTab', label: 'Next terminal', action: { do: 'tab', delta: 1 }, keys: 'ctrl+pagedown, ctrl+tab', mac: 'cmd+shift+], ctrl+tab' },
+  { name: 'prevTab', label: 'Previous terminal', action: { do: 'tab', delta: -1 }, keys: 'ctrl+pageup, ctrl+shift+tab', mac: 'cmd+shift+[, ctrl+shift+tab' },
+  { name: 'focusLeft', label: 'Focus the pane to the left', action: { do: 'focus', way: 'left' }, keys: 'alt+left', mac: 'cmd+alt+left' },
+  { name: 'focusRight', label: 'Focus the pane to the right', action: { do: 'focus', way: 'right' }, keys: 'alt+right', mac: 'cmd+alt+right' },
+  { name: 'focusUp', label: 'Focus the pane above', action: { do: 'focus', way: 'up' }, keys: 'alt+up', mac: 'cmd+alt+up' },
+  { name: 'focusDown', label: 'Focus the pane below', action: { do: 'focus', way: 'down' }, keys: 'alt+down', mac: 'cmd+alt+down' },
+  ...Array.from({ length: 9 }, (_, i) => ({
+    name: `tab${i + 1}`,
+    label: `Terminal ${i + 1}`,
+    action: { do: 'tabAt', index: i } as Action,
+    keys: `alt+${i + 1}`,
+    mac: `cmd+${i + 1}`,
+  })),
+  { name: 'maximize', label: 'Maximize the pane', action: { do: 'maximize' }, keys: 'ctrl+shift+enter', mac: 'cmd+shift+enter' },
+  { name: 'copy', label: 'Copy', action: { do: 'copy' }, keys: 'ctrl+shift+c', mac: 'cmd+c' },
+  { name: 'paste', label: 'Paste', action: { do: 'paste' }, keys: 'ctrl+shift+v', mac: 'cmd+v' },
+  { name: 'find', label: 'Find', action: { do: 'find' }, keys: 'ctrl+shift+f', mac: 'cmd+f' },
+  { name: 'findNext', label: 'Find older', action: { do: 'findAgain', way: -1 }, keys: 'f3', mac: 'cmd+g' },
+  { name: 'findPrevious', label: 'Find newer', action: { do: 'findAgain', way: 1 }, keys: 'shift+f3', mac: 'cmd+shift+g' },
+  { name: 'promptUp', label: 'Previous prompt', action: { do: 'prompt', way: -1 }, keys: 'ctrl+shift+up', mac: 'cmd+up' },
+  { name: 'promptDown', label: 'Next prompt', action: { do: 'prompt', way: 1 }, keys: 'ctrl+shift+down', mac: 'cmd+down' },
+  // Ctrl++ is Ctrl+Shift+= on US layouts.
+  { name: 'fontBigger', label: 'Bigger text', action: { do: 'font', delta: 1 }, keys: 'ctrl+=, ctrl+shift+=', mac: 'cmd+=, cmd+shift+=' },
+  { name: 'fontSmaller', label: 'Smaller text', action: { do: 'font', delta: -1 }, keys: 'ctrl+-', mac: 'cmd+-' },
+  { name: 'fontReset', label: 'Text size from settings', action: { do: 'font', delta: null }, keys: 'ctrl+0', mac: 'cmd+0' },
+  { name: 'sidebar', label: 'Hide or show the sidebar', action: { do: 'sidebar' }, keys: 'ctrl+shift+b', mac: 'cmd+shift+b' },
   // Ours, not tty7's: write the page's state to a file in the session dir (desktop/src/terminal.rs).
-  if (only(true, true, false) && code === 'F12') return { do: 'diagnose' };
-  return null;
+  { name: 'diagnose', label: 'Write diagnostics', action: { do: 'diagnose' }, keys: 'ctrl+shift+f12', mac: 'cmd+shift+f12' },
+];
+
+const NAMED: Record<string, string> = {
+  up: 'ArrowUp', down: 'ArrowDown', left: 'ArrowLeft', right: 'ArrowRight',
+  pageup: 'PageUp', pagedown: 'PageDown', home: 'Home', end: 'End', enter: 'Enter', return: 'Enter',
+  tab: 'Tab', space: 'Space', escape: 'Escape', esc: 'Escape', backspace: 'Backspace', delete: 'Delete', insert: 'Insert',
+  '=': 'Equal', plus: 'Equal', '-': 'Minus', minus: 'Minus', '[': 'BracketLeft', ']': 'BracketRight',
+  ';': 'Semicolon', "'": 'Quote', ',': 'Comma', comma: 'Comma', '.': 'Period', '/': 'Slash', '\\': 'Backslash', '`': 'Backquote',
+};
+
+/** "ctrl+shift+t" as the lookup key binding() builds from an event ("ctrl+shift+KeyT"),
+ * or null if it doesn't parse. `cmd`, `meta` and `super` are the same key. */
+export function parseChord(chord: string): string | null {
+  const parts = chord.trim().toLowerCase().split('+');
+  // "ctrl++": the last key is +.
+  if (parts.length > 1 && parts.at(-1) === '' && parts.at(-2) === '') parts.splice(-2, 2, 'plus');
+  const key = parts.pop();
+  if (!key) return null;
+  const mods = new Set<string>();
+  for (const m of parts) {
+    if (m === 'ctrl' || m === 'control') mods.add('ctrl');
+    else if (m === 'alt' || m === 'option' || m === 'opt') mods.add('alt');
+    else if (m === 'shift') mods.add('shift');
+    else if (m === 'cmd' || m === 'meta' || m === 'super' || m === 'win') mods.add('meta');
+    else return null;
+  }
+  let code: string | undefined;
+  if (/^[a-z]$/.test(key)) code = `Key${key.toUpperCase()}`;
+  else if (/^[0-9]$/.test(key)) code = `Digit${key}`;
+  else if (/^f([1-9]|1[0-9]|2[0-4])$/.test(key)) code = key.toUpperCase();
+  else if (key.startsWith('arrow') && NAMED[key.slice(5)]) code = NAMED[key.slice(5)];
+  else code = NAMED[key];
+  if (!code) return null;
+  return [...['ctrl', 'alt', 'shift', 'meta'].filter((m) => mods.has(m)), code].join('+');
 }
 
-function arrow(code: string): 'left' | 'right' | 'up' | 'down' {
-  return code === 'ArrowLeft' ? 'left' : code === 'ArrowRight' ? 'right' : code === 'ArrowUp' ? 'up' : 'down';
+let table = new Map<string, Action>();
+
+/** Apply the user's overrides (settings.json terminal.keys) over the defaults. Returns the
+ * keys that didn't parse, to report. */
+export function setKeys(overrides: Record<string, string> = {}): string[] {
+  const bad: string[] = [];
+  const next = new Map<string, Action>();
+  for (const a of ACTIONS) {
+    const keys = overrides[a.name] ?? (mac ? a.mac : a.keys);
+    for (const k of keys.split(',').filter((k) => k.trim())) {
+      const c = parseChord(k);
+      if (c) next.set(c, a.action);
+      else bad.push(`${a.name}: ${k.trim()}`);
+    }
+  }
+  table = next;
+  return bad;
+}
+setKeys();
+
+/** Each action's name, label and default keys on this platform (for the Settings page). */
+export const defaultKeys = () => ACTIONS.map((a) => ({ name: a.name, label: a.label, keys: mac ? a.mac : a.keys }));
+
+export function binding(e: Pick<KeyboardEvent, 'code' | 'ctrlKey' | 'shiftKey' | 'altKey' | 'metaKey'>): Action | null {
+  const mods = [e.ctrlKey && 'ctrl', e.altKey && 'alt', e.shiftKey && 'shift', e.metaKey && 'meta'].filter(Boolean);
+  return table.get([...mods, e.code].join('+')) ?? null;
 }
