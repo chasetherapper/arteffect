@@ -19,6 +19,6 @@ Also copied (outside this directory, header kept and marked modified):
   page's scrollback; a listener collects the Term's answers to
   queries (take_replies) so the desktop can answer what the page never sees; resize
   brings back lines a narrowing pushed into history when blank rows sit under the cursor. Depends on l0ng-ai/alacritty at fe249ca (the rev tty7 pins).
-- assets/icons/agents/*.svg -> agent-icons/ (verbatim, from upstream commit 6ef2ed4e): the
+- assets/icons/agents/*.svg -> agent-icons/ (verbatim, at the commit above): the
   agents' one-colour marks, drawn as masks on CLIAgent::accent_rgb in the workbench
   sidebar. Each mark belongs to its owner and is used only to name that agent.
