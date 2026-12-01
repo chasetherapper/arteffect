@@ -1696,8 +1696,9 @@ function groupHtml(g) {
     '<div class="gb"' + (open ? '' : ' inert') + '><ul data-g="' + esc(g.key) + '"' + rest + '>' + (rows.length ? shownRows.map((r) => (r.a ? row(r.a) : r.html)).join('') + more : '<li class="side-empty">No exhibits yet</li>') + '</ul></div></li>';
 }
 function renderList() {
-  // A drag holds the rows still; it repaints when it lands.
+  // A drag holds the rows still; it repaints when it lands. So does an open row menu.
   if (rowDrag && rowDrag.on) { rowDrag.stale = true; return; }
+  if (rowMenu) { menuStale = true; return; }
   paintScope();
   paintMe();
   paintList();
@@ -2105,7 +2106,13 @@ $('#list').addEventListener('click', (e) => {
   togglePin(b.dataset.pin);
 });
 let rowMenu = null;
-function closeRowMenu() { if (rowMenu) { rowMenu.remove(); rowMenu = null; } }
+let menuStale = false;
+function closeRowMenu() {
+  if (!rowMenu) return;
+  rowMenu.remove();
+  rowMenu = null;
+  if (menuStale) { menuStale = false; renderList(); }
+}
 /** Opens a menu of html buttons at the pointer (or under a from the keyboard); act gets the clicked one. */
 function popMenu(e, a, html, act) {
   closeRowMenu();

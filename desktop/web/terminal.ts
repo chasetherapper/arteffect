@@ -121,6 +121,8 @@ window.addEventListener('keydown', (e) => {
 
 let sidebarOrigin = '';
 let sidebarTimer = 0;
+/** What the sidebar was last told: the 2s poll resends only a change. */
+let sidebarSaid = '';
 /** Tell the sidebar the shells, the split views and what's on screen. */
 function tellSidebar() {
   clearTimeout(sidebarTimer);
@@ -136,14 +138,21 @@ function tellSidebar() {
     const views = splits.map((s) => ({ id: s.id, members: members(s), current: s.id === cur, dir: s.root.kind === 'split' ? s.root.dir : 'row' }));
     const a = toSaved(L.active);
     const alone = cur === null && a !== null ? keyOf(a) : null;
-    sidebar.contentWindow.postMessage({ arteffectHost: 1, type: 'terminals', items, splits: views, alone }, sidebarOrigin);
+    const msg = { arteffectHost: 1, type: 'terminals', items, splits: views, alone };
+    const said = JSON.stringify(msg);
+    if (said === sidebarSaid) return;
+    sidebarSaid = said;
+    sidebar.contentWindow.postMessage(msg, sidebarOrigin);
   }, 30);
 }
 
 window.addEventListener('message', (e) => {
   const m = e.data;
   if (!m || m.arteffectEmbed !== 1 || e.origin !== sidebarOrigin || e.source !== sidebar.contentWindow) return;
-  if (m.type === 'ready') tellSidebar();
+  if (m.type === 'ready') {
+    sidebarSaid = ''; // a fresh page knows nothing yet
+    tellSidebar();
+  }
   else if (m.type === 'terminal') void showTerminal(Number(m.pane));
   else if (m.type === 'open' && typeof m.id === 'string') openExhibit(m.id);
   else if (m.type === 'view') showSplit(Number(m.split), Number.isInteger(m.at) ? m.at : undefined);
