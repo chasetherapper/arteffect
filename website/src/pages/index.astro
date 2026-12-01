@@ -39,6 +39,8 @@ import '../styles/landing.css';
     const label = { mac: 'macOS', win: 'Windows', linux: 'Linux' }[os];
     document.querySelectorAll<HTMLElement>('.dl').forEach((a) => {
       a.dataset.os = os;
+      // Mac gets the .dmg straight away; other systems land on the release page.
+      if (os === 'mac') a.href = 'https://github.com/chasetherapper/arteffect/releases/latest/download/arteffect-macos.dmg';
       const b = a.querySelector('.dl-os');
       if (b) b.textContent = label;
     });
