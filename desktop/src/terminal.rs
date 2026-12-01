@@ -172,6 +172,19 @@ fn agent_json(a: CLIAgent) -> serde_json::Value {
     })
 }
 
+/// An agent's state for the sidebar: idle, working, waiting (on the person: a permission or
+/// a question) or done (a turn finished); since when; what it said, shortened; and how many
+/// turns it has finished, so the page can tell a finish it hasn't shown yet.
+fn status_json(s: &tty7_core::core::cli_agent::AgentSessionState) -> serde_json::Value {
+    let message = s.message.as_deref().map(|m| m.chars().take(200).collect::<String>());
+    serde_json::json!({
+        "state": s.status,
+        "since": s.since_ms,
+        "message": message,
+        "turns": s.turns,
+    })
+}
+
 /// The git repo `dir` is in: the nearest folder up from it with a `.git` (a folder, or a
 /// file in a worktree). The sidebar groups shells under it, beside its exhibits (D31).
 pub fn repo_of(dir: &std::path::Path) -> Option<PathBuf> {
@@ -215,6 +228,13 @@ pub async fn term_panes(window: tauri::WebviewWindow) -> Result<serde_json::Valu
         ensure_daemon()?;
         let client = PaneClient::local();
         let panes = client.list().map_err(|e| format!("list panes: {e}"))?;
+        // What each pane's agent is doing, as its hooks report it (D44); none from a daemon
+        // that can't say.
+        let states: HashMap<u64, serde_json::Value> = arteffect_session::agent_states()
+            .unwrap_or_default()
+            .into_iter()
+            .map(|s| (s.pane_id, status_json(&s.state)))
+            .collect();
         let panes: Vec<_> = panes
             .into_iter()
             .filter(|p| p.alive && p.owner.as_deref() == Some(OWNER))
@@ -229,6 +249,7 @@ pub async fn term_panes(window: tauri::WebviewWindow) -> Result<serde_json::Valu
                     "repo": repo,
                     "agent": agent,
                     "pids": pids,
+                    "status": states.get(&p.pane_id),
                 })
             })
             .collect();
@@ -742,5 +763,22 @@ mod link_tests {
         assert_eq!(resolve_path("src/main.rs", None, None), None, "relative with no folder");
         assert_eq!(resolve_path("~/x", cwd, None), None, "no home");
         fs::remove_dir_all(&dir).unwrap();
+    }
+}
+
+#[cfg(test)]
+mod status_tests {
+    use super::status_json;
+    use tty7_core::core::cli_agent::{AgentSessionState, AgentStatus};
+
+    #[test]
+    fn the_sidebar_gets_the_state_by_name_and_a_short_message() {
+        let s = AgentSessionState { status: AgentStatus::Waiting, message: Some("x".repeat(500)), since_ms: Some(42), turns: 3, ..Default::default() };
+        let j = status_json(&s);
+        assert_eq!(j["state"], "waiting");
+        assert_eq!(j["since"], 42);
+        assert_eq!(j["turns"], 3);
+        assert_eq!(j["message"].as_str().unwrap().len(), 200);
+        assert_eq!(status_json(&AgentSessionState::default())["state"], "idle");
     }
 }

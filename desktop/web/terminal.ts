@@ -43,6 +43,29 @@ interface Live {
   repo?: string | null;
   /** Every process in it while something other than the shell runs (D41): the viewer matches its agent sessions to panes by these. */
   pids?: number[];
+  /** What its agent is doing, as the agent's hooks tell the daemon (terminal.rs status_json, D44). */
+  status?: AgentState | null;
+}
+
+interface AgentState {
+  state: 'idle' | 'working' | 'waiting' | 'done';
+  /** When it went into that state (ms since the epoch, the daemon's clock). */
+  since?: number | null;
+  message?: string | null;
+  /** Turns it has finished. */
+  turns?: number;
+}
+
+/** The finished turns the person has seen in each pane: a finish is new until its pane is on screen with the window focused. */
+const seenTurns = new Map<number, number>();
+/** The status the sidebar draws: the state, and whether a finished turn hasn't been seen yet. */
+function sideStatus(l: Live, onScreen: boolean) {
+  const st = l.status;
+  if (!st) return null;
+  const turns = st.turns ?? 0;
+  // Turns finished before this page first saw the pane count as seen.
+  if (!seenTurns.has(l.pane) || (onScreen && document.hasFocus())) seenTurns.set(l.pane, turns);
+  return { state: st.state, since: st.since ?? null, message: st.message ?? null, unseen: st.state === 'done' && turns > (seenTurns.get(l.pane) ?? 0) };
 }
 
 // Keyed by session dir once known (pane ids are per daemon; a scratch daemon mustn't
@@ -151,7 +174,7 @@ function tellSidebar() {
     commit();
     const items = live.map((l) => {
       const p = terms().find((x) => x.pane === l.pane);
-      return { pane: l.pane, title: p?.title || l.title, cwd: l.cwd ?? null, repo: l.repo ?? null, agent: l.agent ?? null, pids: l.pids ?? [] };
+      return { pane: l.pane, title: p?.title || l.title, cwd: l.cwd ?? null, repo: l.repo ?? null, agent: l.agent ?? null, pids: l.pids ?? [], status: sideStatus(l, !!p) };
     });
     const members = (s: SplitView) =>
       leaves(s.root).map((x, i) => ({ ...(typeof x === 'number' ? { term: x } : { exhibit: x.exhibit }), active: s.id === cur ? onScreen()[i] === L.active : i === s.active }));
@@ -280,6 +303,9 @@ async function endShell(pane: number) {
   }
   await refreshLive();
 }
+
+// Coming back to the window: a finish in the pane on screen has now been seen.
+window.addEventListener('focus', () => tellSidebar());
 
 async function refreshLive() {
   try {

@@ -181,6 +181,24 @@ pub fn ensure_daemon(bin: &Path) -> anyhow::Result<()> {
     Ok(())
 }
 
+/// Each pane's coding agent and what it is doing (idle, working, waiting, done), as the
+/// agents' tty7-style hooks report it to the daemon (M2, D44). Asks the daemon in [`dir`]
+/// over its control socket, one question and hang up; [`isolate`] must have run, so the
+/// socket can only be ours.
+pub fn agent_states() -> anyhow::Result<Vec<tty7_core::daemon::control::PaneAgentState>> {
+    use tty7_core::client::{ControlClient, ControlHello, ControlRequest, ReplyOk};
+    dir().ok_or_else(|| anyhow::anyhow!("isolate() has not run"))?;
+    // Not a GUI hello: that would be a claim on a workspace.
+    let hello = ControlHello::host_rpc(tty7_core::daemon::protocol::process_instance(), "this computer");
+    let client = ControlClient::connect(&hello)?;
+    let reply = client.request(ControlRequest::AgentStates);
+    client.close();
+    match reply? {
+        ReplyOk::AgentStates(states) => Ok(states),
+        other => anyhow::bail!("unexpected reply to AgentStates: {other:?}"),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

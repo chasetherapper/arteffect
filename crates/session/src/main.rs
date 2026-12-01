@@ -12,6 +12,7 @@ USAGE:
     arteffect-session start   [--config-dir <dir>]   start the daemon if none answers
     arteffect-session stop    [--config-dir <dir>]   stop it (its shells end too)
     arteffect-session status  [--config-dir <dir>]   version and panes, or exit 1
+    arteffect-session agents  [--config-dir <dir>]   each pane's agent and its status
     arteffect-session dir                            print the session directory
     arteffect-session --daemon [--config-dir <dir>]  run the daemon in the foreground
     arteffect-session agent-hook <agent> <event>     agent hook entry point
@@ -91,6 +92,20 @@ fn main() -> ExitCode {
                 }
             }
         }
+        "agents" => match arteffect_session::agent_states() {
+            Ok(states) => {
+                for s in states {
+                    let agent = s.agent.map(|a| a.slug().to_string()).unwrap_or_else(|| "?".into());
+                    let status = format!("{:?}", s.state.status).to_lowercase();
+                    println!("  pane {}  {agent}  {status}{}", s.pane_id, s.state.message.map(|m| format!("  {m}")).unwrap_or_default());
+                }
+                ExitCode::SUCCESS
+            }
+            Err(e) => {
+                println!("no daemon answering in {} ({e:#})", dir.display());
+                ExitCode::FAILURE
+            }
+        },
         other => {
             eprint!("arteffect-session: unknown command {other:?}\n\n{USAGE}");
             ExitCode::FAILURE

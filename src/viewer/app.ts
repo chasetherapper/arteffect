@@ -122,6 +122,16 @@ export const APP_HTML = /* html */ `<!doctype html>
   /* A shell running an agent: the agent's mark on a badge of its colour (colours inline). */
   .ti.ag { width: 16px; height: 16px; border-radius: 4px; align-items: center; justify-content: center; box-shadow: inset 0 0 0 1px rgb(127 127 127 / 0.18); }
   .ti.ag svg { width: 12px !important; height: 12px !important; }
+  .ti.ag { position: relative; }
+  /* A shell's agent status (D44): a dot on its badge. */
+  .ti .sd { position: absolute; right: -3px; bottom: -3px; width: 7px; height: 7px; border-radius: 50%; box-shadow: 0 0 0 2px var(--bg); }
+  .ti .sd.working { background: var(--accent); animation: pg-wait 1.4s ease-in-out infinite; }
+  .ti .sd.needs { background: var(--warn); }
+  .ti .sd.done { background: var(--live); }
+  ul.list a .tneed { flex: none; margin-left: auto; padding: 0 5px; border-radius: 4px; background: var(--warn-soft); color: var(--warn); font-size: 11px; font-weight: 500; line-height: 16px; }
+  /* The pin button takes the row's right end on hover; the dot still says it. */
+  ul.list a:hover .tneed, ul.list a:focus-within .tneed { visibility: hidden; }
+  @media (prefers-reduced-motion: reduce) { .ti .sd.working { animation: none; } }
   .ti.ag .agm { display: block; width: 11px; height: 11px; background: currentColor; -webkit-mask: var(--m) center / contain no-repeat; mask: var(--m) center / contain no-repeat; }
   ul.list a .name { flex: 0 1 auto; min-width: 0; margin-right: 12px; font-weight: 400; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   ul.list a:hover { background: var(--row-hover); color: var(--fg); transition-duration: 70ms; }
@@ -1780,11 +1790,28 @@ function termIcon(t) {
   const mark = typeof ag.icon === 'string' && ag.icon.startsWith('<svg')
     ? '<i class="agm" style="' + esc('--m: url("data:image/svg+xml,' + encodeURIComponent(ag.icon) + '")') + '"></i>'
     : TERM_ICON;
-  return '<span class="ti ag" style="background:' + hex(ag.bg, '#6b6b66') + ';color:' + hex(ag.fg, '#ffffff') + '" title="' + esc(String(ag.name || 'Agent')) + '">' + mark + '</span>';
+  return '<span class="ti ag" style="background:' + hex(ag.bg, '#6b6b66') + ';color:' + hex(ag.fg, '#ffffff') + '" title="' + esc(String(ag.name || 'Agent')) + '">' + mark + statusDot(t) + '</span>';
 }
-const termTip = (t) => (t && t.agent && t.agent.name ? t.agent.name + ' · ' : '') + ((t && t.cwd) || '');
+/** What a shell's agent is doing, from its hooks (D44): working, needs you (a permission or a
+ * question), or a finished turn the person hasn't looked at yet. Idle and seen finishes say nothing. */
+function termStatus(t) {
+  const st = t && t.status;
+  if (!st || typeof st !== 'object') return null;
+  const since = typeof st.since === 'number' && st.since > 0 ? ago(new Date(st.since).toISOString()) : '';
+  const msg = typeof st.message === 'string' && st.message ? st.message : '';
+  if (st.state === 'working') return { cls: 'working', text: 'Working' + (since && since !== 'now' ? ' for ' + since : '') };
+  if (st.state === 'waiting') return { cls: 'needs', text: 'Needs you' + (msg ? ': ' + msg : '') };
+  if (st.state === 'done' && st.unseen) return { cls: 'done', text: 'Finished' + (since && since !== 'now' ? ' ' + since + ' ago' : '') };
+  return null;
+}
+function statusDot(t) {
+  const s = termStatus(t);
+  return s ? '<i class="sd ' + s.cls + '" aria-hidden="true"></i>' : '';
+}
+const termTip = (t) => { const s = termStatus(t); return (t && t.agent && t.agent.name ? t.agent.name + ' · ' : '') + (s ? s.text + ' · ' : '') + ((t && t.cwd) || ''); };
 function termRow(t) {
-  return '<li data-row="#t' + Number(t.pane) + '"><a href="#" data-term="' + Number(t.pane) + '" data-key="t' + Number(t.pane) + '" draggable="false" aria-current="' + (state.alone === 't' + t.pane) + '" title="' + esc(termTip(t) + ' · drag onto another row to show them side by side') + '">' + termIcon(t) + '<span class="name">' + esc(t.title || 'shell') + '</span>' + pinButton('#t' + t.pane, t.title || 'shell') + '</a></li>';
+  const s = termStatus(t);
+  return '<li data-row="#t' + Number(t.pane) + '"><a href="#" data-term="' + Number(t.pane) + '" data-key="t' + Number(t.pane) + '" draggable="false" aria-current="' + (state.alone === 't' + t.pane) + '" title="' + esc(termTip(t) + ' · drag onto another row to show them side by side') + '">' + termIcon(t) + '<span class="name">' + esc(t.title || 'shell') + (s ? '<span class="sr">, ' + esc(s.text) + '</span>' : '') + '</span>' + (s && s.cls === 'needs' ? '<span class="tneed">Needs you</span>' : '') + pinButton('#t' + t.pane, t.title || 'shell') + '</a></li>';
 }
 function pinButton(id, name) {
   const pinned = prefs.pinned.includes(id);
