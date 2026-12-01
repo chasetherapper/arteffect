@@ -1190,6 +1190,7 @@ const I = {
   dots: '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="19" cy="12" r="1.4"/></svg>',
   hchev: '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 10l5 5 5-5"/></svg>',
   chev: '<svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 4l2.5 2.5L7.5 4"/></svg>',
+  popout: '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h6v6M20 4l-8 8"/><path d="M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4"/></svg>',
   pin: '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4h6l-1 6 3 3v2H7v-2l3-3z"/><path d="M12 15v5"/></svg>',
   pinned: '<svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4h6l-1 6 3 3v2H7v-2l3-3z"/><path d="M12 15v5" fill="none"/></svg>',
   branch: '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="8" r="2"/><path d="M6 7v10M18 10c0 4-5 4-11 7"/></svg>',
@@ -1717,13 +1718,17 @@ const termBy = (pane) => state.terms.find((t) => t.pane === pane);
 const exBy = (id) => state.exhibits.find((a) => a.id === id);
 const memberKey = (m) => (m.term != null ? 't' + m.term : m.exhibit ? 'e' + m.exhibit : null);
 function termRow(t) {
-  return '<li data-row="#t' + Number(t.pane) + '"><a href="#" data-term="' + Number(t.pane) + '" data-key="t' + Number(t.pane) + '" draggable="false" aria-current="' + (state.alone === 't' + t.pane) + '" title="' + esc((t.cwd || '') + ' · drag onto another row to show them side by side') + '"><span class="ti">' + TERM_ICON + '</span><span class="name">' + esc(t.title || 'shell') + '</span></a></li>';
+  return '<li data-row="#t' + Number(t.pane) + '"><a href="#" data-term="' + Number(t.pane) + '" data-key="t' + Number(t.pane) + '" draggable="false" aria-current="' + (state.alone === 't' + t.pane) + '" title="' + esc((t.cwd || '') + ' · drag onto another row to show them side by side') + '"><span class="ti">' + TERM_ICON + '</span><span class="name">' + esc(t.title || 'shell') + '</span>' + pinButton('#t' + t.pane, t.title || 'shell') + '</a></li>';
 }
-/** A row's key in a group's saved order (prefs.order): an exhibit's id, '#t<pane>' for a
- * shell, '#s' and its first pane's key for a split view. */
-const splitRowKey = (v) => '#s' + (memberKey(v.members[0]) || v.id);
+function pinButton(id, name) {
+  const pinned = prefs.pinned.includes(id);
+  return '<button class="rpin tip-l" data-pin="' + esc(id) + '" aria-label="' + (pinned ? 'Unpin ' : 'Pin ') + esc(name) + '" data-tip="' + (pinned ? 'Unpin' : 'Pin') + '" title="">' + (pinned ? I.pinned : I.pin) + '</button>';
+}
+/** A row's key in a group's saved order (prefs.order) and in prefs.pinned: an exhibit's id,
+ * '#t<pane>' for a shell, '#s' and its panes' keys (sorted) for a split view. */
+const splitRowKey = (v) => '#s' + (v.members.map(memberKey).filter(Boolean).sort().join('+') || v.id);
 const rowKeyOfMember = (k) => (k[0] === 't' ? '#' + k : k.slice(1));
-/** A split view: one row, a chip per pane; a chip's × shows it on its own again. */
+/** A split view: one row, a chip per pane; a chip's pop-out button shows it on its own again. */
 function splitRow(v) {
   const chip = (m, i) => {
     const k = memberKey(m);
@@ -1732,7 +1737,7 @@ function splitRow(v) {
     const name = m.term != null ? (t ? t.title || 'shell' : 'shell') : a ? a.name : m.exhibit || 'Choose an exhibit';
     const icon = m.term != null ? TERM_ICON : a ? TYPE_ICON[a.type] || '' : '';
     return '<a href="#" class="chip" data-split="' + Number(v.id) + '" data-at="' + i + '"' + (k ? ' data-key="' + esc(k) + '"' : '') + ' draggable="false" aria-current="' + !!(v.current && m.active) + '" title="' + esc(name) + '"><span class="ti">' + icon + '</span><span class="name">' + esc(name) + '</span>' +
-      (k ? '<button class="cx" data-unsplit="' + esc(k) + '" aria-label="Show ' + esc(name) + ' on its own" title="Show on its own">' + I.x + '</button>' : '') + '</a>';
+      (k ? '<button class="cx" data-unsplit="' + esc(k) + '" aria-label="Show ' + esc(name) + ' on its own" title="Show on its own">' + I.popout + '</button>' : '') + '</a>';
   };
   return '<li class="sv' + (v.current ? ' cur' : '') + '" data-row="' + esc(splitRowKey(v)) + '"><div class="svrow">' + v.members.map(chip).join('') + '</div></li>';
 }
@@ -1753,17 +1758,27 @@ function paintSide(items, list) {
     return by.get(key);
   };
   for (const r of state.repos) grp(r.path);
+  // Pinned rows of any kind (exhibits, shells, split views) leave their group for Pinned.
+  const pinnedIds = new Set(prefs.pinned);
+  const pinRows = [];
   // A split view sits under its first pane's repo.
   for (const v of state.splits) {
     const hit = !q || v.members.some((m) => (m.term != null ? termHit(termBy(m.term) || { title: '' }) : (exBy(m.exhibit) || { name: '' }).name.toLowerCase().includes(q)));
     if (!hit) continue;
     const m = v.members[0];
-    grp(m.term != null ? termKey(termBy(m.term)) : exKey(exBy(m.exhibit))).lead.push({ id: splitRowKey(v), html: splitRow(v) });
+    const r = { id: splitRowKey(v), html: splitRow(v) };
+    if (pinnedIds.has(r.id)) pinRows.push(r);
+    else grp(m.term != null ? termKey(termBy(m.term)) : exKey(exBy(m.exhibit))).lead.push(r);
   }
-  for (const t of state.terms) if (!inSplit.has('t' + t.pane) && termHit(t)) grp(termKey(t)).lead.push({ id: '#t' + t.pane, html: termRow(t) });
-  const pinnedIds = new Set(prefs.pinned);
+  for (const t of state.terms) {
+    if (inSplit.has('t' + t.pane) || !termHit(t)) continue;
+    const r = { id: '#t' + t.pane, html: termRow(t) };
+    if (pinnedIds.has(r.id)) pinRows.push(r);
+    else grp(termKey(t)).lead.push(r);
+  }
   const free = items.filter((a) => !inSplit.has('e' + a.id));
-  const pins = arrange(free.filter((a) => pinnedIds.has(a.id) && inScope(a)), prefs.pinned);
+  for (const a of free) if (pinnedIds.has(a.id) && inScope(a)) pinRows.push({ id: a.id, a });
+  const pins = arrange(pinRows, prefs.pinned);
   for (const a of free) if (!pinnedIds.has(a.id)) grp(exKey(a)).items.push(a);
   const latest = (g) => g.items.reduce((m, a) => (a.updatedAt > m ? a.updatedAt : m), '');
   // Repos with shells first (where you're working), then by their latest exhibit; Loose last.
@@ -1774,7 +1789,7 @@ function paintSide(items, list) {
   // Shells and split views first, then exhibits, unless rows were dragged into another order.
   gs = gs.map((g) => Object.assign(g, { rows: arrange(g.lead.concat(g.items.map((a) => ({ id: a.id, a }))), prefs.order[g.key]) }));
   if (state.repoFilter) { const fk = state.repoFilter === LOOSE ? '' : state.repoFilter; gs = gs.filter((g) => g.key === fk); }
-  const pinGroup = pins.length ? groupHtml({ key: PINNED, repo: null, name: 'Pinned', tip: 'Exhibits you pinned', items: pins }) : '';
+  const pinGroup = pins.length ? groupHtml({ key: PINNED, repo: null, name: 'Pinned', tip: 'Shells, split views and exhibits you pinned', items: [], rows: pins }) : '';
   const body = pinGroup + gs.map(groupHtml).join('');
   list.innerHTML = body || '<li class="side-empty">' + (q ? 'Nothing matches.' : 'No shells or exhibits yet.') + '</li>';
 }
@@ -2137,12 +2152,19 @@ function splitMenu(e, a) {
   const html = '<button role="menuitem" data-act="separate">' + SPLIT_ICON.separate + '<span>Separate views</span></button><div class="sepl" role="separator"></div>' + close +
     '<div class="sepl" role="separator"></div>' +
     (n === 2 ? '<button role="menuitem" data-act="stack">' + (v.dir === 'column' ? SPLIT_ICON.side + '<span>Show side by side' : SPLIT_ICON.stack + '<span>Show stacked') + '</span></button>' : '') +
-    '<button role="menuitem" data-act="reverse">' + SPLIT_ICON.reverse + '<span>Reverse views</span></button>';
-  popMenu(e, a, html, (b) => toHost({ type: 'splitop', split: v.id, op: b.dataset.act, at: b.dataset.at != null ? Number(b.dataset.at) : null }));
+    '<button role="menuitem" data-act="reverse">' + SPLIT_ICON.reverse + '<span>Reverse views</span></button>' +
+    '<div class="sepl" role="separator"></div><button role="menuitem" data-act="pin">' + sv('<path d="M9 4h6l-1 6 3 3v2H7v-2l3-3z"/><path d="M12 15v5"/>') + '<span>' + (prefs.pinned.includes(splitRowKey(v)) ? 'Unpin split view' : 'Pin split view') + '</span></button>';
+  popMenu(e, a, html, (b) => b.dataset.act === 'pin' ? togglePin(splitRowKey(v)) : toHost({ type: 'splitop', split: v.id, op: b.dataset.act, at: b.dataset.at != null ? Number(b.dataset.at) : null }));
 }
 $('#list').addEventListener('contextmenu', (e) => {
   const chip = LIST && e.target.closest('a.chip[data-split]');
   if (chip) { e.preventDefault(); return splitMenu(e, chip); }
+  const term = LIST && e.target.closest('a[data-term]');
+  if (term) {
+    e.preventDefault();
+    const id = '#t' + term.dataset.term;
+    return popMenu(e, term, '<button role="menuitem" data-act="pin"><span>' + (prefs.pinned.includes(id) ? 'Unpin' : 'Pin') + '</span></button>', () => togglePin(id));
+  }
   const a = e.target.closest('a[data-id]');
   if (!a) return;
   e.preventDefault();
