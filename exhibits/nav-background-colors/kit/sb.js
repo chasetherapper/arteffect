@@ -37,11 +37,11 @@
     { id: 'sidebar', name: 'Polish the viewer sidebar', type: 'canvas', g: 'arteffect', when: 'Now' },
     { id: 'artboards', name: 'Ask for artboards from a comment', type: 'canvas', g: 'arteffect', when: '2h' },
     { id: 'inbox', name: 'Review inbox', type: 'canvas', g: 'arteffect', when: '1d' },
-    { id: 'forecast', name: 'Sales forecast onboarding flow', type: 'canvas', g: 'salesbrain', away: true, when: '3d' },
-    { id: 'evals', name: 'Extraction Eval Records', type: 'html', g: 'spencer', away: true, when: '4d' },
+    { id: 'forecast', name: 'Checkout flow redesign', type: 'canvas', g: 'storefront', away: true, when: '3d' },
+    { id: 'evals', name: 'Eval results', type: 'html', g: 'pipeline', away: true, when: '4d' },
     { id: 'ui', name: 'arteffect UI', type: 'canvas', g: '', when: '1d' },
     { id: 'concepts', name: 'arteffect Viewer Concepts', type: 'canvas', g: '' },
-    { id: 'logo', name: '1331 Logo', type: 'svg', g: '' },
+    { id: 'logo', name: 'Team logo', type: 'svg', g: '' },
     { id: 'live', name: 'Live refresh check', type: 'markdown', g: '' },
     { id: 'proto', name: 'Prototype test', type: 'canvas', g: '' },
     { id: 'proto1', name: 'Prototype test (one board)', type: 'canvas', g: '' },
@@ -56,8 +56,8 @@
   ];
   const GROUPS = [
     { key: 'arteffect', name: 'arteffect', branch: 'main', path: '~/Coding/arteffect' },
-    { key: 'salesbrain', name: 'salesbrain', branch: 'feat/forecast-onboarding', path: '~/Coding/salesbrain' },
-    { key: 'spencer', name: 'spencer', branch: 'main', path: '~/Coding/spencer' },
+    { key: 'storefront', name: 'storefront', branch: 'feat/checkout-flow', path: '~/Coding/storefront' },
+    { key: 'pipeline', name: 'pipeline', branch: 'main', path: '~/Coding/pipeline' },
     { key: '', name: 'Loose', path: 'Home store' },
   ];
   const LOGO = { claude: 'Claude Code', codex: 'Codex' };
@@ -163,8 +163,8 @@
       h += footer(Object.assign({}, o, { menu: null }));
       if (o.menu === 'scope') h += '<div class="menu" style="left:10px;top:104px;width:252px"><div class="mh">Show exhibits from</div>' +
         '<div class="mi cur">' + icon('folder', 15) + 'arteffect<span class="x">' + icon('check', 14, 2) + '</span></div>' +
-        '<div class="mi">' + icon('folder', 15) + 'salesbrain<span class="x">1</span></div>' +
-        '<div class="mi">' + icon('folder', 15) + 'spencer<span class="x">1</span></div>' +
+        '<div class="mi">' + icon('folder', 15) + 'storefront<span class="x">1</span></div>' +
+        '<div class="mi">' + icon('folder', 15) + 'pipeline<span class="x">1</span></div>' +
         '<div class="mi hov">' + icon('home', 15) + 'Loose<span class="x">14</span></div>' +
         '<div class="sepl"></div><div class="mi">' + kindIcon('canvas', 15) + 'Everything<span class="x">19</span></div>' +
         '<div class="mi">' + icon('reload', 15) + 'Rescan code folders</div></div>';
