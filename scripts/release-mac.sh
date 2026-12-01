@@ -61,4 +61,6 @@ if ! gh release view "$TAG" -R "$REPO" >/dev/null 2>&1; then
 The app runs the \`arteffect\` CLI's viewer, so install the CLI too (\`npm i -g arteffect\`, Node 22+)."
 fi
 gh release upload "$TAG" -R "$REPO" --clobber "$dist"/*
+# The bundles are uploaded now; drop them so Launchpad doesn't list a second arteffect.
+rm -rf "$out/macos/arteffect.app" "$out/dmg"
 gh release view "$TAG" -R "$REPO" --json url,isDraft,assets --jq '"\(.url) draft=\(.isDraft)\n" + ([.assets[].name] | join("\n"))'
