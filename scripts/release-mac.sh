@@ -8,6 +8,7 @@
 # keychain, and the App Store Connect API key (.p8) used for notarization. The key id is read
 # from the AuthKey_<id>.p8 file name; the issuer id is asked for unless APPLE_API_ISSUER is set.
 set -euo pipefail
+[ -f "$HOME/.cargo/env" ] && . "$HOME/.cargo/env"  # rustup installs that may not be on PATH
 
 TAG=${1:?usage: scripts/release-mac.sh vX.Y.Z}
 REPO=chasetherapper/arteffect
