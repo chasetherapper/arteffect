@@ -9,12 +9,10 @@ interface Props {
   title: string;
   description: string;
   headings: { depth: number; slug: string; text: string }[];
-  /** Repo docs carry their own # heading, so the layout doesn't print one. */
-  ownTitle?: boolean;
   /** Path of the page's source in the repo, for the edit link. */
   source: string;
 }
-const { slug, title, description, headings, ownTitle = false, source } = Astro.props;
+const { slug, title, description, headings, source } = Astro.props;
 const toc = headings.filter((h) => h.depth === 2 || h.depth === 3);
 const i = FLAT.findIndex((n) => n.slug === slug);
 const prev = i > 0 ? FLAT[i - 1] : undefined;
@@ -62,8 +60,8 @@ const REPO = 'https://github.com/chasetherapper/arteffect';
     <main class="d-main" id="main">
       <article class="prose">
         {group && <p class="d-eyebrow">{group}</p>}
-        {!ownTitle && <h1>{title}</h1>}
-        {!ownTitle && <p class="d-lede">{description}</p>}
+        <h1>{title}</h1>
+        <p class="d-lede">{description}</p>
         <slot />
       </article>
 
@@ -103,6 +101,27 @@ const REPO = 'https://github.com/chasetherapper/arteffect';
       wrap.className = 'd-code';
       pre.replaceWith(wrap);
       wrap.append(pre, b);
+    }
+
+    // Label each table cell with its column heading, for the stacked phone layout.
+    for (const table of document.querySelectorAll<HTMLTableElement>('.prose table')) {
+      const heads = [...table.querySelectorAll('thead th')].map((th) => th.textContent?.trim() ?? '');
+      for (const row of table.querySelectorAll('tbody tr')) {
+        [...row.children].forEach((td, i) => heads[i] && (td as HTMLElement).setAttribute('data-label', heads[i]));
+      }
+    }
+
+    // Inline code in tables wraps only at spaces, never after the "-" of a flag.
+    for (const code of document.querySelectorAll<HTMLElement>('.prose td code')) {
+      if (code.children.length || !/\s/.test(code.textContent ?? '')) continue;
+      const parts = (code.textContent ?? '').split(/(\s+)/);
+      code.replaceChildren(...parts.map((p) => {
+        if (/^\s+$/.test(p)) return document.createTextNode(p);
+        const span = document.createElement('span');
+        span.className = 'nw';
+        span.textContent = p;
+        return span;
+      }));
     }
 
     // Highlight the section being read in "On this page".

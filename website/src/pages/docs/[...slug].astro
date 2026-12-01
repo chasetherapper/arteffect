@@ -28,10 +28,10 @@ export async function getStaticPaths() {
 const { kind, entry, item } = Astro.props;
 const { Content, headings } = await render(entry);
 const isRepo = kind === 'repo';
-const title = isRepo ? (headings.find((h) => h.depth === 1)?.text ?? item.title) : (entry.data as { title: string }).title;
+const title = isRepo ? item.title : (entry.data as { title: string }).title;
 const description = isRepo ? REPO_DESCRIPTIONS[item.repo!] : (entry.data as { description: string }).description;
 const source = isRepo ? `docs/${item.repo}` : `website/src/content/docs/${item.slug || 'index'}.md`;
 ---
-<Docs slug={item.slug} title={title} description={description} headings={headings} ownTitle={isRepo} source={source}>
+<Docs slug={item.slug} title={title} description={description} headings={headings} source={source}>
   <Content />
 </Docs>
