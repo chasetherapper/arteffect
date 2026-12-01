@@ -867,10 +867,10 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
   const workbenches: ServerResponse[] = [];
   /** The workbench's shells and the processes in each, from its sidebar (D41); none while no workbench is connected. */
   let workbenchPanes: WorkbenchPane[] = [];
-  const launchInApp = (spec: LaunchSpec, line: string): boolean => {
+  const launchInApp = (spec: LaunchSpec, line: string, o?: { background?: boolean }): boolean => {
     const w = workbenches.at(-1);
     if (!w) return false;
-    w.write(`event: launch\ndata: ${JSON.stringify({ cwd: spec.cwd, command: line, title: spec.title })}\n\n`);
+    w.write(`event: launch\ndata: ${JSON.stringify({ cwd: spec.cwd, command: line, title: spec.title, ...(o?.background ? { background: true } : {}) })}\n\n`);
     return true;
   };
   // Other viewer windows learn about a new or cleared request right away (they poll only while one is working).

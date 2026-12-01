@@ -8,6 +8,7 @@ fn main() {
         "term_panes",
         "term_close",
         "term_kill",
+        "term_spawn",
         "term_links",
         "term_open_link",
         "term_primary_set",

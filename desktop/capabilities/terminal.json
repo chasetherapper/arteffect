@@ -8,6 +8,7 @@
     "allow-term-panes",
     "allow-term-close",
     "allow-term-kill",
+    "allow-term-spawn",
     "allow-term-links",
     "allow-term-open-link",
     "allow-term-primary-set",

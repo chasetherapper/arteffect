@@ -178,10 +178,14 @@ export interface WakePlan {
   /** "In the app" is the terminal (D38): a workbench opens it in a pane, if one is open;
    * argv (the system default terminal) is the fallback. */
   inApp?: boolean;
+  /** A background wake a workbench opens as a shell in its sidebar, not on screen (D42); argv
+   * (headless) is the fallback when none is open. */
+  background?: boolean;
 }
 
-/** Opens a visible wake in the desktop app's workbench: false when no workbench is open. */
-export type AppLauncher = (spec: LaunchSpec, line: string) => boolean;
+/** Opens a wake in the desktop app's workbench: false when no workbench is open. A background
+ * wake becomes a shell in the sidebar without taking the screen (D42). */
+export type AppLauncher = (spec: LaunchSpec, line: string, opts?: { background?: boolean }) => boolean;
 
 export interface PlanInput {
   /** Every comment thread (any status), with its exhibit. */
@@ -195,6 +199,8 @@ export interface PlanInput {
   resume: Record<string, string[]>;
   /** Open wakes in a terminal window: the terminal setting, and the platform (for tests). */
   visible?: { terminal?: string | string[]; platform?: NodeJS.Platform };
+  /** Background wakes: the terminal setting, when a workbench may run them in its shells (D42). */
+  inApp?: { terminal?: string | string[] };
   /** Per agent, the model and effort picked in Settings (default: none). */
   defaults?: Record<string, AgentDefaults>;
   /** Whether the agent still has a session (default: assume it does). */
@@ -295,6 +301,11 @@ export function planWakes(input: PlanInput): WakePlan[] {
       const spec = launchSpec(interactive, repo, { agent: last.to, exhibit, env });
       const term = terminalArgv(specLine(spec), input.visible.platform, input.visible.terminal);
       if (term) Object.assign(plans[plans.length - 1], { argv: term, visible: true, spec, ...(opensInApp(input.visible.terminal) ? { inApp: true } : {}) });
+    } else if (input.inApp && opensInApp(input.inApp.terminal) && WAKE_VISIBLE[last.to]) {
+      // In the workbench, a background wake still runs where the person can find it: a shell
+      // in the sidebar (D34, D42). Headless argv stays the fallback.
+      const interactive = withAgentDefaults(agentKey(last.to) ?? last.to, fillCommand(WAKE_VISIBLE[last.to], { session: last.session!, prompt, exhibit, thread: ids[0], repo }), input.defaults ?? {});
+      Object.assign(plans[plans.length - 1], { spec: launchSpec(interactive, repo, { agent: last.to, exhibit, env }), inApp: true, background: true });
     }
   }
   return plans;
@@ -374,7 +385,7 @@ export async function runWake(
     await recordStatus({ ...base, state: 'running', attempts: attempt, at: new Date().toISOString() }).catch(() => {});
     // A visible wake carries the variables in its terminal line already. In the app, the
     // workbench runs that line in a pane.
-    const inApp = plan.inApp && plan.spec && deps.launch?.(plan.spec, specLine(plan.spec));
+    const inApp = plan.inApp && plan.spec && deps.launch?.(plan.spec, specLine(plan.spec), plan.background ? { background: true } : undefined);
     const r = inApp ? { ok: true } : await run(plan.argv, plan.repo, plan.visible ? undefined : plan.env);
     if (r.ok) {
       const s: WakeStatus = { ...base, state: 'resumed', attempts: attempt, at: new Date().toISOString() };
@@ -473,6 +484,7 @@ export function startWatcher(
       rules: readProfileRules(),
       mismatch: mismatchMode(),
       visible: cfg.visible ? { terminal: reconnectConfig().terminal } : undefined,
+      inApp: opts.launch ? { terminal: reconnectConfig().terminal } : undefined,
       defaults: readAgentDefaults(),
       graceMs: cfg.graceMs,
     }).filter((p) => !busy.has(p.session) && p.messageIds.some((id) => !tried.has(id)));

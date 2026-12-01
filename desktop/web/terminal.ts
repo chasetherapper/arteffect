@@ -174,8 +174,12 @@ window.addEventListener('message', (e) => {
   else if (m.type === 'settings') openSettings(typeof m.page === 'string' ? m.page : null);
   // An agent session to open in a pane: Reconnect from an exhibit, or a visible wake through
   // the sidebar ("In the app", D38). The line is what an external terminal would run.
-  else if (m.type === 'launch' && typeof m.command === 'string' && m.command.trim())
-    newTerminal(typeof m.cwd === 'string' && m.cwd ? m.cwd : undefined, m.command);
+  else if (m.type === 'launch' && typeof m.command === 'string' && m.command.trim()) {
+    const cwd = typeof m.cwd === 'string' && m.cwd ? m.cwd : undefined;
+    // A background wake (D42): a shell in the sidebar, not on screen.
+    if (m.background === true) void spawnHidden(cwd, m.command);
+    else newTerminal(cwd, m.command);
+  }
   // An exhibit's agents menu (D34, D41): Show session and End shell for an agent in one of our panes.
   else if (m.type === 'showpane' && Number.isInteger(m.pane) && live.some((l) => l.pane === m.pane)) void showTerminal(m.pane);
   else if (m.type === 'endpane' && Number.isInteger(m.pane) && live.some((l) => l.pane === m.pane)) void endShell(m.pane);
@@ -217,6 +221,16 @@ window.addEventListener('message', (e) => {
   else if (m.type === 'splitop' && typeof m.op === 'string') void splitOp(Number(m.split), m.op, Number.isInteger(m.at) ? m.at : undefined);
   else if (m.type === 'key') runKey({ key: String(m.key), code: String(m.code), ctrlKey: !!m.ctrlKey, shiftKey: !!m.shiftKey, altKey: !!m.altKey, metaKey: !!m.metaKey });
 });
+
+/** Start a shell that runs `command` without showing it; it appears in the sidebar (D42). */
+async function spawnHidden(cwd: string | undefined, command: string) {
+  try {
+    await invoke('term_spawn', { cwd: cwd ?? null, command, cols: 120, rows: 32 });
+  } catch (e) {
+    console.error(e);
+  }
+  await refreshLive();
+}
 
 /** Draw every terminal with new settings. A new font size replaces the one Ctrl+= set. */
 function applySettings(t: Partial<TermSettings>) {

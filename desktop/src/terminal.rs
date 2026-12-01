@@ -345,6 +345,25 @@ pub async fn term_kill(window: tauri::WebviewWindow, pane: u64) -> Result<(), St
     .map_err(|e| e.to_string())?
 }
 
+/// Start a shell running `command` without showing it: a wake from a new comment while the
+/// person works on something else (D42). It shows in the sidebar like any other shell, and
+/// takes the window's size when it's first shown. The pane's id.
+#[tauri::command]
+pub async fn term_spawn(window: tauri::WebviewWindow, cwd: Option<String>, command: String, cols: u16, rows: u16) -> Result<u64, String> {
+    check(&window)?;
+    if command.trim().is_empty() {
+        return Err("no command".into());
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        let (input, _output, _) = connect(None, cwd.map(PathBuf::from), None, Some(command), size(cols, rows))?;
+        let pane = input.pane_id();
+        input.detach().map_err(|e| format!("detach pane {pane}: {e}"))?;
+        Ok(pane)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 /// The folder of `pane`, if it's one of ours (links and paths in it resolve against it).
 fn cwd_of_ours(client: &PaneClient, pane: u64) -> Result<Option<PathBuf>, String> {
     let p = client.list().map_err(|e| format!("list panes: {e}"))?.into_iter().find(|p| p.pane_id == pane && p.owner.as_deref() == Some(OWNER));
