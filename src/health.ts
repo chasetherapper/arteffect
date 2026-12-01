@@ -277,7 +277,7 @@ async function find(o: HealthOptions = {}): Promise<Found[]> {
       });
     }
     // Status hooks for the app's shells (D45): missing, or pointing at another app build.
-    if ((a.status === 'off' || a.status === 'outdated') && !stale) {
+    if (a.status === 'off' || a.status === 'outdated') {
       out.push({
         id: `${a.id}:status`,
         agent: a.id,

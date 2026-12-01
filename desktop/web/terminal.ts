@@ -305,7 +305,7 @@ async function endShell(pane: number) {
 }
 
 // Coming back to the window: a finish in the pane on screen has now been seen.
-window.addEventListener('focus', () => tellSidebar());
+window.addEventListener('focus', () => (tellSidebar(), markNeeds()));
 
 async function refreshLive() {
   try {
@@ -315,6 +315,7 @@ async function refreshLive() {
     const alive = new Set(live.map((l) => l.pane));
     splits = splits.flatMap((s) => (s.id === cur ? [s] : prune(s, (x) => typeof x !== 'number' || alive.has(x))));
   } catch {}
+  markNeeds();
   tellSidebar();
 }
 
@@ -376,7 +377,15 @@ function build(n: Node<Leaf>): HTMLElement {
 function markActive() {
   const all = shown();
   for (const p of all) p.el.classList.toggle('active', all.length > 1 && p === L.active && !L.zoomed);
+  markNeeds();
 }
+
+/** An amber edge on a shell whose agent waits on the person (D46), unless they're already in it. */
+function markNeeds() {
+  const waiting = new Set(live.filter((l) => l.status?.state === 'waiting').map((l) => l.pane));
+  for (const p of terms()) p.el.classList.toggle('needs', waiting.has(p.pane) && !(p === L.active && document.hasFocus()));
+}
+window.addEventListener('blur', () => markNeeds());
 
 // --- Views ---------------------------------------------------------------------------
 

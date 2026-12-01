@@ -52,6 +52,7 @@ import { listPlans, removeFrame, reshapeFrame, resumePlan, retryFrame, stopPlan 
 
 import { TailnetShare, tailnetAccess, type ShareDeps, type Tailnet } from '../tailscale.js';
 import { paneOf, readPanes, savePanes, type WorkbenchPane } from '../workbench.js';
+import { paneTouches } from '../pane-env.js';
 
 const INSPECT_VERSION = createHash('sha256').update(INSPECT_JS).digest('hex').slice(0, 12);
 const INSPECT_TAG = `<script src="/__arteffect/inspect.js?v=${INSPECT_VERSION}"></script>`;
@@ -1177,10 +1178,13 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
     const [exhibits, noted] = await Promise.all([workspace.list(), exhibitRepos()]);
     const stores = workspace.repoStores().filter((s) => s.repoRoot);
     const known = new Map(stores.map((s) => [canonical(s.repoRoot!), s.repoRoot!]));
+    // The app's shell whose agent last saved it or took its comments (D46): its row shows that agent's state.
+    const touched = paneTouches(workspace.home.root);
     const out = exhibits.map((a) => {
-      if (a.repo) return a;
+      const pane = touched[a.id] ? { pane: touched[a.id].pane } : {};
+      if (a.repo) return { ...a, ...pane };
       const made = (noted[a.id] ?? []).map(canonical).find((r) => known.has(r));
-      return made ? { ...a, madeIn: known.get(made) } : a;
+      return made ? { ...a, madeIn: known.get(made), ...pane } : { ...a, ...pane };
     });
     const repos = await Promise.all(
       stores.map(async (s) => ({

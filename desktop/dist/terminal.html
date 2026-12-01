@@ -6,10 +6,10 @@
 <title>arteffect terminal</title>
 <link rel="stylesheet" href="terminal/xterm.css">
 <style>
-  :root { --bg: #fbfbfa; --bar: #f0f0ee; --fg: #1f1f1e; --muted: #74746f; --line: #e2e2df; --accent: #6b5bd6; }
+  :root { --bg: #fbfbfa; --bar: #f0f0ee; --fg: #1f1f1e; --muted: #74746f; --line: #e2e2df; --accent: #6b5bd6; --warn: #c27a12; }
   /* The terminal's theme setting (D37) sets data-theme; before it does, the system's. */
-  @media (prefers-color-scheme: dark) { :root:not([data-theme=light]) { --bg: #141413; --bar: #1c1c1b; --fg: #ececea; --muted: #8f8f89; --line: #2c2c2a; --accent: #9d8ff0; } }
-  :root[data-theme=dark] { --bg: #141413; --bar: #1c1c1b; --fg: #ececea; --muted: #8f8f89; --line: #2c2c2a; --accent: #9d8ff0; }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme=light]) { --bg: #141413; --bar: #1c1c1b; --fg: #ececea; --muted: #8f8f89; --line: #2c2c2a; --accent: #9d8ff0; --warn: #e0a243; } }
+  :root[data-theme=dark] { --bg: #141413; --bar: #1c1c1b; --fg: #ececea; --muted: #8f8f89; --line: #2c2c2a; --accent: #9d8ff0; --warn: #e0a243; }
   html, body { height: 100%; margin: 0; background: var(--bg); overflow: hidden; }
   body { display: flex; flex-direction: row; font: 12px/1 ui-sans-serif, system-ui, sans-serif; }
 
@@ -29,6 +29,8 @@
   .split.column > .divider { padding: 2px 0; cursor: row-resize; }
   .divider:hover { background-color: var(--accent); }
   .pane { position: relative; display: flex; flex: 1 1 0; min-width: 0; min-height: 0; }
+  /* Its agent needs you (a permission or a question, D46): an amber edge until you're in it. */
+  .pane.needs::before { content: ''; position: absolute; inset: 0; box-shadow: inset 0 0 0 2px var(--warn); pointer-events: none; z-index: 1; }
   .pane.active::after { content: ''; position: absolute; inset: 0; border-top: 2px solid var(--accent); pointer-events: none; opacity: .7; }
   .exhibit-pane iframe { flex: 1; border: 0; width: 100%; min-width: 0; background: var(--bg); }
   .pane-msg { position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted); padding: 16px; text-align: center; line-height: 1.5; }

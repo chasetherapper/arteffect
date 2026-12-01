@@ -5,6 +5,7 @@ import { agentInbox, type FeedbackItem } from './comments.js';
 import { homeStorePath, type Workspace } from './workspace.js';
 import { callerStopped, liveOnFactory, mayTake, OWNER_HISTORY, ownerOf, procTable, readOwners, readStopped } from './routing.js';
 import { inPaneTest, savedPanes } from './workbench.js';
+import { notePaneTouch } from './pane-env.js';
 import { heldForProfile, profileMismatch, profileOf, type ProfileMismatch } from './profiles.js';
 
 /**
@@ -239,6 +240,8 @@ export async function claimFeedback(
       records[id] = { to: to.agent, ...(to.session ? { session: to.session } : {}), ...(to.session && ws.repoPath ? { repo: canonical(ws.repoPath) } : {}), ...(to.session && profile ? { profile } : {}), at, until, epoch: (prev?.epoch ?? 1) + (prev ? 1 : 0), ...(lapsed ? { lapsed } : {}) };
     }
     await writeLedger(ledger, records);
+    // Taken from one of the app's shells: its exhibits' rows show that shell's agent (D46).
+    notePaneTouch(homeStorePath(), [...new Set(threads.map((t) => t.exhibit.id))]);
     const epochs: Record<string, number> = {};
     for (const t of threads) epochs[t.id] = Math.max(...t.messages.map((m) => (ids.includes(m.id) ? records[m.id].epoch! : 1)));
     return { threads, count: ids.length, ids, epochs };

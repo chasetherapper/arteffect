@@ -122,7 +122,7 @@ export const APP_HTML = /* html */ `<!doctype html>
   /* A shell running an agent: the agent's mark on a badge of its colour (colours inline). */
   .ti.ag { width: 16px; height: 16px; border-radius: 4px; align-items: center; justify-content: center; box-shadow: inset 0 0 0 1px rgb(127 127 127 / 0.18); }
   .ti.ag svg { width: 12px !important; height: 12px !important; }
-  .ti.ag { position: relative; }
+  .ti.ag, .ti.st { position: relative; }
   /* A shell's agent status (D44): a dot on its badge. */
   .ti .sd { position: absolute; right: -3px; bottom: -3px; width: 7px; height: 7px; border-radius: 50%; box-shadow: 0 0 0 2px var(--bg); }
   .ti .sd.working { background: var(--accent); animation: pg-wait 1.4s ease-in-out infinite; }
@@ -1736,7 +1736,11 @@ function row(a) {
   const pinned = prefs.pinned.includes(a.id);
   // title="" keeps the row's own tooltip off the pin button, which has its own.
   const cls = [away ? 'away' : '', a.nx ? 'nx-pending' : ''].filter(Boolean).join(' ');
-  return '<li><a href="#/' + esc(a.id) + '" data-id="' + esc(a.id) + '" draggable="false" aria-current="' + (a.id === state.current) + '" title="' + esc(a.nx ? 'Being made by ' + nxAgentName(a.nx.agent) : title) + '"' + (cls ? ' class="' + cls + '"' : '') + '><span class="ti">' + (TYPE_ICON[a.type] || '') + '</span><span class="name">' + esc(a.name) + '</span>' + nxMark(a.id) +
+  // The agent in the app's shell that last worked on it (D46): its working / needs you / finished dot.
+  const t = a.pane != null ? termBy(a.pane) : null;
+  const s = t && t.agent ? termStatus(t) : null;
+  const tip = s ? (t.agent.name || 'Agent') + ' in “' + (t.title || 'shell') + '”: ' + s.text : '';
+  return '<li><a href="#/' + esc(a.id) + '" data-id="' + esc(a.id) + '" draggable="false" aria-current="' + (a.id === state.current) + '" title="' + esc(a.nx ? 'Being made by ' + nxAgentName(a.nx.agent) : tip ? title + ' · ' + tip : title) + '"' + (cls ? ' class="' + cls + '"' : '') + '><span class="ti' + (s ? ' st' : '') + '">' + (TYPE_ICON[a.type] || '') + (s ? '<i class="sd ' + s.cls + '" aria-hidden="true"></i>' : '') + '</span><span class="name">' + esc(a.name) + (s ? '<span class="sr">, ' + esc(tip) + '</span>' : '') + '</span>' + nxMark(a.id) +
     '<button class="rpin tip-l" data-pin="' + esc(a.id) + '" aria-label="' + (pinned ? 'Unpin ' : 'Pin ') + esc(a.name) + '" data-tip="' + (pinned ? 'Unpin' : 'Pin') + '" title="">' + (pinned ? I.pinned : I.pin) + '</button></a></li>';
 }
 /** Long groups show their first rows and a "Show N more" row, until it's clicked (remembered per group). */
@@ -1830,7 +1834,8 @@ function splitRow(v) {
     const a = m.exhibit ? exBy(m.exhibit) : null;
     const name = m.term != null ? (t ? t.title || 'shell' : 'shell') : a ? a.name : m.exhibit || 'Choose an exhibit';
     const icon = m.term != null ? termIcon(t) : '<span class="ti">' + (a ? TYPE_ICON[a.type] || '' : '') + '</span>';
-    return '<a href="#" class="chip" data-split="' + Number(v.id) + '" data-at="' + i + '"' + (k ? ' data-key="' + esc(k) + '"' : '') + ' draggable="false" aria-current="' + !!(v.current && m.active) + '" title="' + esc(t && t.agent ? termTip(t) : name) + '">' + icon + '<span class="name">' + esc(name) + '</span>' +
+    const st = t ? termStatus(t) : null;
+    return '<a href="#" class="chip" data-split="' + Number(v.id) + '" data-at="' + i + '"' + (k ? ' data-key="' + esc(k) + '"' : '') + ' draggable="false" aria-current="' + !!(v.current && m.active) + '" title="' + esc(t && t.agent ? termTip(t) : name) + '">' + icon + '<span class="name">' + esc(name) + (st ? '<span class="sr">, ' + esc(st.text) + '</span>' : '') + '</span>' +
       (k ? '<button class="cx" data-unsplit="' + esc(k) + '" aria-label="Show ' + esc(name) + ' on its own" title="Show on its own">' + I.popout + '</button>' : '') + '</a>';
   };
   return '<li class="sv' + (v.current ? ' cur' : '') + '" data-row="' + esc(splitRowKey(v)) + '"><div class="svrow">' + v.members.map(chip).join('') + '</div></li>';

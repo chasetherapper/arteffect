@@ -6,6 +6,7 @@ import { dirname, join, resolve } from 'node:path';
 import { kindOf, resolveFormat, type ExhibitKind } from './kinds.js';
 import { git, gitBytes, gitIn, gitInBytes, type GitInOptions } from './git.js';
 import { appendEvents, commentEvents, logFile, storeKey, type ExhibitEvent, type NewEvent } from './events.js';
+import { agentSaved } from './pane-env.js';
 import type { Plan } from './plans.js';
 import {
   ID_PATTERN,
@@ -421,6 +422,7 @@ export class Store {
     const agent = provenance?.agent;
     const author = agent ? (agent.startsWith('person:') ? { kind: 'person' as const, name: agent.slice('person:'.length) } : { kind: 'agent' as const, name: agent }) : undefined;
     await this.logEvents([{ type: 'exhibit.saved', exhibit: snap.manifest.id, version: snap.version, ...(author ? { author } : {}) }]);
+    if (author?.kind === 'agent') agentSaved(snap.manifest.id);
     return snap;
   }
 
