@@ -9,11 +9,13 @@ const REPO = 'https://github.com/chasetherapper/arteffect';
 /** Pages of the site that come from docs/<name>.md in the repo. */
 export const REPO_DOCS = { 'cli.md': 'cli-reference', 'errors.md': 'errors', 'exhibits-folder.md': 'exhibits-folder' };
 
+const isRepoDoc = (file) => /[\\/]docs[\\/][^\\/]+\.md$/.test(file) && !/[\\/]src[\\/]content[\\/]/.test(file);
+
 function rewrite(url, file) {
   if (!url || /^[a-z]+:|^\/|^#/i.test(url)) return url;
   const [path, hash = ''] = url.split('#');
   const anchor = hash ? `#${hash}` : '';
-  const fromRepoDocs = /[\\/]docs[\\/][^\\/]+\.md$/.test(file) && !/[\\/]src[\\/]content[\\/]/.test(file);
+  const fromRepoDocs = isRepoDoc(file);
   // Resolve against the folder the link was written in: docs/ for repo docs, the repo root otherwise.
   const parts = (fromRepoDocs ? ['docs'] : []).concat(path.split('/'));
   const out = [];
@@ -37,6 +39,8 @@ function walk(node, fn) {
 export function repoLinks() {
   return (tree, file) => {
     const path = file?.path || file?.history?.[0] || '';
+    // Repo docs open with their own "# Title"; the site prints the sidebar title instead.
+    if (isRepoDoc(path)) tree.children = tree.children.filter((n) => !(n.type === 'heading' && n.depth === 1));
     walk(tree, (n) => {
       if (n.type === 'link' || n.type === 'definition') n.url = rewrite(n.url, path);
     });

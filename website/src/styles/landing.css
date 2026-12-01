@@ -490,16 +490,17 @@ svg.mark.sm{width:16px;height:16px}
    Type, base 17px, ×φ per step:  13 · 17 · 21 · 28 · 44 · 72 · 116
    Space, Fibonacci:              8 · 13 · 21 · 34 · 55 · 89 · 144 · 233
    Body line-height: 1.618
+   Hero: 92px, half a step (√φ) under 116, so the headline sits a little smaller.
    ============================================================ */
 :root{
-  --t-xs:13px; --t-base:17px; --t-md:21px; --t-lg:28px; --t-xl:44px; --t-2xl:72px; --t-3xl:116px;
+  --t-xs:13px; --t-base:17px; --t-md:21px; --t-lg:28px; --t-xl:44px; --t-2xl:72px; --t-hero:92px; --t-3xl:116px;
   --s-1:8px; --s-2:13px; --s-3:21px; --s-4:34px; --s-5:55px; --s-6:89px; --s-7:144px; --s-8:233px;
 }
 body{font-size:var(--t-base)}
 section{padding:var(--s-7) 0 0}
 /* hero */
 .hero{padding:var(--s-7) 0 var(--s-6)}
-.hero h1{font-size:var(--t-3xl)}
+.hero h1{font-size:clamp(40px,calc((100vw - 80px) / 8.4),var(--t-hero))}
 .hero .lede{font-size:var(--t-md);line-height:1.618;max-width:610px;margin-top:var(--s-4)}
 .acts{gap:var(--s-2);margin-top:var(--s-4)}
 /* statements */
@@ -526,7 +527,7 @@ footer{padding:var(--s-4) 0;font-size:var(--t-xs)}
 @media (max-width:600px){
   section{padding:var(--s-6) 0 0}
   .hero{padding:var(--s-6) 0 var(--s-5)}
-  .hero h1{font-size:var(--t-xl)}
+  .hero h1{font-size:clamp(32px,calc((100vw - 40px) / 8.4),var(--t-2xl))}
   .hero .lede{font-size:var(--t-base);margin-top:var(--s-3)}
   .acts{margin-top:var(--s-4)}
   .statement{font-size:var(--t-lg)}
@@ -563,3 +564,18 @@ svg.mark .mk-f{fill:#fff}
 svg.mark .mk-s{fill:none;stroke:#fff;stroke-width:5}
 .wordmark{font-family:"Schibsted Grotesk",var(--font);font-weight:700;letter-spacing:-.045em;display:inline-flex;align-items:baseline}
 .wm-dot{display:inline-block;width:.2em;height:.2em;border-radius:.035em;background:#FFD21F;margin-left:.06em}
+
+/* ---------- tablet and in-between widths (601-960px) ---------- */
+.shot{margin:0 max(40px,calc((100% - 1180px) / 2))}
+.shot .placeholder{height:auto;aspect-ratio:1180/640}
+@media (max-width:960px){
+  .links{display:none}
+  .bento .cell,.bento .cell.wide{grid-template-columns:minmax(0,1fr)}
+  .bento .cell .stage,.bento .cell:nth-child(even) .stage{margin:0 16px 16px}
+  .bento .cell:nth-child(even) .cell-copy{order:0}
+  .kx-frame{height:auto;min-height:420px}
+}
+@media (max-width:600px){
+  .shot{margin:0 20px}
+  .shot .placeholder{aspect-ratio:auto;height:420px}
+}
