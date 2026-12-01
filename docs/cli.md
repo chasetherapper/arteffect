@@ -49,6 +49,15 @@ arteffect set sales-dashboard-3f9a1c --tag q3 --tag sales --network cdn.jsdelivr
 
 A value that starts with `-` needs the `=` form: `--find=-1px`.
 
+## Comments on images and PDFs
+
+An image or a PDF has no elements to point at, so in comment mode a person clicks to drop a pin or drags a box, on any page of a PDF (hold Space to pan). The pin stays on its spot at any zoom, and opening the thread zooms the picture to it. The comment stores the place as fractions of the image or page (`anchor.region`: `page`, `x`, `y`, and `w`/`h` for a box, plus the image's size in pixels or the page's in points), and the viewer saves a PNG of the area with a little margin around it under `<home store>/snapshots/<exhibit>/`. `arteffect feedback`, `feedback check` and the MCP tools print both:
+
+```text
+On page 2 of report.pdf: a box from 12% across, 40% down, 30% wide and 8% tall (x 73, y 317, 184×63 pt of 612×792), measured from the top left.
+Snapshot of that area: /Users/you/.arteffect/snapshots/report-3f9a1c/2026-11-24-1a2b3c4d5e.png (open it to see what was pointed at)
+```
+
 ## New artboards from a comment on empty space
 
 When a person comments on empty canvas space ("build 5 artboards with 10 variations of this"), the thread says where, and which artboard "this" means. Plan the frames first so the person sees them at their final size, with your cursor on the one you're drafting, then land each one as soon as it's done:

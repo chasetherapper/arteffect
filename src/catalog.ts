@@ -51,6 +51,7 @@ const CAN: Record<keyof Capabilities, string> = {
   handEdit: 'edit it by hand in the viewer',
   interactive: 'click through it (scripts run)',
   elementComments: 'comment on one element',
+  regionComments: 'pin a comment to a spot or a box (with a snapshot of it for agents)',
   pages: 'move between pages',
   text: 'be written as text with the exhibit tools',
   present: 'present it full screen',

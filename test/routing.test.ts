@@ -175,7 +175,7 @@ describe('finding a session', () => {
       { pid: 100, ppid: 1, tty: '??', args: '/Applications/Ghostty.app/Contents/MacOS/ghostty' },
       { pid: 200, ppid: 100, tty: 'ttys004', args: '/usr/bin/login -flp chase /bin/zsh' },
       { pid: 300, ppid: 200, tty: 'ttys004', args: '-zsh' },
-      { pid: 400, ppid: 300, tty: 'ttys004', args: '/Users/chase/.local/share/claude/versions/2.1.0/claude --resume abc' },
+      { pid: 400, ppid: 300, tty: 'ttys004', args: '/Users/me/.local/share/claude/versions/2.1.0/claude --resume abc' },
       { pid: 500, ppid: 400, tty: 'ttys004', args: 'node /usr/local/bin/arteffect mcp' },
       { pid: 600, ppid: 1, tty: '??', args: 'claude --resume x -p wake' },
       { pid: 700, ppid: 600, tty: '??', args: 'npm exec arteffect mcp' },
@@ -224,7 +224,7 @@ describe('finding a session', () => {
     const t: ProcTable = new Map([
       [15952, { pid: 15952, ppid: 1, tty: '??', args: '/Applications/Claude.app/Contents/MacOS/Claude' }],
       [52558, { pid: 52558, ppid: 15952, tty: '??', args: '/Applications/Claude.app/Contents/Helpers/disclaimer' }],
-      [52559, { pid: 52559, ppid: 52558, tty: '??', args: '/Users/chase/Library/Application Support/Claude/claude-code/2.1.0/claude --output-format stream-json' }],
+      [52559, { pid: 52559, ppid: 52558, tty: '??', args: '/Users/me/Library/Application Support/Claude/claude-code/2.1.0/claude --output-format stream-json' }],
       [52565, { pid: 52565, ppid: 52559, tty: '??', args: 'node /usr/local/bin/arteffect mcp' }],
     ]);
     expect(placeOf(52565, t)).toMatchObject({ agentPid: 52559, agent: 'claude-code', terminal: 'Claude' });
@@ -232,7 +232,7 @@ describe('finding a session', () => {
     expect(agentOfArgs('/Applications/Claude.app/Contents/MacOS/Claude')).toBeUndefined();
     expect(agentOfArgs('/Applications/Cursor.app/Contents/MacOS/Cursor')).toBeUndefined();
     // The Claude app ships the CLI in a bundle of its own.
-    const bundled = '/Users/chase/Library/Application Support/Claude/claude-code/2.1.0/claude.app/Contents/MacOS/claude';
+    const bundled = '/Users/me/Library/Application Support/Claude/claude-code/2.1.0/claude.app/Contents/MacOS/claude';
     expect(agentOfArgs(bundled + ' --output-format stream-json')).toBe('claude-code');
     const t2: ProcTable = new Map([
       ...t,

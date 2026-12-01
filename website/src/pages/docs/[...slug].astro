@@ -1,0 +1,37 @@
+---
+import { getCollection, render } from 'astro:content';
+import Docs from '../../layouts/Docs.astro';
+import { FLAT } from '../../lib/docs-nav';
+
+// Repo docs have no frontmatter, so their meta description is kept here.
+const REPO_DESCRIPTIONS: Record<string, string> = {
+  'cli.md': 'Each arteffect MCP tool and the CLI command that does the same, with worked examples.',
+  'errors.md': 'How arteffect reports failures, and every reason code.',
+  'exhibits-folder.md': 'An open convention for keeping agent-made exhibits in a code repository.',
+};
+
+export async function getStaticPaths() {
+  const docs = await getCollection('docs');
+  const repo = await getCollection('repoDocs');
+  return FLAT.map((n) => {
+    if (n.repo) {
+      const entry = repo.find((e) => e.id === n.repo!.replace(/\.md$/, ''));
+      if (!entry) throw new Error(`docs/${n.repo} is missing`);
+      return { params: { slug: n.slug || undefined }, props: { kind: 'repo' as const, entry, item: n } };
+    }
+    const entry = docs.find((e) => e.id === (n.slug || 'index'));
+    if (!entry) throw new Error(`src/content/docs/${n.slug || 'index'}.md is missing`);
+    return { params: { slug: n.slug || undefined }, props: { kind: 'site' as const, entry, item: n } };
+  });
+}
+
+const { kind, entry, item } = Astro.props;
+const { Content, headings } = await render(entry);
+const isRepo = kind === 'repo';
+const title = isRepo ? item.title : (entry.data as { title: string }).title;
+const description = isRepo ? REPO_DESCRIPTIONS[item.repo!] : (entry.data as { description: string }).description;
+const source = isRepo ? `docs/${item.repo}` : `website/src/content/docs/${item.slug || 'index'}.md`;
+---
+<Docs slug={item.slug} title={title} description={description} headings={headings} source={source}>
+  <Content />
+</Docs>

@@ -1,0 +1,139 @@
+---
+import Base from './Base.astro';
+import Mark from '../components/Mark.astro';
+import { NAV, FLAT, href } from '../lib/docs-nav';
+import '../styles/docs.css';
+
+interface Props {
+  slug: string;
+  title: string;
+  description: string;
+  headings: { depth: number; slug: string; text: string }[];
+  /** Path of the page's source in the repo, for the edit link. */
+  source: string;
+}
+const { slug, title, description, headings, source } = Astro.props;
+const toc = headings.filter((h) => h.depth === 2 || h.depth === 3);
+const i = FLAT.findIndex((n) => n.slug === slug);
+const prev = i > 0 ? FLAT[i - 1] : undefined;
+const next = i >= 0 && i < FLAT.length - 1 ? FLAT[i + 1] : undefined;
+const group = NAV.find((g) => g.items.some((n) => n.slug === slug))?.group;
+const REPO = 'https://github.com/chasetherapper/arteffect';
+---
+<Base title={slug ? `${title} · arteffect docs` : 'arteffect docs'} description={description}>
+  <header class="d-top">
+    <div class="d-top-in">
+      <a class="d-brand" href="/"><Mark /><span class="wordmark">arteffect<i class="wm-dot"></i></span></a>
+      <a class="d-section" href="/docs">Docs</a>
+      <nav class="d-links" aria-label="Site">
+        <a href={`${REPO}/releases`}>Changelog</a>
+        <a href={REPO}>GitHub</a>
+        <a class="d-install" href="/docs/quick-start">Install</a>
+      </nav>
+    </div>
+  </header>
+
+  <div class="d-shell">
+    <details class="d-menu">
+      <summary><span>{title}</span><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 6.5l3 3 3-3" /></svg></summary>
+      <nav aria-label="Docs (menu)">
+        {NAV.map((g) => (
+          <div class="d-group">
+            <p>{g.group}</p>
+            {g.items.map((n) => <a href={href(n.slug)} aria-current={n.slug === slug ? 'page' : undefined}>{n.title}</a>)}
+          </div>
+        ))}
+      </nav>
+    </details>
+
+    <aside class="d-side">
+      <nav aria-label="Docs">
+        {NAV.map((g) => (
+          <div class="d-group">
+            <p>{g.group}</p>
+            {g.items.map((n) => <a href={href(n.slug)} aria-current={n.slug === slug ? 'page' : undefined}>{n.title}</a>)}
+          </div>
+        ))}
+      </nav>
+    </aside>
+
+    <main class="d-main" id="main">
+      <article class="prose">
+        {group && <p class="d-eyebrow">{group}</p>}
+        <h1>{title}</h1>
+        <p class="d-lede">{description}</p>
+        <slot />
+      </article>
+
+      <footer class="d-foot">
+        <a class="d-edit" href={`${REPO}/blob/main/${source}`}>Edit this page on GitHub</a>
+        <div class="d-pn">
+          {prev ? <a class="d-prev" href={href(prev.slug)}><span>Previous</span>{prev.title}</a> : <span />}
+          {next && <a class="d-next" href={href(next.slug)}><span>Next</span>{next.title}</a>}
+        </div>
+        <p class="d-legal">arteffect · MIT licence</p>
+      </footer>
+    </main>
+
+    <aside class="d-toc">
+      {toc.length > 1 && (
+        <nav aria-label="On this page">
+          <p>On this page</p>
+          {toc.map((h) => <a href={`#${h.slug}`} class={h.depth === 3 ? 'sub' : undefined}>{h.text}</a>)}
+        </nav>
+      )}
+    </aside>
+  </div>
+
+  <script>
+    // Copy buttons on code blocks.
+    for (const pre of document.querySelectorAll<HTMLPreElement>('.prose pre')) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'd-copy';
+      b.textContent = 'Copy';
+      b.addEventListener('click', async () => {
+        try { await navigator.clipboard.writeText(pre.querySelector('code')?.innerText ?? pre.innerText); b.textContent = 'Copied'; }
+        catch { b.textContent = 'Press ⌘C'; }
+        setTimeout(() => (b.textContent = 'Copy'), 1400);
+      });
+      const wrap = document.createElement('div');
+      wrap.className = 'd-code';
+      pre.replaceWith(wrap);
+      wrap.append(pre, b);
+    }
+
+    // Label each table cell with its column heading, for the stacked phone layout.
+    for (const table of document.querySelectorAll<HTMLTableElement>('.prose table')) {
+      const heads = [...table.querySelectorAll('thead th')].map((th) => th.textContent?.trim() ?? '');
+      for (const row of table.querySelectorAll('tbody tr')) {
+        [...row.children].forEach((td, i) => heads[i] && (td as HTMLElement).setAttribute('data-label', heads[i]));
+      }
+    }
+
+    // Inline code in tables wraps only at spaces, never after the "-" of a flag.
+    for (const code of document.querySelectorAll<HTMLElement>('.prose td code')) {
+      if (code.children.length || !/\s/.test(code.textContent ?? '')) continue;
+      const parts = (code.textContent ?? '').split(/(\s+)/);
+      code.replaceChildren(...parts.map((p) => {
+        if (/^\s+$/.test(p)) return document.createTextNode(p);
+        const span = document.createElement('span');
+        span.className = 'nw';
+        span.textContent = p;
+        return span;
+      }));
+    }
+
+    // Highlight the section being read in "On this page".
+    const links = [...document.querySelectorAll<HTMLAnchorElement>('.d-toc a')];
+    const targets = links.map((a) => document.getElementById(decodeURIComponent(a.hash.slice(1)))).filter(Boolean) as HTMLElement[];
+    if (targets.length && 'IntersectionObserver' in window) {
+      const on = (id: string) => links.forEach((a) => a.classList.toggle('on', a.hash === `#${id}`));
+      const io = new IntersectionObserver((es) => {
+        const v = es.filter((e) => e.isIntersecting).sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top)[0];
+        if (v) on(v.target.id);
+      }, { rootMargin: '-64px 0px -70% 0px' });
+      targets.forEach((t) => io.observe(t));
+    }
+  </script>
+</Base>
