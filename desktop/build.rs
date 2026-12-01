@@ -7,6 +7,7 @@ fn main() {
         "term_open",
         "term_panes",
         "term_close",
+        "term_kill",
         "term_close_window",
         "viewer_url",
         "term_diagnose",

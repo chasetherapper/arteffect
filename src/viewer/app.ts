@@ -843,6 +843,10 @@ export const APP_HTML = /* html */ `<!doctype html>
   /* An embedded pane's one tab: its × closes the pane (the app does), so it always shows. */
   body.embed .xtab, body.embed .xtabs { max-width: 260px; }
   body.embed .xtab .x { opacity: .6; transform: none; }
+  /* An exhibit in a workbench pane has no top bar: the sidebar names it, searches and holds
+     settings, and the split view's menu closes it. A pane still choosing keeps it. */
+  body.embed.h:not(.choosing) #top { display: none; }
+  body.embed.h:not(.choosing) { grid-template-rows: minmax(0, 1fr); }
   body.embed .xtab:hover .x { opacity: 1; }
   /* A repo's +: a new shell there. It shows when the group is pointed at. */
   .gh .addterm { all: unset; box-sizing: border-box; flex: none; display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; margin-right: 6px; border-radius: 6px; color: var(--muted); opacity: 0; transition: opacity 140ms var(--fade), background-color 120ms var(--fade); }
@@ -1816,7 +1820,7 @@ function paintList() {
   const list = $('#list');
   closeRowMenu();
   delete list.dataset.g;
-  if (LIST) { paintSide(items, list); return; }
+  if (LIST) { paintSide(items, list); wireGroups(list); return; }
   if (!items.length) {
     list.innerHTML = '<li class="side-empty">' + (state.exhibits.length ? 'No exhibits match.' : 'No exhibits yet.') + '</li>';
     return;
@@ -1841,6 +1845,10 @@ function paintList() {
     const shown = state.repoFilter ? gs.filter((g) => g.key === fk) : gs;
     list.innerHTML = pinGroup + shown.map(groupHtml).join('') || '<li class="side-empty">No exhibits here yet.</li>';
   }
+  wireGroups(list);
+}
+/** A group's fold button and its "Show N more". */
+function wireGroups(list) {
   // Fold in place so the height can animate; a full repaint would jump.
   list.querySelectorAll('[data-collapse]').forEach((b) => (b.onclick = () => {
     const k = b.dataset.collapse;
@@ -2186,7 +2194,12 @@ $('#list').addEventListener('contextmenu', (e) => {
   if (term) {
     e.preventDefault();
     const id = '#t' + term.dataset.term;
-    return popMenu(e, term, '<button role="menuitem" data-act="pin"><span>' + (prefs.pinned.includes(id) ? 'Unpin' : 'Pin') + '</span></button>', () => togglePin(id));
+    const pane = Number(term.dataset.term);
+    const PIN = sv('<path d="M9 4h6l-1 6 3 3v2H7v-2l3-3z"/><path d="M12 15v5"/>');
+    const END = sv('<rect x="3.5" y="5" width="17" height="14" rx="2"/><path d="M9.5 10l5 5M14.5 10l-5 5"/>');
+    return popMenu(e, term, '<button role="menuitem" data-act="pin">' + PIN + '<span>' + (prefs.pinned.includes(id) ? 'Unpin' : 'Pin') + '</span></button>' +
+      '<div class="sepl" role="separator"></div><button role="menuitem" data-act="end">' + END + '<span>End shell</span></button>',
+      (b) => (b.dataset.act === 'end' ? toHost({ type: 'endshell', pane }) : togglePin(id)));
   }
   const a = e.target.closest('a[data-id]');
   if (!a) return;
@@ -2371,6 +2384,7 @@ function paintTabs() {
     return '<a class="xtab' + (fresh(id) ? ' new' : '') + '" href="#/' + esc(id) + '" data-id="' + esc(id) + '" draggable="false" aria-current="' + (id === state.current) + '" title="' + esc(name) + '">' + numBadge(i, prefs.open.length) + '<span class="ti" aria-hidden="true">' + (a ? TYPE_ICON[a.type] || '' : '') + '</span><span class="n">' + esc(name) + '</span><button class="x" data-close="' + esc(id) + '" aria-label="Close ' + esc(name) + '" title="Close">' + I.x + '</button></a>';
   }).join('') + (EMBED && !prefs.open.length ? '<a class="xtab" href="#/" data-id="" draggable="false" aria-current="true"><span class="n">Choose an exhibit</span><button class="x" data-close="" aria-label="Close this pane" title="Close this pane">' + I.x + '</button></a>' : '');
   if (state.exhibits.length) paintedTabs = new Set(prefs.open);
+  if (EMBED) document.body.classList.toggle('choosing', !prefs.open.length);
   $('#xtabs').querySelectorAll('[data-close]').forEach((b) => (b.onclick = (e) => { e.preventDefault(); e.stopPropagation(); if (EMBED) toHost({ type: 'close' }); else closeTab(b.dataset.close); }));
   $('#xtabs').querySelectorAll('.xtab').forEach((t) => {
     if (EMBED) t.onclick = (e) => { e.preventDefault(); togglePicker(true); };

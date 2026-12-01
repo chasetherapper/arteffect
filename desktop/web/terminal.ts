@@ -160,6 +160,7 @@ window.addEventListener('message', (e) => {
   else if (m.type === 'view') showSplit(Number(m.split), Number.isInteger(m.at) ? m.at : undefined);
   else if (m.type === 'split' && typeof m.a === 'string' && typeof m.b === 'string') join(m.a, m.b);
   else if (m.type === 'unsplit' && typeof m.key === 'string') unsplit(m.key);
+  else if (m.type === 'endshell' && typeof m.pane === 'number') void endShell(m.pane);
   else if (m.type === 'newterm') newTerminal(typeof m.cwd === 'string' && m.cwd ? m.cwd : undefined);
   else if (m.type === 'splitop' && typeof m.op === 'string') void splitOp(Number(m.split), m.op, Number.isInteger(m.at) ? m.at : undefined);
   else if (m.type === 'key') runKey({ key: String(m.key), code: String(m.code), ctrlKey: !!m.ctrlKey, shiftKey: !!m.shiftKey, altKey: !!m.altKey, metaKey: !!m.metaKey });
@@ -173,6 +174,18 @@ function toggleSidebar(on = document.body.classList.contains('no-sidebar')) {
 }
 
 /** The daemon's shells, for the sidebar. Polled: titles and folders change, and shells end on their own. */
+/** End a shell, on screen or in a split view that isn't (the sidebar's "End shell"). */
+async function endShell(pane: number) {
+  const on = terms().find((p) => p.pane === pane);
+  if (on) return closePane(on, true, true);
+  try {
+    await invoke('term_kill', { pane });
+  } catch (e) {
+    console.error(e);
+  }
+  await refreshLive();
+}
+
 async function refreshLive() {
   try {
     const r = await invoke<{ panes: Live[] }>('term_panes');
@@ -588,7 +601,9 @@ function openExhibit(id: string, notify = false) {
 
 /** Remove a pane; `kill` ends its shell (on purpose), otherwise it exited, is gone, or just
  * leaves this view (its shell keeps running, alone in the sidebar). */
-function closePane(p: Leaf, kill: boolean) {
+/** Take `p` off screen; `kill` ends its shell. `stay` keeps the window open when it was the
+ * last shell (ended from the sidebar, a fresh one opens). */
+function closePane(p: Leaf, kill: boolean, stay = false) {
   const rest = remove(L.root, p);
   if (p.kind === 'term') p.close(kill);
   else p.close();
@@ -599,7 +614,7 @@ function closePane(p: Leaf, kill: boolean) {
     L.root = null!;
     cur = null;
     if (other) return showTerminal(other.pane);
-    if (p.kind === 'exhibit') return newTerminal();
+    if (p.kind === 'exhibit' || stay) return newTerminal();
     save();
     void invoke('term_close_window');
     return;

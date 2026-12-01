@@ -327,6 +327,23 @@ pub fn term_close(app: AppHandle, window: tauri::WebviewWindow, view: u32, kill:
     Ok(())
 }
 
+/// End the shell in `pane`, on screen or not (the sidebar's "End shell"). Only one of ours:
+/// the daemon's other panes are left alone.
+#[tauri::command]
+pub async fn term_kill(window: tauri::WebviewWindow, pane: u64) -> Result<(), String> {
+    check(&window)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let client = PaneClient::local();
+        let ours = client.list().map_err(|e| format!("list panes: {e}"))?.into_iter().any(|p| p.pane_id == pane && p.owner.as_deref() == Some(OWNER));
+        if !ours {
+            return Err(format!("pane {pane} isn't one of this app's shells"));
+        }
+        client.kill(pane).map_err(|e| format!("end pane {pane}: {e}"))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 /// The last pane closed: close the window (the page has no window permissions).
 #[tauri::command]
 pub fn term_close_window(window: tauri::WebviewWindow) -> Result<(), String> {
