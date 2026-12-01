@@ -7,6 +7,8 @@
 # Needs: Rust (rustup), Node, gh signed in, the "Developer ID Application" certificate in your
 # keychain, and the App Store Connect API key (.p8) used for notarization. The key id is read
 # from the AuthKey_<id>.p8 file name; the issuer id is asked for unless APPLE_API_ISSUER is set.
+# Also the updater signing key that scripts/updater-key.sh made (~/.tauri/arteffect-updater.key,
+# password in the login Keychain), so the release carries a signed update and latest.json.
 set -euo pipefail
 [ -f "$HOME/.cargo/env" ] && . "$HOME/.cargo/env"  # rustup installs that may not be on PATH
 
@@ -36,18 +38,29 @@ if [ -z "${APPLE_API_ISSUER:-}" ]; then
   read -r -p "App Store Connect issuer id (Users and Access > Integrations): " APPLE_API_ISSUER
 fi
 export APPLE_SIGNING_IDENTITY APPLE_API_KEY_PATH APPLE_API_KEY APPLE_API_ISSUER
+
+UPDATER_KEY=${UPDATER_KEY:-$HOME/.tauri/arteffect-updater.key}
+[ -f "$UPDATER_KEY" ] && [ -f "$UPDATER_KEY.pub" ] || { echo "No updater key at $UPDATER_KEY. Run scripts/updater-key.sh first." >&2; exit 1; }
+TAURI_SIGNING_PRIVATE_KEY=$(cat "$UPDATER_KEY")
+TAURI_SIGNING_PRIVATE_KEY_PASSWORD=${TAURI_SIGNING_PRIVATE_KEY_PASSWORD:-$(security find-generic-password -s arteffect-updater-key -w)}
+export TAURI_SIGNING_PRIVATE_KEY TAURI_SIGNING_PRIVATE_KEY_PASSWORD
 echo "Signing as: $APPLE_SIGNING_IDENTITY"
 echo "Notarizing with key $APPLE_API_KEY"
 
 rustup target add aarch64-apple-darwin x86_64-apple-darwin >/dev/null
-(cd desktop && npx --yes @tauri-apps/cli@2 build --target universal-apple-darwin --bundles app,dmg)
+dist=$(mktemp -d)
+TAURI_UPDATER_PUBKEY_FILE="$UPDATER_KEY.pub" node scripts/updater.mjs config "$dist/updater.conf.json"
+(cd desktop && npx --yes @tauri-apps/cli@2 build --target universal-apple-darwin --bundles app,dmg --config "$dist/updater.conf.json")
+rm "$dist/updater.conf.json"
 
 out=desktop/target/universal-apple-darwin/release/bundle
 dmg=$(ls "$out"/dmg/*.dmg | head -1)
-dist=$(mktemp -d)
 cp "$dmg" "$dist/"
 cp "$dmg" "$dist/arteffect-macos.dmg"
-tar -czf "$dist/arteffect_universal.app.tar.gz" -C "$out/macos" arteffect.app
+# The signed update bundle the build made, and the latest.json that points installed apps at it.
+cp "$out/macos/arteffect.app.tar.gz" "$dist/arteffect_universal.app.tar.gz"
+cp "$out/macos/arteffect.app.tar.gz.sig" "$dist/arteffect_universal.app.tar.gz.sig"
+node scripts/updater.mjs manifest "$TAG" "$dist/arteffect_universal.app.tar.gz.sig" arteffect_universal.app.tar.gz "$dist/latest.json"
 
 echo "Checking the signature and notarization ticket"
 codesign --verify --deep --strict "$out/macos/arteffect.app"

@@ -19,6 +19,14 @@ name: Release desktop app
 #   APPLE_API_ISSUER            App Store Connect API key issuer id (for notarization)
 #   APPLE_API_KEY               App Store Connect API key id
 #   APPLE_API_KEY_P8            contents of that key's AuthKey_<id>.p8
+#
+# Automatic updates (desktop/src/update.rs): every release also carries a signed
+# arteffect_universal.app.tar.gz and a latest.json, which installed apps poll at
+# releases/latest/download/latest.json. scripts/updater-key.sh (run once, on a Mac) makes the
+# signing key and sets these; the release fails without them so no build ships unable to update:
+#   TAURI_SIGNING_PRIVATE_KEY           secret: the updater's private key
+#   TAURI_SIGNING_PRIVATE_KEY_PASSWORD  secret: its password
+#   TAURI_UPDATER_PUBKEY                variable (not secret): its public key, built into the app
 on:
   push:
     tags: ['v*.*.*']
@@ -41,6 +49,7 @@ jobs:
       TAG: ${{ inputs.tag || github.ref_name }}
       HAS_CERT: ${{ secrets.APPLE_CERTIFICATE != '' }}
       HAS_NOTARY: ${{ secrets.APPLE_API_KEY_P8 != '' }}
+      UPDATE_ASSET: arteffect_universal.app.tar.gz
     steps:
       - uses: actions/checkout@v4
         with:
@@ -55,6 +64,15 @@ jobs:
           echo "tag=$tag package.json=$pkg tauri.conf.json=$tauri Cargo.toml=$cargo"
           [ "$tag" = "$pkg" ] && [ "$tag" = "$tauri" ] && [ "$tag" = "$cargo" ] \
             || { echo "::error::Tag v$tag doesn't match all three version fields"; exit 1; }
+
+      - name: Updater config
+        env:
+          HAS_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY != '' }}
+          TAURI_UPDATER_PUBKEY: ${{ vars.TAURI_UPDATER_PUBKEY }}
+        run: |
+          [ "$HAS_KEY" = true ] || { echo "::error::No TAURI_SIGNING_PRIVATE_KEY secret. Run scripts/updater-key.sh once on a Mac."; exit 1; }
+          node scripts/updater.mjs config "$RUNNER_TEMP/updater.conf.json"
+          echo "UPDATER_CONFIG=$RUNNER_TEMP/updater.conf.json" >> "$GITHUB_ENV"
 
       - uses: dtolnay/rust-toolchain@stable
         with:
@@ -87,10 +105,15 @@ jobs:
           APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
           APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
           APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          # Signs the update bundle (not the app: that is the Apple certificate above).
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
           projectPath: desktop
           tauriScript: npx --yes @tauri-apps/cli@2
-          args: --target universal-apple-darwin --bundles app,dmg
+          args: --target universal-apple-darwin --bundles app,dmg --config ${{ env.UPDATER_CONFIG }}
+          # The next step writes latest.json itself, so it covers both kinds of Mac.
+          includeUpdaterJson: false
           tagName: ${{ env.TAG }}
           releaseName: arteffect ${{ env.TAG }}
           releaseDraft: true
@@ -111,3 +134,15 @@ jobs:
           cp "$dmg" "$RUNNER_TEMP/arteffect-macos.dmg"
           gh release upload "$TAG" "$RUNNER_TEMP/arteffect-macos.dmg" --clobber
           echo "Draft release: https://github.com/$GITHUB_REPOSITORY/releases (publish it when it looks right)"
+
+      - name: Attach the update bundle and latest.json
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PATHS: ${{ steps.tauri.outputs.artifactPaths }}
+        run: |
+          tgz=$(node -e 'const p=JSON.parse(process.env.PATHS);console.log(p.find(f=>f.endsWith(".app.tar.gz"))||"")')
+          [ -n "$tgz" ] && [ -f "$tgz.sig" ] || { echo "::error::No signed .app.tar.gz was built"; exit 1; }
+          cp "$tgz" "$RUNNER_TEMP/$UPDATE_ASSET"
+          cp "$tgz.sig" "$RUNNER_TEMP/$UPDATE_ASSET.sig"
+          node scripts/updater.mjs manifest "$TAG" "$tgz.sig" "$UPDATE_ASSET" "$RUNNER_TEMP/latest.json"
+          gh release upload "$TAG" "$RUNNER_TEMP/$UPDATE_ASSET" "$RUNNER_TEMP/$UPDATE_ASSET.sig" "$RUNNER_TEMP/latest.json" --clobber
