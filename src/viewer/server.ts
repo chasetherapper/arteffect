@@ -960,6 +960,7 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
     });
     const owner = ownerOf(id, readOwners()[id] ? [] : await store.history(id, OWNER_HISTORY));
     const live = new Set(agents.filter((a) => !a.stopped).map((a) => a.agent));
+    const inApp = new Set(agents.filter((a) => !a.stopped && a.place.pane !== undefined).map((a) => a.agent));
     // A new session starts on the profile the folder's rule names, else the one the last session used.
     const last = summary.last && { ...summary.last, ...wrongProfile(summary.last), ...freshProfile(summary.last) };
     return {
@@ -970,7 +971,8 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
       waiting,
       watching: isWatched(readWatchConfig(), id),
       owner: owner ? { agent: owner.agent, name: agentDisplayName(owner.agent), picked: owner.picked } : null,
-      mentionable: MENTIONABLE.map((m) => ({ ...m, live: live.has(m.key) })),
+      // inApp: running in one of the workbench's shells, which comments go to first (D43).
+      mentionable: MENTIONABLE.map((m) => ({ ...m, live: live.has(m.key), ...(inApp.has(m.key) ? { inApp: true } : {}) })),
     };
   }
 

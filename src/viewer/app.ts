@@ -461,11 +461,12 @@ export const APP_HTML = /* html */ `<!doctype html>
   .amenu .aown { position: relative; display: flex; flex-direction: column; }
   .amenu .aowner .chv { display: inline-flex; color: var(--muted); transition: transform 160ms var(--move); }
   .amenu .aowner[aria-expanded="true"] .chv { transform: rotate(180deg); }
-  .amenu .opop { position: absolute; top: calc(100% + 2px); right: 0; width: 196px; padding: 4px; background: var(--panel); border-radius: 10px; box-shadow: var(--pop); display: flex; flex-direction: column; z-index: 8; }
+  .amenu .opop { position: absolute; top: calc(100% + 2px); right: 0; width: 220px; padding: 4px; background: var(--panel); border-radius: 10px; box-shadow: var(--pop); display: flex; flex-direction: column; z-index: 8; }
   .amenu .opick { padding-left: 10px !important; }
   .amenu .opick > .av, .mention-pick button > .av, .amenu .aowner .av { flex: none !important; overflow: visible !important; }
   .amenu .opick > span:nth-child(2), .mention-pick button > span:nth-child(2) { flex: 1; }
   .amenu .opick > .dot, .mention-pick button > .dot { flex: none; width: 6px; height: 6px; margin-left: auto; }
+  .amenu .opick > .k { flex: none; color: var(--muted); font-size: 11px; white-space: nowrap; }
   /* @mention picker above the comment box, and mentions in comments */
   .mention-pick { position: absolute; left: 0; bottom: calc(100% + 6px); min-width: 180px; padding: 4px; background: var(--panel); border-radius: 10px; box-shadow: var(--pop); display: flex; flex-direction: column; z-index: 8; }
   .mention-pick button { display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 8px; border: 0; border-radius: 6px; background: none; text-align: left; white-space: nowrap; }
@@ -1514,7 +1515,9 @@ function ownerHtml(o) {
   const head = '<button role="menuitem" class="aowner" data-ownermenu aria-expanded="' + !!cv.ownerOpen + '"><span>Owner</span><span class="k">' +
     (cur ? '<span class="av av-agent av-sm">' + agentMark(cur.agent) + '</span>' + esc(cur.name) : 'None yet') + '<span class="chv">' + I.chev + '</span></span></button>';
   if (!cv.ownerOpen) return '<div class="aown">' + head + '</div>';
-  const opts = (o.mentionable || []).map((m) => '<button role="menuitemradio" class="opick" aria-checked="' + !!(cur && cur.picked && cur.agent === m.key) + '" data-owner="' + m.key + '"><span class="av av-agent av-sm">' + agentMark(m.key) + '</span><span>' + esc(m.name) + '</span>' + (m.live ? '<span class="dot on" aria-hidden="true"></span>' : '') + '</button>').join('');
+  // Agents in the workbench's shells first: comments go to them first anyway (D43).
+  const ms = (o.mentionable || []).slice().sort((a, b) => (!!b.inApp - !!a.inApp) || (!!b.live - !!a.live));
+  const opts = ms.map((m) => '<button role="menuitemradio" class="opick" aria-checked="' + !!(cur && cur.picked && cur.agent === m.key) + '" data-owner="' + m.key + '"><span class="av av-agent av-sm">' + agentMark(m.key) + '</span><span>' + esc(m.name) + '</span>' + (m.inApp ? '<span class="k">In the app</span>' : '') + (m.live ? '<span class="dot on" aria-hidden="true"></span>' : '') + '</button>').join('');
   return '<div class="aown">' + head + '<div class="opop" role="menu">' + opts + '<button role="menuitemradio" class="opick" aria-checked="' + !!(cur ? !cur.picked : true) + '" data-owner=""><span>Whoever made it</span></button></div></div>';
 }
 /** Running sessions: in the workbench, those in its own shells first, then the rest under "Elsewhere" (D34). */
@@ -4351,12 +4354,14 @@ function mentionQuery(inp) {
   return m ? { q: m[2], start: before.length - m[2].length - 1 } : null;
 }
 function mentionOptions(q) {
-  const live = new Set(((state.onEx && state.onEx.mentionable) || []).filter((m) => m.live).map((m) => m.key));
+  const ms = (state.onEx && state.onEx.mentionable) || [];
+  const live = new Set(ms.filter((m) => m.live).map((m) => m.key));
+  const inApp = new Set(ms.filter((m) => m.inApp).map((m) => m.key));
   const owner = state.onEx && state.onEx.owner ? state.onEx.owner.agent : null;
   const n = q.toLowerCase().replace(/[ -]/g, '');
   return MENTION_AGENTS.filter(([k, name]) => name.toLowerCase().replace(/ /g, '').startsWith(n) || k.startsWith(n))
-    .map(([k, name]) => ({ key: k, name, live: live.has(k), owner: owner === k }))
-    .sort((a, b) => (b.live - a.live) || (b.owner - a.owner));
+    .map(([k, name]) => ({ key: k, name, live: live.has(k), inApp: inApp.has(k), owner: owner === k }))
+    .sort((a, b) => (b.inApp - a.inApp) || (b.live - a.live) || (b.owner - a.owner));
 }
 function closeMention(inp) {
   const box = inp.parentNode.querySelector('.mention-pick');
@@ -4375,7 +4380,7 @@ function mentionPick(inp) {
   const i = Math.min(sel, opts.length - 1);
   box.dataset.sel = String(i);
   box.innerHTML = opts.map((o, j) => '<button type="button" role="option" aria-selected="' + (j === i) + '" data-mention="' + o.key + '"><span class="av av-agent av-sm">' + agentMark(o.key) + '</span><span>' + esc(o.name) + '</span>' +
-    (o.live ? '<span class="dot on" aria-hidden="true" title="Running"></span>' : o.owner ? '<span class="k">Owner</span>' : '') + '</button>').join('');
+    (o.live ? '<span class="dot on" aria-hidden="true" title="' + (o.inApp ? 'Running in the app' : 'Running') + '"></span>' : o.owner ? '<span class="k">Owner</span>' : '') + '</button>').join('');
   box.querySelectorAll('[data-mention]').forEach((b) => {
     b.onmousedown = (e) => e.preventDefault();
     b.onclick = () => insertMention(inp, b.dataset.mention);
