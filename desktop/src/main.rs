@@ -7,6 +7,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod server;
+mod update;
 mod watch;
 
 use std::sync::Mutex;
@@ -29,7 +30,10 @@ struct State {
 }
 
 fn main() {
-    tauri::Builder::default()
+    let context = tauri::generate_context!();
+    let updates = update::configured(context.config());
+    let version = context.package_info().version.to_string();
+    let mut builder = tauri::Builder::default()
         // A second launch (e.g. `arteffect-desktop <exhibit>`) focuses this one instead.
         .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
             show(app);
@@ -37,11 +41,19 @@ fn main() {
                 open_exhibit(app, &id);
             }
         }))
-        .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_notification::init());
+    // Only release builds carry the updater config (see update.rs); the plugin refuses to start without it.
+    if updates {
+        builder = builder.plugin(tauri_plugin_updater::Builder::new().build());
+    }
+    builder
         .manage(State::default())
+        .manage(update::Updates::new(updates, version))
+        .invoke_handler(tauri::generate_handler![update::update_status, update::update_check, update::update_restart])
         .setup(|app| {
             let handle = app.handle().clone();
             stop_server_on_signals(&handle);
+            update::start(&handle);
             *app.state::<State>().pending.lock().unwrap() = exhibit_arg(&std::env::args().collect::<Vec<_>>());
             let builder = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
                 .title("arteffect")
@@ -117,7 +129,7 @@ fn main() {
             }
             _ => {}
         })
-        .build(tauri::generate_context!())
+        .build(context)
         .expect("error while building arteffect desktop")
         .run(|app, event| match event {
             #[cfg(target_os = "macos")]
@@ -276,6 +288,16 @@ fn tray_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
     }
     menu.append(&PredefinedMenuItem::separator(app)?)?;
     menu.append(&MenuItem::with_id(app, "browser", "Open in browser", true, None::<&str>)?)?;
+    let up = update::status(app);
+    if up.enabled {
+        let (label, enabled) = match (up.state, up.version.as_deref()) {
+            ("ready", Some(v)) => (format!("Restart to update to {v}"), true),
+            ("downloading", Some(v)) => (format!("Downloading {v}…"), false),
+            ("checking", _) => ("Checking for updates…".to_string(), false),
+            _ => ("Check for updates".to_string(), true),
+        };
+        menu.append(&MenuItem::with_id(app, "update", label, enabled, None::<&str>)?)?;
+    }
     menu.append(&MenuItem::with_id(app, "quit", "Quit arteffect", true, Some("CmdOrCtrl+Q"))?)?;
     Ok(menu)
 }
@@ -299,6 +321,16 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
                     let _ = open::that_detached(url);
                 }
             }
+            "update" => {
+                let app = app.clone();
+                tauri::async_runtime::spawn(async move {
+                    if update::status(&app).state == "ready" {
+                        update::restart(&app);
+                    } else {
+                        update::check(&app).await;
+                    }
+                });
+            }
             "quit" => app.exit(0),
             _ => {}
         });
@@ -310,7 +342,7 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
     Ok(())
 }
 
-fn refresh_tray(app: &AppHandle) -> tauri::Result<()> {
+pub(crate) fn refresh_tray(app: &AppHandle) -> tauri::Result<()> {
     let menu = tray_menu(app)?;
     let tip = tooltip(app);
     if let Some(tray) = app.state::<State>().tray.lock().unwrap().as_ref() {

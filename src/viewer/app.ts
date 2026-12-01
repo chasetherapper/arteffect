@@ -780,6 +780,16 @@ export const APP_HTML = /* html */ `<!doctype html>
   .banner { position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 5; box-shadow: var(--float); background: var(--panel); }
   .toast { position: fixed; left: 20px; bottom: 24px; padding: 8px 14px; border-radius: 999px; background: var(--fg); color: var(--panel); font-size: 12px; box-shadow: 0 4px 16px rgb(0 0 0 / 18%); z-index: 20; opacity: 0; transition: opacity 160ms; pointer-events: none; }
   .toast.on { opacity: 1; }
+  /* desktop app: an update is installed and a restart would start it */
+  .updpill, .updrow { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; gap: 7px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-size: 12px; font-weight: 500; white-space: nowrap; cursor: default; transition: background-color 180ms var(--fade); }
+  .updpill { flex: none; align-self: center; height: 26px; padding: 0 11px 0 9px; margin-right: 6px; }
+  .updrow { flex: none; display: flex; height: 34px; margin: 6px 0 2px; padding: 0 12px; border-radius: 10px; font-size: 12.5px; }
+  .updpill:hover, .updrow:hover { background: color-mix(in srgb, var(--accent) 14%, var(--accent-soft)); }
+  .updpill:focus-visible, .updrow:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .updpill[hidden], .updrow[hidden] { display: none; }
+  .updpill i, .updrow i { flex: none; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+  .updrow span { flex: 1; }
+  .updrow b { font-weight: 600; }
   body:not(.h):not(.focus) .toast { left: 272px; }
   .toast.act { display: flex; align-items: center; gap: 4px; padding: 4px 4px 4px 14px; border-radius: 10px; }
   .toast.act.on { pointer-events: auto; }
@@ -1082,6 +1092,7 @@ ${NEW_CSS}
   <div class="xstrip"><span class="xind" id="xind" aria-hidden="true"></span><nav class="xtabs" id="xtabs" aria-label="Open exhibits"></nav></div>
   <button class="ib" id="addTab" aria-label="Open an exhibit" data-tip="Open an exhibit" aria-haspopup="dialog"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
   <span class="grow" data-tauri-drag-region></span>
+  <button class="updpill" data-updpill hidden><i></i>Restart to update</button>
   <button class="ib" data-find aria-label="Search exhibits" data-tip="Search"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></svg></button>
   <button class="ib tip-end" data-settings aria-label="Settings" data-tip="Settings"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg></button>
 </header>
@@ -1093,6 +1104,7 @@ ${NEW_CSS}
   <button class="sact nx-newb" data-new aria-label="New exhibit"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h8"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg><span>New exhibit</span></button>
   <button class="sact" data-find aria-label="Search exhibits"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></svg><span>Search</span></button>
   <ul class="list" id="list"></ul>
+  <button class="updrow" data-updpill hidden><i></i><span>Update ready</span><b>Restart</b></button>
   <div class="sfoot">
     <div class="who" id="meBtn"><span class="me" id="meInit" aria-hidden="true"></span><span id="meName"></span></div>
     <button class="ib tip-up tip-end" data-settings aria-label="Settings" data-tip="Settings"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg></button>
@@ -1261,6 +1273,46 @@ function toast(text, action) {
   t.classList.add('on');
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => t.classList.remove('on'), action ? 4000 : 2400);
+}
+
+// ---- app updates ----------------------------------------------------------------
+// The desktop app installs new releases in the background (desktop/src/update.rs) and
+// reports its status here. Once one is installed, a pill offers the restart; quitting
+// works too. Null outside the app, and in app builds that don't update themselves.
+let appUpdate = null;
+const appInvoke = (cmd) => window.__TAURI_INTERNALS__ ? window.__TAURI_INTERNALS__.invoke(cmd) : Promise.reject(new Error('Not in the app'));
+function setAppUpdate(s) {
+  appUpdate = s && s.enabled ? s : null;
+  const ready = !!appUpdate && appUpdate.state === 'ready';
+  document.querySelectorAll('[data-updpill]').forEach((b) => {
+    b.hidden = !ready;
+    if (ready) b.dataset.tip = 'arteffect ' + appUpdate.version + ' is installed. Restart to use it';
+  });
+  if (document.querySelector('#modalbg [data-setsec="general"]')) setPaint('general');
+}
+async function restartToUpdate() {
+  try { await appInvoke('update_restart'); } catch (err) { toast('Could not restart: ' + err.message); }
+}
+async function checkAppUpdate() {
+  try {
+    const s = await appInvoke('update_check');
+    setAppUpdate(s);
+    if (s.state === 'idle') toast('arteffect ' + s.current + ' is the latest version');
+  } catch (err) { toast('Could not check for updates: ' + err.message); }
+}
+if (APP) {
+  window.addEventListener('arteffect:update', (e) => setAppUpdate(e.detail));
+  appInvoke('update_status').then(setAppUpdate, () => {});
+  document.querySelectorAll('[data-updpill]').forEach((b) => b.addEventListener('click', restartToUpdate));
+}
+/** Compares dotted versions numerically: negative when a is older than b. */
+function cmpVersion(a, b) {
+  const pa = String(a || '').split(/[.+-]/), pb = String(b || '').split(/[.+-]/);
+  for (let i = 0; i < 3; i++) {
+    const d = (parseInt(pa[i], 10) || 0) - (parseInt(pb[i], 10) || 0);
+    if (d) return d;
+  }
+  return 0;
 }
 
 // ---- routing ------------------------------------------------------------------
@@ -2244,8 +2296,29 @@ function setPageGeneral() {
     setRow('Theme', 'Exhibits keep their own colors', setSeg('settheme', [['system', SET_ICON.system + 'System'], ['light', SET_ICON.light + 'Light'], ['dark', SET_ICON.dark + 'Dark']], prefs.theme === 'light' || prefs.theme === 'dark' ? prefs.theme : 'system', 'Theme')) +
     setRow('Exhibit list', 'Where open exhibits sit', setSeg('settabs', [['vertical', 'Sidebar'], ['horizontal', 'Tabs on top']], prefs.tabs, 'Exhibit list'))) +
     (cfg ? setGroup('About',
-      setRow('arteffect ' + esc(cfg.version), cfg.commit ? 'Build ' + esc(cfg.commit) : '') +
+      setAppRow() + setCliRow(cfg) +
       setRow('Config file', '<span class="set-path">' + esc(cfg.configPath) + '</span>', setBtn('data-setcopy="' + esc(cfg.configPath) + '"', 'Copy path'))) : '');
+}
+
+/** The desktop app's version and updates, in app builds that update themselves. */
+function setAppRow() {
+  const u = appUpdate;
+  if (!u) return '';
+  const pct = u.progress != null ? ' · ' + Math.round(u.progress * 100) + '%' : '';
+  const [meta, btn] =
+    u.state === 'ready' ? [esc(u.version) + ' is installed. Restart to use it', setBtn('data-setupd="restart"', 'Restart', true)]
+    : u.state === 'downloading' ? ['Downloading ' + esc(u.version) + pct, setBtn('disabled', 'Updating…')]
+    : u.state === 'checking' ? ['Updates install automatically', setBtn('disabled', 'Checking…')]
+    : u.state === 'error' ? ['Couldn’t check for updates', setBtn('data-setupd="check"', 'Try again')]
+    : [u.checkedAt ? 'Up to date. Updates install automatically' : 'Updates install automatically', setBtn('data-setupd="check"', 'Check for updates')];
+  return setRow('arteffect app ' + esc(u.current), meta, btn);
+}
+/** The CLI the viewer runs on. The app doesn't update it, so say when it falls behind. */
+function setCliRow(cfg) {
+  const build = cfg.commit ? 'Build ' + esc(cfg.commit) : '';
+  if (!appUpdate) return setRow('arteffect ' + esc(cfg.version), build);
+  if (cmpVersion(cfg.version, appUpdate.current) < 0) return setRow('arteffect CLI ' + esc(cfg.version), 'Older than the app. Update it with npm i -g arteffect', setBtn('data-setcopy="npm i -g arteffect"', 'Copy command'));
+  return setRow('arteffect CLI ' + esc(cfg.version), build);
 }
 
 function setPageAgents() {
@@ -2587,6 +2660,8 @@ async function setClick(e) {
   } else if (d.settabs) {
     prefs.tabs = d.settabs;
     savePrefs(); relayout(); setPaint('general');
+  } else if (d.setupd) {
+    if (d.setupd === 'restart') await restartToUpdate(); else await checkAppUpdate();
   } else if (d.setcopy) {
     try { await navigator.clipboard.writeText(d.setcopy); toast('Copied'); } catch { toast('Could not copy'); }
   } else if ('sethome' in d) {
