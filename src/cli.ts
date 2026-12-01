@@ -2,6 +2,7 @@
 import { parseArgs } from 'node:util';
 import { agentDisplayName } from './agent-names.js';
 import { runDoctor, runSetup } from './setup-cli.js';
+import { refreshStatusHooks } from './setup.js';
 import { buildInfo } from './health.js';
 import { profilesCommand } from './profiles-cli.js';
 import { EXPERIMENT_STAGES, EXPERIMENTS, listExperiments, setExperiment } from './experiments.js';
@@ -478,6 +479,7 @@ async function main(argv: string[]) {
     // --tailscale: also reach it from the person's other devices, at this computer's tailnet name.
     // Settings > Sharing does the same while it runs, and remembers it for the next start.
     if (values.tailscale && !tailscaleBinary()) throw new Error('The Tailscale CLI was not found. Install Tailscale (https://tailscale.com/download), then try again.');
+    for (const id of await refreshStatusHooks().catch(() => [])) console.log(`Pointed ${id}'s status hooks at this app's session binary.`);
     const viewer = await startViewer(ws, { port, tailscale: { share: !!values.tailscale, allow: (values.allow as string[] | undefined) ?? [] } });
     console.log(`arteffect viewer running at ${viewer.url}`);
     console.log(`Exhibits are sandboxed on ${viewer.contentOrigin}. Press Ctrl+C to stop.`);

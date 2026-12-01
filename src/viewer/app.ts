@@ -1021,6 +1021,7 @@ export const APP_HTML = /* html */ `<!doctype html>
   .set-t > span:first-child { display: flex; align-items: center; gap: 7px; }
   .set-m { color: var(--muted); font-size: 13px; line-height: 1.4; }
   .set-path { font: 12.5px ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--soft); overflow-wrap: anywhere; }
+  .set-st { display: block; margin-top: 2px; font-size: 12.5px; color: var(--soft); }
   .set-ic { display: inline-flex; }
   .set-ok { color: var(--live); }
   .set-bad { color: var(--set-warn); }
@@ -2856,7 +2857,12 @@ function setConnections(none) {
   const rows = here.map((a) => {
     const busy = set.busy === 'conn:' + a.id;
     const meta = busy ? (a.connected ? 'Disconnecting…' : 'Connecting…') : a.partial ? 'Half set up. Turn on to finish.' : a.kind === 'codex' && a.connected ? 'Run /hooks in Codex once to trust the hooks' : '<span class="set-path">' + esc(a.configDir) + '</span>';
-    return setRow('<span class="av av-agent">' + agentMark(a.kind) + '</span>' + esc(a.name) + (a.profile ? '<span class="set-m">' + esc(a.profile) + '</span>' : ''), meta,
+    // Its status in the app's shells (D45): the sidebar's working / needs you / finished dots.
+    const st = a.connected && a.status;
+    const fixing = set.busy === a.id + ':status';
+    const status = !st ? '' : '<span class="set-st">' + (st === 'on' ? 'Shows its status in the app’s shells' : st === 'tty7' ? 'Shows its status in the app’s shells through tty7’s hooks' : st === 'off' ? 'No status in the app’s shells yet' : 'Status hooks point at another app build') + '</span>';
+    const fix = st === 'off' || st === 'outdated' ? setBtn('data-setfix="' + esc(a.id + ':status') + '"' + (fixing ? ' disabled' : ''), fixing ? 'Updating…' : st === 'off' ? 'Add' : 'Update') : '';
+    return setRow('<span class="av av-agent">' + agentMark(a.kind) + '</span>' + esc(a.name) + (a.profile ? '<span class="set-m">' + esc(a.profile) + '</span>' : ''), meta + status, fix +
       setSwitch('data-setconn="' + esc(a.id) + '"' + (busy ? ' disabled' : ''), a.connected, 'Connect ' + a.name + (a.profile ? ' (' + a.profile + ')' : '')));
   }).join('');
   return setGroup('Connected to arteffect', (none || '') + rows +
@@ -3231,13 +3237,14 @@ async function setClick(e) {
     } catch (err) { toast('Could not rescan: ' + err.message); }
     setPaint('exhibits');
   } else if (d.setfix) {
-    set.busy = d.setfix; setPaint('health');
+    set.busy = d.setfix; setPaint('health'); setPaint('agents');
     try {
       const r = await post('/api/health/fix', { id: d.setfix });
       health.issues = r.issues || [];
       if (!(r.ok && r.fixed)) toast(r.error || 'Still not right after the fix. Try the command in a terminal.');
     } catch (err) { toast('Could not run the fix: ' + err.message); }
-    set.busy = null; paintHealth(); setPaint('health'); setNav();
+    if (d.setfix.endsWith(':status')) set.setup = await api('/api/setup').catch(() => set.setup);
+    set.busy = null; paintHealth(); setPaint('health'); setPaint('agents'); setNav();
   } else if ('setrecheck' in d) {
     b.disabled = true;
     await checkHealth();

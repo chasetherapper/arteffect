@@ -15,11 +15,38 @@ USAGE:
     arteffect-session agents  [--config-dir <dir>]   each pane's agent and its status
     arteffect-session dir                            print the session directory
     arteffect-session --daemon [--config-dir <dir>]  run the daemon in the foreground
-    arteffect-session agent-hook <agent> <event>     agent hook entry point
+    arteffect-session hook <agent> <event>           agent status hook: reports to this
+                                                     daemon from its own panes only
 
 The directory defaults to $ARTEFFECT_SESSION_DIR, else the platform data dir
 (~/.local/share/arteffect/session on Linux). It is never tty7's.
 ";
+
+/// An agent's status hook (D45). Reports the event to our daemon, and only when the
+/// agent runs in one of our panes: `TTY7_CONFIG_DIR` names our session dir. In a tty7
+/// pane, or outside any, it does nothing, so it never reaches tty7 (not even through
+/// tty7-core's tty fallback). Where tty7's own hooks for the agent are installed they
+/// already report to us from our panes (D44), so this stands down.
+fn status_hook(agent: &str, event: &str) {
+    let Some(dir) = arteffect_session::hook_dir(std::env::var_os("TTY7_CONFIG_DIR")) else {
+        return;
+    };
+    let (Some(marker), Some(pane)) = (std::env::var_os("TTY7"), std::env::var_os("TTY7_PANE")) else {
+        return;
+    };
+    if arteffect_session::tty7_hooks_cover(agent) {
+        return;
+    }
+    if arteffect_session::isolate(Some(dir)).is_err() {
+        return;
+    }
+    // SAFETY: still single-threaded. isolate() took these out; run_agent_hook needs them.
+    unsafe {
+        std::env::set_var("TTY7", marker);
+        std::env::set_var("TTY7_PANE", pane);
+    }
+    tty7_core::core::agent_hooks::run_agent_hook(agent, event);
+}
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -32,6 +59,14 @@ fn main() -> ExitCode {
         return ExitCode::SUCCESS;
     }
 
+    // Before isolate(), which scrubs the TTY7* variables the hook reads.
+    if args[0] == "hook" {
+        if let (Some(agent), Some(event)) = (args.get(1), args.get(2)) {
+            status_hook(agent, event);
+        }
+        return ExitCode::SUCCESS;
+    }
+
     let dir = match arteffect_session::isolate(flag_value(&args, "--config-dir").map(PathBuf::from)) {
         Ok(d) => d,
         Err(e) => {
@@ -39,13 +74,6 @@ fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
-
-    if args[0] == "agent-hook" {
-        if let (Some(agent), Some(event)) = (args.get(1), args.get(2)) {
-            tty7_core::core::agent_hooks::run_agent_hook(agent, event);
-        }
-        return ExitCode::SUCCESS;
-    }
 
     if args.iter().any(|a| a == "--daemon") {
         tty7_core::core::crash::install("server");

@@ -1164,6 +1164,7 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
       agents: detectAgents().map((a) => ({
         id: a.id, kind: a.kind, name: a.name, profile: a.profile ?? null,
         configDir: tildify(a.configDir), installed: a.installed, connected: isConnected(a), partial: (a.mcp || a.hooks) && !isConnected(a),
+        status: a.status ?? null,
       })),
     };
   }

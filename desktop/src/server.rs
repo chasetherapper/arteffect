@@ -113,6 +113,11 @@ fn spawn() -> Result<Server, String> {
     if let Some(home) = std::env::var_os("HOME") {
         cmd.current_dir(home);
     }
+    // Tell the viewer where the session binary is, so its agent setup can install status
+    // hooks that run it (D45).
+    if let Some(bin) = arteffect_session::session_bin().and_then(|b| std::path::absolute(b).ok()) {
+        cmd.env(arteffect_session::BIN_ENV, bin);
+    }
     cmd.args(["dev", "--port", &port.to_string()])
         .stdin(Stdio::null())
         .stdout(Stdio::piped())

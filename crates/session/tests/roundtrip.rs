@@ -101,6 +101,41 @@ fn one_pane_round_trips() {
     read_until(&mut s, "again-kept-42", &mut seen);
     read_until(&mut s, "20 90", &mut seen);
 
+    // Agent status hooks run in the pane (D45). Each prints a marker afterwards so we
+    // know it finished. First the cases that must report nothing: the pane has no
+    // agent state after them (the daemon only ever drops a state on its own, never
+    // invents one, so absence is a stable check).
+    let home = dir.join("home");
+    std::fs::create_dir_all(home.join(".codex")).unwrap();
+    let mut n = 0;
+    let mut run_hook = |s: &mut PaneSession, env: &str| {
+        n += 1;
+        let line = format!("echo '{{\"session_id\":\"s1\"}}' | HOME={} {env} {BIN} hook codex prompt-submit; echo hook-$(({n}*10))\n", home.display());
+        s.input(line.as_bytes()).unwrap();
+        read_until(s, &format!("hook-{}", n * 10), &mut Vec::new());
+    };
+    let state = || arteffect_session::agent_states().unwrap().into_iter().find(|p| p.pane_id == pane);
+    // A TTY7_CONFIG_DIR that isn't ours (a tty7 pane's): nothing reaches any daemon.
+    let other = dir.join("not-ours");
+    std::fs::create_dir_all(&other).unwrap();
+    run_hook(&mut s, &format!("TTY7_CONFIG_DIR={}", other.display()));
+    assert!(state().is_none(), "a hook outside our panes reported");
+    // tty7's own hooks for the agent are installed: they already report to us from our
+    // panes (D44), so ours stand down instead of reporting twice.
+    std::fs::write(
+        home.join(".codex/hooks.json"),
+        r#"{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"\"/usr/lib/tty7/tty7-app\" agent-hook codex stop"}]}]}}"#,
+    )
+    .unwrap();
+    run_hook(&mut s, "");
+    assert!(state().is_none(), "ours reported alongside tty7's hooks");
+    // Otherwise the report reaches this daemon.
+    std::fs::remove_file(home.join(".codex/hooks.json")).unwrap();
+    run_hook(&mut s, "");
+    let mine = state().expect("the hook's report reached the daemon");
+    assert!(format!("{:?}", mine.agent).contains("Codex"), "{:?}", mine.agent);
+    assert_eq!(format!("{:?}", mine.state.status), "Working");
+
     // Kill: the pane goes away.
     s.kill().unwrap();
     let deadline = Instant::now() + Duration::from_secs(5);

@@ -19,6 +19,10 @@ pub const DIR_ENV: &str = "ARTEFFECT_SESSION_DIR";
 /// Overrides which `arteffect-session` binary a client starts.
 pub const BIN_ENV: &str = "ARTEFFECT_SESSION_BIN";
 
+/// A file [`isolate`] leaves in our session dir, so a hook can tell one of our panes
+/// (whose `TTY7_CONFIG_DIR` names this dir) from a tty7 pane (D45).
+pub const MARKER: &str = ".arteffect-session";
+
 static DIR: OnceLock<PathBuf> = OnceLock::new();
 
 /// The directory the daemon keeps its socket, pidfile, logs and scrollback in.
@@ -114,6 +118,9 @@ pub fn isolate(dir: Option<PathBuf>) -> anyhow::Result<PathBuf> {
         unsafe { std::env::remove_var(name) };
     }
     std::fs::create_dir_all(&dir)?;
+    if !dir.join(MARKER).exists() {
+        let _ = std::fs::write(dir.join(MARKER), "arteffect's terminal sessions (not tty7's)\n");
+    }
     tty7_core::core::config::set_config_dir(dir.clone());
     let _ = DIR.set(dir.clone());
     // If tty7-core had already fixed a different dir, set_config_dir was a no-op.
@@ -121,6 +128,34 @@ pub fn isolate(dir: Option<PathBuf>) -> anyhow::Result<PathBuf> {
         Some(seen) if seen == dir => Ok(dir),
         other => anyhow::bail!("tty7-core config dir is {other:?}, expected {}", dir.display()),
     }
+}
+
+/// The session dir an agent hook runs under, from its `TTY7_CONFIG_DIR`, when that is
+/// one of ours: it holds our [`MARKER`] or is our default dir, and is not tty7's. Any
+/// other value (a tty7 pane, or no terminal at all) gives None and the hook does nothing.
+pub fn hook_dir(config_dir: Option<std::ffi::OsString>) -> Option<PathBuf> {
+    let d = PathBuf::from(config_dir.filter(|v| !v.is_empty())?);
+    if !d.is_absolute() || is_tty7_dir(&d) {
+        return None;
+    }
+    (d.join(MARKER).is_file() || default_dir().as_deref() == Some(d.as_path())).then_some(d)
+}
+
+/// Whether tty7's own hooks for `agent` (its slug, e.g. `claude`) are in that agent's
+/// config. In our panes they already report to our daemon (D44), so ours stand down
+/// rather than report every event twice.
+pub fn tty7_hooks_cover(agent: &str) -> bool {
+    use tty7_core::core::agent_hooks::{hooks_state, HookAgent, HookTarget, HooksState};
+    let Some(a) = HookAgent::ALL.into_iter().find(|a| a.slug() == agent) else {
+        return false;
+    };
+    let host = tty7_core::host::local::LocalHost::new();
+    // Any exe will do: a tty7 entry is matched by its `agent-hook <slug>` marker,
+    // and one pointing elsewhere reads as Outdated, which still counts.
+    let Some(target) = HookTarget::local_for_exe(&*host, PathBuf::from("tty7")) else {
+        return false;
+    };
+    hooks_state(&target, a) != HooksState::NotInstalled
 }
 
 /// The directory [`isolate`] pinned, if it has run.
@@ -220,6 +255,23 @@ mod tests {
         for v in ["CLAUDE_CONFIG_DIR", "CODEX_HOME", "ANTHROPIC_API_KEY", "OPENCODE_CONFIG", "PATH", "CLAUDECODE2"] {
             assert!(!is_agent_var(v), "{v}");
         }
+    }
+
+    #[test]
+    fn hooks_run_only_in_our_panes() {
+        let tmp = std::env::temp_dir().join(format!("arteffect-hookdir-{}", std::process::id()));
+        std::fs::create_dir_all(&tmp).unwrap();
+        // A dir without our marker (a tty7 pane's, or anything else) is not ours.
+        assert_eq!(hook_dir(Some(tmp.clone().into_os_string())), None);
+        std::fs::write(tmp.join(MARKER), "").unwrap();
+        assert_eq!(hook_dir(Some(tmp.clone().into_os_string())), Some(tmp.clone()));
+        assert_eq!(hook_dir(None), None);
+        assert_eq!(hook_dir(Some("".into())), None);
+        assert_eq!(hook_dir(Some("relative/dir".into())), None);
+        if let Some(d) = tty7_core::core::config::default_config_dir() {
+            assert_eq!(hook_dir(Some(d.into_os_string())), None);
+        }
+        std::fs::remove_dir_all(&tmp).unwrap();
     }
 
     #[test]

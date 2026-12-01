@@ -6,7 +6,7 @@ import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { tildify } from './config.js';
 import { deliveries, LEASE_MS, releaseFeedback } from './delivery.js';
-import { cliArgv, cliCommand, installHooks, shellJoin } from './hooks.js';
+import { cliArgv, cliCommand, installHooks, shellJoin, writeStatusHooks } from './hooks.js';
 import { SERVER_VERSION } from './mcp.js';
 import { livePresence, liveWaiters } from './presence.js';
 import { configuredArgv, connectAgent, detectAgents, type AgentInstall } from './setup.js';
@@ -273,6 +273,23 @@ async function find(o: HealthOptions = {}): Promise<Found[]> {
         after: restartNote(a),
         run: async () => {
           await installHooks(a.kind, { project: process.cwd(), user: true, configDir: a.configDir, command: cli });
+        },
+      });
+    }
+    // Status hooks for the app's shells (D45): missing, or pointing at another app build.
+    if ((a.status === 'off' || a.status === 'outdated') && !stale) {
+      out.push({
+        id: `${a.id}:status`,
+        agent: a.id,
+        level: 'problem',
+        title: a.status === 'off' ? `${name} won't show its status in the app's shells` : `${name} status hooks point at another app build`,
+        detail: a.status === 'off' ? `Without status hooks, the sidebar can't show when ${a.name} is working, needs you, or has finished.` : `They run an arteffect-session that isn't this app's.`,
+        changes: [`${a.status === 'off' ? 'Add' : 'Rewrite'} arteffect's status hooks in ${tildify(hookFile(a))}`],
+        command: fixCmd(`${a.id}:status`),
+        fixable: true,
+        after: restartNote(a),
+        run: async () => {
+          await writeStatusHooks(hookFile(a), a.kind);
         },
       });
     }

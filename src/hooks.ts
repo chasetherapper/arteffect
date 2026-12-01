@@ -345,6 +345,11 @@ export interface InstallOptions {
   configDir?: string;
   /** Work out the result without writing anything; `after` holds what would be written. */
   dryRun?: boolean;
+  /**
+   * The app's `arteffect-session` binary, for the status hooks (D45). Default: the one the
+   * app last recorded ({@link sessionBin}), for user-level installs. Null: leave them out.
+   */
+  sessionBin?: string | null;
 }
 
 export interface InstallResult {
@@ -410,6 +415,149 @@ function configFile(target: InstallTarget, o: InstallOptions): string {
   }
 }
 
+/**
+ * Status hooks (D45): each turn's start and end, permission prompts and questions, reported
+ * by the app's session binary (`arteffect-session hook <agent> <event>`) to the session
+ * daemon, which shows them as the sidebar's dots. The binary reports only from the app's
+ * own shells and stands down where tty7's hooks for the agent are installed, since those
+ * already report to us there (D44). The events are tty7's, so the daemon reads them as its
+ * own hooks'. The command never contains `agent-hook <agent>`: that is how tty7 knows its
+ * own entries, and it would take ours for stale copies of them.
+ */
+export const STATUS_EVENTS: Partial<Record<HookAgent, [string, string][]>> = {
+  'claude-code': [
+    ['SessionStart', 'session-start'],
+    ['UserPromptSubmit', 'prompt-submit'],
+    ['PermissionRequest', 'permission-request'],
+    ['PreToolUse', 'tool-start'],
+    ['Notification', 'notification'],
+    ['PostToolUse', 'tool-complete'],
+    ['Stop', 'stop'],
+    ['SessionEnd', 'session-end'],
+  ],
+  codex: [
+    ['SessionStart', 'session-start'],
+    ['UserPromptSubmit', 'prompt-submit'],
+    ['PermissionRequest', 'permission-request'],
+    ['PreToolUse', 'tool-start'],
+    ['PostToolUse', 'tool-complete'],
+    ['Stop', 'stop'],
+  ],
+  cursor: [
+    ['sessionStart', 'session-start'],
+    ['beforeSubmitPrompt', 'prompt-submit'],
+    ['postToolUse', 'tool-complete'],
+    ['stop', 'stop'],
+    ['sessionEnd', 'session-end'],
+  ],
+};
+
+/** The agent names tty7-core knows them by. */
+export const STATUS_SLUG: Partial<Record<HookAgent, string>> = { 'claude-code': 'claude', codex: 'codex', cursor: 'cursor' };
+
+/** A status hook command arteffect wrote. */
+export const STATUS_OURS = /arteffect-session(\.exe)?['"]?\s+hook\s/;
+
+export const statusCommand = (bin: string, agent: HookAgent, event: string) => `${shellJoin([bin])} hook ${STATUS_SLUG[agent]} ${event}`;
+
+const SESSION_BIN_FILE = 'session-bin';
+
+/**
+ * The app's `arteffect-session` binary: `$ARTEFFECT_SESSION_BIN` (the app sets it on the
+ * viewer it starts), else the one recorded in the home store by the last viewer the app
+ * started, so `arteffect setup` in a terminal finds it too. Undefined without the app.
+ */
+export function sessionBin(): string | undefined {
+  const env = process.env.ARTEFFECT_SESSION_BIN;
+  if (env && existsSync(env)) return env;
+  try {
+    const p = readFileSync(join(homeStorePath(), SESSION_BIN_FILE), 'utf8').trim();
+    if (p && existsSync(p)) return p;
+  } catch {}
+  return undefined;
+}
+
+/** Records `$ARTEFFECT_SESSION_BIN` in the home store; true when it changed. */
+export function rememberSessionBin(bin = process.env.ARTEFFECT_SESSION_BIN): boolean {
+  if (!bin || !existsSync(bin)) return false;
+  const file = join(homeStorePath(), SESSION_BIN_FILE);
+  try {
+    if (readFileSync(file, 'utf8').trim() === bin) return false;
+  } catch {}
+  try {
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, bin + '\n');
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Takes arteffect's status hooks out of a hook map, then (given the binary) adds them for `agent`. */
+export function setStatusHooks(cfg: Json, agent: HookAgent, bin: string | undefined) {
+  const events = STATUS_EVENTS[agent];
+  let emptied = false;
+  if (cfg.hooks && typeof cfg.hooks === 'object') {
+    for (const [event, list] of Object.entries(cfg.hooks as Json)) {
+      if (!Array.isArray(list)) continue;
+      const kept = list
+        .map((g: Json) => (Array.isArray(g?.hooks) ? { ...g, hooks: g.hooks.filter((h: Json) => !STATUS_OURS.test(String(h?.command ?? ''))) } : g))
+        .filter((g: Json) => (Array.isArray(g?.hooks) ? g.hooks.length > 0 : !STATUS_OURS.test(String(g?.command ?? ''))));
+      if (kept.length) cfg.hooks[event] = kept;
+      else if (list.length) (delete cfg.hooks[event], (emptied = true));
+    }
+  }
+  if (bin && events) {
+    cfg.hooks ??= {};
+    for (const [event, ours] of events) {
+      const command = statusCommand(bin, agent, ours);
+      // Cursor's hooks.json is flat: { command } entries straight under the event.
+      cfg.hooks[event] = [...(cfg.hooks[event] ?? []), agent === 'cursor' ? { command } : { hooks: [{ type: 'command', command }] }];
+    }
+  }
+  if (emptied && cfg.hooks && !Object.keys(cfg.hooks).length) delete cfg.hooks;
+}
+
+/**
+ * Writes just the status hooks into one agent's hook config (the rest is kept as it is),
+ * pointing at `bin`. True when the file changed.
+ */
+export async function writeStatusHooks(file: string, agent: HookAgent, bin = sessionBin()): Promise<boolean> {
+  if (!bin || !STATUS_EVENTS[agent]) return false;
+  const before = await readJson(file);
+  const cfg: Json = structuredClone(before);
+  setStatusHooks(cfg, agent, bin);
+  if (JSON.stringify(before) === JSON.stringify(cfg)) return false;
+  await writeJson(file, cfg);
+  return true;
+}
+
+export type StatusHooks = 'on' | 'outdated' | 'tty7' | 'off';
+
+/**
+ * Where an agent's status reports come from, given its hook config's text: tty7's hooks
+ * (which win: ours stand down beside them), ours as {@link setStatusHooks} would write them
+ * now, ours from another binary or an older event list, or none. Undefined for agents
+ * without status hooks, or without the app.
+ */
+export function statusHooksState(agent: HookAgent, text: string | undefined, bin = sessionBin()): StatusHooks | undefined {
+  const events = STATUS_EVENTS[agent];
+  if (!events || !bin) return undefined;
+  if (text?.includes(`agent-hook ${STATUS_SLUG[agent]} `)) return 'tty7';
+  let cfg: Json = {};
+  try {
+    cfg = JSON.parse(text || '{}');
+  } catch {}
+  const have: string[] = [];
+  for (const [event, list] of Object.entries((cfg?.hooks ?? {}) as Json)) {
+    if (!Array.isArray(list)) continue;
+    for (const g of list) for (const h of Array.isArray(g?.hooks) ? g.hooks : [g]) if (STATUS_OURS.test(String(h?.command ?? ''))) have.push(`${event} ${h.command}`);
+  }
+  if (!have.length) return 'off';
+  const want = events.map(([event, ours]) => `${event} ${statusCommand(bin, agent, ours)}`);
+  return have.length === want.length && want.every((w) => have.includes(w)) ? 'on' : 'outdated';
+}
+
 /** Adds (or with `remove`, takes out) arteffect's hooks in one agent's config. Other hooks are kept. */
 export async function installHooks(target: InstallTarget, o: InstallOptions): Promise<InstallResult> {
   const file = configFile(target, o);
@@ -440,6 +588,7 @@ export async function installHooks(target: InstallTarget, o: InstallOptions): Pr
     cfg.hooks.stop = o.remove ? kept : [...kept, { command: stop, timeout: 30, loop_limit: null }];
     if (!cfg.hooks.stop.length) delete cfg.hooks.stop;
   }
+  setStatusHooks(cfg, target, o.remove ? undefined : o.sessionBin === undefined ? (o.user ? sessionBin() : undefined) : o.sessionBin ?? undefined);
   const changed = JSON.stringify(before) !== JSON.stringify(cfg);
   if (o.dryRun) return { target, file, changed, note, after: cfg };
   if (changed) await writeJson(file, cfg);

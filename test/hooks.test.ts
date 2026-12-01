@@ -7,7 +7,7 @@ import { Client, InMemoryTransport } from '@modelcontextprotocol/client';
 import { Workspace } from '../src/workspace.js';
 import { addComment, updateThread } from '../src/comments.js';
 import { claimFeedback, noteRepo, peekFeedback } from '../src/delivery.js';
-import { checkHook, installHooks, stopHook, wakeHook, WAKE_HOOK_TIMEOUT_S } from '../src/hooks.js';
+import { checkHook, installHooks, rememberSessionBin, sessionBin, statusHooksState, stopHook, wakeHook, writeStatusHooks, WAKE_HOOK_TIMEOUT_S } from '../src/hooks.js';
 import { createServer } from '../src/mcp.js';
 import { tempHome } from './helpers.js';
 
@@ -276,5 +276,76 @@ describe('hooks install', () => {
     expect(md).toContain('npx -y arteffect feedback check');
     await installHooks('agents-md', { project, command, remove: true });
     expect(await readFile(join(project, 'AGENTS.md'), 'utf8')).toBe('# Project\n\nUse pnpm.\n');
+  });
+});
+
+describe('status hooks (D45)', () => {
+  let dir: string;
+  let bin: string;
+  let home: Awaited<ReturnType<typeof tempHome>>;
+  beforeEach(async () => {
+    home = await tempHome();
+    dir = await mkdtemp(join(tmpdir(), 'arteffect-agent-'));
+    bin = join(dir, 'app bin', 'arteffect-session');
+    await mkdir(join(dir, 'app bin'));
+    await writeFile(bin, '');
+  });
+  afterEach(async () => {
+    await home.cleanup();
+    await rm(dir, { recursive: true, force: true });
+  });
+  const json = async (p: string) => JSON.parse(await readFile(join(dir, p), 'utf8'));
+
+  it('adds a status hook per event next to the comment hooks, and takes them out again', async () => {
+    const mine = { type: 'command', command: 'npm run lint' };
+    await mkdir(join(dir, 'claude'));
+    await writeFile(join(dir, 'claude/settings.json'), JSON.stringify({ hooks: { Stop: [{ hooks: [mine] }] } }));
+    await installHooks('claude-code', { project: dir, user: true, configDir: join(dir, 'claude'), command: 'arteffect', sessionBin: bin });
+    const cfg = await json('claude/settings.json');
+    expect(Object.keys(cfg.hooks).sort()).toEqual(['Notification', 'PermissionRequest', 'PostToolUse', 'PreToolUse', 'SessionEnd', 'SessionStart', 'Stop', 'UserPromptSubmit']);
+    expect(cfg.hooks.Stop).toEqual([
+      { hooks: [mine] },
+      { hooks: [expect.objectContaining({ command: 'arteffect hook stop --agent claude-code' }), expect.anything()] },
+      { hooks: [{ type: 'command', command: `"${bin}" hook claude stop` }] },
+    ]);
+    // Never tty7's marker, or tty7 would take it for a stale copy of its own and replace it.
+    expect(JSON.stringify(cfg)).not.toContain('agent-hook claude');
+    const text = await readFile(join(dir, 'claude/settings.json'), 'utf8');
+    expect(statusHooksState('claude-code', text, bin)).toBe('on');
+    expect(statusHooksState('claude-code', text, join(dir, 'elsewhere'))).toBe('outdated');
+    // Installing again changes nothing; installing without the app leaves them out.
+    expect((await installHooks('claude-code', { project: dir, user: true, configDir: join(dir, 'claude'), command: 'arteffect', sessionBin: bin })).changed).toBe(false);
+    await installHooks('claude-code', { project: dir, user: true, configDir: join(dir, 'claude'), command: 'arteffect', remove: true });
+    expect(await json('claude/settings.json')).toEqual({ hooks: { Stop: [{ hooks: [mine] }] } });
+    expect(statusHooksState('claude-code', await readFile(join(dir, 'claude/settings.json'), 'utf8'), bin)).toBe('off');
+  });
+
+  it('writes flat entries for Cursor, and knows tty7’s own hooks', async () => {
+    await installHooks('cursor', { project: dir, user: true, configDir: join(dir, 'cursor'), command: 'arteffect', sessionBin: bin });
+    const cfg = await json('cursor/hooks.json');
+    expect(cfg.hooks.beforeSubmitPrompt).toEqual([{ command: `"${bin}" hook cursor prompt-submit` }]);
+    expect(cfg.hooks.stop).toHaveLength(2);
+    const tty7 = JSON.stringify({ hooks: { Stop: [{ hooks: [{ type: 'command', command: '"/usr/lib/tty7/tty7-app" agent-hook codex stop' }] }] } });
+    expect(statusHooksState('codex', tty7, bin)).toBe('tty7');
+    expect(statusHooksState('codex', undefined, bin)).toBe('off');
+    expect(statusHooksState('opencode', undefined, bin)).toBeUndefined();
+    expect(statusHooksState('codex', undefined, '')).toBeUndefined();
+  });
+
+  it('remembers the app’s binary, and repoints installed status hooks at a new one', async () => {
+    const file = join(dir, 'codex', 'hooks.json');
+    await installHooks('codex', { project: dir, user: true, configDir: join(dir, 'codex'), command: 'arteffect', sessionBin: bin });
+    expect(sessionBin()).toBeUndefined();
+    expect(rememberSessionBin(bin)).toBe(true);
+    expect(rememberSessionBin(bin)).toBe(false);
+    expect(sessionBin()).toBe(bin);
+    const moved = join(dir, 'arteffect-session');
+    await writeFile(moved, '');
+    expect(statusHooksState('codex', await readFile(file, 'utf8'))).toBe('on');
+    rememberSessionBin(moved);
+    expect(statusHooksState('codex', await readFile(file, 'utf8'))).toBe('outdated');
+    expect(await writeStatusHooks(file, 'codex')).toBe(true);
+    expect(statusHooksState('codex', await readFile(file, 'utf8'))).toBe('on');
+    expect((await json('codex/hooks.json')).hooks.Stop.at(-1).hooks[0].command).toBe(`${moved} hook codex stop`);
   });
 });

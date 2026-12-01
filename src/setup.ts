@@ -3,7 +3,7 @@ import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from 'n
 import { copyFile, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { basename, delimiter, dirname, join } from 'node:path';
-import { cliArgv, installHooks, shellJoin, type HookAgent } from './hooks.js';
+import { cliArgv, installHooks, rememberSessionBin, shellJoin, statusHooksState, writeStatusHooks, type HookAgent, type StatusHooks } from './hooks.js';
 import { repoHasExhibits } from './repos.js';
 import { claudeProfileDirs } from './profiles.js';
 
@@ -31,6 +31,11 @@ export interface AgentInstall {
   hooks: boolean;
   /** The file that holds its MCP servers. */
   mcpFile: string;
+  /**
+   * Its status hooks for the app's shells (D45): on, outdated (another binary), covered by
+   * tty7's hooks, or off. Absent when the agent has none, or the app hasn't run.
+   */
+  status?: StatusHooks;
 }
 
 export interface ConnectResult {
@@ -91,6 +96,17 @@ async function writeJson(file: string, v: Json) {
 
 const HOOK_MARK = /(arteffect|cli\.js)"?\s+hook\s+(stop|wake)\b/;
 const hasHook = (file: string) => existsSync(file) && HOOK_MARK.test(readFileSync(file, 'utf8'));
+const readText = (file: string) => {
+  try {
+    return readFileSync(file, 'utf8');
+  } catch {
+    return undefined;
+  }
+};
+const statusOf = (kind: HookAgent, file: string) => {
+  const st = statusHooksState(kind, readText(file));
+  return st ? { status: st } : {};
+};
 
 // ---- Claude Code ----------------------------------------------------------------------
 
@@ -120,6 +136,7 @@ function claudeAgents(): AgentInstall[] {
         mcp: !!readJsonSync(mcpFile).mcpServers?.arteffect,
         hooks: hasHook(join(dir, 'settings.json')),
         mcpFile,
+        ...statusOf('claude-code', join(dir, 'settings.json')),
       };
     });
 }
@@ -146,6 +163,7 @@ function codexAgent(): AgentInstall {
     mcp: CODEX_TABLE.test(toml),
     hooks: hasHook(join(dir, 'hooks.json')),
     mcpFile,
+    ...statusOf('codex', join(dir, 'hooks.json')),
   };
 }
 
@@ -169,6 +187,7 @@ function cursorAgent(): AgentInstall {
     mcp: !!readJsonSync(mcpFile).mcpServers?.arteffect,
     hooks: hasHook(join(dir, 'hooks.json')),
     mcpFile,
+    ...statusOf('cursor', join(dir, 'hooks.json')),
   };
 }
 
@@ -193,6 +212,24 @@ function openCodeAgent(): AgentInstall {
 /** Every agent arteffect knows, whether or not it's installed here. */
 export function detectAgents(): AgentInstall[] {
   return [...claudeAgents(), codexAgent(), cursorAgent(), openCodeAgent()];
+}
+
+/**
+ * Called as the viewer starts: records the app's session binary when the app started this
+ * viewer, and if it moved (another build or install), points the status hooks already
+ * installed at it, the way tty7 refreshes its own hooks at launch (D45). Hooks that are
+ * off stay off. Returns the agents whose hooks were rewritten.
+ */
+export async function refreshStatusHooks(): Promise<string[]> {
+  if (!rememberSessionBin()) return [];
+  const done: string[] = [];
+  // Detected after recording, so hooks on the old binary read as outdated.
+  for (const a of detectAgents()) {
+    if (a.status !== 'outdated') continue;
+    const file = join(a.configDir, a.kind === 'claude-code' ? 'settings.json' : 'hooks.json');
+    if (await writeStatusHooks(file, a.kind).catch(() => false)) done.push(a.id);
+  }
+  return done;
 }
 
 export function isConnected(a: AgentInstall): boolean {
