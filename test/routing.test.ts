@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { Workspace } from '../src/workspace.js';
 import { addComment, listFeedback } from '../src/comments.js';
 import { claimFeedback, deliveries, exhibitRepos, isFor, noteRepo } from '../src/delivery.js';
-import { agentOfArgs, mentionsIn, OWNER_GRACE_MS, ownerOf, placeOf, readStopped, resumeSession, setOwner, stopSession, type ProcTable } from '../src/routing.js';
+import { agentOfArgs, callerStopped, isStopped, mentionsIn, OWNER_GRACE_MS, ownerOf, placeOf, readStopped, resumeSession, setOwner, stopSession, type ProcTable } from '../src/routing.js';
 import { DEFAULT_RESUME, planWakes } from '../src/watch.js';
 import { summarizeAgents } from '../src/reconnect.js';
 import { tempHome } from './helpers.js';
@@ -204,7 +204,7 @@ describe('finding a session', () => {
       [900, { pid: 900, ppid: 300, tty: 'ttys009', args: 'opencode' }],
     ]);
     const cwds = (pids: number[]) => new Map(pids.map((p) => [p, p === 800 ? '/work/mess' : '/work/other']));
-    expect(placeOf(811, t, '/work/mess', cwds)).toEqual({ agentPid: 810, agent: 'opencode', terminal: 'Ghostty', tty: 'ttys007', command: '/opt/homebrew/bin/opencode serve', viaFolder: true });
+    expect(placeOf(811, t, '/work/mess', cwds)).toEqual({ agentPid: 810, agent: 'opencode', terminal: 'Ghostty', tty: 'ttys007', command: '/opt/homebrew/bin/opencode serve', viaFolder: true, shared: true });
     // Without the folder there is no telling which window it is.
     expect(placeOf(811, t, undefined, cwds)).toMatchObject({ agentPid: 810, agent: 'opencode' });
     expect(placeOf(811, t, undefined, cwds).tty).toBeUndefined();
@@ -276,5 +276,38 @@ describe('one row per session', () => {
 
   it('groups by agent and folder when processes are unknown', () => {
     expect(summarizeAgents({ presence, waiters, folders: ['/work/mess'], deliveries: [], history: [] }).agents).toHaveLength(1);
+  });
+});
+
+describe('stopping one OpenCode session', () => {
+  // OpenCode runs every session's tools (hooks, MCP servers) from one shared server.
+  const server = 98719;
+  const table: ProcTable = new Map(
+    [
+      { pid: 1, ppid: 0, tty: '??', args: '/sbin/launchd' },
+      { pid: server, ppid: 1, tty: '??', args: '/opt/homebrew/bin/opencode serve --service' },
+      { pid: 200, ppid: server, tty: '??', args: 'node /x/dist/cli.js mcp' },
+      { pid: 300, ppid: server, tty: '??', args: 'node /x/dist/cli.js hook check --agent opencode' },
+    ].map((p) => [p.pid, p]),
+  );
+  const at = new Date().toISOString();
+
+  it('marks the shared server, so a stop never records it', () => {
+    expect(placeOf(200, table)).toMatchObject({ agent: 'opencode', agentPid: server, shared: true });
+  });
+
+  it('does not stop every session when an old stop names the shared server', () => {
+    const old = [{ agent: 'opencode', pid: 200, agentPid: server, session: 'ses_old', at }];
+    // A hook for another session, under the same server: not stopped.
+    expect(callerStopped(old, 'ses_new', table, 300)).toBe(false);
+    expect(isStopped(old, { pid: server })).toBe(false);
+    // The stopped session itself still is.
+    expect(callerStopped(old, 'ses_old', table, 300)).toBe(true);
+    expect(isStopped(old, { pid: 200 })).toBe(true);
+  });
+
+  it('still stops a Claude Code session by its own process', () => {
+    const stopped = [{ agent: 'claude-code', pid: 200, agentPid: server, at }];
+    expect(callerStopped(stopped, undefined, table, 300)).toBe(true);
   });
 });

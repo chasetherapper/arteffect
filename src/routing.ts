@@ -143,7 +143,7 @@ function alive(pid: number | undefined): boolean {
 /** Sessions stopped now. Forgets stops on processes that exited, unless a session id could bring them back. */
 export function readStopped(home = homeStorePath(), now = Date.now()): StoppedSession[] {
   const list = readJson<StoppedSession[]>(join(home, STOPPED), 'sessions') ?? [];
-  return list.filter((s) => alive(s.agentPid ?? s.pid) || (s.session && now - Date.parse(s.at) < STOP_KEEP_MS));
+  return list.filter((s) => alive(stopAgentPid(s) ?? s.pid) || (s.session && now - Date.parse(s.at) < STOP_KEEP_MS));
 }
 
 export function stopSession(s: Omit<StoppedSession, 'at'>): StoppedSession[] {
@@ -164,19 +164,22 @@ function sameSession(a: Pick<StoppedSession, 'pid' | 'session'>, b: Pick<Stopped
 
 /** Whether a presence or waiter entry belongs to a stopped session. */
 export function isStopped(stopped: StoppedSession[], e: { pid?: number; session?: string }): boolean {
-  return stopped.some((s) => sameSession(s, e) || (!!s.agentPid && s.agentPid === e.pid));
+  return stopped.some((s) => {
+    const own = stopAgentPid(s);
+    return sameSession(s, e) || (!!own && own === e.pid);
+  });
 }
 
 /**
  * Whether this process works for a stopped session: its session id was stopped, or a
  * stopped agent process is one of its ancestors (the hook, CLI or MCP server it runs).
  */
-export function callerStopped(stopped: StoppedSession[], session?: string, table?: ProcTable): boolean {
+export function callerStopped(stopped: StoppedSession[], session?: string, table?: ProcTable, self = process.pid): boolean {
   if (!stopped.length) return false;
   if (session && stopped.some((s) => s.session === session)) return true;
-  const pids = new Set(stopped.flatMap((s) => [s.agentPid, s.pid].filter((p): p is number => !!p)));
+  const pids = new Set(stopped.flatMap((s) => [stopAgentPid(s), s.pid].filter((p): p is number => !!p)));
   if (!pids.size) return false;
-  return ancestorsOf(process.pid, table ?? procTable()).some((p) => pids.has(p.pid));
+  return ancestorsOf(self, table ?? procTable()).some((p) => pids.has(p.pid));
 }
 
 // ---- processes -----------------------------------------------------------------
@@ -270,6 +273,11 @@ export interface SessionPlace {
    * process: good enough to show, not to quit (agentPid is the background process).
    */
   viaFolder?: boolean;
+  /**
+   * agentPid is a background server that serves every session of this agent (OpenCode's
+   * `opencode serve`), not this session's own process: never stop or quit it for one session.
+   */
+  shared?: boolean;
 }
 
 const hasTty = (p: Proc | undefined) => !!p && p.tty !== '??' && p.tty !== '?' && p.tty !== '-';
@@ -351,9 +359,11 @@ export function placeOf(pid: number, table: ProcTable = procTable(), folder?: st
       terminal = terminalIn(ancestorsOf(same[0].pid, table).slice(1)) ?? terminal;
     }
   }
+  const shared = !!agent && SERVER_AGENTS.has(agent) && !!agentProc && !hasTty(agentProc);
   return {
     ...(agentProc ? { agentPid: agentProc.pid, command: agentProc.args.slice(0, 160) } : {}),
     ...(agent ? { agent } : {}),
+    ...(shared ? { shared: true } : {}),
     ...(terminal ? { terminal } : {}),
     ...(ttyProc ? { tty: ttyProc.tty } : {}),
     ...(viaFolder ? { viaFolder: true } : {}),
@@ -362,6 +372,15 @@ export function placeOf(pid: number, table: ProcTable = procTable(), folder?: st
 
 /** Agents that run tools from a background server, apart from the terminal the person sees. */
 const SERVER_AGENTS = new Set(['opencode']);
+
+/**
+ * The agent process a stop can rely on. For agents that run tools from one shared server
+ * (OpenCode), that process serves every session, so it must never stand for one session:
+ * a stop recorded against it would stop them all, for as long as the server runs.
+ */
+function stopAgentPid(s: StoppedSession): number | undefined {
+  return SERVER_AGENTS.has(s.agent) ? undefined : s.agentPid;
+}
 
 /** The agent that runs this process, from its environment or its parent processes. */
 export function detectAgent(env = process.env): string | undefined {
