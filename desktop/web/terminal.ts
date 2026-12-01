@@ -2,24 +2,29 @@
 // desktop/dist/terminal/. Rust side: desktop/src/terminal.rs. In the workbench (the main
 // window with --terminal) this page is the whole app.
 //
-// One layout of split panes, each a terminal or an exhibit (D28: an exhibit pane is the
-// viewer showing one exhibit, term/exhibit.ts), beside a sidebar (D29: the viewer's library
-// list, ?embed=list) that lists every shell and every exhibit. There are no tabs: clicking a
-// shell in the sidebar shows it in the terminal pane last used, and the shell that was there
-// keeps running and stays listed; clicking an exhibit shows it in the exhibit pane.
+// A sidebar (D29: the viewer's library list, ?embed=list) beside one view. The sidebar
+// lists, under each repo, its shells and its exhibits (D31), like a browser's vertical
+// tabs: each row is one thing, shown alone and full size when clicked, or a split view (a
+// row of chips), shown as its split tree of terminals and exhibit panes (D28: an exhibit
+// pane is the viewer showing one exhibit, term/exhibit.ts). Dragging one row onto another
+// makes a split view; a chip's × or dragging it out takes it back out. A shell or exhibit
+// is in one split view at most. Only the view on screen has panes; the rest are saved
+// trees, and their shells keep running in the daemon.
 //
-// The page owns the layout (TTY7-ARCH §3). It's saved in localStorage as a split tree of
-// daemon pane ids and exhibit ids; on open, shells still alive are reattached where they
-// were. Ctrl+Shift+W ends a pane's shell; closing the window only detaches.
+// The page owns the layout (TTY7-ARCH §3). The split views and what shows are saved in
+// localStorage as split trees of daemon pane ids and exhibit ids; on open, shells still
+// alive are reattached. Ctrl+Shift+W ends a pane's shell; closing the window only detaches.
 import { invoke } from '@tauri-apps/api/core';
 import { Pane, DEFAULT_FONT_SIZE } from './term/pane.js';
 import { binding, type Action } from './term/keys.js';
-import { clampRatio, leaf, leaves, mapLeaves, neighbor, parse, remove, replace, splitAt, type Dir, type Node, type Rect, type Saved as SavedLeaf } from './term/layout.js';
+import { clampRatio, leaf, leaves, mapLeaves, neighbor, parse, remove, splitAt, type Dir, type Node, type Rect, type Saved as SavedLeaf } from './term/layout.js';
+import { dedupe, firstWins, keyOf, pair, parseKey, prune, type SplitView } from './term/views.js';
 import { runBench } from './term/bench.js';
 import { ExhibitPane, viewer, type KeyLike } from './term/exhibit.js';
 
 type Leaf = Pane | ExhibitPane;
 
+/** The view on screen. */
 interface Layout {
   root: Node<Leaf>;
   active: Leaf;
@@ -32,6 +37,8 @@ interface Live {
   pane: number;
   title: string;
   cwd?: string | null;
+  /** The git repo its folder is in (the sidebar groups it there). */
+  repo?: string | null;
 }
 
 // Keyed by session dir once known (pane ids are per daemon; a scratch daemon mustn't
@@ -52,9 +59,9 @@ declare global {
   }
 }
 // Called from Rust: open an exhibit (a notification, a second launch); the viewer failed.
-window.arteffectOpenExhibit = (id) => openExhibit(id);
+window.arteffectOpenExhibit = (id) => openExhibit(id, true);
 window.showError = (msg) => {
-  for (const p of leaves(L.root)) if (p.kind === 'exhibit') p.fail(`Couldn't start the viewer: ${msg}`);
+  for (const p of onScreen()) if (p.kind === 'exhibit') p.fail(`Couldn't start the viewer: ${msg}`);
 };
 let fontSize = loadNumber(FONT_KEY) ?? DEFAULT_FONT_SIZE;
 /** Every live shell in the daemon, in the order it lists them (the sidebar's order). */
@@ -76,7 +83,7 @@ const hooks = {
   },
   focus: (p: Leaf) => {
     if (p.kind === 'term') lastTerm = p;
-    if (L.active === p || !leaves(L.root).includes(p)) return;
+    if (L.active === p || !onScreen().includes(p)) return;
     L.active = p;
     markActive();
     save();
@@ -95,8 +102,15 @@ const runKey = (e: KeyLike) => {
 };
 const exhibitHooks = { focus: hooks.focus, title: hooks.title, key: runKey, close: (p: ExhibitPane) => closePane(p, false) };
 
-// The layout; main() fills it before anything else uses it.
+// The view on screen; main() fills it before anything else uses it.
 const L: Layout = { root: null!, active: null!, zoomed: false, exhibitsHidden: false };
+/** The split views, on screen or not. The one on screen is kept in step with L by commit(). */
+let splits: SplitView[] = [];
+/** The split view on screen, or null when one thing shows alone. */
+let cur: number | null = null;
+let nextSplit = 1;
+/** The panes on screen (none before main() shows the first view). */
+const onScreen = (): Leaf[] => (L.root ? leaves(L.root) : []);
 
 // Keys pressed while no terminal has focus.
 window.addEventListener('keydown', (e) => {
@@ -133,18 +147,22 @@ window.addEventListener('blur', () => (addMenu.hidden = true));
 
 let sidebarOrigin = '';
 let sidebarTimer = 0;
-/** Tell the sidebar what shells there are, which show and which is active, and the exhibit shown. */
+/** Tell the sidebar the shells, the split views and what's on screen. */
 function tellSidebar() {
   clearTimeout(sidebarTimer);
   sidebarTimer = window.setTimeout(() => {
-    if (!sidebarOrigin || !sidebar.contentWindow) return;
-    const shown = new Map(terms().map((p) => [p.pane, p]));
+    if (!sidebarOrigin || !sidebar.contentWindow || !L.root) return;
+    commit();
     const items = live.map((l) => {
-      const p = shown.get(l.pane);
-      return { pane: l.pane, title: p?.title || l.title, cwd: l.cwd ?? null, shown: !!p, active: !!p && p === L.active };
+      const p = terms().find((x) => x.pane === l.pane);
+      return { pane: l.pane, title: p?.title || l.title, cwd: l.cwd ?? null, repo: l.repo ?? null };
     });
-    const ex = L.active.kind === 'exhibit' ? L.active : exhibits()[0];
-    sidebar.contentWindow.postMessage({ arteffectHost: 1, type: 'terminals', items, exhibit: ex && !L.exhibitsHidden ? ex.exhibit : null }, sidebarOrigin);
+    const members = (s: SplitView) =>
+      leaves(s.root).map((x, i) => ({ ...(typeof x === 'number' ? { term: x } : { exhibit: x.exhibit }), active: s.id === cur ? onScreen()[i] === L.active : i === s.active }));
+    const views = splits.map((s) => ({ id: s.id, members: members(s), current: s.id === cur }));
+    const a = toSaved(L.active);
+    const alone = cur === null && a !== null ? keyOf(a) : null;
+    sidebar.contentWindow.postMessage({ arteffectHost: 1, type: 'terminals', items, splits: views, alone }, sidebarOrigin);
   }, 30);
 }
 
@@ -154,6 +172,10 @@ window.addEventListener('message', (e) => {
   if (m.type === 'ready') tellSidebar();
   else if (m.type === 'terminal') void showTerminal(Number(m.pane));
   else if (m.type === 'open' && typeof m.id === 'string') openExhibit(m.id);
+  else if (m.type === 'view') showSplit(Number(m.split), Number.isInteger(m.at) ? m.at : undefined);
+  else if (m.type === 'split' && typeof m.a === 'string' && typeof m.b === 'string') join(m.a, m.b);
+  else if (m.type === 'unsplit' && typeof m.key === 'string') unsplit(m.key);
+  else if (m.type === 'newterm') newTerminal(typeof m.cwd === 'string' && m.cwd ? m.cwd : undefined);
   else if (m.type === 'menu') openMenu(Number(m.x) || 0, Number(m.y) || 0);
   else if (m.type === 'key') runKey({ key: String(m.key), code: String(m.code), ctrlKey: !!m.ctrlKey, shiftKey: !!m.shiftKey, altKey: !!m.altKey, metaKey: !!m.metaKey });
 });
@@ -165,24 +187,27 @@ function toggleSidebar(on = document.body.classList.contains('no-sidebar')) {
   } catch {}
 }
 
-/** The daemon's shells, for the sidebar. Polled: titles change and shells end on their own. */
+/** The daemon's shells, for the sidebar. Polled: titles and folders change, and shells end on their own. */
 async function refreshLive() {
   try {
     const r = await invoke<{ panes: Live[] }>('term_panes');
     live = r.panes;
+    // Shells that ended leave the split views not on screen (the one on screen hears it itself).
+    const alive = new Set(live.map((l) => l.pane));
+    splits = splits.flatMap((s) => (s.id === cur ? [s] : prune(s, (x) => typeof x !== 'number' || alive.has(x))));
   } catch {}
   tellSidebar();
 }
 
 // --- Rendering -------------------------------------------------------------------------
 
-const terms = () => leaves(L.root).filter((p): p is Pane => p.kind === 'term');
-const exhibits = () => leaves(L.root).filter((p): p is ExhibitPane => p.kind === 'exhibit');
+const terms = () => onScreen().filter((p): p is Pane => p.kind === 'term');
+const exhibits = () => onScreen().filter((p): p is ExhibitPane => p.kind === 'exhibit');
 /** The part of the layout on screen: without the exhibit panes while they're hidden. */
 const shownTree = () => (L.exhibitsHidden ? mapLeaves(L.root, (p) => (p.kind === 'exhibit' ? null : p)) : L.root) ?? L.root;
 const shown = () => leaves(shownTree());
 /** The terminal to act on: the active pane, or the one last used. */
-const termNow = () => (L.active.kind === 'term' ? L.active : lastTerm && terms().includes(lastTerm) ? lastTerm : terms()[0]);
+const termNow = () => (L.active?.kind === 'term' ? L.active : lastTerm && terms().includes(lastTerm) ? lastTerm : terms()[0]);
 
 function render() {
   panesEl.replaceChildren(build(L.zoomed ? leaf(L.active) : shownTree()));
@@ -234,16 +259,181 @@ function markActive() {
   for (const p of all) p.el.classList.toggle('active', all.length > 1 && p === L.active && !L.zoomed);
 }
 
+// --- Views ---------------------------------------------------------------------------
+
+/** Keep the split views in step with the view on screen: it's a split view while it has
+ * two or more panes, and its shells and exhibits leave any other split view. */
+function commit() {
+  if (!L.root) return;
+  const root = mapLeaves(L.root, toSaved);
+  if (root && root.kind === 'split') {
+    const v: SplitView = { id: cur ?? nextSplit++, root, active: Math.max(0, onScreen().indexOf(L.active)), ...(L.exhibitsHidden ? { exhibitsHidden: true } : {}) };
+    const i = splits.findIndex((s) => s.id === v.id);
+    if (i < 0) splits.push(v);
+    else splits[i] = v;
+    cur = v.id;
+    splits = dedupe(splits, v);
+  } else if (cur !== null) {
+    splits = splits.filter((s) => s.id !== cur);
+    cur = null;
+  }
+}
+
+/** Panes for a saved tree; the shells attach when `open` is called, once laid out. */
+function materialize(t: Node<SavedLeaf>): { root: Node<Leaf>; open: () => Promise<unknown> } {
+  const opening: [Pane, number][] = [];
+  const root = mapLeaves(t, (s): Leaf => {
+    if (typeof s !== 'number') return new ExhibitPane(exhibitHooks, s.exhibit);
+    const p = new Pane(hooks, fontSize);
+    p.pane = s; // known already, so a save before it attaches keeps it in the view
+    p.title = live.find((l) => l.pane === s)?.title ?? '';
+    opening.push([p, s]);
+    return p;
+  })!;
+  return { root, open: () => Promise.all(opening.map(([p, id]) => openPane(p, id))) };
+}
+
+/** Put a view on screen: panes not in it go (their shells keep running), and `open` runs
+ * once it's laid out. The caller has already committed the view it replaces. */
+function present(root: Node<Leaf>, active: Leaf, split: number | null, hidden: boolean, open?: () => unknown) {
+  const keep = new Set(leaves(root));
+  for (const p of onScreen()) if (!keep.has(p)) p.kind === 'term' ? p.close(false) : p.close();
+  L.root = root;
+  L.active = active;
+  L.zoomed = false;
+  L.exhibitsHidden = hidden && leaves(root).some((p) => p.kind === 'term');
+  cur = split;
+  if (L.exhibitsHidden && L.active.kind === 'exhibit') L.active = termNow()!;
+  if (L.active.kind === 'term') lastTerm = L.active;
+  render();
+  L.active.focus();
+  requestAnimationFrame(() => void Promise.resolve(open?.()).then(() => save()));
+  save();
+}
+
+/** Show one thing alone, full size. */
+function showAlone(p: Leaf, open?: () => unknown) {
+  save();
+  present(leaf(p), p, null, false, open);
+}
+
+/** Show a split view, focusing its `at`th pane (or the one last active). */
+function showSplit(id: number, at?: number) {
+  if (cur === id) {
+    const p = at === undefined ? L.active : onScreen()[at];
+    if (!p) return;
+    if ((L.exhibitsHidden && p.kind === 'exhibit') || L.zoomed) {
+      L.exhibitsHidden &&= p.kind !== 'exhibit';
+      L.zoomed = false;
+      render();
+    }
+    p.focus();
+    return;
+  }
+  save();
+  const s = splits.find((x) => x.id === id);
+  if (!s) return;
+  const { root, open } = materialize(s.root);
+  const all = leaves(root);
+  present(root, all[at ?? s.active] ?? all[0], id, !!s.exhibitsHidden && (at === undefined || all[at]?.kind === 'term'), open);
+}
+
+/** The split view a shell or exhibit is in, and where in it. */
+function findSplit(key: string): { id: number; at: number } | null {
+  for (const s of splits) {
+    const at = leaves(s.root).findIndex((x) => keyOf(x) === key);
+    if (at >= 0) return { id: s.id, at };
+  }
+  return null;
+}
+
+const leafKey = (p: Leaf) => {
+  const s = toSaved(p);
+  return s === null ? null : keyOf(s);
+};
+
+/** A pane for a shell or exhibit, and how to attach it once it's laid out. */
+function makeLeaf(s: SavedLeaf): { p: Leaf; open?: () => unknown } {
+  if (typeof s !== 'number') return { p: new ExhibitPane(exhibitHooks, s.exhibit) };
+  const p = new Pane(hooks, fontSize);
+  p.pane = s;
+  p.title = live.find((l) => l.pane === s)?.title ?? '';
+  return { p, open: () => openPane(p, s) };
+}
+
+/** `a` was dragged onto `b` in the sidebar: show them as a split view (b's, if it has one). */
+function join(a: string, b: string) {
+  const A = parseKey(a);
+  const B = parseKey(b);
+  if (!A || !B || a === b) return;
+  const pa = onScreen().find((p) => leafKey(p) === a);
+  const pb = onScreen().find((p) => leafKey(p) === b);
+  if (pa && pb) return pa.focus(); // together already
+  const exhibitFirst = typeof A !== 'number' && typeof B === 'number';
+  if (pb) {
+    // Into the view on screen, beside b; nothing else on screen changes.
+    const { p, open } = makeLeaf(A);
+    L.root = splitAt(L.root, pb, 'row', p, exhibitFirst, exhibitFirst ? FIRST_EXHIBIT_RATIO : 0.5);
+    L.active = p;
+    L.zoomed = false;
+    render();
+    p.focus();
+    save();
+    if (open) requestAnimationFrame(() => void open());
+    return;
+  }
+  if (pa) {
+    // a leaves the view on screen for b's.
+    if (pa.kind === 'term') pa.close(false);
+    else pa.close();
+    const rest = remove(L.root, pa);
+    if (rest) {
+      L.root = rest;
+      if (L.active === pa) L.active = leaves(rest)[0];
+    } else {
+      L.root = null!;
+      cur = null;
+    }
+  }
+  save();
+  const sb = findSplit(b);
+  const had = sb ? splits.find((s) => s.id === sb.id)! : null;
+  const rest = had ? prune(had, (x) => keyOf(x) !== a)[0] : null;
+  let root: Node<SavedLeaf>;
+  if (rest) {
+    const target = leaves(rest.root).find((x) => keyOf(x) === b)!;
+    root = splitAt(rest.root, target, 'row', A, exhibitFirst, exhibitFirst ? FIRST_EXHIBIT_RATIO : 0.5);
+  } else {
+    root = pair(B, A, FIRST_EXHIBIT_RATIO);
+  }
+  const v: SplitView = { id: had?.id ?? nextSplit++, root, active: leaves(root).findIndex((x) => keyOf(x) === a) };
+  splits = dedupe(had ? splits.map((s) => (s === had ? v : s)) : [...splits, v], v);
+  cur = null; // the view on screen (if anything's left of it) was committed above
+  showSplit(v.id);
+}
+
+/** Take a shell or exhibit out of its split view (a chip's ×, or dragged out of its row). */
+function unsplit(key: string) {
+  const p = onScreen().find((x) => leafKey(x) === key);
+  if (p) {
+    if (onScreen().length > 1) closePane(p, false);
+    return;
+  }
+  splits = splits.flatMap((s) => prune(s, (x) => keyOf(x) !== key));
+  save();
+  tellSidebar();
+}
+
 // --- Panes -------------------------------------------------------------------------------
 
-async function openPane(p: Pane, pane?: number, cwdOf?: number) {
+async function openPane(p: Pane, pane?: number, cwdOf?: number, cwd?: string) {
   try {
-    await p.open(pane, cwdOf);
+    await p.open(pane, cwdOf, cwd);
   } catch (e) {
     if (pane !== undefined) {
       // A saved pane that can't be reattached any more: drop it quietly.
       console.warn(`pane ${pane}:`, e);
-      closePane(p, false);
+      if (onScreen().includes(p)) closePane(p, false);
       return;
     }
     p.term.write(`\x1b[31mCouldn't open a terminal session:\x1b[0m\r\n${String(e).replace(/\n/g, '\r\n')}\r\n`);
@@ -263,17 +453,6 @@ function place(p: Leaf, dir: Dir, before: boolean, ratio = 0.5) {
   save();
 }
 
-/** Show `p` where `old` was; `old`'s shell keeps running (it stays in the sidebar). */
-function swapIn(old: Leaf, p: Leaf) {
-  L.root = replace(L.root, old, p);
-  if (L.active === old) L.active = p;
-  if (old.kind === 'term') old.close(false);
-  else old.close();
-  L.zoomed = false;
-  render();
-  p.focus();
-}
-
 /** Swap the layout's two halves (exhibits left ⇄ right of the terminals), sizes going with them. */
 function swap() {
   if (L.root.kind === 'leaf') return;
@@ -291,18 +470,17 @@ function split(dir: Dir, before = false) {
   requestAnimationFrame(() => void openPane(p, undefined, from));
 }
 
-/** Ctrl+Shift+T: a new shell in the terminal pane (the old one keeps running), or beside. */
-function newTerminal() {
-  const at = termNow();
+/** Ctrl+Shift+T, or a repo's + in the sidebar: a new shell, alone, in `cwd` or where the
+ * terminal in use is. */
+function newTerminal(cwd?: string) {
+  const from = cwd ? undefined : termNow()?.pane || undefined;
   const p = new Pane(hooks, fontSize);
-  if (at) swapIn(at, p);
-  else place(p, 'row', false, FIRST_EXHIBIT_RATIO);
-  requestAnimationFrame(() => void openPane(p, undefined, at?.pane || undefined));
+  showAlone(p, () => openPane(p, undefined, from, cwd));
 }
 
 /** Show a shell (from the sidebar, or moving through them by key): focus it if it's on
- * screen, otherwise put it in the terminal pane last used, or beside the exhibits. */
-async function showTerminal(id: number) {
+ * screen, else show its split view, else show it alone. */
+function showTerminal(id: number) {
   const on = terms().find((p) => p.pane === id);
   if (on) {
     if (L.zoomed && L.active !== on) {
@@ -312,30 +490,25 @@ async function showTerminal(id: number) {
     on.focus();
     return;
   }
-  const p = new Pane(hooks, fontSize);
-  p.pane = id;
-  p.title = live.find((l) => l.pane === id)?.title ?? '';
-  const at = termNow();
-  if (at) swapIn(at, p);
-  else place(p, 'row', false, FIRST_EXHIBIT_RATIO);
-  await new Promise((r) => requestAnimationFrame(r));
-  await openPane(p, id);
-  save();
+  const s = findSplit(`t${id}`);
+  if (s) return showSplit(s.id, s.at);
+  const { p, open } = makeLeaf(id);
+  showAlone(p, open);
 }
 
-/** Move the active terminal pane through the shells, in the sidebar's order. */
+/** Move through the shells, in the daemon's order. */
 function cycleTerminal(delta: number | null, index?: number) {
   if (!live.length) return;
   const at = termNow();
   const i = at ? live.findIndex((l) => l.pane === at.pane) : -1;
   const to = delta === null ? (index === 8 ? live.length - 1 : index!) : (i + delta + live.length) % live.length;
-  if (live[to]) void showTerminal(live[to].pane);
+  if (live[to]) showTerminal(live[to].pane);
 }
 
-/** Ctrl+Shift+E, like tty7's side panel: hide the exhibit panes, or bring them back where
- * they were; with none, open one on the left. */
+/** Ctrl+Shift+E, like tty7's side panel: hide this view's exhibit panes, or bring them back
+ * where they were; with none, open one on the left (making a split view). */
 function toggleExhibits() {
-  const all = leaves(L.root);
+  const all = onScreen();
   const ex = exhibits();
   if (!ex.length) return void splitExhibit('row', true, null, FIRST_EXHIBIT_RATIO);
   if (!L.exhibitsHidden && ex.length === all.length) return; // nothing would be left to show
@@ -362,44 +535,52 @@ function splitExhibit(dir: Dir, before = false, id: string | null = null, ratio 
   return p;
 }
 
-/** Show an exhibit (the sidebar, a notification, a second launch): in the active exhibit
- * pane, or the first one, or a new one left of the terminals. */
-function openExhibit(id: string) {
-  const p = L.active.kind === 'exhibit' ? L.active : exhibits()[0];
-  if (!p) return void splitExhibit('row', true, id, FIRST_EXHIBIT_RATIO);
-  unhide();
-  if (L.zoomed && L.active !== p) {
-    L.zoomed = false;
-    render();
+/** Show an exhibit: focus it if it's on screen, else show its split view. Otherwise a click
+ * in the sidebar shows it alone, and a `notify` (a notification, a second launch, the
+ * command line) shows it in the exhibit pane on screen if there is one, beside the work. */
+function openExhibit(id: string, notify = false) {
+  const on = exhibits().find((p) => p.exhibit === id);
+  if (on) {
+    unhide();
+    if (L.zoomed && L.active !== on) {
+      L.zoomed = false;
+      render();
+    }
+    on.focus();
+    return;
   }
-  p.show(id);
-  p.focus();
-  save();
-  tellSidebar();
+  const s = findSplit(`e${id}`);
+  if (s) return showSplit(s.id, s.at);
+  const p = notify ? (L.active?.kind === 'exhibit' ? L.active : exhibits()[0]) : undefined;
+  if (p) {
+    unhide();
+    p.show(id);
+    p.focus();
+    save();
+    tellSidebar();
+    return;
+  }
+  showAlone(new ExhibitPane(exhibitHooks, id));
 }
 
-/** Remove a pane; `kill` ends its shell (on purpose), otherwise it exited or is gone. */
+/** Remove a pane; `kill` ends its shell (on purpose), otherwise it exited, is gone, or just
+ * leaves this view (its shell keeps running, alone in the sidebar). */
 function closePane(p: Leaf, kill: boolean) {
   const rest = remove(L.root, p);
+  if (p.kind === 'term') p.close(kill);
+  else p.close();
   if (!rest) {
-    // The last pane: show another running shell in its place, or close the window.
+    // The only pane: show another shell, or a new one; a shell ended with nothing else
+    // running closes the window.
     const other = live.find((l) => l.pane !== (p.kind === 'term' ? p.pane : -1));
-    if (p.kind === 'term') p.close(kill);
-    else p.close();
-    if (other) {
-      const q = new Pane(hooks, fontSize);
-      L.root = leaf(q);
-      L.active = q;
-      render();
-      void openPane(q, other.pane);
-      return;
-    }
+    L.root = null!;
+    cur = null;
+    if (other) return showTerminal(other.pane);
+    if (p.kind === 'exhibit') return newTerminal();
     save();
     void invoke('term_close_window');
     return;
   }
-  if (p.kind === 'term') p.close(kill);
-  else p.close();
   L.root = rest;
   if (L.active === p) L.active = leaves(rest)[0];
   L.zoomed = false;
@@ -475,20 +656,34 @@ function run(a: Action) {
 
 // --- Saving and restoring ----------------------------------------------------------------
 
-// The saved shape still has a list of tabs (from before D29); only one is written now.
+interface SavedSplit {
+  root: unknown;
+  active?: number;
+  exhibitsHidden?: boolean;
+}
+/** v2 (D31): the split views, and what's on screen (a split view's index, or one thing). */
 interface Saved {
-  tabs: { root: unknown; active?: number; exhibitsHidden?: boolean }[];
-  current?: number;
+  v?: 2;
+  splits?: SavedSplit[];
+  current?: number | { split: number } | { alone: unknown };
+  /** v1 (D29 and before): one layout, saved as the current tab of a list of tabs. */
+  tabs?: SavedSplit[];
 }
 
 /** What a leaf saves as: its daemon pane id (none until open), or its exhibit. */
-const toSaved = (p: Leaf): SavedLeaf | null => (p.kind === 'term' ? p.pane || null : { exhibit: p.exhibit });
+function toSaved(p: Leaf): SavedLeaf | null {
+  return p.kind === 'term' ? p.pane || null : { exhibit: p.exhibit };
+}
 
 function save() {
-  // Panes not open yet have no id; leave them out rather than save a hole.
-  const root = mapLeaves(L.root, toSaved);
-  // `active`: its index among the leaves (a terminal's id isn't known yet when restoring).
-  const out: Saved = { tabs: root ? [{ root, active: leaves(L.root).indexOf(L.active), ...(L.exhibitsHidden ? { exhibitsHidden: true } : {}) }] : [], current: 0 };
+  if (!L.root) return;
+  commit();
+  const ix = cur === null ? -1 : splits.findIndex((s) => s.id === cur);
+  const out: Saved = {
+    v: 2,
+    splits: splits.map(({ root, active, exhibitsHidden }) => ({ root, active, ...(exhibitsHidden ? { exhibitsHidden } : {}) })),
+    current: ix >= 0 ? { split: ix } : { alone: toSaved(L.active) },
+  };
   try {
     localStorage.setItem(layoutKey, JSON.stringify(out));
   } catch {}
@@ -497,8 +692,44 @@ function save() {
 function loadSaved(): Saved | null {
   try {
     const s = JSON.parse(localStorage.getItem(layoutKey) ?? 'null');
-    if (s && Array.isArray(s.tabs)) return s;
+    if (s && typeof s === 'object') return s;
   } catch {}
+  return null;
+}
+
+/** The split views and what was on screen, from what was saved: shells that ended drop out,
+ * and a shell or exhibit in two split views stays in the first. */
+function restore(saved: Saved | null): { split: number } | { alone: SavedLeaf } | null {
+  const alive = new Set(live.map((l) => l.pane));
+  const keep = (x: SavedLeaf) => typeof x !== 'number' || alive.has(x);
+  const views = saved?.v === 2 ? (saved.splits ?? []) : saved?.tabs ? [saved.tabs[typeof saved.current === 'number' ? saved.current : 0] ?? saved.tabs[0]] : [];
+  const ids: (number | null)[] = [];
+  for (const s of views) {
+    const t = s && parse(s.root);
+    const r = t && mapLeaves(t, (x) => (keep(x) ? x : null));
+    if (!r || r.kind !== 'split') {
+      ids.push(null);
+      // A v1 layout of one pane is what was on screen.
+      if (r && saved?.v !== 2) return { alone: r.pane };
+      continue;
+    }
+    const v: SplitView = { id: nextSplit++, root: r, active: Math.max(0, Math.min(Number(s.active) || 0, leaves(r).length - 1)), ...(s.exhibitsHidden ? { exhibitsHidden: true } : {}) };
+    splits.push(v);
+    ids.push(v.id);
+  }
+  splits = firstWins(splits);
+  const c = saved?.current;
+  if (saved?.v === 2 && c && typeof c === 'object') {
+    if ('split' in c) {
+      const id = ids[c.split];
+      if (id != null && splits.some((s) => s.id === id)) return { split: id };
+    } else if ('alone' in c) {
+      const a = c.alone;
+      if (typeof a === 'number' && alive.has(a)) return { alone: a };
+      if (a && typeof a === 'object' && typeof (a as { exhibit?: unknown }).exhibit === 'string') return { alone: { exhibit: (a as { exhibit: string }).exhibit } };
+    }
+  }
+  if (saved?.v !== 2 && ids[0] != null) return { split: ids[0] };
   return null;
 }
 
@@ -519,50 +750,14 @@ async function main() {
   } catch (e) {
     console.error(e); // No daemon: the new shell below shows the error in its pane.
   }
-  const titles = new Map(live.map((l) => [l.pane, l.title]));
-  const used = new Set<number>();
-  const opening = new Map<Pane, number>();
-  const restore = (s: SavedLeaf): Leaf | null => {
-    if (typeof s !== 'number') return new ExhibitPane(exhibitHooks, s.exhibit);
-    if (!titles.has(s) || used.has(s)) return null;
-    used.add(s);
-    const p = new Pane(hooks, fontSize);
-    p.title = titles.get(s) ?? '';
-    p.pane = s; // known already, so a save before it attaches keeps it in the layout
-    opening.set(p, s);
-    return p;
-  };
-  const saved = loadSaved();
-  // A layout saved with tabs (before D29) comes back as its current tab; the other tabs'
-  // shells are still running and listed in the sidebar.
-  const s = saved?.tabs[saved.current ?? 0] ?? saved?.tabs[0];
-  const tree = s && parse(s.root);
-  const root = tree && mapLeaves(tree, restore);
+  const first = restore(loadSaved());
   const v = await viewer();
-  if (root) {
-    const all = leaves(root);
-    L.root = root;
-    L.active = all[s.active ?? 0] ?? all[0];
-    if (s.exhibitsHidden && all.some((p) => p.kind === 'term')) {
-      L.exhibitsHidden = true;
-      if (L.active.kind === 'exhibit') L.active = termNow()!;
-    }
-    render();
-    L.active.focus();
-    // Laid out first, so each pane opens at its real size.
-    await new Promise((r) => requestAnimationFrame(r));
-    await Promise.all([...opening].map(([p, id]) => openPane(p, id)));
-  } else {
-    // Nothing saved (or nothing of it left): a running shell if there is one, else a new one.
-    const p = new Pane(hooks, fontSize);
-    L.root = leaf(p);
-    L.active = p;
-    render();
-    p.focus();
-    if (v.workbench) splitExhibit('row', true, null, FIRST_EXHIBIT_RATIO);
-    requestAnimationFrame(() => void openPane(p, live[0]?.pane));
-  }
-  if (v.open) openExhibit(v.open);
+  if (first && 'split' in first) showSplit(first.split);
+  else if (first && typeof first.alone === 'number') showTerminal(first.alone);
+  else if (first && first.alone && typeof first.alone !== 'number' && first.alone.exhibit) openExhibit(first.alone.exhibit);
+  else if (live[0]) showTerminal(live[0].pane);
+  else newTerminal();
+  if (v.open) openExhibit(v.open, true);
   if (v.url) {
     const url = v.url.replace('embed=1', 'embed=list');
     sidebarOrigin = new URL(url).origin;
@@ -577,6 +772,7 @@ async function main() {
   }
   setInterval(() => void refreshLive(), 2000);
   const bench = await invoke<{ file: string; rounds: number; split: boolean; hold: number } | null>('term_bench_config');
+  await new Promise((r) => requestAnimationFrame(r));
   const p = termNow();
   if (bench && p) {
     if (bench.split) {

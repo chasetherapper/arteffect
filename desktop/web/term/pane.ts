@@ -125,13 +125,14 @@ export class Pane {
     this.chan.onmessage = (buf) => this.message(buf);
   }
 
-  /** Attach to `pane`, or spawn a shell (in `cwdOf`'s directory if given). Call once the
-   * element is laid out, so the first size is the real one. */
-  async open(pane?: number, cwdOf?: number) {
+  /** Attach to `pane`, or spawn a shell in `cwd`, or in `cwdOf`'s directory, if given. Call
+   * once the element is laid out, so the first size is the real one. */
+  async open(pane?: number, cwdOf?: number, cwd?: string) {
     this.refit();
     const r = await invoke<{ pane: number; reattached: boolean }>('term_open', {
       view: this.view,
       pane: pane ?? null,
+      cwd: cwd ?? null,
       cwdOf: cwdOf ?? null,
       cols: this.term.cols,
       rows: this.term.rows,

@@ -113,9 +113,17 @@ fn user_shell() -> Option<ShellSpec> {
     Some(ShellSpec { program: shell, args: vec![], args_are_tty7_defaults: false })
 }
 
-/// Attach to `pane` if given, else spawn a shell in `cwd_of`'s directory (a split or a
-/// new tab opens where the focused pane is), else in HOME.
-fn connect(pane: Option<u64>, cwd_of: Option<u64>, at: WinSize) -> Result<(PaneInput, PaneOutput, bool), String> {
+/// The git repo `dir` is in: the nearest folder up from it with a `.git` (a folder, or a
+/// file in a worktree). The sidebar groups shells under it, beside its exhibits (D31).
+pub fn repo_of(dir: &std::path::Path) -> Option<PathBuf> {
+    let dir = std::fs::canonicalize(dir).ok()?;
+    dir.ancestors().find(|d| d.join(".git").exists()).map(PathBuf::from)
+}
+
+/// Attach to `pane` if given, else spawn a shell in `cwd` (a new shell from a repo's + in
+/// the sidebar), or in `cwd_of`'s directory (a split opens where the focused pane is), else
+/// in HOME.
+fn connect(pane: Option<u64>, cwd: Option<PathBuf>, cwd_of: Option<u64>, at: WinSize) -> Result<(PaneInput, PaneOutput, bool), String> {
     ensure_daemon()?;
     let client = PaneClient::local();
     if let Some(id) = pane {
@@ -125,9 +133,9 @@ fn connect(pane: Option<u64>, cwd_of: Option<u64>, at: WinSize) -> Result<(PaneI
         let (i, o) = s.split();
         return Ok((i, o, true));
     }
-    let cwd = cwd_of
-        .and_then(|id| client.list().ok()?.into_iter().find(|p| p.pane_id == id)?.cwd)
+    let cwd = cwd
         .filter(|d| d.is_dir())
+        .or_else(|| cwd_of.and_then(|id| client.list().ok()?.into_iter().find(|p| p.pane_id == id)?.cwd).filter(|d| d.is_dir()))
         .or_else(|| std::env::var_os("HOME").map(PathBuf::from));
     let s = client.spawn(cwd, at, user_shell(), Some(OWNER.into()), None).map_err(|e| format!("spawn: {e}"))?;
     let (i, o) = s.split();
@@ -147,10 +155,12 @@ pub async fn term_panes(window: tauri::WebviewWindow) -> Result<serde_json::Valu
             .into_iter()
             .filter(|p| p.alive && p.owner.as_deref() == Some(OWNER))
             .map(|p| {
+                let repo = p.cwd.as_deref().and_then(repo_of);
                 serde_json::json!({
                     "pane": p.pane_id,
                     "title": p.osc_title.filter(|t| !t.is_empty()).unwrap_or(p.title),
                     "cwd": p.cwd,
+                    "repo": repo,
                 })
             })
             .collect();
@@ -167,6 +177,7 @@ pub async fn term_open(
     window: tauri::WebviewWindow,
     view: u32,
     pane: Option<u64>,
+    cwd: Option<String>,
     cwd_of: Option<u64>,
     cols: u16,
     rows: u16,
@@ -175,7 +186,7 @@ pub async fn term_open(
     check(&window)?;
     let label = window.label().to_string();
     let at = size(cols, rows);
-    let (input, output, reattached) = tauri::async_runtime::spawn_blocking(move || connect(pane, cwd_of, at))
+    let (input, output, reattached) = tauri::async_runtime::spawn_blocking(move || connect(pane, cwd.map(PathBuf::from), cwd_of, at))
         .await
         .map_err(|e| e.to_string())??;
     let pane = input.pane_id();
@@ -444,4 +455,26 @@ pub fn term_bench_report(app: AppHandle, window: tauri::WebviewWindow, report: s
     }
     app.exit(0);
     Ok(())
+}
+
+#[cfg(test)]
+mod repo_tests {
+    use super::repo_of;
+
+    #[test]
+    fn finds_the_nearest_git_folder_up() {
+        let root = std::env::temp_dir().join(format!("arteffect-repo-of-{}", std::process::id()));
+        let deep = root.join("r/a/b");
+        std::fs::create_dir_all(&deep).unwrap();
+        std::fs::create_dir_all(root.join("r/.git")).unwrap();
+        let r = std::fs::canonicalize(root.join("r")).unwrap();
+        assert_eq!(repo_of(&deep), Some(r.clone()));
+        assert_eq!(repo_of(&r), Some(r));
+        // A worktree's .git is a file.
+        std::fs::create_dir_all(root.join("w/x")).unwrap();
+        std::fs::write(root.join("w/.git"), "gitdir: elsewhere").unwrap();
+        assert_eq!(repo_of(&root.join("w/x")), Some(std::fs::canonicalize(root.join("w")).unwrap()));
+        assert_eq!(repo_of(&root.join("missing")), None);
+        std::fs::remove_dir_all(&root).unwrap();
+    }
 }

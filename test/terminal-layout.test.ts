@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { leaf, leaves, mapLeaves, neighbor, parse, remove, splitAt, type Node, type Rect } from '../desktop/web/term/layout.js';
+import { dedupe, firstWins, keyOf, pair, parseKey, prune, type SplitView } from '../desktop/web/term/views.js';
 
 describe('terminal split tree', () => {
   it('splits a leaf in half, the new pane after it', () => {
@@ -57,5 +58,54 @@ describe('terminal split tree', () => {
     expect(neighbor(rects, 2, 'down')).toBe(3);
     expect(neighbor(rects, 3, 'up')).toBe(2);
     expect(neighbor(rects, 1, 'left')).toBeNull();
+  });
+});
+
+describe('split views (D31)', () => {
+  const ex = (id: string) => ({ exhibit: id });
+  const view = (id: number, root: Node<number | { exhibit: string | null }>, active = 0): SplitView => ({ id, root, active });
+  const row = <P>(a: P, b: P): Node<P> => ({ kind: 'split', dir: 'row', ratio: 0.5, a: leaf(a), b: leaf(b) });
+
+  it('names shells and exhibits by key, and reads only well-formed keys back', () => {
+    expect(keyOf(7)).toBe('t7');
+    expect(keyOf(ex('notes'))).toBe('enotes');
+    expect(keyOf({ exhibit: null })).toBeNull();
+    expect(parseKey('t7')).toBe(7);
+    expect(parseKey('enotes-2')).toEqual(ex('notes-2'));
+    for (const bad of ['t0', 't', 'tx', 'e', 'e../x', 'eA', 'x1', 't1e5']) expect(parseKey(bad)).toBeNull();
+  });
+
+  it('puts an exhibit left of a terminal with most of the width, else the dragged one right', () => {
+    const t = pair(3, ex('a'), 0.65);
+    expect(t).toMatchObject({ dir: 'row', ratio: 0.65 });
+    expect(leaves(t)).toEqual([ex('a'), 3]);
+    expect(leaves(pair(ex('a'), 3, 0.65))).toEqual([ex('a'), 3]);
+    expect(pair(1, 2, 0.65)).toMatchObject({ ratio: 0.5 });
+    expect(leaves(pair(1, 2, 0.65))).toEqual([1, 2]);
+  });
+
+  it('stops being a split view when fewer than two are left, and keeps its active one', () => {
+    const three: SplitView = view(1, { kind: 'split', dir: 'row', ratio: 0.5, a: leaf(1), b: row(2, 3) }, 2);
+    const [s] = prune(three, (x) => x !== 1);
+    expect(leaves(s.root)).toEqual([2, 3]);
+    expect(s.active).toBe(1); // still 3
+    expect(prune(view(2, row(1, 2)), (x) => x !== 1)).toEqual([]);
+    const same = view(3, row(1, 2));
+    expect(prune(same, () => true)[0]).toBe(same);
+  });
+
+  it('takes what a split view holds out of the others', () => {
+    const a = view(1, row(1, ex('x')));
+    const b = view(2, row(2, ex('x')));
+    const c = view(3, { kind: 'split', dir: 'row', ratio: 0.5, a: leaf(4), b: row(5, 1) });
+    const out = dedupe([a, b, c], a);
+    expect(out.map((s) => s.id)).toEqual([1, 3]); // b had only 2 left
+    expect(leaves(out[1].root)).toEqual([4, 5]);
+  });
+
+  it('keeps a shared shell or exhibit in the earlier split view when restoring', () => {
+    const out = firstWins([view(1, row(1, 2)), view(2, row(2, 3)), view(3, row(3, 4)), view(4, row({ exhibit: null }, { exhibit: null }))]);
+    expect(out.map((s) => s.id)).toEqual([1, 3, 4]); // 2 lost its 2 to 1; two empty exhibit panes don't clash
+    expect(leaves(out[1].root)).toEqual([3, 4]);
   });
 });

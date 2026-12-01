@@ -840,9 +840,37 @@ export const APP_HTML = /* html */ `<!doctype html>
   body.embed .xtab, body.embed .xtabs { max-width: 260px; }
   body.embed .xtab .x { opacity: .6; transform: none; }
   body.embed .xtab:hover .x { opacity: 1; }
-  .grp.terms a.shown:not([aria-current="true"]) .name { font-weight: 500; }
-  .grp.terms .addterm { width: 20px; height: 20px; padding: 0; border: 0; border-radius: 5px; background: none; color: var(--soft); font-size: 15px; line-height: 1; }
-  .grp.terms .addterm:hover { background: var(--hover); color: var(--fg); }
+  /* A repo's +: a new shell there. It shows when the group is pointed at. */
+  .gh .addterm { all: unset; box-sizing: border-box; flex: none; display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; margin-right: 6px; border-radius: 6px; color: var(--muted); opacity: 0; transition: opacity 140ms var(--fade), background-color 120ms var(--fade); }
+  .gh:hover .addterm, .gh .addterm:focus-visible { opacity: 1; transition-duration: 70ms; }
+  .gh .addterm:hover { background: var(--press); color: var(--fg); }
+  .gh .addterm svg { width: 14px; height: 14px; }
+  /* A split view (D31): one row of chips, like a browser's split tabs. */
+  ul.list li.sv .svrow { display: flex; gap: 3px; padding: 3px; border-radius: 11px; transition: background-color 180ms var(--fade), box-shadow 220ms var(--fade); }
+  ul.list li.sv.cur .svrow { background: var(--panel); box-shadow: var(--lift); }
+  ul.list li.sv:not(.cur) .svrow:hover { background: var(--row-hover); }
+  ul.list a.chip { flex: 1 1 0; min-width: 0; height: 28px; gap: 7px; padding: 0 4px 0 9px; border-radius: 8px; background: color-mix(in srgb, var(--row-hover) 70%, transparent); }
+  ul.list li.sv.cur a.chip { background: none; }
+  ul.list li.sv.cur a.chip[aria-current="true"] { background: var(--row-hover); box-shadow: none; }
+  ul.list a.chip .name { flex: 1 1 auto; margin-right: 0; }
+  ul.list a.chip .ti svg { width: 14px; height: 14px; }
+  ul.list a.chip .cx { all: unset; flex: none; display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; border-radius: 5px; color: var(--muted); opacity: 0; transition: opacity 140ms var(--fade); }
+  ul.list a.chip:hover .cx, ul.list a.chip .cx:focus-visible { opacity: 1; }
+  ul.list a.chip .cx:hover { background: var(--press); color: var(--fg); }
+  /* Drag one row onto another to split them. */
+  ul.list.joining a { pointer-events: auto; }
+  ul.list a.lifting { opacity: .45; }
+  ul.list a.jointo { box-shadow: 0 0 0 1.5px var(--accent); background: var(--row-hover); }
+  a.ghost { position: fixed; left: 0; top: 0; z-index: 80; display: flex; align-items: center; gap: 11px; height: 34px; padding: 0 12px; border-radius: 9px; background: var(--panel); color: var(--fg); box-shadow: var(--drag); pointer-events: none; text-decoration: none; opacity: .95; }
+  a.ghost .ti { display: flex; color: var(--soft); }
+  a.ghost .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  a.ghost .rpin, a.ghost .cx, a.ghost .num { display: none; }
+  a.ghost.out { opacity: .7; }
+  /* The list's last row: a new shell, and the panes and layout menu. */
+  ul.list li.newterm { display: flex; align-items: center; gap: 2px; margin-top: 14px; }
+  ul.list li.newterm a { flex: 1; color: var(--muted); }
+  ul.list li.newterm .tmenu { all: unset; flex: none; display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; border-radius: 8px; color: var(--muted); }
+  ul.list li.newterm .tmenu:hover { background: var(--row-hover); color: var(--fg); }
   body.h #top { display: flex; align-items: center; gap: 0; height: 44px; padding: 0 8px 0 14px; background: var(--bar); min-width: 0; user-select: none; -webkit-user-select: none; cursor: default; }
   body.h #main { padding: 0; }
   body.h .card { border-radius: 0; box-shadow: 0 -0.5px 0 var(--hair); }
@@ -1657,8 +1685,8 @@ function groupHtml(g) {
   // A quiet label with a chevron folds the group; the branch slides in over the count on hover.
   return '<li class="grp' + (g.key === PINNED ? ' pinned' : '') + (open ? '' : ' shut') + '"><div class="gh">' +
     '<button class="gn" data-collapse="' + esc(g.key) + '" aria-expanded="' + !!open + '" title="' + esc(g.tip) + '"><span class="name">' + esc(g.name) + '</span><span class="chev">' + I.hchev + '</span></button>' +
-    '<span class="gm"><span class="cnt">' + g.items.length + '</span>' + (g.repo && g.repo.branch ? '<span class="br" aria-hidden="true">' + I.branch + '<span>' + esc(g.repo.branch) + '</span></span>' : '') + '</span></div>' +
-    '<div class="gb"' + (open ? '' : ' inert') + '><ul data-g="' + esc(g.key) + '"' + rest + '>' + (g.items.length ? items.map(row).join('') + more : '<li class="side-empty">No exhibits yet</li>') + '</ul></div></li>';
+    '<span class="gm">' + (LIST && g.key !== PINNED ? '<button class="addterm" data-newterm="' + esc(g.key) + '" aria-label="New terminal in ' + esc(g.name) + '" title="New terminal ' + (g.key ? 'in ' + esc(g.name) : 'in your home folder') + '">' + J.plus + '</button>' : '') + '<span class="cnt">' + (g.items.length + (g.lead ? g.lead.length : 0)) + '</span>' + (g.repo && g.repo.branch ? '<span class="br" aria-hidden="true">' + I.branch + '<span>' + esc(g.repo.branch) + '</span></span>' : '') + '</span></div>' +
+    '<div class="gb"' + (open ? '' : ' inert') + '><ul data-g="' + esc(g.key) + '"' + rest + '>' + ((g.lead || []).join('') + (g.items.length ? items.map(row).join('') + more : g.lead && g.lead.length ? '' : '<li class="side-empty">No exhibits yet</li>')) + '</ul></div></li>';
 }
 function renderList() {
   // A drag holds the rows still; it repaints when it lands.
@@ -1676,17 +1704,69 @@ function numberList() {
 function sideRows() {
   return Array.from(document.querySelectorAll('#list a[href^="#/"]')).filter((a) => !a.closest('.grp.shut'));
 }
-/** The sidebar's Terminals group (?embed=list): the app's shells, from its 'terminals' messages. */
+/** The workbench sidebar (?embed=list, D31): under each repo, its shells and split views,
+ * then its exhibits. The app sends the shells and split views in 'terminals' messages. */
 const TERM_ICON = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4.5" width="18" height="15" rx="2.5"/><path d="M7.5 10l2.5 2-2.5 2M12.5 14h4"/></svg>';
-function termsHtml() {
-  if (!LIST) return '';
+const termBy = (pane) => state.terms.find((t) => t.pane === pane);
+const exBy = (id) => state.exhibits.find((a) => a.id === id);
+const memberKey = (m) => (m.term != null ? 't' + m.term : m.exhibit ? 'e' + m.exhibit : null);
+function termRow(t) {
+  return '<li><a href="#" data-term="' + Number(t.pane) + '" data-key="t' + Number(t.pane) + '" draggable="false" aria-current="' + (state.alone === 't' + t.pane) + '" title="' + esc((t.cwd || '') + ' · drag onto another row to show them side by side') + '"><span class="ti">' + TERM_ICON + '</span><span class="name">' + esc(t.title || 'shell') + '</span></a></li>';
+}
+/** A split view: one row, a chip per pane; a chip's × shows it on its own again. */
+function splitRow(v) {
+  const chip = (m, i) => {
+    const k = memberKey(m);
+    const t = m.term != null ? termBy(m.term) : null;
+    const a = m.exhibit ? exBy(m.exhibit) : null;
+    const name = m.term != null ? (t ? t.title || 'shell' : 'shell') : a ? a.name : m.exhibit || 'Choose an exhibit';
+    const icon = m.term != null ? TERM_ICON : a ? TYPE_ICON[a.type] || '' : '';
+    return '<a href="#" class="chip" data-split="' + Number(v.id) + '" data-at="' + i + '"' + (k ? ' data-key="' + esc(k) + '"' : '') + ' draggable="false" aria-current="' + !!(v.current && m.active) + '" title="' + esc(name) + '"><span class="ti">' + icon + '</span><span class="name">' + esc(name) + '</span>' +
+      (k ? '<button class="cx" data-unsplit="' + esc(k) + '" aria-label="Show ' + esc(name) + ' on its own" title="Show on its own">' + I.x + '</button>' : '') + '</a>';
+  };
+  return '<li class="sv' + (v.current ? ' cur' : '') + '"><div class="svrow">' + v.members.map(chip).join('') + '</div></li>';
+}
+function paintSide(items, list) {
   const q = state.q.toLowerCase();
-  const items = state.terms.filter((t) => !q || (t.title + ' ' + (t.cwd || '')).toLowerCase().includes(q));
-  const open = !prefs.collapsed.includes('#terms');
-  return '<li class="grp terms' + (open ? '' : ' shut') + '"><div class="gh"><button class="gn" data-collapse="#terms" title="Shells in this window"><span class="name">Terminals</span></button>' +
-    '<button class="gt" data-collapse="#terms" aria-expanded="' + open + '" aria-label="' + (open ? 'Collapse' : 'Expand') + ' Terminals">' + I.chev + '</button>' +
-    '<span class="gm"><button class="addterm" data-termmenu aria-label="New terminal, or a pane" title="New terminal, or a pane">+</button></span></div>' +
-    '<div class="gb"' + (open ? '' : ' inert') + '><ul>' + (items.length ? items.map((t) => '<li><a href="#" data-term="' + Number(t.pane) + '" draggable="false" aria-current="' + !!t.active + '" class="' + (t.shown ? 'shown' : '') + '" title="' + esc((t.cwd || '') + (t.shown ? ' · on screen' : ' · running')) + '"><span class="ti">' + TERM_ICON + '</span><span class="name">' + esc(t.title || 'shell') + '</span></a></li>').join('') : '<li class="side-empty">No shells</li>') + '</ul></div></li>';
+  const inSplit = new Set(state.splits.flatMap((v) => v.members.map(memberKey)).filter(Boolean));
+  const termHit = (t) => !q || (t.title + ' ' + (t.cwd || '')).toLowerCase().includes(q);
+  const known = new Set(state.repos.map((r) => r.path));
+  const exKey = (a) => { const r = a && repoOf(a); return r && known.has(r) ? r : ''; };
+  const termKey = (t) => (t && t.repo) || '';
+  // Every group: the library's repos, any repo only a shell is in, and '' (not in a repo).
+  const by = new Map();
+  const grp = (key) => {
+    if (!by.has(key)) {
+      const repo = state.repos.find((r) => r.path === key) || (key ? { path: key, name: key.split('/').filter(Boolean).pop() || key, display: key } : null);
+      by.set(key, { key, repo, items: [], lead: [], name: repo ? repo.name : 'Loose', tip: repo ? (repo.display || key) + (repo.branch ? ' · ' + repo.branch : '') : 'Shells and home-store exhibits not in a repo' });
+    }
+    return by.get(key);
+  };
+  for (const r of state.repos) grp(r.path);
+  // A split view sits under its first pane's repo.
+  for (const v of state.splits) {
+    const hit = !q || v.members.some((m) => (m.term != null ? termHit(termBy(m.term) || { title: '' }) : (exBy(m.exhibit) || { name: '' }).name.toLowerCase().includes(q)));
+    if (!hit) continue;
+    const m = v.members[0];
+    grp(m.term != null ? termKey(termBy(m.term)) : exKey(exBy(m.exhibit))).lead.push(splitRow(v));
+  }
+  for (const t of state.terms) if (!inSplit.has('t' + t.pane) && termHit(t)) grp(termKey(t)).lead.push(termRow(t));
+  const pinnedIds = new Set(prefs.pinned);
+  const free = items.filter((a) => !inSplit.has('e' + a.id));
+  const pins = arrange(free.filter((a) => pinnedIds.has(a.id) && inScope(a)), prefs.pinned);
+  for (const a of free) if (!pinnedIds.has(a.id)) grp(exKey(a)).items.push(a);
+  const latest = (g) => g.items.reduce((m, a) => (a.updatedAt > m ? a.updatedAt : m), '');
+  // Repos with shells first (where you're working), then by their latest exhibit; Loose last.
+  let gs = [...by.values()].filter((g) => g.key && (g.items.length || g.lead.length || (!state.q && g.key === state.repoFilter)))
+    .sort((x, y) => (y.lead.length ? 1 : 0) - (x.lead.length ? 1 : 0) || latest(y).localeCompare(latest(x)));
+  const loose = by.get('');
+  if (loose && (loose.items.length || loose.lead.length)) gs.push(loose);
+  gs = gs.map((g) => Object.assign(g, { items: arrange(g.items, prefs.order[g.key]) }));
+  if (state.repoFilter) { const fk = state.repoFilter === LOOSE ? '' : state.repoFilter; gs = gs.filter((g) => g.key === fk); }
+  const pinGroup = pins.length ? groupHtml({ key: PINNED, repo: null, name: 'Pinned', tip: 'Exhibits you pinned', items: pins }) : '';
+  const body = pinGroup + gs.map(groupHtml).join('');
+  list.innerHTML = (body || '<li class="side-empty">' + (q ? 'Nothing matches.' : 'No shells or exhibits yet.') + '</li>') +
+    '<li class="newterm"><a href="#" data-newterm="" role="button" title="A new shell (Ctrl+Shift+T)"><span class="ti">' + J.plus + '</span><span class="name">New terminal</span></a><button class="tmenu" data-termmenu aria-label="Panes and layout" title="Panes and layout">' + I.dots + '</button></li>';
 }
 function paintList() {
   const q = state.q.toLowerCase();
@@ -1694,9 +1774,9 @@ function paintList() {
   const list = $('#list');
   closeRowMenu();
   delete list.dataset.g;
+  if (LIST) { paintSide(items, list); wireTerms(list); return; }
   if (!items.length) {
-    list.innerHTML = termsHtml() + '<li class="side-empty">' + (state.exhibits.length ? 'No exhibits match.' : 'No exhibits yet.') + '</li>';
-    wireTerms(list);
+    list.innerHTML = '<li class="side-empty">' + (state.exhibits.length ? 'No exhibits match.' : 'No exhibits yet.') + '</li>';
     return;
   }
   // Pinned exhibits leave their group for Pinned, in the order they were pinned or dragged to.
@@ -1708,7 +1788,7 @@ function paintList() {
     // Nothing to group by: keep the plain list.
     const flat = arrange(rest, prefs.order['']);
     if (!pins.length && !LIST) { list.dataset.g = ''; list.innerHTML = flat.map(row).join(''); }
-    else list.innerHTML = termsHtml() + pinGroup + (flat.length ? '<li class="grp">' + (LIST ? '<div class="gh"><span class="gn"><span class="name">Exhibits</span></span></div>' : '') + '<ul data-g="">' + flat.map(row).join('') + '</ul></li>' : '');
+    else list.innerHTML = pinGroup + (flat.length ? '<li class="grp"><ul data-g="">' + flat.map(row).join('') + '</ul></li>' : '');
   } else {
     const gs = groups(rest).map((g) => Object.assign({}, g, {
       items: arrange(g.items, prefs.order[g.key]),
@@ -1717,9 +1797,8 @@ function paintList() {
     }));
     const fk = state.repoFilter === LOOSE ? '' : state.repoFilter;
     const shown = state.repoFilter ? gs.filter((g) => g.key === fk) : gs;
-    list.innerHTML = termsHtml() + (pinGroup + shown.map(groupHtml).join('') || '<li class="side-empty">No exhibits here yet.</li>');
+    list.innerHTML = pinGroup + shown.map(groupHtml).join('') || '<li class="side-empty">No exhibits here yet.</li>';
   }
-  wireTerms(list);
   // Fold in place so the height can animate; a full repaint would jump.
   list.querySelectorAll('[data-collapse]').forEach((b) => (b.onclick = () => {
     const k = b.dataset.collapse;
@@ -1853,18 +1932,25 @@ function paintMe() {
 
 function wireTerms(list) {
   const b = list.querySelector('[data-termmenu]');
-  if (b) b.onclick = (e) => { e.stopPropagation(); const r = b.getBoundingClientRect(); toHost({ type: 'menu', x: r.left, y: r.bottom + 4 }); };
+  if (b) b.onclick = (e) => { e.preventDefault(); e.stopPropagation(); const r = b.getBoundingClientRect(); toHost({ type: 'menu', x: r.left, y: r.top - 4 }); };
 }
 // The sidebar asks the app to show what was clicked rather than showing it itself.
 if (LIST) {
   state.terms = [];
+  state.splits = [];
+  state.alone = null;
   $('#list').addEventListener('click', (e) => {
     if (e.target.closest('[data-pin], [data-termmenu]')) return;
-    const a = e.target.closest('a[data-term], a[data-id]');
+    const x = e.target.closest('[data-unsplit]');
+    if (x) { e.preventDefault(); e.stopPropagation(); toHost({ type: 'unsplit', key: x.dataset.unsplit }); return; }
+    const n = e.target.closest('[data-newterm]');
+    if (n) { e.preventDefault(); e.stopPropagation(); toHost({ type: 'newterm', cwd: n.dataset.newterm || null }); return; }
+    const a = e.target.closest('a[data-split], a[data-term], a[data-id]');
     if (!a) return;
     e.preventDefault();
     e.stopPropagation();
-    if (a.dataset.term) toHost({ type: 'terminal', pane: Number(a.dataset.term) });
+    if (a.dataset.split) toHost({ type: 'view', split: Number(a.dataset.split), at: Number(a.dataset.at) });
+    else if (a.dataset.term) toHost({ type: 'terminal', pane: Number(a.dataset.term) });
     else toHost({ type: 'open', id: a.dataset.id });
   }, true);
   window.addEventListener('message', (e) => {
@@ -1872,11 +1958,67 @@ if (LIST) {
     if (e.source !== window.parent || !m || m.arteffectHost !== 1) return;
     if (m.type === 'terminals') {
       state.terms = Array.isArray(m.items) ? m.items : [];
-      state.current = typeof m.exhibit === 'string' ? m.exhibit : null;
-      renderList();
+      state.splits = Array.isArray(m.splits) ? m.splits.filter((v) => v && Array.isArray(v.members)) : [];
+      state.alone = typeof m.alone === 'string' ? m.alone : null;
+      state.current = state.alone && state.alone[0] === 'e' ? state.alone.slice(1) : null;
+      if (!sideDrag) renderList();
     }
   });
+  // Drag a row (a shell, an exhibit, or a split view's chip) onto another to show them side
+  // by side; drag a chip off its row to show it on its own again. Rows don't reorder here.
+  $('#list').addEventListener('pointerdown', (e) => {
+    const a = e.target.closest('a[data-key], a[data-id]');
+    if (!a || e.button !== 0 || e.target.closest('.rpin, [data-unsplit]') || sideDrag) return;
+    sideDrag = { a, key: a.dataset.key || 'e' + a.dataset.id, x0: e.clientX, y0: e.clientY, on: false, over: null, id: e.pointerId };
+  });
+  document.addEventListener('pointermove', (e) => {
+    const d = sideDrag;
+    if (!d) return;
+    if (!d.on) {
+      if (Math.hypot(e.clientX - d.x0, e.clientY - d.y0) < 5) return;
+      d.on = true;
+      closeRowMenu();
+      const r = d.a.getBoundingClientRect();
+      d.ghost = d.a.cloneNode(true);
+      d.ghost.className = (d.a.className + ' ghost').trim();
+      d.ghost.style.width = r.width + 'px';
+      d.dx = e.clientX - r.left; d.dy = e.clientY - r.top;
+      document.body.appendChild(d.ghost);
+      d.a.classList.add('lifting');
+      $('#list').classList.add('joining');
+    }
+    d.ghost.style.transform = 'translate(' + (e.clientX - d.dx) + 'px,' + (e.clientY - d.dy) + 'px)';
+    const el = document.elementFromPoint(e.clientX, e.clientY);
+    const t = el && el.closest('#list a[data-key], #list a[data-id]');
+    const key = t && (t.dataset.key || 'e' + t.dataset.id);
+    const ok = t && key !== d.key && t !== d.a ? t : null;
+    if (d.over !== ok) { if (d.over) d.over.classList.remove('jointo'); d.over = ok; if (ok) ok.classList.add('jointo'); }
+    // A chip off its own row goes back on its own.
+    d.out = !ok && d.a.classList.contains('chip') && !(el && el.closest('.svrow') === d.a.closest('.svrow'));
+    d.ghost.classList.toggle('out', !!d.out);
+  });
+  const end = (e) => {
+    const d = sideDrag;
+    if (!d) return;
+    sideDrag = null;
+    if (!d.on) return;
+    const stop = (ev) => { ev.preventDefault(); ev.stopPropagation(); };
+    $('#list').addEventListener('click', stop, { capture: true, once: true });
+    setTimeout(() => $('#list').removeEventListener('click', stop, { capture: true }), 0);
+    d.ghost.remove();
+    d.a.classList.remove('lifting');
+    $('#list').classList.remove('joining');
+    if (d.over) d.over.classList.remove('jointo');
+    if (e.type !== 'pointercancel') {
+      if (d.over) toHost({ type: 'split', a: d.key, b: d.over.dataset.key || 'e' + d.over.dataset.id });
+      else if (d.out) toHost({ type: 'unsplit', key: d.key });
+    }
+    renderList();
+  };
+  document.addEventListener('pointerup', end);
+  document.addEventListener('pointercancel', end);
 }
+let sideDrag = null;
 
 // ---- pinning: the pin at a row's end, or the row's context menu
 function togglePin(id) {
@@ -1950,7 +2092,7 @@ $('#list').addEventListener('scroll', closeRowMenu);
 let rowDrag = null;
 $('#list').addEventListener('pointerdown', (e) => {
   const a = e.target.closest('a[data-id]');
-  if (!a || e.button !== 0 || e.ctrlKey || e.target.closest('.rpin') || state.q || rowDrag) return;
+  if (LIST || !a || e.button !== 0 || e.ctrlKey || e.target.closest('.rpin') || state.q || rowDrag) return;
   const ul = a.closest('[data-g]');
   const lis = [...ul.children].filter((x) => x.firstElementChild && x.firstElementChild.matches('a[data-id]'));
   rowDrag = { li: a.parentElement, a, ul, key: ul.dataset.g, lis, from: lis.indexOf(a.parentElement), to: lis.indexOf(a.parentElement), y0: e.clientY, on: false, pin: null };
