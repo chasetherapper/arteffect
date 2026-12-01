@@ -17,6 +17,8 @@ export type Action =
    * `way` -1 is older (up), 1 newer. */
   | { do: 'find' }
   | { do: 'findAgain'; way: 1 | -1 }
+  /** Scroll to the previous (-1) or next (1) prompt (shell integration, D36). */
+  | { do: 'prompt'; way: 1 | -1 }
   | { do: 'font'; delta: number | null }
   | { do: 'diagnose' }
   /** An exhibit pane beside the active pane (D28); `before`: left of it or above. */
@@ -51,6 +53,8 @@ export function binding(e: Pick<KeyboardEvent, 'code' | 'ctrlKey' | 'shiftKey' |
     if (only(true, false, false) && code === 'KeyF') return { do: 'find' };
     if (only(true, false, false) && code === 'KeyG') return { do: 'findAgain', way: -1 };
     if (only(true, true, false) && code === 'KeyG') return { do: 'findAgain', way: 1 };
+    if (only(true, false, false) && code === 'ArrowUp') return { do: 'prompt', way: -1 };
+    if (only(true, false, false) && code === 'ArrowDown') return { do: 'prompt', way: 1 };
   } else {
     if (only(true, true, false) && code === 'KeyT') return { do: 'newTab' };
     if (only(true, true, false) && code === 'KeyW') return { do: 'closePane' };
@@ -71,6 +75,8 @@ export function binding(e: Pick<KeyboardEvent, 'code' | 'ctrlKey' | 'shiftKey' |
     if (only(true, true, false) && code === 'KeyF') return { do: 'find' };
     if (only(false, false, false) && code === 'F3') return { do: 'findAgain', way: -1 };
     if (only(false, true, false) && code === 'F3') return { do: 'findAgain', way: 1 };
+    if (only(true, true, false) && code === 'ArrowUp') return { do: 'prompt', way: -1 };
+    if (only(true, true, false) && code === 'ArrowDown') return { do: 'prompt', way: 1 };
   }
   // Same on every platform.
   if (e.ctrlKey && !e.metaKey && !alt && code === 'Tab') return { do: 'tab', delta: shift ? -1 : 1 };

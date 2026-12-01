@@ -43,4 +43,9 @@ describe('find keys', () => {
     expect(k('F3', { shiftKey: true })).toEqual({ do: 'findAgain', way: 1 });
     expect(k('KeyF', { ctrlKey: true })).toBeNull(); // the shell's Ctrl+F
   });
+  it('jump between prompts on Ctrl+Shift+arrows', () => {
+    expect(k('ArrowUp', { ctrlKey: true, shiftKey: true })).toEqual({ do: 'prompt', way: -1 });
+    expect(k('ArrowDown', { ctrlKey: true, shiftKey: true })).toEqual({ do: 'prompt', way: 1 });
+    expect(k('ArrowUp', { ctrlKey: true })).toBeNull();
+  });
 });

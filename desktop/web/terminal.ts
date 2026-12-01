@@ -680,6 +680,9 @@ function run(a: Action) {
     case 'find':
       if (L.active.kind === 'term') L.active.openFind();
       return;
+    case 'prompt':
+      if (L.active.kind === 'term') L.active.jumpPrompt(a.way);
+      return;
     case 'findAgain':
       if (L.active.kind === 'term') L.active.findAgain(a.way);
       return;

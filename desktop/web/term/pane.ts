@@ -6,7 +6,7 @@ import { WebglAddon } from '@xterm/addon-webgl';
 import { Unicode11Addon } from '@xterm/addon-unicode11';
 import { SearchAddon, type ISearchOptions } from '@xterm/addon-search';
 import { WebLinksAddon } from '@xterm/addon-web-links';
-import type { IBufferLine, ILink } from '@xterm/xterm';
+import type { IBufferLine, IDecoration, ILink, IMarker } from '@xterm/xterm';
 import { caseSensitive, pathCandidates } from './links.js';
 import { Channel, invoke } from '@tauri-apps/api/core';
 
@@ -75,6 +75,9 @@ export class Pane {
   private readonly search = new SearchAddon({ highlightLimit: 2000 });
   private find: { el: HTMLDivElement; input: HTMLInputElement; count: HTMLSpanElement } | null = null;
   private hint: HTMLDivElement | null = null;
+  /** Each prompt the shell drew (OSC 133 A, tty7's shell integration; D36), oldest first,
+   * and the exit code of the command run at it once it finished (D). */
+  private prompts: { marker: IMarker; exit?: number; mark?: IDecoration }[] = [];
   private readonly chan = new Channel<ArrayBuffer>();
   private fitTimer = 0;
   private opened = false;
@@ -119,6 +122,7 @@ export class Pane {
     );
     this.term.registerLinkProvider({ provideLinks: (y, done) => void this.pathLinks(y).then(done, () => done(undefined)) });
     if (PRIMARY) this.primarySelection();
+    this.term.parser.registerOscHandler(133, (data) => this.promptMark(data));
     this.search.onDidChangeResults(({ resultIndex, resultCount }) => {
       if (!this.find) return;
       this.find.count.textContent = !resultCount ? 'No results' : resultIndex < 0 ? `${resultCount}+` : `${resultIndex + 1} of ${resultCount}`;
@@ -274,6 +278,43 @@ export class Pane {
         },
         { capture: true },
       );
+  }
+
+  // --- Prompts (shell integration) --------------------------------------------------------
+  // The daemon's shells say where each prompt starts and how each command ended (OSC 133;
+  // the mirror keeps them through redraws, mirror.rs). A finished command gets a mark in the
+  // gutter by its prompt, red when it failed; Ctrl+Shift+↑/↓ (⌘↑/↓) jump between prompts.
+
+  private promptMark(data: string): boolean {
+    this.prompts = this.prompts.filter((p) => !p.marker.isDisposed);
+    if (data === 'A' || data.startsWith('A;')) {
+      const marker = this.term.registerMarker(0);
+      if (marker) this.prompts.push({ marker });
+    } else if (data.startsWith('D')) {
+      const code = Number(data.split(';')[1]);
+      const p = this.prompts.at(-1);
+      if (p && p.exit === undefined && Number.isInteger(code)) {
+        p.exit = code;
+        p.mark = this.term.registerDecoration({ marker: p.marker, width: 1 });
+        p.mark?.onRender((el) => {
+          el.classList.add('cmd-mark');
+          el.classList.toggle('failed', code !== 0);
+        });
+      }
+    }
+    return true;
+  }
+
+  /** Scroll to the prompt before (-1) or after (1) the top of the view. */
+  jumpPrompt(way: 1 | -1) {
+    const top = this.term.buffer.active.viewportY;
+    const lines = this.prompts.filter((p) => !p.marker.isDisposed).map((p) => p.marker.line);
+    const to = way < 0 ? lines.filter((l) => l < top).at(-1) : lines.find((l) => l > top);
+    if (to === undefined) {
+      if (way > 0) this.term.scrollToBottom();
+      return;
+    }
+    this.term.scrollToLine(to);
   }
 
   // --- Links and paths -------------------------------------------------------------------

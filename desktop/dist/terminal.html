@@ -44,6 +44,10 @@
   .find .count { min-width: 64px; padding: 0 6px; color: var(--muted); text-align: right; white-space: nowrap; }
   .find button { width: 22px; height: 22px; padding: 0; border: 0; border-radius: 4px; background: none; color: var(--fg); font: inherit; cursor: pointer; }
   .find button:hover { background: var(--line); }
+  /* A finished command's mark, in the gutter by its prompt (shell integration): faint when
+     it worked, red when it failed. */
+  .xterm-screen .xterm-decoration-container .xterm-decoration.cmd-mark { left: -5px !important; width: 3px !important; border-radius: 2px; background: var(--muted); opacity: .45; }
+  .xterm-screen .xterm-decoration-container .xterm-decoration.cmd-mark.failed { background: #d0584f; opacity: 1; }
   /* A link under the pointer: how to open it. */
   .link-hint { position: absolute; z-index: 6; max-width: 360px; padding: 3px 7px; border-radius: 4px; background: var(--fg); color: var(--bg); font: 11px ui-sans-serif, system-ui, sans-serif; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
   .link-hint[hidden] { display: none; }

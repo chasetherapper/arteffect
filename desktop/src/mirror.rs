@@ -1,8 +1,8 @@
 // Copied from tty7 (https://github.com/l0ng-ai/tty7, Apache-2.0), crates/tty7-gateway/src/mirror.rs
 // at 5cc39fd4. Modified by arteffect contributors: HISTORY matches the desktop page's
-// scrollback, the mirror collects its answers to terminal queries (`take_replies`), and a
-// narrowing resize brings lines it pushed into history back when there's room below;
-// see third_party/tty7/UPSTREAM.
+// scrollback, the mirror collects its answers to terminal queries (`take_replies`), a
+// narrowing resize brings lines it pushed into history back when there's room below, and
+// prompt marks (OSC 133) and hyperlinks (OSC 8) survive a drawing; see third_party/tty7/UPSTREAM.
 
 //! A pane's screen as the desktop has it, drawn afresh for a phone.
 //!
@@ -27,7 +27,8 @@ use alacritty_terminal::grid::Dimensions;
 use alacritty_terminal::index::{Column, Line};
 use alacritty_terminal::term::cell::{Cell, Flags};
 use alacritty_terminal::term::{Config, Term, TermMode};
-use alacritty_terminal::vte::ansi::{Color, NamedColor, Processor};
+use alacritty_terminal::term::cell::Hyperlink;
+use alacritty_terminal::vte::ansi::{Color, Handler, Hyperlink as VteHyperlink, NamedColor, Processor};
 use std::fmt::Write as _;
 use std::sync::{Arc, Mutex};
 
@@ -69,6 +70,95 @@ pub struct Mirror {
     term: Term<Replies>,
     replies: Replies,
     parser: Processor,
+    marks: Marks,
+}
+
+/// Prompt marks (OSC 133, written by tty7's shell integration, D36), which alacritty
+/// ignores. A drawing must carry them, or the page loses its prompt marks and exit codes
+/// at every resize. So from a prompt's start (A) to its command running (C) the mirror
+/// writes cells with a hyperlink of its own (`MARK`): links stay with their cells through
+/// reflow. The drawing turns a run of them back into D (the previous command's exit code)
+/// and A before it, and C after it.
+const MARK: &str = "arteffect-prompt:";
+
+#[derive(Default)]
+struct Marks {
+    /// Inside an OSC sequence: its first bytes (enough to tell 133 and its letter).
+    osc: Option<Vec<u8>>,
+    /// The last byte read was ESC (a sequence split across reads).
+    esc: bool,
+    /// Prompts so far (each run of `MARK` cells gets its own link id).
+    count: u64,
+    /// The exit code a D reported, for the next prompt.
+    exit: Option<String>,
+    /// A prompt's link is on the cursor (between A and C).
+    open: bool,
+}
+
+/// What an OSC sequence in the output says about prompts.
+enum Mark {
+    Prompt,
+    Running,
+    Done(Option<String>),
+}
+
+impl Marks {
+    /// Where in `bytes` a prompt mark ends, and what it was; picks up where the last read
+    /// left off.
+    fn next(&mut self, bytes: &[u8]) -> Option<(usize, Mark)> {
+        let mut i = 0;
+        while i < bytes.len() {
+            // Most output has no OSC in it: skip to the next ESC.
+            if self.osc.is_none() && !self.esc {
+                match bytes[i..].iter().position(|&b| b == 0x1b) {
+                    Some(at) => i += at,
+                    None => return None,
+                }
+            }
+            let b = bytes[i];
+            i += 1;
+            let esc = std::mem::take(&mut self.esc);
+            if self.osc.is_none() {
+                if esc && b == b']' {
+                    self.osc = Some(Vec::new());
+                }
+                self.esc = b == 0x1b;
+                continue;
+            }
+            // In an OSC: BEL or ST (ESC \\) ends it; another ESC or CAN/SUB cuts it short.
+            let ended = b == 0x07 || (esc && b == b'\\');
+            if ended || esc || b == 0x18 || b == 0x1a {
+                let seq = self.osc.take().unwrap_or_default();
+                if ended {
+                    if let Some(m) = Self::parse(&seq) {
+                        return Some((i, m));
+                    }
+                } else if esc && b == b']' {
+                    self.osc = Some(Vec::new());
+                } else if b == 0x1b {
+                    self.esc = true;
+                }
+            } else if b == 0x1b {
+                self.esc = true;
+            } else if let Some(osc) = self.osc.as_mut().filter(|o| o.len() < 24) {
+                osc.push(b);
+            }
+        }
+        None
+    }
+
+    fn parse(seq: &[u8]) -> Option<Mark> {
+        let rest = seq.strip_prefix(b"133;")?;
+        match rest.first()? {
+            b'A' => Some(Mark::Prompt),
+            b'C' => Some(Mark::Running),
+            b'D' => {
+                let code = rest.get(2..).map(|c| String::from_utf8_lossy(c).split(';').next().unwrap_or("").to_string());
+                Some(Mark::Done(code.filter(|c| !c.is_empty() && c.bytes().all(|b| b.is_ascii_digit()))))
+            }
+            _ => None,
+        }
+    }
 }
 
 impl Mirror {
@@ -82,6 +172,7 @@ impl Mirror {
             term: Term::new(config, &size(cols, rows), replies.clone()),
             replies,
             parser: Processor::new(),
+            marks: Marks::default(),
         }
     }
 
@@ -123,10 +214,35 @@ impl Mirror {
     /// Reads output. True when it brought a full-screen program's exit: the
     /// main screen is back, and the phone's copy of it is the one that went
     /// stale while the program ran.
-    pub fn feed(&mut self, bytes: &[u8]) -> bool {
+    pub fn feed(&mut self, mut bytes: &[u8]) -> bool {
         let was_alt = self.alt();
+        while let Some((end, mark)) = self.marks.next(bytes) {
+            self.parser.advance(&mut self.term, &bytes[..end]);
+            bytes = &bytes[end..];
+            self.mark(mark);
+        }
         self.parser.advance(&mut self.term, bytes);
         was_alt && !self.alt()
+    }
+
+    fn mark(&mut self, mark: Mark) {
+        let m = &mut self.marks;
+        match mark {
+            Mark::Prompt => {
+                m.count += 1;
+                m.open = true;
+                let uri = format!("{MARK}{}", m.exit.take().unwrap_or_default());
+                self.term.set_hyperlink(Some(VteHyperlink { id: Some(format!("arteffect-prompt-{}", m.count)), uri }));
+            }
+            Mark::Running | Mark::Done(_) => {
+                if std::mem::take(&mut m.open) {
+                    self.term.set_hyperlink(None);
+                }
+                if let Mark::Done(code) = mark {
+                    m.exit = code;
+                }
+            }
+        }
     }
 
     /// The Term's answers to queries in the output fed since the last call.
@@ -165,6 +281,8 @@ impl Mirror {
         // The alternate screen keeps no history.
         let history = if alt { 0 } else { grid.history_size() as i32 };
         let mut pen = Pen::default();
+        // The link the cells being written carry: a prompt's mark or an OSC 8 hyperlink.
+        let mut link: Option<Hyperlink> = None;
         for line in -history..rows {
             let row = &grid[Line(line)];
             let wrapped = row[Column(cols - 1)].flags.contains(Flags::WRAPLINE);
@@ -186,6 +304,11 @@ impl Mirror {
                 {
                     continue;
                 }
+                let here = cell.hyperlink();
+                if here != link {
+                    link_change(link.as_ref(), here.as_ref(), &mut out);
+                    link = here;
+                }
                 pen.to(cell, &mut out);
                 out.push(cell.c);
                 if let Some(marks) = cell.zerowidth() {
@@ -198,6 +321,11 @@ impl Mirror {
             }
         }
         pen.reset(&mut out);
+        // A prompt still open (the one at the cursor) stays open, as its A left it; a
+        // hyperlink closes.
+        if link.as_ref().is_some_and(|l| !l.uri().starts_with(MARK)) {
+            out.push_str("\x1b]8;;\x1b\\");
+        }
 
         let cursor = grid.cursor.point;
         let up = rows - 1 - cursor.line.0;
@@ -227,6 +355,32 @@ impl Mirror {
             out.push_str("\x1b[?25l");
         }
         out.into_bytes()
+    }
+}
+
+/// Write what ends the link `from` and starts `to` (see [`MARK`]).
+fn link_change(from: Option<&Hyperlink>, to: Option<&Hyperlink>, out: &mut String) {
+    let mark = |l: Option<&Hyperlink>| l.is_some_and(|l| l.uri().starts_with(MARK));
+    match from {
+        // Straight into the next prompt (a command with no output, or one left with
+        // Ctrl+C): its A says enough.
+        Some(_) if mark(from) && mark(to) => {}
+        Some(_) if mark(from) => out.push_str("\x1b]133;C\x07"),
+        Some(_) => out.push_str("\x1b]8;;\x1b\\"),
+        None => {}
+    }
+    match to {
+        Some(l) if l.uri().starts_with(MARK) => {
+            let code = &l.uri()[MARK.len()..];
+            if !code.is_empty() {
+                let _ = write!(out, "\x1b]133;D;{code}\x07");
+            }
+            out.push_str("\x1b]133;A\x07");
+        }
+        Some(l) => {
+            let _ = write!(out, "\x1b]8;id={};{}\x1b\\", l.id(), l.uri());
+        }
+        None => {}
     }
 }
 
@@ -361,6 +515,67 @@ mod tests {
         let mut copy = Mirror::new(grid.columns() as u16, grid.screen_lines() as u16);
         copy.feed(&mirror.draw());
         copy
+    }
+
+    /// The OSC 133 marks in a drawing, in order (C, D;code, A).
+    fn marks(drawing: &[u8]) -> Vec<String> {
+        let s = String::from_utf8_lossy(drawing);
+        s.split("\x1b]133;").skip(1).map(|m| m.split('\x07').next().unwrap().to_string()).collect()
+    }
+
+    // fish with tty7's integration: a prompt, `ls` (exit 0), `false` (exit 1, no output, so
+    // no C in a drawing: nothing between its prompt and the next), a prompt.
+    const SESSION: &str = "\x1b]133;A\x07~ $ \x1b]133;B\x07ls\r\n\x1b]133;C;ls\x07a.txt  b.txt\r\n\
+        \x1b]133;D;0\x07\x1b]133;A\x07~ $ \x1b]133;B\x07false\r\n\x1b]133;C;false\x07\
+        \x1b]133;D;1\x07\x1b]133;A\x07~ $ \x1b]133;B\x07";
+
+    #[test]
+    fn prompt_marks_and_exit_codes_survive_a_drawing() {
+        let mut m = Mirror::new(40, 10);
+        m.feed(SESSION.as_bytes());
+        let d = m.draw();
+        assert_eq!(marks(&d), ["A", "C", "D;0", "A", "D;1", "A"]);
+        // The marks don't change what's on screen, and a drawing of a drawing is the same.
+        let copy = redrawn(&m);
+        assert_eq!(screen(&copy), screen(&m));
+        assert_eq!(copy.draw(), d);
+    }
+
+    #[test]
+    fn prompt_marks_survive_a_resize_that_reflows() {
+        let mut m = Mirror::new(40, 10);
+        m.feed(SESSION.as_bytes());
+        m.resize(4, 10);
+        assert_eq!(marks(&m.draw()), ["A", "C", "D;0", "A", "D;1", "A"]);
+        m.resize(40, 10);
+        assert_eq!(marks(&m.draw()), ["A", "C", "D;0", "A", "D;1", "A"]);
+    }
+
+    #[test]
+    fn prompt_marks_split_across_reads() {
+        let mut whole = Mirror::new(40, 10);
+        whole.feed(SESSION.as_bytes());
+        let mut bytes = Mirror::new(40, 10);
+        for b in SESSION.as_bytes() {
+            bytes.feed(std::slice::from_ref(b));
+        }
+        assert_eq!(bytes.draw(), whole.draw());
+    }
+
+    #[test]
+    fn a_prompt_left_with_ctrl_c_is_its_own_mark() {
+        let mut m = Mirror::new(40, 10);
+        m.feed(b"\x1b]133;A\x07$ \x1b]133;B\x07typo^C\r\n\x1b]133;A\x07$ \x1b]133;B\x07");
+        assert_eq!(marks(&m.draw()), ["A", "A"]);
+    }
+
+    #[test]
+    fn hyperlinks_survive_a_drawing() {
+        let mut m = Mirror::new(40, 10);
+        m.feed(b"see \x1b]8;;https://example.com/\x1b\\the docs\x1b]8;;\x1b\\ now\r\n");
+        let d = String::from_utf8(m.draw()).unwrap();
+        assert!(d.contains("https://example.com/\x1b\\the docs\x1b]8;;\x1b\\ now"), "{d:?}");
+        assert_eq!(redrawn(&m).draw(), m.draw());
     }
 
     #[test]
