@@ -1,0 +1,19 @@
+{
+  "name": "arteffect-website",
+  "private": true,
+  "type": "module",
+  "description": "The arteffect website and docs (static, built with Astro).",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "astro dev",
+    "build": "astro build",
+    "preview": "astro preview",
+    "check": "astro check"
+  },
+  "dependencies": {
+    "@astrojs/markdown-remark": "^7.3.10",
+    "astro": "^7.4.13"
+  }
+}

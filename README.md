@@ -275,6 +275,8 @@ UPDATE_SCHEMA=1 npx vitest run test/schema.test.ts   # regenerate the JSON Schem
 npm pack && npm run smoke:pack -- arteffect-*.tgz    # install the tarball in an empty folder and check it
 ```
 
+The website and docs live in [`website/`](website/README.md) (Astro, static).
+
 </details>
 
 ## License
