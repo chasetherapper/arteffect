@@ -68,6 +68,7 @@
 /* ---------- explore: a lens glides through, magnifying each letter it passes ---------- */
 .vb-fx-lens{inset:0;opacity:0;transform:translateX(106%);animation:vbExPath 1.5s linear .15s both}
 .vb.is-on .vb-fx-lens{opacity:0}
+.vb:not(.is-on) .vb-fx-lens{transform:none} /* at rest it sits on the word, so it never widens the page */
 .vb-fx-glass{position:absolute;left:-.3em;top:.15em;width:.6em;height:.6em;border-radius:50%;display:block;
   border:.045em solid var(--ink);
   background:rgba(255,255,255,.12);
