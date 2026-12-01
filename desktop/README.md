@@ -59,3 +59,9 @@ The icon is the arteffect Gallery mark: a 4x4 grid of tiles on violet with one y
 ## Releases
 
 Pushing a `vX.Y.Z` tag runs `.github/workflows/release.yml`: one macOS runner builds a universal `.dmg` (Apple silicon and Intel), attaches it to a draft GitHub Release along with a stable-named `arteffect-macos.dmg` for the website's download link, and leaves the draft for a person to publish. The tag must match `version` in `package.json`, `desktop/tauri.conf.json` and `desktop/Cargo.toml`. Until the Apple Developer ID secrets listed in that workflow are set, the app is ad-hoc signed and macOS shows an "unidentified developer" warning on first open.
+
+If GitHub's macOS runners won't pick the job up, build the same draft on a Mac instead with `scripts/release-mac.sh vX.Y.Z`. It signs with the Developer ID in your keychain, notarizes with your App Store Connect key, checks the result with `spctl`, and uploads to the draft release.
+
+## Dev build
+
+`scripts/install-dev-app.sh` builds this checkout as **arteffect-dev** (bundle id `dev.arteffect.desktop.dev`, from `tauri.dev.conf.json`) and installs it to `~/Applications/arteffect-dev.app`. It runs side by side with the released app.
