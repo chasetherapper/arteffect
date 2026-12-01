@@ -1,0 +1,54 @@
+---
+import Base from '../layouts/Base.astro';
+import Nav from '../components/landing/Nav.astro';
+import Hero from '../components/landing/Hero.astro';
+import Shot from '../components/landing/Shot.astro';
+import Statement from '../components/landing/Statement.astro';
+import Kinds from '../components/landing/Kinds.astro';
+import Repo from '../components/landing/Repo.astro';
+import Agents from '../components/landing/Agents.astro';
+import Close from '../components/landing/Close.astro';
+import Footer from '../components/landing/Footer.astro';
+import '../styles/landing.css';
+---
+<Base
+  title="arteffect: a workspace for agent outputs"
+  description="arteffect versions everything your agents make. Comment on any element and the agent that built it makes the change, with every pass kept in your repo."
+>
+  <div class="wrap">
+    <Nav />
+    <Hero />
+  </div>
+  <Shot />
+  <div class="wrap">
+    <Statement />
+    <section>
+      <Kinds />
+      <Repo />
+    </section>
+    <Agents />
+    <Close />
+  </div>
+  <Footer />
+
+  <script>
+    // Name the visitor's OS on the download buttons.
+    const ua = navigator.userAgent || '';
+    const p = ((navigator as any).userAgentData?.platform || navigator.platform || '').toLowerCase();
+    const os = /win/.test(p) || /Windows/.test(ua) ? 'win' : /linux|x11/.test(p) && !/android/i.test(ua) ? 'linux' : 'mac';
+    const label = { mac: 'macOS', win: 'Windows', linux: 'Linux' }[os];
+    document.querySelectorAll<HTMLElement>('.dl').forEach((a) => {
+      a.dataset.os = os;
+      const b = a.querySelector('.dl-os');
+      if (b) b.textContent = label;
+    });
+
+    // Copy buttons.
+    document.querySelectorAll<HTMLButtonElement>('[data-copy]').forEach((b) => {
+      b.addEventListener('click', async () => {
+        try { await navigator.clipboard.writeText(b.dataset.copy!); b.textContent = 'Copied'; } catch { return; }
+        setTimeout(() => (b.textContent = 'Copy'), 1400);
+      });
+    });
+  </script>
+</Base>
