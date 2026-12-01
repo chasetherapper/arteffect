@@ -87,11 +87,11 @@ describe('one name per person', () => {
   it('shows older comments under any of their names as today\'s name', async () => {
     const { asMe } = await import('../src/viewer/server.js');
     const t = { id: 't', status: 'open', messages: [
-      { id: 'a', author: { kind: 'person', name: 'chaseballard' }, body: 'make the logo red', at: '2026-11-05T00:00:00Z' },
-      { id: 'b', author: { kind: 'agent', name: 'chaseballard' }, body: 'done', at: '2026-11-13T00:00:00Z' },
+      { id: 'a', author: { kind: 'person', name: 'dana-local' }, body: 'make the logo red', at: '2026-11-05T00:00:00Z' },
+      { id: 'b', author: { kind: 'agent', name: 'dana-local' }, body: 'done', at: '2026-11-13T00:00:00Z' },
       { id: 'c', author: { kind: 'person', name: 'Dana' }, body: 'nice', at: '2026-11-14T00:00:00Z' },
     ] } as never;
-    const [out] = asMe([t], new Set(['chaseballard', 'chasetherapper']), 'chasetherapper');
-    expect(out.messages.map((m) => m.author.name)).toEqual(['chasetherapper', 'chaseballard', 'Dana']);
+    const [out] = asMe([t], new Set(['dana-local', 'dana-gh']), 'dana-gh');
+    expect(out.messages.map((m) => m.author.name)).toEqual(['dana-gh', 'dana-local', 'Dana']);
   });
 });
