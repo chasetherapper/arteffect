@@ -6,6 +6,11 @@
 <title>arteffect terminal</title>
 <link rel="stylesheet" href="terminal/xterm.css">
 <style>
+  /* Hack ships with the app (as tty7 does): installed or not, every glyph draws in it. */
+  @font-face { font-family: Hack; src: local("Hack-Regular"), url(terminal/fonts/Hack-Regular.ttf) format("truetype"); font-weight: normal; font-style: normal; }
+  @font-face { font-family: Hack; src: local("Hack-Bold"), url(terminal/fonts/Hack-Bold.ttf) format("truetype"); font-weight: bold; font-style: normal; }
+  @font-face { font-family: Hack; src: local("Hack-Italic"), url(terminal/fonts/Hack-Italic.ttf) format("truetype"); font-weight: normal; font-style: italic; }
+  @font-face { font-family: Hack; src: local("Hack-BoldItalic"), url(terminal/fonts/Hack-BoldItalic.ttf) format("truetype"); font-weight: bold; font-style: italic; }
   :root { --bg: #fbfbfa; --bar: #f0f0ee; --fg: #1f1f1e; --muted: #74746f; --line: #e2e2df; --accent: #6b5bd6; --warn: #c27a12; }
   /* The terminal's theme setting (D37) sets data-theme; before it does, the system's. */
   @media (prefers-color-scheme: dark) { :root:not([data-theme=light]) { --bg: #141413; --bar: #1c1c1b; --fg: #ececea; --muted: #8f8f89; --line: #2c2c2a; --accent: #9d8ff0; --warn: #e0a243; } }

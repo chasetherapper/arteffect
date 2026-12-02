@@ -128,9 +128,12 @@ let live: Live[] = [];
 /** The terminal pane last focused: where a shell clicked in the sidebar shows. */
 let lastTerm: Pane | null = null;
 
-// Measure the grid with the real font: if it arrives after a terminal opens, the cell size
-// is wrong until the next resize. Local fonts load fast; don't wait long for a missing one.
-await Promise.race([document.fonts.load(`${fontSize}px ${fontFamily()}`), new Promise((r) => setTimeout(r, 500))]).catch(() => {});
+// Measure the grid with the real font, and load all four faces before drawing: a face that
+// arrives after a terminal opens leaves the cell size wrong until the next resize, and the
+// glyphs drawn meanwhile in a fallback font stay in the renderer's atlas, so a line redrawn
+// later (bold, a new colour) changes face. Hack ships with the app, so this is quick.
+const faces = ['', 'bold ', 'italic ', 'italic bold '].map((f) => document.fonts.load(`${f}${fontSize}px ${fontFamily()}`));
+await Promise.race([Promise.all(faces), new Promise((r) => setTimeout(r, 1500))]).catch(() => {});
 
 const hooks = {
   key: (e: KeyboardEvent) => {

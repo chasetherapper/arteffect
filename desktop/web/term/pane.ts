@@ -21,7 +21,7 @@ export interface PaneHooks {
 // Font: what tty7 draws on the user's screen (measured: 9px columns, 21px rows), Hack at
 // 15px with rows of 1.4 × the font size. xterm multiplies the font's own line height
 // (Hack ≈ 1.16em), so 1.17 lands on the same rows. The Nerd Font symbols are Doom's icons.
-export const FONT_FAMILY = 'Hack, "Symbols Nerd Font Mono", "Maple Mono NF CN", "DejaVu Sans Mono", "Noto Sans CJK SC", "Noto Color Emoji", monospace';
+export const FONT_FAMILY = 'Hack, "Symbols Nerd Font Mono", "Maple Mono NF CN", "DejaVu Sans Mono", "Noto Sans CJK SC", "Noto Color Emoji", Menlo, monospace';
 export const DEFAULT_FONT_SIZE = 15;
 
 /** The terminal settings a pane draws with (settings.json terminal, D37; the font size is
