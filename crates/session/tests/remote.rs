@@ -216,6 +216,52 @@ fn an_update_replaces_and_restarts_the_installed_server() {
     assert!(!std::path::Path::new(&format!("/proc/{old_pid}")).exists(), "the old daemon is gone");
 }
 
+/// D71: this machine as the host (setup B), with the arteffect app's own daemon already running
+/// in our session dir. The install puts our server in its own folder, launches nothing, and the
+/// server bridges to the app's daemon (its shells are shared, as tty7's are); the app's binary and
+/// daemon stay as they were, and no update is ever offered for a daemon that isn't ours to restart.
+#[test]
+fn a_host_running_the_app_keeps_its_daemon_and_shares_it() {
+    use arteffect_session::servers::{probe_command, report_from};
+    let home = std::env::temp_dir().join(format!("aeb-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&home);
+    std::fs::create_dir_all(&home).unwrap();
+    let home = Home(home.canonicalize().unwrap());
+    // The app's daemon: started from the app's own binary (here, this build where cargo put it).
+    let start = Command::new(BIN).arg("start").env_clear().env("HOME", &home.0).env("PATH", "/usr/bin:/bin").status().unwrap();
+    assert!(start.success());
+    let pidfile = home.0.join(".local/share/arteffect/session/daemon.pid");
+    let app_pid = std::fs::read_to_string(&pidfile).unwrap().trim().to_string();
+    let app_bin = std::fs::read(BIN).unwrap();
+
+    let ops = LocalOps { home: home.0.clone(), journal: Mutex::new(Vec::new()) };
+    let asset = arteffect_session::remote::this_build_asset().unwrap();
+    // What the Mac would send: another build (a copy with bytes on the end).
+    let theirs = home.0.join("from-the-mac");
+    std::fs::create_dir_all(&theirs).unwrap();
+    let mut bytes = app_bin.clone();
+    bytes.extend_from_slice(b"\0the mac's build");
+    std::fs::write(theirs.join(asset), &bytes).unwrap();
+    let source = arteffect_session::remote::ServerSource { dirs: vec![theirs], own: vec![] };
+    let confirm = Recorder::default();
+    let report = Installer::with_source(&ops, &source, &confirm, "this box").run().expect("install");
+    assert!(report.installed && !report.launched, "installed, but the app's daemon already serves: {report:?}");
+    assert_eq!(report.mismatch, None);
+    assert!(report.paths.binary.contains("/.local/share/arteffect/bin/arteffect-session-c"), "{}", report.paths.binary);
+    assert_eq!(std::fs::read_to_string(&pidfile).unwrap().trim(), app_pid, "the app's daemon is the one serving");
+    assert!(Path::new(&format!("/proc/{app_pid}")).exists(), "and it still runs");
+    assert_eq!(std::fs::read(BIN).unwrap(), app_bin, "the app's binary is untouched");
+    // Our server bridges to it rather than serving on its own.
+    let bridged = ops.run(&format!("'{}' --stdio --bridge </dev/null", report.paths.binary)).unwrap();
+    assert!(bridged.success(), "{bridged:?}");
+    // The probe sees the app's daemon, not ours: no update offered against it.
+    let r = report_from("this box", &report.paths.binary, &ops.run(&probe_command(&report.paths.binary)).unwrap().stdout, &source);
+    let running = r.running.clone().expect("the app's daemon, by its pidfile");
+    assert_eq!(running.pid.to_string(), app_pid);
+    assert!(!running.installed);
+    assert_eq!(r.update(), None, "{r:?}");
+}
+
 fn walk(dir: &Path) -> Vec<PathBuf> {
     let mut out = Vec::new();
     for e in std::fs::read_dir(dir).unwrap().flatten() {
