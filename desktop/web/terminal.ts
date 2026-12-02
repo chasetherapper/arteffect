@@ -272,9 +272,12 @@ window.addEventListener('message', (e) => {
   // the sidebar ("In the app", D38). The line is what an external terminal would run.
   else if (m.type === 'launch' && typeof m.command === 'string' && m.command.trim()) {
     const cwd = typeof m.cwd === 'string' && m.cwd ? m.cwd : undefined;
+    // On an SSH host the page watches (a repo@host's New exhibit, D89): a shell there, in its folder.
+    const host = typeof m.host === 'string' && hosts.some((h) => h.alias === m.host) ? m.host : undefined;
+    if (typeof m.host === 'string' && !host) return;
     // A background wake (D42): a shell in the sidebar, not on screen.
-    if (m.background === true) void spawnHidden(cwd, m.command);
-    else newTerminal(cwd, m.command);
+    if (m.background === true && !host) void spawnHidden(cwd, m.command);
+    else newTerminal(cwd, m.command, host);
   }
   // An exhibit's agents menu (D34, D41): Show session and End shell for an agent in one of our panes.
   else if (m.type === 'showpane' && Number.isInteger(m.pane) && live.some((l) => l.pane === m.pane)) void showTerminal(m.pane);

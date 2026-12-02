@@ -600,7 +600,7 @@ const launch: Launcher = (argv) =>
 export async function reconnect(
   last: Pick<AgentOnExhibit, 'agent' | 'session' | 'folder' | 'profile'>,
   prompt: string,
-  deps: { launcher?: Launcher; platform?: NodeJS.Platform; fresh?: boolean; exhibit?: string; inApp?: boolean } = {},
+  deps: { launcher?: Launcher; platform?: NodeJS.Platform; fresh?: boolean; exhibit?: string; inApp?: boolean; appOnly?: boolean } = {},
 ): Promise<ReconnectResult> {
   const cfg = reconnectConfig();
   // The model and effort picked in Settings, on the profile (account) the session ran under,
@@ -610,7 +610,8 @@ export async function reconnect(
   if (!existsSync(spec.cwd)) return { ok: false, command: '', error: `The folder ${spec.cwd} is gone` };
   const command = specLine(spec);
   // Asked from the workbench, with "In the app" (or nothing) picked: the workbench opens it.
-  if (deps.inApp && opensInApp(cfg.terminal)) return { ok: true, command, spec, inApp: true };
+  // appOnly: the app asked from another computer (a forwarded viewer), so a window here is no use.
+  if (deps.inApp && (deps.appOnly || opensInApp(cfg.terminal))) return { ok: true, command, spec, inApp: true };
   const term = terminalArgv(command, deps.platform, cfg.terminal);
   if (!term) return { ok: false, command, spec, error: 'No terminal to open here. Copy the command instead' };
   const r = await (deps.launcher ?? launch)(term);

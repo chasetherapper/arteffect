@@ -151,6 +151,30 @@ describe('remote exhibits (D75-D77)', () => {
     }
   });
 
+  it('offers the repo of a shell there for New exhibit, and the local side asks it through the forward (D89)', async () => {
+    const repo = await tempRepo();
+    try {
+      const port = remote.appPort;
+      // The app's report: a shell in a repo with no exhibits yet.
+      const r = await raw(port, '/api/workbench/panes', { method: 'POST', body: JSON.stringify({ panes: [{ pane: 1, title: 'bash', pids: [], repo: repo.dir }] }) });
+      expect(r.status).toBe(200);
+      const st = JSON.parse((await raw(port, '/api/new')).body);
+      expect(st.folders.map((f: { path: string }) => f.path)).toContain(repo.dir);
+      const rv = new RemoteViewers(() => {});
+      expect((await rv.ask('work', '/api/new')).status).toBe(409);
+      rv.set([{ alias: 'work', url: `http://127.0.0.1:${port}` }]);
+      const got = await rv.ask('work', '/api/new');
+      expect(got.status).toBe(200);
+      expect((got.json.folders as { path: string }[]).map((f) => f.path)).toContain(repo.dir);
+      // A write goes with the viewer's write header (no agent here, so it's refused for that reason, not as forbidden).
+      const w = await rv.ask('work', '/api/new', { prompt: 'a page', folder: repo.dir, agent: 'nope', inApp: true });
+      expect([w.status, w.json]).toEqual([409, expect.anything()]);
+      rv.close();
+    } finally {
+      await repo.cleanup();
+    }
+  });
+
   it('reads only loopback forwards from the page, and splits shells by machine', () => {
     expect(readRemoteRefs([{ alias: 'work', url: 'http://127.0.0.1:4410/' }, { alias: 'x y', url: 'http://127.0.0.1:1' }, { alias: 'lan', url: 'http://192.168.1.2:4410' }])).toEqual([{ alias: 'work', url: 'http://127.0.0.1:4410' }]);
     const { local, byHost } = splitPanes({ panes: [{ pane: 1, pids: [5] }, { pane: 9, host: 'work', pids: [6] }] });

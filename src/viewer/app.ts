@@ -924,6 +924,8 @@ export const APP_HTML = /* html */ `<!doctype html>
   .pmenu button { min-width: 0; height: 34px; gap: 10px; border-radius: 8px; font-size: 13.5px; color: var(--fg); }
   .pmenu button > span:not(.pi):not(.k) { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .pmenu .mhead { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pmenu button.off { color: var(--muted); cursor: default; }
+  .pmenu button.off:hover { background: none; }
   .pmenu button:focus-visible { outline: none; background: var(--hover); }
   .pmenu button > svg, .pmenu .pi { flex: none; display: inline-flex; width: 20px; justify-content: center; color: var(--soft); }
   .pmenu button .pi { flex: 0 0 20px !important; }
@@ -1756,9 +1758,9 @@ function copyText(text, done = 'Copied. Paste it in a terminal') {
   if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(() => toast(done), () => { fallback(); toast(done); });
   else { fallback(); toast(done); }
 }
-/** The workbench opens a session in a pane of its own ("In the app", D38). */
-function launchInApp(r) {
-  toHost({ type: 'launch', cwd: r.spec ? r.spec.cwd : null, command: r.command, title: r.spec ? r.spec.title : '' });
+/** The workbench opens a session in a pane of its own ("In the app", D38): here, or on host (its cwd is that host's, D89). */
+function launchInApp(r, host) {
+  toHost({ type: 'launch', cwd: r.spec ? r.spec.cwd : null, command: r.command, title: r.spec ? r.spec.title : '', ...(host ? { host } : {}) });
 }
 async function reconnectAgent(btn, fresh) {
   const o = state.onEx;
@@ -1802,6 +1804,7 @@ async function loadList() {
   state.remote = LIST || SWITCHER ? (data.remote || []) : [];
   state.exhibits = data.exhibits.concat(state.remote.flatMap((r) => (r.exhibits || []).filter((a) => a && a.host)));
   state.repos = data.repos || [];
+  nxRemoteLanded();
   state.contentOrigin = data.contentOrigin;
   if (data.me) state.me = data.me;
   if (state.repoFilter && state.repoFilter !== LOOSE && !parseMachineKey(state.repoFilter) && !state.repos.some((r) => r.path === state.repoFilter)) state.repoFilter = null;
@@ -6547,6 +6550,23 @@ function plusFolder() {
   const at = t && !t.host && (t.repo || t.cwd);
   return at ? { path: at, name: at.split('/').filter(Boolean).pop() } : null;
 }
+const NEW_EXHIBIT_ICON = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h8"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>';
+/**
+ * A repo@host's New exhibit (D89): made on that host by its own viewer, so only while that
+ * viewer runs. Otherwise the item stays, off, saying why, with the Install / Update action
+ * when the app can do it (D83-D86).
+ */
+function remoteNewExhibit(host, mk) {
+  const mc = machineOf(MACHINE + host);
+  const v = mc && mc.link.state === 'connected' ? mc.viewer : null;
+  if (v && v.state === 'ready') return '<button role="menuitem" data-pnew="exhibit" title="New exhibit in ' + esc(machineLabel(mk)) + ', made on ' + esc(host) + '">' + NEW_EXHIBIT_ICON + '<span>New exhibit</span></button>';
+  const why = !v ? (mc && mc.link.state !== 'connected' ? host + ' isn’t connected' : 'arteffect isn’t running on ' + host + ' yet')
+    : v.state === 'failed' ? (v.fix === 'install' ? 'Needs arteffect on ' + host : v.fix === 'update' ? 'Needs a newer arteffect on ' + host : 'arteffect can’t run on ' + host)
+    : 'Starting arteffect on ' + host + '…';
+  const off = '<button role="menuitem" aria-disabled="true" class="off" title="' + esc(why) + '">' + NEW_EXHIBIT_ICON + '<span>New exhibit</span><span class="k">' + esc(v && v.state === 'failed' ? (v.fix ? 'needs arteffect' : 'unavailable') : 'starting') + '</span></button>';
+  const fix = v && v.state === 'failed' && (v.fix === 'install' || v.fix === 'update') ? '<button role="menuitem" data-pfix="' + v.fix + '"><span class="pi"></span><span>' + (v.fix === 'update' ? 'Update' : 'Install') + ' arteffect on ' + esc(host) + '…</span></button>' : '';
+  return off + fix;
+}
 const PLUS_REMOVE_ICON = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17"/></svg>';
 /** The + menu, from the top + (where: the project in view) or a project's + (where: that project). */
 async function openPlus(anchor = $('[data-wnew]'), at = null) {
@@ -6570,7 +6590,7 @@ async function openPlus(anchor = $('[data-wnew]'), at = null) {
     const ags = plusAgents || [];
     if (host) {
       // Short: the group it opens from already names repo@host (the tooltip says it in full).
-      m.innerHTML = '<button role="menuitem" data-pnew="term" title="' + (mk.repo ? 'New terminal in ' + esc(machineLabel(mk)) : 'New terminal on ' + esc(host)) + '">' + TERM_ICON + '<span>New terminal</span></button>' + remote();
+      m.innerHTML = (mk.repo ? remoteNewExhibit(host, mk) : '') + '<button role="menuitem" data-pnew="term" title="' + (mk.repo ? 'New terminal in ' + esc(machineLabel(mk)) : 'New terminal on ' + esc(host)) + '">' + TERM_ICON + '<span>New terminal</span></button>' + remote();
       return;
     }
     m.innerHTML =
@@ -6604,6 +6624,8 @@ async function openPlus(anchor = $('[data-wnew]'), at = null) {
     if (b.dataset.phost) { closePlus(); toHost({ type: 'hostconnect', alias: b.dataset.phost }); toHost({ type: 'newterm', cwd: null, host: b.dataset.phost }); return; }
     if (b.dataset.phostRetry) { closePlus(); toHost({ type: 'hostconnect', alias: b.dataset.phostRetry }); return; }
     if (b.dataset.phostForget) { closePlus(); toHost({ type: 'hostforget', alias: b.dataset.phostForget }); return; }
+    if (b.dataset.pnew === 'exhibit' && host) { closePlus(); nxOpen(undefined, mk.repo, host); return; }
+    if (b.dataset.pfix) { closePlus(); toHost({ type: 'hostfix', alias: host, mode: b.dataset.pfix }); return; }
     if (b.dataset.pnew === 'exhibit') { closePlus(); nxOpen(undefined, at ? at.path : undefined); return; }
     const key = b.dataset.pagent;
     if (!key) return;

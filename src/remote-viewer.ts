@@ -126,6 +126,32 @@ export class RemoteViewers {
     }
   }
 
+  /** Where a followed host's viewer is reached from here, if it's followed. */
+  urlOf(alias: string): string | undefined {
+    return this.remotes.get(alias)?.ref.url;
+  }
+
+  /**
+   * Ask a host's viewer for something on the workbench's behalf (New exhibit in a repo@host,
+   * D89): its JSON answer, or an error in words. Writes carry the viewer's write header.
+   */
+  async ask(alias: string, path: string, body?: unknown): Promise<{ status: number; json: Record<string, unknown> }> {
+    const url = this.urlOf(alias);
+    if (!url) return { status: 409, json: { error: `${alias}'s viewer isn't running` } };
+    try {
+      const res = await this.fetchImpl(`${url}${path}`, {
+        method: body === undefined ? 'GET' : 'POST',
+        headers: body === undefined ? {} : { 'content-type': 'application/json', 'x-arteffect': '1' },
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+        signal: AbortSignal.timeout(20_000),
+      });
+      const json = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+      return { status: res.status, json };
+    } catch (e) {
+      return { status: 502, json: { error: `Couldn't reach ${alias}'s viewer: ${e instanceof Error ? e.message : String(e)}` } };
+    }
+  }
+
   /** Every followed host's exhibits, for /api/exhibits. */
   libraries(): RemoteLibrary[] {
     return [...this.remotes.values()].map((r) => r.lib);

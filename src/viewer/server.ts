@@ -1096,6 +1096,9 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
     const lib = await library();
     const fresh = reconnectConfig().fresh;
     const folders = [...lib.repos.map((r) => ({ path: r.path, name: r.name, display: r.display })), { path: '', name: 'Loose', display: '' }];
+    // Forwarded (D89): the repos of the app's shells here too, exhibits or not, so a repo@host's
+    // New exhibit can make the first one there.
+    if (opts.forwarded) for (const r of shellRepos) if (!folders.some((f) => f.path === r)) folders.splice(folders.length - 1, 0, { path: r, name: basename(r), display: r });
     const seen = new Set<string>();
     const agents = detectAgents()
       .filter((a) => a.installed && isConnected(a) && fresh[a.kind] && !seen.has(a.kind) && seen.add(a.kind))
@@ -1376,6 +1379,13 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
       // This build, for the desktop app to install it on an SSH host (D83-D86). Not over the tailnet.
       if (p === '/api/self') return access.remote ? json(res, 403, { error: 'Forbidden' }) : json(res, 200, await selfWithNpm());
       if (p === '/api/new') return json(res, 200, await newExhibitState());
+      // New exhibit in a repo@host (D89): what that host's viewer offers (its agents and folders).
+      if (p === '/api/remote/new') {
+        const alias = url.searchParams.get('alias') ?? '';
+        if (!remotes || access.remote) return json(res, 403, { error: 'Forbidden' });
+        const r = await remotes.ask(alias, '/api/new');
+        return json(res, r.status, r.json);
+      }
       if (p === '/api/workbench/agents') return json(res, 200, { agents: startableAgents() });
       if (p === '/api/watch') return json(res, 200, { enabled: !!readConfig().watch?.enabled, wakes: await watchStatus(workspace.home.root) });
       const ag = p.match(/^\/api\/exhibits\/([a-z0-9-]+)\/agents$/);
@@ -1521,6 +1531,15 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
     }
     const person = { kind: 'person' as const, name: typeof body.name === 'string' && body.name.trim() ? body.name.trim().slice(0, 100) : userName() };
 
+    // New exhibit in a repo@host (D89): the host's viewer starts the request and answers with the
+    // command, which the workbench runs in a new shell on that host.
+    if (p === '/api/remote/new') {
+      const g = gate(req);
+      if (!remotes || !g.ok || g.remote) return json(res, 403, { error: 'Forbidden' });
+      const alias = typeof body.alias === 'string' ? body.alias : '';
+      const r = await remotes.ask(alias, '/api/new', { prompt: body.prompt, kind: body.kind, folder: body.folder, agent: body.agent, inApp: true });
+      return json(res, r.status, { ...r.json, host: alias });
+    }
     // "What do you want to create?": start the picked agent in the picked folder with the prompt.
     if (p === '/api/new') {
       const prompt = typeof body.prompt === 'string' ? body.prompt.trim().slice(0, 4000) : '';
@@ -1533,7 +1552,9 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
       const kind = typeof body.kind === 'string' && (st.kinds as string[]).includes(body.kind) ? (body.kind as NewKind) : undefined;
       const folder = place.path || homedir();
       const r = { key: newRequestKey(), prompt, ...(kind ? { kind } : {}), folder, store: place.path ? ('repo' as const) : ('home' as const), agent: pick.agent, startedAt: new Date().toISOString() };
-      const out = await reconnect({ agent: pick.agent, folder, profile: expectedProfile(pick.agent, folder) }, requestPrompt(r, cliCommand()), { fresh: true, inApp: body.inApp === true });
+      // A forwarded viewer serves the app on another computer: it never opens a terminal window
+      // over here, the app runs the command in a shell of its own (D89).
+      const out = await reconnect({ agent: pick.agent, folder, profile: expectedProfile(pick.agent, folder) }, requestPrompt(r, cliCommand()), { fresh: true, inApp: body.inApp === true || !!opts.forwarded, appOnly: !!opts.forwarded });
       if (!out.ok) return json(res, out.command ? 200 : 400, { ...out, request: null });
       saveRequest(workspace.home.root, r);
       requestsChanged();
