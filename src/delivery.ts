@@ -5,7 +5,7 @@ import { agentInbox, type FeedbackItem } from './comments.js';
 import { homeStorePath, type Workspace } from './workspace.js';
 import { callerStopped, liveOnFactory, mayTake, OWNER_HISTORY, ownerOf, procTable, readOwners, readStopped } from './routing.js';
 import { inPaneTest, savedPanes } from './workbench.js';
-import { notePaneTouch } from './pane-env.js';
+import { myPane, notePaneTouch } from './pane-env.js';
 import { heldForProfile, profileMismatch, profileOf, type ProfileMismatch } from './profiles.js';
 
 /**
@@ -34,6 +34,8 @@ export interface DeliveryRecord {
    */
   profile?: string;
   at: string;
+  /** The app's shell the taking session runs in, when it runs in one: the comment links to it. */
+  pane?: number;
   /** When the lease runs out. Absent once settled. */
   until?: string;
   /** How many times the comment has been handed over; 1 for the first hand-over. */
@@ -234,10 +236,11 @@ export async function claimFeedback(
     const now = Date.now();
     const at = new Date(now).toISOString();
     const until = new Date(now + LEASE_MS).toISOString();
+    const pane = myPane();
     for (const id of ids) {
       const prev = records[id];
       const lapsed = prev ? [...new Set([...(prev.lapsed ?? []), prev.to])] : undefined;
-      records[id] = { to: to.agent, ...(to.session ? { session: to.session } : {}), ...(to.session && ws.repoPath ? { repo: canonical(ws.repoPath) } : {}), ...(to.session && profile ? { profile } : {}), at, until, epoch: (prev?.epoch ?? 1) + (prev ? 1 : 0), ...(lapsed ? { lapsed } : {}) };
+      records[id] = { to: to.agent, ...(to.session ? { session: to.session } : {}), ...(to.session && ws.repoPath ? { repo: canonical(ws.repoPath) } : {}), ...(to.session && profile ? { profile } : {}), at, ...(pane !== undefined ? { pane } : {}), until, epoch: (prev?.epoch ?? 1) + (prev ? 1 : 0), ...(lapsed ? { lapsed } : {}) };
     }
     await writeLedger(ledger, records);
     // Taken from one of the app's shells: its exhibits' rows show that shell's agent (D46).

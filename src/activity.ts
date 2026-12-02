@@ -1,6 +1,7 @@
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { homeStorePath } from './workspace.js';
+import { myPane } from './pane-env.js';
 
 /**
  * What agents say they are doing about a comment thread right now, so the person sees
@@ -12,6 +13,8 @@ export interface Activity {
   agent: string;
   note?: string;
   at: string;
+  /** The app's shell the agent works in, when it runs in one: the comment links to it. */
+  pane?: number;
 }
 
 /** How long a "working" heartbeat counts without being renewed. */
@@ -44,7 +47,8 @@ async function update(fn: (all: Record<string, Activity>) => boolean, home = hom
 export function markWorking(thread: string, agent: string, note?: string): Promise<void> {
   const n = note?.trim().slice(0, 200);
   return update((all) => {
-    all[thread] = { agent, ...(n ? { note: n } : {}), at: new Date().toISOString() };
+    const pane = myPane();
+    all[thread] = { agent, ...(n ? { note: n } : {}), at: new Date().toISOString(), ...(pane !== undefined ? { pane } : {}) };
     return true;
   });
 }

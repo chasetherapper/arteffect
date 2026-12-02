@@ -6,6 +6,8 @@ import { defaultSessionDir, myPane, notePaneTouch, paneTouches, TOUCH_TTL_MS } f
 import { Workspace } from '../src/workspace.js';
 import { addComment } from '../src/comments.js';
 import { claimFeedback, noteRepo } from '../src/delivery.js';
+import { markWorking } from '../src/activity.js';
+import { withProgress } from '../src/viewer/server.js';
 import { tempHome } from './helpers.js';
 
 describe('which app shell a process runs in (D46)', () => {
@@ -73,5 +75,24 @@ describe('touches from agents in the app’s shells (D46)', () => {
     await addComment(ws, id, { body: 'hi', author: { kind: 'person', name: 'chase' } });
     expect((await claimFeedback(ws, { agent: 'claude-code' })).count).toBe(1);
     expect(paneTouches(home.dir)[id].pane).toBe(9);
+  });
+
+  it('names the shell an agent took a comment in, and the one it reports working from', async () => {
+    const ws = await Workspace.open({ repoPath: proj });
+    const id = (await ws.create({ name: 'P', type: 'html', files: { 'index.html': 'x' }, provenance: { agent: 'claude-code' } })).manifest.id;
+    await noteRepo(id, ws.repoPath);
+    const t = await addComment(ws, id, { body: 'hi', author: { kind: 'person', name: 'chase' } });
+    const progress = async () => {
+      const store = ws.storeFor(id);
+      const [x] = await withProgress(home.dir, await store.comments(id), await store.history(id));
+      return (x as { progress?: { state: string; pane?: number } }).progress;
+    };
+    process.env.TTY7_CONFIG_DIR = sess;
+    process.env.TTY7_PANE = '3';
+    await claimFeedback(ws, { agent: 'claude-code' });
+    expect(await progress()).toMatchObject({ pane: 3 }); // picked, or changed: the create falls in the same second;
+    process.env.TTY7_PANE = '6';
+    await markWorking(t.id, 'claude-code', 'Looking');
+    expect(await progress()).toMatchObject({ state: 'working', pane: 6 });
   });
 });

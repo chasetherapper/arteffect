@@ -359,6 +359,8 @@ export const APP_HTML = /* html */ `<!doctype html>
   .prog.picked i { background: #d29922; }
   .prog.working i { background: var(--accent); animation: beat 1.2s ease-in-out infinite; }
   .prog.changed i { background: var(--live); }
+  .prog.asks i { background: var(--needs, #d29922); }
+  .pg.asks .st { color: var(--fg); }
   .prog span { word-break: break-word; }
   @keyframes beat { 0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 45%, transparent); } 50% { box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 0%, transparent); } }
   @media (prefers-reduced-motion: reduce) { .prog.working i { animation: none; } }
@@ -1390,6 +1392,14 @@ function savePrefs() {
 }
 const horizontal = () => EMBED || (!LIST && prefs.tabs === 'horizontal');
 /** To the app around an embedded viewer. */
+// A comment's Show: the workbench switches to the shell its agent works in.
+document.addEventListener('click', (e) => {
+  const b = e.target && e.target.closest ? e.target.closest('[data-showpane]') : null;
+  if (!b) return;
+  e.preventDefault();
+  e.stopPropagation();
+  toHost({ type: 'showpane', pane: Number(b.dataset.showpane) });
+}, true);
 function toHost(m) { if ((EMBED || LIST || SETTINGS || SWITCHER) && window.parent !== window) window.parent.postMessage(Object.assign({ arteffectEmbed: 1 }, m), '*'); }
 function applyLayout() {
   document.body.classList.toggle('h', horizontal());
@@ -4362,9 +4372,21 @@ function progressHtml(t) {
   const last = t.messages[t.messages.length - 1];
   if (p.state === 'changed' && last.author.kind === 'agent' && p.at && last.at >= p.at) return '';
   const who = agentLabel(p.agent);
-  const word = progressWord(p.state);
-  const text = p.state === 'waiting' ? waitingWord(p) : who + ' · ' + word + (p.state === 'working' && p.note ? ': ' + p.note : '');
-  return '<span class="prog ' + p.state + '" title="' + esc(text) + '"><i></i><span>' + esc(text) + '</span></span>';
+  const sh = progressShell(p);
+  const word = sh && sh.asks ? 'Has a question' : progressWord(p.state);
+  const text = p.state === 'waiting' ? waitingWord(p) : who + ' · ' + word + (p.state === 'working' && p.note && !(sh && sh.asks) ? ': ' + p.note : '') + (sh ? ' · in “' + sh.title + '”' : '');
+  return '<span class="prog ' + (sh && sh.asks ? 'asks' : p.state) + '" title="' + esc(text) + '"><i></i><span>' + esc(text) + '</span></span>';
+}
+/** The app's shell the agent works in, while it's open: its name, and whether the agent waits on the person there. */
+function progressShell(p) {
+  if (!p || p.state === 'waiting' || !Number.isInteger(p.pane)) return null;
+  const t = termBy(p.pane);
+  if (!t) return null;
+  return { pane: t.pane, title: t.title || 'shell', asks: !!(t.agent && t.status && t.status.state === 'waiting'), canShow: WORKBENCH };
+}
+/** Show: the workbench switches to the agent's shell. */
+function showShellButton(sh) {
+  return sh && sh.canShow ? '<button class="pf-x" type="button" data-showpane="' + Number(sh.pane) + '" title="Show “' + esc(sh.title) + '”">Show</button>' : '';
 }
 /** "Waiting for OpenCode" when the comment @mentions agents, else "Waiting for an agent". */
 function waitingWord(p) {
@@ -4378,8 +4400,13 @@ function progressRow(t) {
   if (!progressHtml(t)) return '';
   const p = t.progress;
   const av = p.state === 'waiting' ? '<span class="av av-wait" aria-hidden="true"></span>' : avatarHtml({ kind: 'agent', name: p.agent || '' });
-  const note = p.state === 'working' && p.note ? '<span class="pg-note">' + esc(p.note) + '</span>' : '';
-  return '<div class="pg ' + p.state + '" role="status">' + av + '<div class="pgb"><span class="st">' + esc(p.state === 'waiting' ? waitingWord(p) : progressWord(p.state)) + '</span>' + note + '</div></div>';
+  const sh = progressShell(p);
+  const asks = !!(sh && sh.asks);
+  const where = sh ? 'In “' + sh.title + '”' + (asks ? ': answer it there' : '') : '';
+  const lines = [p.state === 'working' && p.note && !asks ? p.note : '', where].filter(Boolean);
+  const note = lines.map((l) => '<span class="pg-note">' + esc(l) + '</span>').join('');
+  const word = p.state === 'waiting' ? waitingWord(p) : asks ? agentLabel(p.agent) + ' has a question' : progressWord(p.state);
+  return '<div class="pg ' + (asks ? 'asks' : p.state) + '" role="status">' + av + '<div class="pgb"><span class="st">' + esc(word) + '</span>' + note + '</div>' + showShellButton(sh) + '</div>';
 }
 /** The progress row, plus the plan's count and Stop while an agent is drafting new artboards for this comment. */
 function planRow(t) {
@@ -4441,7 +4468,7 @@ function paintFeedback() {
   list.innerHTML = ts.length ? ts.map((t) => {
     const on = state.openThread === t.id;
     const extra = inline && on
-      ? '<div class="open-thread">' + proposalHtml(t) + msgsHtml(t, 1) + (readOnly() || t.status === 'resolved' ? '' : sayHtml(t.id, 'Reply')) +
+      ? '<div class="open-thread">' + proposalHtml(t) + msgsHtml(t, 1) + progressRow(t) + (readOnly() || t.status === 'resolved' ? '' : sayHtml(t.id, 'Reply')) +
         (askingYou(t) && !readOnly() ? decideHtml(t, '<button class="btn" data-status="resolved" data-t="' + t.id + '">Resolve</button>') + '</div>' :
         '<div style="display:flex;gap:6px">' + (t.status === 'resolved' ? '<button class="btn" data-status="open" data-t="' + t.id + '">Reopen</button>' : '<button class="btn" data-status="resolved" data-t="' + t.id + '">Resolve</button>') + '</div></div>')
       : '';
@@ -5947,6 +5974,11 @@ function connect() {
     state.terms = panes.map((p) => ({ pane: p.pane, title: p.title || '', agent: p.agent ? { name: p.agent } : null, status: p.status || null }));
     renderList();
     if (cv.menu === 'agents') paintMenus();
+    // A comment's agent line names its shell and says when it asks something there.
+    if (state.detail && (state.detail.comments || []).some((t) => t.progress && Number.isInteger(t.progress.pane))) {
+      if (state.tab === 'comments') paintFeedback();
+      if (isCanvas() && cv.pop) paintPop();
+    }
   });
   // Catch up when the tab comes back into view, in case an event was missed.
   document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh([]); });

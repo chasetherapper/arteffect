@@ -810,9 +810,9 @@ export async function liveData(store: Store, id: string, manifest: Manifest): Pr
 /** Where an agent is with a thread whose last word is the person's, as the comments panel shows it. */
 export type Progress =
   | { state: 'waiting'; for?: string[] }
-  | { state: 'picked'; agent: string; at: string }
-  | { state: 'working'; agent: string; note?: string; at: string }
-  | { state: 'changed'; agent: string; at: string; version: string };
+  | { state: 'picked'; agent: string; at: string; pane?: number }
+  | { state: 'working'; agent: string; note?: string; at: string; pane?: number }
+  | { state: 'changed'; agent: string; at: string; version: string; pane?: number };
 
 /**
  * Adds `progress` to each open thread still waiting on an agent: not picked up yet,
@@ -826,8 +826,11 @@ export async function withProgress(home: string, threads: CommentThread[], histo
     const last = t.messages[t.messages.length - 1];
     if (t.status === 'resolved' || !last || last.author.kind === 'agent') return t;
     const act = activity[t.id];
-    if (isFresh(act, now)) return { ...t, progress: { state: 'working', agent: act.agent, ...(act.note ? { note: act.note } : {}), at: act.at } };
     const rec = ledger[last.id];
+    // The app's shell the agent works in, so the comment can show it (and the agent's question, if it asks one).
+    const pane = act?.pane ?? (isHeld(rec, now) ? rec.pane : undefined);
+    const inPane = pane !== undefined ? { pane } : {};
+    if (isFresh(act, now)) return { ...t, progress: { state: 'working', agent: act.agent, ...(act.note ? { note: act.note } : {}), at: act.at, ...inPane } };
     // A hand-over that ran out is waiting for the next agent again.
     if (!isHeld(rec, now)) {
       // Who it waits for, when the comment (or the one that started the thread) @mentions agents.
@@ -838,8 +841,8 @@ export async function withProgress(home: string, threads: CommentThread[], histo
     // Git dates have one-second precision, so allow a second of slack.
     const since = Date.parse(rec.at) - 1000;
     const edit = history.find((h) => h.agent && !h.agent.startsWith('person:') && Date.parse(h.date) >= since);
-    if (edit) return { ...t, progress: { state: 'changed', agent: edit.agent!, at: edit.date, version: edit.version } };
-    return { ...t, progress: { state: 'picked', agent: rec.to, at: rec.at } };
+    if (edit) return { ...t, progress: { state: 'changed', agent: edit.agent!, at: edit.date, version: edit.version, ...inPane } };
+    return { ...t, progress: { state: 'picked', agent: rec.to, at: rec.at, ...inPane } };
   });
 }
 
