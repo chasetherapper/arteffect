@@ -132,7 +132,9 @@ if (targets.some((t) => TARGETS[t].os === 'linux')) {
     : !findZig() && 'needs zig (0.16 is what CI uses) on PATH, or CARGO_ZIGBUILD_ZIG_PATH set to it';
   if (why && dev) skip(why);
   if (why) fail(why);
-  env.CARGO_ZIGBUILD_ZIG_PATH = findZig();
+  // On PATH (as in CI) cargo-zigbuild finds it itself; otherwise tell it where.
+  const zig = findZig();
+  if (zig !== 'zig') env.CARGO_ZIGBUILD_ZIG_PATH = zig;
 }
 
 // Static means no PT_INTERP (no dynamic loader asked for) and no DT_NEEDED libraries. Read from
