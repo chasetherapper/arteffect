@@ -308,7 +308,7 @@ window.addEventListener('message', (e) => {
   if (typeof scope === 'string') sidebar.contentWindow?.postMessage({ arteffectHost: 1, type: 'scope', key: scope }, sidebarOrigin);
   if (m.type === 'terminal') void showTerminal(Number(m.pane));
   else if (m.type === 'open' && typeof m.id === 'string') openExhibit(m.id);
-  else if (m.type === 'view') showSplit(Number(m.split), Number.isInteger(m.at) ? m.at : undefined);
+  else if (m.type === 'view') showSplit(Number(m.split), Number.isInteger(m.at) ? Number(m.at) : undefined);
   else if (m.type === 'newterm') newTerminal(typeof m.cwd === 'string' && m.cwd ? m.cwd : undefined);
   closeSwitcher();
 });
@@ -329,7 +329,7 @@ window.addEventListener('message', (e) => {
   }
   else if (m.type === 'terminal') void showTerminal(Number(m.pane));
   else if (m.type === 'open' && typeof m.id === 'string') openExhibit(m.id);
-  else if (m.type === 'view') showSplit(Number(m.split), Number.isInteger(m.at) ? m.at : undefined);
+  else if (m.type === 'view') showSplit(Number(m.split), Number.isInteger(m.at) ? Number(m.at) : undefined);
   else if (m.type === 'split' && typeof m.a === 'string' && typeof m.b === 'string') join(m.a, m.b);
   else if (m.type === 'unsplit' && typeof m.key === 'string') unsplit(m.key);
   else if (m.type === 'endshell' && typeof m.pane === 'number') void endShell(m.pane);
@@ -874,7 +874,7 @@ async function openPane(p: Pane, pane?: number, cwdOf?: number, cwd?: string, co
   } catch (e) {
     if (pane !== undefined) {
       // A saved pane that can't be reattached any more: drop it quietly.
-      console.warn(`pane ${pane}:`, e);
+      console.warn('pane %s:', pane, e);
       p.exited = true; // nothing to keep warm
       if (onScreen().includes(p)) closePane(p, false);
       return;
