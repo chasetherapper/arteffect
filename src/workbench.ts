@@ -2,7 +2,7 @@
 // app's panes and the processes running in each; an agent session whose process is one of
 // them runs in that pane, so the viewer can show it there instead of in another terminal.
 
-import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ancestorsOf, type ProcTable } from './routing.js';
 import { homeStorePath } from './workspace.js';
@@ -82,10 +82,17 @@ export function paneOf(panes: WorkbenchPane[], pids: (number | undefined)[]): Wo
 // process: a report from a server that has exited counts as no workbench.
 
 const FILE = 'workbench.json';
+/**
+ * A viewer serving the desktop app on another computer (remote exhibits, TTY7 D75) keeps
+ * that app's report on this machine's shells in a file of its own, so it never overwrites
+ * the report of an app running here (this computer as the other one's SSH host, D71).
+ */
+export const remoteReportFile = (pid = process.pid) => `workbench-remote-${pid}.json`;
+const REMOTE_REPORT = /^workbench-remote-(\d+)\.json$/;
 
 /** Saves the sidebar's report, or with no panes removes it (only if this process wrote it). */
-export function savePanes(panes: WorkbenchPane[], home = homeStorePath()): void {
-  const file = join(home, FILE);
+export function savePanes(panes: WorkbenchPane[], home = homeStorePath(), name = FILE): void {
+  const file = join(home, name);
   try {
     if (!panes.length) {
       if (readFile(file)?.pid === process.pid) rmSync(file, { force: true });
@@ -100,11 +107,25 @@ export function savePanes(panes: WorkbenchPane[], home = homeStorePath()): void 
   }
 }
 
-/** The panes of a running workbench, or none. */
+/** The panes of a running workbench, or none: this machine's app, and any other computer's app whose shells run here. */
 export function savedPanes(home = homeStorePath()): WorkbenchPane[] {
-  const f = readFile(join(home, FILE));
-  if (!f || typeof f.pid !== 'number' || !alive(f.pid)) return [];
-  return readPanes(f) ?? [];
+  const out: WorkbenchPane[] = [];
+  let names: string[] = [];
+  try {
+    names = readdirSync(home).filter((n) => REMOTE_REPORT.test(n));
+  } catch {
+    // No home store yet.
+  }
+  for (const name of [FILE, ...names]) {
+    const f = readFile(join(home, name));
+    if (!f || typeof f.pid !== 'number' || !alive(f.pid)) {
+      // A remote viewer that died without cleaning up: its report is no one's.
+      if (name !== FILE && f && typeof f.pid === 'number') rmSync(join(home, name), { force: true });
+      continue;
+    }
+    out.push(...(readPanes(f) ?? []));
+  }
+  return out;
 }
 
 function readFile(file: string): { pid?: number; panes?: unknown } | undefined {

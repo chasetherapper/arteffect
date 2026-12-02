@@ -23,6 +23,7 @@ import { migrateRepo, share, shareStatus, unshare } from './repo-history.js';
 import { existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { startViewer } from './viewer/server.js';
+import { FORWARDED_PROTOCOL, removeStateFile, writeStateFile } from './remote-viewer.js';
 import { tailscaleBinary } from './tailscale.js';
 import { readConfig } from './config.js';
 import { DEFAULT_RESUME, readWatchConfig, setExhibitWatch, setWatch, startWatcher, watchActive, watchStatus } from './watch.js';
@@ -93,6 +94,8 @@ Usage:
                                      for your own tailnet login only unless --allow (or "tailscale": {"allow": [...]}
                                      in the config) names others. Stopping the viewer stops the serve.
                                      Settings > Sharing turns it on and off while the viewer runs
+  arteffect dev --forwarded [--port 0] [--state-file f]
+                                     A viewer on one port for the desktop app on another computer, through an SSH forward
   arteffect ls [query] [--tag t] [--kind page|picture|3d|board] [--type t] [--store home|repo]
                                      List exhibits, newest first
   arteffect show <id> [--version v] [--out dir]
@@ -333,6 +336,8 @@ const OPTIONS = {
   allow: { type: 'string', multiple: true },
   folder: { type: 'string' },
   loose: { type: 'boolean' },
+  forwarded: { type: 'boolean' },
+  'state-file': { type: 'string' },
 } as const satisfies NonNullable<Parameters<typeof parseArgs>[0]>['options'];
 
 async function main(argv: string[]) {
@@ -487,6 +492,25 @@ async function main(argv: string[]) {
   }
 
   const ws = await Workspace.open({ repoPath });
+
+  if (cmd === 'dev' && values.forwarded) {
+    // Remote exhibits (TTY7 D75, D76): the desktop app on another computer started this in a
+    // pane of the session server here and reaches it through an SSH port forward. One port,
+    // nothing of the person's setup touched (no status hooks, no tailnet); where it listens
+    // goes in --state-file, which the app reads.
+    const port = typeof values.port === 'string' ? Number(values.port) : 0;
+    const stateFile = typeof values['state-file'] === 'string' ? values['state-file'] : undefined;
+    const viewer = await startViewer(ws, { port, forwarded: true });
+    const state = { pid: process.pid, port: viewer.appPort, version: SERVER_VERSION, forwarded: FORWARDED_PROTOCOL, startedAt: new Date().toISOString() };
+    if (stateFile) await writeStateFile(stateFile, state);
+    console.log(`arteffect viewer running at ${viewer.url} (for a forwarded port; content at ${viewer.contentOrigin})`);
+    const stop = () => {
+      if (stateFile) removeStateFile(stateFile, process.pid);
+      process.exit(0);
+    };
+    for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) process.once(sig, stop);
+    return;
+  }
 
   if (cmd === 'dev') {
     const port = typeof values.port === 'string' ? Number(values.port) : 4400;

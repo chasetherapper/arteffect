@@ -22,10 +22,10 @@ import { expectedProfile, mismatchMode, PROFILE_ENV, profileChoices, profileEnv,
 import { reachesAgent } from '../comments.js';
 import { isWatched, readWatchConfig, setExhibitWatch, setWakeVisible, startWatcher, watchStatus } from '../watch.js';
 import { isFresh, readActivity } from '../activity.js';
-import { deliveries, exhibitRepos, isHeld } from '../delivery.js';
+import { deliveries, exhibitRepos, isHeld, notedRepos } from '../delivery.js';
 import { agentOfArgs, forCommentAgent, isStopped, mentionsIn, MENTIONABLE, OWNER_HISTORY, ownerOf, readOwners, placeOf, procTable, readStopped, resumeSession, setOwner, stopSession, focusSession } from '../routing.js';
 import { agentDisplayName, agentKey } from '../agent-names.js';
-import { canonical, libraryRepos } from '../repos.js';
+import { canonical, libraryRepos, repoHasExhibits } from '../repos.js';
 import { gitIn } from '../git.js';
 import { appendPerf, cleanRecord, ContentTimings } from '../perf.js';
 import type { Store } from '../store.js';
@@ -53,8 +53,9 @@ import { KINDS } from '../kinds.js';
 import { listPlans, removeFrame, reshapeFrame, resumePlan, retryFrame, stopPlan } from '../plans.js';
 
 import { TailnetShare, tailnetAccess, type ShareDeps, type Tailnet } from '../tailscale.js';
-import { paneOf, publicPanes, readPanes, savePanes, type WorkbenchPane } from '../workbench.js';
+import { paneOf, publicPanes, readPanes, remoteReportFile, savePanes, type WorkbenchPane } from '../workbench.js';
 import { paneTouches } from '../pane-env.js';
+import { readRemoteRefs, RemoteViewers, splitPanes } from '../remote-viewer.js';
 
 const INSPECT_VERSION = createHash('sha256').update(INSPECT_JS).digest('hex').slice(0, 12);
 const INSPECT_TAG = `<script src="/__arteffect/inspect.js?v=${INSPECT_VERSION}"></script>`;
@@ -81,6 +82,23 @@ export interface ViewerOptions {
    * when `share` is true or the config says `tailscale.enabled`. See TailnetShare.
    */
   tailscale?: { share?: boolean; allow?: string[]; deps?: ShareDeps };
+  /**
+   * Answer on one port, for clients that reach this viewer through a port forward: the
+   * desktop app showing another machine's exhibits (remote exhibits, TTY7 D75). The app is
+   * at http://127.0.0.1:<p> and the sandboxed content at http://localhost:<p>, two origins
+   * on one port, where <p> is the port the request was sent to (its Host header): each
+   * client's forward may have its own local port, so nothing here is fixed to a number.
+   * Other host names are refused (DNS rebinding).
+   */
+  forwarded?: boolean;
+}
+
+/** In forwarded mode: the port a request was sent to, and whether it's for the content origin. */
+export function forwardedTarget(host: string | undefined): { port: number; content: boolean } | null {
+  const m = /^(127\.0\.0\.1|localhost):(\d{1,5})$/i.exec(host ?? '');
+  if (!m) return null;
+  const port = Number(m[2]);
+  return port > 0 && port < 65536 ? { port, content: m[1].toLowerCase() === 'localhost' } : null;
 }
 
 export interface Viewer {
@@ -898,6 +916,11 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
   const commentShells = (opts.watch ?? opts.live !== false) !== false;
   /** The workbench's shells and the processes in each, from its sidebar (D41); none while no workbench is connected. */
   let workbenchPanes: WorkbenchPane[] = [];
+  /** Remote exhibits (D75–D77): the hosts' forwarded viewers the workbench shows, followed from here. Not in a forwarded viewer itself. */
+  const remotes = opts.forwarded ? undefined : new RemoteViewers((ids) => {
+    for (const id of ids) pending.add(id);
+    schedule();
+  });
   /** The workbench's shells and their agents' states as last sent out (the status bridge, D47). */
   let panesSaid = JSON.stringify({ panes: [] });
   const tellPanes = () => {
@@ -1129,7 +1152,7 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
       await drainBody(req);
       const access = gate(req);
       if (!access.ok) return send(res, 403, access.reason);
-      const contentOrigin = access.remote ? tailnet()!.contentOrigin : localContentOrigin;
+      const contentOrigin = access.remote ? tailnet()!.contentOrigin : contentOriginFor(req);
       const url = new URL(req.url ?? '/', 'http://x');
       if (url.pathname.startsWith('/__arteffect/vendor/')) {
         const file = await vendorFile(url.pathname.slice('/__arteffect/vendor/'.length));
@@ -1271,8 +1294,19 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
 
   /** Finds repos with exhibits under the scan roots (and ones agents worked in) and adds them. */
   /** Also drops repos that are gone (deleted, or their folder was removed from the library). */
+  /**
+   * Forwarded (D77): the repos the other computer's shells here are in, from its pane report.
+   * Their exhibits show at once (an agent in that shell just made one), not at the next rescan.
+   */
+  let shellRepos: string[] = [];
+  const shellReposWithExhibits = () => shellRepos.filter((r) => repoHasExhibits(r));
+  async function addShellRepos() {
+    const added = await workspace.addRepos([...shellReposWithExhibits(), ...(await notedRepos()).filter((r) => repoHasExhibits(r))]);
+    for (const s of added) watchStore(s);
+    if (added.length) schedule();
+  }
   async function refreshRepos(): Promise<{ added: number; removed: number }> {
-    const found = (await libraryRepos(workspace.home.root)).map((r) => r.path);
+    const found = [...(await libraryRepos(workspace.home.root)).map((r) => r.path), ...shellReposWithExhibits()];
     const removed = workspace.dropRepos(found);
     for (const s of removed) unwatchStore(s);
     const added = await workspace.addRepos(found);
@@ -1284,12 +1318,24 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
   // ---- app origin ---------------------------------------------------------
   let localContentOrigin = '';
   let appOrigins: string[] = [];
+  /** The content origin a page loaded by this request should frame exhibits from. */
+  const contentOriginFor = (req: IncomingMessage): string => {
+    if (!opts.forwarded) return localContentOrigin;
+    const t = forwardedTarget(req.headers.host);
+    return t ? `http://localhost:${t.port}` : localContentOrigin;
+  };
+  /** Whether a browser's Origin may write: the app's own origin (in forwarded mode, the one the request was sent to). */
+  const appOriginOk = (req: IncomingMessage, origin: string): boolean => {
+    if (!opts.forwarded) return appOrigins.includes(origin);
+    const t = forwardedTarget(req.headers.host);
+    return !!t && !t.content && origin === `http://127.0.0.1:${t.port}`;
+  };
   const app = createServer(async (req, res) => {
     try {
       const access = gate(req);
       if (!access.ok) return send(res, 403, access.reason);
       // Pages opened over the tailnet frame exhibits from the tailnet content origin.
-      const contentOrigin = access.remote ? tailnet()!.contentOrigin : localContentOrigin;
+      const contentOrigin = access.remote ? tailnet()!.contentOrigin : contentOriginFor(req);
       const url = new URL(req.url ?? '/', 'http://x');
       const p = url.pathname;
       if (req.method === 'POST') return await handlePost(req, res, p);
@@ -1315,7 +1361,7 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
           clients.delete(res);
           const i = workbenches.indexOf(res);
           if (i >= 0) workbenches.splice(i, 1);
-          if (!workbenches.length) {
+          if (!workbenches.length && !opts.forwarded) {
             savePanes((workbenchPanes = []));
             tellPanes();
             setCommentHost(workspace.home.root, false);
@@ -1347,7 +1393,7 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
       if (p === '/api/tailscale') return json(res, 200, { ...(share ? share.status() : { state: 'off', installed: false, wanted: false, unavailable: true }), remote: access.remote });
       const logo = p.match(/^\/__arteffect\/logos\/([a-z-]+)\.svg$/);
       if (logo && AGENT_LOGOS[logo[1]]) return send(res, 200, AGENT_LOGOS[logo[1]], { 'content-type': 'image/svg+xml', 'cache-control': 'max-age=86400' });
-      if (p === '/api/exhibits') return json(res, 200, { contentOrigin, me: userName(), repo: workspace.repo ? workspace.repoPath : null, ...(await library()) });
+      if (p === '/api/exhibits') return json(res, 200, { contentOrigin, me: userName(), repo: workspace.repo ? workspace.repoPath : null, ...(await library()), remote: access.remote ? [] : (remotes?.libraries() ?? []) });
       const src = p.match(/^\/api\/exhibits\/([a-z0-9-]+)\/source$/);
       if (src) {
         const snap = await workspace.storeFor(src[1]).read(src[1]);
@@ -1406,7 +1452,7 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
    */
   async function handlePost(req: IncomingMessage, res: ServerResponse, p: string) {
     const origin = req.headers.origin;
-    if (req.headers['x-arteffect'] !== '1' || !String(req.headers['content-type'] ?? '').startsWith('application/json') || (origin && !appOrigins.includes(origin) && origin !== tailnet()?.origin)) {
+    if (req.headers['x-arteffect'] !== '1' || !String(req.headers['content-type'] ?? '').startsWith('application/json') || (origin && !appOriginOk(req, origin) && origin !== tailnet()?.origin)) {
       return json(res, 403, { error: 'Forbidden' });
     }
     let body: any;
@@ -1420,10 +1466,23 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
     if (p === '/api/workbench/panes') {
       const g = gate(req);
       if (!g.ok || g.remote) return json(res, 403, { error: 'Forbidden' });
-      const panes = readPanes(body);
+      // Shells on SSH hosts (M5) come with that host's process ids: they go to that host's
+      // viewer for its routing (D77), and count here without them.
+      const { local, byHost } = splitPanes(body);
+      const panes = readPanes(Array.isArray(body?.panes) ? { panes: local } : body);
       if (!panes) return json(res, 400, { error: 'panes is required' });
       workbenchPanes = panes;
-      savePanes(panes); // for comment routing in agents' own processes (D43)
+      if (opts.forwarded && Array.isArray(body.panes)) {
+        shellRepos = [...new Set((body.panes as { repo?: unknown }[]).map((x) => x?.repo).filter((r): r is string => typeof r === 'string' && r.startsWith('/')))];
+        void addShellRepos().catch(() => null);
+      }
+      // For comment routing in agents' own processes (D43). A forwarded viewer keeps the
+      // other computer's report in a file of its own (D77).
+      savePanes(panes, undefined, opts.forwarded ? remoteReportFile() : undefined);
+      if (remotes) {
+        if ('remotes' in body) remotes.set(readRemoteRefs(body.remotes));
+        remotes.setPanes(new Map([...byHost].map(([h, list]) => [h, readPanes({ panes: list }) ?? []])));
+      }
       tellPanes();
       return json(res, 200, { ok: true });
     }
@@ -2020,6 +2079,8 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
   if (live) await refreshRepos().catch(() => null);
   // Repos gain exhibits (and new repos appear) while the viewer runs.
   const rescan = live ? setInterval(() => void refreshRepos().catch(() => null), 5 * 60_000) : undefined;
+  // Forwarded: repos an agent here just made a first exhibit in (noted) or the other computer's shells are in.
+  const quickRepos = live && opts.forwarded ? setInterval(() => void addShellRepos().catch(() => null), 5000) : undefined;
   // Hand-overs and "working" heartbeats live outside the exhibits; a change refreshes the open one.
   const signals = live ? ['delivered.json', 'activity.json'].map((f) => join(workspace.home.root, f)) : [];
   for (const f of signals) {
@@ -2084,11 +2145,22 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
       server.once('error', reject);
       server.listen(port, host, () => resolve((server.address() as AddressInfo).port));
     });
-  const appPort = await listen(app, opts.port ?? 4400);
-  const contentPort = await listen(content, opts.contentPort ?? (opts.port === 0 ? 0 : appPort + 1));
-  localContentOrigin = `http://${host}:${contentPort}`;
+  // Forwarded (remote exhibits, D75): one port, the app and the content told apart by Host.
+  const front = opts.forwarded
+    ? createServer((req, res) => {
+        const t = forwardedTarget(req.headers.host);
+        if (!t) {
+          req.resume();
+          return send(res, 421, 'This viewer answers only at 127.0.0.1 and localhost.');
+        }
+        (t.content ? content : app).emit('request', req, res);
+      })
+    : undefined;
+  const appPort = await listen(front ?? app, opts.port ?? 4400);
+  const contentPort = front ? appPort : await listen(content, opts.contentPort ?? (opts.port === 0 ? 0 : appPort + 1));
+  localContentOrigin = front ? `http://localhost:${appPort}` : `http://${host}:${contentPort}`;
   appOrigins = [`http://${host}:${appPort}`, `http://localhost:${appPort}`, `http://127.0.0.1:${appPort}`];
-  if (opts.tailscale ?? opts.live !== false) {
+  if (!opts.forwarded && (opts.tailscale ?? opts.live !== false)) {
     const t = opts.tailscale ?? {};
     share = new TailnetShare({ app: appPort, content: contentPort }, () => [...(t.allow ?? []), ...(readConfig().tailscale?.allow ?? [])], t.deps);
     if (t.share || readConfig().tailscale?.enabled) await share.set(true);
@@ -2105,14 +2177,17 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
       clearInterval(heartbeat);
       clearInterval(presencePoll);
       if (commentPoll) clearInterval(commentPoll);
+      remotes?.close();
+      if (opts.forwarded) savePanes([], undefined, remoteReportFile());
       setCommentHost(workspace.home.root, false);
       watcher?.stop();
       clearInterval(rescan);
+      clearInterval(quickRepos);
       clearTimeout(timer);
       for (const w of watchers) w.close();
       for (const f of [...refs, ...signals]) unwatchFile(f);
       for (const c of clients) c.end();
-      await Promise.all([app, content].map((s) => new Promise((r) => s.close(r))));
+      await Promise.all((front ? [front] : [app, content]).map((s) => new Promise((r) => s.close(r))));
     },
   };
 }
