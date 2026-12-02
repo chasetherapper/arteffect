@@ -445,7 +445,7 @@ async function nxCreate() {
   nxPaintComposer();
   let out;
   try {
-    out = await post('/api/new', { prompt: d.prompt.trim(), kind: nxKind(d), folder: d.folder, agent: d.agent });
+    out = await post('/api/new', { prompt: d.prompt.trim(), kind: nxKind(d), folder: d.folder, agent: d.agent, inApp: WORKBENCH });
   } catch (e) {
     d.busy = false; d.err = e.message; if (!$('#nxroot')) toast(d.err); return nxPaintComposer();
   }
@@ -458,7 +458,8 @@ async function nxCreate() {
     return;
   }
   nxClose();
-  toast('Started ' + nxAgentName(d.agent) + ' in a new terminal window');
+  if (out.inApp) launchInApp(out);
+  else toast('Started ' + nxAgentName(d.agent) + ' in a new terminal window');
   NX.draft = null;
   nxTake(out.requests || []);
   // Show the new row where it lives, and open it.

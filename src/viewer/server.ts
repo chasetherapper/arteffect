@@ -1408,12 +1408,12 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
       const kind = typeof body.kind === 'string' && (st.kinds as string[]).includes(body.kind) ? (body.kind as NewKind) : undefined;
       const folder = place.path || homedir();
       const r = { key: newRequestKey(), prompt, ...(kind ? { kind } : {}), folder, store: place.path ? ('repo' as const) : ('home' as const), agent: pick.agent, startedAt: new Date().toISOString() };
-      const out = await reconnect({ agent: pick.agent, folder, profile: expectedProfile(pick.agent, folder) }, requestPrompt(r, cliCommand()), { fresh: true });
+      const out = await reconnect({ agent: pick.agent, folder, profile: expectedProfile(pick.agent, folder) }, requestPrompt(r, cliCommand()), { fresh: true, inApp: body.inApp === true });
       if (!out.ok) return json(res, out.command ? 200 : 400, { ...out, request: null });
       saveRequest(workspace.home.root, r);
       requestsChanged();
       schedule();
-      return json(res, 200, { ok: true, key: r.key, requests: (await newExhibitState()).requests });
+      return json(res, 200, { ...out, ok: true, key: r.key, requests: (await newExhibitState()).requests });
     }
     const nr = p.match(/^\/api\/new\/(r_[0-9a-f]{12})\/(seen|dismiss)$/);
     if (nr) {
