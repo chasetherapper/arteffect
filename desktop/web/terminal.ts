@@ -210,7 +210,8 @@ const runKey = (e: KeyLike) => {
 };
 const exhibitHooks = { focus: hooks.focus, title: hooks.title, key: runKey, close: (p: ExhibitPane) => closePane(p, false) };
 
-// The view on screen; main() fills it before anything else uses it.
+// The view on screen; main() fills it before anything else uses it. Both are null while
+// nothing is on screen: the empty state (no shells, no exhibit panes, D88).
 const L: Layout = { root: null!, active: null!, zoomed: false, exhibitsHidden: false };
 /** The split views, on screen or not. The one on screen is kept in step with L by commit(). */
 let splits: SplitView[] = [];
@@ -236,7 +237,7 @@ let sidebarSaid = '';
 function tellSidebar() {
   clearTimeout(sidebarTimer);
   sidebarTimer = window.setTimeout(() => {
-    if (!sidebarOrigin || !sidebar.contentWindow || !L.root) return;
+    if (!sidebarOrigin || !sidebar.contentWindow) return;
     commit();
     const items = live.map((l) => {
       const p = terms().find((x) => x.pane === l.pane);
@@ -245,7 +246,7 @@ function tellSidebar() {
     const members = (s: SplitView) =>
       leaves(s.root).map((x, i) => ({ ...(typeof x === 'number' ? { term: x } : { exhibit: x.exhibit }), active: s.id === cur ? onScreen()[i] === L.active : i === s.active }));
     const views = splits.map((s) => ({ id: s.id, members: members(s), current: s.id === cur, dir: s.root.kind === 'split' ? s.root.dir : 'row' }));
-    const a = toSaved(L.active);
+    const a = L.active ? toSaved(L.active) : null;
     const alone = cur === null && a !== null ? keyOf(a) : null;
     // The keys for the + menu's items, as bound now (settings can change them).
     const k = boundKeys();
@@ -524,7 +525,7 @@ function acceptDrops() {
 /** End a shell, on screen or in a split view that isn't (the sidebar's "End shell"). */
 async function endShell(pane: number) {
   const on = allTerms().find((p) => p.pane === pane);
-  if (on) return closePane(on, true, true);
+  if (on) return closePane(on, true);
   try {
     await invoke('term_kill', { pane });
   } catch (e) {
@@ -557,7 +558,7 @@ const terms = () => onScreen().filter((p): p is Pane => p.kind === 'term');
 const exhibits = () => onScreen().filter((p): p is ExhibitPane => p.kind === 'exhibit');
 /** The part of the layout on screen: without the exhibit panes while they're hidden. */
 const shownTree = () => (L.exhibitsHidden ? mapLeaves(L.root, (p) => (p.kind === 'exhibit' ? null : p)) : L.root) ?? L.root;
-const shown = () => leaves(shownTree());
+const shown = () => (L.root ? leaves(shownTree()) : []);
 /** The terminal to act on: the active pane, or the one last used. */
 const termNow = () => (L.active?.kind === 'term' ? L.active : lastTerm && terms().includes(lastTerm) ? lastTerm : terms()[0]);
 
@@ -568,11 +569,67 @@ const slotWatch = new ResizeObserver(() => layout());
 function render() {
   slots.clear();
   slotWatch.disconnect();
-  treeEl.replaceChildren(build(L.zoomed ? leaf(L.active) : shownTree()));
+  treeEl.replaceChildren(L.root ? build(L.zoomed ? leaf(L.active) : shownTree()) : emptyState());
   for (const slot of slots.keys()) slotWatch.observe(slot);
   layout();
   markActive();
   tellSidebar();
+}
+
+/** Short for a key as menus show it: ⌘T on macOS, Ctrl+Shift+T elsewhere. */
+function keyLabel(k: string) {
+  const parts = k.toLowerCase().split('+').map((x) => x.trim()).filter(Boolean);
+  const key = parts.pop() ?? '';
+  const name = key.length === 1 ? key.toUpperCase() : key.charAt(0).toUpperCase() + key.slice(1);
+  if (!navigator.userAgent.includes('Mac')) return [...parts.map((p) => p.charAt(0).toUpperCase() + p.slice(1)), name].join('+');
+  const sym: Record<string, string> = { ctrl: '⌃', alt: '⌥', option: '⌥', shift: '⇧', cmd: '⌘', meta: '⌘', super: '⌘' };
+  return Object.keys(sym).filter((p) => parts.includes(p)).map((p) => sym[p]).join('') + name;
+}
+
+/** What the pane area shows with nothing on screen (D88): the last shell ended and no exhibit
+ * pane was left. The window and the sidebar stay; only its close button, Cmd+Q or the tray quit. */
+function emptyState(): HTMLElement {
+  const box = document.createElement('div');
+  box.className = 'empty';
+  const k = boundKeys().newTab;
+  box.innerHTML = '<div class="inner"><p class="title">No shells open</p><button class="new" type="button"><span>New terminal</span><span class="k"></span></button></div>';
+  const inner = box.firstElementChild!;
+  const nb = box.querySelector<HTMLButtonElement>('.new')!;
+  nb.querySelector('.k')!.textContent = k ? keyLabel(k) : '';
+  nb.onclick = () => newTerminal();
+  if (configHosts.length) {
+    const head = document.createElement('p');
+    head.className = 'head';
+    head.textContent = 'Shell on another machine';
+    const list = document.createElement('div');
+    list.className = 'hosts';
+    for (const h of configHosts) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = h.alias;
+      b.title = `${h.label} (from ~/.ssh/config)`;
+      b.onclick = () => {
+        void watchHost(h.alias);
+        newTerminal(undefined, undefined, h.alias);
+      };
+      list.append(b);
+    }
+    inner.append(head, list);
+  }
+  return box;
+}
+
+/** Nothing left to show: the empty state, the window stays (D88). */
+function showEmpty() {
+  L.root = null!;
+  L.active = null!;
+  L.zoomed = false;
+  L.exhibitsHidden = false;
+  cur = null;
+  render();
+  treeEl.querySelector<HTMLButtonElement>('.empty .new')?.focus();
+  save();
+  void refreshLive();
 }
 
 /** Lay each pane on screen over its slot; the rest (warm, or hidden exhibits) stay where
@@ -963,6 +1020,7 @@ function makeRoom(keep: Leaf) {
 }
 
 function place(p: Leaf, dir: Dir, before: boolean, ratio = 0.5) {
+  if (!L.root) return showAlone(p); // nothing on screen to go beside (D88)
   makeRoom(L.active);
   L.root = splitAt(L.root, L.active, dir, p, before, ratio);
   L.active = p;
@@ -1073,9 +1131,9 @@ function openExhibit(id: string, notify = false) {
 }
 
 /** Take `p` off screen; `kill` ends its shell (on purpose), otherwise it exited, is gone, or
- * just leaves this view (its shell keeps running, alone in the sidebar). `stay` keeps the
- * window open when it was the last shell (ended from the sidebar, a fresh one opens). */
-function closePane(p: Leaf, kill: boolean, stay = false) {
+ * just leaves this view (its shell keeps running, alone in the sidebar). Nothing here ever
+ * closes the window (D88). */
+function closePane(p: Leaf, kill: boolean) {
   if (!onScreen().includes(p)) {
     // A warm one (its shell ended, or was ended from the sidebar).
     drop(p, kill);
@@ -1087,29 +1145,32 @@ function closePane(p: Leaf, kill: boolean, stay = false) {
   else park(p);
   const exited = p.kind === 'term' && p.exited;
   if (!rest) {
-    // The only pane: show another shell (one on the same machine first), or a new one; a
-    // shell on this computer ended with nothing else running closes the window. A remote
-    // one never does: the window gets a shell here instead (D63).
+    // The only pane: show another shell (one on the same machine first, D63), else the
+    // exhibit pane last shown, else the empty state. The window stays either way (D88).
     const host = p.kind === 'term' ? paneHost(p) : null;
     const others = live.filter((l) => l.pane !== (p.kind === 'term' ? p.pane : -1));
     const other = others.find((l) => (l.host ?? null) === host) ?? others[0];
     L.root = null!;
+    L.active = null!;
     cur = null;
+    // A shell that's gone leaves its split views now, not at the next poll.
+    if (p.kind === 'term' && (exited || kill)) splits = splits.flatMap((s) => prune(s, (x) => x !== p.pane));
     if (other) {
       showTerminal(other.pane);
       if (exited) guardAfterExit(p as Pane);
       return;
     }
-    if (host) return newLocalTerminal();
-    if (p.kind === 'exhibit' || stay) return newTerminal();
-    save();
-    void invoke('term_close_window');
-    return;
+    const ex = [...warm].reverse().find((x): x is ExhibitPane => x.kind === 'exhibit' && x !== p && !!x.exhibit);
+    if (ex?.exhibit) return openExhibit(ex.exhibit);
+    const view = splits[0];
+    if (view) return showSplit(view.id);
+    return showEmpty();
   }
   L.root = rest;
   if (L.active === p) L.active = leaves(rest)[0];
   L.zoomed = false;
-  if (L.exhibitsHidden && !exhibits().length) L.exhibitsHidden = false;
+  // Hidden exhibit panes come back when no shell is left beside them.
+  if (L.exhibitsHidden && (!exhibits().length || !terms().length)) L.exhibitsHidden = false;
   render();
   L.active.focus();
   if (exited) guardAfterExit(p as Pane);
@@ -1132,17 +1193,18 @@ function guardAfterExit(gone: Pane) {
   now.guardEof(was && was !== is ? `The shell on ${was} ended. This is ${here}.` : 'That shell ended. This is another one.');
 }
 
-/** A new shell on this computer, in the home folder (not beside the pane that was on screen). */
-function newLocalTerminal() {
-  const p = new Pane(hooks, fontSize);
-  showAlone(p, () => openPane(p));
-}
-
 function rects(): Map<Leaf, Rect> {
   return new Map(shown().map((p) => [p, p.el.getBoundingClientRect()]));
 }
 
 function run(a: Action) {
+  // Nothing on screen (D88): what acts on a pane has nothing to act on; a split or an
+  // exhibit pane beside it starts alone instead.
+  if (!L.active) {
+    if (a.do === 'split') return newTerminal();
+    if (a.do === 'exhibit' || a.do === 'toggleExhibits') return showAlone(new ExhibitPane(exhibitHooks, null));
+    if (['closePane', 'focus', 'cyclePane', 'maximize', 'copy', 'paste', 'find', 'prompt', 'findAgain'].includes(a.do)) return;
+  }
   switch (a.do) {
     case 'newTab':
       return newTerminal();
@@ -1244,13 +1306,13 @@ function toSaved(p: Leaf): SavedLeaf | null {
 }
 
 function save() {
-  if (!L.root) return;
   commit();
   const ix = cur === null ? -1 : splits.findIndex((s) => s.id === cur);
   const out: Saved = {
     v: 2,
     splits: splits.map(({ root, active, exhibitsHidden }) => ({ root, active, ...(exhibitsHidden ? { exhibitsHidden } : {}) })),
-    current: ix >= 0 ? { split: ix } : { alone: toSaved(L.active) },
+    // Nothing on screen (the empty state): no current, so the next start shows a shell.
+    ...(ix >= 0 ? { current: { split: ix } } : L.active ? { current: { alone: toSaved(L.active) } } : {}),
   };
   try {
     localStorage.setItem(layoutKey, JSON.stringify(out));

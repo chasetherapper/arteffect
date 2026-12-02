@@ -119,6 +119,7 @@ export class Pane {
   private prompts: { marker: IMarker; exit?: number; mark?: IDecoration }[] = [];
   private readonly chan = new Channel<ArrayBuffer>();
   private fitTimer = 0;
+  private sizeWatch: ResizeObserver;
   private opened = false;
   private markOpen!: () => void;
   /** Resolves once the pane is attached and taking input. */
@@ -229,12 +230,13 @@ export class Pane {
     // Layout changes (window, divider drags, tab switches) refit, debounced (ARCH §4).
     // Shrinking refits at once: waiting would leave the last row or column cut off for as
     // long as the drag goes on. Growing waits for the drag to pause.
-    new ResizeObserver(() => {
+    this.sizeWatch = new ResizeObserver(() => {
       clearTimeout(this.fitTimer);
       const d = this.proposed();
       if (d && (d.rows < this.term.rows || d.cols < this.term.cols)) this.refit();
       else this.fitTimer = window.setTimeout(() => this.refit(), 30);
-    }).observe(this.el);
+    });
+    this.sizeWatch.observe(this.el);
 
     this.chan.onmessage = (buf) => this.message(buf);
   }
@@ -666,6 +668,9 @@ export class Pane {
   close(kill: boolean) {
     this.closed = true;
     invoke('term_close', { view: this.view, kill }).catch(() => {});
+    // Its element leaving the page fires the observer once more, on a disposed terminal.
+    this.sizeWatch.disconnect();
+    clearTimeout(this.fitTimer);
     this.term.dispose();
     this.el.remove();
   }

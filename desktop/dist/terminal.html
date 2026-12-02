@@ -60,6 +60,16 @@
   .pane.drop-target::before { content: ''; position: absolute; inset: 0; box-shadow: inset 0 0 0 2px var(--accent); pointer-events: none; z-index: 2; }
   .pane.active::after { content: ''; position: absolute; inset: 0; border-top: 2px solid var(--accent); pointer-events: none; opacity: .7; }
   .exhibit-pane iframe { flex: 1; border: 0; width: 100%; min-width: 0; background: var(--bg); }
+  /* Nothing on screen (D88): the last shell ended; the window stays. */
+  .empty { flex: 1; display: grid; place-items: center; min-width: 0; padding: 16px; background: var(--bg); color: var(--fg); font: 13px ui-sans-serif, system-ui, sans-serif; }
+  .empty .inner { display: flex; flex-direction: column; align-items: center; gap: 10px; max-width: 100%; text-align: center; }
+  .empty .title { margin: 0 0 4px; color: var(--muted); font-size: 14px; }
+  .empty .head { margin: 10px 0 0; color: var(--muted); font-size: 12px; }
+  .empty button { display: inline-flex; align-items: center; gap: 12px; max-width: 100%; padding: 6px 14px; border: 1px solid var(--line); border-radius: 6px; background: var(--bar); color: var(--fg); font: inherit; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .empty button:hover, .empty button:focus-visible { border-color: var(--accent); outline: none; }
+  .empty .k { color: var(--muted); font-size: 12px; }
+  .empty .k:empty { display: none; }
+  .empty .hosts { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; max-width: 420px; }
   .pane-msg { position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted); padding: 16px; text-align: center; line-height: 1.5; }
   .pane-msg.error { color: #d0584f; }
   .pane-msg[hidden] { display: none; }
