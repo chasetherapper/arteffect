@@ -2059,7 +2059,16 @@ function paintSide(items, list) {
   // A host whose exhibits can't be shown (no arteffect there, too old a Node...) says why, once, atop its first group (D76).
   for (const mc of state.machines) {
     const v = mc.viewer;
-    const g = v && v.state === 'failed' && gs.find((x) => parseMachineKey(x.key)?.alias === mc.alias);
+    const top = v && gs.find((x) => parseMachineKey(x.key)?.alias === mc.alias);
+    // Starting, or running with nothing to list yet: say so, so an install or Retry is seen to
+    // have taken (the user's "maybe I need to reconnect", D90).
+    if (top && v.state === 'starting') { top.note = '<li class="side-empty side-note">' + esc('Starting arteffect on ' + mc.alias + '…') + '</li>'; continue; }
+    const lib = (state.remote || []).find((r) => r.alias === mc.alias);
+    if (top && v.state === 'ready' && lib && lib.state === 'ok' && !(lib.exhibits || []).length) {
+      top.note = '<li class="side-empty side-note">' + esc('No exhibits on ' + mc.alias + ' yet.' + (parseMachineKey(top.key).repo ? ' New exhibit in this group’s + menu makes one there.' : '')) + '</li>';
+      continue;
+    }
+    const g = v && v.state === 'failed' && top;
     if (!g) continue;
     // The first sentence; what's needed and how to get it under a fold; Install / Update arteffect there when the app can (D84).
     const text = v.error || 'its viewer isn’t running';
