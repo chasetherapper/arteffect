@@ -102,6 +102,9 @@ struct Host {
     progress: Option<f32>,
     panes: Vec<PaneInfo>,
     agents: HashMap<u64, (Option<CLIAgent>, AgentSessionState)>,
+    /// The git repo each shell folder is in over there (None: in none), asked of the host's
+    /// daemon (RepoRoot, as tty7's remote workspaces do), so its shells group by repo (D31, D64).
+    repos: HashMap<std::path::PathBuf, Option<String>>,
     /// Bumped to make the poller try again now.
     kick: u64,
     stop: bool,
@@ -195,7 +198,7 @@ pub fn connect(alias: &str) -> Result<(), String> {
     }
     hosts.insert(
         alias.to_string(),
-        Host { label: label(&spec), link: Link::Connecting, error: None, progress: None, panes: Vec::new(), agents: HashMap::new(), kick: 0, stop: false },
+        Host { label: label(&spec), link: Link::Connecting, error: None, progress: None, panes: Vec::new(), agents: HashMap::new(), repos: HashMap::new(), kick: 0, stop: false },
     );
     let alias = alias.to_string();
     std::thread::Builder::new().name(format!("remote-{alias}")).spawn(move || poll(alias)).map_err(|e| e.to_string())?;
@@ -225,6 +228,7 @@ const RETRIES: u32 = 5;
 fn poll(alias: String) {
     let mut failures = 0u32;
     let mut seen_kick = 0;
+    let mut polls = 0u64;
     loop {
         let (stop, kick) = match remotes().hosts.lock().unwrap().get(&alias) {
             Some(h) => (h.stop, h.kick),
@@ -239,7 +243,26 @@ fn poll(alias: String) {
             failures = 0;
         }
         let result = client(&alias).and_then(|c| c.list().map_err(|e| e.to_string()));
-        let agents = if result.is_ok() { agent_states(&alias).unwrap_or_default() } else { HashMap::new() };
+        // Folders not asked about yet (or not for a while: a folder can become a repo).
+        polls += 1;
+        let known = match remotes().hosts.lock().unwrap().get_mut(&alias) {
+            Some(h) if polls % REPO_REFRESH == 0 => {
+                h.repos.clear();
+                HashMap::new()
+            }
+            Some(h) => h.repos.clone(),
+            None => return,
+        };
+        let ask: Vec<std::path::PathBuf> = match &result {
+            Ok(panes) => {
+                let mut v: Vec<_> = panes.iter().filter(|p| p.alive && p.owner.as_deref() == Some(crate::terminal::OWNER)).filter_map(|p| p.cwd.clone()).filter(|d| !known.contains_key(d)).collect();
+                v.sort();
+                v.dedup();
+                v
+            }
+            Err(_) => Vec::new(),
+        };
+        let (agents, repos) = if result.is_ok() { host_info(&alias, &ask).unwrap_or_default() } else { Default::default() };
         {
             let mut hosts = remotes().hosts.lock().unwrap();
             let Some(h) = hosts.get_mut(&alias) else { return };
@@ -250,6 +273,7 @@ fn poll(alias: String) {
                     h.error = None;
                     h.panes = panes.into_iter().filter(|p| p.alive && p.owner.as_deref() == Some(crate::terminal::OWNER)).collect();
                     h.agents = agents;
+                    h.repos.extend(repos);
                 }
                 Err(e) => {
                     failures += 1;
@@ -277,16 +301,34 @@ fn poll(alias: String) {
     }
 }
 
-fn agent_states(alias: &str) -> Result<HashMap<u64, (Option<CLIAgent>, AgentSessionState)>, String> {
+/// Polls between fresh looks at which repo each shell folder is in (about a minute).
+const REPO_REFRESH: u64 = 30;
+
+/// One control link to the host's daemon: its agents' states, and the repo each of `cwds` is
+/// in (None: in none). A folder the host can't answer for is left out, to be asked again.
+type AgentMap = HashMap<u64, (Option<CLIAgent>, AgentSessionState)>;
+fn host_info(alias: &str, cwds: &[std::path::PathBuf]) -> Result<(AgentMap, HashMap<std::path::PathBuf, Option<String>>), String> {
     arteffect_session::remote::daemon_serves_remote()?;
     let hello = ControlHello::host_rpc(tty7_core::daemon::protocol::process_instance(), "arteffect workbench");
     let c = ControlClient::routed(target(alias)?, &hello).map_err(|e| e.to_string())?;
     let reply = c.request(ControlRequest::AgentStates);
-    c.close();
-    match reply.map_err(|e| e.to_string())? {
-        ReplyOk::AgentStates(states) => Ok(states.into_iter().map(|s| (s.pane_id, (s.agent, s.state))).collect()),
-        other => Err(format!("unexpected reply {other:?}")),
+    let mut repos = HashMap::new();
+    for d in cwds {
+        if let Ok(ReplyOk::OptPath(root)) = c.request(ControlRequest::RepoRoot { path: d.to_string_lossy().into_owned() }) {
+            repos.insert(d.clone(), root);
+        }
     }
+    c.close();
+    let agents = match reply.map_err(|e| e.to_string())? {
+        ReplyOk::AgentStates(states) => states.into_iter().map(|s| (s.pane_id, (s.agent, s.state))).collect(),
+        other => return Err(format!("unexpected reply {other:?}")),
+    };
+    Ok((agents, repos))
+}
+
+/// The repo a host's shell is in over there, if the poller knows it.
+fn repo_of(h: &Host, p: &PaneInfo) -> Option<String> {
+    p.cwd.as_ref().and_then(|d| h.repos.get(d).cloned().flatten())
 }
 
 /// Every watched host's state, for the page: its machine header, strips and install asks.
@@ -335,7 +377,7 @@ pub fn panes_json(agent_json: impl Fn(CLIAgent) -> serde_json::Value, status_jso
                 "host": alias,
                 "title": p.osc_title.clone().filter(|t| !t.is_empty()).unwrap_or_else(|| p.title.clone()),
                 "cwd": p.cwd,
-                "repo": null,
+                "repo": repo_of(h, p),
                 "agent": st.and_then(|(a, _)| a.map(&agent_json)),
                 "pids": [],
                 "status": st.map(|(_, s)| status_json(s)),
@@ -350,15 +392,23 @@ pub fn cached_pane(alias: &str, pane: u64) -> Option<PaneInfo> {
     remotes().hosts.lock().unwrap().get(alias)?.panes.iter().find(|p| p.pane_id == pane).cloned()
 }
 
+/// Where a host's shell is, for a notification: `repo@host` in a repo there, else the host.
+fn place(alias: &str, h: &Host, p: &PaneInfo) -> String {
+    match repo_of(h, p).as_deref().and_then(|r| r.rsplit('/').find(|s| !s.is_empty())) {
+        Some(name) => format!("{name}@{alias}"),
+        None => alias.to_string(),
+    }
+}
+
 /// The agents on watched hosts that need the person or finished, as status.rs's notifier
-/// reads local ones: (page id, host alias, title, agent, state).
+/// reads local ones: (page id, where, title, agent, state).
 pub fn agent_rows() -> Vec<(u64, String, String, Option<CLIAgent>, AgentSessionState)> {
     let hosts = remotes().hosts.lock().unwrap();
     let mut out = Vec::new();
     for (alias, h) in hosts.iter().filter(|(_, h)| !h.stop) {
         for p in &h.panes {
             if let Some((a, s)) = h.agents.get(&p.pane_id) {
-                out.push((page_id(alias, p.pane_id), alias.clone(), p.osc_title.clone().filter(|t| !t.is_empty()).unwrap_or_else(|| p.title.clone()), *a, s.clone()));
+                out.push((page_id(alias, p.pane_id), place(alias, h, p), p.osc_title.clone().filter(|t| !t.is_empty()).unwrap_or_else(|| p.title.clone()), *a, s.clone()));
             }
         }
     }
@@ -377,6 +427,19 @@ mod tests {
         assert_eq!(split(id), Some((slot("work"), 7)));
         assert_ne!(slot("work"), slot("liszt"));
         assert!((1..=SLOTS).contains(&slot("")));
+    }
+
+    #[test]
+    fn a_shell_in_a_repo_over_there_is_placed_as_repo_at_host() {
+        let mut h = Host { label: String::new(), link: Link::Connected, error: None, progress: None, panes: Vec::new(), agents: HashMap::new(), repos: HashMap::new(), kick: 0, stop: false };
+        h.repos.insert("/home/joey/src/arteffect/web".into(), Some("/home/joey/src/arteffect".into()));
+        h.repos.insert("/home/joey".into(), None);
+        let pane = |cwd: Option<&str>| PaneInfo { pane_id: 1, cwd: cwd.map(Into::into), title: String::new(), osc_title: None, alive: true, owner: None };
+        assert_eq!(repo_of(&h, &pane(Some("/home/joey/src/arteffect/web"))).as_deref(), Some("/home/joey/src/arteffect"));
+        assert_eq!(place("work", &h, &pane(Some("/home/joey/src/arteffect/web"))), "arteffect@work");
+        assert_eq!(place("work", &h, &pane(Some("/home/joey"))), "work");
+        assert_eq!(place("work", &h, &pane(Some("/tmp"))), "work", "not asked yet");
+        assert_eq!(place("work", &h, &pane(None)), "work");
     }
 
     #[test]

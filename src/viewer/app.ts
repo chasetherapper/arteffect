@@ -1875,9 +1875,20 @@ const TERM_ICON = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" s
 const termBy = (pane) => state.terms.find((t) => t.pane === pane);
 const exBy = (id) => state.exhibits.find((a) => a.id === id);
 const memberKey = (m) => (m.term != null ? 't' + m.term : m.exhibit ? 'e' + m.exhibit : null);
-/** SSH hosts (M5): a machine's group is keyed 'ssh:<alias>'. */
+/** SSH hosts (M5): a machine's shells group under 'ssh:<alias>', and those in a git repo over
+ * there under 'ssh:<alias>:<the repo's path there>', shown as repo@alias (D64). */
 const MACHINE = 'ssh:';
-const machineOf = (key) => state.machines.find((x) => MACHINE + x.alias === key) || null;
+const machineKey = (alias, repo) => MACHINE + alias + (repo ? ':' + repo : '');
+function parseMachineKey(key) {
+  if (!String(key || '').startsWith(MACHINE)) return null;
+  const rest = key.slice(MACHINE.length);
+  const i = rest.indexOf(':');
+  return i < 0 ? { alias: rest, repo: null } : { alias: rest.slice(0, i), repo: rest.slice(i + 1) };
+}
+const baseName = (path) => String(path).split('/').filter(Boolean).pop() || String(path);
+/** A machine group's label: repo@alias, or the alias for shells outside any repo. */
+const machineLabel = (k) => (k.repo ? baseName(k.repo) + '@' + k.alias : k.alias);
+const machineOf = (key) => { const k = parseMachineKey(key); return k ? state.machines.find((x) => x.alias === k.alias) || null : null; };
 /** A machine's link as words: connected, connecting, reconnecting n, disconnected. */
 function machineLink(mc) {
   const l = mc && mc.link ? mc.link : { state: 'connecting' };
@@ -1930,7 +1941,7 @@ function queueHtml() {
   const waiting = state.terms.filter((t) => t.agent && t.status && t.status.state === 'waiting').sort((a, b) => at(a) - at(b));
   const done = state.terms.filter((t) => t.agent && t.status && t.status.state === 'done' && t.status.unseen).sort((a, b) => at(a) - at(b));
   if (!waiting.length && !done.length) return '';
-  const where = (t) => { const r = t.host ? String(t.host) : t.repo ? String(t.repo).split('/').filter(Boolean).pop() : ''; return [t.agent.name, r].filter(Boolean).join(' · '); };
+  const where = (t) => { const r = t.host ? machineLabel({ alias: String(t.host), repo: t.repo }) : t.repo ? baseName(t.repo) : ''; return [t.agent.name, r].filter(Boolean).join(' · '); };
   const qrow = (t) => {
     const s = termStatus(t);
     const need = t.status.state === 'waiting';
@@ -1973,14 +1984,15 @@ function paintSide(items, list) {
   const termHit = (t) => !q || (t.title + ' ' + (t.cwd || '')).toLowerCase().includes(q);
   const known = new Set(state.repos.map((r) => r.path));
   const exKey = (a) => { const r = a && repoOf(a); return r && known.has(r) ? r : ''; };
-  const termKey = (t) => (t && t.host ? MACHINE + t.host : (t && t.repo) || '');
-  // Every group: the library's repos, any repo only a shell is in, each watched SSH host
-  // (its shells, under the machine's name; M5), and '' (not in a repo).
+  const termKey = (t) => (t && t.host ? machineKey(t.host, t.repo) : (t && t.repo) || '');
+  // Every group: the library's repos, any repo only a shell is in, each watched SSH host's
+  // repos and its shells outside them (M5, D64), and '' (not in a repo).
   const by = new Map();
   const grp = (key) => {
-    if (!by.has(key) && key.startsWith(MACHINE)) {
+    const mk = !by.has(key) && parseMachineKey(key);
+    if (mk) {
       const mc = machineOf(key);
-      by.set(key, { key, repo: null, items: [], lead: [], machine: mc, name: key.slice(MACHINE.length), tip: (mc ? mc.label + ' · ' : '') + machineLink(mc).text });
+      by.set(key, { key, repo: null, items: [], lead: [], machine: mc, name: machineLabel(mk), tip: (mk.repo ? mk.repo + ' on ' : '') + (mc ? mc.label + ' · ' : '') + machineLink(mc).text });
     }
     if (!by.has(key)) {
       const repo = state.repos.find((r) => r.path === key) || (key ? { path: key, name: key.split('/').filter(Boolean).pop() || key, display: key } : null);
@@ -1989,7 +2001,6 @@ function paintSide(items, list) {
     return by.get(key);
   };
   for (const r of state.repos) grp(r.path);
-  for (const mc of state.machines) grp(MACHINE + mc.alias);
   // Pinned rows of any kind (exhibits, shells, split views) leave their group for Pinned.
   const pinnedIds = new Set(prefs.pinned);
   const pinRows = [];
@@ -2008,6 +2019,8 @@ function paintSide(items, list) {
     if (pinnedIds.has(r.id)) pinRows.push(r);
     else grp(termKey(t)).lead.push(r);
   }
+  // A watched machine with no shells yet (connecting, or its first shell starting) still shows.
+  for (const mc of state.machines) if (![...by.keys()].some((k) => parseMachineKey(k)?.alias === mc.alias)) grp(machineKey(mc.alias));
   const free = items.filter((a) => !inSplit.has('e' + a.id));
   for (const a of free) if (pinnedIds.has(a.id) && inScope(a)) pinRows.push({ id: a.id, a });
   const pins = arrange(pinRows, prefs.pinned);
@@ -6502,7 +6515,8 @@ async function openPlus(anchor = $('[data-wnew]'), at = null) {
   const m = document.createElement('div');
   m.className = 'menu pmenu';
   m.setAttribute('role', 'menu');
-  const host = where && String(where.path || '').startsWith(MACHINE) ? where.path.slice(MACHINE.length) : null;
+  const mk = where && parseMachineKey(where.path);
+  const host = mk ? mk.alias : null;
   // Shells on SSH hosts from ~/.ssh/config (M5); a machine's own + opens shells there.
   const remote = () => host
     ? '<div class="sepl" role="separator"></div>' +
@@ -6514,7 +6528,7 @@ async function openPlus(anchor = $('[data-wnew]'), at = null) {
   const paint = () => {
     const ags = plusAgents || [];
     if (host) {
-      m.innerHTML = '<button role="menuitem" data-pnew="term">' + TERM_ICON + '<span>New terminal on ' + esc(host) + '</span></button>' + remote();
+      m.innerHTML = '<button role="menuitem" data-pnew="term">' + TERM_ICON + '<span>' + (mk.repo ? 'New terminal in ' + esc(machineLabel(mk)) : 'New terminal on ' + esc(host)) + '</span></button>' + remote();
       return;
     }
     m.innerHTML =
@@ -6542,7 +6556,7 @@ async function openPlus(anchor = $('[data-wnew]'), at = null) {
   m.onclick = async (ev) => {
     const b = ev.target.closest('button');
     if (!b) return;
-    if (b.dataset.pnew === 'term') { closePlus(); toHost(host ? { type: 'newterm', cwd: null, host } : { type: 'newterm', cwd: where ? where.path : null }); return; }
+    if (b.dataset.pnew === 'term') { closePlus(); toHost(host ? { type: 'newterm', cwd: mk.repo, host } : { type: 'newterm', cwd: where ? where.path : null }); return; }
     if (b.dataset.phost) { closePlus(); toHost({ type: 'hostconnect', alias: b.dataset.phost }); toHost({ type: 'newterm', cwd: null, host: b.dataset.phost }); return; }
     if (b.dataset.phostRetry) { closePlus(); toHost({ type: 'hostconnect', alias: b.dataset.phostRetry }); return; }
     if (b.dataset.phostForget) { closePlus(); toHost({ type: 'hostforget', alias: b.dataset.phostForget }); return; }
