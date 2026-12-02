@@ -1,8 +1,9 @@
 name: Release desktop app
 # Builds the macOS desktop app (desktop/) and attaches it to a DRAFT GitHub Release.
 #
-# Cut a release: bump "version" in package.json, desktop/tauri.conf.json and
-# desktop/Cargo.toml to the same X.Y.Z, merge, then push the tag:
+# Cut a release: bump "version" in package.json, desktop/tauri.conf.json,
+# desktop/Cargo.toml and crates/session/Cargo.toml to the same X.Y.Z, merge, then push the tag
+# (session-release.yml attaches the remote session server to the same release):
 #   git tag vX.Y.Z && git push origin vX.Y.Z
 # Review the draft on the Releases page and press Publish. Nothing here publishes to npm
 # (that is publish.yml, run by hand).
