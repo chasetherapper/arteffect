@@ -1793,7 +1793,7 @@ async function loadList() {
   state.repos = data.repos || [];
   state.contentOrigin = data.contentOrigin;
   if (data.me) state.me = data.me;
-  if (state.repoFilter && state.repoFilter !== LOOSE && !state.repos.some((r) => r.path === state.repoFilter)) state.repoFilter = null;
+  if (state.repoFilter && state.repoFilter !== LOOSE && !parseMachineKey(state.repoFilter) && !state.repos.some((r) => r.path === state.repoFilter)) state.repoFilter = null;
   renderList();
   paintTabs();
 }
@@ -1878,16 +1878,18 @@ const memberKey = (m) => (m.term != null ? 't' + m.term : m.exhibit ? 'e' + m.ex
 /** SSH hosts (M5): a machine's shells group under 'ssh:<alias>', and those in a git repo over
  * there under 'ssh:<alias>:<the repo's path there>', shown as repo@alias (D64). */
 const MACHINE = 'ssh:';
-const machineKey = (alias, repo) => MACHINE + alias + (repo ? ':' + repo : '');
+// Function declarations with the prefix spelled out: the scope card and the switcher may use
+// them before this part of the script has run.
+function machineKey(alias, repo) { return 'ssh:' + alias + (repo ? ':' + repo : ''); }
 function parseMachineKey(key) {
-  if (!String(key || '').startsWith(MACHINE)) return null;
-  const rest = key.slice(MACHINE.length);
+  if (!String(key || '').startsWith('ssh:')) return null;
+  const rest = key.slice(4);
   const i = rest.indexOf(':');
   return i < 0 ? { alias: rest, repo: null } : { alias: rest.slice(0, i), repo: rest.slice(i + 1) };
 }
-const baseName = (path) => String(path).split('/').filter(Boolean).pop() || String(path);
+function baseName(path) { return String(path).split('/').filter(Boolean).pop() || String(path); }
 /** A machine group's label: repo@alias, or the alias for shells outside any repo. */
-const machineLabel = (k) => (k.repo ? baseName(k.repo) + '@' + k.alias : k.alias);
+function machineLabel(k) { return k.repo ? baseName(k.repo) + '@' + k.alias : k.alias; }
 const machineOf = (key) => { const k = parseMachineKey(key); return k ? state.machines.find((x) => x.alias === k.alias) || null : null; };
 /** A machine's link as words: connected, connecting, reconnecting n, disconnected. */
 function machineLink(mc) {
@@ -2112,7 +2114,8 @@ function paintScope() {
   const repo = f && f !== LOOSE ? state.repos.find((r) => r.path === f) : null;
   if (LIST) {
     // The workbench: the project the sidebar shows; the button opens the switcher.
-    const name = repo ? repo.name : f === LOOSE ? 'Loose' : f ? f.split('/').filter(Boolean).pop() : 'All projects';
+    const mk = f && parseMachineKey(f);
+    const name = repo ? repo.name : mk ? machineLabel(mk) : f === LOOSE ? 'Loose' : f ? f.split('/').filter(Boolean).pop() : 'All projects';
     $('#scopeIcon').innerHTML = projectMark(name, !f);
     $('#scopeName').textContent = name;
     $('#scopeSub').hidden = true;
@@ -2177,7 +2180,7 @@ async function rescan(b) {
   try {
     const out = await post('/api/repos/rescan', {});
     state.exhibits = out.exhibits; state.repos = out.repos || [];
-    if (state.repoFilter && state.repoFilter !== LOOSE && !state.repos.some((r) => r.path === state.repoFilter)) state.repoFilter = null;
+    if (state.repoFilter && state.repoFilter !== LOOSE && !parseMachineKey(state.repoFilter) && !state.repos.some((r) => r.path === state.repoFilter)) state.repoFilter = null;
     toast(out.added ? 'Found ' + out.added + ' more repo' + (out.added === 1 ? '' : 's') + ' with exhibits' : 'No new repos with exhibits');
   } catch (e) { toast('Could not rescan: ' + e.message); }
   closeScope(true);
@@ -6595,7 +6598,16 @@ function swProjects() {
     return map.get(path);
   };
   for (const r of state.repos) get(r.path);
-  for (const t of state.terms) get(t.repo || '').terms.push(t);
+  // A remote shell is filed under its host (repo@host, or the host outside a repo; D67), never
+  // under a local project whose path happens to match the one it has over there.
+  const remote = new Map();
+  for (const t of state.terms) {
+    if (!t.host) { get(t.repo || '').terms.push(t); continue; }
+    const mk = { alias: String(t.host), repo: t.repo || null };
+    const key = machineKey(mk.alias, mk.repo);
+    if (!remote.has(key)) remote.set(key, { key, path: mk.repo, host: mk.alias, repo: null, name: machineLabel(mk), terms: [], exhibits: [], last: '' });
+    remote.get(key).terms.push(t);
+  }
   for (const a of state.exhibits) {
     const r = repoOf(a);
     const p = get(r && known.has(r) ? r : '');
@@ -6603,7 +6615,7 @@ function swProjects() {
     if ((a.updatedAt || '') > p.last) p.last = a.updatedAt;
   }
   for (const p of map.values()) p.exhibits.sort((x, y) => (y.updatedAt || '').localeCompare(x.updatedAt || ''));
-  const ps = [...map.values()].filter((p) => p.path && (p.terms.length || p.exhibits.length))
+  const ps = [...map.values()].filter((p) => p.path && (p.terms.length || p.exhibits.length)).concat([...remote.values()])
     .sort((x, y) => (y.terms.length ? 1 : 0) - (x.terms.length ? 1 : 0) || y.last.localeCompare(x.last));
   const loose = map.get('');
   if (loose && (loose.terms.length || loose.exhibits.length)) ps.push(loose);
@@ -6613,10 +6625,10 @@ const swHome = (p) => String(p || '').replace(/^\\/(Users|home)\\/[^/]+/, '~');
 const swCurrent = (key) => (state.repoFilter || '') === key;
 function swItemsOf(p, words, all) {
   const has = (hay) => words.every((w) => hay.toLowerCase().includes(w));
-  const inName = !all && words.length && has([p.name, p.path, p.repo && p.repo.branch].join(' '));
+  const inName = !all && words.length && has([p.name, p.path, p.host, p.repo && p.repo.branch].join(' '));
   const pick = (hay) => !words.length || inName || has(hay);
   const out = [];
-  for (const t of p.terms) if (pick([t.title, t.cwd, t.agent && t.agent.name].join(' '))) out.push({ t, p });
+  for (const t of p.terms) if (pick([t.title, t.cwd, t.host, t.agent && t.agent.name].join(' '))) out.push({ t, p });
   for (const a of p.exhibits) if (pick([a.name, a.description, TYPE[a.type], ...(a.tags || [])].join(' '))) out.push({ a, p });
   return out;
 }
@@ -6626,7 +6638,7 @@ function swPaint() {
   const words = $('#swq').value.toLowerCase().split(/ +/).filter(Boolean);
   const all = swProjects();
   const ofAll = { key: '', path: null, name: 'All projects', all: true, terms: all.flatMap((p) => p.terms), exhibits: all.flatMap((p) => p.exhibits) };
-  const has = (p) => words.every((w) => [p.name, p.path, p.repo && p.repo.branch].join(' ').toLowerCase().includes(w));
+  const has = (p) => words.every((w) => [p.name, p.path, p.host, p.repo && p.repo.branch].join(' ').toLowerCase().includes(w));
   const projects = words.length ? all.filter((p) => has(p) || swItemsOf(p, words).length) : [ofAll].concat(all);
   sw.projects = projects;
   sw.pi = Math.min(sw.pi, Math.max(0, projects.length - 1));
@@ -6637,7 +6649,8 @@ function swPaint() {
   box.classList.toggle('right', sw.right);
   const count = (p) => { const n = p.terms.length + p.exhibits.length; return n + (n === 1 ? ' item' : ' items'); };
   const prow = (p, i) => {
-    const sub = p.all ? 'Every shell and exhibit, by project' : [p.repo && p.repo.branch, p.path ? swHome(p.path) : 'Not in a repo', p.last ? ago(p.last) + (ago(p.last) === 'now' ? '' : ' ago') : ''].filter(Boolean).join(' · ');
+    const where = p.host ? (p.path ? swHome(p.path) + ' on ' + p.host : 'Not in a repo, on ' + p.host) : p.path ? swHome(p.path) : 'Not in a repo';
+    const sub = p.all ? 'Every shell and exhibit, by project' : [p.repo && p.repo.branch, where, p.last ? ago(p.last) + (ago(p.last) === 'now' ? '' : ' ago') : ''].filter(Boolean).join(' · ');
     const shells = p.terms.length ? '<i>' + p.terms.length + (p.terms.length === 1 ? ' shell' : ' shells') + '</i>' : '';
     return '<button class="swp' + (i === sw.pi ? ' on' : '') + '" data-p="' + i + '" tabindex="-1">' + projectMark(p.name, p.all) +
       '<span class="swt"><span class="n"><span>' + esc(p.name) + '</span>' + shells + '</span><span class="m">' + esc(sub) + '</span></span>' +
@@ -6649,14 +6662,14 @@ function swPaint() {
     if (x.t) {
       const st = termStatus(x.t);
       icon = termIcon(x.t); name = x.t.title || 'shell';
-      sub = [st ? st.text : x.t.agent && x.t.agent.name, swHome(x.t.cwd)].filter(Boolean).join(' · ');
+      sub = [st ? st.text : x.t.agent && x.t.agent.name, swHome(x.t.cwd) + (x.t.host ? ' on ' + x.t.host : '')].filter(Boolean).join(' · ');
     } else {
       icon = '<span class="ti">' + (TYPE_ICON[x.a.type] || '') + '</span>'; name = x.a.name;
       sub = [TYPE[x.a.type], x.a.updatedAt ? ago(x.a.updatedAt) + (ago(x.a.updatedAt) === 'now' ? '' : ' ago') : ''].filter(Boolean).join(' · ');
     }
     if (cur && cur.all) sub = x.p.name + ' · ' + sub;
     return '<button class="swi' + (i === sw.ii ? ' on' : '') + '" data-i="' + i + '" tabindex="-1">' + icon +
-      '<span class="swt"><span class="n"><span>' + esc(name) + '</span></span><span class="m">' + esc(sub) + '</span></span>' +
+      '<span class="swt"><span class="n"><span>' + esc(name) + '</span>' + (x.t && x.t.host ? '<i>@' + esc(x.t.host) + '</i>' : '') + '</span><span class="m">' + esc(sub) + '</span></span>' +
       (here ? '<span class="swk">Current</span>' : '') + '</button>';
   };
   $('#swl').innerHTML = projects.length ? projects.map(prow).join('') : '<div class="swe">No project matches.</div>';
@@ -6664,7 +6677,7 @@ function swPaint() {
     (sw.items.length ? sw.items.map(irow).join('') : '<div class="swe">' + (words.length ? 'Nothing here matches.' : 'No shells or exhibits yet.') + '</div>');
   const nt = $('#swnew');
   nt.hidden = !cur;
-  if (cur) nt.querySelector('span').textContent = cur.all || !cur.path ? 'New terminal' : 'New terminal in ' + cur.name;
+  if (cur) nt.querySelector('span').textContent = cur.host ? (cur.path ? 'New terminal in ' + cur.name : 'New terminal on ' + cur.host) : cur.all || !cur.path ? 'New terminal' : 'New terminal in ' + cur.name;
   const on = box.querySelector(sw.right ? '.swi.on' : '.swp.on');
   if (on) on.scrollIntoView({ block: 'nearest' });
 }
@@ -6721,7 +6734,7 @@ function openSwitcher() {
   };
   $('#swl').onclick = (e) => { const b = e.target.closest('.swp'); if (b && sw.projects[Number(b.dataset.p)]) swScope(sw.projects[Number(b.dataset.p)]); };
   $('#swr').onclick = (e) => { const b = e.target.closest('.swi'); if (b && sw.items[Number(b.dataset.i)]) swOpen(sw.items[Number(b.dataset.i)]); };
-  $('#swnew').onclick = () => { const p = sw.projects[sw.pi]; toHost({ type: 'newterm', cwd: p && !p.all && p.path ? p.path : null }); };
+  $('#swnew').onclick = () => { const p = sw.projects[sw.pi]; toHost(p && p.host ? { type: 'newterm', cwd: p.path || null, host: p.host } : { type: 'newterm', cwd: p && !p.all && p.path ? p.path : null }); };
   swPaint();
   q.focus();
 }
