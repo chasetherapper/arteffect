@@ -64,5 +64,7 @@ describe('new exhibit requests', () => {
     expect(p).toContain('a Board');
     expect(p).toContain('arteffect new done r_0123456789ab');
     expect(requestPrompt({ ...r, kind: undefined, store: 'home' }, 'arteffect')).toMatch(/Pick the kind[\s\S]*--store home/);
+    // A repo request names the repo, so a create run from a scratch folder still lands there.
+    expect(requestPrompt({ ...r, store: 'repo', folder: '/w/my repo' }, 'arteffect')).toContain("--store repo --repo '/w/my repo'");
   });
 });
