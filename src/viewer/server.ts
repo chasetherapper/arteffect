@@ -27,7 +27,7 @@ import { deliveries, exhibitRepos, isHeld, notedRepos } from '../delivery.js';
 import { agentOfArgs, forCommentAgent, isStopped, mentionsIn, MENTIONABLE, OWNER_HISTORY, ownerOf, readOwners, placeOf, procTable, readStopped, resumeSession, setOwner, stopSession, focusSession } from '../routing.js';
 import { agentDisplayName, agentKey } from '../agent-names.js';
 import { canonical, libraryRepos, repoHasExhibits } from '../repos.js';
-import { gitIn } from '../git.js';
+import { findRepoRoot, gitIn } from '../git.js';
 import { appendPerf, cleanRecord, ContentTimings } from '../perf.js';
 import type { Store } from '../store.js';
 import { readSettings, updateSettings } from '../settings.js';
@@ -1545,7 +1545,13 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
       const prompt = typeof body.prompt === 'string' ? body.prompt.trim().slice(0, 4000) : '';
       if (!prompt) return json(res, 400, { error: 'Say what you want made' });
       const st = await newExhibitState();
-      const place = st.folders.find((f) => f.path === (typeof body.folder === 'string' ? body.folder : ''));
+      let place = st.folders.find((f) => f.path === (typeof body.folder === 'string' ? body.folder : ''));
+      // Forwarded (D93): the app shows this repo as repo@host, so it is one over here; take any
+      // folder that is a git repo's top level on this machine, and keep it in the library.
+      if (!place && opts.forwarded && typeof body.folder === 'string' && body.folder.startsWith('/') && (await findRepoRoot(body.folder).catch(() => undefined)) === body.folder) {
+        place = { path: body.folder, name: basename(body.folder), display: tildePath(body.folder) };
+        if (!shellRepos.includes(body.folder)) shellRepos = [...shellRepos, body.folder];
+      }
       if (!place) return json(res, 400, { error: 'That folder isn’t in your library' });
       const pick = st.agents.find((a) => a.agent === body.agent);
       if (!pick) return json(res, 409, { error: 'That agent can’t be started from here. Connect it in Settings › Agents' });

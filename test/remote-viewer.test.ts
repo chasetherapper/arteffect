@@ -175,6 +175,35 @@ describe('remote exhibits (D75-D77)', () => {
     }
   });
 
+  it('relays the repo of a shell there, so that host offers it for New exhibit; any repo root there is taken (D93)', async () => {
+    const repo = await tempRepo();
+    const other = await tempRepo();
+    const local = await startViewer(ws, { port: 0, watch: false });
+    try {
+      // The sidebar's report to the local viewer, as the user's: a shell on work in a repo with no exhibits.
+      const post = (body: unknown) => fetch(`${local.url}/api/workbench/panes`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-arteffect': '1' }, body: JSON.stringify(body) });
+      const pane = 0x5 * 2 ** 40 + 2;
+      expect((await post({ remotes: [{ alias: 'work', url: `http://127.0.0.1:${remote.appPort}` }], panes: [{ pane, host: 'work', title: '~/p/salesbrain', pids: [4242], repo: repo.dir }] })).status).toBe(200);
+      // It reaches work's viewer with its repo (before, the relay dropped it and work offered only Loose).
+      const folders = await until(async () => {
+        const r = await fetch(`${local.url}/api/remote/new?alias=work`);
+        const f = ((await r.json()).folders ?? []).map((x: { path: string }) => x.path);
+        return f.includes(repo.dir) ? f : undefined;
+      });
+      expect(folders).toContain(repo.dir);
+      // A repo root there that no report named yet is taken too: refused only for the agent (none here), not the folder.
+      const w = await fetch(`${local.url}/api/remote/new`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-arteffect': '1' }, body: JSON.stringify({ alias: 'work', prompt: 'a page', folder: other.dir, agent: 'nope' }) });
+      expect(w.status).toBe(409);
+      // A folder that isn't a repo's top level still isn't.
+      const bad = await fetch(`${local.url}/api/remote/new`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-arteffect': '1' }, body: JSON.stringify({ alias: 'work', prompt: 'a page', folder: join(other.dir, 'sub'), agent: 'nope' }) });
+      expect(bad.status).toBe(400);
+    } finally {
+      await local.close();
+      await repo.cleanup();
+      await other.cleanup();
+    }
+  });
+
   it('reads only loopback forwards from the page, and splits shells by machine', () => {
     expect(readRemoteRefs([{ alias: 'work', url: 'http://127.0.0.1:4410/' }, { alias: 'x y', url: 'http://127.0.0.1:1' }, { alias: 'lan', url: 'http://192.168.1.2:4410' }])).toEqual([{ alias: 'work', url: 'http://127.0.0.1:4410' }]);
     const { local, byHost } = splitPanes({ panes: [{ pane: 1, pids: [5] }, { pane: 9, host: 'work', pids: [6] }] });

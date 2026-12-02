@@ -17,6 +17,8 @@ export interface WorkbenchPane {
   agent?: string;
   /** What that agent is doing, from its hooks (D44), as the sidebar shows it. */
   status?: PaneStatus;
+  /** The repo it's in, on its own machine: sent on to a host's viewer for that host's shells (D77, D93). */
+  repo?: string;
 }
 
 /** An agent's state in a pane: working, waiting on the person, a finished turn (unseen while
@@ -44,7 +46,7 @@ function readStatus(v: unknown): PaneStatus | undefined {
 
 /** What anyone watching the viewer may see of the panes (the status bridge, D47): no processes. */
 export function publicPanes(panes: WorkbenchPane[]): Omit<WorkbenchPane, 'pids'>[] {
-  return panes.map(({ pids: _pids, ...rest }) => rest);
+  return panes.map(({ pids: _pids, repo: _repo, ...rest }) => rest);
 }
 
 /** Keeps the panes from the sidebar's latest report; checks what a page sent. */
@@ -53,7 +55,7 @@ export function readPanes(body: unknown): WorkbenchPane[] | undefined {
   const out: WorkbenchPane[] = [];
   for (const p of (body as { panes: unknown[] }).panes.slice(0, 500)) {
     if (!p || typeof p !== 'object') continue;
-    const { pane, title, pids, agent, status } = p as Record<string, unknown>;
+    const { pane, title, pids, agent, status, repo } = p as Record<string, unknown>;
     if (!Number.isInteger(pane) || (pane as number) < 0) continue;
     const ok = Array.isArray(pids) ? pids.filter((x): x is number => Number.isInteger(x) && x > 1).slice(0, 2000) : [];
     const st = readStatus(status);
@@ -63,6 +65,7 @@ export function readPanes(body: unknown): WorkbenchPane[] | undefined {
       pids: ok,
       ...(typeof agent === 'string' && agent ? { agent: agent.slice(0, 60) } : {}),
       ...(st ? { status: st } : {}),
+      ...(typeof repo === 'string' && repo.startsWith('/') ? { repo: repo.slice(0, 4096) } : {}),
     });
   }
   return out;
