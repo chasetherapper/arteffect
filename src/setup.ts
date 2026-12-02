@@ -3,7 +3,7 @@ import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from 'n
 import { copyFile, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { basename, delimiter, dirname, join } from 'node:path';
-import { cliArgv, installHooks, rememberSessionBin, shellJoin, statusHooksState, writeStatusHooks, type HookAgent, type StatusHooks } from './hooks.js';
+import { cliArgv, installHooks, rememberSessionBin, shellJoin, statusHooksState, tty7OpenCodePlugin, writeStatusHooks, type HookAgent, type StatusHooks } from './hooks.js';
 import { repoHasExhibits } from './repos.js';
 import { claudeProfileDirs } from './profiles.js';
 
@@ -103,8 +103,8 @@ const readText = (file: string) => {
     return undefined;
   }
 };
-const statusOf = (kind: HookAgent, file: string) => {
-  const st = statusHooksState(kind, readText(file));
+const statusOf = (kind: HookAgent, file: string, tty7File?: string) => {
+  const st = statusHooksState(kind, readText(file), undefined, tty7File && readText(tty7File));
   return st ? { status: st } : {};
 };
 
@@ -204,6 +204,8 @@ function openCodeAgent(): AgentInstall {
     mcp: !!readJsonSync(mcpFile).mcp?.arteffect,
     hooks: existsSync(join(dir, 'plugin', 'arteffect.js')),
     mcpFile,
+    // In our plugin; tty7's is a plugin of its own (D52).
+    ...statusOf('opencode', join(dir, 'plugin', 'arteffect.js'), tty7OpenCodePlugin(join(dir, 'plugin', 'arteffect.js'))),
   };
 }
 
@@ -226,7 +228,7 @@ export async function refreshStatusHooks(): Promise<string[]> {
   // Detected after recording, so hooks on the old binary read as outdated.
   for (const a of detectAgents()) {
     if (a.status !== 'outdated') continue;
-    const file = join(a.configDir, a.kind === 'claude-code' ? 'settings.json' : 'hooks.json');
+    const file = join(a.configDir, a.kind === 'claude-code' ? 'settings.json' : a.kind === 'opencode' ? join('plugin', 'arteffect.js') : 'hooks.json');
     if (await writeStatusHooks(file, a.kind).catch(() => false)) done.push(a.id);
   }
   return done;

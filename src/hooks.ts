@@ -450,10 +450,19 @@ export const STATUS_EVENTS: Partial<Record<HookAgent, [string, string][]>> = {
     ['stop', 'stop'],
     ['sessionEnd', 'session-end'],
   ],
+  // OpenCode's are plugin events, not hook config: the plugin maps them (tty7's mapping,
+  // see openCodeStatusJs). Listed so callers know OpenCode has status hooks.
+  opencode: [
+    ['session.status busy', 'prompt-submit'],
+    ['session.status idle', 'stop'],
+    ['session.idle', 'stop'],
+    ['permission.asked', 'permission-request'],
+    ['permission.replied', 'prompt-submit'],
+  ],
 };
 
 /** The agent names tty7-core knows them by. */
-export const STATUS_SLUG: Partial<Record<HookAgent, string>> = { 'claude-code': 'claude', codex: 'codex', cursor: 'cursor' };
+export const STATUS_SLUG: Partial<Record<HookAgent, string>> = { 'claude-code': 'claude', codex: 'codex', cursor: 'cursor', opencode: 'opencode' };
 
 /** A status hook command arteffect wrote. */
 export const STATUS_OURS = /arteffect-session(\.exe)?['"]?\s+hook\s/;
@@ -524,6 +533,7 @@ export function setStatusHooks(cfg: Json, agent: HookAgent, bin: string | undefi
  */
 export async function writeStatusHooks(file: string, agent: HookAgent, bin = sessionBin()): Promise<boolean> {
   if (!bin || !STATUS_EVENTS[agent]) return false;
+  if (agent === 'opencode') return writeOpenCodeStatus(file, bin);
   const before = await readJson(file);
   const cfg: Json = structuredClone(before);
   setStatusHooks(cfg, agent, bin);
@@ -540,9 +550,11 @@ export type StatusHooks = 'on' | 'outdated' | 'tty7' | 'off';
  * now, ours from another binary or an older event list, or none. Undefined for agents
  * without status hooks, or without the app.
  */
-export function statusHooksState(agent: HookAgent, text: string | undefined, bin = sessionBin()): StatusHooks | undefined {
+export function statusHooksState(agent: HookAgent, text: string | undefined, bin = sessionBin(), tty7Text?: string): StatusHooks | undefined {
   const events = STATUS_EVENTS[agent];
   if (!events || !bin) return undefined;
+  // OpenCode's are in our plugin, and tty7's in a plugin of its own (tty7Text).
+  if (agent === 'opencode') return openCodeStatusState(text, tty7Text, bin);
   if (text?.includes(`agent-hook ${STATUS_SLUG[agent]} `)) return 'tty7';
   let cfg: Json = {};
   try {
@@ -563,7 +575,8 @@ export async function installHooks(target: InstallTarget, o: InstallOptions): Pr
   const file = configFile(target, o);
   const cli = o.command ?? cliCommand();
   if (target === 'agents-md') return installAgentsMd(file, cli, !!o.remove);
-  if (target === 'opencode') return installOpenCode(file, cli, !!o.remove, !!o.dryRun);
+  const bin = o.remove ? undefined : o.sessionBin === undefined ? (o.user ? sessionBin() : undefined) : o.sessionBin ?? undefined;
+  if (target === 'opencode') return installOpenCode(file, cli, !!o.remove, !!o.dryRun, bin);
 
   const before = await readJson(file);
   const cfg: Json = structuredClone(before);
@@ -588,7 +601,7 @@ export async function installHooks(target: InstallTarget, o: InstallOptions): Pr
     cfg.hooks.stop = o.remove ? kept : [...kept, { command: stop, timeout: 30, loop_limit: null }];
     if (!cfg.hooks.stop.length) delete cfg.hooks.stop;
   }
-  setStatusHooks(cfg, target, o.remove ? undefined : o.sessionBin === undefined ? (o.user ? sessionBin() : undefined) : o.sessionBin ?? undefined);
+  setStatusHooks(cfg, target, bin);
   const changed = JSON.stringify(before) !== JSON.stringify(cfg);
   if (o.dryRun) return { target, file, changed, note, after: cfg };
   if (changed) await writeJson(file, cfg);
@@ -638,9 +651,10 @@ async function installAgentsMd(file: string, cli: string, remove: boolean): Prom
  * OpenCode 1 loads `default` as `{ id, server }` and hands `server` the SDK client and its
  * events. Each ignores the other's key.
  */
-export function openCodePlugin(cli: string): string {
+export function openCodePlugin(cli: string, bin?: string | null): string {
   return `// Written by \`arteffect hooks install --agent opencode\`. Remove it with --remove.
-// Sends people's exhibit comments into the OpenCode session when it is idle.
+// Sends people's exhibit comments into the OpenCode session when it is idle, and
+// reports the session's status to the arteffect app when it runs in one of its shells.
 // Works with OpenCode 2 (default { id, setup }) and OpenCode 1 (default { id, server }).
 import { spawn } from 'node:child_process';
 
@@ -661,8 +675,8 @@ const check = (session, directory) =>
 const newestRoot = (sessions) =>
   sessions.filter((s) => s && !s.parentID).sort((a, b) => (b.time?.updated ?? 0) - (a.time?.updated ?? 0))[0]?.id;
 
-// ---- OpenCode 2 -----------------------------------------------------------------------
-async function setup(ctx) {
+// ---- Comments, OpenCode 2 -------------------------------------------------------------
+async function commentsSetup(ctx) {
   const directory = ctx.location?.directory ?? process.cwd();
   let session;
   let running = false;
@@ -704,8 +718,8 @@ async function setup(ctx) {
   };
 }
 
-// ---- OpenCode 1 -----------------------------------------------------------------------
-async function server({ client, directory }) {
+// ---- Comments, OpenCode 1 -------------------------------------------------------------
+async function commentsServer({ client, directory }) {
   let session;
   let idle = false;
   let running = false;
@@ -765,26 +779,237 @@ async function server({ client, directory }) {
     },
   };
 }
+${openCodeStatusJs(bin ?? null)}
+// ---- Both ------------------------------------------------------------------------------
+// Status never stands in the way of comments: its failures are swallowed.
+async function setup(ctx) {
+  const status = await statusSetup(ctx).catch(() => undefined);
+  const comments = await commentsSetup(ctx);
+  return async () => {
+    await status?.().catch(() => {});
+    await comments?.();
+  };
+}
+
+async function server(input) {
+  const status = await statusServer(input).catch(() => ({}));
+  const hooks = await commentsServer(input);
+  const quiet = (f) => async (...a) => { try { await f?.(...a); } catch {} };
+  return {
+    ...hooks,
+    dispose: quiet(status.dispose),
+    'tool.execute.before': quiet(status['tool.execute.before']),
+    'permission.ask': quiet(status['permission.ask']),
+    event: async (e) => {
+      await Promise.all([quiet(status.event)(e), hooks.event(e)]);
+    },
+  };
+}
 
 export default { id: 'arteffect', setup, server };
 `;
 }
 
-async function installOpenCode(file: string, cli: string, remove: boolean, dryRun = false): Promise<InstallResult> {
+/** The first line of the plugin's status section; what follows it is {@link openCodeStatusJs}. */
+const OC_STATUS_START = '// ---- Status (D45, D52)';
+
+/**
+ * The plugin's status section (D52): OpenCode's session events, mapped the way tty7's own
+ * OpenCode bridge maps them (third_party/tty7 agent_hooks.rs, opencode_plugin_js), reported
+ * by running the app's session binary (`arteffect-session hook opencode <event>`). The
+ * binary reports only from the app's own shells and stands down where tty7's plugin is
+ * installed. Without a binary (no app) the section is there but does nothing.
+ */
+export function openCodeStatusJs(bin: string | null): string {
+  return `
+${OC_STATUS_START} ----------------------------------------------------------------
+// Reports this session's turns to the arteffect app's shells (working, needs you, done).
+const SESSION_BIN = ${JSON.stringify(bin)};
+
+// Only inside a terminal pane that names its session dir; the binary checks it is the app's.
+const inPane = () => !!(SESSION_BIN && process.env.TTY7 && process.env.TTY7_CONFIG_DIR && process.env.TTY7_PANE);
+
+// Spawned directly, not through a shell (there is no sh on Windows).
+function report(event, sessionId, message) {
+  return new Promise((resolve) => {
+    try {
+      const fields = {};
+      if (sessionId) fields.session_id = sessionId;
+      if (message) fields.message = message;
+      const payload = Object.keys(fields).length ? JSON.stringify(fields) : '';
+      const child = spawn(SESSION_BIN, ['hook', 'opencode', event], {
+        stdio: [payload ? 'pipe' : 'ignore', 'ignore', 'ignore'],
+        windowsHide: true,
+      });
+      child.on('error', () => resolve());
+      child.on('close', () => resolve());
+      if (payload) {
+        child.stdin.on('error', () => {});
+        child.stdin.end(payload);
+      }
+    } catch {
+      resolve();
+    }
+  });
+}
+
+// What a permission prompt asks, for the "Needs you" line.
+const asks = (p) => {
+  const title = typeof p?.title === 'string' ? p.title : typeof p?.permission === 'string' ? p.permission : '';
+  return title ? \`OpenCode needs your permission: \${title}\` : 'OpenCode needs your permission';
+};
+
+// One pane's view of the event stream, shared by both plugin APIs.
+function presence() {
+  let sessionId = '';
+  let announced = '';
+  // A subagent's child session shares the event stream; only session creation names
+  // its parent. Its events must not move the pane.
+  const children = new Set();
+  const emit = (event, message) => report(event, sessionId, message);
+  // The session id is known once OpenCode creates the session; session-start rides on
+  // the first event that names one.
+  const capture = async (id) => {
+    if (id && !children.has(id)) sessionId = id;
+    if (sessionId && sessionId !== announced) {
+      announced = sessionId;
+      await emit('session-start');
+    }
+  };
+  const ACTION = {
+    'session.status.busy': 'prompt-submit',
+    'session.status.idle': 'stop',
+    'session.idle': 'stop',
+    'permission.asked': 'permission-request',
+    'permission.replied': 'prompt-submit',
+  };
+  // fields: OpenCode 1's event.properties, or OpenCode 2's event.data.
+  const observe = async (type, fields) => {
+    const info = fields.info;
+    if (info?.id && info.parentID) children.add(info.id);
+    if (type === 'session.created' && fields.sessionID && fields.parentID) children.add(fields.sessionID);
+    if (fields.sessionID && children.has(fields.sessionID)) return;
+    await capture(fields.sessionID);
+    const key = type === 'session.status' ? \`session.status.\${fields.status?.type}\` : type;
+    const action = ACTION[key];
+    if (action) await emit(action, action === 'permission-request' ? asks(fields) : undefined);
+  };
+  return { emit, capture, observe };
+}
+
+// OpenCode 1: hooks, run in the TUI's own process.
+async function statusServer() {
+  if (!inPane()) return {};
+  const pane = presence();
+  return {
+    dispose: async () => {
+      await pane.emit('session-end');
+    },
+    'tool.execute.before': async (input) => {
+      await pane.capture(input?.sessionID);
+      await pane.emit('prompt-submit');
+    },
+    'permission.ask': async (input) => {
+      await pane.capture(input?.sessionID);
+      await pane.emit('permission-request', asks(input));
+    },
+    event: async ({ event }) => {
+      await pane.observe(event.type, event.properties ?? {});
+    },
+  };
+}
+
+// OpenCode 2: subscribes to the event stream. Its machine-wide background service
+// (--service) serves every OpenCode at once, so it reports nothing: only a server the
+// TUI started for itself (--standalone, or opencode serve in the pane) is one pane's.
+async function statusSetup(ctx) {
+  if (!inPane()) return;
+  if (process.argv.includes('--service')) return;
+  if (typeof ctx?.event?.subscribe !== 'function') return;
+  const pane = presence();
+  const abort = new AbortController();
+  // Not awaited: setup has to return for the plugin to finish loading.
+  (async () => {
+    try {
+      for await (const event of ctx.event.subscribe({ signal: abort.signal })) {
+        if (event?.type) await pane.observe(event.type, event.data ?? {});
+      }
+    } catch {}
+  })();
+  return async () => {
+    abort.abort();
+    await pane.emit('session-end');
+  };
+}
+`;
+}
+
+/** Written by arteffect's installer: the plugin's first line says so. */
+const OC_OURS = 'arteffect hooks install';
+
+/** The arteffect command a written OpenCode plugin runs, read back from its `CLI` line. */
+export function openCodePluginCli(text: string | undefined): string | undefined {
+  const m = text?.match(/^const CLI = (".*");\s*$/m);
+  try {
+    return m ? JSON.parse(m[1]) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** The session binary a written OpenCode plugin reports through (null: none, undefined: no status section). */
+export function openCodePluginBin(text: string | undefined): string | null | undefined {
+  const m = text?.match(/^const SESSION_BIN = (".*"|null);\s*$/m);
+  try {
+    return m ? JSON.parse(m[1]) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** tty7's own OpenCode plugin, next to ours (it writes plugins/, we write plugin/). */
+export const tty7OpenCodePlugin = (pluginFile: string) => join(dirname(dirname(pluginFile)), 'plugins', 'tty7.js');
+
+async function installOpenCode(file: string, cli: string, remove: boolean, dryRun = false, bin?: string | null): Promise<InstallResult> {
   const before = existsSync(file) ? await readFile(file, 'utf8') : undefined;
+  const ours = before === undefined || before.includes(OC_OURS);
   if (dryRun) {
-    const after = remove ? undefined : openCodePlugin(cli);
+    const after = remove ? (ours ? undefined : before) : openCodePlugin(cli, bin);
     return { target: 'opencode', file, changed: after !== before, after };
   }
   if (remove) {
-    if (before !== undefined) rmSync(file, { force: true });
-    return { target: 'opencode', file, changed: before !== undefined };
+    // Only our own file goes: another plugin someone put at this name stays, as does
+    // everything else in the folder.
+    if (before === undefined || !ours) return { target: 'opencode', file, changed: false };
+    rmSync(file, { force: true });
+    return { target: 'opencode', file, changed: true };
   }
-  if (before !== undefined && !before.includes('arteffect hooks install')) throw new Error(`${file} exists and wasn't written by arteffect; move it and try again`);
-  const after = openCodePlugin(cli);
+  if (!ours) throw new Error(`${file} exists and wasn't written by arteffect; move it and try again`);
+  const after = openCodePlugin(cli, bin);
   if (after !== before) {
     await mkdir(dirname(file), { recursive: true });
     await writeFile(file, after);
   }
   return { target: 'opencode', file, changed: after !== before, note: 'OpenCode loads plugins at startup: restart OpenCode to pick it up.' };
+}
+
+/** OpenCode's status hooks live in our plugin: rewrite it with `bin`, keeping its comment command. */
+async function writeOpenCodeStatus(file: string, bin: string): Promise<boolean> {
+  const text = existsSync(file) ? await readFile(file, 'utf8') : undefined;
+  const cli = openCodePluginCli(text);
+  // No plugin (or not ours): connecting OpenCode installs it, status and all.
+  if (!text?.includes(OC_OURS) || !cli) return false;
+  const after = openCodePlugin(cli, bin);
+  if (after === text) return false;
+  await writeFile(file, after);
+  return true;
+}
+
+/** Where OpenCode's status reports come from, given our plugin's text and tty7's plugin's. */
+function openCodeStatusState(text: string | undefined, tty7Text: string | undefined, bin: string): StatusHooks {
+  if (tty7Text?.includes('agent-hook opencode')) return 'tty7';
+  if (!text?.includes(OC_OURS)) return 'off';
+  const have = openCodePluginBin(text);
+  if (!have) return 'off';
+  return have === bin && text.includes(openCodeStatusJs(bin)) ? 'on' : 'outdated';
 }

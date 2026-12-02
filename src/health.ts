@@ -6,7 +6,7 @@ import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { tildify } from './config.js';
 import { deliveries, LEASE_MS, releaseFeedback } from './delivery.js';
-import { cliArgv, cliCommand, installHooks, shellJoin, writeStatusHooks } from './hooks.js';
+import { cliArgv, cliCommand, installHooks, openCodePluginBin, openCodePluginCli, shellJoin, writeStatusHooks } from './hooks.js';
 import { SERVER_VERSION } from './mcp.js';
 import { livePresence, liveWaiters } from './presence.js';
 import { configuredArgv, connectAgent, detectAgents, type AgentInstall } from './setup.js';
@@ -120,14 +120,7 @@ export function hookCli(a: AgentInstall): string | undefined {
   } catch {
     return undefined;
   }
-  if (a.kind === 'opencode') {
-    const m = text.match(/^const CLI = (".*");\s*$/m);
-    try {
-      return m ? JSON.parse(m[1]) : undefined;
-    } catch {
-      return undefined;
-    }
-  }
+  if (a.kind === 'opencode') return openCodePluginCli(text);
   for (const h of ourHooks(text)) {
     const cmd = String(h.command ?? '');
     const at = cmd.search(/\s+hook\s+(stop|wake)\b/);
@@ -160,8 +153,13 @@ const hookKey = (hs: Record<string, unknown>[]) => hs.map((h) => JSON.stringify(
 
 /** Whether the installed hooks differ from what this arteffect's installer writes now. */
 async function hooksStale(a: AgentInstall, cli: string): Promise<boolean> {
+  if (a.kind === 'opencode') {
+    // Keep the plugin's own session binary, so only its comment part counts here: its
+    // status section has a check of its own (D52).
+    const bin = openCodePluginBin(readFileSync(hookFile(a), 'utf8')) ?? null;
+    return (await installHooks(a.kind, { project: process.cwd(), user: true, configDir: a.configDir, command: cli, dryRun: true, sessionBin: bin })).changed;
+  }
   const r = await installHooks(a.kind, { project: process.cwd(), user: true, configDir: a.configDir, command: cli, dryRun: true });
-  if (a.kind === 'opencode') return r.changed;
   // Compare only arteffect's entries, so where they sit among other hooks doesn't count.
   return hookKey(ourHooks(readFileSync(hookFile(a), 'utf8'))) !== hookKey(ourHooks(r.after as object));
 }

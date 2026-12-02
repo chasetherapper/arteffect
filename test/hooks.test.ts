@@ -328,7 +328,7 @@ describe('status hooks (D45)', () => {
     const tty7 = JSON.stringify({ hooks: { Stop: [{ hooks: [{ type: 'command', command: '"/usr/lib/tty7/tty7-app" agent-hook codex stop' }] }] } });
     expect(statusHooksState('codex', tty7, bin)).toBe('tty7');
     expect(statusHooksState('codex', undefined, bin)).toBe('off');
-    expect(statusHooksState('opencode', undefined, bin)).toBeUndefined();
+    expect(statusHooksState('opencode', undefined, bin)).toBe('off');
     expect(statusHooksState('codex', undefined, '')).toBeUndefined();
   });
 
@@ -347,5 +347,158 @@ describe('status hooks (D45)', () => {
     expect(await writeStatusHooks(file, 'codex')).toBe(true);
     expect(statusHooksState('codex', await readFile(file, 'utf8'))).toBe('on');
     expect((await json('codex/hooks.json')).hooks.Stop.at(-1).hooks[0].command).toBe(`${moved} hook codex stop`);
+  });
+});
+
+describe('OpenCode status (D52)', () => {
+  let dir: string;
+  let bin: string;
+  let log: string;
+  let home: Awaited<ReturnType<typeof tempHome>>;
+  const env: Record<string, string | undefined> = {};
+  const PANE = { TTY7: '26.10.0', TTY7_CONFIG_DIR: '/x/arteffect/session', TTY7_PANE: '7' };
+  const setEnv = (v: Partial<typeof PANE>) => {
+    for (const k of Object.keys(PANE) as (keyof typeof PANE)[]) {
+      if (v[k] === undefined) delete process.env[k];
+      else process.env[k] = v[k];
+    }
+  };
+  beforeEach(async () => {
+    home = await tempHome();
+    for (const k of Object.keys(PANE)) env[k] = process.env[k];
+    dir = await mkdtemp(join(tmpdir(), 'arteffect-oc-'));
+    log = join(dir, 'reports.log');
+    // Stands in for arteffect-session: records each report's arguments and stdin.
+    bin = join(dir, 'app bin', 'arteffect-session');
+    await mkdir(join(dir, 'app bin'));
+    await writeFile(bin, `#!/bin/sh\nprintf '%s %s %s ' "$1" "$2" "$3" >> ${JSON.stringify(log)}\ncat >> ${JSON.stringify(log)}\necho >> ${JSON.stringify(log)}\n`, { mode: 0o755 });
+  });
+  afterEach(async () => {
+    setEnv(env as Partial<typeof PANE>);
+    await home.cleanup();
+    await rm(dir, { recursive: true, force: true });
+  });
+  const reports = async () => (existsSync(log) ? (await readFile(log, 'utf8')).trim().split('\n') : []);
+  const install = (o: { sessionBin?: string | null; remove?: boolean } = {}) =>
+    installHooks('opencode', { project: dir, user: true, configDir: join(dir, 'opencode'), command: 'true', sessionBin: bin, ...o });
+  const load = async (file: string) => (await import(file + '?t=' + Date.now() + Math.random())).default;
+  const settle = async (n: number) => {
+    for (let i = 0; i < 50 && (await reports()).length < n; i++) await new Promise((r) => setTimeout(r, 50));
+  };
+
+  it('puts the status section in the same plugin, knows its state, and repoints it', async () => {
+    const r = await install();
+    const plugin = join(dir, 'opencode', 'plugin', 'arteffect.js');
+    expect(r.file).toBe(plugin);
+    const text = await readFile(plugin, 'utf8');
+    expect(text).toContain(`const SESSION_BIN = ${JSON.stringify(bin)};`);
+    expect(text).toContain("spawn(SESSION_BIN, ['hook', 'opencode', event]");
+    // Never tty7's marker, or tty7 would take our file for a stale copy of its own.
+    expect(text).not.toContain('agent-hook opencode');
+    expect(statusHooksState('opencode', text, bin)).toBe('on');
+    expect(statusHooksState('opencode', text, join(dir, 'elsewhere'))).toBe('outdated');
+    expect(statusHooksState('opencode', text, bin, '// tty7 agent-hook opencode bridge')).toBe('tty7');
+    expect(statusHooksState('opencode', undefined, bin)).toBe('off');
+    expect(statusHooksState('opencode', text, '')).toBeUndefined();
+    expect((await install()).changed).toBe(false);
+
+    // Installed without the app: the plugin has comments only, and its status reads off.
+    await install({ sessionBin: null });
+    expect(statusHooksState('opencode', await readFile(plugin, 'utf8'), bin)).toBe('off');
+    // The status fix adds it, keeping the plugin's comment command.
+    expect(await writeStatusHooks(plugin, 'opencode', bin)).toBe(true);
+    const fixed = await readFile(plugin, 'utf8');
+    expect(fixed).toContain('const CLI = "true";');
+    expect(statusHooksState('opencode', fixed, bin)).toBe('on');
+    expect(await writeStatusHooks(plugin, 'opencode', bin)).toBe(false);
+    // With no plugin of ours, the status fix writes nothing (connecting installs it).
+    expect(await writeStatusHooks(join(dir, 'none', 'plugin', 'arteffect.js'), 'opencode', bin)).toBe(false);
+  });
+
+  it('removing it leaves the other plugins, and a file it did not write, alone', async () => {
+    const folder = join(dir, 'opencode', 'plugin');
+    await mkdir(folder, { recursive: true });
+    await writeFile(join(folder, 'mine.js'), 'export default {}\n');
+    await install();
+    await install({ remove: true });
+    expect(existsSync(join(folder, 'arteffect.js'))).toBe(false);
+    expect(await readFile(join(folder, 'mine.js'), 'utf8')).toBe('export default {}\n');
+    // Someone else's arteffect.js is neither replaced nor removed.
+    await writeFile(join(folder, 'arteffect.js'), '// my own\n');
+    await expect(install()).rejects.toThrow(/wasn't written by arteffect/);
+    expect((await install({ remove: true })).changed).toBe(false);
+    expect(await readFile(join(folder, 'arteffect.js'), 'utf8')).toBe('// my own\n');
+  });
+
+  it('OpenCode 1: reports turns, permission prompts and the end, skipping subagents', async () => {
+    const plugin = await load((await install()).file);
+    setEnv(PANE);
+    const client = { session: { list: async () => ({ data: [] }), status: async () => ({ data: {} }), get: async () => ({ data: {} }) } };
+    const hooks = await plugin.server({ client, directory: dir });
+    await hooks.event({ event: { type: 'session.created', properties: { info: { id: 'kid', parentID: 'main' } } } });
+    await hooks.event({ event: { type: 'session.status', properties: { sessionID: 'kid', status: { type: 'busy' } } } });
+    expect(await reports()).toEqual([]);
+    await hooks.event({ event: { type: 'session.status', properties: { sessionID: 'main', status: { type: 'busy' } } } });
+    await hooks['permission.ask']({ sessionID: 'main', title: 'Run rm -rf build' }, { status: 'ask' });
+    await hooks.event({ event: { type: 'session.idle', properties: { sessionID: 'main' } } });
+    await hooks.dispose();
+    expect(await reports()).toEqual([
+      'hook opencode session-start {"session_id":"main"}',
+      'hook opencode prompt-submit {"session_id":"main"}',
+      'hook opencode permission-request {"session_id":"main","message":"OpenCode needs your permission: Run rm -rf build"}',
+      'hook opencode stop {"session_id":"main"}',
+      'hook opencode session-end {"session_id":"main"}',
+    ]);
+  });
+
+  it('OpenCode 1 outside a pane reports nothing, and the comment side still works', async () => {
+    const plugin = await load((await install()).file);
+    setEnv({});
+    const client = { session: { list: async () => ({ data: [] }), status: async () => ({ data: {} }), get: async () => ({ data: {} }) } };
+    const hooks = await plugin.server({ client, directory: dir });
+    await hooks.event({ event: { type: 'session.status', properties: { sessionID: 'main', status: { type: 'busy' } } } });
+    await hooks['permission.ask']({ sessionID: 'main' }, {});
+    await hooks.dispose();
+    expect(typeof hooks.event).toBe('function');
+    expect(await reports()).toEqual([]);
+  });
+
+  it('OpenCode 2: reports from the event stream, and stays quiet in the shared background service', async () => {
+    const plugin = await load((await install()).file);
+    setEnv(PANE);
+    const events = [
+      { type: 'session.created', data: { sessionID: 'kid', parentID: 'main' } },
+      { type: 'session.status', data: { sessionID: 'kid', status: { type: 'busy' } } },
+      { type: 'session.status', data: { sessionID: 'main', status: { type: 'busy' } } },
+      { type: 'permission.asked', data: { sessionID: 'main' } },
+      { type: 'permission.replied', data: { sessionID: 'main' } },
+      { type: 'session.status', data: { sessionID: 'main', status: { type: 'idle' } } },
+    ];
+    const ctx = (list: object[]) => ({
+      location: { directory: dir },
+      event: { subscribe: async function* () { yield* list; } },
+      session: { get: async () => undefined, list: async () => ({ data: [] }), prompt: async () => {}, hook: async () => ({ dispose: async () => {} }) },
+    });
+    const cleanup = await plugin.setup(ctx(events));
+    await settle(5);
+    await cleanup();
+    expect(await reports()).toEqual([
+      'hook opencode session-start {"session_id":"main"}',
+      'hook opencode prompt-submit {"session_id":"main"}',
+      'hook opencode permission-request {"session_id":"main","message":"OpenCode needs your permission"}',
+      'hook opencode prompt-submit {"session_id":"main"}',
+      'hook opencode stop {"session_id":"main"}',
+      'hook opencode session-end {"session_id":"main"}',
+    ]);
+    await rm(log, { force: true });
+    process.argv.push('--service');
+    try {
+      const done = await plugin.setup(ctx(events));
+      await new Promise((r) => setTimeout(r, 300));
+      await done();
+    } finally {
+      process.argv.pop();
+    }
+    expect(await reports()).toEqual([]);
   });
 });
