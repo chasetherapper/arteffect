@@ -918,8 +918,12 @@ export const APP_HTML = /* html */ `<!doctype html>
   body.sidelist .sact.nx-newb { display: none; }
   /* The + menu: a new terminal or exhibit, or a session of each agent that can be started. */
   body.sidelist .wtop { position: relative; }
-  .pmenu { top: 38px; right: 0; width: 232px; padding: 5px; border-radius: 12px; z-index: 30; }
-  .pmenu button { height: 34px; gap: 10px; border-radius: 8px; font-size: 13.5px; color: var(--fg); }
+  .pmenu { top: 38px; right: 0; width: 232px; max-width: calc(100vw - 12px); box-sizing: border-box; padding: 5px; border-radius: 12px; z-index: 30; }
+  /* Every item: the same padding, a 20px icon column (an empty .pi when it has no icon), and a
+     label that ellipsizes inside the menu instead of pushing the item past its edge. */
+  .pmenu button { min-width: 0; height: 34px; gap: 10px; border-radius: 8px; font-size: 13.5px; color: var(--fg); }
+  .pmenu button > span:not(.pi):not(.k) { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .pmenu .mhead { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .pmenu button:focus-visible { outline: none; background: var(--hover); }
   .pmenu button > svg, .pmenu .pi { flex: none; display: inline-flex; width: 20px; justify-content: center; color: var(--soft); }
   .pmenu button .pi { flex: 0 0 20px !important; }
@@ -6543,6 +6547,7 @@ function plusFolder() {
   const at = t && !t.host && (t.repo || t.cwd);
   return at ? { path: at, name: at.split('/').filter(Boolean).pop() } : null;
 }
+const PLUS_REMOVE_ICON = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17"/></svg>';
 /** The + menu, from the top + (where: the project in view) or a project's + (where: that project). */
 async function openPlus(anchor = $('[data-wnew]'), at = null) {
   closePlus();
@@ -6556,15 +6561,16 @@ async function openPlus(anchor = $('[data-wnew]'), at = null) {
   // own + opens shells there.
   const remote = () => host
     ? '<div class="sepl" role="separator"></div>' +
-      (machineOf(MACHINE + host) && machineOf(MACHINE + host).link.state !== 'connected' ? '<button role="menuitem" data-phost-retry="' + esc(host) + '"><span>Reconnect</span></button>' : '') +
-      '<button role="menuitem" data-phost-forget="' + esc(host) + '"><span>Remove ' + esc(host) + ' from the sidebar</span></button>'
+      (machineOf(MACHINE + host) && machineOf(MACHINE + host).link.state !== 'connected' ? '<button role="menuitem" data-phost-retry="' + esc(host) + '">' + I.reload + '<span>Reconnect</span></button>' : '') +
+      '<button role="menuitem" data-phost-forget="' + esc(host) + '" title="Remove ' + esc(host) + ' from the sidebar (its shells keep running there)">' + PLUS_REMOVE_ICON + '<span>Remove from the sidebar</span></button>'
     : !at && state.sshHosts.length
       ? '<div class="sepl" role="separator"></div><div class="mhead">Shell on another machine</div>' + state.sshHosts.map((h) => '<button role="menuitem" data-phost="' + esc(h.alias) + '" title="' + esc(h.label) + ' (from ~/.ssh/config)">' + TERM_ICON + '<span>' + esc(h.alias) + '</span></button>').join('')
       : '';
   const paint = () => {
     const ags = plusAgents || [];
     if (host) {
-      m.innerHTML = '<button role="menuitem" data-pnew="term">' + TERM_ICON + '<span>' + (mk.repo ? 'New terminal in ' + esc(machineLabel(mk)) : 'New terminal on ' + esc(host)) + '</span></button>' + remote();
+      // Short: the group it opens from already names repo@host (the tooltip says it in full).
+      m.innerHTML = '<button role="menuitem" data-pnew="term" title="' + (mk.repo ? 'New terminal in ' + esc(machineLabel(mk)) : 'New terminal on ' + esc(host)) + '">' + TERM_ICON + '<span>New terminal</span></button>' + remote();
       return;
     }
     m.innerHTML =
@@ -6579,7 +6585,9 @@ async function openPlus(anchor = $('[data-wnew]'), at = null) {
     m.classList.add('at');
     document.body.appendChild(m);
     const r = anchor.getBoundingClientRect();
-    m.style.right = Math.max(6, innerWidth - r.right) + 'px';
+    // Its right edge on the button's, shifted to stay inside the sidebar (6px from each side).
+    m.style.right = 'auto';
+    m.style.left = Math.max(6, Math.min(r.right - m.offsetWidth, innerWidth - m.offsetWidth - 6)) + 'px';
     const h = m.offsetHeight + 120;
     if (r.bottom + 4 + h > innerHeight && r.top > h) { m.style.top = 'auto'; m.style.bottom = innerHeight - r.top + 4 + 'px'; }
     else m.style.top = r.bottom + 4 + 'px';
