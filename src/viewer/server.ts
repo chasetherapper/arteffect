@@ -17,13 +17,13 @@ import { livePresence, liveWaiters } from '../presence.js';
 import { buildInfo, fixIssue, healthCheck } from '../health.js';
 import { setExperiment, listExperiments } from '../experiments.js';
 import { agentModels, DEFAULTS_AGENTS, openCodeMajor, readAgentDefaults, setAgentDefaults } from '../agent-defaults.js';
-import { claudeSessionsMentioning, freshPrompt, isScratchFolder, installedTerminals, reconnect, RECONNECT_FRESH, reconnectConfig, reconnectPrompt, sessionResumable, setTerminal, shellLine, summarizeAgents, terminalId, type LaunchSpec } from '../reconnect.js';
+import { claudeSessionsMentioning, freshPrompt, isScratchFolder, installedTerminals, reconnect, RECONNECT_FRESH, reconnectConfig, reconnectPrompt, sessionResumable, setTerminal, shellLine, specLine, launchSpec, summarizeAgents, terminalId, type LaunchSpec } from '../reconnect.js';
 import { expectedProfile, mismatchMode, PROFILE_ENV, profileChoices, profileEnv, profileLabel, profileMismatch, readProfileRules, setProfileRule, tildePath } from '../profiles.js';
 import { reachesAgent } from '../comments.js';
 import { isWatched, readWatchConfig, setExhibitWatch, setWakeVisible, startWatcher, watchStatus } from '../watch.js';
 import { isFresh, readActivity } from '../activity.js';
 import { deliveries, exhibitRepos, isHeld } from '../delivery.js';
-import { agentOfArgs, isStopped, mentionsIn, MENTIONABLE, OWNER_HISTORY, ownerOf, readOwners, placeOf, procTable, readStopped, resumeSession, setOwner, stopSession, focusSession } from '../routing.js';
+import { agentOfArgs, forCommentAgent, isStopped, mentionsIn, MENTIONABLE, OWNER_HISTORY, ownerOf, readOwners, placeOf, procTable, readStopped, resumeSession, setOwner, stopSession, focusSession } from '../routing.js';
 import { agentDisplayName, agentKey } from '../agent-names.js';
 import { canonical, libraryRepos } from '../repos.js';
 import { gitIn } from '../git.js';
@@ -46,7 +46,9 @@ import { homedir } from 'node:os';
 import { exportCanvas, exportDeckPdf } from '../export.js';
 import { EventReader } from '../events.js';
 import { isRequestKey, newRequestKey, NEW_KINDS, readRequest, removeRequest, requestPrompt, requestStatuses, saveRequest, type NewKind } from '../requests.js';
-import { cliCommand } from '../hooks.js';
+import { cliArgv, cliCommand } from '../hooks.js';
+import { commentAgentOn, commentSettings, liveRunners, looseFolder, setCommentHost, setCommentSettings, type CommentRunner } from '../comment-agent.js';
+import { commentFolderFor, commentQueue } from '../comment-queue.js';
 import { KINDS } from '../kinds.js';
 import { listPlans, removeFrame, reshapeFrame, resumePlan, retryFrame, stopPlan } from '../plans.js';
 
@@ -809,17 +811,39 @@ export async function liveData(store: Store, id: string, manifest: Manifest): Pr
 
 /** Where an agent is with a thread whose last word is the person's, as the comments panel shows it. */
 export type Progress =
-  | { state: 'waiting'; for?: string[] }
+  | { state: 'waiting'; for?: string[]; commentAgent?: CommentAgentWait }
   | { state: 'picked'; agent: string; at: string; pane?: number }
   | { state: 'working'; agent: string; note?: string; at: string; pane?: number }
   | { state: 'changed'; agent: string; at: string; version: string; pane?: number };
+
+/**
+ * A comment waiting for the comment agent (comment-agent.ts): its shell is starting, the
+ * agent is on this exhibit (its shell named), or it's busy with another exhibit's comments.
+ */
+export type CommentAgentWait = { state: 'starting' } | { state: 'on'; pane?: number } | { state: 'queued'; after: string; pane?: number };
+
+/** For withProgress: which waiting comments go to the comment agent, and its shell for this exhibit's group. */
+export interface CommentAgentView {
+  forIt: (t: CommentThread, messageId: string) => boolean;
+  exhibit: string;
+  runner?: CommentRunner;
+}
+
+function commentAgentWait(v: CommentAgentView): CommentAgentWait {
+  const r = v.runner;
+  const pane = r?.pane !== undefined ? { pane: r.pane } : {};
+  if (!r) return { state: 'starting' };
+  if (r.exhibit === v.exhibit) return { state: 'on', ...pane };
+  if (r.exhibit && r.childPid) return { state: 'queued', after: r.exhibitName ?? r.exhibit, ...pane };
+  return { state: 'starting', ...pane };
+}
 
 /**
  * Adds `progress` to each open thread still waiting on an agent: not picked up yet,
  * handed to an agent (delivered.json), being worked on (a fresh activity.json heartbeat),
  * or changed by a new agent version since it was handed over.
  */
-export async function withProgress(home: string, threads: CommentThread[], history: HistoryEntry[]): Promise<(CommentThread & { progress?: Progress })[]> {
+export async function withProgress(home: string, threads: CommentThread[], history: HistoryEntry[], ca?: CommentAgentView): Promise<(CommentThread & { progress?: Progress })[]> {
   const [ledger, activity] = await Promise.all([deliveries(home), readActivity(home)]);
   const now = Date.now();
   return threads.map((t) => {
@@ -836,6 +860,7 @@ export async function withProgress(home: string, threads: CommentThread[], histo
       // Who it waits for, when the comment (or the one that started the thread) @mentions agents.
       const first = t.messages.find((m) => m.author.kind === 'person');
       const want = mentionsIn(last.body).length ? mentionsIn(last.body) : first ? mentionsIn(first.body) : [];
+      if (ca?.forIt(t, last.id)) return { ...t, progress: { state: 'waiting', commentAgent: commentAgentWait(ca) } };
       return { ...t, progress: want.length ? { state: 'waiting', for: want } : { state: 'waiting' } };
     }
     // Git dates have one-second precision, so allow a second of slack.
@@ -869,6 +894,8 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
   /** Event streams from desktop workbenches (the sidebar, ?workbench=1), newest last: an
    * in-app wake opens in the newest (D38). */
   const workbenches: ServerResponse[] = [];
+  /** Whether this viewer starts comment shells (comment-agent.ts): a live one, like the watcher. */
+  const commentShells = (opts.watch ?? opts.live !== false) !== false;
   /** The workbench's shells and the processes in each, from its sidebar (D41); none while no workbench is connected. */
   let workbenchPanes: WorkbenchPane[] = [];
   /** The workbench's shells and their agents' states as last sent out (the status bridge, D47). */
@@ -906,6 +933,8 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
       terminal: Array.isArray(t) ? 'custom' : (terminalId(t) ?? null),
       terminals: installedTerminals(),
       wakeVisible: !!readWatchConfig().visible,
+      // Who takes comments, and the agent the comment agent runs (comment-agent.ts).
+      comments: commentSettings(),
       // Model and effort per agent, for the agents that take them.
       defaults: Object.fromEntries(DEFAULTS_AGENTS.map((a) => [a, readAgentDefaults()[a] ?? {}])),
     };
@@ -927,6 +956,22 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
       experiments: listExperiments(c),
     };
   };
+
+  /** While comments go to the comment agent: which of this exhibit's do, and its group's comment shell. */
+  async function commentAgentView(id: string, storeKind: string): Promise<CommentAgentView | undefined> {
+    const home = workspace.home.root;
+    if (!commentAgentOn(home)) return undefined;
+    const [ledger, repos] = await Promise.all([deliveries(), exhibitRepos()]);
+    const owners = readOwners();
+    const commentAgent = commentSettings().agent;
+    const folder = commentFolderFor(workspace, id, storeKind, repos);
+    const ctx = { commentAgent, ownerOf: () => undefined, ownerPickedAt: (x: string) => owners[x]?.at, ledger };
+    return {
+      exhibit: id,
+      forIt: (t, mid) => forCommentAgent({ ...t, exhibit: { id, name: '', store: storeKind } }, mid, ctx),
+      runner: liveRunners(home).find((r) => r.folder === folder),
+    };
+  }
 
   /** Who is on one exhibit now, or who was last, plus its waiting comments and Watch state. */
   async function exhibitAgents(id: string) {
@@ -1261,7 +1306,11 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
         res.write(`event: presence\ndata: ${JSON.stringify({ agents: agents() })}\n\n`);
         if (workbenchPanes.length) res.write(`event: workbench\ndata: ${panesSaid}\n\n`);
         clients.add(res);
-        if (url.searchParams.get('workbench') === '1') workbenches.push(res);
+        if (url.searchParams.get('workbench') === '1') {
+          workbenches.push(res);
+          // A workbench can run comment shells: comments go to the comment agent (comment-agent.ts).
+          if (commentShells) setCommentHost(workspace.home.root, true);
+        }
         req.on('close', () => {
           clients.delete(res);
           const i = workbenches.indexOf(res);
@@ -1269,6 +1318,7 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
           if (!workbenches.length) {
             savePanes((workbenchPanes = []));
             tellPanes();
+            setCommentHost(workspace.home.root, false);
           }
         });
         return;
@@ -1328,7 +1378,7 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
           canvas,
           // Changes when anything but canvas.json changes, so moving a board doesn't reload the others.
           boardsKey: canvas ? boardsKey(snap.files, snap.manifest.entry) : undefined,
-          comments: await withProgress(workspace.home.root, asMe(await store.comments(id)), history),
+          comments: await withProgress(workspace.home.root, asMe(await store.comments(id)), history, await commentAgentView(id, snap.store)),
           liveData: await liveData(store, id, snap.manifest),
           // Open plans of new artboards, plus ones stopped or closed in the last minute (for Undo and the toast).
           plans: canvas ? (await listPlans(workspace, id, { all: true })).filter((pl) => pl.status === 'open' || Date.now() - Date.parse(pl.updatedAt) < 60_000) : [],
@@ -1449,6 +1499,15 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
         setTerminal(body.terminal ?? undefined);
       }
       if (typeof body.wakeVisible === 'boolean') setWakeVisible(body.wakeVisible);
+      const c = body.comments;
+      if (c && typeof c === 'object') {
+        const { taker, agent } = c as Record<string, unknown>;
+        try {
+          setCommentSettings({ ...(taker === 'any' || taker === 'comment-agent' ? { taker } : {}), ...(typeof agent === 'string' ? { agent } : {}) });
+        } catch (e) {
+          return json(res, 400, { error: (e as Error).message });
+        }
+      }
       const d = body.defaults;
       if (d && typeof d === 'object') {
         const { agent, model, effort } = d as Record<string, unknown>;
@@ -1971,6 +2030,40 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
   // Resumes stopped agent sessions when someone comments, if the person turned it on
   // (it checks the config on every tick, so enabling it later needs no restart).
   const watcher = (opts.watch ?? opts.live !== false) === false ? undefined : startWatcher(workspace, { launch: launchInApp });
+  // The comment agent (comment-agent.ts): while a workbench is open, a comment that goes to it
+  // starts its project's comment shell (in the sidebar, not on screen), unless one runs.
+  const shellStarted = new Map<string, number>();
+  const startCommentShells = async () => {
+    const home = workspace.home.root;
+    if (!workbenches.length || !commentAgentOn(home)) return;
+    const queue = await commentQueue(workspace);
+    if (!queue.length) return;
+    const running = new Set(liveRunners(home).map((r) => r.folder));
+    const now = Date.now();
+    for (const folder of new Set(queue.map((w) => w.folder))) {
+      // One start a minute per group, in case its shell fails to come up.
+      if (running.has(folder) || now - (shellStarted.get(folder) ?? 0) < 60_000) continue;
+      if (folder && !existsSync(folder)) continue;
+      const spec = launchSpec([...cliArgv(), 'comment-agent', ...(folder ? ['--folder', folder] : ['--loose'])], folder || looseFolder());
+      spec.title = `Comments · ${folder ? basename(folder) : 'Loose'}`;
+      if (launchInApp(spec, specLine(spec), { background: true })) shellStarted.set(folder, now);
+    }
+  };
+  let shellsBusy = false;
+  // A comment shell starting or switching exhibits changes what waiting comments say.
+  let runnersSaid = '';
+  const commentPoll = commentShells
+    ? setInterval(() => {
+        const said = JSON.stringify(liveRunners(workspace.home.root).map((r) => [r.folder, r.pane, r.exhibit, r.childPid]));
+        if (said !== runnersSaid) {
+          runnersSaid = said;
+          schedule();
+        }
+        if (shellsBusy) return;
+        shellsBusy = true;
+        startCommentShells().catch(() => {}).finally(() => (shellsBusy = false));
+      }, 3000)
+    : undefined;
   // Agents come and go without touching any exhibit, so presence is polled.
   // Idle sessions listening for comments count too: they change who the header shows.
   const listening = () => liveWaiters(workspace.home.root).map((w) => [w.agent, w.repo, w.session]);
@@ -2011,6 +2104,8 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
       await share?.set(false);
       clearInterval(heartbeat);
       clearInterval(presencePoll);
+      if (commentPoll) clearInterval(commentPoll);
+      setCommentHost(workspace.home.root, false);
       watcher?.stop();
       clearInterval(rescan);
       clearTimeout(timer);

@@ -477,6 +477,8 @@ export interface Claimer {
   session?: string;
   /** It runs in one of the workbench's shells (D43). */
   inPane?: boolean;
+  /** It is the comment agent for this exhibit (ARTEFFECT_COMMENT_EXHIBIT, comment-agent.ts). */
+  commentFor?: string;
 }
 
 export interface RouteContext {
@@ -490,6 +492,11 @@ export interface RouteContext {
   now?: number;
   /** Agent keys running on each exhibit in one of the workbench's shells (D43). */
   inPaneOn?: (exhibit: string) => Set<string>;
+  /**
+   * The comment agent's key while comments go to it (comment-agent.ts): a comment that names
+   * no other agent, on an exhibit whose owner nobody picked, goes only to that exhibit's comment agent.
+   */
+  commentAgent?: string;
 }
 
 /**
@@ -531,6 +538,9 @@ export function targetOf(t: FeedbackItem, messageId: string, ctx: Pick<RouteCont
 /** Whether `me` may take this person message now. */
 export function mayTake(t: FeedbackItem, messageId: string, me: Claimer, ctx: RouteContext): boolean {
   const key = agentKey(me.agent);
+  // A comment agent works on its own exhibit only, so contexts never mix.
+  if (me.commentFor && me.commentFor !== t.exhibit.id) return false;
+  if (ctx.commentAgent && forCommentAgent(t, messageId, ctx)) return !!me.commentFor && key === ctx.commentAgent;
   const { mentions, preferred } = targetOf(t, messageId, ctx);
   const m = t.messages.find((x) => x.id === messageId);
   const inGrace = () => !m || (ctx.now ?? Date.now()) - Date.parse(m.at) < OWNER_GRACE_MS;
@@ -544,6 +554,18 @@ export function mayTake(t: FeedbackItem, messageId: string, me: Claimer, ctx: Ro
   if (key && preferred === key) return !yieldToPane((k) => k === key);
   if (preferred && ctx.liveOn(t.exhibit.id).has(preferred)) return !inGrace();
   return !yieldToPane(() => true);
+}
+
+/**
+ * Whether a comment goes to the comment agent (while ctx.commentAgent is set): it names no
+ * agent, or only the comment agent's kind, and nobody picked the exhibit's owner. A mention of
+ * another agent, or a picked owner, routes as before.
+ */
+export function forCommentAgent(t: FeedbackItem, messageId: string, ctx: Pick<RouteContext, 'ownerOf' | 'ownerPickedAt' | 'ledger' | 'commentAgent'>): boolean {
+  if (!ctx.commentAgent) return false;
+  const { mentions } = targetOf(t, messageId, { ...ctx, ownerOf: () => undefined, ledger: {} });
+  if (mentions.length) return mentions.every((k) => k === ctx.commentAgent);
+  return !ctx.ownerPickedAt?.(t.exhibit.id);
 }
 
 /** Agent keys live on a set of folders, leaving out stopped sessions. */

@@ -2993,11 +2993,23 @@ function setPageAgents() {
   const none = kinds.length ? '' : setRow('No agents found on this computer', 'arteffect works with Claude Code, Codex, Cursor and OpenCode');
   return (kinds.length ? '<div class="set-g"><div class="set-card"><div class="set-agrid" role="group" aria-label="Agents"><span class="set-hd">Agent</span><span class="set-hd">Model</span><span class="set-hd">Effort</span>' + rows + '</div></div></div>' : '') +
     setConnections(none) +
+    setComments() +
     setProfiles() +
     (ag && ag.terminals.length ? setGroup('Reconnect', setRow('Terminal', setTermWhy(ag), '<select class="sel" data-terminal aria-label="Terminal">' +
       (ag.terminal === 'custom' ? '<option value="custom" selected>Custom (from config)</option>' : '') +
       setTermOptions(ag) +
       '</select>')) : '');
+}
+
+/** Comments: who takes the ones that name no agent, and which agent the comment agent runs. */
+function setComments() {
+  const c = set.ag && set.ag.comments;
+  if (!c) return '';
+  const on = c.taker === 'comment-agent';
+  return setGroup('Comments',
+    setRow('Who takes comments', on ? 'An agent of its own, in a shell per project in the app’s sidebar, so a busy session never gets sidetracked. A comment that @mentions an agent, or an owner you picked, still goes to that agent.' : 'Whichever agent on the project asks first, at the end of its turn.',
+      setSeg('cmtaker', [['comment-agent', 'The comment agent'], ['any', 'Any running agent']], c.taker, 'Who takes comments')) +
+    (on ? setRow('Comment agent', 'Its model and effort are the agent’s, above. Each exhibit gets its own session, resumed for a day.', setSeg('cmagent', [['claude-code', 'Claude Code'], ['codex', 'Codex']], c.agent, 'Comment agent')) : ''));
 }
 
 // In the workbench, sessions open in its panes unless another terminal is picked (D39);
@@ -3367,6 +3379,11 @@ async function setClick(e) {
   }
   if (d.pfmode) {
     try { set.pf = await post('/api/profiles', { mode: d.pfmode }); } catch (err) { toast('Could not save: ' + err.message); }
+    setPaint('agents');
+    return;
+  }
+  if (d.cmtaker || d.cmagent) {
+    try { set.ag = await post('/api/agent-settings', { comments: d.cmtaker ? { taker: d.cmtaker } : { agent: d.cmagent } }); } catch (err) { toast('Could not save: ' + err.message); }
     setPaint('agents');
     return;
   }
@@ -4373,14 +4390,16 @@ function progressHtml(t) {
   if (p.state === 'changed' && last.author.kind === 'agent' && p.at && last.at >= p.at) return '';
   const who = agentLabel(p.agent);
   const sh = progressShell(p);
-  const word = sh && sh.asks ? 'Has a question' : progressWord(p.state);
-  const text = p.state === 'waiting' ? waitingWord(p) : who + ' · ' + word + (p.state === 'working' && p.note && !(sh && sh.asks) ? ': ' + p.note : '') + (sh ? ' · in “' + sh.title + '”' : '');
-  return '<span class="prog ' + (sh && sh.asks ? 'asks' : p.state) + '" title="' + esc(text) + '"><i></i><span>' + esc(text) + '</span></span>';
+  const word = sh && sh.asks && p.state !== 'waiting' ? 'Has a question' : progressWord(p.state);
+  const text = p.state === 'waiting' ? waitingWord(p) + (sh ? ' · in “' + sh.title + '”' : '') : who + ' · ' + word + (p.state === 'working' && p.note && !(sh && sh.asks) ? ': ' + p.note : '') + (sh ? ' · in “' + sh.title + '”' : '');
+  return '<span class="prog ' + (sh && sh.asks && p.state !== 'waiting' ? 'asks' : p.state) + '" title="' + esc(text) + '"><i></i><span>' + esc(text) + '</span></span>';
 }
 /** The app's shell the agent works in, while it's open: its name, and whether the agent waits on the person there. */
 function progressShell(p) {
-  if (!p || p.state === 'waiting' || !Number.isInteger(p.pane)) return null;
-  const t = termBy(p.pane);
+  // A comment waiting for the comment agent shows its shell too, so you can watch it get there.
+  const pane = p && p.state === 'waiting' ? (p.commentAgent ? p.commentAgent.pane : null) : p ? p.pane : null;
+  if (!Number.isInteger(pane)) return null;
+  const t = termBy(pane);
   if (!t) return null;
   return { pane: t.pane, title: t.title || 'shell', asks: !!(t.agent && t.status && t.status.state === 'waiting'), canShow: WORKBENCH };
 }
@@ -4390,6 +4409,8 @@ function showShellButton(sh) {
 }
 /** "Waiting for OpenCode" when the comment @mentions agents, else "Waiting for an agent". */
 function waitingWord(p) {
+  const ca = p.commentAgent;
+  if (ca) return ca.state === 'on' ? 'With the comment agent' : ca.state === 'queued' ? 'Next for the comment agent, after “' + ca.after + '”' : 'Starting the comment agent';
   return p.for && p.for.length ? 'Waiting for ' + p.for.map(agentLabel).join(' or ') : progressWord('waiting');
 }
 function progressWord(state) {
@@ -4401,7 +4422,7 @@ function progressRow(t) {
   const p = t.progress;
   const av = p.state === 'waiting' ? '<span class="av av-wait" aria-hidden="true"></span>' : avatarHtml({ kind: 'agent', name: p.agent || '' });
   const sh = progressShell(p);
-  const asks = !!(sh && sh.asks);
+  const asks = !!(sh && sh.asks) && p.state !== 'waiting';
   const where = sh ? 'In “' + sh.title + '”' + (asks ? ': answer it there' : '') : '';
   const lines = [p.state === 'working' && p.note && !asks ? p.note : '', where].filter(Boolean);
   const note = lines.map((l) => '<span class="pg-note">' + esc(l) + '</span>').join('');
@@ -5916,7 +5937,7 @@ async function refresh(ids) {
   let detail;
   try { detail = await api(detailUrl()); } catch { return select(null); }
   loadExAgents();
-  const sig = (d) => d.version + '|' + (d.comments || []).map((t) => t.id + t.updatedAt + (t.progress ? t.progress.state + (t.progress.at || '') + (t.progress.note || '') : '')).join(',') +
+  const sig = (d) => d.version + '|' + (d.comments || []).map((t) => t.id + t.updatedAt + (t.progress ? t.progress.state + (t.progress.at || '') + (t.progress.note || '') + (t.progress.pane ?? '') + (t.progress.commentAgent ? JSON.stringify(t.progress.commentAgent) : '') : '')).join(',') +
     '|' + (d.plans || []).map((pl) => pl.id + pl.status + pl.updatedAt).join(',');
   if (state.detail && sig(detail) === sig(state.detail)) return;
   const sameVersion = state.detail && detail.version === state.detail.version;
@@ -5975,7 +5996,7 @@ function connect() {
     renderList();
     if (cv.menu === 'agents') paintMenus();
     // A comment's agent line names its shell and says when it asks something there.
-    if (state.detail && (state.detail.comments || []).some((t) => t.progress && Number.isInteger(t.progress.pane))) {
+    if (state.detail && (state.detail.comments || []).some((t) => t.progress && (Number.isInteger(t.progress.pane) || t.progress.commentAgent))) {
       if (state.tab === 'comments') paintFeedback();
       if (isCanvas() && cv.pop) paintPop();
     }

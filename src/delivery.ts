@@ -7,6 +7,7 @@ import { callerStopped, liveOnFactory, mayTake, OWNER_HISTORY, ownerOf, procTabl
 import { inPaneTest, savedPanes } from './workbench.js';
 import { myPane, notePaneTouch } from './pane-env.js';
 import { heldForProfile, profileMismatch, profileOf, type ProfileMismatch } from './profiles.js';
+import { commentAgentOn, commentExhibit, commentSettings, noteCommentSession } from './comment-agent.js';
 
 /**
  * Which comments have already been handed to an agent, so each one reaches an agent
@@ -216,8 +217,10 @@ export async function claimFeedback(
   const profile = to.profile ?? profileOf(to.agent);
   const { ledger, lock } = paths();
   await mkdir(homeStorePath(), { recursive: true });
-  // Unless told otherwise, an agent only gets comments on its own project's exhibits.
-  const scope = opts.scoped !== false && ws.repoPath ? await forRepo(ws.repoPath) : undefined;
+  // Unless told otherwise, an agent only gets comments on its own project's exhibits; a
+  // comment agent only its own exhibit's (it may run outside any project, for a Loose one).
+  const mine = commentExhibit();
+  const scope = mine ? (t: FeedbackItem) => t.exhibit.id === mine : opts.scoped !== false && ws.repoPath ? await forRepo(ws.repoPath) : undefined;
   // A session the person stopped in the viewer takes nothing.
   const stopped = readStopped();
   if (callerStopped(stopped, to.session)) return { threads: [], count: 0, ids: [] };
@@ -245,6 +248,8 @@ export async function claimFeedback(
     await writeLedger(ledger, records);
     // Taken from one of the app's shells: its exhibits' rows show that shell's agent (D46).
     notePaneTouch(homeStorePath(), [...new Set(threads.map((t) => t.exhibit.id))]);
+    // A comment agent's session, so the exhibit's next comment resumes it (comment-agent.ts).
+    if (mine && to.session && process.env.ARTEFFECT_COMMENT_FOLDER !== undefined) noteCommentSession(homeStorePath(), mine, { agent: to.agent, session: to.session, folder: process.env.ARTEFFECT_COMMENT_FOLDER });
     const epochs: Record<string, number> = {};
     for (const t of threads) epochs[t.id] = Math.max(...t.messages.map((m) => (ids.includes(m.id) ? records[m.id].epoch! : 1)));
     return { threads, count: ids.length, ids, epochs };
@@ -290,8 +295,10 @@ async function router(ws: Workspace, items: FeedbackItem[], records: Record<stri
   const panes = savedPanes();
   const inPane = panes.length ? inPaneTest(panes, procTable()) : undefined;
   const inPaneOn = inPane ? liveOnFactory(folders, undefined, inPane) : undefined;
-  const me = { ...to, inPane: !!inPane?.(process.pid) };
-  const ctx = { liveOn, inPaneOn, ownerOf: (id: string) => ownerMap.get(id), ownerPickedAt: (id: string) => owners[id]?.at, ledger: records };
+  const commentFor = commentExhibit();
+  const me = { ...to, inPane: !!inPane?.(process.pid), ...(commentFor ? { commentFor } : {}) };
+  const commentAgent = commentAgentOn(homeStorePath()) ? commentSettings().agent : undefined;
+  const ctx = { liveOn, inPaneOn, ownerOf: (id: string) => ownerMap.get(id), ownerPickedAt: (id: string) => owners[id]?.at, ledger: records, ...(commentAgent ? { commentAgent } : {}) };
   return (t: FeedbackItem, messageId: string) => mayTake(t, messageId, me, ctx);
 }
 

@@ -12,7 +12,8 @@ import { homeStorePath, type Workspace } from './workspace.js';
 import { agentKey } from './agent-names.js';
 import { expectedProfile, mismatchMode, profileEnv, profileMismatch, readProfileRules, type MismatchMode, type ProfileRule } from './profiles.js';
 import { readAgentDefaults, withAgentDefaults, type AgentDefaults } from './agent-defaults.js';
-import { isStopped, OWNER_HISTORY, ownerOf, readOwners, readStopped, targetOf, type StoppedSession } from './routing.js';
+import { forCommentAgent, isStopped, OWNER_HISTORY, ownerOf, readOwners, readStopped, targetOf, type StoppedSession } from './routing.js';
+import { commentAgentOn, commentSettings } from './comment-agent.js';
 
 /**
  * `arteffect watch`: wakes a stopped agent when someone comments. Comment push, the MCP
@@ -460,10 +461,15 @@ export function startWatcher(
     if (!watchActive(cfg) || !resume || !Object.keys(resume).length) return [];
     await mkdir(home, { recursive: true }).catch(() => {});
     if (!holdLock()) return [];
-    const threads = await listFeedback(ws, { status: 'all' });
+    const all = await listFeedback(ws, { status: 'all' });
     const ledger = await deliveries();
     // Owners only matter where comments wait; the default owner needs the exhibit's history.
     const owners = readOwners();
+    // Comments the comment agent takes are its to start, not a stopped session's to wake.
+    const commentAgent = commentAgentOn(home) ? commentSettings().agent : undefined;
+    const toCommentAgent = (t: FeedbackItem) =>
+      !!commentAgent && t.messages.some((m) => m.author.kind === 'person' && !isHeld(ledger[m.id]) && forCommentAgent(t, m.id, { commentAgent, ownerOf: () => undefined, ownerPickedAt: (id) => owners[id]?.at, ledger }));
+    const threads = all.filter((t) => !toCommentAgent(t));
     const ownerKeys = new Map<string, string | undefined>();
     for (const id of new Set(threads.filter((t) => t.messages.some((m) => m.author.kind === 'person' && !isHeld(ledger[m.id]))).map((t) => t.exhibit.id))) {
       const history = owners[id] ? [] : await ws.storeFor(id).history(id, OWNER_HISTORY).catch(() => []);

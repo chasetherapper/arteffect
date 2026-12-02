@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 import { parseArgs } from 'node:util';
-import { agentDisplayName } from './agent-names.js';
+import { agentDisplayName, agentKey } from './agent-names.js';
+import { commentAgentOn, commentSettings, setCommentSettings } from './comment-agent.js';
+import { runCommentAgent } from './comment-runner.js';
 import { runDoctor, runSetup } from './setup-cli.js';
 import { refreshStatusHooks } from './setup.js';
 import { buildInfo } from './health.js';
@@ -229,6 +231,15 @@ Waking stopped agents (off by default):
   arteffect watch status [--json]    Show the resume commands and what the watcher last did
   arteffect watch                    Watch in this terminal instead of the viewer
 
+The comment agent (comments go to an agent of their own, in the desktop app's workbench):
+  arteffect comment-agent status     Who takes comments and which agent the comment agent runs
+  arteffect comment-agent on|off     On (default): comments that name no agent go to the comment agent while
+                                     the desktop app is open. Off: any running agent may take them, as before
+  arteffect comment-agent use <agent>
+                                     The agent it runs: claude-code (default) or codex
+  arteffect comment-agent [--folder <path> | --loose]
+                                     What a comment shell runs; the desktop app starts one per project
+
 Agent profiles (which account each agent uses per folder; also in the viewer's Settings > Agents):
   arteffect profiles [--json]        List the folder rules and live sessions, flagging any on the wrong profile
   arteffect profiles set <folder> --agent claude-code|codex --profile <dir>
@@ -320,6 +331,8 @@ const OPTIONS = {
   cursor: { type: 'boolean' },
   tailscale: { type: 'boolean' },
   allow: { type: 'string', multiple: true },
+  folder: { type: 'string' },
+  loose: { type: 'boolean' },
 } as const satisfies NonNullable<Parameters<typeof parseArgs>[0]>['options'];
 
 async function main(argv: string[]) {
@@ -362,6 +375,7 @@ async function main(argv: string[]) {
   }
 
   if (cmd === 'setup') return runSetup({ yes: !!values.yes, agent: str('agent'), remove: !!values.remove, json: !!values.json, home: str('home'), watch: !!values.watch });
+  if (cmd === 'comment-agent') return commentAgentCommand(rest, { folder: values.loose ? '' : resolve(str('folder') ?? repoPath), json: !!values.json });
   if (cmd === 'watch' && rest[0]) return watchCommand(rest[0], { agent: str('agent'), command: str('command'), json: !!values.json, exhibit: str('exhibit') });
   if (cmd === 'doctor') {
     if (!(await runDoctor({ fix: values.fix ? (rest[0] ?? true) : undefined, json: !!values.json }))) process.exitCode = 1;
@@ -1003,6 +1017,21 @@ function asUsage<T>(fn: () => T): T {
   }
 }
 
+async function commentAgentCommand(rest: string[], f: { folder: string; json: boolean }) {
+  const [sub, arg] = rest;
+  if (!sub) return runCommentAgent({ folder: f.folder });
+  if (sub === 'on' || sub === 'off') setCommentSettings({ taker: sub === 'on' ? 'comment-agent' : 'any' });
+  else if (sub === 'use') {
+    const k = agentKey(arg);
+    if (!k) throw usage('Usage: arteffect comment-agent use claude-code|codex');
+    setCommentSettings({ agent: k });
+  } else if (sub !== 'status') throw usage('Usage: arteffect comment-agent [status|on|off|use <agent>] [--folder <path> | --loose]');
+  const c = commentSettings();
+  if (f.json) return console.log(JSON.stringify({ ...c, active: commentAgentOn(homeStorePath()) }, null, 2));
+  console.log(c.taker === 'comment-agent' ? `Comments go to the comment agent (${agentDisplayName(c.agent) || c.agent}), in a shell per project, while the desktop app is open.` : 'Any running agent may take comments.');
+  if (c.taker === 'comment-agent' && !commentAgentOn(homeStorePath())) console.log('The desktop app isn\'t open, so for now any running agent may take them.');
+}
+
 async function watchCommand(sub: string, f: { agent?: string; command?: string; json?: boolean; exhibit?: string }) {
   if (f.exhibit && (sub === 'enable' || sub === 'disable')) {
     setExhibitWatch(f.exhibit, sub === 'enable');
@@ -1079,7 +1108,7 @@ async function readStdin(): Promise<string> {
   return s;
 }
 
-const COMMANDS = ['new', 'setup', 'doctor', 'version', 'kinds', 'init', 'mcp', 'dev', 'ls', 'show', 'create', 'build', 'write', 'edit', 'set', 'export', 'check', 'log', 'diff', 'revert', 'move', 'history', 'migrate', 'feedback', 'comment', 'board', 'hooks', 'hook', 'watch', 'tail', 'perf'];
+const COMMANDS = ['new', 'setup', 'doctor', 'version', 'kinds', 'init', 'mcp', 'dev', 'ls', 'show', 'create', 'build', 'write', 'edit', 'set', 'export', 'check', 'log', 'diff', 'revert', 'move', 'history', 'migrate', 'feedback', 'comment', 'board', 'hooks', 'hook', 'watch', 'comment-agent', 'tail', 'perf'];
 
 function unknownCommand(cmd: string): ArteffectError {
   const near = closest(cmd, COMMANDS);
