@@ -81,9 +81,9 @@ describe('configurable keys', () => {
     const k = (code: string, mods: Partial<Record<'ctrlKey' | 'shiftKey' | 'altKey' | 'metaKey', boolean>> = {}) =>
       binding({ code, ctrlKey: false, shiftKey: false, altKey: false, metaKey: false, ...mods });
     try {
-      expect(setKeys({ newTab: 'ctrl+alt+n, ctrl+shift+n', find: '', copy: 'hyper+c' })).toEqual(['copy: hyper+c']);
+      expect(setKeys({ newTab: 'ctrl+alt+n, ctrl+shift+y', find: '', copy: 'hyper+c' })).toEqual(['copy: hyper+c']);
       expect(k('KeyN', { ctrlKey: true, altKey: true })).toEqual({ do: 'newTab' });
-      expect(k('KeyN', { ctrlKey: true, shiftKey: true })).toEqual({ do: 'newTab' });
+      expect(k('KeyY', { ctrlKey: true, shiftKey: true })).toEqual({ do: 'newTab' });
       expect(k('KeyT', { ctrlKey: true, shiftKey: true })).toBeNull();
       expect(k('KeyF', { ctrlKey: true, shiftKey: true })).toBeNull();
       expect(k('KeyW', { ctrlKey: true, shiftKey: true })).toEqual({ do: 'closePane' });
