@@ -16,8 +16,9 @@
 // alive are reattached. Ctrl+Shift+W ends a pane's shell; closing the window only detaches.
 import { invoke } from '@tauri-apps/api/core';
 import { getCurrentWebview } from '@tauri-apps/api/webview';
+import { getCurrentWindow } from '@tauri-apps/api/window';
 import { Pane, DEFAULT_FONT_SIZE, DEFAULT_PREFS, fontFamily, isDark, setPrefs, type Prefs } from './term/pane.js';
-import { binding, defaultKeys, setKeys, type Action } from './term/keys.js';
+import { binding, boundKeys, defaultKeys, setKeys, type Action } from './term/keys.js';
 import { clampRatio, leaf, leaves, mapLeaves, neighbor, parse, remove, splitAt, type Dir, type Node, type Rect, type Saved as SavedLeaf } from './term/layout.js';
 import { dedupe, firstWins, keyOf, pair, parseKey, prune, type SplitView } from './term/views.js';
 import { runBench } from './term/bench.js';
@@ -82,6 +83,7 @@ const panesEl = document.getElementById('panes')!;
 const sidebar = document.getElementById('sidebar') as HTMLIFrameElement;
 /** Settings over the whole window (the viewer's ?embed=settings, D37). */
 const settingsFrame = document.getElementById('settings') as HTMLIFrameElement;
+const switcherFrame = document.getElementById('switcher') as HTMLIFrameElement;
 /** The viewer's address for an exhibit pane (?embed=1), once known. */
 let viewerUrl = '';
 
@@ -188,11 +190,15 @@ function tellSidebar() {
     const views = splits.map((s) => ({ id: s.id, members: members(s), current: s.id === cur, dir: s.root.kind === 'split' ? s.root.dir : 'row' }));
     const a = toSaved(L.active);
     const alone = cur === null && a !== null ? keyOf(a) : null;
-    const msg = { arteffectHost: 1, type: 'terminals', items, splits: views, alone };
+    // The keys for the + menu's items, as bound now (settings can change them).
+    const k = boundKeys();
+    const keys = Object.fromEntries(['newTab', 'newExhibit', ...Array.from({ length: 9 }, (_, i) => `agent${i + 1}`)].map((n) => [n, k[n] || '']));
+    const msg = { arteffectHost: 1, type: 'terminals', items, splits: views, alone, keys };
     const said = JSON.stringify(msg);
     if (said === sidebarSaid) return;
     sidebarSaid = said;
     sidebar.contentWindow.postMessage(msg, sidebarOrigin);
+    if (!switcherFrame.hidden) switcherFrame.contentWindow?.postMessage(msg, sidebarOrigin);
   }, 30);
 }
 
@@ -216,22 +222,88 @@ window.addEventListener('message', (e) => {
   else if (e.source === settingsFrame.contentWindow && m.type === 'ready')
     settingsFrame.contentWindow!.postMessage({ arteffectHost: 1, type: 'termKeys', actions: defaultKeys() }, sidebarOrigin);
   else if (e.source === settingsFrame.contentWindow && m.type === 'closesettings') closeSettings();
+  // The frame's colour scheme must be its page's, or WebKit paints it opaque over the window.
+  else if (e.source === settingsFrame.contentWindow && m.type === 'scheme') {
+    settingsFrame.style.colorScheme = m.dark ? 'dark' : 'light';
+    reveal(settingsFrame);
+  }
 });
+
+/** Settings and the switcher stay invisible until their page has loaded and given its colour
+ * scheme (its first message), so the window never shows an empty or opaque frame first. */
+const revealTimers = new Map<HTMLIFrameElement, number>();
+function loadOver(frame: HTMLIFrameElement, src: string) {
+  frame.classList.add('loading');
+  frame.src = src;
+  frame.hidden = false;
+  clearTimeout(revealTimers.get(frame));
+  revealTimers.set(frame, window.setTimeout(() => reveal(frame), 1000));
+}
+function reveal(frame: HTMLIFrameElement) {
+  clearTimeout(revealTimers.get(frame));
+  if (!frame.classList.contains('loading')) return;
+  frame.classList.remove('loading');
+  frame.focus();
+}
 
 function openSettings(page: string | null) {
   if (!viewerUrl) return;
   const u = new URL(viewerUrl);
   u.searchParams.set('embed', 'settings');
   if (page) u.searchParams.set('page', page);
-  settingsFrame.src = u.toString();
-  settingsFrame.hidden = false;
-  settingsFrame.focus();
+  loadOver(settingsFrame, u.toString());
 }
 
 function closeSettings() {
   settingsFrame.hidden = true;
   settingsFrame.src = 'about:blank';
   (L.active ?? termNow())?.focus();
+}
+
+/** The project switcher (the sidebar's project button, or ⌘K there): the viewer over the whole
+ * window, like Settings, with the projects on the left and the shells and exhibits of the
+ * one picked on the right. It shows them, or scopes the sidebar to a project. */
+function openSwitcher() {
+  if (!viewerUrl) return;
+  const u = new URL(viewerUrl);
+  u.searchParams.set('embed', 'switcher');
+  loadOver(switcherFrame, u.toString());
+}
+
+function closeSwitcher() {
+  if (switcherFrame.hidden) return;
+  switcherFrame.hidden = true;
+  switcherFrame.src = 'about:blank';
+  (L.active ?? termNow())?.focus();
+}
+
+window.addEventListener('message', (e) => {
+  const m = e.data;
+  if (!m || m.arteffectEmbed !== 1 || e.origin !== sidebarOrigin || e.source !== switcherFrame.contentWindow) return;
+  if (m.type === 'scheme') {
+    switcherFrame.style.colorScheme = m.dark ? 'dark' : 'light';
+    reveal(switcherFrame);
+    return;
+  }
+  if (m.type === 'ready') {
+    if (sidebarSaid) switcherFrame.contentWindow!.postMessage(JSON.parse(sidebarSaid), sidebarOrigin);
+    return;
+  }
+  // A project to scope the sidebar to: picked, or the one of a shell or exhibit picked.
+  const scope = m.type === 'scope' ? m.key : m.scope;
+  if (typeof scope === 'string') sidebar.contentWindow?.postMessage({ arteffectHost: 1, type: 'scope', key: scope }, sidebarOrigin);
+  if (m.type === 'terminal') void showTerminal(Number(m.pane));
+  else if (m.type === 'open' && typeof m.id === 'string') openExhibit(m.id);
+  else if (m.type === 'view') showSplit(Number(m.split), Number.isInteger(m.at) ? m.at : undefined);
+  else if (m.type === 'newterm') newTerminal(typeof m.cwd === 'string' && m.cwd ? m.cwd : undefined);
+  closeSwitcher();
+});
+
+/** Empty space in the sidebar (and the bar over the panes with it hidden) drags the window,
+ * as a browser's tab strip does; a double click zooms it. */
+function dragWindow(zoom: boolean) {
+  const w = getCurrentWindow();
+  (zoom ? w.toggleMaximize() : w.startDragging()).catch((err) => console.error('window drag', err));
 }
 
 window.addEventListener('message', (e) => {
@@ -248,6 +320,9 @@ window.addEventListener('message', (e) => {
   else if (m.type === 'unsplit' && typeof m.key === 'string') unsplit(m.key);
   else if (m.type === 'endshell' && typeof m.pane === 'number') void endShell(m.pane);
   else if (m.type === 'newterm') newTerminal(typeof m.cwd === 'string' && m.cwd ? m.cwd : undefined);
+  else if (m.type === 'switcher') openSwitcher();
+  else if (m.type === 'togglesidebar') toggleSidebar();
+  else if (m.type === 'drag') dragWindow(m.zoom === true);
   else if (m.type === 'splitop' && typeof m.op === 'string') void splitOp(Number(m.split), m.op, Number.isInteger(m.at) ? m.at : undefined);
   else if (m.type === 'key') runKey({ key: String(m.key), code: String(m.code), ctrlKey: !!m.ctrlKey, shiftKey: !!m.shiftKey, altKey: !!m.altKey, metaKey: !!m.metaKey });
 });
@@ -281,6 +356,7 @@ function applySettings(t: Partial<TermSettings>) {
   const bad = setKeys(settings.keys);
   if (bad.length) console.warn('terminal.keys: keys not understood:', bad.join('; '));
   restyle();
+  tellSidebar();
 }
 
 function restyle() {
@@ -924,6 +1000,12 @@ function run(a: Action) {
     case 'findAgain':
       if (L.active.kind === 'term') L.active.findAgain(a.way);
       return;
+    case 'newExhibit':
+    case 'newAgent':
+      // The sidebar has the dialog and the agents; show it so the dialog is seen.
+      if (a.do === 'newExhibit') toggleSidebar(true);
+      sidebar.contentWindow?.postMessage({ arteffectHost: 1, type: a.do === 'newExhibit' ? 'newexhibit' : 'newagent', index: a.do === 'newAgent' ? a.index : 0 }, sidebarOrigin);
+      return;
     case 'diagnose':
       invoke<string>('term_diagnose', { report: { at: new Date().toISOString(), size: [innerWidth, innerHeight], dpr: devicePixelRatio, panes: edges() } })
         .then((path) => termNow()?.term.write(`\r\n\x1b[2m[diagnostics written to ${path}]\x1b[0m\r\n`))
@@ -1039,6 +1121,9 @@ function loadNumber(key: string): number | null {
 
 async function main() {
   acceptDrops();
+  // macOS: the window has no title bar (main.rs); its buttons sit over the sidebar's top row.
+  document.body.classList.toggle('overlay', navigator.userAgent.includes('Mac'));
+  document.getElementById('showside')!.onclick = () => toggleSidebar(true);
   try {
     const r = await invoke<{ dir: string; panes: Live[] }>('term_panes');
     live = r.panes;

@@ -108,17 +108,12 @@ fn main() {
             #[cfg(target_os = "macos")]
             let builder = if workbench { builder.disable_drag_drop_handler() } else { builder };
             // On macOS the viewer draws its own top bar under the window buttons,
-            // so tabs and actions share one row (see VIEWER_QUERY). The workbench
-            // has its own tab bar there, under a normal title bar.
+            // so tabs and actions share one row (see VIEWER_QUERY). The workbench's
+            // window buttons sit in its sidebar's top row (44px), as tty7's do.
             #[cfg(target_os = "macos")]
-            let builder = if workbench {
-                builder
-            } else {
-                builder
-                    .title_bar_style(tauri::TitleBarStyle::Overlay)
-                    .hidden_title(true)
-                    .traffic_light_position(tauri::LogicalPosition::new(16.0, 22.0))
-            };
+            let builder = builder.title_bar_style(tauri::TitleBarStyle::Overlay).hidden_title(true).traffic_light_position(
+                if workbench { tauri::LogicalPosition::new(16.0, 16.0) } else { tauri::LogicalPosition::new(16.0, 22.0) },
+            );
             let win = builder
                 .on_navigation(|url| {
                     if is_local(url) {

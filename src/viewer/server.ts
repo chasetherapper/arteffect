@@ -1031,6 +1031,15 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
     return { kinds, folders, agents, requests: requestStatuses(workspace.home.root, lib.exhibits, livePresence(workspace.home.root)) };
   }
 
+  /** The agents the workbench's + menu can start a session of: installed, with a start command. */
+  function startableAgents() {
+    const fresh = reconnectConfig().fresh;
+    const seen = new Set<string>();
+    return detectAgents()
+      .filter((a) => a.installed && fresh[a.kind] && !seen.has(a.kind) && seen.add(a.kind))
+      .map((a) => ({ agent: a.kind, name: agentDisplayName(a.kind) }));
+  }
+
   /** Settings > Agents > Profiles: the folder rules, and every profile folder per agent to pick from. */
   function profileSettings() {
     const choices = profileChoices();
@@ -1259,6 +1268,7 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
       if (p === '/api/health') return json(res, 200, { issues: (await healthCheck()).filter((i) => i.level === 'problem') });
       if (p === '/api/presence') return json(res, 200, { agents: agents() });
       if (p === '/api/new') return json(res, 200, await newExhibitState());
+      if (p === '/api/workbench/agents') return json(res, 200, { agents: startableAgents() });
       if (p === '/api/watch') return json(res, 200, { enabled: !!readConfig().watch?.enabled, wakes: await watchStatus(workspace.home.root) });
       const ag = p.match(/^\/api\/exhibits\/([a-z0-9-]+)\/agents$/);
       if (ag) {
@@ -1357,6 +1367,17 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
       savePanes(panes); // for comment routing in agents' own processes (D43)
       tellPanes();
       return json(res, 200, { ok: true });
+    }
+    // The workbench's + menu: a new session of an agent in a folder (the home folder for none),
+    // with the profile a folder rule picks. The workbench opens the returned command in a shell.
+    if (p === '/api/workbench/agent') {
+      const g = gate(req);
+      if (!g.ok || g.remote) return json(res, 403, { error: 'Forbidden' });
+      const pick = startableAgents().find((a) => a.agent === body.agent);
+      if (!pick) return json(res, 409, { error: 'That agent can’t be started from here' });
+      const folder = typeof body.folder === 'string' && body.folder ? body.folder : homedir();
+      const out = await reconnect({ agent: pick.agent, folder, profile: expectedProfile(pick.agent, folder) }, '', { fresh: true, inApp: true });
+      return json(res, out.ok ? 200 : 400, out);
     }
     // Load timings for a Board, kept on this machine only (`arteffect perf dump`).
     if (p === '/api/perf') {

@@ -890,9 +890,65 @@ export const APP_HTML = /* html */ `<!doctype html>
   a.ghost .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   a.ghost .rpin, a.ghost .cx, a.ghost .num { display: none; }
   a.ghost.out { opacity: .7; }
-  /* New terminal, by New exhibit (the workbench sidebar only). */
-  .sact.sterm { display: none; }
-  body.sidelist .sact.sterm { display: flex; margin-bottom: 2px; }
+  /* The workbench sidebar's top, as tty7 draws it: a row with the window's buttons (macOS) and
+     + and hide on the right, the project button, then a filter box. Its empty space drags the window. */
+  .sact.sterm, .wtop, .sfind { display: none; }
+  body.sidelist .brand, body.sidelist .sact[data-find] { display: none; }
+  body.sidelist .wtop { flex: none; display: flex; align-items: center; justify-content: flex-end; gap: 2px; height: 44px; margin: 0 -4px 0 0; }
+  body.sidelist .wtop .ib { width: 28px; height: 28px; color: var(--muted); }
+  body.sidelist .sscope { margin: 2px 0 8px; }
+  body.sidelist .scope { height: 40px; padding: 0 8px; }
+  body.sidelist .scope .t { font-weight: 600; font-size: 15px; }
+  .scope .av { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 50%; background: var(--row-hover); color: var(--soft); font-size: 11.5px; font-weight: 600; text-transform: uppercase; }
+  .scope .av svg { width: 13px; height: 13px; }
+  body.sidelist .sfind { flex: none; display: flex; align-items: center; gap: 9px; height: 34px; margin: 0 0 12px; padding: 0 12px; border-radius: 9px; background: var(--row-hover); color: var(--faint); cursor: text; }
+  body.sidelist .sfind:focus-within { box-shadow: 0 0 0 1.5px var(--accent); }
+  .sfind input { flex: 1; min-width: 0; height: 100%; border: 0; padding: 0; background: none; outline: none; color: var(--fg); font: inherit; }
+  .sfind input::placeholder { color: var(--faint); }
+  .sfind input::-webkit-search-cancel-button { display: none; }
+  body.sidelist .sact.nx-newb { display: none; }
+  /* The + menu: a new terminal or exhibit, or a session of each agent that can be started. */
+  body.sidelist .wtop { position: relative; }
+  .pmenu { top: 38px; right: 0; width: 232px; padding: 5px; border-radius: 12px; z-index: 30; }
+  .pmenu button { height: 34px; gap: 10px; border-radius: 8px; font-size: 13.5px; color: var(--fg); }
+  .pmenu button:focus-visible { outline: none; background: var(--hover); }
+  .pmenu button > svg, .pmenu .pi { flex: none; display: inline-flex; width: 20px; justify-content: center; color: var(--soft); }
+  .pmenu button .pi { flex: 0 0 20px !important; }
+  .pmenu button .pi .av { flex: 0 0 20px; width: 20px !important; height: 20px; padding: 0; }
+  .pmenu button .k { margin-left: auto; color: var(--muted); font-size: 12px; }
+  .pmenu .mhead { padding: 8px 10px 4px; }
+  .pmenu .sepl { height: 1px; margin: 5px 8px; background: var(--sep); }
+  .pmenu .anote { padding: 4px 10px 8px; color: var(--muted); font-size: 12.5px; white-space: normal; }
+  /* The project switcher (?embed=switcher): projects on the left, the picked one's items on the right. */
+  html:has(body.swonly), body.swonly { background: transparent; }
+  body.swonly > :not(#modal) { display: none !important; }
+  .modal-bg.sw-bg { padding-top: 9vh; align-items: flex-start; }
+  .finder.sw { width: clamp(720px, 76vw, 1000px); height: min(600px, 76vh); max-width: 100%; display: flex; flex-direction: column; }
+  .sw .fq kbd { flex: none; padding: 3px 7px; border-radius: 6px; background: var(--row-hover); color: var(--muted); font: 500 12px ui-sans-serif, system-ui, sans-serif; }
+  .swb { flex: 1; min-height: 0; display: flex; border-top: 0.5px solid var(--sep); }
+  .swl, .swr { min-height: 0; overflow: auto; padding: 8px; scrollbar-width: thin; }
+  .swl { flex: 0 0 44%; border-right: 0.5px solid var(--sep); }
+  .swr { flex: 1; min-width: 0; }
+  .swh { display: flex; justify-content: space-between; padding: 8px 12px 8px; color: var(--muted); font-size: 13px; }
+  .swp, .swi { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 12px; width: 100%; padding: 8px 12px; border-radius: 10px; cursor: default; color: var(--fg); }
+  .swp.on, .swi.on { background: var(--pick); }
+  .sw:not(.right) .swp.on, .sw.right .swi.on { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 35%, transparent); }
+  .swp .av { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; border-radius: 50%; background: var(--row-hover); color: var(--soft); font-size: 13px; font-weight: 600; text-transform: uppercase; }
+  .swp .av svg { width: 15px; height: 15px; }
+  .swt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+  .swt .n { display: flex; align-items: baseline; gap: 7px; font-size: 14.5px; overflow: hidden; white-space: nowrap; }
+  .swt .n > span:first-child { overflow: hidden; text-overflow: ellipsis; }
+  .swt .n i { font-style: normal; color: var(--muted); font-size: 12.5px; }
+  .swt .m { color: var(--muted); font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .swk { flex: none; color: var(--muted); font-size: 12.5px; text-align: right; }
+  .swi .ti { flex: none; display: flex; width: 22px; justify-content: center; color: var(--faint); }
+  .swi .ti.ag { width: 20px; height: 20px; }
+  .swe { padding: 28px 12px; text-align: center; color: var(--faint); font-size: 14px; }
+  .swf { flex: none; display: flex; align-items: center; gap: 16px; height: 46px; padding: 0 16px; border-top: 0.5px solid var(--sep); color: var(--muted); font-size: 13px; }
+  .swf .grow { flex: 1; }
+  .swf button { all: unset; display: inline-flex; align-items: center; gap: 8px; padding: 5px 8px; margin-left: -8px; border-radius: 7px; color: var(--soft); cursor: default; }
+  .swf button:hover { background: var(--row-hover); color: var(--fg); }
+  .swf kbd { display: inline-flex; align-items: center; justify-content: center; min-width: 20px; height: 20px; margin-right: 3px; border-radius: 5px; background: var(--row-hover); font: 500 11.5px ui-sans-serif, system-ui, sans-serif; color: var(--soft); }
   /* A split view's right-click menu, like a browser's. */
   .menu.ctx .sepl { height: 1px; margin: 4px 8px; background: var(--sep); }
   .menu.ctx button svg { flex: none; color: var(--soft); }
@@ -1169,12 +1225,14 @@ ${NEW_CSS}
 </header>
 <nav id="side" aria-label="Exhibits">
   <div class="brand" data-tauri-drag-region><span class="conn" id="conn" hidden></span></div>
+  <div class="wtop"><button class="ib" data-wnew aria-label="New" aria-haspopup="menu" aria-expanded="false" data-tip="New"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button><button class="ib tip-end" data-wside aria-label="Hide the sidebar" data-tip="Hide sidebar"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4.5" width="18" height="15" rx="3"/><path d="M9.5 4.5v15"/></svg></button></div>
   <div class="sscope" id="sscope" hidden>
     <button class="scope" id="scopeBtn" aria-haspopup="menu" aria-expanded="false"><span class="rp" id="scopeIcon"></span><span class="st"><span class="t" id="scopeName">All exhibits</span><span class="s" id="scopeSub" hidden></span></span><span class="ud"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 9l4-4 4 4M8 15l4 4 4-4"/></svg></span></button>
   </div>
   <button class="sact nx-newb" data-new aria-label="New exhibit"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h8"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg><span>New exhibit</span></button>
   <div class="sact sterm" role="button" tabindex="0" data-newterm-top aria-label="New terminal" title="A new shell (Ctrl+Shift+T)"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4.5" width="18" height="15" rx="2.5"/><path d="M7.5 10l2.5 2-2.5 2M12.5 14h4"/></svg><span>New terminal</span></div>
   <button class="sact" data-find aria-label="Search exhibits"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></svg><span>Search</span></button>
+  <label class="sfind"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></svg><input id="sideq" type="search" placeholder="Filter" autocomplete="off" spellcheck="false" aria-label="Filter shells and exhibits"></label>
   <ul class="list" id="list"></ul>
   <button class="updrow" data-updpill hidden><i></i><span>Update ready</span><b>Restart</b></button>
   <div class="sfoot">
@@ -1296,8 +1354,12 @@ const LIST = APP && QS.get('embed') === 'list';
 // ?embed=settings: Settings over the whole workbench window (D37), opened by the sidebar or a
 // pane, which are too small for it. Closing it tells the app to take it away.
 const SETTINGS = APP && QS.get('embed') === 'settings';
+// ?embed=switcher: the workbench's project switcher over the whole window (the sidebar's
+// project button), like Settings: projects on the left, the picked one's shells and exhibits
+// on the right. Picking tells the app, which takes it away.
+const SWITCHER = APP && QS.get('embed') === 'switcher';
 /** Framed by the desktop app's workbench, which can open agent sessions in its panes. */
-const WORKBENCH = (EMBED || LIST || SETTINGS) && window.parent !== window;
+const WORKBENCH = (EMBED || LIST || SETTINGS || SWITCHER) && window.parent !== window;
 /** Per-viewer preferences, kept in this browser (or the app's webview). */
 const prefs = { tabs: APP ? 'horizontal' : 'vertical', open: [] };
 try { Object.assign(prefs, JSON.parse(localStorage.getItem('arteffect.prefs') || '{}')); } catch {}
@@ -1324,13 +1386,14 @@ function savePrefs() {
 }
 const horizontal = () => EMBED || (!LIST && prefs.tabs === 'horizontal');
 /** To the app around an embedded viewer. */
-function toHost(m) { if ((EMBED || LIST || SETTINGS) && window.parent !== window) window.parent.postMessage(Object.assign({ arteffectEmbed: 1 }, m), '*'); }
+function toHost(m) { if ((EMBED || LIST || SETTINGS || SWITCHER) && window.parent !== window) window.parent.postMessage(Object.assign({ arteffectEmbed: 1 }, m), '*'); }
 function applyLayout() {
   document.body.classList.toggle('h', horizontal());
   document.body.classList.toggle('overlay', OVERLAY);
   document.body.classList.toggle('embed', EMBED);
   document.body.classList.toggle('sidelist', LIST);
   document.body.classList.toggle('setonly', SETTINGS);
+  document.body.classList.toggle('swonly', SWITCHER);
 }
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const short = (v) => (v || '').slice(0, 7);
@@ -1990,11 +2053,23 @@ function inScope(a) {
   const known = !!r && state.repos.some((x) => x.path === r);
   return f === LOOSE ? !known : known && r === f;
 }
+/** A project's mark in the workbench: its initial on a disc, as tty7 marks a workspace. */
+const projectMark = (name, all) => '<span class="av" aria-hidden="true">' + (all ? I.stack : esc((name || '?').trim().charAt(0) || '?')) + '</span>';
 function paintScope() {
   const box = $('#sscope');
-  box.hidden = !state.repos.length;
+  box.hidden = !LIST && !state.repos.length;
   const f = state.repoFilter;
   const repo = f && f !== LOOSE ? state.repos.find((r) => r.path === f) : null;
+  if (LIST) {
+    // The workbench: the project the sidebar shows; the button opens the switcher.
+    const name = repo ? repo.name : f === LOOSE ? 'Loose' : f ? f.split('/').filter(Boolean).pop() : 'All projects';
+    $('#scopeIcon').innerHTML = projectMark(name, !f);
+    $('#scopeName').textContent = name;
+    $('#scopeSub').hidden = true;
+    $('#scopeBtn').title = 'Switch project (' + MOD + 'K)';
+    $('#scopeBtn').setAttribute('aria-haspopup', 'dialog');
+    return;
+  }
   $('#scopeIcon').innerHTML = f === LOOSE ? I.home : I.folder;
   $('#scopeName').textContent = repo ? repo.name : f === LOOSE ? 'Loose' : 'All exhibits';
   const sub = $('#scopeSub');
@@ -2058,7 +2133,7 @@ async function rescan(b) {
   closeScope(true);
   renderList();
 }
-$('#scopeBtn').onclick = () => (scopeMenu ? closeScope() : openScope());
+$('#scopeBtn').onclick = () => (LIST ? toHost({ type: 'switcher' }) : scopeMenu ? closeScope() : openScope());
 /** Keeps a tooltip inside the window and any clipping panel: nudges it sideways before it shows. */
 let tipRuler = null;
 function fitTip(e) {
@@ -2103,6 +2178,25 @@ if (SETTINGS) {
   });
 }
 if (LIST) {
+  $('[data-wnew]').onclick = () => (plusMenu ? closePlus() : openPlus());
+  $('[data-wside]').onclick = () => toHost({ type: 'togglesidebar' });
+  // The filter box narrows the shells and exhibits shown as you type; Esc clears it.
+  const sq = $('#sideq');
+  sq.oninput = () => { state.q = sq.value.trim(); renderList(); };
+  sq.onkeydown = (e) => {
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); sq.value = ''; state.q = ''; renderList(); sq.blur(); }
+    else if (e.key === 'ArrowDown') { const a = sideRows()[0] || document.querySelector('#list a'); if (a) { e.preventDefault(); a.focus(); } }
+    else if (e.key === 'Enter') { const a = document.querySelector('#list a[data-term], #list a[data-id], #list a[data-split]'); if (a) { e.preventDefault(); a.click(); } }
+  };
+  // Empty space (not a row, button, field or menu) drags the window, as a browser's tab strip
+  // does; a double click zooms it. The app does it: this page is a frame of its window.
+  document.addEventListener('mousedown', (e) => {
+    if (e.button !== 0 || e.target.closest('a, button, input, textarea, select, label, [role="button"], [role="menu"], .menu, .gh, li, #meBtn, [draggable="true"]')) return;
+    e.preventDefault();
+    toHost({ type: 'drag', zoom: e.detail === 2 });
+  });
+}
+if (LIST) {
   const top = $('[data-newterm-top]');
   top.onclick = () => toHost({ type: 'newterm', cwd: null });
   top.onkeydown = (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target === top) { e.preventDefault(); top.click(); } };
@@ -2138,12 +2232,16 @@ if (LIST) {
   window.addEventListener('message', (e) => {
     const m = e.data;
     if (e.source !== window.parent || !m || m.arteffectHost !== 1) return;
+    if (m.type === 'scope' && typeof m.key === 'string') { setScope(m.key); return; }
+    if (m.type === 'newexhibit') { closePlus(); nxOpen(); return; }
+    if (m.type === 'newagent' && Number.isInteger(m.index)) { startAgentAt(m.index); return; }
     if (m.type === 'terminals') {
       state.terms = Array.isArray(m.items) ? m.items : [];
       reportPanes(state.terms);
       state.splits = Array.isArray(m.splits) ? m.splits.filter((v) => v && Array.isArray(v.members)) : [];
       state.alone = typeof m.alone === 'string' ? m.alone : null;
       state.current = state.alone && state.alone[0] === 'e' ? state.alone.slice(1) : null;
+      if (m.keys && typeof m.keys === 'object') plusKeys = m.keys;
       if (!sideDrag) renderList();
     }
   });
@@ -3440,7 +3538,7 @@ function wireAgentDefaults(bg, key, ag) {
   paint();
   api('/api/agent-models/' + encodeURIComponent(key)).then((r) => { models = (r && r.models) || []; version = r && typeof r.version === 'number' ? r.version : null; }, () => { models = []; }).then(() => { if (mBox.isConnected) paint(); });
 }
-function closeSettings() { $('#modal').innerHTML = ''; if (SETTINGS) toHost({ type: 'closesettings' }); }
+function closeSettings() { $('#modal').innerHTML = ''; if (SETTINGS) toHost({ type: 'closesettings' }); if (SWITCHER) toHost({ type: 'closeswitcher' }); }
 function relayout() {
   applyLayout();
   if (horizontal() && state.current && !prefs.open.includes(state.current)) { prefs.open.push(state.current); savePrefs(); }
@@ -5859,7 +5957,7 @@ if (EMBED || LIST) {
 }
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Backspace' && !editable(e.target)) e.preventDefault();
-  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); return togglePicker(); }
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); return LIST ? toHost({ type: 'switcher' }) : SWITCHER ? undefined : togglePicker(); }
   if (e.key === 'Meta' || (e.key === 'Control' && !/Mac/.test(navigator.platform))) cmdHeld(true);
   else if (e.metaKey || e.ctrlKey) cmdHeld(false);
   if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && /^[1-9]$/.test(e.key) && goTab(Number(e.key))) { e.preventDefault(); cmdHeld(false); return; }
@@ -6235,10 +6333,270 @@ $('#health').addEventListener('click', (e) => {
   else if (d.hcRun) return runHealthFix(d.hcRun);
   paintHealth();
 });
+// The workbench sidebar's + menu: New terminal, New exhibit, and a session of each agent that
+// can be started, in the project the sidebar shows (else the shell on screen's folder).
+let plusMenu = null;
+let plusAgents = null;
+/** The app's keys for the menu's items ({ newTab, newExhibit, agent1… }), as it binds them now. */
+let plusKeys = {};
+/** "ctrl+shift+e" as macOS writes it (⌃⇧E), or "Ctrl+Shift+N" elsewhere. */
+function keyLabel(k) {
+  if (!k) return '';
+  const parts = String(k).toLowerCase().split('+').map((x) => x.trim()).filter(Boolean);
+  const key = parts.pop() || '';
+  const name = key.length === 1 ? key.toUpperCase() : key.charAt(0).toUpperCase() + key.slice(1);
+  if (MOD !== '⌘') return parts.map((p) => p.charAt(0).toUpperCase() + p.slice(1)).concat(name).join('+');
+  const sym = { ctrl: '⌃', alt: '⌥', option: '⌥', shift: '⇧', cmd: '⌘', meta: '⌘', super: '⌘' };
+  return ['ctrl', 'alt', 'option', 'shift', 'cmd', 'meta', 'super'].filter((p) => parts.includes(p)).map((p) => sym[p]).join('') + name;
+}
+const plusKey = (name) => (plusKeys[name] ? '<span class="k">' + esc(keyLabel(plusKeys[name])) + '</span>' : '');
+/** Start a session of an agent in the + menu's folder; the app opens it in a new shell. */
+async function startPlusAgent(key) {
+  const where = plusFolder();
+  try {
+    const r = await post('/api/workbench/agent', { agent: key, folder: where ? where.path : '' });
+    if (r.ok && r.inApp) launchInApp(r);
+    else if (r.ok) toast('Started it in a new terminal window');
+    else toast((r.error || 'Could not start it') + '.', r.command ? { label: 'Copy command', run: () => copyText(r.command) } : undefined);
+  } catch (e) {
+    toast('Could not start it: ' + e.message);
+  }
+}
+/** The index'th agent in the + menu (its keys, Ctrl+Shift+1…). */
+async function startAgentAt(i) {
+  if (!plusAgents) { try { plusAgents = (await api('/api/workbench/agents')).agents || []; } catch { return; } }
+  const a = plusAgents[i];
+  if (a) startPlusAgent(a.agent);
+  else toast(plusAgents.length ? 'There ' + (plusAgents.length === 1 ? 'is one agent' : 'are ' + plusAgents.length + ' agents') + ' in the + menu' : 'No agent is installed that can be started here');
+}
+function closePlus(focus) {
+  if (!plusMenu) return;
+  plusMenu.remove();
+  plusMenu = null;
+  $('[data-wnew]').setAttribute('aria-expanded', 'false');
+  if (focus) $('[data-wnew]').focus();
+}
+/** Where a new shell or agent starts: the project in view, else the folder of the shell on screen. */
+function plusFolder() {
+  const f = state.repoFilter;
+  if (f && f !== LOOSE) return { path: f, name: repoName(f) || f.split('/').filter(Boolean).pop() };
+  const t = state.alone && state.alone[0] === 't' ? termBy(Number(state.alone.slice(1))) : null;
+  const at = t && (t.repo || t.cwd);
+  return at ? { path: at, name: at.split('/').filter(Boolean).pop() } : null;
+}
+async function openPlus() {
+  closePlus();
+  const where = plusFolder();
+  const m = document.createElement('div');
+  m.className = 'menu pmenu';
+  m.setAttribute('role', 'menu');
+  const paint = () => {
+    const ags = plusAgents || [];
+    m.innerHTML =
+      '<button role="menuitem" data-pnew="term">' + TERM_ICON + '<span>New terminal</span>' + plusKey('newTab') + '</button>' +
+      '<button role="menuitem" data-pnew="exhibit"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h8"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg><span>New exhibit</span>' + plusKey('newExhibit') + '</button>' +
+      '<div class="sepl" role="separator"></div><div class="mhead">Agents' + (where ? ' in ' + esc(where.name) : '') + '</div>' +
+      (plusAgents === null ? '<div class="anote">Looking…</div>' : ags.length ? ags.map((a, i) => '<button role="menuitem" data-pagent="' + esc(a.agent) + '"><span class="pi"><span class="av av-agent av-sm">' + agentMark(a.agent) + '</span></span><span>' + esc(a.name) + '</span>' + (i < 9 ? plusKey('agent' + (i + 1)) : '') + '</button>').join('') : '<div class="anote">No agent is installed that can be started here.</div>');
+  };
+  paint();
+  $('.wtop').appendChild(m);
+  plusMenu = m;
+  $('[data-wnew]').setAttribute('aria-expanded', 'true');
+  const first = m.querySelector('button');
+  if (first) first.focus({ preventScroll: true });
+  m.onclick = async (ev) => {
+    const b = ev.target.closest('button');
+    if (!b) return;
+    if (b.dataset.pnew === 'term') { closePlus(); toHost({ type: 'newterm', cwd: where ? where.path : null }); return; }
+    if (b.dataset.pnew === 'exhibit') { closePlus(); $('.nx-newb').click(); return; }
+    const key = b.dataset.pagent;
+    if (!key) return;
+    closePlus();
+    startPlusAgent(key);
+  };
+  m.onkeydown = (ev) => {
+    const bs = [...m.querySelectorAll('button:not(:disabled)')];
+    const i = bs.indexOf(document.activeElement);
+    if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') { ev.preventDefault(); if (bs.length) bs[(i + (ev.key === 'ArrowDown' ? 1 : bs.length - 1)) % bs.length].focus(); }
+    else if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); closePlus(true); }
+    else if (ev.key === 'Tab') closePlus();
+  };
+  // The agents that can be started, fresh each time (one may have been installed since).
+  try { plusAgents = (await api('/api/workbench/agents')).agents || []; } catch { plusAgents = plusAgents || []; }
+  if (plusMenu === m) { const f = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.pnew : null; paint(); const again = f && m.querySelector('[data-pnew="' + f + '"]'); if (again) again.focus({ preventScroll: true }); }
+}
+if (LIST) document.addEventListener('mousedown', (e) => { if (plusMenu && !e.target.closest('.pmenu, [data-wnew]')) closePlus(); }, true);
+// The workbench's project switcher (?embed=switcher): every project (a repo with shells or
+// exhibits, and Loose) on the left, the shells and exhibits of the one picked on the right,
+// one search over both. Enter on a project scopes the sidebar to it; on an item, shows it.
+const sw = { pi: 0, ii: 0, right: false, projects: [], items: [] };
+function swProjects() {
+  const known = new Set(state.repos.map((r) => r.path));
+  const map = new Map();
+  const get = (path) => {
+    if (!map.has(path)) {
+      const repo = state.repos.find((r) => r.path === path) || null;
+      map.set(path, { key: path || LOOSE, path, repo, name: repo ? repo.name : path ? path.split('/').filter(Boolean).pop() || path : 'Loose', terms: [], exhibits: [], last: '' });
+    }
+    return map.get(path);
+  };
+  for (const r of state.repos) get(r.path);
+  for (const t of state.terms) get(t.repo || '').terms.push(t);
+  for (const a of state.exhibits) {
+    const r = repoOf(a);
+    const p = get(r && known.has(r) ? r : '');
+    p.exhibits.push(a);
+    if ((a.updatedAt || '') > p.last) p.last = a.updatedAt;
+  }
+  for (const p of map.values()) p.exhibits.sort((x, y) => (y.updatedAt || '').localeCompare(x.updatedAt || ''));
+  const ps = [...map.values()].filter((p) => p.path && (p.terms.length || p.exhibits.length))
+    .sort((x, y) => (y.terms.length ? 1 : 0) - (x.terms.length ? 1 : 0) || y.last.localeCompare(x.last));
+  const loose = map.get('');
+  if (loose && (loose.terms.length || loose.exhibits.length)) ps.push(loose);
+  return ps;
+}
+const swHome = (p) => String(p || '').replace(/^\\/(Users|home)\\/[^/]+/, '~');
+const swCurrent = (key) => (state.repoFilter || '') === key;
+function swItemsOf(p, words, all) {
+  const has = (hay) => words.every((w) => hay.toLowerCase().includes(w));
+  const inName = !all && words.length && has([p.name, p.path, p.repo && p.repo.branch].join(' '));
+  const pick = (hay) => !words.length || inName || has(hay);
+  const out = [];
+  for (const t of p.terms) if (pick([t.title, t.cwd, t.agent && t.agent.name].join(' '))) out.push({ t, p });
+  for (const a of p.exhibits) if (pick([a.name, a.description, TYPE[a.type], ...(a.tags || [])].join(' '))) out.push({ a, p });
+  return out;
+}
+function swPaint() {
+  const box = $('#sw');
+  if (!box) return;
+  const words = $('#swq').value.toLowerCase().split(/ +/).filter(Boolean);
+  const all = swProjects();
+  const ofAll = { key: '', path: null, name: 'All projects', all: true, terms: all.flatMap((p) => p.terms), exhibits: all.flatMap((p) => p.exhibits) };
+  const has = (p) => words.every((w) => [p.name, p.path, p.repo && p.repo.branch].join(' ').toLowerCase().includes(w));
+  const projects = words.length ? all.filter((p) => has(p) || swItemsOf(p, words).length) : [ofAll].concat(all);
+  sw.projects = projects;
+  sw.pi = Math.min(sw.pi, Math.max(0, projects.length - 1));
+  const cur = projects[sw.pi];
+  sw.items = !cur ? [] : cur.all ? all.flatMap((p) => swItemsOf(p, words, true)) : swItemsOf(cur, words);
+  sw.ii = Math.min(sw.ii, Math.max(0, sw.items.length - 1));
+  if (!sw.items.length) sw.right = false;
+  box.classList.toggle('right', sw.right);
+  const count = (p) => { const n = p.terms.length + p.exhibits.length; return n + (n === 1 ? ' item' : ' items'); };
+  const prow = (p, i) => {
+    const sub = p.all ? 'Every shell and exhibit, by project' : [p.repo && p.repo.branch, p.path ? swHome(p.path) : 'Not in a repo', p.last ? ago(p.last) + (ago(p.last) === 'now' ? '' : ' ago') : ''].filter(Boolean).join(' · ');
+    const shells = p.terms.length ? '<i>' + p.terms.length + (p.terms.length === 1 ? ' shell' : ' shells') + '</i>' : '';
+    return '<button class="swp' + (i === sw.pi ? ' on' : '') + '" data-p="' + i + '" tabindex="-1">' + projectMark(p.name, p.all) +
+      '<span class="swt"><span class="n"><span>' + esc(p.name) + '</span>' + shells + '</span><span class="m">' + esc(sub) + '</span></span>' +
+      '<span class="swk">' + (swCurrent(p.key) ? 'Shown' : esc(count(p))) + '</span></button>';
+  };
+  const irow = (x, i) => {
+    const here = x.t ? state.alone === 't' + x.t.pane : state.alone === 'e' + x.a.id;
+    let icon, name, sub;
+    if (x.t) {
+      const st = termStatus(x.t);
+      icon = termIcon(x.t); name = x.t.title || 'shell';
+      sub = [st ? st.text : x.t.agent && x.t.agent.name, swHome(x.t.cwd)].filter(Boolean).join(' · ');
+    } else {
+      icon = '<span class="ti">' + (TYPE_ICON[x.a.type] || '') + '</span>'; name = x.a.name;
+      sub = [TYPE[x.a.type], x.a.updatedAt ? ago(x.a.updatedAt) + (ago(x.a.updatedAt) === 'now' ? '' : ' ago') : ''].filter(Boolean).join(' · ');
+    }
+    if (cur && cur.all) sub = x.p.name + ' · ' + sub;
+    return '<button class="swi' + (i === sw.ii ? ' on' : '') + '" data-i="' + i + '" tabindex="-1">' + icon +
+      '<span class="swt"><span class="n"><span>' + esc(name) + '</span></span><span class="m">' + esc(sub) + '</span></span>' +
+      (here ? '<span class="swk">Current</span>' : '') + '</button>';
+  };
+  $('#swl').innerHTML = projects.length ? projects.map(prow).join('') : '<div class="swe">No project matches.</div>';
+  $('#swr').innerHTML = !cur ? '' : '<div class="swh"><span>' + esc(cur.name) + '</span><span>' + sw.items.length + (sw.items.length === 1 ? ' item' : ' items') + '</span></div>' +
+    (sw.items.length ? sw.items.map(irow).join('') : '<div class="swe">' + (words.length ? 'Nothing here matches.' : 'No shells or exhibits yet.') + '</div>');
+  const nt = $('#swnew');
+  nt.hidden = !cur;
+  if (cur) nt.querySelector('span').textContent = cur.all || !cur.path ? 'New terminal' : 'New terminal in ' + cur.name;
+  const on = box.querySelector(sw.right ? '.swi.on' : '.swp.on');
+  if (on) on.scrollIntoView({ block: 'nearest' });
+}
+/** Show a project in the sidebar (and close). */
+function swScope(p) { toHost({ type: 'scope', key: p.all ? '' : p.key }); }
+/** Show a shell or exhibit; a sidebar scoped to another project follows it there. */
+function swOpen(x) {
+  const scope = state.repoFilter && state.repoFilter !== x.p.key ? x.p.key : undefined;
+  if (x.t) toHost({ type: 'terminal', pane: Number(x.t.pane), scope });
+  else toHost({ type: 'open', id: x.a.id, scope });
+}
+function openSwitcher() {
+  $('#modal').innerHTML = '<div class="modal-bg finder-bg sw-bg" id="modalbg"><div class="finder sw" id="sw" role="dialog" aria-modal="true" aria-label="Switch project">' +
+    '<div class="fq"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></svg>' +
+    '<input id="swq" type="search" placeholder="Search projects, shells and exhibits…" autocomplete="off" spellcheck="false" aria-label="Search projects, shells and exhibits"><kbd>esc</kbd></div>' +
+    '<div class="swb"><div class="swl" id="swl" role="listbox" aria-label="Projects"></div><div class="swr" id="swr" role="listbox" aria-label="Shells and exhibits"></div></div>' +
+    '<div class="swf"><button id="swnew" hidden>' + J.plus + '<span>New terminal</span></button><span class="grow"></span>' +
+    '<span><kbd>↑</kbd><kbd>↓</kbd> Navigate</span><span><kbd>←</kbd><kbd>→</kbd> Projects, items</span><span><kbd>↵</kbd> Open</span></div></div></div>';
+  const bg = $('#modalbg');
+  bg.onmousedown = (e) => { if (e.target === bg) toHost({ type: 'closeswitcher' }); };
+  const q = $('#swq');
+  // Start on the project the sidebar shows.
+  const start = swProjects().findIndex((p) => swCurrent(p.key));
+  sw.pi = state.repoFilter && start >= 0 ? start + 1 : 0;
+  sw.ii = 0; sw.right = false;
+  q.oninput = () => { sw.pi = 0; sw.ii = 0; sw.right = false; swPaint(); };
+  q.onkeydown = (e) => {
+    const n = sw.right ? sw.items.length : sw.projects.length;
+    if (e.key === 'Escape') { e.preventDefault(); if (q.value) { q.value = ''; q.oninput(); } else toHost({ type: 'closeswitcher' }); }
+    else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      if (!n) return;
+      const d = e.key === 'ArrowDown' ? 1 : n - 1;
+      if (sw.right) sw.ii = (sw.ii + d) % n; else { sw.pi = (sw.pi + d) % n; sw.ii = 0; }
+      swPaint();
+    }
+    else if ((e.key === 'ArrowRight' && q.selectionStart === q.value.length) || (e.key === 'Tab' && !e.shiftKey && !sw.right)) { if (sw.items.length) { e.preventDefault(); sw.right = true; swPaint(); } }
+    else if ((e.key === 'ArrowLeft' && q.selectionStart === 0) || (e.key === 'Tab' && e.shiftKey) || (e.key === 'Tab' && sw.right)) { e.preventDefault(); sw.right = false; swPaint(); }
+    else if (e.key === 'Enter') {
+      e.preventDefault();
+      if (sw.right && sw.items[sw.ii]) swOpen(sw.items[sw.ii]);
+      else if (sw.projects[sw.pi]) swScope(sw.projects[sw.pi]);
+    }
+  };
+  $('#swl').onmousemove = (e) => {
+    const b = e.target.closest('.swp');
+    if (!b || (Number(b.dataset.p) === sw.pi && !sw.right)) return;
+    sw.pi = Number(b.dataset.p); sw.ii = 0; sw.right = false; swPaint();
+  };
+  $('#swr').onmousemove = (e) => {
+    const b = e.target.closest('.swi');
+    if (!b || (Number(b.dataset.i) === sw.ii && sw.right)) return;
+    sw.ii = Number(b.dataset.i); sw.right = true; swPaint();
+  };
+  $('#swl').onclick = (e) => { const b = e.target.closest('.swp'); if (b && sw.projects[Number(b.dataset.p)]) swScope(sw.projects[Number(b.dataset.p)]); };
+  $('#swr').onclick = (e) => { const b = e.target.closest('.swi'); if (b && sw.items[Number(b.dataset.i)]) swOpen(sw.items[Number(b.dataset.i)]); };
+  $('#swnew').onclick = () => { const p = sw.projects[sw.pi]; toHost({ type: 'newterm', cwd: p && !p.all && p.path ? p.path : null }); };
+  swPaint();
+  q.focus();
+}
+if (SWITCHER) {
+  state.terms = [];
+  state.splits = [];
+  state.alone = null;
+  window.addEventListener('message', (e) => {
+    const m = e.data;
+    if (e.source !== window.parent || !m || m.arteffectHost !== 1 || m.type !== 'terminals') return;
+    state.terms = Array.isArray(m.items) ? m.items : [];
+    state.splits = Array.isArray(m.splits) ? m.splits : [];
+    state.alone = typeof m.alone === 'string' ? m.alone : null;
+    swPaint();
+  });
+}
 ${ONBOARDING_JS}
 
 (async () => {
   applyLayout();
+  // Settings and the switcher are frames over the app's window: it gives the frame this page's
+  // colour scheme, or WebKit paints the frame opaque and hides the window behind it.
+  if (SETTINGS || SWITCHER) toHost({ type: 'scheme', dark: getComputedStyle(document.documentElement).colorScheme.includes('dark') });
+  if (SWITCHER) {
+    await loadList();
+    openSwitcher();
+    toHost({ type: 'ready' });
+    return;
+  }
   if (SETTINGS) {
     toHost({ type: 'ready' });
     await openSettings(QS.get('page') || undefined);

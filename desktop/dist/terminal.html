@@ -14,11 +14,26 @@
   body { display: flex; flex-direction: row; font: 12px/1 ui-sans-serif, system-ui, sans-serif; }
 
   /* The sidebar (D29, D31): the viewer's list, shells and exhibits by repo. Ctrl+Shift+B hides it. */
-  #sidebar { flex: 0 0 252px; border: 0; border-right: 1px solid var(--line); background: var(--bar); }
-  body.no-sidebar #sidebar { display: none; }
+  #sidecol { position: relative; flex: 0 0 252px; display: flex; }
+  #sidebar { flex: 1; min-width: 0; border: 0; border-right: 1px solid var(--line); background: var(--bar); }
+  body.no-sidebar #sidecol { display: none; }
+  /* macOS: no title bar; the window buttons sit in the sidebar's top row (44px), and any empty
+     space in the sidebar drags the window (it asks; terminal.ts). With the sidebar hidden, a bar
+     over the panes holds the buttons and a way back to the sidebar. */
+  #maincol { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  #topbar { display: none; flex: none; height: 38px; align-items: center; padding-left: 80px; background: var(--bar); border-bottom: 1px solid var(--line); }
+  body.overlay.no-sidebar #topbar { display: flex; }
+  #topbar button { all: unset; display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 7px; color: var(--muted); }
+  #topbar button:hover { background: color-mix(in srgb, var(--fg) 8%, transparent); color: var(--fg); }
+  /* The project switcher over the whole window, as Settings is; the viewer draws its backdrop.
+     Both frames take their page's colour scheme (it says which), else WebKit paints them opaque. */
+  #switcher { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; z-index: 100; background: transparent; color-scheme: light dark; }
+  #switcher[hidden] { display: none; }
+  /* Loading: there, so its page loads, but not seen until it gives its colour scheme (terminal.ts). */
+  #switcher.loading, #settings.loading { visibility: hidden; }
   body.dragging iframe { pointer-events: none; }
   /* Settings over the whole window (D37); the viewer draws its own dimmed backdrop. */
-  #settings { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; z-index: 100; background: transparent; color-scheme: normal; }
+  #settings { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; z-index: 100; background: transparent; color-scheme: light dark; }
   #settings[hidden] { display: none; }
 
   #panes { position: relative; display: flex; flex: 1; min-width: 0; min-height: 0; }
@@ -64,9 +79,15 @@
 </style>
 </head>
 <body>
-  <iframe id="sidebar" title="Terminals and exhibits"></iframe>
-  <iframe id="settings" title="Settings" hidden></iframe>
-  <div id="panes"></div>
+  <div id="sidecol">
+    <iframe id="sidebar" aria-label="Terminals and exhibits"></iframe>
+  </div>
+  <iframe id="settings" aria-label="Settings" hidden></iframe>
+  <iframe id="switcher" aria-label="Switch project" hidden></iframe>
+  <div id="maincol">
+    <div id="topbar" data-tauri-drag-region><button id="showside" aria-label="Show the sidebar" title="Show the sidebar"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4.5" width="18" height="15" rx="3"/><path d="M9.5 4.5v15"/></svg></button></div>
+    <div id="panes"></div>
+  </div>
   <script type="module" src="terminal/terminal.js"></script>
 </body>
 </html>

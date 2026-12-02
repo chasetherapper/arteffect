@@ -165,7 +165,18 @@ export class Pane {
       console.warn('WebGL renderer unavailable, using DOM', e);
     }
 
-    this.term.attachCustomKeyEventHandler((e) => !(e.type === 'keydown' && this.hooks.key(e, this)));
+    this.term.attachCustomKeyEventHandler((e) => {
+      if (e.type !== 'keydown') return true;
+      if (this.hooks.key(e, this)) return false;
+      // Shift+Return sends ESC Return, which Claude Code and other agents read as a newline in
+      // their input (what their /terminal-setup binds); xterm would send a plain Return.
+      if (e.key === 'Enter' && e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey && !e.isComposing) {
+        e.preventDefault(); // No keypress, so xterm doesn't send its Return as well.
+        this.send('\x1b\r');
+        return false;
+      }
+      return true;
+    });
     this.term.textarea?.addEventListener('focus', () => this.hooks.focus(this));
     this.term.onData((data) => this.send(data));
     this.term.onBinary((s) => {

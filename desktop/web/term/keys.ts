@@ -28,6 +28,9 @@ export type Action =
   | { do: 'toggleExhibits' }
   /** Show or hide the sidebar (D29). */
   | { do: 'sidebar' }
+  /** The sidebar's + menu: a new exhibit, or a session of the index'th agent listed there. */
+  | { do: 'newExhibit' }
+  | { do: 'newAgent'; index: number }
   /** The next shell in the needs-you queue (D48). */
   | { do: 'needsYou' };
 
@@ -72,6 +75,16 @@ export const ACTIONS: { name: string; label: string; action: Action; keys: strin
   // Ours: the needs-you queue's next shell, the one waiting longest (D48).
   { name: 'needsYou', label: 'Go to the shell that needs you', action: { do: 'needsYou' }, keys: 'ctrl+shift+j', mac: 'cmd+shift+j' },
   { name: 'sidebar', label: 'Hide or show the sidebar', action: { do: 'sidebar' }, keys: 'ctrl+shift+b', mac: 'cmd+shift+b' },
+  // The + menu's items. On macOS Ctrl+Shift is free (the app's keys use Cmd); elsewhere
+  // Ctrl+Shift+E hides the exhibit panes, so a new exhibit is Ctrl+Shift+N.
+  { name: 'newExhibit', label: 'New exhibit', action: { do: 'newExhibit' }, keys: 'ctrl+shift+n', mac: 'ctrl+shift+e' },
+  ...Array.from({ length: 9 }, (_, i) => ({
+    name: `agent${i + 1}`,
+    label: `New session of agent ${i + 1} in the + menu`,
+    action: { do: 'newAgent', index: i } as Action,
+    keys: `ctrl+shift+${i + 1}`,
+    mac: `ctrl+shift+${i + 1}`,
+  })),
   // Ours, not tty7's: write the page's state to a file in the session dir (desktop/src/terminal.rs).
   { name: 'diagnose', label: 'Write diagnostics', action: { do: 'diagnose' }, keys: 'ctrl+shift+f12', mac: 'cmd+shift+f12' },
 ];
@@ -126,8 +139,13 @@ export function setKeys(overrides: Record<string, string> = {}): string[] {
     }
   }
   table = next;
+  bound = Object.fromEntries(ACTIONS.map((a) => [a.name, (overrides[a.name] ?? (mac ? a.mac : a.keys)).split(',')[0].trim()]));
   return bad;
 }
+
+let bound: Record<string, string> = {};
+/** Each action's first key in effect (overrides applied), e.g. "cmd+t", for menus to show. */
+export const boundKeys = () => bound;
 setKeys();
 
 /** Each action's name, label and default keys on this platform (for the Settings page). */
