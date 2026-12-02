@@ -18,6 +18,7 @@ pub mod servers;
 pub mod ssh_config;
 pub mod ssh_spec;
 pub mod stdio;
+pub mod viewer;
 
 /// `--flag value` or `--flag=value` from a command line.
 pub fn flag_value(args: &[String], flag: &str) -> Option<String> {

@@ -182,6 +182,8 @@ pub struct PanePlace {
     pub cwd: Option<PathBuf>,
     /// `Some(None)`: the host says it is in no repo; `None`: it couldn't say this time.
     pub repo: Option<Option<String>>,
+    /// Every process in the pane, the host's pids (for that host's comment routing, D77).
+    pub pids: Vec<u32>,
 }
 
 /// Where each of a host's shells is, asked of its daemon over one control link (`ask`).
@@ -204,8 +206,10 @@ pub fn pane_places(
     let mut out = std::collections::HashMap::new();
     let mut repos: std::collections::HashMap<PathBuf, Option<Option<String>>> = std::collections::HashMap::new();
     for (pane, cwd) in listed {
+        let mut pids = Vec::new();
         let fresh = match ask(ControlRequest::PaneProcs { pane_id: *pane }) {
             Ok(ReplyOk::PaneProcs(pp)) => {
+                pids = pp.procs.iter().map(|e| e.pid).collect();
                 let pick = pp.procs.iter().filter(|e| e.foreground).min_by_key(|e| e.depth).or_else(|| pp.procs.iter().min_by_key(|e| e.depth));
                 match pick.map(|e| ask(ControlRequest::Canonicalize { path: format!("/proc/{}/cwd", e.pid) })) {
                     Some(Ok(ReplyOk::Path(p))) if p.starts_with('/') => Some(PathBuf::from(p)),
@@ -225,7 +229,7 @@ pub fn pane_places(
                 .clone(),
             None => Some(None),
         };
-        out.insert(*pane, PanePlace { cwd, repo });
+        out.insert(*pane, PanePlace { cwd, repo, pids });
     }
     out
 }
@@ -287,9 +291,9 @@ mod tests {
         };
         let listed = vec![(1, Some(PathBuf::from("/home/me"))), (2, Some(PathBuf::from("/srv/x"))), (3, None)];
         let p = pane_places(&mut ask, &listed);
-        assert_eq!(p[&1], PanePlace { cwd: Some("/home/me/projects/chat".into()), repo: Some(None) }, "the fresh folder, not the listed one");
-        assert_eq!(p[&2], PanePlace { cwd: Some("/srv/x".into()), repo: Some(None) }, "no /proc: the listed folder");
-        assert_eq!(p[&3], PanePlace { cwd: None, repo: Some(None) });
+        assert_eq!(p[&1], PanePlace { cwd: Some("/home/me/projects/chat".into()), repo: Some(None), pids: vec![10, 11] }, "the fresh folder, not the listed one");
+        assert_eq!(p[&2], PanePlace { cwd: Some("/srv/x".into()), repo: Some(None), pids: vec![] }, "no /proc: the listed folder");
+        assert_eq!(p[&3], PanePlace { cwd: None, repo: Some(None), pids: vec![] });
         // `git init` there: the next poll sees it.
         repo_dirs.borrow_mut().push("/home/me/projects/chat".into());
         let p = pane_places(&mut ask, &listed);

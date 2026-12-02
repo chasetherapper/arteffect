@@ -35,6 +35,12 @@ USAGE:
     arteffect-session remote <host> [--yes] run <command>
                                                      run a command in a new remote pane and
                                                      print what it shows (then close it)
+    arteffect-session remote <host> viewer [stop]    start arteffect's viewer there for remote
+                                                     exhibits (arteffect dev --forwarded, in a
+                                                     pane) and forward a port here to it; or
+                                                     end it ($ARTEFFECT_REMOTE_HOME and
+                                                     $ARTEFFECT_REMOTE_CLI override its home
+                                                     and CLI there, for checks)
     arteffect-session --stdio [--pane|--bridge|--serve]
                                                      a routed link's remote end (over ssh)
     arteffect-session --protocol                     the dialect this build speaks, as JSON
@@ -361,6 +367,46 @@ fn remote_cmd(args: &[String]) -> ExitCode {
             },
             None => fail("kill", &"which pane?"),
         },
+        // Remote exhibits (D74-D78): the host's arteffect viewer, started there if needed and
+        // forwarded to a port here, as the workbench does; `viewer stop` ends it and the forward.
+        "viewer" => {
+            use arteffect_session::viewer::{Keeper, Seen};
+            let hello = ControlHello::host_rpc(tty7_core::daemon::protocol::process_instance(), "arteffect-session remote");
+            let ctl = match ControlClient::routed(target.clone(), &hello) {
+                Ok(c) => c,
+                Err(e) => return fail("connect", &e),
+            };
+            let mut keeper = Keeper::default();
+            let list = |c: &PaneClient| c.list().map_err(|e| e.to_string());
+            if words.get(1).map(|w| w.as_str()) == Some("stop") {
+                let panes = match list(&client) {
+                    Ok(p) => p,
+                    Err(e) => return fail("list", &e),
+                };
+                keeper.release(alias, &spec, &client, &panes);
+                ctl.close();
+                println!("{alias}: viewer stopped, forward closed");
+                return ExitCode::SUCCESS;
+            }
+            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60);
+            let code = loop {
+                let panes = match list(&client) {
+                    Ok(p) => p,
+                    Err(e) => break fail("list", &e),
+                };
+                match keeper.poll(alias, &spec, &client, &ctl, &panes) {
+                    Seen::Ready { url, version } => {
+                        println!("{alias}: arteffect {version} viewer at {url} (forwarded from {alias})");
+                        break ExitCode::SUCCESS;
+                    }
+                    Seen::Failed(e) => break fail("viewer", &e),
+                    Seen::Starting if std::time::Instant::now() > deadline => break fail("viewer", &"still starting after 60 s"),
+                    Seen::Starting => std::thread::sleep(std::time::Duration::from_millis(700)),
+                }
+            };
+            ctl.close();
+            code
+        }
         "server" | "update" => {
             // Connecting proves the server, and the daemon then asks the host what runs there (D69).
             let since = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
