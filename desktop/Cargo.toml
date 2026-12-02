@@ -29,6 +29,16 @@ tauri-plugin-updater = "2"
 [target.'cfg(unix)'.dependencies]
 signal-hook = "0.3"
 
+# A process's command line on macOS (sysctl KERN_PROCARGS2; Linux reads /proc), to tell
+# which agent runs in a shell. Already in the build through Tauri and tty7-core.
+[target.'cfg(target_os = "macos")'.dependencies]
+libc = "0.2"
+# The drag pasteboard, for the paths of files dropped on a shell (term_drop_paths).
+# Already in the build through wry, at the same versions.
+objc2 = "0.6"
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSArray", "NSString", "NSURL"] }
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSPasteboard"] }
+
 
 # The primary selection on Linux (select to copy, middle-click to paste; D35). GTK is
 # already in the build through Tauri; this is the same crate, not a new one.

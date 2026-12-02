@@ -15,6 +15,7 @@
 // localStorage as split trees of daemon pane ids and exhibit ids; on open, shells still
 // alive are reattached. Ctrl+Shift+W ends a pane's shell; closing the window only detaches.
 import { invoke } from '@tauri-apps/api/core';
+import { getCurrentWebview } from '@tauri-apps/api/webview';
 import { Pane, DEFAULT_FONT_SIZE, DEFAULT_PREFS, fontFamily, isDark, setPrefs, type Prefs } from './term/pane.js';
 import { binding, defaultKeys, setKeys, type Action } from './term/keys.js';
 import { clampRatio, leaf, leaves, mapLeaves, neighbor, parse, remove, splitAt, type Dir, type Node, type Rect, type Saved as SavedLeaf } from './term/layout.js';
@@ -307,6 +308,76 @@ async function pasteInto(p: Pane) {
   if (text) return p.term.paste(text);
   const items = await navigator.clipboard.read().catch(() => [] as ClipboardItem[]);
   if (items.some((i) => i.types.some((t) => t.startsWith('image/')))) p.send('\x16');
+}
+
+/** A path as a shell reads it, escaped the way Terminal.app escapes a dropped file: a
+ * backslash before spaces and shell punctuation (agents like Claude Code read these back). */
+const shellPath = (path: string) => path.replace(/[^\w\-.,/~+:@%=\u0080-\uffff]/g, '\\$&');
+
+/** Files dropped on the window (a screenshot's thumbnail, a file from Finder) paste their
+ * paths into the shell under the pointer, as a terminal does, and the shell under the drag is
+ * outlined while it's held over it. On macOS the page takes the drop itself (main.rs turns
+ * Tauri's handler off there): the paths come from the drag pasteboard, and a file that has
+ * none yet (the thumbnail promises its file) is saved to a temp file whose path is pasted.
+ * Elsewhere Tauri's drop event names the paths. */
+function acceptDrops() {
+  let over: Pane | null = null;
+  const at = (x: number, y: number) => {
+    const el = document.elementFromPoint(x, y);
+    return terms().find((p) => p.el.contains(el)) ?? null;
+  };
+  const hover = (p: Pane | null) => {
+    over?.el.classList.remove('drop-target');
+    over = p;
+    over?.el.classList.add('drop-target');
+  };
+  const paste = (p: Pane, paths: string[]) => {
+    if (!paths.length) return;
+    p.term.paste(paths.map(shellPath).join(' ') + ' ');
+    p.focus();
+  };
+  if (navigator.userAgent.includes('Mac')) {
+    const files = (e: DragEvent) => !!e.dataTransfer?.types.includes('Files');
+    document.addEventListener('dragover', (e) => {
+      if (!files(e)) return;
+      e.preventDefault(); // Or there's no drop.
+      e.dataTransfer!.dropEffect = 'copy';
+      hover(at(e.clientX, e.clientY));
+    });
+    document.addEventListener('dragleave', (e) => {
+      if (!e.relatedTarget) hover(null);
+    });
+    document.addEventListener('drop', (e) => {
+      if (!files(e)) return;
+      e.preventDefault(); // Or WebKit opens the file in place of the page.
+      hover(null);
+      const p = at(e.clientX, e.clientY);
+      const dropped = [...e.dataTransfer!.files]; // Gone once the event is over.
+      if (!p) return;
+      (async () => {
+        const paths = await invoke<string[]>('term_drop_paths');
+        if (paths.length) return paste(p, paths);
+        const saved = await Promise.all(
+          dropped.map(async (f) =>
+            invoke<string>('term_drop_save', new Uint8Array(await f.arrayBuffer()), { headers: { name: encodeURIComponent(f.name) } }),
+          ),
+        );
+        paste(p, saved);
+      })().catch((err) => console.error('drop failed', err));
+    });
+    return;
+  }
+  // Tauri's positions are physical pixels on Windows, and CSS pixels on Linux.
+  const css = navigator.userAgent.includes('Windows') ? devicePixelRatio : 1;
+  getCurrentWebview()
+    .onDragDropEvent(({ payload: e }) => {
+      if (e.type === 'leave') return hover(null);
+      const p = at(e.position.x / css, e.position.y / css);
+      if (e.type !== 'drop') return hover(p);
+      hover(null);
+      if (p) paste(p, e.paths);
+    })
+    .catch((err) => console.error('file drops unavailable', err));
 }
 
 /** The daemon's shells, for the sidebar. Polled: titles and folders change, and shells end on their own. */
@@ -967,6 +1038,7 @@ function loadNumber(key: string): number | null {
 }
 
 async function main() {
+  acceptDrops();
   try {
     const r = await invoke<{ dir: string; panes: Live[] }>('term_panes');
     live = r.panes;

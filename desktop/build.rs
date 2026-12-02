@@ -19,6 +19,8 @@ fn main() {
         "term_input",
         "term_input_bytes",
         "term_resize",
+        "term_drop_paths",
+        "term_drop_save",
         "term_bench_config",
         "term_bench_report",
         "update_status",

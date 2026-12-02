@@ -15,7 +15,7 @@
 //! `4` a fresh drawing from the mirror (reset + history + screen; the page shows its end).
 
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::mpsc;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
@@ -129,9 +129,40 @@ fn agent_in(client: &PaneClient, pane: u64, foreground: &str) -> (Option<CLIAgen
     (agent, pids)
 }
 
+/// A process's command line: /proc on Linux, sysctl on macOS (there the process name alone
+/// is Claude Code's version number, so no agent was found without this).
+#[cfg(not(target_os = "macos"))]
 fn cmdline(pid: u32) -> Option<Vec<String>> {
     let bytes = std::fs::read(format!("/proc/{pid}/cmdline")).ok()?;
     let argv: Vec<String> = bytes.split(|b| *b == 0).filter(|a| !a.is_empty()).map(|a| String::from_utf8_lossy(a).into_owned()).collect();
+    (!argv.is_empty()).then_some(argv)
+}
+
+#[cfg(target_os = "macos")]
+fn cmdline(pid: u32) -> Option<Vec<String>> {
+    let mut mib = [libc::CTL_KERN, libc::KERN_PROCARGS2, i32::try_from(pid).ok()?];
+    let mut len = 0usize;
+    // SAFETY: a size query (null buffer), then a read into a buffer of that size.
+    if unsafe { libc::sysctl(mib.as_mut_ptr(), 3, std::ptr::null_mut(), &mut len, std::ptr::null_mut(), 0) } != 0 {
+        return None;
+    }
+    let mut buf = vec![0u8; len];
+    if unsafe { libc::sysctl(mib.as_mut_ptr(), 3, buf.as_mut_ptr().cast(), &mut len, std::ptr::null_mut(), 0) } != 0 {
+        return None;
+    }
+    buf.truncate(len);
+    procargs(&buf)
+}
+
+/// KERN_PROCARGS2's layout: argc, the executable's path, NUL padding, then argc arguments.
+#[cfg(any(target_os = "macos", test))]
+fn procargs(buf: &[u8]) -> Option<Vec<String>> {
+    let argc = i32::from_ne_bytes(buf.get(..4)?.try_into().ok()?) as usize;
+    let rest = &buf[4..];
+    let path_end = rest.iter().position(|b| *b == 0)?;
+    let args = &rest[path_end..];
+    let start = args.iter().position(|b| *b != 0)?;
+    let argv: Vec<String> = args[start..].split(|b| *b == 0).take(argc).map(|a| String::from_utf8_lossy(a).into_owned()).collect();
     (!argv.is_empty()).then_some(argv)
 }
 
@@ -667,6 +698,76 @@ pub fn term_resize(app: AppHandle, window: tauri::WebviewWindow, view: u32, cols
     send(&app, &window, view, Cmd::Resize(size(cols, rows)))
 }
 
+/// The paths of the files being dropped on the page, from the drag pasteboard: the page's
+/// File objects carry none (macOS, where the page takes drops; see main.rs). Empty for a
+/// drag of promised files, which have no path until written.
+#[tauri::command]
+pub fn term_drop_paths(window: tauri::WebviewWindow) -> Result<Vec<String>, String> {
+    check(&window)?;
+    Ok(drag_paths())
+}
+
+#[cfg(target_os = "macos")]
+fn drag_paths() -> Vec<String> {
+    use objc2::ClassType;
+    use objc2_app_kit::{NSPasteboard, NSPasteboardNameDrag};
+    use objc2_foundation::{NSArray, NSURL};
+    // SAFETY: plain AppKit calls; the drag pasteboard holds the current (or last) drag.
+    unsafe {
+        let pb = NSPasteboard::pasteboardWithName(NSPasteboardNameDrag);
+        let classes = NSArray::from_slice(&[NSURL::class()]);
+        let Some(items) = pb.readObjectsForClasses_options(&classes, None) else { return Vec::new() };
+        items
+            .iter()
+            .filter_map(|i| i.downcast_ref::<NSURL>().filter(|u| u.isFileURL()).and_then(|u| u.filePathURL()).and_then(|u| u.path()))
+            .map(|p| p.to_string())
+            .filter(|p| Path::new(p).exists())
+            .collect()
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+fn drag_paths() -> Vec<String> {
+    Vec::new()
+}
+
+/// A dropped file with no path (a screenshot's thumbnail promises its file; WebKit hands the
+/// page its bytes): save it under the temp dir, by its name (percent-encoded in the `name`
+/// header), and return the path, for an agent to read the image from.
+#[tauri::command]
+pub fn term_drop_save(window: tauri::WebviewWindow, request: tauri::ipc::Request<'_>) -> Result<String, String> {
+    check(&window)?;
+    let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else { return Err("expected the file's bytes".into()) };
+    let name = request.headers().get("name").and_then(|v| v.to_str().ok()).map(percent_decode).unwrap_or_default();
+    let name = Path::new(&name).file_name().and_then(|n| n.to_str()).filter(|n| !n.is_empty()).unwrap_or("dropped").to_string();
+    let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos());
+    let dir = std::env::temp_dir().join("arteffect-drops").join(stamp.to_string());
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let path = dir.join(name);
+    std::fs::write(&path, bytes).map_err(|e| e.to_string())?;
+    Ok(path.to_string_lossy().into_owned())
+}
+
+/// encodeURIComponent, undone.
+fn percent_decode(s: &str) -> String {
+    let b = s.as_bytes();
+    let mut out = Vec::with_capacity(b.len());
+    let mut i = 0;
+    while i < b.len() {
+        let hex = |c: u8| (c as char).to_digit(16);
+        if b[i] == b'%' && i + 2 < b.len() {
+            if let (Some(h), Some(l)) = (hex(b[i + 1]), hex(b[i + 2])) {
+                out.push((h * 16 + l) as u8);
+                i += 3;
+                continue;
+            }
+        }
+        out.push(b[i]);
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
 /// Ctrl+Shift+F12 on the page: save its state (scroll positions, scrollbars, recent
 /// events per pane) as `diagnostics-<unix time>.json` in the session dir; returns the path.
 #[tauri::command]
@@ -730,7 +831,7 @@ mod repo_tests {
 
 #[cfg(test)]
 mod agent_tests {
-    use super::{agent_json, cmdline, CLIAgent};
+    use super::{agent_json, cmdline, percent_decode, procargs, CLIAgent};
     use std::collections::HashMap;
 
     #[test]
@@ -750,6 +851,22 @@ mod agent_tests {
         let node = vec!["node".to_string(), "/usr/lib/node_modules/@google/gemini-cli/dist/index.js".to_string()];
         assert_eq!(CLIAgent::detect_from_argv_with(&node, &HashMap::new()), Some(CLIAgent::Gemini));
         assert!(cmdline(std::process::id()).is_some());
+    }
+
+    #[test]
+    fn macos_procargs_give_the_command_line_not_the_executable() {
+        let mut buf = 2i32.to_ne_bytes().to_vec();
+        buf.extend_from_slice(b"/Users/me/.local/share/claude/versions/2.1.3\0\0\0claude\0--resume\0HOME=/Users/me\0");
+        assert_eq!(procargs(&buf), Some(vec!["claude".to_string(), "--resume".to_string()]));
+        assert_eq!(procargs(&[1, 0]), None);
+    }
+
+    #[test]
+    fn dropped_file_names_decode() {
+        // encodeURIComponent of a screenshot's name (its "AM" follows a narrow no-break space).
+        assert_eq!(percent_decode("Screenshot%202026-12-01%20at%2010.00.00%E2%80%AFAM.png"), "Screenshot 2026-12-01 at 10.00.00\u{202f}AM.png");
+        assert_eq!(percent_decode("100%"), "100%");
+        assert_eq!(percent_decode("%4"), "%4");
     }
 }
 

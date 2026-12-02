@@ -199,9 +199,13 @@ export class Pane {
       this.hooks.title(this);
     });
     // Layout changes (window, divider drags, tab switches) refit, debounced (ARCH §4).
+    // Shrinking refits at once: waiting would leave the last row or column cut off for as
+    // long as the drag goes on. Growing waits for the drag to pause.
     new ResizeObserver(() => {
       clearTimeout(this.fitTimer);
-      this.fitTimer = window.setTimeout(() => this.refit(), 30);
+      const d = this.proposed();
+      if (d && (d.rows < this.term.rows || d.cols < this.term.cols)) this.refit();
+      else this.fitTimer = window.setTimeout(() => this.refit(), 30);
     }).observe(this.el);
 
     this.chan.onmessage = (buf) => this.message(buf);
@@ -475,9 +479,32 @@ export class Pane {
     if (!this.exited && this.opened) invoke('term_input', { view: this.view, data }).catch((e) => console.error(e));
   }
 
+  /** The grid that fits in the host's content box. FitAddon measures the host's border box,
+   * which counts the host's padding as room, so a row showed cut off for the last 4px before
+   * it was dropped. */
+  private proposed(): { cols: number; rows: number } | undefined {
+    const host = this.term.element?.parentElement;
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const cell = (this.term as any)._core?._renderService?.dimensions?.css?.cell;
+    if (!host || !cell?.width || !cell?.height) return this.fit.proposeDimensions();
+    const s = getComputedStyle(host);
+    const x = getComputedStyle(this.term.element!);
+    const px = (v: string) => parseFloat(v) || 0;
+    const r = host.getBoundingClientRect();
+    const bar = this.term.options.scrollback === 0 ? 0 : this.term.options.overviewRuler?.width || 14;
+    const h = r.height - px(s.paddingTop) - px(s.paddingBottom) - px(x.paddingTop) - px(x.paddingBottom);
+    const w = r.width - px(s.paddingLeft) - px(s.paddingRight) - px(x.paddingLeft) - px(x.paddingRight) - bar;
+    return { cols: Math.max(2, Math.floor(w / cell.width)), rows: Math.max(1, Math.floor(h / cell.height)) };
+  }
+
   /** Fit to the element, unless it has no size (not laid out yet). */
   refit() {
-    if (this.el.clientWidth > 0 && this.el.clientHeight > 0) this.fit.fit();
+    if (!(this.el.clientWidth > 0 && this.el.clientHeight > 0)) return;
+    const d = this.proposed();
+    if (!d || (d.cols === this.term.cols && d.rows === this.term.rows)) return;
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (this.term as any)._core?._renderService?.clear();
+    this.term.resize(d.cols, d.rows);
   }
 
   setFontSize(px: number) {

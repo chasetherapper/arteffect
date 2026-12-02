@@ -84,6 +84,8 @@ fn main() {
             terminal::term_input,
             terminal::term_input_bytes,
             terminal::term_resize,
+            terminal::term_drop_paths,
+            terminal::term_drop_save,
             terminal::term_bench_config,
             terminal::term_bench_report,
             update::update_status,
@@ -100,6 +102,11 @@ fn main() {
                 .title("arteffect")
                 .inner_size(1280.0, 820.0)
                 .min_inner_size(640.0, 420.0);
+            // On macOS the workbench takes file drops itself (terminal.ts acceptDrops): Tauri's
+            // handler reads only paths, and a screenshot's thumbnail promises its file instead
+            // of naming one, so it dropped nothing. WebKit receives promised files.
+            #[cfg(target_os = "macos")]
+            let builder = if workbench { builder.disable_drag_drop_handler() } else { builder };
             // On macOS the viewer draws its own top bar under the window buttons,
             // so tabs and actions share one row (see VIEWER_QUERY). The workbench
             // has its own tab bar there, under a normal title bar.
