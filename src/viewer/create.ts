@@ -29,8 +29,11 @@ export const NEW_CSS = /* css */ `
   @keyframes nx-fade { from { opacity: 0; } }
   .nx-dlg { width: min(600px, 100%); padding: 6px 18px 14px; border-radius: 16px; background: var(--panel); color: var(--fg); box-shadow: var(--pop); animation: nx-pop 220ms var(--move); }
   @keyframes nx-pop { from { opacity: 0; transform: translateY(6px) scale(.985); } }
-  .nx-dh { display: flex; align-items: center; gap: 12px; height: 50px; }
-  .nx-dh b { flex: 1; font-size: 15px; font-weight: 600; letter-spacing: -0.01em; }
+  .nx-dh { display: flex; align-items: center; gap: 12px; min-height: 50px; padding: 8px 0; box-sizing: border-box; }
+  .nx-dh b { flex: 1; min-width: 0; font-size: 15px; font-weight: 600; line-height: 1.3; letter-spacing: -0.01em; }
+  .nx-dh .nx-x { flex: none; }
+  /* In the workbench's sidebar (about 250px): less margin, so the composer fits. */
+  @media (max-width: 420px) { .nx-bg { padding: 10px 8px 8px; } .nx-dlg { padding: 2px 12px 12px; } }
   .nx-x { all: unset; box-sizing: border-box; width: 30px; height: 30px; border-radius: 8px; color: var(--muted); display: inline-flex; align-items: center; justify-content: center; }
   .nx-x:hover { background: var(--row-hover); color: var(--fg); }
   .nx-x:focus-visible { box-shadow: 0 0 0 1.5px var(--accent); }
@@ -49,8 +52,10 @@ export const NEW_CSS = /* css */ `
   .nx-go { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; border-radius: 8px; background: var(--ink); color: var(--on-ink); transition: opacity 160ms var(--fade); }
   .nx-go:disabled { opacity: .28; }
   .nx-go:focus-visible { box-shadow: 0 0 0 2px var(--panel), 0 0 0 3.5px var(--accent); }
-  .nx-opts { display: flex; align-items: center; gap: 2px; margin: 8px 0 0 4px; }
-  .nx-ddw { position: relative; display: inline-flex; }
+  .nx-opts { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; margin: 8px 0 0 4px; min-width: 0; }
+  .nx-ddw { position: relative; display: inline-flex; min-width: 0; max-width: 100%; }
+  .nx-ddw > .nx-pill { max-width: 100%; }
+  .nx-pill > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .nx-pill { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 6px; border-radius: 8px; color: var(--muted); font-size: 12.5px; font-weight: 500; white-space: nowrap; transition: background-color 120ms var(--fade), color 120ms var(--fade); }
   .nx-pill > svg:last-child { opacity: 0; margin-left: -2px; color: var(--faint); transition: opacity 120ms var(--fade); }
   .nx-pill:hover, .nx-pill[aria-expanded="true"], .nx-pill:focus-visible { background: var(--tint); color: var(--fg); }
@@ -58,7 +63,7 @@ export const NEW_CSS = /* css */ `
   .nx-pill .nx-lg, .nx-dd .nx-lg { width: 14px; height: 14px; display: inline-flex; }
   .nx-pill .nx-lg img, .nx-dd .nx-lg img, .nx-pill .nx-lg svg { width: 14px; height: 14px; }
   .nx-pill .ti svg { width: 14px; height: 14px; }
-  .nx-dd { position: absolute; z-index: 5; left: 0; top: calc(100% + 6px); min-width: 200px; max-width: 300px; padding: 5px; border-radius: 12px; background: var(--panel); box-shadow: var(--pop); animation: nx-pop 160ms var(--move); }
+  .nx-dd { position: absolute; z-index: 5; left: 0; top: calc(100% + 6px); min-width: min(200px, calc(100vw - 24px)); max-width: min(300px, calc(100vw - 24px)); box-sizing: border-box; padding: 5px; border-radius: 12px; background: var(--panel); box-shadow: var(--pop); animation: nx-pop 160ms var(--move); }
   .nx-dd button { all: unset; box-sizing: border-box; width: 100%; display: flex; align-items: center; gap: 10px; min-height: 34px; padding: 6px 10px; border-radius: 8px; color: var(--fg); font-size: 13.5px; }
   .nx-dd button:hover, .nx-dd button.on { background: var(--row-hover); }
   .nx-dd button > svg, .nx-dd button .ti { color: var(--soft); display: inline-flex; }
@@ -311,7 +316,7 @@ function nxOptsHtml(d) {
   const agentDd = d.dd === 'agent' ? '<div class="nx-dd" role="menu">' + agents.map((a) => '<button type="button" role="menuitemradio" aria-checked="' + (a.agent === d.agent) + '" data-nx-agent="' + esc(a.agent) + '"><span class="nx-lg">' + nxLogo(a.agent) + '</span><span class="tx"><span>' + esc(a.name) + '</span><span class="s">' + esc(prof(a)) + '</span></span>' + ck(a.agent === d.agent) + '</button>').join('') + '</div>' : '';
   return '<div class="nx-opts">' +
     '<span class="nx-ddw">' + pill('kind', k ? '<span class="ti">' + nxKindIcon(k) + '</span>' : NX_I.wand, kindLabel, 'What kind of exhibit. Type @ in the prompt to call one out') + kindDd + '</span>' +
-    (NX.remote ? '<span class="nx-ddw"><span class="nx-pill" title="Saved in ' + esc(f.path) + ' on ' + esc(NX.remote.alias) + '">' + NX_I.folder + '<span>' + esc(f.name + '@' + NX.remote.alias) + '</span></span></span>' :
+    (NX.remote ? '<span class="nx-ddw"><span class="nx-pill" title="Saved in ' + esc((f.display || f.path).replace(/\/+$/, '') + '/exhibits') + ' on ' + esc(NX.remote.alias) + '">' + NX_I.folder + '<span>' + esc(f.name + '@' + NX.remote.alias) + '</span></span></span>' :
     '<span class="nx-ddw">' + pill('folder', f.path ? NX_I.folder : NX_I.home, f.name, 'Where it’s saved') + folderDd + '</span>') +
     (ag ? '<span class="nx-ddw">' + pill('agent', '<span class="nx-lg">' + nxLogo(ag.agent) + '</span>', ag.name, 'Which agent makes it') + agentDd + '</span>' : '') +
     '</div>';
@@ -348,6 +353,9 @@ function nxPaintComposer() {
   if (focus || root.dataset.autofocus) { t.focus({ preventScroll: true }); t.setSelectionRange(a, b); delete root.dataset.autofocus; }
   else if (pill) { const p = root.querySelector('[data-nx-dd="' + pill + '"]'); if (p) p.focus({ preventScroll: true }); }
   nxSyncScroll();
+  // An open dropdown stays inside the window (a pill at the right of a narrow composer).
+  const dd = root.querySelector('.nx-opts .nx-dd');
+  if (dd) { const over = dd.getBoundingClientRect().right - (innerWidth - 8); if (over > 0) dd.style.left = -over + 'px'; }
 }
 function nxSyncScroll() { const t = $('#nxq'), h = $('#nxroot .nx-hl'); if (t && h) h.scrollTop = t.scrollTop; }
 /** Where the caret is inside the box, for the @ menu: measured on the chip layer with a marker. */

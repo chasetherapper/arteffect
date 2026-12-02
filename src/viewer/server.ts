@@ -1098,7 +1098,7 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
     const folders = [...lib.repos.map((r) => ({ path: r.path, name: r.name, display: r.display })), { path: '', name: 'Loose', display: '' }];
     // Forwarded (D89): the repos of the app's shells here too, exhibits or not, so a repo@host's
     // New exhibit can make the first one there.
-    if (opts.forwarded) for (const r of shellRepos) if (!folders.some((f) => f.path === r)) folders.splice(folders.length - 1, 0, { path: r, name: basename(r), display: r });
+    if (opts.forwarded) for (const r of shellRepos) if (!folders.some((f) => f.path === r)) folders.splice(folders.length - 1, 0, { path: r, name: basename(r), display: tildePath(r) });
     const seen = new Set<string>();
     const agents = detectAgents()
       .filter((a) => a.installed && isConnected(a) && fresh[a.kind] && !seen.has(a.kind) && seen.add(a.kind))
