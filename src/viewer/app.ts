@@ -6517,12 +6517,13 @@ async function openPlus(anchor = $('[data-wnew]'), at = null) {
   m.setAttribute('role', 'menu');
   const mk = where && parseMachineKey(where.path);
   const host = mk ? mk.alias : null;
-  // Shells on SSH hosts from ~/.ssh/config (M5); a machine's own + opens shells there.
+  // Shells on SSH hosts from ~/.ssh/config (M5), only in the top + menu (D66); a machine's
+  // own + opens shells there.
   const remote = () => host
     ? '<div class="sepl" role="separator"></div>' +
       (machineOf(MACHINE + host) && machineOf(MACHINE + host).link.state !== 'connected' ? '<button role="menuitem" data-phost-retry="' + esc(host) + '"><span>Reconnect</span></button>' : '') +
       '<button role="menuitem" data-phost-forget="' + esc(host) + '"><span>Remove ' + esc(host) + ' from the sidebar</span></button>'
-    : state.sshHosts.length
+    : !at && state.sshHosts.length
       ? '<div class="sepl" role="separator"></div><div class="mhead">Shell on another machine</div>' + state.sshHosts.map((h) => '<button role="menuitem" data-phost="' + esc(h.alias) + '" title="' + esc(h.label) + ' (from ~/.ssh/config)">' + TERM_ICON + '<span>' + esc(h.alias) + '</span></button>').join('')
       : '';
   const paint = () => {
