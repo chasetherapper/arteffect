@@ -188,6 +188,20 @@ fn a_pane_routes_through_the_stdio_server() {
     let _daemons = Daemons(vec![local.clone(), far.clone()]);
     arteffect_session::isolate(Some(local.clone())).unwrap();
     arteffect_session::ensure_daemon(Path::new(BIN)).unwrap();
+    // This build's daemon says it carries the isolated remote engine; a mark from another
+    // process (an older daemon never writes one) is refused (D61).
+    let mark = local.join(arteffect_session::remote::REMOTE_MARK);
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while arteffect_session::remote::daemon_serves_remote().is_err() {
+        assert!(Instant::now() < deadline, "{:?}", arteffect_session::remote::daemon_serves_remote());
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    let good = std::fs::read_to_string(&mark).unwrap();
+    std::fs::write(&mark, "1 arteffect-remote-1\n").unwrap();
+    assert!(arteffect_session::remote::daemon_serves_remote().is_err());
+    std::fs::remove_file(&mark).unwrap();
+    assert!(arteffect_session::remote::daemon_serves_remote().is_err());
+    std::fs::write(&mark, good).unwrap();
 
     let target = tty7_core::daemon::router::RouteTarget::LocalStdio {
         program: BIN.into(),

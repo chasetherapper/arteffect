@@ -64,7 +64,10 @@ pub fn target(alias: &str) -> Result<RouteTarget, String> {
     Ok(RouteTarget::Ssh(Box::new(spec)))
 }
 
+/// A pane client routed to `alias`, only through a daemon that carries the isolated
+/// remote engine (D61).
 pub fn client(alias: &str) -> Result<PaneClient, String> {
+    arteffect_session::remote::daemon_serves_remote()?;
     Ok(PaneClient::routed(target(alias)?))
 }
 
@@ -275,6 +278,7 @@ fn poll(alias: String) {
 }
 
 fn agent_states(alias: &str) -> Result<HashMap<u64, (Option<CLIAgent>, AgentSessionState)>, String> {
+    arteffect_session::remote::daemon_serves_remote()?;
     let hello = ControlHello::host_rpc(tty7_core::daemon::protocol::process_instance(), "arteffect workbench");
     let c = ControlClient::routed(target(alias)?, &hello).map_err(|e| e.to_string())?;
     let reply = c.request(ControlRequest::AgentStates);

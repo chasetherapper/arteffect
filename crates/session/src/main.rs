@@ -250,6 +250,10 @@ fn remote_cmd(args: &[String]) -> ExitCode {
         eprintln!("arteffect-session: no local daemon: {e:#}");
         return ExitCode::FAILURE;
     }
+    if let Err(e) = arteffect_session::remote::daemon_serves_remote() {
+        eprintln!("arteffect-session: {e}");
+        return ExitCode::FAILURE;
+    }
     tty7_core::daemon::install::set_install_confirm(std::sync::Arc::new(TtyConfirm { yes }));
     tty7_core::daemon::install::set_install_progress(std::sync::Arc::new(StderrProgress));
     let target = RouteTarget::Ssh(Box::new(spec));

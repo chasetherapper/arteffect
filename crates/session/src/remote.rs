@@ -80,9 +80,35 @@ impl ServerBinarySource for ServerSource {
 }
 
 /// Hand the daemon its server source. Called by `arteffect-session --daemon` before it
-/// serves anything; installs on SSH routes read it.
+/// serves anything; installs on SSH routes read it. Also leaves [`REMOTE_MARK`] with this
+/// process's pid, so clients can tell this daemon carries the isolated engine.
 pub fn install_server_source() {
     tty7_core::daemon::install::set_server_source(Arc::new(ServerSource::discover()));
+    if let Some(dir) = crate::dir() {
+        let _ = std::fs::write(dir.join(REMOTE_MARK), format!("{} {}\n", std::process::id(), REMOTE_ENGINE));
+    }
+}
+
+/// A file in the session dir: `<pid> <engine>` from the daemon that can route to SSH hosts.
+pub const REMOTE_MARK: &str = "remote-engine";
+/// Bumped whenever the remote isolation changes in a way an older daemon must not be trusted with.
+pub const REMOTE_ENGINE: &str = "arteffect-remote-1";
+
+/// Whether the daemon answering in our session dir is one that may route to SSH hosts (D61):
+/// its pid (daemon.pid) wrote [`REMOTE_MARK`] with our engine. A daemon started by a build
+/// from before remote workspaces would run tty7-core's unpatched installer, which reuses
+/// and bridges to tty7's own server on a host that has one; never route through that.
+pub fn daemon_serves_remote() -> Result<(), String> {
+    let dir = crate::dir().ok_or("isolate() has not run")?;
+    let pid = std::fs::read_to_string(dir.join("daemon.pid")).ok().map(|s| s.trim().to_string()).unwrap_or_default();
+    let mark = std::fs::read_to_string(dir.join(REMOTE_MARK)).unwrap_or_default();
+    if !pid.is_empty() && mark.trim() == format!("{pid} {REMOTE_ENGINE}") {
+        return Ok(());
+    }
+    Err("the running session daemon predates remote workspaces (or is another build); \
+         restart it to use SSH hosts: quit the app and run `arteffect-session stop` \
+         (this ends the shells it runs)"
+        .into())
 }
 
 /// Where our server lives on a remote with home `home`, and the check the isolation
