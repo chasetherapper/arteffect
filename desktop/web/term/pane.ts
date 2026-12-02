@@ -103,6 +103,10 @@ export class Pane {
   /** The link strip shows: the pane is faded, its cursor still and hidden, and it takes no
    * input until its link is back (D62). */
   private down = false;
+  /** After an exit put this shell on screen in place of another one: until then, a lone
+   * Ctrl+D is held back and a notice says why (D63). */
+  private eofGuard = 0;
+  private note: { el: HTMLDivElement; timer: number } | null = null;
   renderer = 'dom';
   readonly el: HTMLDivElement;
   readonly term: Terminal;
@@ -320,6 +324,30 @@ export class Pane {
     }
   }
   private refocus = false;
+
+  /** A short notice over the pane's bottom edge, gone after `ms`. */
+  notice(text: string, ms = 4000) {
+    if (!this.note) {
+      const el = document.createElement('div');
+      el.className = 'notice';
+      el.setAttribute('role', 'status');
+      this.el.append(el);
+      this.note = { el, timer: 0 };
+    }
+    const n = this.note;
+    clearTimeout(n.timer);
+    n.el.textContent = text;
+    n.el.hidden = false;
+    n.timer = window.setTimeout(() => (n.el.hidden = true), ms);
+  }
+
+  /** This shell came on screen because the one in its place exited (`why` says which): hold
+   * back a lone Ctrl+D for `ms`, the key that ended the other one, so a second press (or one
+   * still on its way) doesn't end this one too (D63). */
+  guardEof(why: string, ms = 5000) {
+    this.eofGuard = performance.now() + ms;
+    this.notice(why, ms);
+  }
 
   private message(buf: ArrayBuffer) {
     if (this.closed) return;
@@ -572,6 +600,16 @@ export class Pane {
 
   send(data: string) {
     if (this.down) return;
+    // Typing anything else first lifts the guard (not escape sequences: xterm sends focus
+    // and query replies on its own).
+    if (this.eofGuard && !data.startsWith('\x1b')) {
+      const held = data === '\x04' && performance.now() < this.eofGuard;
+      this.eofGuard = 0;
+      if (held) {
+        this.notice('Ctrl+D held back: this is another shell. Press it again to end this one.');
+        return;
+      }
+    }
     if (!this.exited && this.opened) invoke('term_input', { view: this.view, data }).catch((e) => console.error(e));
   }
 

@@ -180,7 +180,10 @@ const hooks = {
   },
   exit: (p: Pane) => {
     p.exited = true;
+    const host = paneHost(p);
     closePane(p, false);
+    // Its host lists its shells again now, so a host left with none drops out soon (D63).
+    if (host) void invoke('term_host_connect', { alias: host }).catch(() => {});
   },
   lost: (p: Pane, why: string) => reconnect(p, why),
 };
@@ -522,6 +525,7 @@ async function refreshLive() {
     live = r.panes;
     hosts = r.hosts ?? [];
     onHosts();
+    releaseEmptyHosts();
     // Shells that ended leave the split views not on screen (the one on screen hears it itself).
     const alive = new Set(live.map((l) => l.pane));
     splits = splits.flatMap((s) => (s.id === cur ? [s] : prune(s, (x) => typeof x !== 'number' || alive.has(x))));
@@ -901,6 +905,8 @@ function unsplit(key: string) {
 // --- Panes -------------------------------------------------------------------------------
 
 async function openPane(p: Pane, pane?: number, cwdOf?: number, cwd?: string, command?: string, host?: string) {
+  // Known before it opens, so its host isn't let go as having no shells meanwhile (D63).
+  if (host) p.host = host;
   if (host) p.setStrip(`Connecting to ${host}…`);
   try {
     await p.open(pane, cwdOf, cwd, command, host);
@@ -1049,10 +1055,9 @@ function openExhibit(id: string, notify = false) {
   showAlone(reuse({ exhibit: id }) ?? new ExhibitPane(exhibitHooks, id));
 }
 
-/** Remove a pane; `kill` ends its shell (on purpose), otherwise it exited, is gone, or just
- * leaves this view (its shell keeps running, alone in the sidebar). */
-/** Take `p` off screen; `kill` ends its shell. `stay` keeps the window open when it was the
- * last shell (ended from the sidebar, a fresh one opens). */
+/** Take `p` off screen; `kill` ends its shell (on purpose), otherwise it exited, is gone, or
+ * just leaves this view (its shell keeps running, alone in the sidebar). `stay` keeps the
+ * window open when it was the last shell (ended from the sidebar, a fresh one opens). */
 function closePane(p: Leaf, kill: boolean, stay = false) {
   if (!onScreen().includes(p)) {
     // A warm one (its shell ended, or was ended from the sidebar).
@@ -1063,13 +1068,22 @@ function closePane(p: Leaf, kill: boolean, stay = false) {
   const rest = remove(L.root, p);
   if (kill) drop(p, true);
   else park(p);
+  const exited = p.kind === 'term' && p.exited;
   if (!rest) {
-    // The only pane: show another shell, or a new one; a shell ended with nothing else
-    // running closes the window.
-    const other = live.find((l) => l.pane !== (p.kind === 'term' ? p.pane : -1));
+    // The only pane: show another shell (one on the same machine first), or a new one; a
+    // shell on this computer ended with nothing else running closes the window. A remote
+    // one never does: the window gets a shell here instead (D63).
+    const host = p.kind === 'term' ? paneHost(p) : null;
+    const others = live.filter((l) => l.pane !== (p.kind === 'term' ? p.pane : -1));
+    const other = others.find((l) => (l.host ?? null) === host) ?? others[0];
     L.root = null!;
     cur = null;
-    if (other) return showTerminal(other.pane);
+    if (other) {
+      showTerminal(other.pane);
+      if (exited) guardAfterExit(p as Pane);
+      return;
+    }
+    if (host) return newLocalTerminal();
     if (p.kind === 'exhibit' || stay) return newTerminal();
     save();
     void invoke('term_close_window');
@@ -1081,8 +1095,30 @@ function closePane(p: Leaf, kill: boolean, stay = false) {
   if (L.exhibitsHidden && !exhibits().length) L.exhibitsHidden = false;
   render();
   L.active.focus();
+  if (exited) guardAfterExit(p as Pane);
   save();
   void refreshLive();
+}
+
+/** The SSH host a shell is on (M5), or null for one on this computer. */
+const paneHost = (p: Pane) => p.host ?? (isRemote(p.pane) ? (hostOf(p.pane)?.alias ?? null) : null);
+
+/** `gone` exited and the shell now active took its place: the Ctrl+D that ended `gone`, pressed
+ * again or still on its way, mustn't end this one too (the user's remote shell ended, and their
+ * next Ctrl+D ended the local shell put in its place, the last one, which closed the app). */
+function guardAfterExit(gone: Pane) {
+  const now = L.active;
+  if (now?.kind !== 'term' || now === gone) return;
+  const was = paneHost(gone);
+  const is = paneHost(now);
+  const here = is ? `a shell on ${is}` : 'a shell on this computer';
+  now.guardEof(was && was !== is ? `The shell on ${was} ended. This is ${here}.` : 'That shell ended. This is another one.');
+}
+
+/** A new shell on this computer, in the home folder (not beside the pane that was on screen). */
+function newLocalTerminal() {
+  const p = new Pane(hooks, fontSize);
+  showAlone(p, () => openPane(p));
 }
 
 function rects(): Map<Leaf, Rect> {
@@ -1312,6 +1348,29 @@ async function refreshConfigHosts() {
   } catch {}
 }
 
+/** Hosts that have had shells while watched, and those watched again at start (saved). */
+const hadShells = new Set<string>();
+const releasing = new Set<string>();
+
+/** A host whose last shell is gone (exited, ended, or not there at start) leaves the sidebar,
+ * and nothing keeps a link to it any more (D63). One being connected for its first shell
+ * stays: that shell counts from the moment it's asked for (openPane). Its server stays
+ * installed over there. */
+function releaseEmptyHosts() {
+  for (const h of hosts) {
+    if (h.link.state !== 'connected' || releasing.has(h.alias)) continue;
+    const n = live.filter((l) => l.host === h.alias).length + allTerms().filter((p) => !p.exited && paneHost(p) === h.alias).length;
+    if (n) {
+      hadShells.add(h.alias);
+      continue;
+    }
+    if (!hadShells.has(h.alias)) continue;
+    hadShells.delete(h.alias);
+    releasing.add(h.alias);
+    void forgetHost(h.alias).finally(() => releasing.delete(h.alias));
+  }
+}
+
 /** Remote shells whose link dropped, and their next attempt. */
 const lostPanes = new Map<Pane, { n: number; timer: number }>();
 /** Attempts before a lost shell reads as disconnected (then only Retry, or its host coming back). */
@@ -1448,7 +1507,11 @@ async function main() {
   }
   setInterval(() => void refreshLive(), 2000);
   // The SSH hosts watched last time, and ~/.ssh/config's hosts for the + menu (M5).
-  for (const alias of savedHosts()) void invoke('term_host_connect', { alias }).catch(() => {});
+  for (const alias of savedHosts()) {
+    // Watched again for its shells: if none are left over there, it goes (D63).
+    hadShells.add(alias);
+    void invoke('term_host_connect', { alias }).catch(() => {});
+  }
   void refreshConfigHosts();
   setInterval(() => void refreshConfigHosts(), 30000);
   const bench = await invoke<{ file: string; rounds: number; split: boolean; hold: number } | null>('term_bench_config');
