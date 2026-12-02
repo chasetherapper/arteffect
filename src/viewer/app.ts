@@ -1338,7 +1338,7 @@ const TYPE_ICON = {
 };
 const state = { exhibits: [], repos: [], repoFilter: null, agents: [], onEx: null,
   // The workbench's shells: from the app in its sidebar, from the status bridge elsewhere (D47).
-  terms: [], contentOrigin: '', q: '', current: null, detail: null, version: null, tab: 'preview', diffFor: null, fbShow: 'open', fbType: 'all', openThread: null, picking: false, pick: null,
+  terms: [], machines: [], sshHosts: [], contentOrigin: '', q: '', current: null, detail: null, version: null, tab: 'preview', diffFor: null, fbShow: 'open', fbType: 'all', openThread: null, picking: false, pick: null,
   // How each type is shown, set from the exhibit bar.
   view: { width: 'desktop', md: 'rendered', bg: 'checker', data: 'table', cad: 'model', shade: 'solid', cbg: 'light', deck: 'slide' },
   // A deck being presented full screen.
@@ -1848,9 +1848,9 @@ function groupHtml(g) {
   // A quiet label with a chevron folds the group; the branch slides in over the count on hover.
   return '<li class="grp' + (g.key === PINNED ? ' pinned' : '') + (open ? '' : ' shut') + '"><div class="gh">' +
     '<button class="gn" data-collapse="' + esc(g.key) + '" aria-expanded="' + !!open + '" title="' + esc(g.tip) + '"><span class="name">' + esc(g.name) + '</span><span class="chev">' + I.hchev + '</span></button>' +
-    '<span class="gm"><span class="cnt">' + rows.length + '</span>' + (g.repo && g.repo.branch ? '<span class="br" aria-hidden="true">' + I.branch + '<span>' + esc(g.repo.branch) + '</span></span>' : '') + '</span>' +
+    '<span class="gm">' + (g.machine ? machineBadge(g.machine) : '') + '<span class="cnt">' + rows.length + '</span>' + (g.repo && g.repo.branch ? '<span class="br" aria-hidden="true">' + I.branch + '<span>' + esc(g.repo.branch) + '</span></span>' : '') + '</span>' +
     (LIST && g.key !== PINNED ? '<button class="addterm" data-gnew="' + esc(g.key) + '" data-gname="' + esc(g.name) + '" aria-haspopup="menu" aria-expanded="false" aria-label="New in ' + esc(g.name) + '" title="New terminal, exhibit or agent ' + (g.key ? 'in ' + esc(g.name) : 'in your home folder') + '">' + J.plus + '</button>' : '') + '</div>' +
-    '<div class="gb"' + (open ? '' : ' inert') + '><ul data-g="' + esc(g.key) + '"' + rest + '>' + (rows.length ? shownRows.map((r) => (r.a ? row(r.a) : r.html)).join('') + more : '<li class="side-empty">No exhibits yet</li>') + '</ul></div></li>';
+    '<div class="gb"' + (open ? '' : ' inert') + '><ul data-g="' + esc(g.key) + '"' + rest + '>' + (rows.length ? shownRows.map((r) => (r.a ? row(r.a) : r.html)).join('') + more : '<li class="side-empty">' + (g.machine ? 'No shells here yet' : 'No exhibits yet') + '</li>') + '</ul></div></li>';
 }
 function renderList() {
   // A drag holds the rows still; it repaints when it lands. So does an open row menu.
@@ -1875,6 +1875,22 @@ const TERM_ICON = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" s
 const termBy = (pane) => state.terms.find((t) => t.pane === pane);
 const exBy = (id) => state.exhibits.find((a) => a.id === id);
 const memberKey = (m) => (m.term != null ? 't' + m.term : m.exhibit ? 'e' + m.exhibit : null);
+/** SSH hosts (M5): a machine's group is keyed 'ssh:<alias>'. */
+const MACHINE = 'ssh:';
+const machineOf = (key) => state.machines.find((x) => MACHINE + x.alias === key) || null;
+/** A machine's link as words: connected, connecting, reconnecting n, disconnected. */
+function machineLink(mc) {
+  const l = mc && mc.link ? mc.link : { state: 'connecting' };
+  if (l.state === 'connected') return { cls: 'ok', text: 'Connected' };
+  if (l.state === 'reconnecting') return { cls: 'warn', text: 'Reconnecting' + (l.n ? ' (' + l.n + ')' : '') };
+  if (l.state === 'disconnected') return { cls: 'down', text: 'Disconnected' + (mc.error ? ': ' + mc.error : '') };
+  return { cls: 'warn', text: 'Connecting' };
+}
+function machineBadge(mc) {
+  const l = machineLink(mc);
+  const color = l.cls === 'ok' ? '#3f9a52' : l.cls === 'down' ? '#c43c3c' : '#c27a12';
+  return '<span class="mlink" title="' + esc(l.text) + '" style="display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:6px;background:' + color + '" aria-label="' + esc(l.text) + '"></span>';
+}
 /** A shell's icon: the mark of the agent running in it (from tty7, drawn as tty7 draws its
  * tabs: the mark in fg on a badge of the agent's colour), else the terminal glyph. */
 function termIcon(t) {
@@ -1914,7 +1930,7 @@ function queueHtml() {
   const waiting = state.terms.filter((t) => t.agent && t.status && t.status.state === 'waiting').sort((a, b) => at(a) - at(b));
   const done = state.terms.filter((t) => t.agent && t.status && t.status.state === 'done' && t.status.unseen).sort((a, b) => at(a) - at(b));
   if (!waiting.length && !done.length) return '';
-  const where = (t) => { const r = t.repo ? String(t.repo).split('/').filter(Boolean).pop() : ''; return [t.agent.name, r].filter(Boolean).join(' · '); };
+  const where = (t) => { const r = t.host ? String(t.host) : t.repo ? String(t.repo).split('/').filter(Boolean).pop() : ''; return [t.agent.name, r].filter(Boolean).join(' · '); };
   const qrow = (t) => {
     const s = termStatus(t);
     const need = t.status.state === 'waiting';
@@ -1957,10 +1973,15 @@ function paintSide(items, list) {
   const termHit = (t) => !q || (t.title + ' ' + (t.cwd || '')).toLowerCase().includes(q);
   const known = new Set(state.repos.map((r) => r.path));
   const exKey = (a) => { const r = a && repoOf(a); return r && known.has(r) ? r : ''; };
-  const termKey = (t) => (t && t.repo) || '';
-  // Every group: the library's repos, any repo only a shell is in, and '' (not in a repo).
+  const termKey = (t) => (t && t.host ? MACHINE + t.host : (t && t.repo) || '');
+  // Every group: the library's repos, any repo only a shell is in, each watched SSH host
+  // (its shells, under the machine's name; M5), and '' (not in a repo).
   const by = new Map();
   const grp = (key) => {
+    if (!by.has(key) && key.startsWith(MACHINE)) {
+      const mc = machineOf(key);
+      by.set(key, { key, repo: null, items: [], lead: [], machine: mc, name: key.slice(MACHINE.length), tip: (mc ? mc.label + ' · ' : '') + machineLink(mc).text });
+    }
     if (!by.has(key)) {
       const repo = state.repos.find((r) => r.path === key) || (key ? { path: key, name: key.split('/').filter(Boolean).pop() || key, display: key } : null);
       by.set(key, { key, repo, items: [], lead: [], name: repo ? repo.name : 'Loose', tip: repo ? (repo.display || key) + (repo.branch ? ' · ' + repo.branch : '') : 'Shells and home-store exhibits not in a repo' });
@@ -1968,6 +1989,7 @@ function paintSide(items, list) {
     return by.get(key);
   };
   for (const r of state.repos) grp(r.path);
+  for (const mc of state.machines) grp(MACHINE + mc.alias);
   // Pinned rows of any kind (exhibits, shells, split views) leave their group for Pinned.
   const pinnedIds = new Set(prefs.pinned);
   const pinRows = [];
@@ -1992,7 +2014,7 @@ function paintSide(items, list) {
   for (const a of free) if (!pinnedIds.has(a.id)) grp(exKey(a)).items.push(a);
   const latest = (g) => g.items.reduce((m, a) => (a.updatedAt > m ? a.updatedAt : m), '');
   // Repos with shells first (where you're working), then by their latest exhibit; Loose last.
-  let gs = [...by.values()].filter((g) => g.key && (g.items.length || g.lead.length || (!state.q && g.key === state.repoFilter)))
+  let gs = [...by.values()].filter((g) => g.key && (g.items.length || g.lead.length || g.machine || (!state.q && g.key === state.repoFilter)))
     .sort((x, y) => (y.lead.length ? 1 : 0) - (x.lead.length ? 1 : 0) || latest(y).localeCompare(latest(x)));
   const loose = by.get('');
   if (loose && (loose.items.length || loose.lead.length)) gs.push(loose);
@@ -2257,7 +2279,10 @@ if (LIST) {
     if (m.type === 'newagent' && Number.isInteger(m.index)) { startAgentAt(m.index); return; }
     if (m.type === 'terminals') {
       state.terms = Array.isArray(m.items) ? m.items : [];
-      reportPanes(state.terms);
+      // SSH hosts (M5): the watched machines with their link, and ~/.ssh/config's for the + menu.
+      state.machines = Array.isArray(m.machines) ? m.machines.filter((x) => x && typeof x.alias === 'string') : [];
+      state.sshHosts = Array.isArray(m.sshHosts) ? m.sshHosts.filter((x) => x && typeof x.alias === 'string') : [];
+      reportPanes(state.terms.filter((t) => !t.host));
       state.splits = Array.isArray(m.splits) ? m.splits.filter((v) => v && Array.isArray(v.members)) : [];
       state.alone = typeof m.alone === 'string' ? m.alone : null;
       state.current = state.alone && state.alone[0] === 'e' ? state.alone.slice(1) : null;
@@ -6466,7 +6491,8 @@ function plusFolder() {
   const f = state.repoFilter;
   if (f && f !== LOOSE) return { path: f, name: repoName(f) || f.split('/').filter(Boolean).pop() };
   const t = state.alone && state.alone[0] === 't' ? termBy(Number(state.alone.slice(1))) : null;
-  const at = t && (t.repo || t.cwd);
+  // A remote shell's folder is on its machine, not here (M5).
+  const at = t && !t.host && (t.repo || t.cwd);
   return at ? { path: at, name: at.split('/').filter(Boolean).pop() } : null;
 }
 /** The + menu, from the top + (where: the project in view) or a project's + (where: that project). */
@@ -6476,13 +6502,26 @@ async function openPlus(anchor = $('[data-wnew]'), at = null) {
   const m = document.createElement('div');
   m.className = 'menu pmenu';
   m.setAttribute('role', 'menu');
+  const host = where && String(where.path || '').startsWith(MACHINE) ? where.path.slice(MACHINE.length) : null;
+  // Shells on SSH hosts from ~/.ssh/config (M5); a machine's own + opens shells there.
+  const remote = () => host
+    ? '<div class="sepl" role="separator"></div>' +
+      (machineOf(MACHINE + host) && machineOf(MACHINE + host).link.state !== 'connected' ? '<button role="menuitem" data-phost-retry="' + esc(host) + '"><span>Reconnect</span></button>' : '') +
+      '<button role="menuitem" data-phost-forget="' + esc(host) + '"><span>Remove ' + esc(host) + ' from the sidebar</span></button>'
+    : state.sshHosts.length
+      ? '<div class="sepl" role="separator"></div><div class="mhead">Shell on another machine</div>' + state.sshHosts.map((h) => '<button role="menuitem" data-phost="' + esc(h.alias) + '" title="' + esc(h.label) + ' (from ~/.ssh/config)">' + TERM_ICON + '<span>' + esc(h.alias) + '</span></button>').join('')
+      : '';
   const paint = () => {
     const ags = plusAgents || [];
+    if (host) {
+      m.innerHTML = '<button role="menuitem" data-pnew="term">' + TERM_ICON + '<span>New terminal on ' + esc(host) + '</span></button>' + remote();
+      return;
+    }
     m.innerHTML =
       '<button role="menuitem" data-pnew="exhibit"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h8"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg><span>New exhibit</span>' + plusKey('newExhibit') + '</button>' +
       '<button role="menuitem" data-pnew="term">' + TERM_ICON + '<span>New terminal</span>' + plusKey('newTab') + '</button>' +
       '<div class="sepl" role="separator"></div><div class="mhead">Agents' + (where ? ' in ' + esc(where.name) : '') + '</div>' +
-      (plusAgents === null ? '<div class="anote">Looking…</div>' : ags.length ? ags.map((a, i) => '<button role="menuitem" data-pagent="' + esc(a.agent) + '"><span class="pi"><span class="av av-agent av-sm">' + agentMark(a.agent) + '</span></span><span>' + esc(a.name) + '</span>' + (i < 9 ? plusKey('agent' + (i + 1)) : '') + '</button>').join('') : '<div class="anote">No agent is installed that can be started here.</div>');
+      (plusAgents === null ? '<div class="anote">Looking…</div>' : ags.length ? ags.map((a, i) => '<button role="menuitem" data-pagent="' + esc(a.agent) + '"><span class="pi"><span class="av av-agent av-sm">' + agentMark(a.agent) + '</span></span><span>' + esc(a.name) + '</span>' + (i < 9 ? plusKey('agent' + (i + 1)) : '') + '</button>').join('') : '<div class="anote">No agent is installed that can be started here.</div>') + remote();
   };
   paint();
   if (at) {
@@ -6503,7 +6542,10 @@ async function openPlus(anchor = $('[data-wnew]'), at = null) {
   m.onclick = async (ev) => {
     const b = ev.target.closest('button');
     if (!b) return;
-    if (b.dataset.pnew === 'term') { closePlus(); toHost({ type: 'newterm', cwd: where ? where.path : null }); return; }
+    if (b.dataset.pnew === 'term') { closePlus(); toHost(host ? { type: 'newterm', cwd: null, host } : { type: 'newterm', cwd: where ? where.path : null }); return; }
+    if (b.dataset.phost) { closePlus(); toHost({ type: 'hostconnect', alias: b.dataset.phost }); toHost({ type: 'newterm', cwd: null, host: b.dataset.phost }); return; }
+    if (b.dataset.phostRetry) { closePlus(); toHost({ type: 'hostconnect', alias: b.dataset.phostRetry }); return; }
+    if (b.dataset.phostForget) { closePlus(); toHost({ type: 'hostforget', alias: b.dataset.phostForget }); return; }
     if (b.dataset.pnew === 'exhibit') { closePlus(); nxOpen(undefined, at ? at.path : undefined); return; }
     const key = b.dataset.pagent;
     if (!key) return;

@@ -16,7 +16,12 @@ export interface PaneHooks {
   focus(p: Pane): void;
   title(p: Pane): void;
   exit(p: Pane): void;
+  /** A remote pane's link to its host dropped without the shell exiting (tag 5, D60). */
+  lost?(p: Pane, why: string): void;
 }
+
+/** A remote shell's page id carries its host's slot above bit 40 (desktop/src/remote.rs). */
+export const isRemote = (pane: number) => pane >= 2 ** 40;
 
 // Font: what tty7 draws on the user's screen (measured: 9px columns, 21px rows), Hack at
 // 15px with rows of 1.4 × the font size. xterm multiplies the font's own line height
@@ -90,6 +95,11 @@ export class Pane {
   title = '';
   exited = false;
   reattached = false;
+  /** The SSH host alias of a remote shell (M5), else null. */
+  host: string | null = null;
+  /** Closed on purpose: messages still in flight are ignored. */
+  private closed = false;
+  private strip: { el: HTMLDivElement; msg: HTMLSpanElement; btn: HTMLButtonElement } | null = null;
   renderer = 'dom';
   readonly el: HTMLDivElement;
   readonly term: Terminal;
@@ -225,27 +235,68 @@ export class Pane {
   /** Attach to `pane`, or spawn a shell in `cwd`, or in `cwdOf`'s directory, if given;
    * with `command`, the shell runs that line first (an agent session, D38). Call once the
    * element is laid out, so the first size is the real one. */
-  async open(pane?: number, cwdOf?: number, cwd?: string, command?: string) {
+  async open(pane?: number, cwdOf?: number, cwd?: string, command?: string, host?: string) {
     this.refit();
-    const r = await invoke<{ pane: number; reattached: boolean }>('term_open', {
+    const r = await invoke<{ pane: number; reattached: boolean; host: string | null }>('term_open', {
       view: this.view,
       pane: pane ?? null,
       cwd: cwd ?? null,
       cwdOf: cwdOf ?? null,
       command: command ?? null,
+      host: host ?? null,
       cols: this.term.cols,
       rows: this.term.rows,
       onEvent: this.chan,
     });
     this.pane = r.pane;
     this.reattached = r.reattached;
+    this.host = r.host ?? null;
     this.opened = true;
     this.markOpen();
     // A size change between the fit above and now hasn't reached the daemon yet.
     invoke('term_resize', { view: this.view, cols: this.term.cols, rows: this.term.rows }).catch(() => {});
   }
 
+  /** Attach again to the same shell over a new link (a remote pane after its link dropped). */
+  async reopen() {
+    await this.open(this.pane);
+  }
+
+  /** Show the link strip over the pane (connecting / reconnecting n / disconnected), with an
+   * optional button; null hides it. */
+  setStrip(text: string | null, down = false, button?: { label: string; run: () => void }) {
+    if (text === null) {
+      if (this.strip) this.strip.el.hidden = true;
+      return;
+    }
+    if (!this.strip) {
+      const el = document.createElement('div');
+      el.className = 'strip';
+      el.setAttribute('role', 'status');
+      const dot = document.createElement('span');
+      dot.className = 'dot';
+      const msg = document.createElement('span');
+      msg.className = 'msg';
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      el.append(dot, msg, btn);
+      this.el.append(el);
+      this.strip = { el, msg, btn };
+    }
+    const s = this.strip;
+    s.el.hidden = false;
+    s.el.classList.toggle('down', down);
+    s.msg.textContent = text;
+    s.el.title = text;
+    s.btn.hidden = !button;
+    if (button) {
+      s.btn.textContent = button.label;
+      s.btn.onclick = button.run;
+    }
+  }
+
   private message(buf: ArrayBuffer) {
+    if (this.closed) return;
     const u8 = new Uint8Array(buf);
     const view = new DataView(buf);
     {
@@ -283,6 +334,13 @@ export class Pane {
       case 3:
         this.pane = Number(view.getBigUint64(1, true));
         this.term.reset(); // the daemon replays the pane's ring next
+        break;
+      case 5:
+        // The link ended without an exit: for a remote shell, its host went away (D60).
+        if (!this.exited && isRemote(this.pane)) {
+          this.opened = false;
+          this.hooks.lost?.(this, new TextDecoder().decode(u8.subarray(1)));
+        }
         break;
     }
   }
@@ -541,6 +599,7 @@ export class Pane {
 
   /** Detach (the shell lives on) or, with `kill`, end it. Removes the pane from the page. */
   close(kill: boolean) {
+    this.closed = true;
     invoke('term_close', { view: this.view, kill }).catch(() => {});
     this.term.dispose();
     this.el.remove();

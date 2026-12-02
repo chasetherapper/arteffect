@@ -17,7 +17,7 @@
 import { invoke } from '@tauri-apps/api/core';
 import { getCurrentWebview } from '@tauri-apps/api/webview';
 import { getCurrentWindow } from '@tauri-apps/api/window';
-import { Pane, DEFAULT_FONT_SIZE, DEFAULT_PREFS, fontFamily, isDark, setPrefs, type Prefs } from './term/pane.js';
+import { Pane, isRemote, DEFAULT_FONT_SIZE, DEFAULT_PREFS, fontFamily, isDark, setPrefs, type Prefs } from './term/pane.js';
 import { binding, boundKeys, defaultKeys, setKeys, type Action } from './term/keys.js';
 import { clampRatio, leaf, leaves, mapLeaves, neighbor, parse, remove, splitAt, type Dir, type Node, type Rect, type Saved as SavedLeaf } from './term/layout.js';
 import { dedupe, firstWins, keyOf, pair, parseKey, prune, type SplitView } from './term/views.js';
@@ -38,6 +38,8 @@ interface Layout {
 interface Live {
   pane: number;
   title: string;
+  /** The SSH host alias of a remote shell (M5); absent for one on this computer. */
+  host?: string | null;
   /** The coding agent running in it (terminal.rs agent_json): its mark, drawn in fg on bg. */
   agent?: { slug: string; name: string; bg: string; fg: string; icon: string | null } | null;
   cwd?: string | null;
@@ -47,6 +49,23 @@ interface Live {
   pids?: number[];
   /** What its agent is doing, as the agent's hooks tell the daemon (terminal.rs status_json, D44). */
   status?: AgentState | null;
+}
+
+/** A watched SSH host as remote.rs hosts_json reports it (M5, D58-D60). */
+interface HostState {
+  alias: string;
+  slot: number;
+  label: string;
+  link: { state: 'connecting' | 'connected' | 'reconnecting' | 'disconnected'; n?: number };
+  error?: string | null;
+  progress?: number | null;
+  ask?: { id: number; host: string; path: string; source: string; size: number; sha256: string } | null;
+}
+/** A host in ~/.ssh/config, for the + menu. */
+interface ConfigHost {
+  alias: string;
+  label: string;
+  watched: boolean;
 }
 
 interface AgentState {
@@ -125,6 +144,10 @@ document.documentElement.dataset.theme = isDark() ? 'dark' : 'light';
 let fontSize = loadNumber(FONT_KEY) ?? settings.fontSize;
 /** Every live shell in the daemon, in the order it lists them (the sidebar's order). */
 let live: Live[] = [];
+/** The SSH hosts the page watches (M5), and ~/.ssh/config's hosts for the + menu. */
+let hosts: HostState[] = [];
+let configHosts: ConfigHost[] = [];
+const HOSTS_KEY = 'arteffect.terminal.hosts';
 /** The terminal pane last focused: where a shell clicked in the sidebar shows. */
 let lastTerm: Pane | null = null;
 
@@ -159,6 +182,7 @@ const hooks = {
     p.exited = true;
     closePane(p, false);
   },
+  lost: (p: Pane, why: string) => reconnect(p, why),
 };
 // Exhibit panes and the sidebar pass on the layout keys pressed in them.
 const runKey = (e: KeyLike) => {
@@ -197,7 +221,7 @@ function tellSidebar() {
     commit();
     const items = live.map((l) => {
       const p = terms().find((x) => x.pane === l.pane);
-      return { pane: l.pane, title: p?.title || l.title, cwd: l.cwd ?? null, repo: l.repo ?? null, agent: l.agent ?? null, pids: l.pids ?? [], status: sideStatus(l, !!p) };
+      return { pane: l.pane, title: p?.title || l.title, cwd: l.cwd ?? null, repo: l.repo ?? null, host: l.host ?? null, agent: l.agent ?? null, pids: l.pids ?? [], status: sideStatus(l, !!p) };
     });
     const members = (s: SplitView) =>
       leaves(s.root).map((x, i) => ({ ...(typeof x === 'number' ? { term: x } : { exhibit: x.exhibit }), active: s.id === cur ? onScreen()[i] === L.active : i === s.active }));
@@ -207,7 +231,9 @@ function tellSidebar() {
     // The keys for the + menu's items, as bound now (settings can change them).
     const k = boundKeys();
     const keys = Object.fromEntries(['newTab', 'newExhibit', ...Array.from({ length: 9 }, (_, i) => `agent${i + 1}`)].map((n) => [n, k[n] || '']));
-    const msg = { arteffectHost: 1, type: 'terminals', items, splits: views, alone, keys };
+    // Machines (M5): the watched hosts with their link, and ~/.ssh/config's for the + menu.
+    const machines = hosts.map((h) => ({ alias: h.alias, label: h.label, link: h.link, error: h.error ?? null }));
+    const msg = { arteffectHost: 1, type: 'terminals', items, splits: views, alone, keys, machines, sshHosts: configHosts };
     const said = JSON.stringify(msg);
     if (said === sidebarSaid) return;
     sidebarSaid = said;
@@ -309,7 +335,9 @@ window.addEventListener('message', (e) => {
   if (m.type === 'terminal') void showTerminal(Number(m.pane));
   else if (m.type === 'open' && typeof m.id === 'string') openExhibit(m.id);
   else if (m.type === 'view') showSplit(Number(m.split), Number.isInteger(m.at) ? Number(m.at) : undefined);
-  else if (m.type === 'newterm') newTerminal(typeof m.cwd === 'string' && m.cwd ? m.cwd : undefined);
+  else if (m.type === 'newterm') newTerminal(typeof m.cwd === 'string' && m.cwd ? m.cwd : undefined, undefined, typeof m.host === 'string' && m.host ? m.host : undefined);
+  else if (m.type === 'hostconnect' && typeof m.alias === 'string') void watchHost(m.alias);
+  else if (m.type === 'hostforget' && typeof m.alias === 'string') void forgetHost(m.alias);
   closeSwitcher();
 });
 
@@ -333,7 +361,9 @@ window.addEventListener('message', (e) => {
   else if (m.type === 'split' && typeof m.a === 'string' && typeof m.b === 'string') join(m.a, m.b);
   else if (m.type === 'unsplit' && typeof m.key === 'string') unsplit(m.key);
   else if (m.type === 'endshell' && typeof m.pane === 'number') void endShell(m.pane);
-  else if (m.type === 'newterm') newTerminal(typeof m.cwd === 'string' && m.cwd ? m.cwd : undefined);
+  else if (m.type === 'newterm') newTerminal(typeof m.cwd === 'string' && m.cwd ? m.cwd : undefined, undefined, typeof m.host === 'string' && m.host ? m.host : undefined);
+  else if (m.type === 'hostconnect' && typeof m.alias === 'string') void watchHost(m.alias);
+  else if (m.type === 'hostforget' && typeof m.alias === 'string') void forgetHost(m.alias);
   else if (m.type === 'switcher') openSwitcher();
   else if (m.type === 'togglesidebar') toggleSidebar();
   else if (m.type === 'drag') dragWindow(m.zoom === true);
@@ -488,8 +518,10 @@ window.addEventListener('focus', () => (tellSidebar(), markNeeds()));
 
 async function refreshLive() {
   try {
-    const r = await invoke<{ panes: Live[] }>('term_panes');
+    const r = await invoke<{ panes: Live[]; hosts?: HostState[] }>('term_panes');
     live = r.panes;
+    hosts = r.hosts ?? [];
+    onHosts();
     // Shells that ended leave the split views not on screen (the one on screen hears it itself).
     const alive = new Set(live.map((l) => l.pane));
     splits = splits.flatMap((s) => (s.id === cur ? [s] : prune(s, (x) => typeof x !== 'number' || alive.has(x))));
@@ -868,10 +900,18 @@ function unsplit(key: string) {
 
 // --- Panes -------------------------------------------------------------------------------
 
-async function openPane(p: Pane, pane?: number, cwdOf?: number, cwd?: string, command?: string) {
+async function openPane(p: Pane, pane?: number, cwdOf?: number, cwd?: string, command?: string, host?: string) {
+  if (host) p.setStrip(`Connecting to ${host}…`);
   try {
-    await p.open(pane, cwdOf, cwd, command);
+    await p.open(pane, cwdOf, cwd, command, host);
+    p.setStrip(null);
+    if (p.host) rememberHost(p.host);
   } catch (e) {
+    // A saved remote shell whose host isn't reachable now: keep it, and keep trying (D60).
+    if (pane !== undefined && isRemote(pane) && !/no such pane/i.test(String(e))) {
+      p.host = hostOf(pane)?.alias ?? p.host;
+      return reconnect(p, String(e));
+    }
     if (pane !== undefined) {
       // A saved pane that can't be reattached any more: drop it quietly.
       console.warn('pane %s:', pane, e);
@@ -879,6 +919,7 @@ async function openPane(p: Pane, pane?: number, cwdOf?: number, cwd?: string, co
       if (onScreen().includes(p)) closePane(p, false);
       return;
     }
+    p.setStrip(null);
     p.term.write(`\x1b[31mCouldn't open a terminal session:\x1b[0m\r\n${String(e).replace(/\n/g, '\r\n')}\r\n`);
     return;
   }
@@ -917,10 +958,10 @@ function split(dir: Dir, before = false) {
 
 /** Ctrl+Shift+T, or a repo's + in the sidebar: a new shell, alone, in `cwd` or where the
  * terminal in use is. */
-function newTerminal(cwd?: string, command?: string) {
-  const from = cwd ? undefined : termNow()?.pane || undefined;
+function newTerminal(cwd?: string, command?: string, host?: string) {
+  const from = cwd || host ? undefined : termNow()?.pane || undefined;
   const p = new Pane(hooks, fontSize);
-  showAlone(p, () => openPane(p, undefined, from, cwd, command));
+  showAlone(p, () => openPane(p, undefined, from, cwd, command, host));
 }
 
 /** Show a shell (from the sidebar, or moving through them by key): focus it if it's on
@@ -1225,6 +1266,153 @@ function loadNumber(key: string): number | null {
   }
 }
 
+// --- Remote hosts (M5) -----------------------------------------------------------------
+
+/** The watched host a remote pane id belongs to (its slot, above bit 40). */
+const hostOf = (pane: number) => hosts.find((h) => h.slot === Math.floor(pane / 2 ** 40));
+const hostConnected = (pane: number) => hostOf(pane)?.link.state === 'connected';
+
+function savedHosts(): string[] {
+  const v = loadJson(HOSTS_KEY) as unknown;
+  return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [];
+}
+
+function rememberHost(alias: string) {
+  const list = savedHosts();
+  if (list.includes(alias)) return;
+  try {
+    localStorage.setItem(HOSTS_KEY, JSON.stringify([...list, alias]));
+  } catch {}
+}
+
+/** Start watching a host (+ menu › Shell on…, or Retry): connect, installing after the consent. */
+async function watchHost(alias: string) {
+  rememberHost(alias);
+  try {
+    await invoke('term_host_connect', { alias });
+  } catch (e) {
+    console.error(e);
+  }
+  await refreshLive();
+}
+
+async function forgetHost(alias: string) {
+  try {
+    localStorage.setItem(HOSTS_KEY, JSON.stringify((savedHosts()).filter((a) => a !== alias)));
+  } catch {}
+  await invoke('term_host_forget', { alias }).catch(() => {});
+  await refreshLive();
+}
+
+async function refreshConfigHosts() {
+  try {
+    const r = await invoke<{ config: ConfigHost[] }>('term_hosts');
+    configHosts = r.config;
+    tellSidebar();
+  } catch {}
+}
+
+/** Remote shells whose link dropped, and their next attempt. */
+const lostPanes = new Map<Pane, { n: number; timer: number }>();
+/** Attempts before a lost shell reads as disconnected (then only Retry, or its host coming back). */
+const RECONNECTS = 5;
+
+/** A remote shell lost its link (or couldn't attach at start): try again with backoff,
+ * showing "reconnecting n" over it, then "disconnected" with a Retry button (D60). */
+function reconnect(p: Pane, why: string) {
+  const was = lostPanes.get(p);
+  if (was) clearTimeout(was.timer);
+  const n = (was?.n ?? 0) + 1;
+  const name = p.host ?? hostOf(p.pane)?.alias ?? 'the host';
+  if (n > RECONNECTS) {
+    lostPanes.set(p, { n, timer: 0 });
+    p.setStrip(`Disconnected from ${name}${why ? `: ${why}` : ''}`, true, { label: 'Retry', run: () => retryHost(p) });
+    return;
+  }
+  p.setStrip(`Reconnecting to ${name}… (${n})`);
+  const timer = window.setTimeout(async () => {
+    try {
+      await p.reopen();
+      lostPanes.delete(p);
+      p.setStrip(null);
+    } catch (e) {
+      // The host answered, and the shell is gone (it ended while we were away): close it.
+      if (/no such pane/i.test(String(e))) {
+        lostPanes.delete(p);
+        p.exited = true;
+        return closePane(p, false);
+      }
+      reconnect(p, String(e));
+    }
+  }, Math.min(1000 * 2 ** (n - 1), 8000));
+  lostPanes.set(p, { n, timer });
+}
+
+function retryHost(p: Pane) {
+  const alias = p.host ?? hostOf(p.pane)?.alias;
+  lostPanes.set(p, { n: 0, timer: 0 });
+  if (alias) void watchHost(alias);
+  reconnect(p, '');
+}
+
+/** The hosts' states arrived: ask about installs, and pick lost shells back up as their
+ * host comes back. */
+function onHosts() {
+  for (const h of hosts) if (h.ask) askInstall(h.ask);
+  for (const [p, st] of lostPanes) {
+    if (!allTerms().includes(p)) {
+      clearTimeout(st.timer);
+      lostPanes.delete(p);
+      continue;
+    }
+    // Given up, and the host is reachable again: try once more now.
+    if (st.n > RECONNECTS && hostConnected(p.pane)) {
+      lostPanes.set(p, { n: 0, timer: 0 });
+      reconnect(p, '');
+    }
+  }
+  // A shell whose host poller has news: a live link clears no strip by itself (the pane's
+  // own reopen does), but a host that is down says so on its shells that haven't noticed yet.
+  for (const p of allTerms()) {
+    if (!isRemote(p.pane) || lostPanes.has(p)) continue;
+    const h = hostOf(p.pane);
+    if (h && h.link.state === 'disconnected') p.setStrip(`${h.alias} is unreachable${h.error ? `: ${h.error}` : ''}`, true, { label: 'Retry', run: () => void watchHost(h.alias) });
+    else if (h && h.link.state === 'reconnecting') p.setStrip(`Reconnecting to ${h.alias}… (${h.link.n ?? 1})`);
+    else p.setStrip(null);
+  }
+}
+
+/** Install consent (D59): what goes where, from where, and its sha256, before anything is
+ * written on the host. One dialog per question. */
+const asked = new Set<number>();
+function askInstall(a: NonNullable<HostState['ask']>) {
+  if (asked.has(a.id)) return;
+  asked.add(a.id);
+  const box = document.createElement('div');
+  box.className = 'consent';
+  box.setAttribute('role', 'dialog');
+  box.setAttribute('aria-modal', 'true');
+  const mb = (n: number) => `${(n / 1048576).toFixed(1)} MB`;
+  const row = (k: string, v: string) => `<dt>${k}</dt><dd>${v.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`)}</dd>`;
+  box.innerHTML =
+    `<div class="box"><h2>Install arteffect's session server on ${a.host.replace(/[&<>"]/g, '')}?</h2>` +
+    `<p>Remote shells run in arteffect's own server on that machine. It goes in its own folder, apart from anything else there (tty7's server included), and nothing else is changed.</p>` +
+    `<dl>${row('Host', a.host)}${row('Installs to', a.path)}${row('From', a.source)}${row('Size', mb(a.size))}${row('SHA-256', a.sha256)}</dl>` +
+    `<div class="row"><button type="button" class="no">Cancel</button><button type="button" class="go">Install</button></div></div>`;
+  const done = (approve: boolean) => {
+    box.remove();
+    void invoke('term_install_answer', { id: a.id, approve }).catch(() => {});
+    (L.active ?? termNow())?.focus();
+  };
+  box.querySelector<HTMLButtonElement>('.go')!.onclick = () => done(true);
+  box.querySelector<HTMLButtonElement>('.no')!.onclick = () => done(false);
+  box.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') done(false);
+  });
+  document.body.append(box);
+  box.querySelector<HTMLButtonElement>('.no')!.focus();
+}
+
 async function main() {
   acceptDrops();
   // macOS: the window has no title bar (main.rs); its buttons sit over the sidebar's top row.
@@ -1259,6 +1447,10 @@ async function main() {
     document.body.classList.add('no-sidebar');
   }
   setInterval(() => void refreshLive(), 2000);
+  // The SSH hosts watched last time, and ~/.ssh/config's hosts for the + menu (M5).
+  for (const alias of savedHosts()) void invoke('term_host_connect', { alias }).catch(() => {});
+  void refreshConfigHosts();
+  setInterval(() => void refreshConfigHosts(), 30000);
   const bench = await invoke<{ file: string; rounds: number; split: boolean; hold: number } | null>('term_bench_config');
   await new Promise((r) => requestAnimationFrame(r));
   const p = termNow();

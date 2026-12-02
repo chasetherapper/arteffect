@@ -39,7 +39,7 @@ pub fn check(window: &tauri::WebviewWindow) -> Result<(), String> {
 }
 
 /// Panes this app spawns carry this owner, so a relaunch finds them again.
-const OWNER: &str = "arteffect-desktop";
+pub const OWNER: &str = "arteffect-desktop";
 
 /// Coalesce output into one channel message up to this size. Each message is a
 /// JS callback plus a fetch, so fewer, larger ones keep `cat` from drowning the IPC.
@@ -248,15 +248,36 @@ pub fn repo_of(dir: &std::path::Path) -> Option<PathBuf> {
 /// Attach to `pane` if given, else spawn a shell in `cwd` (a new shell from a repo's + in
 /// the sidebar), or in `cwd_of`'s directory (a split opens where the focused pane is), else
 /// in HOME. With `command`, the new shell runs that line first (command_shell).
-fn connect(pane: Option<u64>, cwd: Option<PathBuf>, cwd_of: Option<u64>, command: Option<String>, at: WinSize) -> Result<(PaneInput, PaneOutput, bool), String> {
+fn connect(pane: Option<u64>, cwd: Option<PathBuf>, cwd_of: Option<u64>, command: Option<String>, host: Option<String>, at: WinSize) -> Result<(PaneInput, PaneOutput, bool, Option<String>), String> {
     ensure_daemon()?;
+    // A remote shell (M5): one on a host, or a new one beside a remote pane (a split or a
+    // new tab from it opens on the same machine, in its folder, as in tty7).
+    let remote_of = |id: u64| crate::remote::split(id).and_then(|(slot, p)| Some((crate::remote::alias_of(slot)?, p)));
+    if let Some(id) = pane.filter(|id| crate::remote::split(*id).is_some()) {
+        let (alias, p) = remote_of(id).ok_or_else(|| format!("pane {id}: its host is not in ~/.ssh/config any more"))?;
+        let client = crate::remote::client(&alias)?;
+        let s = arteffect_session::attach(&client, p, at).map_err(|e| format!("attach pane {p} on {alias}: {e}"))?;
+        let (i, o) = s.split();
+        return Ok((i, o, true, Some(alias)));
+    }
+    let beside = if host.is_none() && cwd.is_none() { cwd_of.and_then(remote_of) } else { None };
+    if let Some(alias) = host.or_else(|| beside.as_ref().map(|(a, _)| a.clone())) {
+        let client = crate::remote::client(&alias)?;
+        let cwd = cwd.filter(|d| d.is_absolute()).or_else(|| beside.and_then(|(a, p)| crate::remote::cached_pane(&a, p)?.cwd));
+        // The remote's own login shell (its $SHELL is unknown here); a command runs first in sh.
+        let shell = command.as_deref().map(|line| ShellSpec { program: "/bin/sh".into(), args: vec!["-lc".into(), format!("{line}; exec \"${{SHELL:-/bin/sh}}\" -l")], args_are_tty7_defaults: false });
+        let s = client.spawn(cwd, at, shell, Some(OWNER.into()), None).map_err(|e| format!("spawn on {alias}: {e}"))?;
+        let (i, o) = s.split();
+        return Ok((i, o, false, Some(alias)));
+    }
+    let cwd_of = cwd_of.filter(|id| crate::remote::split(*id).is_none());
     let client = PaneClient::local();
     if let Some(id) = pane {
         // Resizes too (the daemon keeps the old size otherwise, D23); the Size echo
         // makes the mirror redraw at the page's grid.
         let s = arteffect_session::attach(&client, id, at).map_err(|e| format!("attach pane {id}: {e}"))?;
         let (i, o) = s.split();
-        return Ok((i, o, true));
+        return Ok((i, o, true, None));
     }
     let cwd = cwd
         .filter(|d| d.is_dir())
@@ -268,7 +289,7 @@ fn connect(pane: Option<u64>, cwd: Option<PathBuf>, cwd_of: Option<u64>, command
     };
     let s = client.spawn(cwd, at, shell, Some(OWNER.into()), None).map_err(|e| format!("spawn: {e}"))?;
     let (i, o) = s.split();
-    Ok((i, o, false))
+    Ok((i, o, false, None))
 }
 
 /// The session dir, and the live panes this app owns in it, for the page to restore:
@@ -306,7 +327,10 @@ pub async fn term_panes(window: tauri::WebviewWindow) -> Result<serde_json::Valu
                 })
             })
             .collect();
-        Ok(serde_json::json!({ "dir": arteffect_session::dir(), "panes": panes }))
+        // Shells on the hosts the page watches (M5), from their pollers.
+        let mut panes = panes;
+        panes.extend(crate::remote::panes_json(agent_json, status_json));
+        Ok(serde_json::json!({ "dir": arteffect_session::dir(), "panes": panes, "hosts": crate::remote::hosts_json() }))
     })
     .await
     .map_err(|e| e.to_string())?
@@ -322,6 +346,7 @@ pub async fn term_open(
     cwd: Option<String>,
     cwd_of: Option<u64>,
     command: Option<String>,
+    host: Option<String>,
     cols: u16,
     rows: u16,
     on_event: Channel<InvokeResponseBody>,
@@ -329,10 +354,18 @@ pub async fn term_open(
     check(&window)?;
     let label = window.label().to_string();
     let at = size(cols, rows);
-    let (input, output, reattached) = tauri::async_runtime::spawn_blocking(move || connect(pane, cwd.map(PathBuf::from), cwd_of, command.filter(|c| !c.trim().is_empty()), at))
-        .await
-        .map_err(|e| e.to_string())??;
-    let pane = input.pane_id();
+    let (input, output, reattached, host) =
+        tauri::async_runtime::spawn_blocking(move || connect(pane, cwd.map(PathBuf::from), cwd_of, command.filter(|c| !c.trim().is_empty()), host.filter(|h| !h.is_empty()), at))
+            .await
+            .map_err(|e| e.to_string())??;
+    // The page's id for it: a remote pane's carries its host (remote.rs page_id).
+    let pane = match &host {
+        Some(alias) => {
+            let _ = crate::remote::connect(alias);
+            crate::remote::page_id(alias, input.pane_id())
+        }
+        None => input.pane_id(),
+    };
 
     let mut hello = vec![3u8];
     hello.extend_from_slice(&pane.to_le_bytes());
@@ -370,9 +403,19 @@ pub async fn term_open(
         .name(format!("term-out-{pane}"))
         .spawn(move || {
             let mut output = output;
-            while let Ok(msg) = output.recv() {
-                if otx.send(msg).is_err() {
-                    break;
+            loop {
+                match output.recv() {
+                    Ok(msg) => {
+                        if otx.send(msg).is_err() {
+                            break;
+                        }
+                    }
+                    // The connection ended without the pane exiting: a remote link that
+                    // dropped, or the daemon gone. The page reconnects a remote one (D60).
+                    Err(e) => {
+                        let _ = otx.send(DaemonMsg::Error(format!("{LINK_LOST}{e}")));
+                        break;
+                    }
                 }
             }
         })
@@ -388,8 +431,11 @@ pub async fn term_open(
     if let Some(old) = app.state::<Terms>().live.lock().unwrap().insert((label, view), tx) {
         let _ = old.send(Cmd::Detach); // The page reloaded: drop its old attachment.
     }
-    Ok(serde_json::json!({ "pane": pane, "reattached": reattached }))
+    Ok(serde_json::json!({ "pane": pane, "reattached": reattached, "host": host }))
 }
+
+/// Marks the reader's own "connection ended" note in the stream, apart from the daemon's errors.
+const LINK_LOST: &str = "\u{1}link-lost:";
 
 /// Drop a view: detach (the shell lives on), or with `kill`, end the pane's shell.
 #[tauri::command]
@@ -408,6 +454,13 @@ pub fn term_close(app: AppHandle, window: tauri::WebviewWindow, view: u32, kill:
 pub async fn term_kill(window: tauri::WebviewWindow, pane: u64) -> Result<(), String> {
     check(&window)?;
     tauri::async_runtime::spawn_blocking(move || {
+        if let Some((slot, p)) = crate::remote::split(pane) {
+            let alias = crate::remote::alias_of(slot).ok_or("its host is not in ~/.ssh/config")?;
+            if crate::remote::cached_pane(&alias, p).is_none() {
+                return Err(format!("pane {p} on {alias} isn't one of this app's shells"));
+            }
+            return crate::remote::client(&alias)?.kill(p).map_err(|e| format!("end pane {p} on {alias}: {e}"));
+        }
         let client = PaneClient::local();
         let ours = client.list().map_err(|e| format!("list panes: {e}"))?.into_iter().any(|p| p.pane_id == pane && p.owner.as_deref() == Some(OWNER));
         if !ours {
@@ -429,7 +482,7 @@ pub async fn term_spawn(window: tauri::WebviewWindow, cwd: Option<String>, comma
         return Err("no command".into());
     }
     tauri::async_runtime::spawn_blocking(move || {
-        let (input, _output, _) = connect(None, cwd.map(PathBuf::from), None, Some(command), size(cols, rows))?;
+        let (input, _output, _, _) = connect(None, cwd.map(PathBuf::from), None, Some(command), None, size(cols, rows))?;
         let pane = input.pane_id();
         input.detach().map_err(|e| format!("detach pane {pane}: {e}"))?;
         Ok(pane)
@@ -485,6 +538,10 @@ fn home() -> Option<PathBuf> {
 pub async fn term_links(window: tauri::WebviewWindow, pane: u64, paths: Vec<String>) -> Result<Vec<Option<PathBuf>>, String> {
     check(&window)?;
     tauri::async_runtime::spawn_blocking(move || {
+        // A remote shell's paths are on its host: none of them opens here (yet).
+        if crate::remote::split(pane).is_some() {
+            return Ok(vec![None; paths.len().min(200)]);
+        }
         let cwd = cwd_of_ours(&PaneClient::local(), pane)?;
         let home = home();
         Ok(paths.iter().take(200).map(|p| resolve_path(p, cwd.as_deref(), home.as_deref())).collect())
@@ -503,6 +560,9 @@ pub async fn term_open_link(window: tauri::WebviewWindow, pane: u64, target: Str
             if matches!(url.scheme(), "http" | "https" | "mailto") {
                 return open::that_detached(url.as_str()).map_err(|e| format!("open {url}: {e}"));
             }
+        }
+        if crate::remote::split(pane).is_some() {
+            return Err(format!("{target} is on another machine"));
         }
         let cwd = cwd_of_ours(&PaneClient::local(), pane)?;
         let path = resolve_path(&target, cwd.as_deref(), home().as_deref()).ok_or_else(|| format!("no such file: {target}"))?;
@@ -657,6 +717,15 @@ fn forward(orx: mpsc::Receiver<DaemonMsg>, ch: Channel<InvokeResponseBody>, at: 
                         }
                     }
                 }
+                DaemonMsg::Error(e) if e.starts_with(LINK_LOST) => {
+                    if !flush(&mut batch) {
+                        return;
+                    }
+                    let mut m = vec![5u8];
+                    m.extend_from_slice(e[LINK_LOST.len()..].as_bytes());
+                    send(m);
+                    return;
+                }
                 DaemonMsg::Exited { code } => {
                     if !flush(&mut batch) {
                         return;
@@ -678,6 +747,44 @@ fn forward(orx: mpsc::Receiver<DaemonMsg>, ch: Channel<InvokeResponseBody>, at: 
             return;
         }
     }
+}
+
+/// The hosts in ~/.ssh/config, for the + menu's "Shell on…" (M5), and the watched ones' state.
+#[tauri::command]
+pub async fn term_hosts(window: tauri::WebviewWindow) -> Result<serde_json::Value, String> {
+    check(&window)?;
+    tauri::async_runtime::spawn_blocking(|| serde_json::json!({ "config": crate::remote::config_hosts_json(), "hosts": crate::remote::hosts_json() }))
+        .await
+        .map_err(|e| e.to_string())
+}
+
+/// Watch a host: connect (installing our server there once the page says so) and list its
+/// shells; or, already watched, try again now.
+#[tauri::command]
+pub async fn term_host_connect(window: tauri::WebviewWindow, alias: String) -> Result<(), String> {
+    check(&window)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        ensure_daemon()?;
+        crate::remote::connect(&alias)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Stop watching a host; its shells keep running there.
+#[tauri::command]
+pub fn term_host_forget(window: tauri::WebviewWindow, alias: String) -> Result<(), String> {
+    check(&window)?;
+    crate::remote::forget(&alias);
+    Ok(())
+}
+
+/// The person's answer to "install arteffect's server on this host?" (D59).
+#[tauri::command]
+pub fn term_install_answer(window: tauri::WebviewWindow, id: u64, approve: bool) -> Result<(), String> {
+    check(&window)?;
+    crate::remote::answer(id, approve);
+    Ok(())
 }
 
 fn send(app: &AppHandle, window: &tauri::WebviewWindow, view: u32, cmd: Cmd) -> Result<(), String> {

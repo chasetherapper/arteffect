@@ -80,6 +80,24 @@
   .find .count { min-width: 64px; padding: 0 6px; color: var(--muted); text-align: right; white-space: nowrap; }
   .find button { width: 22px; height: 22px; padding: 0; border: 0; border-radius: 4px; background: none; color: var(--fg); font: inherit; cursor: pointer; }
   .find button:hover { background: var(--line); }
+  /* A remote shell's link to its host (M5, D60): connecting, reconnecting n, disconnected. */
+  .strip { position: absolute; left: 0; right: 0; top: 0; z-index: 6; display: flex; align-items: center; gap: 8px; padding: 4px 10px; background: var(--bar); border-bottom: 1px solid var(--line); font: 12px ui-sans-serif, system-ui, sans-serif; color: var(--fg); }
+  .strip[hidden] { display: none; }
+  .strip .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--warn); flex: none; }
+  .strip.down .dot { background: #c43c3c; }
+  .strip .msg { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .strip button { padding: 2px 8px; border: 1px solid var(--line); border-radius: 4px; background: var(--bg); color: var(--fg); font: inherit; cursor: pointer; }
+  /* Install consent for a remote host (D59). */
+  .consent { position: fixed; inset: 0; z-index: 50; display: flex; align-items: center; justify-content: center; background: rgb(0 0 0 / .35); font: 13px ui-sans-serif, system-ui, sans-serif; color: var(--fg); }
+  .consent .box { width: min(560px, calc(100vw - 32px)); padding: 18px 20px; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 8px 30px rgb(0 0 0 / .3); }
+  .consent h2 { margin: 0 0 8px; font-size: 15px; }
+  .consent p { margin: 0 0 10px; color: var(--muted); }
+  .consent dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin: 0 0 14px; }
+  .consent dt { color: var(--muted); }
+  .consent dd { margin: 0; font: 12px ui-monospace, monospace; overflow-wrap: anywhere; }
+  .consent .row { display: flex; justify-content: flex-end; gap: 8px; }
+  .consent button { padding: 5px 14px; border: 1px solid var(--line); border-radius: 6px; background: var(--bar); color: var(--fg); font: inherit; cursor: pointer; }
+  .consent button.go { background: var(--accent); border-color: var(--accent); color: #fff; }
   /* A finished command's mark, in the gutter by its prompt (shell integration): faint when
      it worked, red when it failed. */
   .xterm-screen .xterm-decoration-container .xterm-decoration.cmd-mark { left: -5px !important; width: 3px !important; border-radius: 2px; background: var(--muted); opacity: .45; }

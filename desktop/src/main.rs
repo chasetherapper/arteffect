@@ -7,6 +7,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod mirror;
+mod remote;
 mod server;
 mod status;
 mod terminal;
@@ -49,6 +50,8 @@ fn main() {
     }
     // On this branch the main window is always the workbench (D27, D40): no --terminal flag.
     let workbench = true;
+    // Installs of our server on SSH hosts ask the page first (remote.rs, D59).
+    remote::install_hooks();
     let context = tauri::generate_context!();
     let updates = update::configured(context.config());
     let version = context.package_info().version.to_string();
@@ -80,6 +83,10 @@ fn main() {
             terminal::term_primary_set,
             terminal::term_primary_get,
             terminal::term_close_window,
+            terminal::term_hosts,
+            terminal::term_host_connect,
+            terminal::term_host_forget,
+            terminal::term_install_answer,
             viewer_url,
             terminal::term_diagnose,
             terminal::term_input,
@@ -368,7 +375,10 @@ fn watch_agents(app: AppHandle) {
         std::thread::sleep(std::time::Duration::from_secs(1));
         // No daemon (or it couldn't answer): skip, rather than forget every pane and
         // announce them all again on the next answer.
-        let Ok(states) = arteffect_session::agent_states() else { continue };
+        let Ok(mut states) = arteffect_session::agent_states() else { continue };
+        // Agents in shells on watched SSH hosts (M5), by their page ids, from the hosts' pollers.
+        let remote = remote::agent_rows();
+        states.extend(remote.iter().map(|(pane, _, _, agent, st)| tty7_core::daemon::control::PaneAgentState { pane_id: *pane, agent: *agent, state: st.clone() }));
         let state = app.state::<State>();
         let (notices, waiting) = {
             let mut t = state.status.lock().unwrap();
@@ -379,7 +389,8 @@ fn watch_agents(app: AppHandle) {
         if notices.is_empty() && said == waiting {
             continue;
         }
-        let places = terminal::pane_places();
+        let mut places = terminal::pane_places();
+        places.extend(remote.into_iter().map(|(pane, alias, title, _, _)| (pane, (title, alias))));
         let place = |pane: u64| places.get(&pane).cloned();
         if said != waiting {
             let labels = waiting
