@@ -584,7 +584,7 @@ function keyLabel(k: string) {
   const parts = k.toLowerCase().split('+').map((x) => x.trim()).filter(Boolean);
   const key = parts.pop() ?? '';
   const name = key.length === 1 ? key.toUpperCase() : key.charAt(0).toUpperCase() + key.slice(1);
-  if (!navigator.userAgent.includes('Mac')) return [...parts.map((p) => p.charAt(0).toUpperCase() + p.slice(1)), name].join('+');
+  if (!/Mac/.test(navigator.platform)) return [...parts.map((p) => p.charAt(0).toUpperCase() + p.slice(1)), name].join('+');
   const sym: Record<string, string> = { ctrl: '⌃', alt: '⌥', option: '⌥', shift: '⇧', cmd: '⌘', meta: '⌘', super: '⌘' };
   return Object.keys(sym).filter((p) => parts.includes(p)).map((p) => sym[p]).join('') + name;
 }
@@ -1802,7 +1802,17 @@ async function main() {
   acceptDrops();
   // macOS: the window has no title bar (main.rs); its buttons sit over the sidebar's top row.
   document.body.classList.toggle('overlay', navigator.userAgent.includes('Mac'));
-  document.getElementById('showside')!.onclick = () => toggleSidebar(true);
+  // Ways back to a hidden sidebar: the bar over the panes on macOS, a strip at their left edge
+  // elsewhere; each names the key.
+  const k = boundKeys().sidebar;
+  for (const id of ['showside', 'sideedge']) {
+    const b = document.getElementById(id)!;
+    b.onclick = () => {
+      toggleSidebar(true);
+      (L.active ?? termNow())?.focus();
+    };
+    b.title = k ? `Show the sidebar (${keyLabel(k)})` : 'Show the sidebar';
+  }
   try {
     const r = await invoke<{ dir: string; panes: Live[] }>('term_panes');
     live = r.panes;
@@ -1829,7 +1839,7 @@ async function main() {
     } catch {}
     toggleSidebar(!hidden);
   } else {
-    document.body.classList.add('no-sidebar');
+    document.body.classList.add('no-sidebar', 'no-viewer');
   }
   setInterval(() => void refreshLive(), 2000);
   // The SSH hosts watched last time, and ~/.ssh/config's hosts for the + menu (M5).
