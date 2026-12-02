@@ -669,6 +669,8 @@ const check = (session, directory) =>
     p.stdout.on('data', (d) => (out += d));
     p.on('error', () => resolve(''));
     p.on('close', () => resolve(out.trim()));
+    // A command that exits without reading its stdin would otherwise throw EPIPE in OpenCode.
+    p.stdin.on('error', () => {});
     p.stdin.end(JSON.stringify({ session_id: session, cwd: directory }));
   });
 
