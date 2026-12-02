@@ -75,6 +75,9 @@ function stop(code) {
 }
 process.on('SIGINT', () => stop());
 process.on('SIGTERM', () => stop());
+// If this script itself dies (an uncaught error), take the children with it: an orphaned
+// `node --watch` keeps the viewer running and throws EPIPE at the next run's first compile.
+process.on('exit', () => stop());
 // Closing the app leaves the viewer running; tsc or the server exiting stops everything.
 function onExit(c) {
   c.on('exit', (code) => stop(code ?? 0));
