@@ -153,7 +153,7 @@ export function fillCommand(template: string[], vars: Record<'session' | 'prompt
 
 function canonical(p: string): string {
   try {
-    return realpathSync(p);
+    return realpathSync.native(p);
   } catch {
     return resolve(p);
   }
