@@ -58,9 +58,8 @@ function startServer() {
       app = spawn('cargo', ['run'], { cwd: 'desktop', stdio: 'inherit', env: { ...process.env, ...appEnv, ARTEFFECT_URL: url } });
       app.on('error', failed);
     };
-    if (!terminal) return run();
-    // The workbench starts the session daemon from the binary next to the app's, so
-    // build it first (cargo run only builds the desktop package).
+    // The workbench (always on, D40) starts the session daemon from the binary next to the
+    // app's, so build it first (cargo run only builds the desktop package).
     app = spawn('cargo', ['build', '-p', 'arteffect-session'], { stdio: 'inherit' });
     app.on('error', failed);
     app.on('exit', (code) => {
