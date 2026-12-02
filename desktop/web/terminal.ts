@@ -297,6 +297,18 @@ function toggleSidebar(on = document.body.classList.contains('no-sidebar')) {
   } catch {}
 }
 
+/**
+ * Paste the clipboard into a shell. When it holds an image and no text (a screenshot),
+ * send Ctrl+V instead: that is the key agents like Claude Code read an image from the
+ * clipboard on, and a text paste of nothing would send them nothing.
+ */
+async function pasteInto(p: Pane) {
+  const text = await navigator.clipboard.readText().catch(() => '');
+  if (text) return p.term.paste(text);
+  const items = await navigator.clipboard.read().catch(() => [] as ClipboardItem[]);
+  if (items.some((i) => i.types.some((t) => t.startsWith('image/')))) p.send('\x16');
+}
+
 /** The daemon's shells, for the sidebar. Polled: titles and folders change, and shells end on their own. */
 /** End a shell, on screen or in a split view that isn't (the sidebar's "End shell"). */
 async function endShell(pane: number) {
@@ -829,7 +841,7 @@ function run(a: Action) {
     case 'paste':
       if (L.active.kind === 'term') {
         const p = L.active;
-        navigator.clipboard.readText().then((text) => p.term.paste(text)).catch((e) => console.error('paste failed', e));
+        pasteInto(p).catch((e) => console.error('paste failed', e));
       }
       return;
     case 'find':
