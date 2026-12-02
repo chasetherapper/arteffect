@@ -101,6 +101,8 @@ describe('reconnect commands', () => {
     const fp = freshPrompt('page', 0, 'arteffect');
     expect(reconnectArgv({ agent: 'claude-code' }, fp, undefined, true)).toEqual(['claude', fp]);
     expect(reconnectArgv({ agent: 'codex' }, fp, undefined, true)).toEqual(['codex', fp]);
+    expect(reconnectArgv({ agent: 'opencode' }, fp, undefined, true)).toEqual(['opencode', '--prompt=' + fp]);
+    expect(reconnectArgv({ agent: 'opencode' }, '', undefined, true)).toEqual(['opencode']);
     expect(reconnectArgv({ agent: 'cursor', session: 'x' }, '')).toBeUndefined();
   });
 

@@ -117,6 +117,8 @@ export const WAKE_VISIBLE: Record<string, string[]> = {
 export const RECONNECT_FRESH: Record<string, string[]> = {
   'claude-code': ['claude', '{prompt}'],
   codex: ['codex', '{prompt}'],
+  // OpenCode's positional is the project folder, so the prompt goes in a flag.
+  opencode: ['opencode', '--prompt={prompt}'],
 };
 
 /** Saves the terminal Reconnect opens: an id from TERMINALS, or undefined for the default. */
@@ -251,6 +253,8 @@ export function reconnectArgv(
       if (prompt) out.push(prompt);
       continue;
     }
+    // An argument that carries the prompt (`--prompt={prompt}`) goes when there is none.
+    if (arg.includes('{prompt}') && !prompt) continue;
     if (arg.includes('{session}') && !session) return undefined;
     out.push(arg.replace(/\{session\}/g, session ?? '').replace(/\{prompt\}/g, prompt));
   }

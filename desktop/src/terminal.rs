@@ -112,14 +112,22 @@ const SHELLS: [&str; 10] = ["fish", "bash", "zsh", "sh", "dash", "ksh", "tcsh", 
 /// With it, every process in the pane, so the viewer can tell which of its agent sessions
 /// runs here (D34, D41).
 fn agent_in(client: &PaneClient, pane: u64, foreground: &str) -> (Option<CLIAgent>, Vec<u32>) {
-    if foreground.is_empty() || SHELLS.contains(&foreground) {
+    if foreground.is_empty() {
         return (None, Vec::new());
     }
     let Ok(procs) = client.procs(pane) else { return (None, Vec::new()) };
     let mut procs = procs.procs;
     procs.sort_by_key(|p| (!p.foreground, p.depth));
+    // A shell in the foreground is at its prompt, unless it is the `-lc` shell a pane
+    // started with a command (command_shell: the + menu's agents, Reconnect). That shell
+    // has no job control, so the agent it runs stays in its process group and the group
+    // leader, the shell, names the pane. Then the agent is a foreground process under it.
+    let shell = SHELLS.contains(&foreground);
+    if shell && !procs.iter().any(|p| p.foreground && p.depth > 0) {
+        return (None, Vec::new());
+    }
     let none = HashMap::new();
-    let agent = procs.iter().find_map(|p| {
+    let agent = procs.iter().filter(|p| !shell || (p.foreground && p.depth > 0)).find_map(|p| {
         let argv = cmdline(p.pid).unwrap_or_else(|| vec![p.name.clone()]);
         let argv: Vec<String> = argv.iter().map(|a| a.to_ascii_lowercase()).collect();
         CLIAgent::detect_from_argv_with(&argv, &none)
