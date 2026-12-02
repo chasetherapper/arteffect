@@ -40,13 +40,47 @@ export function viewer(): Promise<ViewerInfo> {
 const all = new Set<ExhibitPane>();
 let origin = '';
 
+// ---- remote exhibits (M5, TTY7 D74-D78) -------------------------------------------------
+//
+// `<id>@<alias>` is an exhibit on an SSH host: that host's own viewer (arteffect dev
+// --forwarded, run there by our session server) shows it, through a port the local daemon
+// forwards here. While the host's link is down, or its viewer isn't up yet, the pane shows
+// the same strip as that host's shells (D60) and takes no input (D62); it loads again when
+// both are back.
+
+/** A watched host's link and viewer, as remote.rs hosts_json reports them. */
+export interface HostView {
+  alias: string;
+  link: { state: 'connecting' | 'connected' | 'reconnecting' | 'disconnected'; n?: number };
+  error?: string | null;
+  viewer?: { state: 'starting' | 'ready' | 'failed'; url?: string; error?: string } | null;
+}
+
+/** An exhibit id's host, or null for one on this computer (local ids have no '@'). */
+export function remoteOf(id: string | null): { id: string; alias: string } | null {
+  const m = id ? /^([a-z0-9-]+)@([A-Za-z0-9._-]+)$/.exec(id) : null;
+  return m ? { id: m[1], alias: m[2] } : null;
+}
+
+let hostViews: HostView[] = [];
+/** Retry / Connect on a remote exhibit pane's strip (terminal.ts: watch the host again). */
+let onRetry: (alias: string) => void = () => {};
+
+/** The hosts' states arrived (terminal.ts onHosts): remote panes follow them. */
+export function setHosts(list: HostView[], retry: (alias: string) => void) {
+  hostViews = list;
+  onRetry = retry;
+  for (const p of all) p.follow();
+}
+
 window.addEventListener('message', (e) => {
   const m = e.data;
-  if (!m || m.arteffectEmbed !== 1 || e.origin !== origin) return;
+  if (!m || m.arteffectEmbed !== 1) return;
   const p = [...all].find((x) => x.frame.contentWindow === e.source);
-  if (!p) return;
+  if (!p || e.origin !== (p.remote ? p.origin : origin)) return;
   if (m.type === 'exhibit') {
-    p.exhibit = typeof m.id === 'string' ? m.id : null;
+    // A remote viewer names its own exhibits; here they carry their host.
+    p.exhibit = typeof m.id === 'string' && m.id ? (p.remote ? `${m.id}@${p.remote}` : m.id) : null;
     p.title = typeof m.name === 'string' ? m.name : p.exhibit ?? '';
     p.hooks.title(p);
   } else if (m.type === 'close') {
@@ -69,6 +103,11 @@ export class ExhibitPane {
   readonly frame: HTMLIFrameElement;
   private readonly msg: HTMLDivElement;
   private base: string | null = null;
+  /** The SSH host whose viewer this pane shows (an `<id>@<alias>` exhibit), or null. */
+  remote: string | null = null;
+  /** That viewer's origin (its forward here), once up. */
+  origin = '';
+  private strip: { el: HTMLDivElement; msg: HTMLSpanElement; btn: HTMLButtonElement } | null = null;
 
   constructor(readonly hooks: ExhibitHooks, exhibit: string | null) {
     this.exhibit = exhibit;
@@ -81,11 +120,18 @@ export class ExhibitPane {
     this.msg.textContent = 'Starting the viewer…';
     this.el.append(this.frame, this.msg);
     all.add(this);
+    this.remote = remoteOf(exhibit)?.alias ?? null;
+    if (this.remote) {
+      this.msg.hidden = true;
+      this.follow();
+      return;
+    }
     void viewer().then((v) => {
       if (!v.url) {
         this.msg.textContent = "The viewer isn't available here.";
         return;
       }
+      if (this.remote) return;
       this.base = v.url;
       origin = new URL(v.url).origin;
       this.msg.hidden = true;
@@ -94,13 +140,86 @@ export class ExhibitPane {
   }
 
   private src(id: string | null) {
-    return this.base + (id ? `#/${encodeURIComponent(id)}` : '');
+    const r = remoteOf(id);
+    return this.base + (id ? `#/${encodeURIComponent(r ? r.id : id)}` : '');
   }
 
-  /** Show another exhibit here. Only the fragment changes, so the viewer follows without reloading. */
+  /** Show another exhibit here. Only the fragment changes, so the viewer follows without
+   * reloading; one on another machine loads that machine's viewer. */
   show(id: string) {
+    const was = this.remote;
     this.exhibit = id;
+    this.remote = remoteOf(id)?.alias ?? null;
+    if (this.remote !== was) {
+      this.base = null;
+      this.origin = '';
+      if (this.remote) return this.follow();
+      this.setStrip(null);
+      void viewer().then((v) => {
+        if (this.remote || !v.url) return;
+        this.base = v.url;
+        this.frame.src = this.src(id);
+      });
+      return;
+    }
     if (this.base) this.frame.src = this.src(id);
+  }
+
+  /** A remote pane: load its host's viewer when it's up, or say why it isn't (the strip). */
+  follow() {
+    if (!this.remote) return;
+    const alias = this.remote;
+    const h = hostViews.find((x) => x.alias === alias);
+    const retry = { label: 'Retry', run: () => onRetry(alias) };
+    const v = h?.viewer;
+    if (!h) return this.setStrip(`Not connected to ${alias}`, true, { label: 'Connect', run: () => onRetry(alias) });
+    if (h.link.state === 'disconnected') return this.setStrip(`${alias} is unreachable${h.error ? `: ${h.error}` : ''}`, true, retry);
+    if (h.link.state === 'reconnecting') return this.setStrip(`Reconnecting to ${alias}… (${h.link.n ?? 1})`);
+    if (h.link.state === 'connecting') return this.setStrip(`Connecting to ${alias}…`);
+    if (!v || v.state === 'starting') return this.setStrip(`Starting arteffect on ${alias}…`);
+    if (v.state === 'failed' || !v.url) return this.setStrip(`Can't show ${alias}'s exhibits: ${v.error ?? 'its viewer is not running'}`, true, retry);
+    const base = `${v.url}/?app=desktop&embed=1`;
+    // Back from a drop, or a new forward: load it again (its old connections are gone).
+    if (base !== this.base || this.el.classList.contains('linkdown')) {
+      this.base = base;
+      this.origin = new URL(v.url).origin;
+      this.frame.src = this.src(this.exhibit);
+    }
+    this.setStrip(null);
+  }
+
+  /** The strip over a remote pane (as on that host's shells), with an optional button; null hides it. */
+  private setStrip(text: string | null, down = false, button?: { label: string; run: () => void }) {
+    this.el.classList.toggle('linkdown', text !== null);
+    this.frame.inert = text !== null;
+    if (text === null) {
+      if (this.strip) this.strip.el.hidden = true;
+      return;
+    }
+    if (!this.strip) {
+      const el = document.createElement('div');
+      el.className = 'strip';
+      el.setAttribute('role', 'status');
+      const dot = document.createElement('span');
+      dot.className = 'dot';
+      const msg = document.createElement('span');
+      msg.className = 'msg';
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      el.append(dot, msg, btn);
+      this.el.append(el);
+      this.strip = { el, msg, btn };
+    }
+    const s = this.strip;
+    s.el.hidden = false;
+    s.el.classList.toggle('down', down);
+    s.msg.textContent = text;
+    s.el.title = text;
+    s.btn.hidden = !button;
+    if (button) {
+      s.btn.textContent = button.label;
+      s.btn.onclick = button.run;
+    }
   }
 
   focus() {

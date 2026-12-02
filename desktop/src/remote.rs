@@ -110,6 +110,9 @@ struct Host {
     update: Option<(arteffect_session::servers::ServerUpdate, Vec<(u64, String)>)>,
     /// An update is running.
     updating: bool,
+    /// Its arteffect viewer for remote exhibits (D74-D78), as the last poll left it; None
+    /// until the host is connected.
+    viewer: Option<arteffect_session::viewer::Seen>,
     /// Bumped to make the poller try again now.
     kick: u64,
     stop: bool,
@@ -203,7 +206,7 @@ pub fn connect(alias: &str) -> Result<(), String> {
     }
     hosts.insert(
         alias.to_string(),
-        Host { label: label(&spec), link: Link::Connecting, error: None, progress: None, panes: Vec::new(), agents: HashMap::new(), places: HashMap::new(), update: None, updating: false, kick: 0, stop: false },
+        Host { label: label(&spec), link: Link::Connecting, error: None, progress: None, panes: Vec::new(), agents: HashMap::new(), places: HashMap::new(), update: None, updating: false, viewer: None, kick: 0, stop: false },
     );
     let alias = alias.to_string();
     std::thread::Builder::new().name(format!("remote-{alias}")).spawn(move || poll(alias)).map_err(|e| e.to_string())?;
@@ -253,25 +256,39 @@ const RETRIES: u32 = 5;
 fn poll(alias: String) {
     let mut failures = 0u32;
     let mut seen_kick = 0;
+    // The host's viewer for remote exhibits, kept up a step per poll (D74-D78).
+    let mut keeper = arteffect_session::viewer::Keeper::default();
     loop {
         let (stop, kick) = match remotes().hosts.lock().unwrap().get(&alias) {
             Some(h) => (h.stop, h.kick),
             None => return,
         };
         if stop {
+            // Let go (D63): its viewer ends there and its forward closes, so nothing holds the link.
+            if let (Ok(c), Some(spec)) = (client(&alias), arteffect_session::ssh_spec::spec_for_alias(&alias)) {
+                let panes = c.list().unwrap_or_default();
+                keeper.release(&alias, &spec, &c, &panes);
+            }
             remotes().hosts.lock().unwrap().remove(&alias);
             return;
         }
         if kick != seen_kick {
             seen_kick = kick;
             failures = 0;
+            keeper.retry();
         }
         let result = client(&alias).and_then(|c| c.list().map_err(|e| e.to_string()));
         let listed: Vec<(u64, Option<std::path::PathBuf>)> = match &result {
             Ok(panes) => panes.iter().filter(|p| p.alive && p.owner.as_deref() == Some(crate::terminal::OWNER)).map(|p| (p.pane_id, p.cwd.clone())).collect(),
             Err(_) => Vec::new(),
         };
-        let (agents, places) = if result.is_ok() { host_info(&alias, &listed).unwrap_or_default() } else { Default::default() };
+        let (agents, places, viewer) = match &result {
+            Ok(panes) => host_info(&alias, &listed, panes, &mut keeper).map(|(a, p, v)| (a, p, Some(v))).unwrap_or_default(),
+            Err(_) => {
+                keeper.link_lost();
+                Default::default()
+            }
+        };
         // What runs there against what this app would install now (D69): the daemon's report on
         // the connection, with the local side worked out again so a rebuild here shows at once.
         let update = match &result {
@@ -293,6 +310,9 @@ fn poll(alias: String) {
                     h.agents = agents;
                     h.places = merge_places(&h.places, places, &mut h.panes);
                     h.update = update;
+                    if viewer.is_some() {
+                        h.viewer = viewer;
+                    }
                 }
                 Err(e) => {
                     failures += 1;
@@ -324,18 +344,23 @@ fn poll(alias: String) {
 /// and the repo it's in there (D65: read fresh, not the daemon's lagging cwd).
 type AgentMap = HashMap<u64, (Option<CLIAgent>, AgentSessionState)>;
 type Places = HashMap<u64, arteffect_session::remote::PanePlace>;
-fn host_info(alias: &str, listed: &[(u64, Option<std::path::PathBuf>)]) -> Result<(AgentMap, Places), String> {
+fn host_info(alias: &str, listed: &[(u64, Option<std::path::PathBuf>)], all: &[PaneInfo], keeper: &mut arteffect_session::viewer::Keeper) -> Result<(AgentMap, Places, arteffect_session::viewer::Seen), String> {
     arteffect_session::remote::daemon_serves_remote()?;
     let hello = ControlHello::host_rpc(tty7_core::daemon::protocol::process_instance(), "arteffect workbench");
     let c = ControlClient::routed(target(alias)?, &hello).map_err(|e| e.to_string())?;
     let reply = c.request(ControlRequest::AgentStates);
     let places = arteffect_session::remote::pane_places(&mut |r| c.request(r), listed);
+    // With this link open the SSH connection is up, which the forward needs.
+    let viewer = match arteffect_session::ssh_spec::spec_for_alias(alias) {
+        Some(spec) => keeper.poll(alias, &spec, &client(alias)?, &c, all),
+        None => arteffect_session::viewer::Seen::Failed(format!("no Host {alias} in ~/.ssh/config")),
+    };
     c.close();
     let agents = match reply.map_err(|e| e.to_string())? {
         ReplyOk::AgentStates(states) => states.into_iter().map(|s| (s.pane_id, (s.agent, s.state))).collect(),
         other => return Err(format!("unexpected reply {other:?}")),
     };
-    Ok((agents, places))
+    Ok((agents, places, viewer))
 }
 
 /// This poll's places over the last ones: a shell's fresh folder replaces the listed one (so
@@ -383,6 +408,7 @@ pub fn hosts_json() -> serde_json::Value {
                 "progress": h.progress,
                 "ask": asks.iter().find(|(a, _)| &a.host == alias).map(|(a, _)| a),
                 "updating": h.updating,
+                "viewer": viewer_json(h),
                 "update": h.update.as_ref().filter(|_| !h.updating).map(|(u, shells)| serde_json::json!({
                     "old_sha256": u.old_sha256,
                     "old_exe": u.old_exe,
@@ -396,6 +422,19 @@ pub fn hosts_json() -> serde_json::Value {
         .collect();
     list.sort_by(|a, b| a["alias"].as_str().cmp(&b["alias"].as_str()));
     serde_json::Value::Array(list)
+}
+
+/// The host's viewer for the page (remote exhibits): only while the host is connected.
+fn viewer_json(h: &Host) -> serde_json::Value {
+    use arteffect_session::viewer::Seen;
+    if h.link != Link::Connected {
+        return serde_json::Value::Null;
+    }
+    match &h.viewer {
+        Some(Seen::Ready { url, version }) => serde_json::json!({ "state": "ready", "url": url, "version": version }),
+        Some(Seen::Failed(e)) => serde_json::json!({ "state": "failed", "error": e }),
+        Some(Seen::Starting) | None => serde_json::json!({ "state": "starting" }),
+    }
 }
 
 /// The `~/.ssh/config` hosts, for the + menu's "Shell on…".
@@ -423,7 +462,8 @@ pub fn panes_json(agent_json: impl Fn(CLIAgent) -> serde_json::Value, status_jso
                 "cwd": p.cwd,
                 "repo": repo_of(h, p),
                 "agent": st.and_then(|(a, _)| a.map(&agent_json)),
-                "pids": [],
+                // The host's pids: the viewer sends them on to that host's viewer, never matches them here (D77).
+                "pids": h.places.get(&p.pane_id).map(|pl| pl.pids.clone()).unwrap_or_default(),
                 "status": st.map(|(_, s)| status_json(s)),
             }));
         }
@@ -476,10 +516,10 @@ mod tests {
     #[test]
     fn a_shell_in_a_repo_over_there_is_placed_as_repo_at_host() {
         use arteffect_session::remote::PanePlace;
-        let mut h = Host { label: String::new(), link: Link::Connected, error: None, progress: None, panes: Vec::new(), agents: HashMap::new(), places: HashMap::new(), update: None, updating: false, kick: 0, stop: false };
+        let mut h = Host { label: String::new(), link: Link::Connected, error: None, progress: None, panes: Vec::new(), agents: HashMap::new(), places: HashMap::new(), update: None, updating: false, viewer: None, kick: 0, stop: false };
         let pane = |id: u64, cwd: Option<&str>| PaneInfo { pane_id: id, cwd: cwd.map(Into::into), title: String::new(), osc_title: None, alive: true, owner: None };
-        h.places.insert(1, PanePlace { cwd: Some("/home/joey/src/arteffect/web".into()), repo: Some(Some("/home/joey/src/arteffect".into())) });
-        h.places.insert(2, PanePlace { cwd: Some("/home/joey".into()), repo: Some(None) });
+        h.places.insert(1, PanePlace { cwd: Some("/home/joey/src/arteffect/web".into()), repo: Some(Some("/home/joey/src/arteffect".into())), pids: vec![] });
+        h.places.insert(2, PanePlace { cwd: Some("/home/joey".into()), repo: Some(None), pids: vec![] });
         assert_eq!(repo_of(&h, &pane(1, None)).as_deref(), Some("/home/joey/src/arteffect"));
         assert_eq!(place("work", &h, &pane(1, None)), "arteffect@work");
         assert_eq!(place("work", &h, &pane(2, None)), "work");
@@ -493,8 +533,8 @@ mod tests {
         use arteffect_session::remote::PanePlace;
         let pane = |id: u64, cwd: &str| PaneInfo { pane_id: id, cwd: Some(cwd.into()), title: String::new(), osc_title: None, alive: true, owner: None };
         let mut panes = vec![pane(1, "/home/joey"), pane(2, "/srv"), pane(3, "/tmp")];
-        let was: Places = [(2, PanePlace { cwd: Some("/srv".into()), repo: Some(Some("/srv".into())) }), (3, PanePlace { cwd: Some("/tmp".into()), repo: Some(None) })].into();
-        let now: Places = [(1, PanePlace { cwd: Some("/home/joey/projects/chat".into()), repo: Some(Some("/home/joey/projects/chat".into())) }), (2, PanePlace { cwd: Some("/srv".into()), repo: None })].into();
+        let was: Places = [(2, PanePlace { cwd: Some("/srv".into()), repo: Some(Some("/srv".into())), pids: vec![] }), (3, PanePlace { cwd: Some("/tmp".into()), repo: Some(None), pids: vec![] })].into();
+        let now: Places = [(1, PanePlace { cwd: Some("/home/joey/projects/chat".into()), repo: Some(Some("/home/joey/projects/chat".into())), pids: vec![] }), (2, PanePlace { cwd: Some("/srv".into()), repo: None, pids: vec![] })].into();
         let got = merge_places(&was, now, &mut panes);
         assert_eq!(panes[0].cwd.as_deref(), Some(std::path::Path::new("/home/joey/projects/chat")));
         assert_eq!(got[&1].repo, Some(Some("/home/joey/projects/chat".into())));

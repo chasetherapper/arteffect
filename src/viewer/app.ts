@@ -1789,7 +1789,10 @@ async function toggleWatch() {
 // ---- list ---------------------------------------------------------------------
 async function loadList() {
   const data = await api('/api/exhibits');
-  state.exhibits = data.exhibits;
+  // Remote exhibits (M5, D74-D78): each watched SSH host's own, as <id>@<alias>, in the
+  // workbench's sidebar and switcher only (the app shows them through that host's viewer).
+  state.remote = LIST || SWITCHER ? (data.remote || []) : [];
+  state.exhibits = data.exhibits.concat(state.remote.flatMap((r) => (r.exhibits || []).filter((a) => a && a.host)));
   state.repos = data.repos || [];
   state.contentOrigin = data.contentOrigin;
   if (data.me) state.me = data.me;
@@ -1798,6 +1801,12 @@ async function loadList() {
   paintTabs();
 }
 function repoOf(a) { return a.repo || a.madeIn || null; }
+/** A remote exhibit's group: repo@alias when its repo is one that host's viewer lists, else the host (D64's keys). */
+function remoteKey(a) {
+  const lib = (state.remote || []).find((r) => r.alias === a.host);
+  const r = repoOf(a);
+  return machineKey(String(a.host), r && lib && (lib.repos || []).some((x) => x.path === r) ? r : null);
+}
 function repoName(path) { const r = state.repos.find((x) => x.path === path); return r ? r.name : ''; }
 function visible() {
   const q = state.q.toLowerCase();
@@ -1850,7 +1859,7 @@ function groupHtml(g) {
     '<button class="gn" data-collapse="' + esc(g.key) + '" aria-expanded="' + !!open + '" title="' + esc(g.tip) + '"><span class="name">' + esc(g.name) + '</span><span class="chev">' + I.hchev + '</span></button>' +
     '<span class="gm">' + (g.machine ? machineBadge(g.machine) : '') + '<span class="cnt">' + rows.length + '</span>' + (g.repo && g.repo.branch ? '<span class="br" aria-hidden="true">' + I.branch + '<span>' + esc(g.repo.branch) + '</span></span>' : '') + '</span>' +
     (LIST && g.key !== PINNED ? '<button class="addterm" data-gnew="' + esc(g.key) + '" data-gname="' + esc(g.name) + '" aria-haspopup="menu" aria-expanded="false" aria-label="New in ' + esc(g.name) + '" title="New terminal, exhibit or agent ' + (g.key ? 'in ' + esc(g.name) : 'in your home folder') + '">' + J.plus + '</button>' : '') + '</div>' +
-    '<div class="gb"' + (open ? '' : ' inert') + '><ul data-g="' + esc(g.key) + '"' + rest + '>' + (rows.length ? shownRows.map((r) => (r.a ? row(r.a) : r.html)).join('') + more : '<li class="side-empty">' + (g.machine ? 'No shells here yet' : 'No exhibits yet') + '</li>') + '</ul></div></li>';
+    '<div class="gb"' + (open ? '' : ' inert') + '><ul data-g="' + esc(g.key) + '"' + rest + '>' + (g.note || '') + (rows.length ? shownRows.map((r) => (r.a ? row(r.a) : r.html)).join('') + more : '<li class="side-empty">' + (g.machine ? 'No shells here yet' : 'No exhibits yet') + '</li>') + '</ul></div></li>';
 }
 function renderList() {
   // A drag holds the rows still; it repaints when it lands. So does an open row menu.
@@ -1985,7 +1994,7 @@ function paintSide(items, list) {
   const inSplit = new Set(state.splits.flatMap((v) => v.members.map(memberKey)).filter(Boolean));
   const termHit = (t) => !q || (t.title + ' ' + (t.cwd || '')).toLowerCase().includes(q);
   const known = new Set(state.repos.map((r) => r.path));
-  const exKey = (a) => { const r = a && repoOf(a); return r && known.has(r) ? r : ''; };
+  const exKey = (a) => { if (a && a.host) return remoteKey(a); const r = a && repoOf(a); return r && known.has(r) ? r : ''; };
   const termKey = (t) => (t && t.host ? machineKey(t.host, t.repo) : (t && t.repo) || '');
   // Every group: the library's repos, any repo only a shell is in, each watched SSH host's
   // repos and its shells outside them (M5, D64), and '' (not in a repo).
@@ -2036,6 +2045,12 @@ function paintSide(items, list) {
   // Shells and split views first, then exhibits, unless rows were dragged into another order.
   gs = gs.map((g) => Object.assign(g, { rows: arrange(g.lead.concat(g.items.map((a) => ({ id: a.id, a }))), prefs.order[g.key]) }));
   if (state.repoFilter) { const fk = state.repoFilter === LOOSE ? '' : state.repoFilter; gs = gs.filter((g) => g.key === fk); }
+  // A host whose exhibits can't be shown (no arteffect there, too old a Node...) says why, once, atop its first group (D76).
+  for (const mc of state.machines) {
+    const v = mc.viewer;
+    const g = v && v.state === 'failed' && gs.find((x) => parseMachineKey(x.key)?.alias === mc.alias);
+    if (g) g.note = '<li class="side-empty" title="' + esc(v.error || '') + '">' + esc(mc.alias + '’s exhibits: ' + (v.error || 'its viewer isn’t running')) + '</li>';
+  }
   const pinGroup = pins.length ? groupHtml({ key: PINNED, repo: null, name: 'Pinned', tip: 'Shells, split views and exhibits you pinned', items: [], rows: pins }) : '';
   const body = queueHtml() + pinGroup + gs.map(groupHtml).join('');
   list.innerHTML = body || '<li class="side-empty">' + (q ? 'Nothing matches.' : 'No shells or exhibits yet.') + '</li>';
@@ -2101,6 +2116,7 @@ const LOOSE = '#loose';
 function inScope(a) {
   const f = state.repoFilter;
   if (!f) return true;
+  if (a && a.host) return f === remoteKey(a);
   const r = repoOf(a);
   const known = !!r && state.repos.some((x) => x.path === r);
   return f === LOOSE ? !known : known && r === f;
@@ -2281,11 +2297,14 @@ if (LIST) {
   /** Tell the viewer server which processes run in which shell, so exhibits can show an agent's pane (D41). Only on change. */
   let panesSaid = '';
   const reportPanes = (items) => {
-    const panes = items.map((t) => ({ pane: t.pane, title: t.title || '', pids: Array.isArray(t.pids) ? t.pids : [], agent: t.agent && t.agent.name ? t.agent.name : undefined, status: t.status || undefined }));
-    const said = JSON.stringify(panes);
+    // A remote shell's pids are its host's: the server sends them on to that host's viewer
+    // (D77), with its repo there so that viewer shows the repo's exhibits at once.
+    const panes = items.map((t) => ({ pane: t.pane, title: t.title || '', pids: Array.isArray(t.pids) ? t.pids : [], agent: t.agent && t.agent.name ? t.agent.name : undefined, status: t.status || undefined, ...(t.host ? { host: String(t.host), repo: t.repo || undefined } : {}) }));
+    const remotes = (state.machines || []).filter((m) => m.viewer && m.viewer.state === 'ready' && m.viewer.url).map((m) => ({ alias: m.alias, url: m.viewer.url }));
+    const said = JSON.stringify([panes, remotes]);
     if (said === panesSaid) return;
     panesSaid = said;
-    post('/api/workbench/panes', { panes }).catch(() => { panesSaid = ''; });
+    post('/api/workbench/panes', { panes, remotes }).catch(() => { panesSaid = ''; });
   };
   window.addEventListener('message', (e) => {
     const m = e.data;
@@ -2298,7 +2317,7 @@ if (LIST) {
       // SSH hosts (M5): the watched machines with their link, and ~/.ssh/config's for the + menu.
       state.machines = Array.isArray(m.machines) ? m.machines.filter((x) => x && typeof x.alias === 'string') : [];
       state.sshHosts = Array.isArray(m.sshHosts) ? m.sshHosts.filter((x) => x && typeof x.alias === 'string') : [];
-      reportPanes(state.terms.filter((t) => !t.host));
+      reportPanes(state.terms);
       state.splits = Array.isArray(m.splits) ? m.splits.filter((v) => v && Array.isArray(v.members)) : [];
       state.alone = typeof m.alone === 'string' ? m.alone : null;
       state.current = state.alone && state.alone[0] === 'e' ? state.alone.slice(1) : null;
@@ -2515,16 +2534,18 @@ function exhibitMenu(e, a) {
   const item = (act, icon, label, extra = '') => '<button role="menuitem" data-act="' + act + '"' + extra + '>' + icon + '<span>' + esc(label) + '</span></button>';
   const sep = '<div class="sepl" role="separator"></div>';
   // Where it can go: each other repo in the library (the one it was made from first), or Loose.
+  // Another machine's exhibit is moved or deleted over there (its own viewer, or the agent), not from here.
+  const far = !!(ex && ex.host);
   const here = ex ? ex.repo || null : null;
   const made = ex && !ex.repo ? ex.madeIn : null;
-  const repos = state.repos.filter((r) => r.path !== here).sort((x, y) => (y.path === made) - (x.path === made));
-  const moves = (ex ? repos.map((r) => item('move', MOVE, 'Move to ' + r.name, ' data-repo="' + esc(r.path) + '"')).join('') : '') +
-    (ex && ex.repo ? item('move', MOVE, 'Move to Loose', ' data-home="1"') : '');
+  const repos = far ? [] : state.repos.filter((r) => r.path !== here).sort((x, y) => (y.path === made) - (x.path === made));
+  const moves = (ex && !far ? repos.map((r) => item('move', MOVE, 'Move to ' + r.name, ' data-repo="' + esc(r.path) + '"')).join('') : '') +
+    (ex && ex.repo && !far ? item('move', MOVE, 'Move to Loose', ' data-home="1"') : '');
   const name = ex ? ex.name || id : id;
   const html = item('pin', PIN, prefs.pinned.includes(id) ? 'Unpin' : 'Pin') +
     (key !== PINNED && prefs.order[key] ? item('reset', '', 'Reset order') : '') +
     (moves ? sep + moves : '') +
-    (ex ? sep + item('delete', DEL, 'Delete', ' data-confirm="' + esc('Delete “' + name + '”? Click again') + '"') : '');
+    (ex && !far ? sep + item('delete', DEL, 'Delete', ' data-confirm="' + esc('Delete “' + name + '”? Click again') + '"') : '');
   popMenu(e, a, html, (b) => {
     if (b.dataset.act === 'pin') return togglePin(id);
     if (b.dataset.act === 'reset') { delete prefs.order[key]; savePrefs(); return renderList(); }
@@ -6609,12 +6630,22 @@ function swProjects() {
     remote.get(key).terms.push(t);
   }
   for (const a of state.exhibits) {
+    if (a.host) {
+      // Filed under its host like that host's shells, never under a local project.
+      const key = remoteKey(a);
+      const mk = parseMachineKey(key);
+      if (!remote.has(key)) remote.set(key, { key, path: mk.repo, host: mk.alias, repo: null, name: machineLabel(mk), terms: [], exhibits: [], last: '' });
+      const rp = remote.get(key);
+      rp.exhibits.push(a);
+      if ((a.updatedAt || '') > rp.last) rp.last = a.updatedAt;
+      continue;
+    }
     const r = repoOf(a);
     const p = get(r && known.has(r) ? r : '');
     p.exhibits.push(a);
     if ((a.updatedAt || '') > p.last) p.last = a.updatedAt;
   }
-  for (const p of map.values()) p.exhibits.sort((x, y) => (y.updatedAt || '').localeCompare(x.updatedAt || ''));
+  for (const p of [...map.values(), ...remote.values()]) p.exhibits.sort((x, y) => (y.updatedAt || '').localeCompare(x.updatedAt || ''));
   const ps = [...map.values()].filter((p) => p.path && (p.terms.length || p.exhibits.length)).concat([...remote.values()])
     .sort((x, y) => (y.terms.length ? 1 : 0) - (x.terms.length ? 1 : 0) || y.last.localeCompare(x.last));
   const loose = map.get('');

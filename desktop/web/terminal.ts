@@ -22,7 +22,7 @@ import { binding, boundKeys, defaultKeys, setKeys, type Action } from './term/ke
 import { clampRatio, leaf, leaves, mapLeaves, neighbor, parse, remove, splitAt, type Dir, type Node, type Rect, type Saved as SavedLeaf } from './term/layout.js';
 import { dedupe, firstWins, keyOf, pair, parseKey, prune, type SplitView } from './term/views.js';
 import { runBench } from './term/bench.js';
-import { ExhibitPane, viewer, type KeyLike } from './term/exhibit.js';
+import { ExhibitPane, remoteOf, setHosts, viewer, type KeyLike } from './term/exhibit.js';
 
 type Leaf = Pane | ExhibitPane;
 
@@ -63,6 +63,8 @@ interface HostState {
   /** Its server is ours and another build than this app would install (D69). */
   update?: { old_sha256: string; old_exe: string; new_sha256: string; source: string; size: number; shells: { pane: number; title: string }[] } | null;
   updating?: boolean;
+  /** Its arteffect viewer for remote exhibits (D74-D78), forwarded here; null while not connected. */
+  viewer?: { state: 'starting' | 'ready' | 'failed'; url?: string; error?: string; version?: string } | null;
 }
 /** A host in ~/.ssh/config, for the + menu. */
 interface ConfigHost {
@@ -238,7 +240,7 @@ function tellSidebar() {
     const k = boundKeys();
     const keys = Object.fromEntries(['newTab', 'newExhibit', ...Array.from({ length: 9 }, (_, i) => `agent${i + 1}`)].map((n) => [n, k[n] || '']));
     // Machines (M5): the watched hosts with their link, and ~/.ssh/config's for the + menu.
-    const machines = hosts.map((h) => ({ alias: h.alias, label: h.label, link: h.link, error: h.error ?? null }));
+    const machines = hosts.map((h) => ({ alias: h.alias, label: h.label, link: h.link, error: h.error ?? null, viewer: h.link.state === 'connected' ? h.viewer ?? null : null }));
     const msg = { arteffectHost: 1, type: 'terminals', items, splits: views, alone, keys, machines, sshHosts: configHosts };
     const said = JSON.stringify(msg);
     if (said === sidebarSaid) return;
@@ -1362,7 +1364,8 @@ const releasing = new Set<string>();
 function releaseEmptyHosts() {
   for (const h of hosts) {
     if (h.link.state !== 'connected' || releasing.has(h.alias)) continue;
-    const n = live.filter((l) => l.host === h.alias).length + allTerms().filter((p) => !p.exited && paneHost(p) === h.alias).length;
+    // A remote exhibit on screen holds its host too (D78): it shows through that host's link.
+    const n = live.filter((l) => l.host === h.alias).length + allTerms().filter((p) => !p.exited && paneHost(p) === h.alias).length + exhibits().filter((p) => remoteOf(p.exhibit)?.alias === h.alias).length;
     if (n) {
       hadShells.add(h.alias);
       continue;
@@ -1420,6 +1423,8 @@ function retryHost(p: Pane) {
 /** The hosts' states arrived: ask about installs, and pick lost shells back up as their
  * host comes back. */
 function onHosts() {
+  // Remote exhibit panes follow their host's link and viewer (D78).
+  setHosts(hosts, (alias) => void watchHost(alias));
   for (const h of hosts) if (h.ask) askInstall(h.ask);
   for (const h of hosts) if (h.update) askUpdate(h.alias, h.update);
   for (const [p, st] of lostPanes) {
