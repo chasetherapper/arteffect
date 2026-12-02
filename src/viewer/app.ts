@@ -955,6 +955,7 @@ export const APP_HTML = /* html */ `<!doctype html>
   /* A split view's right-click menu, like a browser's. */
   .menu.ctx .sepl { height: 1px; margin: 4px 8px; background: var(--sep); }
   .menu.ctx button svg { flex: none; color: var(--soft); }
+  .menu.ctx button.warn, .menu.ctx button.warn svg { color: var(--danger, #d1242f); }
   /* Dropping between rows puts it there, on its own. */
   ul.list .dropline.on { opacity: 1; }
   body.h #top { display: flex; align-items: center; gap: 0; height: 44px; padding: 0 8px 0 14px; background: var(--bar); min-width: 0; user-select: none; -webkit-user-select: none; cursor: default; }
@@ -2389,7 +2390,14 @@ function popMenu(e, a, html, act) {
   const at = e.clientX || e.clientY ? { x: e.clientX, y: e.clientY } : (() => { const b = a.getBoundingClientRect(); return { x: b.left + 12, y: b.bottom + 2 }; })();
   m.style.left = Math.max(4, Math.min(at.x - r.left, r.width - m.offsetWidth - 4)) + 'px';
   m.style.top = Math.max(4, Math.min(at.y - r.top, r.height - m.offsetHeight - 4)) + 'px';
-  m.onclick = (ev) => { const b = ev.target.closest('[data-act]'); if (!b) return; closeRowMenu(); act(b); };
+  m.onclick = (ev) => {
+    const b = ev.target.closest('[data-act]');
+    if (!b) return;
+    // An item with data-confirm asks once more, in place, before it acts.
+    if (b.dataset.confirm && !b.dataset.sure) { b.dataset.sure = '1'; b.classList.add('warn'); b.querySelector('span').textContent = b.dataset.confirm; return; }
+    closeRowMenu();
+    act(b);
+  };
   m.onkeydown = (ev) => {
     const bs = [...m.querySelectorAll('button')];
     const i = bs.indexOf(document.activeElement);
@@ -2443,40 +2451,52 @@ $('#list').addEventListener('contextmenu', (e) => {
   const a = e.target.closest('a[data-id]');
   if (!a) return;
   e.preventDefault();
-  closeRowMenu();
+  exhibitMenu(e, a);
+});
+/** An exhibit row's menu (right-click): pin, reset the group's order, move it to another repo or Loose, delete it. */
+function exhibitMenu(e, a) {
   const id = a.dataset.id;
   const key = a.closest('[data-g]').dataset.g;
-  const pinned = prefs.pinned.includes(id);
-  const m = document.createElement('div');
-  m.className = 'menu ctx';
-  m.setAttribute('role', 'menu');
-  m.innerHTML = '<button role="menuitem" data-act="pin"><span>' + (pinned ? 'Unpin' : 'Pin') + '</span></button>' +
-    (key !== PINNED && prefs.order[key] ? '<button role="menuitem" data-act="reset"><span>Reset order</span></button>' : '');
-  const side = $('#side');
-  side.appendChild(m);
-  // At the pointer, or under the row when the menu key opened it; kept inside the sidebar.
-  const r = side.getBoundingClientRect();
-  const at = e.clientX || e.clientY ? { x: e.clientX, y: e.clientY } : (() => { const b = a.getBoundingClientRect(); return { x: b.left + 12, y: b.bottom + 2 }; })();
-  m.style.left = Math.max(4, Math.min(at.x - r.left, r.width - m.offsetWidth - 4)) + 'px';
-  m.style.top = Math.max(4, Math.min(at.y - r.top, r.height - m.offsetHeight - 4)) + 'px';
-  m.onclick = (ev) => {
-    const b = ev.target.closest('[data-act]');
-    if (!b) return;
-    closeRowMenu();
+  const ex = exBy(id);
+  const PIN = sv('<path d="M9 4h6l-1 6 3 3v2H7v-2l3-3z"/><path d="M12 15v5"/>');
+  const MOVE = sv('<path d="M3.5 7.5a2 2 0 0 1 2-2h4l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/><path d="M10 13.5h6M13.5 11l2.5 2.5-2.5 2.5"/>');
+  const DEL = sv('<path d="M4.5 7h15M10 4h4M6.5 7l1 12.5h9l1-12.5M10.5 10.5v6M13.5 10.5v6"/>');
+  const item = (act, icon, label, extra = '') => '<button role="menuitem" data-act="' + act + '"' + extra + '>' + icon + '<span>' + esc(label) + '</span></button>';
+  const sep = '<div class="sepl" role="separator"></div>';
+  // Where it can go: each other repo in the library (the one it was made from first), or Loose.
+  const here = ex ? ex.repo || null : null;
+  const made = ex && !ex.repo ? ex.madeIn : null;
+  const repos = state.repos.filter((r) => r.path !== here).sort((x, y) => (y.path === made) - (x.path === made));
+  const moves = (ex ? repos.map((r) => item('move', MOVE, 'Move to ' + r.name, ' data-repo="' + esc(r.path) + '"')).join('') : '') +
+    (ex && ex.repo ? item('move', MOVE, 'Move to Loose', ' data-home="1"') : '');
+  const name = ex ? ex.name || id : id;
+  const html = item('pin', PIN, prefs.pinned.includes(id) ? 'Unpin' : 'Pin') +
+    (key !== PINNED && prefs.order[key] ? item('reset', '', 'Reset order') : '') +
+    (moves ? sep + moves : '') +
+    (ex ? sep + item('delete', DEL, 'Delete', ' data-confirm="' + esc('Delete “' + name + '”? Click again') + '"') : '');
+  popMenu(e, a, html, (b) => {
     if (b.dataset.act === 'pin') return togglePin(id);
-    delete prefs.order[key];
-    savePrefs();
-    renderList();
-  };
-  m.onkeydown = (ev) => {
-    const bs = [...m.querySelectorAll('button')];
-    const i = bs.indexOf(document.activeElement);
-    if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') { ev.preventDefault(); bs[(i + (ev.key === 'ArrowDown' ? 1 : bs.length - 1)) % bs.length].focus(); }
-    if (ev.key === 'Tab') closeRowMenu();
-  };
-  rowMenu = m;
-  m.querySelector('button').focus({ preventScroll: true });
-});
+    if (b.dataset.act === 'reset') { delete prefs.order[key]; savePrefs(); return renderList(); }
+    if (b.dataset.act === 'move') return moveExhibit(id, b.dataset.home ? { to: 'home' } : { repo: b.dataset.repo });
+    if (b.dataset.act === 'delete') return deleteExhibit(id, name);
+  });
+}
+async function moveExhibit(id, where) {
+  try {
+    await post('/api/exhibits/' + encodeURIComponent(id) + '/move', where);
+    toast(where.to === 'home' ? 'Moved to Loose' : 'Moved into ' + repoName(where.repo) + '/exhibits. Commit it with your code.');
+    await loadList();
+    if (state.current === id) await select(id);
+  } catch (err) { toast('Could not move it: ' + err.message); }
+}
+async function deleteExhibit(id, name) {
+  try {
+    await post('/api/exhibits/' + encodeURIComponent(id) + '/delete', {});
+    toast('Deleted ' + name + '. Its history is kept.');
+    if (state.current === id) location.hash = '#/';
+    await loadList();
+  } catch (err) { toast('Could not delete it: ' + err.message); }
+}
 document.addEventListener('pointerdown', (e) => { if (rowMenu && !rowMenu.contains(e.target)) closeRowMenu(); }, true);
 document.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape' || !rowMenu) return;

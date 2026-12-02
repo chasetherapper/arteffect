@@ -214,4 +214,11 @@ export class Workspace {
     await from.remove(id, `Move ${snap.manifest.name} to the ${to} store`, provenance);
     return moved;
   }
+
+  /** Deletes an exhibit: its files go, and its history and comments stay in its store. */
+  async remove(id: string, provenance?: Provenance): Promise<void> {
+    const from = this.storeFor(id);
+    const snap = await from.read(id);
+    await from.remove(id, `Delete ${snap.manifest.name}`, provenance);
+  }
 }

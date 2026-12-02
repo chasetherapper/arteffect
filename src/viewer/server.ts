@@ -1570,10 +1570,23 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
     }
     const mv = p.match(/^\/api\/exhibits\/([a-z0-9-]+)\/move$/);
     if (mv) {
-      if (typeof body.repo !== 'string') return json(res, 400, { error: 'repo is required' });
+      // Into a repo in the library ({ repo }), or out to the home store, Loose ({ to: 'home' }).
+      const home = body.to === 'home';
+      if (!home && typeof body.repo !== 'string') return json(res, 400, { error: 'repo is required' });
       try {
-        const snap = await workspace.move(mv[1], 'repo', { agent: `person:${person.name}`, task: 'Moved in the arteffect viewer' }, body.repo);
+        const by = { agent: `person:${person.name}`, task: 'Moved in the arteffect viewer' };
+        const snap = home ? await workspace.move(mv[1], 'home', by) : await workspace.move(mv[1], 'repo', by, body.repo as string);
         return json(res, 200, { version: snap.version, store: snap.store });
+      } catch (err) {
+        return json(res, err instanceof NotFoundError ? 404 : 400, { error: err instanceof Error ? err.message : String(err) });
+      }
+    }
+
+    const del = p.match(/^\/api\/exhibits\/([a-z0-9-]+)\/delete$/);
+    if (del) {
+      try {
+        await workspace.remove(del[1], { agent: `person:${person.name}`, task: 'Deleted in the arteffect viewer' });
+        return json(res, 200, { ok: true });
       } catch (err) {
         return json(res, err instanceof NotFoundError ? 404 : 400, { error: err instanceof Error ? err.message : String(err) });
       }
