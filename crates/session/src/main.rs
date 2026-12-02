@@ -24,6 +24,7 @@ USAGE:
                                                      after asking, or with --yes) and list
                                                      the remote panes
     arteffect-session remote <host> [--yes] agents   each remote pane's agent status
+    arteffect-session remote <host> spawn | kill <pane>  leave a shell running there / end one
     arteffect-session remote <host> [--yes] run <command>
                                                      run a command in a new remote pane and
                                                      print what it shows (then close it)
@@ -311,6 +312,25 @@ fn remote_cmd(args: &[String]) -> ExitCode {
             let _ = s.kill();
             ExitCode::SUCCESS
         }
+        // A shell left running over there (detached), and ending one by id.
+        "spawn" => {
+            let size = WinSize { cols: 120, rows: 40, cell_w: 8, cell_h: 16 };
+            match client.spawn(None, size, None, Some("arteffect-session remote".into()), None) {
+                Ok(s) => {
+                    println!("{alias}: pane {}", s.pane_id());
+                    let _ = s.detach();
+                    ExitCode::SUCCESS
+                }
+                Err(e) => fail("spawn", &e),
+            }
+        }
+        "kill" => match words.get(1).and_then(|w| w.parse::<u64>().ok()) {
+            Some(id) => match client.kill(id) {
+                Ok(()) => ExitCode::SUCCESS,
+                Err(e) => fail("kill", &e),
+            },
+            None => fail("kill", &"which pane?"),
+        },
         other => {
             eprintln!("arteffect-session: unknown remote command {other:?}");
             ExitCode::FAILURE
