@@ -2,13 +2,18 @@
 // SSH remote workspaces install on the far machine, plus the sha256 manifest the installer
 // checks them against (tty7-core's daemon/install/checksums.rs: "<hex>  <name>" per line).
 //
+// .github/workflows/release.yml builds the two Linux servers with this once per release; the app
+// bundles them (build-sidecar.mjs) and the release attaches the same files with this manifest.
+//
 // The binaries must run on any machine they land on, so:
 //   Linux: static musl, x86_64 and aarch64, built with cargo-zigbuild (zig is the C compiler
 //          and musl sysroot; aws-lc-sys and bundled SQLite need one). As in upstream tty7's
 //          release.yml. tty7-core's `gssapi` feature stays off (`-p arteffect-session` never
 //          turns it on), since libgssapi binds the system krb5 and can't link under musl.
 //   macOS: aarch64 and x86_64 (one per arch, as `asset_for_uname` maps `uname -sm`), linking
-//          only what macOS ships, ad-hoc signed (arm64 won't exec an unsigned binary).
+//          only what macOS ships, ad-hoc signed (arm64 won't exec an unsigned binary). Built
+//          by hand only: releases carry no Mac servers, since a Mac host gets the .app's own
+//          universal arteffect-session (D68, D79).
 // Names are flat and version-free; the release tag in the URL carries the version.
 //
 //   node scripts/build-session-release.mjs                 every target this host can build
@@ -36,7 +41,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 // The published names. Keep in step with the installer's constants (tty7-core
-// daemon/install/asset.rs, which still says tty7-server-*: see .github/workflows/session-release.yml).
+// daemon/install/asset.rs, which still says tty7-server-*) and .github/workflows/release.yml.
 const PREFIX = 'arteffect-session';
 const CHECKSUMS = `${PREFIX}-checksums.txt`;
 const TARGETS = {

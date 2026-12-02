@@ -1,14 +1,32 @@
 name: Release desktop app
-# Builds the macOS desktop app (desktop/) and attaches it to a DRAFT GitHub Release.
+# Builds the macOS desktop app (desktop/) and the static Linux session servers that SSH hosts
+# get, and attaches them to a DRAFT GitHub Release.
 #
-# Cut a release: bump "version" in package.json, desktop/tauri.conf.json,
-# desktop/Cargo.toml and crates/session/Cargo.toml to the same X.Y.Z, merge, then push the tag
-# (session-release.yml attaches the remote session server to the same release):
+# Cut a release: bump "version" in package.json, desktop/tauri.conf.json, desktop/Cargo.toml
+# and crates/session/Cargo.toml to the same X.Y.Z, merge, then push the tag:
 #   git tag vX.Y.Z && git push origin vX.Y.Z
 # Review the draft on the Releases page and press Publish. Nothing here publishes to npm
 # (that is publish.yml, run by hand).
 #
-# One macOS runner builds a universal (Apple silicon + Intel) app. macOS bills at 10x, so
+# Jobs:
+#   version  the tag matches all four version fields
+#   servers  `arteffect-session` (crates/session) as static musl for x86_64 and aarch64 Linux,
+#            built once, off one x86_64 runner with cargo-zigbuild (scripts/build-session-release.mjs
+#            also checks each is static, and runs --version, aarch64 under qemu-user)
+#   manifest the two servers plus arteffect-session-checksums.txt ("<sha256>  <name>", sorted),
+#            as one workflow artifact, "servers"
+#   macos    the universal app, built with tauri.bundle.conf.json: Contents/MacOS/arteffect-session
+#            (the daemon, signed and notarized with the app) and Contents/Resources/servers/ (those
+#            same two servers, via $ARTEFFECT_PREBUILT_SERVERS). It checks the .app and the update
+#            bundle hold exactly the released servers by sha256 (scripts/check-bundle.mjs), then
+#            creates the draft and attaches everything at once, so a draft never has a partial set.
+# Release assets: the .dmg, arteffect-macos.dmg, arteffect_universal.app.tar.gz(.sig),
+# latest.json, arteffect-session-linux-{x86_64,aarch64}-musl and arteffect-session-checksums.txt.
+# The servers ship inside the app and the app never downloads them (D57, D68); they are attached
+# for installing by hand and so the bytes in the app can be checked against them. No Mac servers:
+# a Mac host is served by the .app's own universal arteffect-session (D79).
+#
+# One macOS runner builds the universal (Apple silicon + Intel) app. macOS bills at 10x, so
 # this runs only on version tags, never on pushes or PRs.
 #
 # Signing: with no Apple secrets the app is ad-hoc signed, so it runs, but macOS warns that
@@ -32,22 +50,113 @@ on:
   push:
     tags: ['v*.*.*']
   # Build an existing tag again (say, after a failed or cancelled run) without moving the tag:
-  # Actions > Release desktop app > Run workflow, or `gh workflow run release.yml -f tag=vX.Y.Z`.
+  # Actions > Release desktop app > Run workflow, or
+  # `gh workflow run release.yml -f tag=vX.Y.Z [-f attach=false]`.
   workflow_dispatch:
     inputs:
       tag:
         description: Existing tag to build, e.g. v0.1.0
         required: true
+      attach:
+        description: Attach to the tag's release (off = build and keep as workflow artifacts only)
+        type: boolean
+        default: true
 permissions:
   contents: write # create the draft release and upload its assets
 concurrency: release-${{ inputs.tag || github.ref_name }}
+env:
+  TAG: ${{ inputs.tag || github.ref_name }}
+  CARGO_TERM_COLOR: always
 jobs:
+  version:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ env.TAG }}
+      - name: Tag matches every version field
+        run: |
+          tag="${TAG#v}"
+          pkg=$(node -p "require('./package.json').version")
+          tauri=$(node -p "require('./desktop/tauri.conf.json').version")
+          cargo=$(sed -n 's/^version = "\(.*\)"/\1/p' desktop/Cargo.toml | head -1)
+          session=$(sed -n 's/^version = "\(.*\)"/\1/p' crates/session/Cargo.toml | head -1)
+          echo "tag=$tag package.json=$pkg tauri.conf.json=$tauri desktop/Cargo.toml=$cargo crates/session/Cargo.toml=$session"
+          [ "$tag" = "$pkg" ] && [ "$tag" = "$tauri" ] && [ "$tag" = "$cargo" ] && [ "$tag" = "$session" ] \
+            || { echo "::error::Tag v$tag doesn't match all four version fields"; exit 1; }
+
+  servers:
+    # Both Linux targets off one x86_64 runner: zig is the C cross-compiler and musl sysroot
+    # (aws-lc-sys builds with cmake, rusqlite bundles SQLite), as in upstream tty7's release.
+    # `-p arteffect-session` keeps tty7-core's `gssapi` feature off: it binds the system krb5
+    # and cannot link under musl.
+    needs: version
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: true
+      matrix:
+        target: [x86_64-unknown-linux-musl, aarch64-unknown-linux-musl]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ env.TAG }}
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - uses: mlugg/setup-zig@v2
+        with:
+          version: 0.16.0
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-zigbuild
+      # Runs the aarch64 binary's --version check under qemu-user.
+      - name: qemu-user
+        if: startsWith(matrix.target, 'aarch64')
+        run: sudo apt-get update && sudo apt-get install -y qemu-user
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: session-${{ matrix.target }}
+      - run: node scripts/build-session-release.mjs --target ${{ matrix.target }} --out "$RUNNER_TEMP/session"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: session-${{ matrix.target }}
+          path: ${{ runner.temp }}/session/arteffect-session-*
+          if-no-files-found: error
+
+  manifest:
+    # One manifest over the full set, written once: the app bundles these bytes and the release
+    # attaches these bytes, so both come from this artifact.
+    needs: servers
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ env.TAG }}
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: session-*
+          path: servers
+          merge-multiple: true
+      - name: Checksums
+        run: |
+          node scripts/build-session-release.mjs --checksums-only --out servers
+          # The two servers and the manifest, nothing else.
+          [ "$(find servers -type f | wc -l)" = 3 ] || { ls -lR servers; echo "::error::Expected 2 servers and a manifest"; exit 1; }
+          (cd servers && sha256sum -c arteffect-session-checksums.txt)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: servers
+          path: servers/
+          if-no-files-found: error
+
   macos:
+    needs: manifest
     # Pinned: macos-latest jobs sat unassigned for 15 min twice on the first release.
     runs-on: macos-15
-    timeout-minutes: 45
+    timeout-minutes: 60
     env:
-      TAG: ${{ inputs.tag || github.ref_name }}
+      ATTACH: ${{ github.event_name == 'push' || inputs.attach }}
       HAS_CERT: ${{ secrets.APPLE_CERTIFICATE != '' }}
       HAS_NOTARY: ${{ secrets.APPLE_API_KEY_P8 != '' }}
       UPDATE_ASSET: arteffect_universal.app.tar.gz
@@ -55,16 +164,6 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: refs/tags/${{ env.TAG }}
-
-      - name: Tag matches every version field
-        run: |
-          tag="${TAG#v}"
-          pkg=$(node -p "require('./package.json').version")
-          tauri=$(node -p "require('./desktop/tauri.conf.json').version")
-          cargo=$(sed -n 's/^version = "\(.*\)"/\1/p' desktop/Cargo.toml | head -1)
-          echo "tag=$tag package.json=$pkg tauri.conf.json=$tauri Cargo.toml=$cargo"
-          [ "$tag" = "$pkg" ] && [ "$tag" = "$tauri" ] && [ "$tag" = "$cargo" ] \
-            || { echo "::error::Tag v$tag doesn't match all three version fields"; exit 1; }
 
       - name: Updater config
         env:
@@ -75,12 +174,23 @@ jobs:
           node scripts/updater.mjs config "$RUNNER_TEMP/updater.conf.json"
           echo "UPDATER_CONFIG=$RUNNER_TEMP/updater.conf.json" >> "$GITHUB_ENV"
 
+      # The servers the manifest job built: build-sidecar.mjs (tauri.bundle.conf.json's
+      # beforeBuildCommand) copies them into desktop/servers/ instead of building its own.
+      - uses: actions/download-artifact@v4
+        with:
+          name: servers
+          path: ${{ runner.temp }}/servers
+      - name: Servers to bundle
+        run: |
+          chmod 755 "$RUNNER_TEMP"/servers/arteffect-session-linux-*
+          (cd "$RUNNER_TEMP/servers" && shasum -a 256 -c arteffect-session-checksums.txt)
+          echo "ARTEFFECT_PREBUILT_SERVERS=$RUNNER_TEMP/servers" >> "$GITHUB_ENV"
+
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-apple-darwin,x86_64-apple-darwin
       - uses: Swatinem/rust-cache@v2
         with:
-          workspaces: desktop
           key: release-universal
 
       - name: Notarization key
@@ -96,12 +206,13 @@ jobs:
         if: env.HAS_CERT != 'true'
         run: echo "APPLE_SIGNING_IDENTITY=-" >> "$GITHUB_ENV"
 
-      - name: Build and attach to a draft release
+      # Build only: no tagName, so tauri-action uploads nothing. The attach step below does,
+      # once the bundle has been checked.
+      - name: Build
         id: tauri
         uses: tauri-apps/tauri-action@v0
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          # Empty when the secrets aren't set; tauri-action then skips importing a certificate.
+          # Empty when the secrets aren't set; the bundler then skips importing a certificate.
           APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
           APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
           APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
@@ -112,38 +223,79 @@ jobs:
         with:
           projectPath: desktop
           tauriScript: npx --yes @tauri-apps/cli@2
-          args: --target universal-apple-darwin --bundles app,dmg --config ${{ env.UPDATER_CONFIG }}
-          # The next step writes latest.json itself, so it covers both kinds of Mac.
+          # Both configs merge over tauri.conf.json in order (JSON merge patch; they share no
+          # keys): the daemon as externalBin and the servers as resources, then the updater.
+          # tauri-action reads every --config too, to find the bundles it reports.
+          args: >-
+            --target universal-apple-darwin --bundles app,dmg
+            --config ${{ github.workspace }}/desktop/tauri.bundle.conf.json
+            --config ${{ env.UPDATER_CONFIG }}
           includeUpdaterJson: false
-          tagName: ${{ env.TAG }}
-          releaseName: arteffect ${{ env.TAG }}
-          releaseDraft: true
-          # Not a prerelease: /releases/latest (the website's link) skips prereleases.
-          prerelease: false
-          releaseBody: |
+
+      - name: Check the bundle carries the daemon and the released servers
+        env:
+          PATHS: ${{ steps.tauri.outputs.artifactPaths }}
+        run: |
+          set -euo pipefail
+          pick() { node -e 'const p=JSON.parse(process.env.PATHS);console.log(p.find(f=>f.endsWith(process.argv[1]))||"")' "$1"; }
+          app=$(pick .app); dmg=$(pick .dmg); tgz=$(pick .app.tar.gz)
+          [ -d "$app" ] || { echo "::error::No .app was built"; exit 1; }
+          [ -f "$dmg" ] || { echo "::error::No .dmg was built"; exit 1; }
+          if [ ! -f "$tgz" ] || [ ! -f "$tgz.sig" ]; then echo "::error::No signed .app.tar.gz was built"; exit 1; fi
+          node scripts/check-bundle.mjs "$app" "$RUNNER_TEMP/servers"
+          archs=$(lipo -archs "$app/Contents/MacOS/arteffect-session"); echo "arteffect-session: $archs"
+          if ! grep -qw x86_64 <<<"$archs" || ! grep -qw arm64 <<<"$archs"; then
+            echo "::error::Contents/MacOS/arteffect-session is not universal ($archs)"; exit 1
+          fi
+          codesign --verify --deep --strict "$app"
+          # What installed apps update to: the same .app, tarred.
+          mkdir -p "$RUNNER_TEMP/update" && tar -xzf "$tgz" -C "$RUNNER_TEMP/update"
+          node scripts/check-bundle.mjs "$RUNNER_TEMP/update/arteffect.app" "$RUNNER_TEMP/servers"
+          {
+            echo "APP=$app"; echo "DMG=$dmg"; echo "TGZ=$tgz"
+          } >> "$GITHUB_ENV"
+
+      - name: Collect the release assets
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/assets"
+          cp "$DMG" "$RUNNER_TEMP/assets/"
+          # A stable name for the website's download link.
+          cp "$DMG" "$RUNNER_TEMP/assets/arteffect-macos.dmg"
+          cp "$TGZ" "$RUNNER_TEMP/assets/$UPDATE_ASSET"
+          cp "$TGZ.sig" "$RUNNER_TEMP/assets/$UPDATE_ASSET.sig"
+          node scripts/updater.mjs manifest "$TAG" "$TGZ.sig" "$UPDATE_ASSET" "$RUNNER_TEMP/assets/latest.json"
+          cp "$RUNNER_TEMP"/servers/arteffect-session-* "$RUNNER_TEMP/assets/"
+          ls -l "$RUNNER_TEMP/assets"
+
+      - name: Keep the build as workflow artifacts (attach off)
+        if: env.ATTACH != 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-${{ env.TAG }}
+          path: ${{ runner.temp }}/assets/
+          if-no-files-found: error
+
+      - name: Attach to the release (a draft if there is none yet)
+        if: env.ATTACH == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          NOTES: |
             The arteffect desktop app for macOS (Apple silicon and Intel).
 
             The app runs the `arteffect` CLI's viewer, so install the CLI too (`npm i -g arteffect`, Node 22+).
 
-      - name: Also attach a stable-named .dmg for the website's download link
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          PATHS: ${{ steps.tauri.outputs.artifactPaths }}
+            `arteffect-session-linux-*-musl` are the static session servers the app installs on Linux hosts you open terminals on over SSH. The app already carries them; they are here to install by hand or to check against `arteffect-session-checksums.txt`.
         run: |
-          dmg=$(node -e 'const p=JSON.parse(process.env.PATHS);console.log(p.find(f=>f.endsWith(".dmg"))||"")')
-          [ -n "$dmg" ] || { echo "::error::No .dmg was built"; exit 1; }
-          cp "$dmg" "$RUNNER_TEMP/arteffect-macos.dmg"
-          gh release upload "$TAG" "$RUNNER_TEMP/arteffect-macos.dmg" --clobber
+          set -euo pipefail
+          # `release list` includes drafts; `release view` by tag does not, and would miss a
+          # draft left by an earlier run for this tag.
+          existing=$(gh release list --limit 100 --json tagName -q '.[].tagName')
+          if grep -Fxq "$TAG" <<<"$existing"; then
+            echo "Release $TAG exists; adding to it"
+          else
+            # Not a prerelease: /releases/latest (the website's link) skips prereleases.
+            gh release create "$TAG" --draft --verify-tag --title "arteffect $TAG" --notes "$NOTES"
+          fi
+          gh release upload "$TAG" "$RUNNER_TEMP"/assets/* --clobber
           echo "Draft release: https://github.com/$GITHUB_REPOSITORY/releases (publish it when it looks right)"
-
-      - name: Attach the update bundle and latest.json
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          PATHS: ${{ steps.tauri.outputs.artifactPaths }}
-        run: |
-          tgz=$(node -e 'const p=JSON.parse(process.env.PATHS);console.log(p.find(f=>f.endsWith(".app.tar.gz"))||"")')
-          [ -n "$tgz" ] && [ -f "$tgz.sig" ] || { echo "::error::No signed .app.tar.gz was built"; exit 1; }
-          cp "$tgz" "$RUNNER_TEMP/$UPDATE_ASSET"
-          cp "$tgz.sig" "$RUNNER_TEMP/$UPDATE_ASSET.sig"
-          node scripts/updater.mjs manifest "$TAG" "$tgz.sig" "$UPDATE_ASSET" "$RUNNER_TEMP/latest.json"
-          gh release upload "$TAG" "$RUNNER_TEMP/$UPDATE_ASSET" "$RUNNER_TEMP/$UPDATE_ASSET.sig" "$RUNNER_TEMP/latest.json" --clobber

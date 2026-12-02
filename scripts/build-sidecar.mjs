@@ -14,7 +14,10 @@
 // bundle ships as resources (tauri.bundle.conf.json): Contents/Resources/servers in the .app,
 // /usr/lib/arteffect/servers in the .deb/.rpm/AppImage; the daemon looks there beside its binary.
 // Built with scripts/build-session-release.mjs (cargo-zigbuild and zig, on Linux or a Mac), or
-// copied from $ARTEFFECT_PREBUILT_SERVERS (a folder of the release's assets, e.g. CI's). Only the
+// copied from $ARTEFFECT_PREBUILT_SERVERS (a folder holding them, e.g. a release's assets).
+// Releases always pass that: release.yml builds the servers once in a Linux job and hands the
+// Mac job its "servers" artifact, and release-mac.sh builds them first, so the bundled bytes
+// are the attached ones (scripts/check-bundle.mjs checks it). Only the
 // Linux ones: a Mac host gets the .app's own universal arteffect-session (which covers both Mac
 // arches and is signed with the app), so no unsigned Mach-O sits in the bundle to trip notarizing.
 import { execFileSync } from 'node:child_process';
