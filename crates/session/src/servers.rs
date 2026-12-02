@@ -12,7 +12,7 @@
 //! one there, even in the same dialect, then restart it: every shell that daemon runs ends).
 //!
 //! Only a daemon running *our installed* binary is offered an update: one run by the arteffect
-//! app on that machine (whose sessions remote shells share there, D70) belongs to that app, and
+//! app on that machine (whose sessions remote shells share there, D71) belongs to that app, and
 //! the restart could never stop it anyway (it only signals `*/arteffect-session-c*` daemons).
 
 use std::collections::HashMap;

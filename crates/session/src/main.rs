@@ -19,7 +19,8 @@ USAGE:
                                                      daemon from its own panes only
 
   Remote workspaces (the same binary is the server on an SSH host):
-    arteffect-session hosts                          the hosts in ~/.ssh/config
+    arteffect-session hosts                          the hosts in ~/.ssh/config (or the file
+                                                     $ARTEFFECT_SSH_CONFIG names), with any jump
     arteffect-session remote <host> [--yes] status   connect (installing this build there
                                                      after asking, or with --yes) and list
                                                      the remote panes

@@ -2,7 +2,8 @@
 // 5cc39fd4. Licensed under the Apache License, Version 2.0; see third_party/tty7/LICENSE.
 // Modified by arteffect contributors: `ssh_profile` comes from tty7-core, and the tests are
 // left out (they need tty7's app crate). arteffect keeps no saved host list; it reads
-// ~/.ssh/config each time.
+// ~/.ssh/config each time, or the file `$ARTEFFECT_SSH_CONFIG` names (tests and checks with a
+// scratch config; the user's own is never edited).
 //
 //! `~/.ssh/config` as tty7 reads it: `Host` blocks with `Include`, wildcard patterns
 //! skipped as hosts but applied as defaults, `%h`-style tokens in `HostName`. Not supported
@@ -213,12 +214,20 @@ pub struct ImportReport {
     pub files_read: usize,
 }
 
+/// Names another file to read instead of `~/.ssh/config` (its `Include`s and `~` still resolve
+/// against the real home).
+pub const CONFIG_ENV: &str = "ARTEFFECT_SSH_CONFIG";
+
+fn config_file(home: &Path) -> PathBuf {
+    std::env::var_os(CONFIG_ENV).filter(|p| !p.is_empty()).map(PathBuf::from).unwrap_or_else(|| home.join(".ssh/config"))
+}
+
 #[allow(dead_code)]
 pub fn import_profiles() -> Vec<ImportedProfile> {
     let Some(home) = home_dir() else {
         return Vec::new();
     };
-    import_profiles_from(home.join(".ssh/config"), &home)
+    import_profiles_from(config_file(&home), &home)
 }
 
 pub fn import_profiles_from(root: PathBuf, home: &Path) -> Vec<ImportedProfile> {
@@ -238,7 +247,7 @@ pub fn import_report() -> ImportReport {
             files_read: 0,
         };
     };
-    import_report_from(home.join(".ssh/config"), &home)
+    import_report_from(config_file(&home), &home)
 }
 
 pub fn import_report_from(root: PathBuf, home: &Path) -> ImportReport {
@@ -287,7 +296,7 @@ pub struct ResolvedAlias {
 
 pub fn resolve_alias_to_profile(alias: &str) -> Option<ResolvedAlias> {
     let home = home_dir()?;
-    resolve_alias_to_profile_from(home.join(".ssh/config"), &home, alias)
+    resolve_alias_to_profile_from(config_file(&home), &home, alias)
 }
 
 pub fn resolve_alias_to_profile_from(
@@ -379,7 +388,7 @@ pub fn alias_still_resolves(alias: &str) -> bool {
     let Some(home) = home_dir() else {
         return false;
     };
-    let root = home.join(".ssh/config");
+    let root = config_file(&home);
     let mut cache = match CACHE.lock() {
         Ok(c) => c,
         Err(_) => return false,
