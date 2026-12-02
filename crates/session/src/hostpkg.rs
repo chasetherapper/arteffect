@@ -243,9 +243,9 @@ pub fn explain(f: &Failure, alias: &str, local: Option<&Local>, surface: Surface
     match f {
         Failure::Other(t) => t.clone(),
         Failure::Missing(d) => format!(
-            "arteffect isn't installed on {alias}{}. {} {offer}{}",
-            if d.is_empty() { String::new() } else { format!(" (Node 22+ is: {d})") },
+            "arteffect isn't installed on {alias}. {}{} {offer}{}",
             need(alias, local),
+            if d.is_empty() { String::new() } else { format!(" Node 22+ there: {d}.") },
             by_hand(alias, local)
         ),
         Failure::NoNode(d) => format!(
@@ -358,20 +358,36 @@ const PROBE: &str = r#"out=$1; if [ -n "$2" ]; then HOME=$2; export HOME; fi; ex
 vdir=${out%/*}; cli=
 mkdir -p "$vdir" || exit 1
 rm -f "$out"; tmp=$out.tmp; : > "$tmp"
+init_dirs
 tab=$(printf '\t')
 cands=
 add() { cands="$cands$1$tab$2$nl"; }
 [ -n "$extra" ] && add "$extra" "named by \$ARTEFFECT_REMOTE_NODE"
+shells=
 for pid in "$@"; do
   [ -r "/proc/$pid/environ" ] || continue
   comm=$(cat "/proc/$pid/comm" 2>/dev/null)
   exe=$(readlink "/proc/$pid/exe" 2>/dev/null)
   case ${exe##*/} in node|nodejs) add "$exe" "runs $comm" ;; esac
+  case ${exe##*/} in sh|bash|zsh|fish|ksh|mksh|tcsh|csh) case "$nl$shells" in *"$nl$exe$nl"*) ;; *) shells="$shells$exe$nl" ;; esac ;; esac
   p=$(tr '\0' '\n' < "/proc/$pid/environ" 2>/dev/null | sed -n 's/^PATH=//p')
   oldifs=$IFS; IFS=:
   for d in $p; do if [ -x "$d/node" ]; then add "$d/node" "on PATH in $comm"; break; fi; done
   IFS=$oldifs
 done
+# A shell's own PATH is the one it started with; its config (nvm use, nvm.fish) may change it
+# after. Ask each shell the app's panes run which node it would run (5 s at most, no input).
+oldifs=$IFS; IFS=$nl
+for sh in $shells; do
+  f=$vdir/.shellnode.$$; rm -f "$f"
+  "$sh" -i -c 'command -v node' </dev/null >"$f" 2>/dev/null &
+  sp=$!; i=0
+  while kill -0 "$sp" 2>/dev/null && [ $i -lt 50 ]; do sleep 0.1; i=$((i+1)); done
+  kill "$sp" 2>/dev/null
+  n=$(tr -d '\r' < "$f" 2>/dev/null | grep '^/.*/node$' | tail -n 1); rm -f "$f"
+  [ -n "$n" ] && [ -x "$n" ] && add "$n" "what your ${sh##*/} runs"
+done
+IFS=$oldifs
 n=$(command -v node 2>/dev/null); [ -n "$n" ] && add "$n" "on the session server's PATH"
 oldifs=$IFS; IFS=$nl
 for d in $dirs; do [ -x "$d/node" ] && add "$d/node" "installed in ${d%/bin}"; done
@@ -447,13 +463,18 @@ fn parse_build(fields: &[&str]) -> Option<Build> {
 
 const SHELLS: &[&str] = &["sh", "bash", "zsh", "fish", "dash", "ksh", "tcsh", "csh", "nu", "elvish", "xonsh"];
 
+/// How strongly a reason says "the person's agents run under this Node": a node an agent in the
+/// app's shells runs, then an agent's PATH, then what the person's shell runs once its config ran,
+/// then a shell's startup PATH (before nvm & co. changed it), the server's PATH, mere installs.
 fn score(reason: &str) -> u8 {
     if reason.starts_with("named by") {
-        5
+        9
     } else if reason.starts_with("runs ") {
-        4
+        8
     } else if let Some(comm) = reason.strip_prefix("on PATH in ") {
-        if SHELLS.contains(&comm.trim_start_matches('-')) { 2 } else { 3 }
+        if SHELLS.contains(&comm.trim_start_matches('-')) { 2 } else { 6 }
+    } else if reason.starts_with("what your ") {
+        5
     } else if reason.starts_with("on the session server") {
         1
     } else {
@@ -739,7 +760,7 @@ mod tests {
         let mut l = local("0.1.0", Some("4f63d547019e"), None);
         l.npm = Some(NpmCompare { latest: Some("0.1.0".into()), same: false, note: "npm's arteffect@0.1.0 won't do: this app runs a development build (4f63d54) that npm doesn't have.".into() });
         let t = explain(&Failure::Missing("/home/me/.nvm/versions/node/v22.1.0/bin/node 22.1.0".into()), "work", Some(&l), Surface::App);
-        assert!(t.starts_with("arteffect isn't installed on work (Node 22+ is: /home/me/"), "{t}");
+        assert!(t.starts_with("arteffect isn't installed on work. Remote exhibits need") && t.contains("Node 22+ there: /home/me/"), "{t}");
         assert!(t.contains("need arteffect 0.1.0 with `dev --forwarded` on work (this app's build, 4f63d54)"), "{t}");
         assert!(t.contains("won't do") && t.contains("`npm pack` in /src/arteffect") && t.contains("npm install -g ./arteffect-0.1.0.tgz"), "{t}");
         assert!(t.contains("Install arteffect on work…"), "{t}");
@@ -775,8 +796,10 @@ mod tests {
         assert_eq!(p.nodes.len(), 3);
         assert_eq!(p.nodes[0].reasons, ["on PATH in fish", "installed in /h/.nvm/versions/node/v22.23.4"]);
         assert_eq!(p.nodes[0].score, 2);
-        assert_eq!(p.nodes[1].score, 3);
+        assert_eq!(p.nodes[1].score, 6);
         assert_eq!(p.pick, Some(1), "the Node on claude's PATH, not the shell's");
+        // What the person's shell runs once its config ran beats the PATH it started with.
+        assert!(score("what your fish runs") > score("on PATH in fish") && score("on PATH in claude") > score("what your fish runs"));
         assert_eq!(p.nodes[1].arteffect.as_ref().unwrap().build.version, "0.1.0");
         assert!(p.nodes[2].problem.as_deref().unwrap().contains("older than 22"));
         assert!(p.viewer.is_none());
@@ -801,15 +824,38 @@ mod tests {
         exe(&nvm.join("npm"), &format!("#!/bin/sh\nif [ \"$1\" = prefix ]; then echo {}; exit; fi\np=; while [ $# -gt 0 ]; do [ \"$1\" = --prefix ] && p=$2; shift; done\nmkdir -p \"$p/bin\" && printf '#!/bin/sh\\necho 0.1.0\\n' > \"$p/bin/arteffect\" && chmod +x \"$p/bin/arteffect\" && echo added 1 package\n", home.join(".nvm/versions/node/v22.1.0").display()));
         std::fs::create_dir_all(home.join(".nvm/versions/node/v22.1.0/lib/node_modules")).unwrap();
         let h = home.display().to_string();
+        // A Node no search finds, but the person's shell has on PATH once its rc file ran: a copy
+        // of this box's shell named fish (bash, reading ~/.bashrc when interactive), running as a pane's shell.
+        let custom = home.join(".custom");
+        exe(&custom.join("bin/node"), "#!/bin/sh\nif [ \"$1\" = -e ]; then printf 22.9.0; fi\n");
+        exe(&custom.join("bin/npm"), &format!("#!/bin/sh\n[ \"$1\" = prefix ] && echo {}\n", custom.display()));
+        std::fs::create_dir_all(custom.join("lib/node_modules")).unwrap();
+        let shell_bin = home.join("shellbin/fish");
+        std::fs::create_dir_all(shell_bin.parent().unwrap()).unwrap();
+        let real_sh = ["/bin/bash", "/usr/bin/bash"].into_iter().find(|p| std::path::Path::new(p).exists());
+        let shell = real_sh.map(|b| {
+            std::fs::copy(b, &shell_bin).unwrap();
+            std::fs::write(home.join(".bashrc"), format!("PATH={}:$PATH\n", custom.join("bin").display())).unwrap();
+            std::process::Command::new(&shell_bin).args(["-c", "sleep 30; :"]).env_clear().env("HOME", &home).spawn().unwrap()
+        });
+        let pid = shell.as_ref().map(|c| c.id().to_string()).unwrap_or_default();
         let out = format!("{}/probe.tsv", vdir(&h));
         let script = format!("js='{}'\n{FIND}{PROBE}", BUILD_JS);
-        let st = std::process::Command::new("/bin/sh").args(["-c", &script, "arteffect-probe", &out, "", "", ""]).env_clear().env("HOME", &home).env("PATH", "/usr/bin:/bin").status().unwrap();
+        // A scratch home given as an argument is searched, not the HOME the script starts with.
+        let st = std::process::Command::new("/bin/sh").args(["-c", &script, "arteffect-probe", &out, &h, "", "", &pid]).env_clear().env("HOME", "/nonexistent").env("PATH", "/usr/bin:/bin").status().unwrap();
         assert!(st.success());
         let mut p = parse_probe(&std::fs::read_to_string(&out).unwrap());
         // This box's own Node may show up too (on PATH); the fake one is the pick unless that's usable and newer.
-        let i = p.nodes.iter().position(|n| n.node.starts_with(&h)).expect("the fake nvm Node");
+        let i = p.nodes.iter().position(|n| n.node.starts_with(&format!("{h}/.nvm/"))).expect("the fake nvm Node");
         assert!(p.nodes[i].writable && p.nodes[i].problem.is_none(), "{p:?}");
         assert!(p.nodes[i].reasons[0].starts_with("installed in "), "{p:?}");
+        if let Some(mut c) = shell {
+            let _ = c.kill();
+            let _ = c.wait();
+            let j = p.nodes.iter().position(|n| n.node.starts_with(&custom.display().to_string())).expect("the shell's Node");
+            assert_eq!(p.nodes[j].reasons, ["what your fish runs"], "{p:?}");
+            assert_eq!(p.pick, Some(j), "{p:?}");
+        }
         p.nodes.swap(0, i);
         // Install a "tarball" in two parts into a scratch prefix.
         let pkg = format!("{}/pkg", vdir(&h));

@@ -51,14 +51,17 @@ pub fn error_path(home: &str) -> String {
 /// How the scripts here find Node installs and arteffect on the host, shared by the start
 /// script and the install probe (crate::hostpkg): `$dirs` is every place a per-user Node install
 /// puts its binaries (newest nvm/fnm version first within each manager), `newest` sorts by
-/// version, and `$vdir/cli` / `$vdir/node`, when the app installed arteffect (D84), name what it
+/// version (both set by `init_dirs`, to call once `HOME` is final), and `$vdir/cli` / `$vdir/node`, when the app installed arteffect (D84), name what it
 /// installed and the Node it used, which win over any search.
 pub(crate) const FIND: &str = r#"nl='
 '
 if printf 'v1\n' | sort -V -r >/dev/null 2>&1; then newest() { sort -V -r; }; else newest() { sort -r; }; fi
-dirs="$HOME/.volta/bin$nl$HOME/.npm-global/bin$nl$HOME/.local/bin$nl$HOME/bin$nl/opt/homebrew/bin$nl/usr/local/bin"
-vers=$(ls -d "$HOME"/.local/share/nvm/v*/bin "$HOME"/.nvm/versions/node/v*/bin "$HOME"/.local/share/fnm/node-versions/*/installation/bin "$HOME"/Library/Application\ Support/fnm/node-versions/*/installation/bin 2>/dev/null | newest)
-[ -n "$vers" ] && dirs="$dirs$nl$vers"
+# Called once HOME is final (a scratch home for checks).
+init_dirs() {
+  dirs="$HOME/.volta/bin$nl$HOME/.npm-global/bin$nl$HOME/.local/bin$nl$HOME/bin$nl/opt/homebrew/bin$nl/usr/local/bin"
+  vers=$(ls -d "$HOME"/.local/share/nvm/v*/bin "$HOME"/.nvm/versions/node/v*/bin "$HOME"/.local/share/fnm/node-versions/*/installation/bin "$HOME"/Library/Application\ Support/fnm/node-versions/*/installation/bin 2>/dev/null | newest)
+  [ -n "$vers" ] && dirs="$dirs$nl$vers"
+}
 nodever() { "$1" -e 'process.stdout.write(process.versions.node)' 2>/dev/null; }
 find_arteffect() {
   bin=$cli
@@ -85,6 +88,7 @@ if [ -n "$4" ]; then HOME=$4; export HOME; fi
 dir=${state%/*}; vdir=$dir
 mkdir -p "$dir" || exit 1
 rm -f "$state" "$err"
+init_dirs
 fail() { k=$1; shift; printf '[%s] %s\n' "$k" "$*" > "$err"; echo "$*"; exit 1; }
 find_arteffect
 if [ -z "$bin" ]; then
@@ -353,12 +357,15 @@ pub struct Keeper {
     /// The forward last handed out, and whether the link dropped since (its forward is dead).
     port: Option<u16>,
     stale: bool,
+    /// This keeper started the viewer since the last retry, so the error file speaks for that start.
+    launched: bool,
 }
 
 impl Keeper {
     /// Try again now (Retry, Reconnect).
     pub fn retry(&mut self) {
         self.failed = None;
+        self.launched = false;
     }
 
     /// The host's link dropped: the forward we have rides a dead connection.
@@ -370,7 +377,13 @@ impl Keeper {
     pub fn poll(&mut self, alias: &str, spec: &NativeSshSpec, client: &PaneClient, ctl: &ControlClient, panes: &[PaneInfo]) -> Seen {
         let cli = std::env::var(CLI_ENV).ok().filter(|s| !s.is_empty());
         let home = std::env::var(HOME_ENV).ok().filter(|s| !s.is_empty());
-        match look(ctl, panes, home.as_deref()) {
+        let mut seen = look(ctl, panes, home.as_deref());
+        // A failure left in the error file counts only for a start this keeper made: one from
+        // before (an earlier session, or before arteffect was installed or Retry pressed) starts again.
+        if matches!(seen, HostViewer::Failed(_)) && viewer_pane(panes).is_none() && !self.launched {
+            seen = HostViewer::Starting;
+        }
+        match seen {
             HostViewer::Ready { port, version, build } => {
                 let older = crate::hostpkg::local().and_then(|l| crate::hostpkg::older(&build, &l));
                 self.started = None;
@@ -395,6 +408,15 @@ impl Keeper {
                 }
             }
             HostViewer::Failed(f) => {
+                // Failed a while ago and still failed: try again (after RETRY_AFTER, or Retry).
+                if let Some((at, seen)) = &self.failed {
+                    if at.elapsed() >= RETRY_AFTER {
+                        self.launched = false;
+                    }
+                    if viewer_pane(panes).is_none() {
+                        return seen.clone();
+                    }
+                }
                 // A viewer that runs but won't do (too old): end it, so it doesn't sit there.
                 stop(client, panes);
                 self.started = None;
@@ -425,6 +447,7 @@ impl Keeper {
                 match start(client, ctl, cli.as_deref(), home.as_deref()) {
                     Ok(_) => {
                         self.started = Some(std::time::Instant::now());
+                        self.launched = true;
                         Seen::Starting
                     }
                     Err(e) => {
@@ -473,9 +496,10 @@ mod tests {
         let state = state_path(&home.display().to_string());
         let err = error_path(&home.display().to_string());
         let out = std::process::Command::new("/bin/sh")
-            .args(["-c", &format!("{FIND}{SCRIPT}"), "arteffect-viewer", &state, &err, cli, ""])
+            // The home as the scratch-home argument: what's searched is under it, not the starting HOME.
+            .args(["-c", &format!("{FIND}{SCRIPT}"), "arteffect-viewer", &state, &err, cli, &home.display().to_string()])
             .env_clear()
-            .env("HOME", home)
+            .env("HOME", "/nonexistent")
             .env("PATH", path)
             .output()
             .unwrap();

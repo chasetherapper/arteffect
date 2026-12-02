@@ -1646,7 +1646,7 @@ function askArteffect(alias: string, mode: 'install' | 'update') {
         (plan.nodes.length ? `<div class="nodes">${nodes}</div>` : `<p class="err">No Node installs found on ${esc(alias)}. arteffect needs Node 22 or newer with npm: install one there (e.g. nvm install 22), then try again.</p>`) +
         `<p>Runs there:</p><pre class="cmd"></pre>` +
         `<p>npm fetches arteffect's dependencies from the npm registry there (esbuild comes prebuilt for Linux and macOS on x64 and arm64; nothing is compiled).</p>` +
-        `<label class="setup"><input type="checkbox" name="setup"> Also run <code>arteffect setup --yes</code> on ${esc(alias)}: connects the agents there to arteffect (writes their MCP server and hook configs in your home there).</label>`;
+        `<label class="setup"><input type="checkbox" name="setup"><span>Also run <code>arteffect setup --yes</code> on ${esc(alias)}: connects the agents there to arteffect (writes their MCP server and hook configs in your home there).</span></label>`;
       const cmd = body.querySelector<HTMLPreElement>('.cmd')!;
       const chosen = () => {
         const r = body.querySelector<HTMLInputElement>('input[name=node]:checked');
