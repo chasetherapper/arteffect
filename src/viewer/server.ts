@@ -1036,13 +1036,14 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
     return { kinds, folders, agents, requests: requestStatuses(workspace.home.root, lib.exhibits, livePresence(workspace.home.root)) };
   }
 
-  /** The agents the workbench's + menu can start a session of: installed, with a start command. */
+  /** The agents the workbench's + menu can start a session of: installed, with a start command, by name. */
   function startableAgents() {
     const fresh = reconnectConfig().fresh;
     const seen = new Set<string>();
     return detectAgents()
       .filter((a) => a.installed && fresh[a.kind] && !seen.has(a.kind) && seen.add(a.kind))
-      .map((a) => ({ agent: a.kind, name: agentDisplayName(a.kind) }));
+      .map((a) => ({ agent: a.kind, name: agentDisplayName(a.kind) }))
+      .sort((a, b) => a.name.localeCompare(b.name));
   }
 
   /** Settings > Agents > Profiles: the folder rules, and every profile folder per agent to pick from. */
