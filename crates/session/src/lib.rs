@@ -14,6 +14,7 @@ use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
 pub mod remote;
+pub mod servers;
 pub mod ssh_config;
 pub mod ssh_spec;
 pub mod stdio;

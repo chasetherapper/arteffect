@@ -779,6 +779,14 @@ pub fn term_host_forget(window: tauri::WebviewWindow, alias: String) -> Result<(
     Ok(())
 }
 
+/// Replace the server on a host with the build this app would install now, and restart it
+/// (D69): the page asked first, naming the shells that end.
+#[tauri::command]
+pub async fn term_host_update(window: tauri::WebviewWindow, alias: String) -> Result<(), String> {
+    check(&window)?;
+    tauri::async_runtime::spawn_blocking(move || crate::remote::update(&alias)).await.map_err(|e| e.to_string())?
+}
+
 /// The person's answer to "install arteffect's server on this host?" (D59).
 #[tauri::command]
 pub fn term_install_answer(window: tauri::WebviewWindow, id: u64, approve: bool) -> Result<(), String> {

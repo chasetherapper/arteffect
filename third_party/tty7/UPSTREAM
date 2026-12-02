@@ -36,6 +36,12 @@ Patches (keep this list small and current):
      updated to the new names (`cargo test -p tty7-core --lib -- daemon::install
      daemon::remote_link daemon::router daemon::ssh` passes).
 
+3. daemon/install/mod.rs: `ServerProbe` / `set_server_probe()` (arteffect D69): each time a
+   connection proves its server (quick-prove or a full run), the probe is handed the host, the
+   binary's path, the connection's RemoteOps and the server source, on a thread of its own, so
+   arteffect can tell what runs there from what an install would put there now and offer
+   `RouteAction::UpdateServer`. Unset, nothing happens (upstream behaviour).
+
 Also copied (outside this directory, header kept and marked modified):
 - crates/tty7-server/src/main.rs (run_stdio, bridge_panes, bridge) -> crates/session/src/stdio.rs:
   `arteffect-session --stdio [--pane|--bridge|--serve]`, unix only.

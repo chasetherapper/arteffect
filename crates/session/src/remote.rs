@@ -101,7 +101,7 @@ impl ServerSource {
         for d in &self.dirs {
             let path = d.join(wanted);
             match std::fs::metadata(&path) {
-                Ok(m) if m.is_file() && m.len() > 0 => return Ok((path, false)),
+                Ok(m) if m.is_file() && m.len() > 0 => return Ok((path.canonicalize().unwrap_or(path), false)),
                 Ok(_) => searched.push(format!("{} (empty)", path.display())),
                 Err(_) => searched.push(path.display().to_string()),
             }
@@ -145,7 +145,10 @@ impl ServerBinarySource for ServerSource {
 /// serves anything; installs on SSH routes read it. Also leaves [`REMOTE_MARK`] with this
 /// process's pid, so clients can tell this daemon carries the isolated engine.
 pub fn install_server_source() {
-    tty7_core::daemon::install::set_server_source(Arc::new(ServerSource::discover()));
+    let source = Arc::new(ServerSource::discover());
+    tty7_core::daemon::install::set_server_source(source.clone());
+    // What serves each host we prove a server on, and whether an install would change it (D69).
+    tty7_core::daemon::install::set_server_probe(Arc::new(crate::servers::Probe(source)));
     if let Some(dir) = crate::dir() {
         let _ = std::fs::write(dir.join(REMOTE_MARK), format!("{} {}\n", std::process::id(), REMOTE_ENGINE));
     }

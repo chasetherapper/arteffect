@@ -25,6 +25,10 @@ USAGE:
                                                      the remote panes
     arteffect-session remote <host> [--yes] agents   each remote pane's agent status
     arteffect-session remote <host> spawn | kill <pane>  leave a shell running there / end one
+    arteffect-session remote <host> server           which server runs there, and whether an
+                                                     install would put another build there now
+    arteffect-session remote <host> [--yes] update   replace it with that build and restart it
+                                                     (after asking: its shells end)
     arteffect-session remote <host> [--yes] run <command>
                                                      run a command in a new remote pane and
                                                      print what it shows (then close it)
@@ -256,7 +260,7 @@ fn remote_cmd(args: &[String]) -> ExitCode {
     }
     tty7_core::daemon::install::set_install_confirm(std::sync::Arc::new(TtyConfirm { yes }));
     tty7_core::daemon::install::set_install_progress(std::sync::Arc::new(StderrProgress));
-    let target = RouteTarget::Ssh(Box::new(spec));
+    let target = RouteTarget::Ssh(Box::new(spec.clone()));
     let client = PaneClient::routed(target.clone());
     let fail = |what: &str, e: &dyn std::fmt::Display| {
         eprintln!("arteffect-session: {alias}: {what}: {e}");
@@ -352,6 +356,64 @@ fn remote_cmd(args: &[String]) -> ExitCode {
             },
             None => fail("kill", &"which pane?"),
         },
+        "server" | "update" => {
+            // Connecting proves the server, and the daemon then asks the host what runs there (D69).
+            let since = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+            let panes = match client.version().and_then(|_| client.list()) {
+                Ok(p) => p.into_iter().filter(|p| p.alive).collect::<Vec<_>>(),
+                Err(e) => return fail("connect", &e),
+            };
+            let bin = arteffect_session::session_bin();
+            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+            let report = loop {
+                match arteffect_session::servers::report_for(&spec, bin.as_deref()) {
+                    // A report from this connection, or one already there (a connection the
+                    // daemon held before this command proves nothing again).
+                    Some(r) if r.checked + 1 >= since || std::time::Instant::now() >= deadline => break Some(r),
+                    None if std::time::Instant::now() >= deadline => break None,
+                    _ => std::thread::sleep(std::time::Duration::from_millis(200)),
+                }
+            };
+            let Some(report) = report else {
+                return fail("server", &"the local daemon left no report on it (a daemon from before D69? restart it with `arteffect-session stop`)");
+            };
+            println!("{alias}: {}", report.describe());
+            if let Some(sha) = &report.installed_sha256 {
+                println!("  installed  {}  sha256 {sha}", report.binary);
+            }
+            match (&report.candidate, &report.candidate_error) {
+                (Some(c), _) => println!("  would install  {}  sha256 {}  ({} bytes)", c.origin, c.sha256, c.size),
+                (None, Some(e)) => println!("  would install  nothing: {e}"),
+                _ => {}
+            }
+            let Some(u) = report.update() else {
+                println!("  up to date{}", if report.running.as_ref().is_some_and(|r| !r.installed) { " (not ours to update)" } else { "" });
+                return ExitCode::SUCCESS;
+            };
+            println!("  update available: {} -> {}", &u.old_sha256[..12], &u.new_sha256[..12]);
+            if words[0].as_str() == "server" {
+                return ExitCode::SUCCESS;
+            }
+            eprintln!("Updating restarts the server on {alias}: {}", match panes.len() {
+                0 => "no shells run there now.".to_string(),
+                n => format!("the {n} shell(s) it runs end:\n{}", panes.iter().map(|p| format!("    pane {}  {}", p.pane_id, p.osc_title.clone().filter(|t| !t.is_empty()).unwrap_or_else(|| p.title.clone()))).collect::<Vec<_>>().join("\n")),
+            });
+            if !yes {
+                eprint!("Update? [y/N] ");
+                let mut line = String::new();
+                let _ = std::io::stdin().read_line(&mut line);
+                if !line.trim().eq_ignore_ascii_case("y") {
+                    return ExitCode::FAILURE;
+                }
+            }
+            match arteffect_session::servers::update_server(&spec) {
+                Ok(()) => {
+                    println!("{alias}: updated to {}", u.new_sha256);
+                    ExitCode::SUCCESS
+                }
+                Err(e) => fail("update", &e),
+            }
+        }
         other => {
             eprintln!("arteffect-session: unknown remote command {other:?}");
             ExitCode::FAILURE

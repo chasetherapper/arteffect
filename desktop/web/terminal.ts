@@ -60,6 +60,9 @@ interface HostState {
   error?: string | null;
   progress?: number | null;
   ask?: { id: number; host: string; path: string; source: string; size: number; sha256: string } | null;
+  /** Its server is ours and another build than this app would install (D69). */
+  update?: { old_sha256: string; old_exe: string; new_sha256: string; source: string; size: number; shells: { pane: number; title: string }[] } | null;
+  updating?: boolean;
 }
 /** A host in ~/.ssh/config, for the + menu. */
 interface ConfigHost {
@@ -1418,6 +1421,7 @@ function retryHost(p: Pane) {
  * host comes back. */
 function onHosts() {
   for (const h of hosts) if (h.ask) askInstall(h.ask);
+  for (const h of hosts) if (h.update) askUpdate(h.alias, h.update);
   for (const [p, st] of lostPanes) {
     if (!allTerms().includes(p)) {
       clearTimeout(st.timer);
@@ -1470,6 +1474,77 @@ function askInstall(a: NonNullable<HostState['ask']>) {
   });
   document.body.append(box);
   box.querySelector<HTMLButtonElement>('.no')!.focus();
+}
+
+/** Server update (D69): the host runs an older build of our server than this app would put
+ * there. Asked once per new build ("Not now" is remembered for that build); updating restarts
+ * the server there, so the dialog names every shell that ends. */
+const UPDATES_KEY = 'arteffect.terminal.serverUpdates.notNow';
+let updateOpen = false;
+function askUpdate(alias: string, u: NonNullable<HostState['update']>) {
+  const key = `${alias} ${u.new_sha256}`;
+  let notNow: string[] = [];
+  try {
+    notNow = JSON.parse(localStorage.getItem(UPDATES_KEY) ?? '[]');
+  } catch {}
+  if (updateOpen || notNow.includes(key) || document.querySelector('.consent')) return;
+  updateOpen = true;
+  const esc = (v: string) => v.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
+  const box = document.createElement('div');
+  box.className = 'consent';
+  box.setAttribute('role', 'dialog');
+  box.setAttribute('aria-modal', 'true');
+  const mb = (n: number) => `${(n / 1048576).toFixed(1)} MB`;
+  const row = (k: string, v: string) => `<dt>${k}</dt><dd>${esc(v)}</dd>`;
+  const n = u.shells.length;
+  const shells = n
+    ? `<p><b>Updating restarts it, and ${n === 1 ? 'the shell' : `the ${n} shells`} it runs on ${esc(alias)} will end:</b></p><ul class="ending">${u.shells.map((s) => `<li>${esc(s.title || `shell ${s.pane % 2 ** 40}`)}</li>`).join('')}</ul>`
+    : `<p>No shells run there now, so nothing ends.</p>`;
+  box.innerHTML =
+    `<div class="box"><h2>Update arteffect's session server on ${esc(alias)}?</h2>` +
+    `<p>${esc(alias)} runs another build of arteffect's server than this app would install. It keeps that one until you update it.</p>` +
+    `<dl>${row('Running', u.old_exe)}${row('SHA-256', u.old_sha256)}${row('New build', u.source)}${row('Size', mb(u.size))}${row('SHA-256', u.new_sha256)}</dl>` +
+    shells +
+    `<p class="err" hidden></p>` +
+    `<div class="row"><button type="button" class="no">Not now</button><button type="button" class="go">${n ? 'Update and end shells' : 'Update'}</button></div></div>`;
+  const close = () => {
+    box.remove();
+    updateOpen = false;
+    (L.active ?? termNow())?.focus();
+  };
+  const go = box.querySelector<HTMLButtonElement>('.go')!;
+  const no = box.querySelector<HTMLButtonElement>('.no')!;
+  no.onclick = () => {
+    try {
+      localStorage.setItem(UPDATES_KEY, JSON.stringify([...notNow.filter((k) => !k.startsWith(`${alias} `)), key]));
+    } catch {}
+    close();
+  };
+  go.onclick = async () => {
+    go.disabled = no.disabled = true;
+    go.textContent = 'Updating…';
+    // A shell of that host on screen: open a new one there once it's back, so the person stays put.
+    const here = L.active?.kind === 'term' && paneHost(L.active) === alias;
+    try {
+      await invoke('term_host_update', { alias });
+      close();
+      await watchHost(alias);
+      if (here) newTerminal(undefined, undefined, alias);
+    } catch (e) {
+      const err = box.querySelector<HTMLParagraphElement>('.err')!;
+      err.hidden = false;
+      err.textContent = `The update failed: ${String(e)}`;
+      go.remove();
+      no.disabled = false;
+      no.textContent = 'Close';
+      no.onclick = close;
+    }
+  };
+  box.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !no.disabled) no.click();
+  });
+  document.body.append(box);
+  no.focus();
 }
 
 async function main() {

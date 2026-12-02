@@ -104,6 +104,9 @@
   .consent .row { display: flex; justify-content: flex-end; gap: 8px; }
   .consent button { padding: 5px 14px; border: 1px solid var(--line); border-radius: 6px; background: var(--bar); color: var(--fg); font: inherit; cursor: pointer; }
   .consent button.go { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .consent ul.ending { margin: 0 0 12px; padding-left: 20px; font: 12px ui-monospace, monospace; max-height: 30vh; overflow: auto; }
+  .consent .err { color: #d0584f; }
+  .consent button:disabled { opacity: .6; cursor: default; }
   /* A finished command's mark, in the gutter by its prompt (shell integration): faint when
      it worked, red when it failed. */
   .xterm-screen .xterm-decoration-container .xterm-decoration.cmd-mark { left: -5px !important; width: 3px !important; border-radius: 2px; background: var(--muted); opacity: .45; }

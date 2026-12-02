@@ -12,6 +12,7 @@
     "allow-term-host-connect",
     "allow-term-host-forget",
     "allow-term-install-answer",
+    "allow-term-host-update",
     "allow-term-spawn",
     "allow-term-links",
     "allow-term-open-link",

@@ -87,6 +87,7 @@ fn main() {
             terminal::term_host_connect,
             terminal::term_host_forget,
             terminal::term_install_answer,
+            terminal::term_host_update,
             viewer_url,
             terminal::term_diagnose,
             terminal::term_input,

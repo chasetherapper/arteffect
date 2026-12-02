@@ -105,6 +105,11 @@ struct Host {
     /// Where each shell is over there now and the git repo it's in, asked of the host's daemon
     /// every poll (arteffect_session::remote::pane_places), so its shells group by repo (D64, D65).
     places: HashMap<u64, arteffect_session::remote::PanePlace>,
+    /// The host's server is ours and older than what this app would install (D69), with every
+    /// live shell its daemon runs (they end if it is updated): (pane, title).
+    update: Option<(arteffect_session::servers::ServerUpdate, Vec<(u64, String)>)>,
+    /// An update is running.
+    updating: bool,
     /// Bumped to make the poller try again now.
     kick: u64,
     stop: bool,
@@ -198,11 +203,31 @@ pub fn connect(alias: &str) -> Result<(), String> {
     }
     hosts.insert(
         alias.to_string(),
-        Host { label: label(&spec), link: Link::Connecting, error: None, progress: None, panes: Vec::new(), agents: HashMap::new(), places: HashMap::new(), kick: 0, stop: false },
+        Host { label: label(&spec), link: Link::Connecting, error: None, progress: None, panes: Vec::new(), agents: HashMap::new(), places: HashMap::new(), update: None, updating: false, kick: 0, stop: false },
     );
     let alias = alias.to_string();
     std::thread::Builder::new().name(format!("remote-{alias}")).spawn(move || poll(alias)).map_err(|e| e.to_string())?;
     Ok(())
+}
+
+/// Put the build this app would install now on `alias` over its server, and restart it (D69):
+/// tty7-core's `RouteAction::UpdateServer`. Every shell its daemon runs ends; the page said so.
+pub fn update(alias: &str) -> Result<(), String> {
+    let spec = arteffect_session::ssh_spec::spec_for_alias(alias).ok_or_else(|| format!("no Host {alias} in ~/.ssh/config"))?;
+    let set = |on: bool| {
+        if let Some(h) = remotes().hosts.lock().unwrap().get_mut(alias) {
+            h.updating = on;
+            if !on {
+                h.update = None;
+                h.progress = None;
+                h.kick += 1;
+            }
+        }
+    };
+    set(true);
+    let r = arteffect_session::servers::update_server(&spec);
+    set(false);
+    r
 }
 
 /// Stop watching `alias`. Its shells keep running over there.
@@ -247,6 +272,15 @@ fn poll(alias: String) {
             Err(_) => Vec::new(),
         };
         let (agents, places) = if result.is_ok() { host_info(&alias, &listed).unwrap_or_default() } else { Default::default() };
+        // What runs there against what this app would install now (D69): the daemon's report on
+        // the connection, with the local side worked out again so a rebuild here shows at once.
+        let update = match &result {
+            Ok(panes) => arteffect_session::ssh_spec::spec_for_alias(&alias)
+                .and_then(|spec| arteffect_session::servers::report_for(&spec, arteffect_session::session_bin().as_deref()))
+                .and_then(|r| r.update())
+                .map(|u| (u, panes.iter().filter(|p| p.alive).map(|p| (p.pane_id, p.osc_title.clone().filter(|t| !t.is_empty()).unwrap_or_else(|| p.title.clone()))).collect())),
+            Err(_) => None,
+        };
         {
             let mut hosts = remotes().hosts.lock().unwrap();
             let Some(h) = hosts.get_mut(&alias) else { return };
@@ -258,6 +292,7 @@ fn poll(alias: String) {
                     h.panes = panes.into_iter().filter(|p| p.alive && p.owner.as_deref() == Some(crate::terminal::OWNER)).collect();
                     h.agents = agents;
                     h.places = merge_places(&h.places, places, &mut h.panes);
+                    h.update = update;
                 }
                 Err(e) => {
                     failures += 1;
@@ -347,6 +382,15 @@ pub fn hosts_json() -> serde_json::Value {
                 "error": h.error,
                 "progress": h.progress,
                 "ask": asks.iter().find(|(a, _)| &a.host == alias).map(|(a, _)| a),
+                "updating": h.updating,
+                "update": h.update.as_ref().filter(|_| !h.updating).map(|(u, shells)| serde_json::json!({
+                    "old_sha256": u.old_sha256,
+                    "old_exe": u.old_exe,
+                    "new_sha256": u.new_sha256,
+                    "source": u.new_origin,
+                    "size": u.new_size,
+                    "shells": shells.iter().map(|(pane, title)| serde_json::json!({ "pane": page_id(alias, *pane), "title": title })).collect::<Vec<_>>(),
+                })),
             })
         })
         .collect();
@@ -432,7 +476,7 @@ mod tests {
     #[test]
     fn a_shell_in_a_repo_over_there_is_placed_as_repo_at_host() {
         use arteffect_session::remote::PanePlace;
-        let mut h = Host { label: String::new(), link: Link::Connected, error: None, progress: None, panes: Vec::new(), agents: HashMap::new(), places: HashMap::new(), kick: 0, stop: false };
+        let mut h = Host { label: String::new(), link: Link::Connected, error: None, progress: None, panes: Vec::new(), agents: HashMap::new(), places: HashMap::new(), update: None, updating: false, kick: 0, stop: false };
         let pane = |id: u64, cwd: Option<&str>| PaneInfo { pane_id: id, cwd: cwd.map(Into::into), title: String::new(), osc_title: None, alive: true, owner: None };
         h.places.insert(1, PanePlace { cwd: Some("/home/joey/src/arteffect/web".into()), repo: Some(Some("/home/joey/src/arteffect".into())) });
         h.places.insert(2, PanePlace { cwd: Some("/home/joey".into()), repo: Some(None) });

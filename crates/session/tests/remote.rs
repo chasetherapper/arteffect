@@ -45,6 +45,18 @@ impl RemoteOps for LocalOps {
         Ok(self.home.display().to_string())
     }
     fn run(&self, cmd: &str) -> Result<ExecOutput, String> {
+        // The installer's restart signals every `*/arteffect-session-c*` daemon of this user. On
+        // a real host that is the point; here it would reach a server installed on this machine
+        // for real (this box as an SSH host, setup B). Only the scratch home's, then.
+        let scoped;
+        let cmd = if cmd.contains("kill -TERM") {
+            const ANY: &str = r#"case "$e" in */arteffect-session-c[0-9]*)"#;
+            assert!(cmd.contains(ANY), "the restart's process match changed; rescope it here: {cmd}");
+            scoped = cmd.replace(ANY, r#"case "$e" in "$HOME"/*/arteffect-session-c[0-9]*)"#);
+            scoped.as_str()
+        } else {
+            cmd
+        };
         let out = self.sh(cmd).stdin(Stdio::null()).output().map_err(|e| e.to_string())?;
         Ok(ExecOutput {
             status: out.status.code().map(|c| c as u32),
@@ -159,6 +171,49 @@ fn install_goes_to_our_paths_only() {
     let again = Installer::with_source(&ops, &source, &confirm, "stand-in").quick_prove().expect("already serving");
     assert_eq!(again.binary, expected.binary);
     assert_eq!(confirm.0.lock().unwrap().len(), 1, "no second prompt");
+}
+
+/// D69: a host running an older build of our server is told so, and the update replaces it
+/// and restarts it on the new build (tty7-core's `replace_forced`, what `UpdateServer` runs).
+#[test]
+fn an_update_replaces_and_restarts_the_installed_server() {
+    use arteffect_session::servers::{probe_command, report_from};
+    let home = std::env::temp_dir().join(format!("aeu-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&home);
+    std::fs::create_dir_all(&home).unwrap();
+    let home = Home(home.canonicalize().unwrap());
+    let ops = LocalOps { home: home.0.clone(), journal: Mutex::new(Vec::new()) };
+    let asset = arteffect_session::remote::this_build_asset().unwrap();
+    // The build first installed there: this one.
+    let first = arteffect_session::remote::ServerSource { dirs: vec![], own: vec![(asset, PathBuf::from(BIN))] };
+    let confirm = Recorder::default();
+    let report = Installer::with_source(&ops, &first, &confirm, "stand-in").run().expect("first install");
+    let binary = report.paths.binary.clone();
+    // The build the app would install now: another file (same program, a few bytes on the end).
+    let newer = home.0.join("newer");
+    std::fs::create_dir_all(&newer).unwrap();
+    let mut bytes = std::fs::read(BIN).unwrap();
+    bytes.extend_from_slice(b"\0a later build");
+    std::fs::write(newer.join(asset), &bytes).unwrap();
+    let now = arteffect_session::remote::ServerSource { dirs: vec![newer.clone()], own: vec![] };
+
+    let probe = |src: &arteffect_session::remote::ServerSource| report_from("stand-in", &binary, &ops.run(&probe_command(&binary)).unwrap().stdout, src);
+    let before = probe(&now);
+    let old_pid = before.running.as_ref().expect("the launched daemon, by its pidfile").pid;
+    let u = before.update().expect("an older build runs there");
+    assert_eq!(u.old_sha256, before.installed_sha256.clone().unwrap());
+    assert_eq!(u.new_sha256, now.candidate(asset).unwrap().sha256);
+    assert_eq!(probe(&first).update(), None, "the build that is there: nothing to offer");
+
+    Installer::with_source(&ops, &now, &confirm, "stand-in").with_timeouts(Duration::from_secs(15), Duration::from_millis(100)).replace_forced().expect("update");
+    assert_eq!(confirm.0.lock().unwrap().len(), 1, "an update is not a first install: asked in the app, not again here");
+    assert_eq!(std::fs::read(&binary).unwrap(), bytes, "the new build is in place");
+    let after = probe(&now);
+    let running = after.running.clone().expect("restarted");
+    assert_ne!(running.pid, old_pid, "a new daemon");
+    assert_eq!(running.sha256.as_deref(), Some(u.new_sha256.as_str()));
+    assert_eq!(after.update(), None);
+    assert!(!std::path::Path::new(&format!("/proc/{old_pid}")).exists(), "the old daemon is gone");
 }
 
 fn walk(dir: &Path) -> Vec<PathBuf> {

@@ -1716,6 +1716,7 @@ pub fn ensure_remote_server_labeled(conn: &Arc<SshConnection>, host: &str) -> io
                 "remote {host}: arteffect-session already serving at {}",
                 proved.binary
             );
+            report_proved_server(conn, host, &proved.binary);
             return Ok(proved);
         }
         let report = installer.run()?;
@@ -1738,8 +1739,36 @@ pub fn ensure_remote_server_labeled(conn: &Arc<SshConnection>, host: &str) -> io
                 ""
             },
         );
-        Ok(ProvedServer::from_report(report))
+        let proved = ProvedServer::from_report(report);
+        report_proved_server(conn, host, &proved.binary);
+        Ok(proved)
     })
+}
+
+/// arteffect (UPSTREAM patch 3): told, once per connection that proves its server, which host
+/// it is, where the server binary is, and given the connection's [`RemoteOps`] and the server
+/// source an install would use, so it can say what is running there and whether it is what an
+/// install would put there now. Runs on a thread of its own, so a route never waits for it.
+pub trait ServerProbe: Send + Sync {
+    fn proved(&self, host: &str, binary: &str, ops: &dyn RemoteOps, source: &dyn ServerBinarySource);
+}
+
+static SERVER_PROBE: OnceLock<Mutex<Option<Arc<dyn ServerProbe>>>> = OnceLock::new();
+
+pub fn set_server_probe(probe: Arc<dyn ServerProbe>) {
+    *SERVER_PROBE.get_or_init(|| Mutex::new(None)).lock().unwrap() = Some(probe);
+}
+
+fn report_proved_server(conn: &Arc<SshConnection>, host: &str, binary: &str) {
+    let Some(probe) = SERVER_PROBE.get().and_then(|p| p.lock().unwrap().clone()) else {
+        return;
+    };
+    let (conn, host, binary) = (conn.clone(), host.to_string(), binary.to_string());
+    let source = server_source();
+    let _ = std::thread::Builder::new().name("arteffect-server-probe".into()).spawn(move || {
+        let ops = ssh_ops::SshRemoteOps::new(conn);
+        probe.proved(&host, &binary, &ops, source.as_ref());
+    });
 }
 
 /// Drop what we thought we knew about a connection's server, so that the next
