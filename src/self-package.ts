@@ -8,7 +8,7 @@
 
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { createReadStream, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync } from 'node:fs';
+import { createReadStream, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { buildInfo, type BuildInfo } from './health.js';
@@ -159,8 +159,11 @@ export async function packSelf(outDir = packDir(), info: SelfInfo = selfInfo()):
     const tmp = join(outDir, `.pack-${process.pid}-${Date.now()}`);
     mkdirSync(tmp, { recursive: true });
     try {
-      const out = JSON.parse(await run(npm.cmd, ['pack', '--json', '--ignore-scripts', '--pack-destination', tmp, info.root], info.root, npm.env));
-      renameSync(join(tmp, out[0].filename), file);
+      await run(npm.cmd, ['pack', '--ignore-scripts', '--pack-destination', tmp, info.root], info.root, npm.env);
+      // The one tarball npm left (its --json output is an array up to npm 11, an object from npm 12).
+      const tgz = readdirSync(tmp).find((f) => f.endsWith('.tgz'));
+      if (!tgz) throw new Error(`npm pack left no tarball for ${info.root}`);
+      renameSync(join(tmp, tgz), file);
     } finally {
       rmSync(tmp, { recursive: true, force: true });
     }
