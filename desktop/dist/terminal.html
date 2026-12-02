@@ -37,7 +37,9 @@
   .pane-msg { position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted); padding: 16px; text-align: center; line-height: 1.5; }
   .pane-msg.error { color: #d0584f; }
   .pane-msg[hidden] { display: none; }
-  .xterm-host { flex: 1; min-width: 0; min-height: 0; padding: 4px 0 0 6px; box-sizing: border-box; overflow: hidden; }
+  /* The bottom padding is kept clear of the grid (pane.ts proposed()), so the last row never sits
+     flush on the window's edge: what's left below it is 8px to 8px plus a row. */
+  .xterm-host { flex: 1; min-width: 0; min-height: 0; padding: 4px 0 8px 6px; box-sizing: border-box; overflow: hidden; }
   /* A terminal never scrolls sideways: a pane briefly narrower than its grid (mid-split,
      before the refit) mustn't grow a bar. */
   .xterm .xterm-scrollable-element > .scrollbar.horizontal { display: none; }
