@@ -102,9 +102,9 @@ struct Host {
     progress: Option<f32>,
     panes: Vec<PaneInfo>,
     agents: HashMap<u64, (Option<CLIAgent>, AgentSessionState)>,
-    /// The git repo each shell folder is in over there (None: in none), asked of the host's
-    /// daemon (RepoRoot, as tty7's remote workspaces do), so its shells group by repo (D31, D64).
-    repos: HashMap<std::path::PathBuf, Option<String>>,
+    /// Where each shell is over there now and the git repo it's in, asked of the host's daemon
+    /// every poll (arteffect_session::remote::pane_places), so its shells group by repo (D64, D65).
+    places: HashMap<u64, arteffect_session::remote::PanePlace>,
     /// Bumped to make the poller try again now.
     kick: u64,
     stop: bool,
@@ -198,7 +198,7 @@ pub fn connect(alias: &str) -> Result<(), String> {
     }
     hosts.insert(
         alias.to_string(),
-        Host { label: label(&spec), link: Link::Connecting, error: None, progress: None, panes: Vec::new(), agents: HashMap::new(), repos: HashMap::new(), kick: 0, stop: false },
+        Host { label: label(&spec), link: Link::Connecting, error: None, progress: None, panes: Vec::new(), agents: HashMap::new(), places: HashMap::new(), kick: 0, stop: false },
     );
     let alias = alias.to_string();
     std::thread::Builder::new().name(format!("remote-{alias}")).spawn(move || poll(alias)).map_err(|e| e.to_string())?;
@@ -228,7 +228,6 @@ const RETRIES: u32 = 5;
 fn poll(alias: String) {
     let mut failures = 0u32;
     let mut seen_kick = 0;
-    let mut polls = 0u64;
     loop {
         let (stop, kick) = match remotes().hosts.lock().unwrap().get(&alias) {
             Some(h) => (h.stop, h.kick),
@@ -243,26 +242,11 @@ fn poll(alias: String) {
             failures = 0;
         }
         let result = client(&alias).and_then(|c| c.list().map_err(|e| e.to_string()));
-        // Folders not asked about yet (or not for a while: a folder can become a repo).
-        polls += 1;
-        let known = match remotes().hosts.lock().unwrap().get_mut(&alias) {
-            Some(h) if polls % REPO_REFRESH == 0 => {
-                h.repos.clear();
-                HashMap::new()
-            }
-            Some(h) => h.repos.clone(),
-            None => return,
-        };
-        let ask: Vec<std::path::PathBuf> = match &result {
-            Ok(panes) => {
-                let mut v: Vec<_> = panes.iter().filter(|p| p.alive && p.owner.as_deref() == Some(crate::terminal::OWNER)).filter_map(|p| p.cwd.clone()).filter(|d| !known.contains_key(d)).collect();
-                v.sort();
-                v.dedup();
-                v
-            }
+        let listed: Vec<(u64, Option<std::path::PathBuf>)> = match &result {
+            Ok(panes) => panes.iter().filter(|p| p.alive && p.owner.as_deref() == Some(crate::terminal::OWNER)).map(|p| (p.pane_id, p.cwd.clone())).collect(),
             Err(_) => Vec::new(),
         };
-        let (agents, repos) = if result.is_ok() { host_info(&alias, &ask).unwrap_or_default() } else { Default::default() };
+        let (agents, places) = if result.is_ok() { host_info(&alias, &listed).unwrap_or_default() } else { Default::default() };
         {
             let mut hosts = remotes().hosts.lock().unwrap();
             let Some(h) = hosts.get_mut(&alias) else { return };
@@ -273,7 +257,7 @@ fn poll(alias: String) {
                     h.error = None;
                     h.panes = panes.into_iter().filter(|p| p.alive && p.owner.as_deref() == Some(crate::terminal::OWNER)).collect();
                     h.agents = agents;
-                    h.repos.extend(repos);
+                    h.places = merge_places(&h.places, places, &mut h.panes);
                 }
                 Err(e) => {
                     failures += 1;
@@ -301,34 +285,50 @@ fn poll(alias: String) {
     }
 }
 
-/// Polls between fresh looks at which repo each shell folder is in (about a minute).
-const REPO_REFRESH: u64 = 30;
-
-/// One control link to the host's daemon: its agents' states, and the repo each of `cwds` is
-/// in (None: in none). A folder the host can't answer for is left out, to be asked again.
+/// One control link to the host's daemon: its agents' states, and where each listed shell is
+/// and the repo it's in there (D65: read fresh, not the daemon's lagging cwd).
 type AgentMap = HashMap<u64, (Option<CLIAgent>, AgentSessionState)>;
-fn host_info(alias: &str, cwds: &[std::path::PathBuf]) -> Result<(AgentMap, HashMap<std::path::PathBuf, Option<String>>), String> {
+type Places = HashMap<u64, arteffect_session::remote::PanePlace>;
+fn host_info(alias: &str, listed: &[(u64, Option<std::path::PathBuf>)]) -> Result<(AgentMap, Places), String> {
     arteffect_session::remote::daemon_serves_remote()?;
     let hello = ControlHello::host_rpc(tty7_core::daemon::protocol::process_instance(), "arteffect workbench");
     let c = ControlClient::routed(target(alias)?, &hello).map_err(|e| e.to_string())?;
     let reply = c.request(ControlRequest::AgentStates);
-    let mut repos = HashMap::new();
-    for d in cwds {
-        if let Ok(ReplyOk::OptPath(root)) = c.request(ControlRequest::RepoRoot { path: d.to_string_lossy().into_owned() }) {
-            repos.insert(d.clone(), root);
-        }
-    }
+    let places = arteffect_session::remote::pane_places(&mut |r| c.request(r), listed);
     c.close();
     let agents = match reply.map_err(|e| e.to_string())? {
         ReplyOk::AgentStates(states) => states.into_iter().map(|s| (s.pane_id, (s.agent, s.state))).collect(),
         other => return Err(format!("unexpected reply {other:?}")),
     };
-    Ok((agents, repos))
+    Ok((agents, places))
+}
+
+/// This poll's places over the last ones: a shell's fresh folder replaces the listed one (so
+/// the page, splits beside it and the sidebar all see where it is now); a repo the host
+/// couldn't answer for this time keeps the last answer instead of flickering out of its group.
+fn merge_places(was: &Places, now: Places, panes: &mut [PaneInfo]) -> Places {
+    let mut out = Places::new();
+    for p in panes.iter_mut() {
+        let Some(mut place) = now.get(&p.pane_id).cloned() else {
+            if let Some(old) = was.get(&p.pane_id) {
+                out.insert(p.pane_id, old.clone());
+            }
+            continue;
+        };
+        if place.repo.is_none() {
+            place.repo = was.get(&p.pane_id).and_then(|o| o.repo.clone());
+        }
+        if place.cwd.is_some() {
+            p.cwd = place.cwd.clone();
+        }
+        out.insert(p.pane_id, place);
+    }
+    out
 }
 
 /// The repo a host's shell is in over there, if the poller knows it.
 fn repo_of(h: &Host, p: &PaneInfo) -> Option<String> {
-    p.cwd.as_ref().and_then(|d| h.repos.get(d).cloned().flatten())
+    h.places.get(&p.pane_id).and_then(|pl| pl.repo.clone().flatten())
 }
 
 /// Every watched host's state, for the page: its machine header, strips and install asks.
@@ -431,15 +431,31 @@ mod tests {
 
     #[test]
     fn a_shell_in_a_repo_over_there_is_placed_as_repo_at_host() {
-        let mut h = Host { label: String::new(), link: Link::Connected, error: None, progress: None, panes: Vec::new(), agents: HashMap::new(), repos: HashMap::new(), kick: 0, stop: false };
-        h.repos.insert("/home/joey/src/arteffect/web".into(), Some("/home/joey/src/arteffect".into()));
-        h.repos.insert("/home/joey".into(), None);
-        let pane = |cwd: Option<&str>| PaneInfo { pane_id: 1, cwd: cwd.map(Into::into), title: String::new(), osc_title: None, alive: true, owner: None };
-        assert_eq!(repo_of(&h, &pane(Some("/home/joey/src/arteffect/web"))).as_deref(), Some("/home/joey/src/arteffect"));
-        assert_eq!(place("work", &h, &pane(Some("/home/joey/src/arteffect/web"))), "arteffect@work");
-        assert_eq!(place("work", &h, &pane(Some("/home/joey"))), "work");
-        assert_eq!(place("work", &h, &pane(Some("/tmp"))), "work", "not asked yet");
-        assert_eq!(place("work", &h, &pane(None)), "work");
+        use arteffect_session::remote::PanePlace;
+        let mut h = Host { label: String::new(), link: Link::Connected, error: None, progress: None, panes: Vec::new(), agents: HashMap::new(), places: HashMap::new(), kick: 0, stop: false };
+        let pane = |id: u64, cwd: Option<&str>| PaneInfo { pane_id: id, cwd: cwd.map(Into::into), title: String::new(), osc_title: None, alive: true, owner: None };
+        h.places.insert(1, PanePlace { cwd: Some("/home/joey/src/arteffect/web".into()), repo: Some(Some("/home/joey/src/arteffect".into())) });
+        h.places.insert(2, PanePlace { cwd: Some("/home/joey".into()), repo: Some(None) });
+        assert_eq!(repo_of(&h, &pane(1, None)).as_deref(), Some("/home/joey/src/arteffect"));
+        assert_eq!(place("work", &h, &pane(1, None)), "arteffect@work");
+        assert_eq!(place("work", &h, &pane(2, None)), "work");
+        assert_eq!(place("work", &h, &pane(3, None)), "work", "not asked yet");
+    }
+
+    /// D65: the fresh folder replaces the daemon's lagging one; a repo the host couldn't
+    /// answer for this poll keeps the last answer; a shell left out of this poll keeps its place.
+    #[test]
+    fn a_poll_places_shells_where_they_are_now() {
+        use arteffect_session::remote::PanePlace;
+        let pane = |id: u64, cwd: &str| PaneInfo { pane_id: id, cwd: Some(cwd.into()), title: String::new(), osc_title: None, alive: true, owner: None };
+        let mut panes = vec![pane(1, "/home/joey"), pane(2, "/srv"), pane(3, "/tmp")];
+        let was: Places = [(2, PanePlace { cwd: Some("/srv".into()), repo: Some(Some("/srv".into())) }), (3, PanePlace { cwd: Some("/tmp".into()), repo: Some(None) })].into();
+        let now: Places = [(1, PanePlace { cwd: Some("/home/joey/projects/chat".into()), repo: Some(Some("/home/joey/projects/chat".into())) }), (2, PanePlace { cwd: Some("/srv".into()), repo: None })].into();
+        let got = merge_places(&was, now, &mut panes);
+        assert_eq!(panes[0].cwd.as_deref(), Some(std::path::Path::new("/home/joey/projects/chat")));
+        assert_eq!(got[&1].repo, Some(Some("/home/joey/projects/chat".into())));
+        assert_eq!(got[&2].repo, Some(Some("/srv".into())), "kept, not flickered to none");
+        assert_eq!(got[&3].repo, Some(None));
     }
 
     #[test]

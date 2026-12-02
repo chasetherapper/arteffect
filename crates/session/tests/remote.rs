@@ -232,5 +232,48 @@ fn a_pane_routes_through_the_stdio_server() {
     assert!(String::from_utf8_lossy(&text).contains(&format!("far-42 {}", far.display())), "{:?}", String::from_utf8_lossy(&text));
     assert!(routed.list().unwrap().iter().any(|p| p.pane_id == pane));
     assert!(!PaneClient::local().list().unwrap().iter().any(|p| p.title == "arteffect-test"), "not in the local daemon");
+
+    // Where the shell is (D65): `sh` has no shell integration, so the far daemon's own cwd
+    // for the pane lags (it learns of a `cd` only on later output); the workbench reads the
+    // shell's folder fresh, and the repo it's in, through a control link on the same route.
+    let work = base.join(format!("aeW-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&work);
+    std::fs::create_dir_all(&work).unwrap();
+    let work = std::fs::canonicalize(&work).unwrap();
+    let control = tty7_core::daemon::router::RouteTarget::LocalStdio { program: BIN.into(), args: vec!["--stdio".into(), "--config-dir".into(), far.display().to_string()] };
+    let hello = tty7_core::client::ControlHello::host_rpc(tty7_core::daemon::protocol::process_instance(), "arteffect-test");
+    let places = |cwd: Option<PathBuf>| {
+        let c = tty7_core::client::ControlClient::routed(control.clone(), &hello).unwrap();
+        let p = arteffect_session::remote::pane_places(&mut |r| c.request(r), &[(pane, cwd)]);
+        c.close();
+        p[&pane].clone()
+    };
+    let sent = |s: &mut tty7_core::client::PaneSession, line: &str, mark: &str| {
+        s.input(format!("{line}; echo {mark}-$((1+1))\n").as_bytes()).unwrap();
+        let deadline = Instant::now() + Duration::from_secs(10);
+        let mut text = Vec::new();
+        while !String::from_utf8_lossy(&text).contains(&format!("{mark}-2")) {
+            assert!(Instant::now() < deadline, "no {mark}: {:?}", String::from_utf8_lossy(&text));
+            match s.recv() {
+                Ok(DaemonMsg::Output(b)) => text.extend_from_slice(&b),
+                Ok(_) => {}
+                Err(e) if matches!(e.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut) => {}
+                Err(e) => panic!("recv: {e}"),
+            }
+        }
+    };
+    sent(&mut s, &format!("cd {}", work.display()), "cd");
+    // What the far daemon lists may still be the old folder; ours is the new one at once.
+    let listed = routed.list().unwrap().into_iter().find(|p| p.pane_id == pane).and_then(|p| p.cwd);
+    let at = places(listed.clone());
+    assert_eq!(at.cwd.as_deref(), Some(work.as_path()), "listed: {listed:?}");
+    assert_eq!(at.repo, Some(None), "not a repo yet");
+    // It becomes one in place: the next look says so (no cached "no repo").
+    let git = Command::new("git").arg("init").arg("-q").arg(&work).status();
+    if git.is_ok_and(|s| s.success()) {
+        let at = places(listed);
+        assert_eq!(at.repo, Some(Some(work.display().to_string())));
+    }
+    let _ = std::fs::remove_dir_all(&work);
     s.kill().unwrap();
 }

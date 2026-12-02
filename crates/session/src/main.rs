@@ -266,8 +266,25 @@ fn remote_cmd(args: &[String]) -> ExitCode {
         "status" => match client.version().and_then(|v| Ok((v, client.list()?))) {
             Ok((v, panes)) => {
                 println!("{alias}: daemon {} (protocol {}), {} pane(s)", v.build, v.protocol, panes.len());
+                // Where each live shell is now and the repo it's in, as the workbench reads it (D65).
+                let listed: Vec<_> = panes.iter().filter(|p| p.alive).map(|p| (p.pane_id, p.cwd.clone())).collect();
+                let hello = ControlHello::host_rpc(tty7_core::daemon::protocol::process_instance(), "arteffect-session remote");
+                let places = ControlClient::routed(target.clone(), &hello)
+                    .map(|c| {
+                        let p = arteffect_session::remote::pane_places(&mut |r| c.request(r), &listed);
+                        c.close();
+                        p
+                    })
+                    .unwrap_or_default();
                 for p in panes {
-                    println!("  pane {}  {}", p.pane_id, p.title);
+                    let at = places.get(&p.pane_id);
+                    let cwd = at.and_then(|a| a.cwd.clone()).or(p.cwd.clone()).map(|d| d.display().to_string()).unwrap_or_default();
+                    let repo = match at.and_then(|a| a.repo.clone()) {
+                        Some(Some(r)) => format!("  repo {r}"),
+                        Some(None) => String::new(),
+                        None => "  repo ?".into(),
+                    };
+                    println!("  pane {}  {}{}  {cwd}{repo}", p.pane_id, p.title, if p.alive { "" } else { " (exited)" });
                 }
                 ExitCode::SUCCESS
             }

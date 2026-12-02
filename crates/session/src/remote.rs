@@ -111,6 +111,60 @@ pub fn daemon_serves_remote() -> Result<(), String> {
         .into())
 }
 
+/// Where a shell on a host is now, and the git repo that folder is in there (D64, D65).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct PanePlace {
+    pub cwd: Option<PathBuf>,
+    /// `Some(None)`: the host says it is in no repo; `None`: it couldn't say this time.
+    pub repo: Option<Option<String>>,
+}
+
+/// Where each of a host's shells is, asked of its daemon over one control link (`ask`).
+///
+/// The daemon's own cwd for a pane (`PaneInfo::cwd`, passed in as `listed`) can lag a
+/// command behind: it comes from the shell integration's OSC 7, and without one (a login
+/// bash whose .bashrc ends in `exec fish` drops the injected integration; `sh` has none) it
+/// comes from a /proc probe the daemon runs only on output at a prompt mark, a change of
+/// foreground program or a poll interval, none of which a `cd` produces: the folder updated
+/// only when the next command was typed. So read it fresh: the pane's foreground process
+/// (`PaneProcs`) and that process's `/proc/<pid>/cwd` (`Canonicalize`), falling back to the
+/// listed cwd where the host has no /proc (macOS). Then `RepoRoot` for each folder, every
+/// time: a folder can become a repo (`git init`, a clone) at any moment, and the answer is
+/// one cheap request.
+pub fn pane_places(
+    ask: &mut dyn FnMut(tty7_core::client::ControlRequest) -> std::io::Result<tty7_core::client::ReplyOk>,
+    listed: &[(u64, Option<PathBuf>)],
+) -> std::collections::HashMap<u64, PanePlace> {
+    use tty7_core::client::{ControlRequest, ReplyOk};
+    let mut out = std::collections::HashMap::new();
+    let mut repos: std::collections::HashMap<PathBuf, Option<Option<String>>> = std::collections::HashMap::new();
+    for (pane, cwd) in listed {
+        let fresh = match ask(ControlRequest::PaneProcs { pane_id: *pane }) {
+            Ok(ReplyOk::PaneProcs(pp)) => {
+                let pick = pp.procs.iter().filter(|e| e.foreground).min_by_key(|e| e.depth).or_else(|| pp.procs.iter().min_by_key(|e| e.depth));
+                match pick.map(|e| ask(ControlRequest::Canonicalize { path: format!("/proc/{}/cwd", e.pid) })) {
+                    Some(Ok(ReplyOk::Path(p))) if p.starts_with('/') => Some(PathBuf::from(p)),
+                    _ => None,
+                }
+            }
+            _ => None,
+        };
+        let cwd = fresh.or_else(|| cwd.clone());
+        let repo = match &cwd {
+            Some(d) => repos
+                .entry(d.clone())
+                .or_insert_with(|| match ask(ControlRequest::RepoRoot { path: d.to_string_lossy().into_owned() }) {
+                    Ok(ReplyOk::OptPath(root)) => Some(root),
+                    _ => None,
+                })
+                .clone(),
+            None => Some(None),
+        };
+        out.insert(*pane, PanePlace { cwd, repo });
+    }
+    out
+}
+
 /// Where our server lives on a remote with home `home`, and the check the isolation
 /// rule makes of it: under an `arteffect` directory, named `arteffect-session-*`, and
 /// nowhere near tty7's `.local/share/tty7`, `.config/tty7` or `tty7-server-*`.
@@ -137,6 +191,51 @@ pub fn check_remote_paths(home: &str) -> Result<asset::RemotePaths, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A host whose daemon still lists a pane in its old folder (no shell integration), while
+    /// /proc already has the new one: the fresh folder wins, and its repo is asked every time,
+    /// so one that becomes a repo (`git init`) is seen on the next poll, not a minute later.
+    #[test]
+    fn a_pane_is_placed_where_its_shell_is_now() {
+        use std::cell::RefCell;
+        use tty7_core::client::{ControlRequest, ReplyOk};
+        use tty7_core::daemon::protocol::{PaneProcs, ProcEntry};
+        let proc_cwd = RefCell::new("/home/me/projects/chat".to_string());
+        let repo_dirs: RefCell<Vec<String>> = RefCell::new(vec![]);
+        let asked = RefCell::new(Vec::new());
+        let mut ask = |r: ControlRequest| -> std::io::Result<ReplyOk> {
+            asked.borrow_mut().push(format!("{r:?}"));
+            Ok(match r {
+                ControlRequest::PaneProcs { pane_id: 1 } => ReplyOk::PaneProcs(PaneProcs {
+                    procs: vec![
+                        ProcEntry { pid: 10, name: "fish".into(), depth: 0, foreground: false, rss: None, cpu_ns: None, started: None },
+                        ProcEntry { pid: 11, name: "vim".into(), depth: 1, foreground: true, rss: None, cpu_ns: None, started: None },
+                    ],
+                    ..Default::default()
+                }),
+                ControlRequest::PaneProcs { .. } => ReplyOk::PaneProcs(PaneProcs::default()),
+                ControlRequest::Canonicalize { path } if path == "/proc/11/cwd" => ReplyOk::Path(proc_cwd.borrow().clone()),
+                ControlRequest::Canonicalize { .. } => return Err(std::io::Error::other("no /proc")),
+                ControlRequest::RepoRoot { path } => ReplyOk::OptPath(repo_dirs.borrow().iter().find(|d| path.starts_with(d.as_str())).cloned()),
+                other => panic!("unexpected {other:?}"),
+            })
+        };
+        let listed = vec![(1, Some(PathBuf::from("/home/me"))), (2, Some(PathBuf::from("/srv/x"))), (3, None)];
+        let p = pane_places(&mut ask, &listed);
+        assert_eq!(p[&1], PanePlace { cwd: Some("/home/me/projects/chat".into()), repo: Some(None) }, "the fresh folder, not the listed one");
+        assert_eq!(p[&2], PanePlace { cwd: Some("/srv/x".into()), repo: Some(None) }, "no /proc: the listed folder");
+        assert_eq!(p[&3], PanePlace { cwd: None, repo: Some(None) });
+        // `git init` there: the next poll sees it.
+        repo_dirs.borrow_mut().push("/home/me/projects/chat".into());
+        let p = pane_places(&mut ask, &listed);
+        assert_eq!(p[&1].repo, Some(Some("/home/me/projects/chat".into())));
+        // A folder shared by two panes is asked about once per poll.
+        asked.borrow_mut().clear();
+        let both = vec![(1, None), (4, Some(PathBuf::from("/home/me/projects/chat")))];
+        let p = pane_places(&mut ask, &both);
+        assert_eq!(p[&4].repo, Some(Some("/home/me/projects/chat".into())));
+        assert_eq!(asked.borrow().iter().filter(|a| a.starts_with("RepoRoot")).count(), 1, "{:?}", asked.borrow());
+    }
 
     #[test]
     fn remote_paths_are_ours_and_never_tty7s() {
