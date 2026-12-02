@@ -836,7 +836,18 @@ mod tests {
         let shell = real_sh.map(|b| {
             std::fs::copy(b, &shell_bin).unwrap();
             std::fs::write(home.join(".bashrc"), format!("PATH={}:$PATH\n", custom.join("bin").display())).unwrap();
-            std::process::Command::new(&shell_bin).args(["-c", "sleep 30; :"]).env_clear().env("HOME", &home).spawn().unwrap()
+            // A file just written can be "busy" for a moment while another test thread forks
+            // (it inherits the write handle until its exec): try again briefly.
+            let mut tries = 0;
+            loop {
+                match std::process::Command::new(&shell_bin).args(["-c", "sleep 30; :"]).env_clear().env("HOME", &home).spawn() {
+                    Err(e) if e.kind() == std::io::ErrorKind::ExecutableFileBusy && tries < 50 => {
+                        tries += 1;
+                        std::thread::sleep(std::time::Duration::from_millis(20));
+                    }
+                    r => break r.unwrap(),
+                }
+            }
         });
         let pid = shell.as_ref().map(|c| c.id().to_string()).unwrap_or_default();
         let out = format!("{}/probe.tsv", vdir(&h));
