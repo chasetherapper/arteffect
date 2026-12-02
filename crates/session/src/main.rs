@@ -18,6 +18,19 @@ USAGE:
     arteffect-session hook <agent> <event>           agent status hook: reports to this
                                                      daemon from its own panes only
 
+  Remote workspaces (the same binary is the server on an SSH host):
+    arteffect-session hosts                          the hosts in ~/.ssh/config
+    arteffect-session remote <host> [--yes] status   connect (installing this build there
+                                                     after asking, or with --yes) and list
+                                                     the remote panes
+    arteffect-session remote <host> [--yes] agents   each remote pane's agent status
+    arteffect-session remote <host> [--yes] run <command>
+                                                     run a command in a new remote pane and
+                                                     print what it shows (then close it)
+    arteffect-session --stdio [--pane|--bridge|--serve]
+                                                     a routed link's remote end (over ssh)
+    arteffect-session --protocol                     the dialect this build speaks, as JSON
+
 The directory defaults to $ARTEFFECT_SESSION_DIR, else the platform data dir
 (~/.local/share/arteffect/session on Linux). It is never tty7's.
 ";
@@ -59,6 +72,11 @@ fn main() -> ExitCode {
         return ExitCode::SUCCESS;
     }
 
+    if args.iter().any(|a| a == tty7_core::daemon::install::PROTOCOL_FLAG) {
+        println!("{}", tty7_core::daemon::install::RemoteProtocol::of_this_build().to_line());
+        return ExitCode::SUCCESS;
+    }
+
     // Before isolate(), which scrubs the TTY7* variables the hook reads.
     if args[0] == "hook" {
         if let (Some(agent), Some(event)) = (args.get(1), args.get(2)) {
@@ -67,7 +85,7 @@ fn main() -> ExitCode {
         return ExitCode::SUCCESS;
     }
 
-    let dir = match arteffect_session::isolate(flag_value(&args, "--config-dir").map(PathBuf::from)) {
+    let dir = match arteffect_session::isolate(arteffect_session::flag_value(&args, "--config-dir").map(PathBuf::from)) {
         Ok(d) => d,
         Err(e) => {
             eprintln!("arteffect-session: {e:#}");
@@ -75,9 +93,22 @@ fn main() -> ExitCode {
         }
     };
 
+    if args.iter().any(|a| a == "--stdio") {
+        tty7_core::core::logfile::install("server");
+        return match arteffect_session::stdio::run(&args) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(e) => {
+                eprintln!("arteffect-session: stdio session ended with error: {e}");
+                ExitCode::FAILURE
+            }
+        };
+    }
+
     if args.iter().any(|a| a == "--daemon") {
         tty7_core::core::crash::install("server");
         tty7_core::core::logfile::install("server");
+        // Remote installs run inside this daemon (the router's SSH routes).
+        arteffect_session::remote::install_server_source();
         return match tty7_core::daemon::server::run_daemon() {
             Ok(()) => ExitCode::SUCCESS,
             Err(e) => {
@@ -100,7 +131,14 @@ fn main() -> ExitCode {
                 ExitCode::FAILURE
             }
         },
-        "stop" => {
+        "hosts" => {
+            for (alias, spec) in arteffect_session::ssh_spec::config_hosts() {
+                println!("  {alias}  {}@{}:{}", spec.user, spec.host, spec.port);
+            }
+            ExitCode::SUCCESS
+        }
+        "remote" => remote_cmd(&args[1..]),
+        "stop" | "--stop" => {
             tty7_core::daemon::spawn::stop();
             ExitCode::SUCCESS
         }
@@ -141,21 +179,141 @@ fn main() -> ExitCode {
     }
 }
 
+/// Install consent on the terminal (D58): shows what goes where, with its sha256.
+struct TtyConfirm {
+    yes: bool,
+}
+
+impl tty7_core::daemon::install::InstallConfirm for TtyConfirm {
+    fn confirm(&self, r: &tty7_core::daemon::install::InstallRequest) -> tty7_core::daemon::install::InstallDecision {
+        use tty7_core::daemon::install::InstallDecision;
+        eprintln!(
+            "Install arteffect's session server on {}?\n  to      {}\n  from    {}\n  size    {} bytes\n  sha256  {}",
+            r.host, r.remote_path, r.source_url, r.size_bytes, r.sha256
+        );
+        if self.yes {
+            eprintln!("  (--yes: approved)");
+            return InstallDecision::Approve;
+        }
+        eprint!("Install? [y/N] ");
+        let mut line = String::new();
+        let _ = std::io::stdin().read_line(&mut line);
+        if line.trim().eq_ignore_ascii_case("y") { InstallDecision::Approve } else { InstallDecision::Decline }
+    }
+}
+
+struct StderrProgress;
+impl tty7_core::daemon::install::InstallProgress for StderrProgress {
+    fn report(&self, host: &str, phase: tty7_core::daemon::install::InstallPhase) {
+        use tty7_core::daemon::install::InstallPhase;
+        match phase {
+            InstallPhase::Uploading { done, total } if done == total => eprintln!("  {host}: uploaded {total} bytes"),
+            InstallPhase::Restarting => eprintln!("  {host}: starting the server"),
+            _ => {}
+        }
+    }
+}
+
+fn remote_cmd(args: &[String]) -> ExitCode {
+    use tty7_core::client::{ControlClient, ControlHello, ControlRequest, DaemonMsg, PaneClient, ReplyOk, ShellSpec, WinSize};
+    use tty7_core::daemon::router::RouteTarget;
+    let Some(alias) = args.first() else {
+        eprint!("arteffect-session: remote needs a host\n\n{USAGE}");
+        return ExitCode::FAILURE;
+    };
+    let Some(spec) = arteffect_session::ssh_spec::spec_for_alias(alias) else {
+        eprintln!("arteffect-session: no Host {alias} in ~/.ssh/config");
+        return ExitCode::FAILURE;
+    };
+    let mut words: Vec<&String> = Vec::new();
+    let mut it = args[1..].iter();
+    while let Some(a) = it.next() {
+        match a.as_str() {
+            "--config-dir" => {
+                it.next();
+            }
+            a if a.starts_with("--") => {}
+            _ => words.push(a),
+        }
+    }
+    let yes = args.iter().any(|a| a == "--yes");
+    let Some(bin) = arteffect_session::session_bin().or_else(|| std::env::current_exe().ok()) else {
+        return ExitCode::FAILURE;
+    };
+    if let Err(e) = arteffect_session::ensure_daemon(&bin) {
+        eprintln!("arteffect-session: no local daemon: {e:#}");
+        return ExitCode::FAILURE;
+    }
+    tty7_core::daemon::install::set_install_confirm(std::sync::Arc::new(TtyConfirm { yes }));
+    tty7_core::daemon::install::set_install_progress(std::sync::Arc::new(StderrProgress));
+    let target = RouteTarget::Ssh(Box::new(spec));
+    let client = PaneClient::routed(target.clone());
+    let fail = |what: &str, e: &dyn std::fmt::Display| {
+        eprintln!("arteffect-session: {alias}: {what}: {e}");
+        ExitCode::FAILURE
+    };
+    match words.first().map(|w| w.as_str()).unwrap_or("status") {
+        "status" => match client.version().and_then(|v| Ok((v, client.list()?))) {
+            Ok((v, panes)) => {
+                println!("{alias}: daemon {} (protocol {}), {} pane(s)", v.build, v.protocol, panes.len());
+                for p in panes {
+                    println!("  pane {}  {}", p.pane_id, p.title);
+                }
+                ExitCode::SUCCESS
+            }
+            Err(e) => fail("connect", &e),
+        },
+        "agents" => {
+            let hello = ControlHello::host_rpc(tty7_core::daemon::protocol::process_instance(), "arteffect-session remote");
+            let reply = ControlClient::routed(target, &hello).and_then(|c| {
+                let r = c.request(ControlRequest::AgentStates);
+                c.close();
+                r
+            });
+            match reply {
+                Ok(ReplyOk::AgentStates(states)) => {
+                    for s in states {
+                        let agent = s.agent.map(|a| a.slug().to_string()).unwrap_or_else(|| "?".into());
+                        println!("  pane {}  {agent}  {:?}", s.pane_id, s.state.status);
+                    }
+                    ExitCode::SUCCESS
+                }
+                Ok(other) => fail("agents", &format!("{other:?}")),
+                Err(e) => fail("agents", &e),
+            }
+        }
+        "run" => {
+            let command = words[1..].iter().map(|w| w.as_str()).collect::<Vec<_>>().join(" ");
+            let shell = ShellSpec { program: "/bin/sh".into(), args: vec!["-c".into(), format!("{command}; echo; echo __arteffect_done__ $?")], args_are_tty7_defaults: false };
+            let size = WinSize { cols: 120, rows: 40, cell_w: 8, cell_h: 16 };
+            let mut s = match client.spawn(None, size, Some(shell), Some("arteffect-session remote".into()), None) {
+                Ok(s) => s,
+                Err(e) => return fail("spawn", &e),
+            };
+            let _ = s.set_recv_timeout(Some(std::time::Duration::from_millis(300)));
+            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+            let mut out = Vec::new();
+            while std::time::Instant::now() < deadline && !String::from_utf8_lossy(&out).contains("__arteffect_done__") {
+                match s.recv() {
+                    Ok(DaemonMsg::Output(b)) | Ok(DaemonMsg::Snapshot(b)) => out.extend_from_slice(&b),
+                    Ok(DaemonMsg::Exited { .. }) => break,
+                    Ok(_) => {}
+                    Err(e) if matches!(e.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut) => {}
+                    Err(e) => return fail("recv", &e),
+                }
+            }
+            print!("{}", String::from_utf8_lossy(&out));
+            let _ = s.kill();
+            ExitCode::SUCCESS
+        }
+        other => {
+            eprintln!("arteffect-session: unknown remote command {other:?}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
 fn tty7_version() -> &'static str {
     // tty7-core's CARGO_PKG_VERSION, as its own daemon reports it.
     "26.10.0"
-}
-
-fn flag_value(args: &[String], flag: &str) -> Option<String> {
-    let with_eq = format!("{flag}=");
-    let mut it = args.iter();
-    while let Some(arg) = it.next() {
-        if let Some(v) = arg.strip_prefix(&with_eq) {
-            return Some(v.to_string());
-        }
-        if arg == flag {
-            return it.next().cloned();
-        }
-    }
-    None
 }

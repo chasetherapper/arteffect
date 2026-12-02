@@ -12,8 +12,34 @@ Patches (keep this list small and current):
    serde, serde_json, smallvec, smol, lints) spelled out with upstream's values, so
    the crate builds inside arteffect's workspace. The russh [patch.crates-io] pin
    moved to arteffect's root Cargo.toml unchanged.
+2. Remote server is arteffect's (M5, D56/D57), so a host that also runs tty7 keeps tty7's
+   files and processes untouched:
+   - daemon/install/asset.rs: SERVER_NAME = "arteffect-session"; assets
+     arteffect-session-{linux,macos}-{x86_64,aarch64} (no -musl suffix), install dir
+     ~/.local/share/arteffect/bin (Windows AppData/Local/arteffect/bin), binary
+     arteffect-session-c{control}p{protocol}; dialect_from_path reads that name;
+     RELEASE_BASE points at arteffect's repo (never fetched).
+   - daemon/install/mod.rs: the running-server scan and the stop command match only
+     */arteffect-session-c[0-9]* daemons; first-install and moved-aside checks use
+     SERVER_NAME; set_server_source() supplies the bytes for SSH installs and restarts
+     (unset = MissingBundled; BundledOrRelease is no longer used there, so no release
+     download); quick-prove mark and log/error strings renamed.
+   - daemon/install/windows_host.rs: the running-server query matches arteffect-session-c%.
+   - daemon/remote_link.rs: remote_control_socket() always None, so a control link runs
+     `<arteffect-session> --stdio` over session exec instead of dialling a socket derived
+     from tty7's rules (~/.config/tty7/control.sock: tty7's live daemon). Upstream's body
+     kept as upstream_remote_control_socket for its tests. DEFAULT_REMOTE_SERVER_CMD renamed.
+   - daemon/ssh/sftp.rs: upload/download temp names .arteffect-upload-/.arteffect-download-.
+   - Tests in install/tests.rs, install/windows_tests.rs, install/wsl.rs, install/asset.rs
+     updated to the new names (`cargo test -p tty7-core --lib -- daemon::install
+     daemon::remote_link daemon::router daemon::ssh` passes).
 
 Also copied (outside this directory, header kept and marked modified):
+- crates/tty7-server/src/main.rs (run_stdio, bridge_panes, bridge) -> crates/session/src/stdio.rs:
+  `arteffect-session --stdio [--pane|--bridge|--serve]`, unix only.
+- src/core/ssh_config.rs -> crates/session/src/ssh_config.rs (tests left out).
+- src/ui/ssh_connect.rs (build_native_ssh_spec, the jump chain, field mappings) ->
+  crates/session/src/ssh_spec.rs, without the credential store.
 - crates/tty7-gateway/src/mirror.rs -> desktop/src/mirror.rs (the alacritty Term mirror
   that redraws a pane for xterm.js). Change: HISTORY 5000 -> 10000 to match the desktop
   page's scrollback; a listener collects the Term's answers to

@@ -1,3 +1,5 @@
+// Modified by arteffect contributors (see third_party/tty7/UPSTREAM): the running-server scan
+// matches arteffect-session, never tty7-server.
 //! The commands the installer sends to a remote Windows host.
 //!
 //! Windows OpenSSH runs an exec request through whatever `DefaultShell` the
@@ -180,7 +182,7 @@ pub(crate) fn running_exe_command() -> String {
     powershell(
         "running-exe",
         "$me = $env:USERNAME\n\
-         Get-CimInstance Win32_Process -Filter \"Name LIKE 'tty7-server-%'\" -ErrorAction SilentlyContinue |\n\
+         Get-CimInstance Win32_Process -Filter \"Name LIKE 'arteffect-session-c%'\" -ErrorAction SilentlyContinue |\n\
            Where-Object { $_.ExecutablePath -and $_.CommandLine -like '*--daemon*' } |\n\
            Where-Object { (Invoke-CimMethod -InputObject $_ -MethodName GetOwner -ErrorAction SilentlyContinue).User -eq $me } |\n\
            Select-Object -First 1 |\n\

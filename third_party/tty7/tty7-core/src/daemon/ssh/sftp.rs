@@ -1,3 +1,5 @@
+// Modified by arteffect contributors (see third_party/tty7/UPSTREAM): upload and download
+// temp names say arteffect, not tty7.
 use std::collections::HashMap;
 use std::future::Future;
 use std::path::{Component, Path, PathBuf};
@@ -61,7 +63,7 @@ pub fn upload_temp_name(remote: &str) -> String {
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_nanos() as u64)
         .unwrap_or(0);
-    format!("{remote}.tty7-upload-{:x}{:x}", nanos, n)
+    format!("{remote}.arteffect-upload-{:x}{:x}", nanos, n)
 }
 
 pub fn safe_local_name(name: &str) -> bool {
@@ -86,7 +88,7 @@ fn download_temp_path(lpath: &Path) -> PathBuf {
         .map(|d| d.as_nanos() as u64)
         .unwrap_or(0);
     let mut os = lpath.as_os_str().to_os_string();
-    os.push(format!(".tty7-download-{:x}{:x}", nanos, n));
+    os.push(format!(".arteffect-download-{:x}{:x}", nanos, n));
     PathBuf::from(os)
 }
 
@@ -1194,8 +1196,8 @@ mod tests {
     fn upload_temp_name_is_distinct_and_marked() {
         let a = upload_temp_name("/dir/file.txt");
         let b = upload_temp_name("/dir/file.txt");
-        assert!(a.starts_with("/dir/file.txt.tty7-upload-"));
-        assert!(b.starts_with("/dir/file.txt.tty7-upload-"));
+        assert!(a.starts_with("/dir/file.txt.arteffect-upload-"));
+        assert!(b.starts_with("/dir/file.txt.arteffect-upload-"));
         assert_ne!(a, b);
     }
 
@@ -1224,7 +1226,7 @@ mod tests {
             a.file_name()
                 .unwrap()
                 .to_string_lossy()
-                .starts_with("file.bin.tty7-download-")
+                .starts_with("file.bin.arteffect-download-")
         );
         assert_ne!(a, b);
     }

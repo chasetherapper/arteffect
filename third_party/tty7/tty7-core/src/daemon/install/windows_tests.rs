@@ -1,3 +1,5 @@
+// Modified by arteffect contributors (see third_party/tty7/UPSTREAM): test expectations
+// follow the arteffect-session names and paths.
 //! The installer against a fake Windows OpenSSH host.
 //!
 //! The fake answers the way such a host does where it matters: `uname` is not
@@ -21,8 +23,8 @@ const VERSION: &str = "26.9.9";
 const CONTROL: u32 = 3;
 const PROTOCOL: u32 = 4;
 const HOME: &str = "/C:/Users/me";
-const BIN_DIR: &str = "/C:/Users/me/AppData/Local/tty7/bin";
-const BINARY: &str = "/C:/Users/me/AppData/Local/tty7/bin/tty7-server-c3p4.exe";
+const BIN_DIR: &str = "/C:/Users/me/AppData/Local/arteffect/bin";
+const BINARY: &str = "/C:/Users/me/AppData/Local/arteffect/bin/arteffect-session-c3p4.exe";
 const SERVER_BYTES: &[u8] = b"MZ\x90\x00...a tty7-server.exe, pretend it is 8 MB";
 
 fn ours() -> RemoteProtocol {
@@ -406,7 +408,7 @@ fn a_fresh_windows_host_gets_the_windows_server_in_local_app_data() {
     assert_eq!(asked[0].remote_path, BINARY);
     assert_eq!(asked[0].asset, ASSET_WINDOWS_X86_64);
     assert!(
-        release.fetched.lock().unwrap()[1].ends_with("/v26.9.9/tty7-server-windows-x86_64.exe"),
+        release.fetched.lock().unwrap()[1].ends_with("/v26.9.9/arteffect-session-windows-x86_64.exe"),
         "{:?}",
         release.fetched.lock().unwrap()
     );
@@ -421,7 +423,7 @@ fn a_fresh_windows_host_gets_the_windows_server_in_local_app_data() {
     for dir in [
         "/C:/Users/me/AppData",
         "/C:/Users/me/AppData/Local",
-        "/C:/Users/me/AppData/Local/tty7",
+        "/C:/Users/me/AppData/Local/arteffect",
         BIN_DIR,
     ] {
         assert!(steps.contains(&Step::Mkdir(dir.into())), "{dir}: {steps:?}");
@@ -434,7 +436,7 @@ fn a_fresh_windows_host_gets_the_windows_server_in_local_app_data() {
         })
         .expect("an upload");
     assert!(
-        temp.starts_with(&format!("{BIN_DIR}/.tty7-server-c3p4.")) && temp.ends_with(".tmp.exe"),
+        temp.starts_with(&format!("{BIN_DIR}/.arteffect-session-c3p4.")) && temp.ends_with(".tmp.exe"),
         "{temp}"
     );
     assert!(steps.contains(&Step::Rename {
@@ -571,7 +573,7 @@ fn an_update_moves_the_running_image_aside_and_the_next_one_sweeps_it() {
         })
         .expect("the running image was moved aside");
     assert!(
-        aside.starts_with(&format!("{BIN_DIR}/.tty7-server-c3p4.exe.")) && aside.ends_with(".old"),
+        aside.starts_with(&format!("{BIN_DIR}/.arteffect-session-c3p4.exe.")) && aside.ends_with(".old"),
         "{aside}"
     );
     assert!(host.has(BINARY), "the new server took the name");
@@ -622,7 +624,7 @@ fn a_restart_on_windows_asks_the_server_to_stop_instead_of_signalling_it() {
 
 #[test]
 fn another_builds_daemon_is_reported_in_the_installers_spelling() {
-    let other = "/C:/Users/me/AppData/Local/tty7/bin/tty7-server-c2p4.exe";
+    let other = "/C:/Users/me/AppData/Local/arteffect/bin/arteffect-session-c2p4.exe";
     let host = FakeWindows::new("AMD64")
         .installed(BINARY, ours())
         .serving(other);
@@ -651,11 +653,11 @@ fn another_builds_daemon_is_reported_in_the_installers_spelling() {
 fn the_link_command_is_phrased_for_the_hosts_shell() {
     assert_eq!(
         server_stdio_command(BINARY),
-        r#""C:\Users\me\AppData\Local\tty7\bin\tty7-server-c3p4.exe" --stdio"#
+        r#""C:\Users\me\AppData\Local\arteffect\bin\arteffect-session-c3p4.exe" --stdio"#
     );
     assert_eq!(
-        server_stdio_command("/home/me/.local/share/tty7/bin/tty7-server-c3p4"),
-        "'/home/me/.local/share/tty7/bin/tty7-server-c3p4' --stdio",
+        server_stdio_command("/home/me/.local/share/arteffect/bin/arteffect-session-c3p4"),
+        "'/home/me/.local/share/arteffect/bin/arteffect-session-c3p4' --stdio",
         "the unix command is unchanged"
     );
 }

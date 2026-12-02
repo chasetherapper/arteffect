@@ -1,3 +1,5 @@
+// Modified by arteffect contributors (see third_party/tty7/UPSTREAM): test expectations
+// follow the arteffect-session names and paths.
 use std::io;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
@@ -1255,7 +1257,7 @@ mod tests {
             .load("26.7.5", super::super::asset::ASSET_LINUX_X86_64)
             .expect_err("nothing bundled yet");
         let msg = err.to_string();
-        assert!(msg.contains("tty7-server-linux-x86_64-musl"), "{msg}");
+        assert!(msg.contains("arteffect-session-linux-x86_64"), "{msg}");
         assert!(msg.contains(&tmp.display().to_string()), "{msg}");
         assert!(matches!(err, InstallError::MissingBundled { .. }));
 
@@ -1460,7 +1462,7 @@ mod tests {
         assert_eq!(
             report.paths.binary,
             format!(
-                "/home/me/.local/share/tty7/bin/tty7-server-c{}p{}",
+                "/home/me/.local/share/arteffect/bin/arteffect-session-c{}p{}",
                 dialect.control, dialect.protocol
             ),
             "the name follows the dialect, not the `--with_version` release"
@@ -1612,7 +1614,7 @@ mod tests {
             .run()
             .expect_err("no aarch64 binary bundled");
         let msg = err.to_string();
-        assert!(msg.contains("linux-aarch64-musl"), "{msg}");
+        assert!(msg.contains("linux-aarch64"), "{msg}");
 
         std::fs::write(
             dir.join(super::super::asset::ASSET_LINUX_AARCH64),

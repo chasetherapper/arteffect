@@ -1,3 +1,5 @@
+// Modified by arteffect contributors (see third_party/tty7/UPSTREAM): test expectations
+// follow the arteffect-session names and paths.
 use std::collections::HashMap;
 use std::sync::Mutex;
 use std::time::Duration;
@@ -9,9 +11,9 @@ const VERSION: &str = "26.7.5";
 const CONTROL: u32 = 3;
 const PROTOCOL: u32 = 4;
 const HOME: &str = "/home/me";
-const BIN_DIR: &str = "/home/me/.local/share/tty7/bin";
-const BINARY: &str = "/home/me/.local/share/tty7/bin/tty7-server-c3p4";
-const TEMP_BASE: &str = "/home/me/.local/share/tty7/bin/.tty7-server-c3p4.tmp";
+const BIN_DIR: &str = "/home/me/.local/share/arteffect/bin";
+const BINARY: &str = "/home/me/.local/share/arteffect/bin/arteffect-session-c3p4";
+const TEMP_BASE: &str = "/home/me/.local/share/arteffect/bin/.arteffect-session-c3p4.tmp";
 
 fn temp() -> String {
     unique_temp(TEMP_BASE)
@@ -144,7 +146,7 @@ impl FakeRemote {
     }
 
     fn with_legacy_install(self, version: &str) -> (Self, String) {
-        let path = format!("{BIN_DIR}/tty7-server-{version}");
+        let path = format!("{BIN_DIR}/arteffect-session-{version}");
         self.preinstall(&path, 0o755);
         (self, path)
     }
@@ -548,9 +550,9 @@ fn first_install_runs_all_six_steps() {
     assert_eq!(
         release.fetched(),
         vec![
-            format!("https://github.com/l0ng-ai/tty7/releases/download/v{VERSION}/checksums.txt"),
+            format!("https://github.com/chasetherapper/arteffect/releases/download/v{VERSION}/checksums.txt"),
             format!(
-                "https://github.com/l0ng-ai/tty7/releases/download/v{VERSION}/{ASSET_LINUX_X86_64}"
+                "https://github.com/chasetherapper/arteffect/releases/download/v{VERSION}/{ASSET_LINUX_X86_64}"
             ),
         ]
     );
@@ -624,7 +626,7 @@ fn the_install_directory_is_created_in_order_and_locked_down() {
         vec![
             "/home/me/.local",
             "/home/me/.local/share",
-            "/home/me/.local/share/tty7",
+            "/home/me/.local/share/arteffect",
             BIN_DIR,
         ]
     );
@@ -1108,7 +1110,7 @@ fn an_unidentifiable_running_daemon_is_not_a_mismatch() {
 fn restart_replaces_the_running_daemon() {
     let remote = FakeRemote::new()
         .with_previous_install()
-        .serving(&format!("{BIN_DIR}/tty7-server-26.7.4"));
+        .serving(&format!("{BIN_DIR}/arteffect-session-26.7.4"));
     remote.preinstall(BINARY, 0o755);
     let release = FakeRelease::new();
     let user = FakeUser::declining();
@@ -1133,7 +1135,7 @@ fn a_restart_with_nothing_to_start_leaves_the_running_daemon_alone() {
     // dialect is up and serving, and the binary this build launches has never
     // been installed. Killing first would have ended every session there —
     // including other clients' — and then found nothing to run.
-    let old = format!("{BIN_DIR}/tty7-server-c2p3");
+    let old = format!("{BIN_DIR}/arteffect-session-c2p3");
     let remote = FakeRemote::new().serving(&old);
     remote.preinstall(&old, 0o755);
     let release = FakeRelease::new();
@@ -1170,7 +1172,7 @@ fn replacing_installs_the_matching_server_and_then_restarts_into_it() {
     // The same machine, taken through the action that is actually meant for
     // it. This is the guard's other half: `replace` may kill, because by then
     // there is something to launch.
-    let old = format!("{BIN_DIR}/tty7-server-c2p3");
+    let old = format!("{BIN_DIR}/arteffect-session-c2p3");
     let remote = FakeRemote::new().serving(&old);
     remote.preinstall(&old, 0o755);
     let release = FakeRelease::new();
@@ -1315,7 +1317,7 @@ fn a_forced_upload_that_speaks_the_wrong_dialect_leaves_the_running_server_alone
 
 #[test]
 fn the_launch_command_detaches_and_closes_every_stream() {
-    let binary = "/home/me/.local/share/tty7/bin/tty7-server-26.7.5";
+    let binary = "/home/me/.local/share/arteffect/bin/arteffect-session-26.7.5";
     let cmd = launch_command(binary, &StartupLog::for_binary(binary));
     assert!(cmd.contains("setsid"), "{cmd}");
     assert!(
@@ -1343,7 +1345,7 @@ fn scoped_umask(binary: &str) -> String {
 /// start could ever report.
 #[test]
 fn the_launch_command_keeps_what_the_daemon_says_and_how_it_ends() {
-    let binary = "/home/me/.local/share/tty7/bin/tty7-server-26.7.5";
+    let binary = "/home/me/.local/share/arteffect/bin/arteffect-session-26.7.5";
     let cmd = launch_command(binary, &StartupLog::for_binary(binary));
     assert!(
         !cmd.contains("> /dev/null 2>&1"),
@@ -1492,11 +1494,11 @@ fn every_posix_script_reaches_sh_from_any_login_shell() {
 
 #[test]
 fn the_launch_command_quotes_its_binary() {
-    let binary = "/home/me/a b/tty7-server-1.0.0";
+    let binary = "/home/me/a b/arteffect-session-1.0.0";
     let cmd = launch_command(binary, &StartupLog::for_binary(binary));
-    assert!(cmd.contains("'/home/me/a b/tty7-server-1.0.0'"), "{cmd}");
+    assert!(cmd.contains("'/home/me/a b/arteffect-session-1.0.0'"), "{cmd}");
     assert!(
-        cmd.contains("'/home/me/a b/tty7-server-1.0.0.startup.log'"),
+        cmd.contains("'/home/me/a b/arteffect-session-1.0.0.startup.log'"),
         "and so are the paths derived from it: {cmd}"
     );
 }
@@ -1505,7 +1507,7 @@ fn the_launch_command_quotes_its_binary() {
 fn the_running_exe_probe_cannot_fail_the_command() {
     assert!(RUNNING_EXE_COMMAND.trim_end().ends_with("true"));
     assert!(TERMINATE_RUNNING_COMMAND.trim_end().ends_with("true"));
-    assert!(TERMINATE_RUNNING_COMMAND.contains("*/tty7-server-*"));
+    assert!(TERMINATE_RUNNING_COMMAND.contains("*/arteffect-session-c[0-9]*"));
 }
 
 /// Both commands have to work on a machine with no `/proc`, which is every Mac
@@ -1647,18 +1649,18 @@ fn the_ps_arm_is_a_ps_this_machine_accepts() {
 #[cfg(unix)]
 const FAKE_BRIDGE: (&str, &str, &[&str]) = (
     "1234567",
-    "/home/me/my files/tty7-server-c4p5",
+    "/home/me/my files/arteffect-session-c4p5",
     &["--stdio", "--pane"],
 );
 #[cfg(unix)]
 const FAKE_DAEMON: (&str, &str, &[&str]) = (
     "345678",
-    "/home/me/my files/tty7-server-c3p4",
+    "/home/me/my files/arteffect-session-c3p4",
     &["--daemon"],
 );
 #[cfg(unix)]
 const FAKE_OLD_DAEMON: (&str, &str, &[&str]) =
-    ("99", "/home/me/my files/tty7-server-c2p3", &["--daemon"]);
+    ("99", "/home/me/my files/arteffect-session-c2p3", &["--daemon"]);
 
 /// Runs `cmd` in every shell this machine has, against a stand-in process
 /// table, and returns, per shell, what it printed and what it asked `kill` to
@@ -1691,7 +1693,7 @@ fn run_against_fake_processes(cmd: &str, with_proc: bool) -> Vec<(String, String
     let sh = proc_dir.join("1");
     std::fs::create_dir(&sh).unwrap();
     std::os::unix::fs::symlink("/bin/sh", sh.join("exe")).unwrap();
-    std::fs::write(sh.join("cmdline"), b"sh\0-c\0tty7-server-c3p4 --daemon\0").unwrap();
+    std::fs::write(sh.join("cmdline"), b"sh\0-c\0arteffect-session-c3p4 --daemon\0").unwrap();
     std::fs::create_dir(proc_dir.join("2")).unwrap();
 
     let proc_root = if with_proc {
@@ -1718,7 +1720,7 @@ fn run_against_fake_processes(cmd: &str, with_proc: bool) -> Vec<(String, String
         std::fs::write(args_dir.join(pid), format!("{exe} {}\n", args.join(" "))).unwrap();
     }
     rows.push_str("1 /bin/sh\n");
-    std::fs::write(args_dir.join("1"), "/bin/sh -c tty7-server-c3p4 --daemon\n").unwrap();
+    std::fs::write(args_dir.join("1"), "/bin/sh -c arteffect-session-c3p4 --daemon\n").unwrap();
     std::fs::write(&listing, rows).unwrap();
 
     let kill_log = dir.path().join("kill.log");
@@ -1814,7 +1816,7 @@ fn a_stop_that_failed_is_named_in_the_timeout() {
     let remote = FakeRemote::new()
         .with_previous_install()
         .refusing_to_stop()
-        .serving(&format!("{BIN_DIR}/tty7-server-26.7.4"));
+        .serving(&format!("{BIN_DIR}/arteffect-session-26.7.4"));
     remote.preinstall(BINARY, 0o755);
     let release = FakeRelease::new();
     let user = FakeUser::declining();
@@ -2269,7 +2271,7 @@ fn ours() -> RemoteProtocol {
 }
 
 const OTHER_BUILD: &str = "26.7.9-nightly.20260801";
-const OTHER_EXE: &str = "/home/me/.local/share/tty7/bin/tty7-server-26.7.9-nightly.20260801";
+const OTHER_EXE: &str = "/home/me/.local/share/arteffect/bin/arteffect-session-26.7.9-nightly.20260801";
 
 #[test]
 fn a_compatible_running_server_is_reused_without_installing() {
@@ -2910,7 +2912,7 @@ fn quick_with(stdout: &str) -> Option<ProvedServer> {
     installer(&remote, &release, &user, "box").quick_verdict(stdout)
 }
 
-const QUICK_BINARY: &str = "/home/u/.local/share/tty7/bin/tty7-server-c3p4";
+const QUICK_BINARY: &str = "/home/u/.local/share/arteffect/bin/arteffect-session-c3p4";
 
 #[test]
 fn a_machine_already_serving_this_dialect_is_proved_in_one_round_trip() {
@@ -2919,7 +2921,7 @@ fn a_machine_already_serving_this_dialect_is_proved_in_one_round_trip() {
     assert_eq!(proved.binary, QUICK_BINARY);
     assert_eq!(proved.mismatch, None);
 
-    let other_build_same_dialect = "/opt/tty7/tty7-server-c3p4";
+    let other_build_same_dialect = "/opt/tty7/arteffect-session-c3p4";
     assert!(
         quick_with(&format!(
             "{QUICK_PROVE_MARK}{QUICK_BINARY}\n{other_build_same_dialect}"
@@ -2938,7 +2940,7 @@ fn anything_short_of_that_goes_through_the_whole_install() {
     assert!(quick_with("").is_none(), "not installed or not serving");
     assert!(
         quick_with(&format!(
-            "{QUICK_PROVE_MARK}{QUICK_BINARY}\n/x/tty7-server-c2p4"
+            "{QUICK_PROVE_MARK}{QUICK_BINARY}\n/x/arteffect-session-c2p4"
         ))
         .is_none(),
         "another dialect is running: the mismatch is run's to raise"
@@ -2973,7 +2975,7 @@ fn the_quick_probe_through_its_real_ops_falls_back_when_the_answer_is_not_there(
 fn the_quick_probe_script_names_a_server_that_answers() {
     use std::os::unix::fs::PermissionsExt as _;
     let home = tempfile::tempdir().unwrap();
-    let bin = home.path().join(".local/share/tty7/bin");
+    let bin = home.path().join(".local/share/arteffect/bin");
     std::fs::create_dir_all(&bin).unwrap();
     let server = bin.join(asset::binary_name(CONTROL, PROTOCOL));
     std::fs::write(&server, "#!/bin/sh\n[ \"$1 $2\" = \"--stdio --bridge\" ]\n").unwrap();

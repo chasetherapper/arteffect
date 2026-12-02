@@ -1,3 +1,6 @@
+// Modified by arteffect contributors (see third_party/tty7/UPSTREAM): the remote server is
+// arteffect-session under arteffect-named paths; the process scans match only it; SSH
+// installs take their bytes from `set_server_source`, never a release download.
 use std::io;
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
@@ -527,7 +530,7 @@ impl std::fmt::Display for InstallError {
             Self::Checksum(e) => write!(f, "{e}"),
             Self::MissingBundled { asset, searched } => write!(
                 f,
-                "this build of tty7 does not ship a Linux server binary, so it cannot \
+                "this build of arteffect does not ship a Linux server binary, so it cannot \
                  install one into a WSL distribution: `{asset}` was not found in {}",
                 if searched.is_empty() {
                     "any known location".to_string()
@@ -537,15 +540,15 @@ impl std::fmt::Display for InstallError {
             ),
             Self::Declined { host, path } => write!(
                 f,
-                "installing tty7-server at {path} on {host} was not confirmed; nothing was written"
+                "installing arteffect-session at {path} on {host} was not confirmed; nothing was written"
             ),
             Self::Write { path, reason } => {
                 write!(f, "could not write {path} on the remote machine: {reason}")
             }
-            Self::Launch { reason } => write!(f, "the remote tty7-server did not start: {reason}"),
+            Self::Launch { reason } => write!(f, "the remote arteffect-session did not start: {reason}"),
             Self::NoServerToRestart { host, path } => write!(
                 f,
-                "{host} has no tty7-server at {path} for this build to start, so nothing was \
+                "{host} has no arteffect-session at {path} for this build to start, so nothing was \
                  stopped; install the matching server there and it will be started as part of that"
             ),
             Self::DialectMismatch {
@@ -559,7 +562,7 @@ impl std::fmt::Display for InstallError {
                 };
                 write!(
                     f,
-                    "this build needs a tty7-server speaking control v{} and protocol v{}, \
+                    "this build needs an arteffect-session speaking control v{} and protocol v{}, \
                      but {origin} speaks {spoken}; nothing was installed. \
                      Point {} at a directory holding a matching server binary.",
                     wanted.control,
@@ -1075,7 +1078,7 @@ impl<'a> Installer<'a> {
             return;
         };
         for name in entries {
-            if name.starts_with(".tty7-server-") && name.ends_with(MOVED_ASIDE_SUFFIX) {
+            if name.starts_with(&format!(".{}-", asset::SERVER_NAME)) && name.ends_with(MOVED_ASIDE_SUFFIX) {
                 let _ = self.ops.remove_file(&format!("{}/{name}", paths.bin_dir));
             }
         }
@@ -1107,7 +1110,7 @@ impl<'a> Installer<'a> {
     /// a new one downloaded and written without ever being asked.
     fn is_first_install(&self, paths: &RemotePaths) -> bool {
         let a_server = |name: &String| {
-            name.starts_with("tty7-server-")
+            name.starts_with(&format!("{}-", asset::SERVER_NAME))
                 && !name.ends_with(STARTUP_LOG_SUFFIX)
                 && !name.ends_with(STARTUP_EXIT_SUFFIX)
         };
@@ -1347,16 +1350,16 @@ impl<'a> Installer<'a> {
 /// the loop at top level the trailing `true` never ran and every one of these
 /// was a silent no-op on every Mac. That is what left `restart_daemon` waiting
 /// out its ten seconds for a daemon nobody had asked to stop.
-const RUNNING_EXE_COMMAND: &str = r#"if [ -d /proc ]; then for p in /proc/[0-9]*; do e=$(readlink "$p/exe" 2>/dev/null) || continue; case "$e" in */tty7-server-*) tr '\000' '\n' 2>/dev/null <"$p/cmdline" | grep -qx -e --daemon || continue; printf '%s' "${e% (deleted)}"; break;; esac; done; else ps -xwwo pid=,comm= 2>/dev/null | while read -r pid e; do case "$e" in */tty7-server-*) case "$(ps -p "$pid" -wwo args= 2>/dev/null)" in "$e --daemon"|"$e --daemon "*) printf '%s' "$e"; break;; esac;; esac; done; fi; true"#;
+const RUNNING_EXE_COMMAND: &str = r#"if [ -d /proc ]; then for p in /proc/[0-9]*; do e=$(readlink "$p/exe" 2>/dev/null) || continue; case "$e" in */arteffect-session-c[0-9]*) tr '\000' '\n' 2>/dev/null <"$p/cmdline" | grep -qx -e --daemon || continue; printf '%s' "${e% (deleted)}"; break;; esac; done; else ps -xwwo pid=,comm= 2>/dev/null | while read -r pid e; do case "$e" in */arteffect-session-c[0-9]*) case "$(ps -p "$pid" -wwo args= 2>/dev/null)" in "$e --daemon"|"$e --daemon "*) printf '%s' "$e"; break;; esac;; esac; done; fi; true"#;
 
 /// Starts the line [`Installer::quick_prove`]'s script prints once the server
 /// answered, so nothing a login script prints can pass for it.
-const QUICK_PROVE_MARK: &str = "tty7-quick-prove ";
+const QUICK_PROVE_MARK: &str = "arteffect-quick-prove ";
 
 /// [`RUNNING_EXE_COMMAND`]'s twin, signalling instead of printing — and
 /// signalling *every* daemon it finds rather than stopping at the first, so
 /// that an older dialect's daemon left running beside ours is stopped too.
-const TERMINATE_RUNNING_COMMAND: &str = r#"if [ -d /proc ]; then for p in /proc/[0-9]*; do e=$(readlink "$p/exe" 2>/dev/null) || continue; case "$e" in */tty7-server-*) tr '\000' '\n' 2>/dev/null <"$p/cmdline" | grep -qx -e --daemon && kill -TERM "${p#/proc/}" 2>/dev/null;; esac; done; else ps -xwwo pid=,comm= 2>/dev/null | while read -r pid e; do case "$e" in */tty7-server-*) case "$(ps -p "$pid" -wwo args= 2>/dev/null)" in "$e --daemon"|"$e --daemon "*) kill -TERM "$pid" 2>/dev/null;; esac;; esac; done; fi; true"#;
+const TERMINATE_RUNNING_COMMAND: &str = r#"if [ -d /proc ]; then for p in /proc/[0-9]*; do e=$(readlink "$p/exe" 2>/dev/null) || continue; case "$e" in */arteffect-session-c[0-9]*) tr '\000' '\n' 2>/dev/null <"$p/cmdline" | grep -qx -e --daemon && kill -TERM "${p#/proc/}" 2>/dev/null;; esac; done; else ps -xwwo pid=,comm= 2>/dev/null | while read -r pid e; do case "$e" in */arteffect-session-c[0-9]*) case "$(ps -p "$pid" -wwo args= 2>/dev/null)" in "$e --daemon"|"$e --daemon "*) kill -TERM "$pid" 2>/dev/null;; esac;; esac; done; fi; true"#;
 
 /// The two files a launch writes beside the server binary. Named here because
 /// `is_first_install` reads the same directory and must not mistake one of
@@ -1699,19 +1702,18 @@ pub fn ensure_remote_server_labeled(conn: &Arc<SshConnection>, host: &str) -> io
     let mut slot = conn.proved_server();
     if let Some(known) = slot.as_ref() {
         log::debug!(
-            "remote {host}: tty7-server was already proved at {} on this connection",
+            "remote {host}: arteffect-session was already proved at {} on this connection",
             known.binary,
         );
     }
     proved_or_prove(&mut slot, || {
         let ops = ssh_ops::SshRemoteOps::new(conn.clone());
-        let fetch = default_fetcher();
         let confirm = install_confirm();
-        let source = BundledOrRelease::discover(fetch.as_ref());
-        let installer = Installer::with_source(&ops, &source, confirm.as_ref(), host);
+        let source = server_source();
+        let installer = Installer::with_source(&ops, source.as_ref(), confirm.as_ref(), host);
         if let Some(proved) = installer.quick_prove() {
             log::info!(
-                "remote {host}: tty7-server already serving at {}",
+                "remote {host}: arteffect-session already serving at {}",
                 proved.binary
             );
             return Ok(proved);
@@ -1720,9 +1722,9 @@ pub fn ensure_remote_server_labeled(conn: &Arc<SshConnection>, host: &str) -> io
         log::info!(
             "remote {host}: {} at {} ({}{})",
             if report.installed {
-                "installed tty7-server"
+                "installed arteffect-session"
             } else {
-                "tty7-server already present"
+                "arteffect-session already present"
             },
             report.paths.binary,
             if report.launched {
@@ -1788,10 +1790,10 @@ fn while_changing_the_server(
 pub fn restart_remote_daemon(conn: &Arc<SshConnection>) -> io::Result<()> {
     let host = connection_label(conn);
     let ops = ssh_ops::SshRemoteOps::new(conn.clone());
-    let fetch = default_fetcher();
     let confirm = install_confirm();
+    let source = server_source();
     while_changing_the_server(conn, || {
-        Installer::new(&ops, fetch.as_ref(), confirm.as_ref(), host).restart_daemon()?;
+        Installer::with_source(&ops, source.as_ref(), confirm.as_ref(), host).restart_daemon()?;
         Ok(())
     })
 }
@@ -1809,11 +1811,10 @@ pub fn update_remote_server(conn: &Arc<SshConnection>) -> io::Result<()> {
 fn put_server_on_remote(conn: &Arc<SshConnection>, force: bool) -> io::Result<()> {
     let host = connection_label(conn);
     let ops = ssh_ops::SshRemoteOps::new(conn.clone());
-    let fetch = default_fetcher();
     let confirm = install_confirm();
-    let source = BundledOrRelease::discover(fetch.as_ref());
+    let source = server_source();
     while_changing_the_server(conn, || {
-        let installer = Installer::with_source(&ops, &source, confirm.as_ref(), host);
+        let installer = Installer::with_source(&ops, source.as_ref(), confirm.as_ref(), host);
         if force {
             installer.replace_forced()?;
         } else {
@@ -1823,7 +1824,35 @@ fn put_server_on_remote(conn: &Arc<SshConnection>, force: bool) -> io::Result<()
     })
 }
 
+/// Where an SSH install gets the server's bytes (arteffect: the daemon hands in its own
+/// source at start, see `arteffect_session::remote`). Unset, an install fails with
+/// `MissingBundled`: nothing on the SSH path ever falls back to a release download.
+static SERVER_SOURCE: OnceLock<Mutex<Option<Arc<dyn ServerBinarySource>>>> = OnceLock::new();
+
+pub fn set_server_source(source: Arc<dyn ServerBinarySource>) {
+    if let Ok(mut slot) = SERVER_SOURCE.get_or_init(|| Mutex::new(None)).lock() {
+        *slot = Some(source);
+    }
+}
+
+fn server_source() -> Arc<dyn ServerBinarySource> {
+    struct NoSource;
+    impl ServerBinarySource for NoSource {
+        fn load(&self, _version: &str, asset: &'static str) -> Result<LoadedBinary, InstallError> {
+            Err(InstallError::MissingBundled {
+                asset,
+                searched: vec!["(no server source was configured in this process)".to_string()],
+            })
+        }
+    }
+    SERVER_SOURCE
+        .get()
+        .and_then(|slot| slot.lock().ok().and_then(|s| s.clone()))
+        .unwrap_or_else(|| Arc::new(NoSource))
+}
+
 #[cfg(feature = "remote-install")]
+#[allow(dead_code)]
 fn default_fetcher() -> Arc<dyn AssetFetcher> {
     // Re-read rather than cache: the GUI writes `config.json` whenever the
     // proxy setting changes, and installs are rare enough for a file read.
@@ -1832,6 +1861,7 @@ fn default_fetcher() -> Arc<dyn AssetFetcher> {
 }
 
 #[cfg(not(feature = "remote-install"))]
+#[allow(dead_code)]
 fn default_fetcher() -> Arc<dyn AssetFetcher> {
     struct NoFetcher;
     impl AssetFetcher for NoFetcher {

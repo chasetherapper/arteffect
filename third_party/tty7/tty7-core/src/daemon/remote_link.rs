@@ -1,3 +1,5 @@
+// Modified by arteffect contributors (see third_party/tty7/UPSTREAM): a control link never
+// dials a socket computed from tty7's rules (remote_control_socket is always None).
 use std::io;
 use std::pin::Pin;
 use std::process::Stdio;
@@ -110,7 +112,7 @@ fn spawn_stdio_owned(program: &str, args: &[String]) -> io::Result<ProcessStream
     Ok(ProcessStream::from_parts(child, stdin, stdout))
 }
 
-pub const DEFAULT_REMOTE_SERVER_CMD: &str = "tty7-server --stdio";
+pub const DEFAULT_REMOTE_SERVER_CMD: &str = "arteffect-session --stdio";
 
 const MAX_SOCKET_PATH_BYTES: usize = 100;
 
@@ -200,7 +202,16 @@ impl RemoteEnv {
     }
 }
 
-pub fn remote_control_socket(env: &RemoteEnv) -> Option<String> {
+/// Modified by arteffect contributors: always `None`, so a control link is always
+/// `<arteffect-session> --stdio` over session exec. Upstream computes tty7's socket here
+/// (`$TTY7_CONTROL_SOCK`, else `$TTY7_CONFIG_DIR` or `~/.config/tty7`), which on a host
+/// that also runs tty7 is tty7's live daemon; our server finds its own socket itself.
+pub fn remote_control_socket(_env: &RemoteEnv) -> Option<String> {
+    None
+}
+
+#[allow(dead_code)]
+fn upstream_remote_control_socket(env: &RemoteEnv) -> Option<String> {
     if let Some(explicit) = env.control_sock.as_deref().filter(|s| !s.is_empty()) {
         return Some(explicit.to_string());
     }
@@ -437,7 +448,7 @@ mod tests {
             ..RemoteEnv::default()
         };
         assert_eq!(
-            remote_control_socket(&explicit).as_deref(),
+            upstream_remote_control_socket(&explicit).as_deref(),
             Some("/tmp/mine.sock"),
             "an explicit $TTY7_CONTROL_SOCK outranks everything"
         );
@@ -452,7 +463,7 @@ mod tests {
             ..RemoteEnv::default()
         };
         assert_eq!(
-            remote_control_socket(&explicit_cfg).as_deref(),
+            upstream_remote_control_socket(&explicit_cfg).as_deref(),
             Some("/home/me/.config/tty7/control.sock"),
             "an explicit $TTY7_CONFIG_DIR names the directory"
         );
@@ -462,7 +473,7 @@ mod tests {
             ..RemoteEnv::default()
         };
         assert_eq!(
-            remote_control_socket(&trailing).as_deref(),
+            upstream_remote_control_socket(&trailing).as_deref(),
             Some("/home/me/.config/tty7/control.sock")
         );
 
@@ -471,12 +482,12 @@ mod tests {
             ..RemoteEnv::default()
         };
         assert_eq!(
-            remote_control_socket(&home_only).as_deref(),
+            upstream_remote_control_socket(&home_only).as_deref(),
             Some("/home/me/.config/tty7/control.sock"),
             "with no $TTY7_CONFIG_DIR the remote server uses $HOME/.config/tty7"
         );
 
-        assert_eq!(remote_control_socket(&RemoteEnv::default()), None);
+        assert_eq!(upstream_remote_control_socket(&RemoteEnv::default()), None);
     }
 
     #[test]
@@ -489,7 +500,7 @@ mod tests {
             home: Some("/home/me".into()),
             tmpdir: Some("/tmp".into()),
         };
-        let path = remote_control_socket(&env).expect("the temp dir is short enough");
+        let path = upstream_remote_control_socket(&env).expect("the temp dir is short enough");
         assert!(
             path.len() <= MAX_SOCKET_PATH_BYTES,
             "{path} ({} bytes) would be rejected by bind()",
@@ -507,6 +518,6 @@ mod tests {
             home: Some("/home/me".into()),
             tmpdir: Some(deep),
         };
-        assert_eq!(remote_control_socket(&hopeless), None);
+        assert_eq!(upstream_remote_control_socket(&hopeless), None);
     }
 }

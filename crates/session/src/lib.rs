@@ -13,6 +13,26 @@
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
+pub mod remote;
+pub mod ssh_config;
+pub mod ssh_spec;
+pub mod stdio;
+
+/// `--flag value` or `--flag=value` from a command line.
+pub fn flag_value(args: &[String], flag: &str) -> Option<String> {
+    let with_eq = format!("{flag}=");
+    let mut it = args.iter();
+    while let Some(arg) = it.next() {
+        if let Some(v) = arg.strip_prefix(&with_eq) {
+            return Some(v.to_string());
+        }
+        if arg == flag {
+            return it.next().cloned();
+        }
+    }
+    None
+}
+
 /// Overrides the session directory (tests, a second dev instance).
 pub const DIR_ENV: &str = "ARTEFFECT_SESSION_DIR";
 

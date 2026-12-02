@@ -1,0 +1,222 @@
+//! Remote workspaces without a remote (M5): tty7-core's installer and router driven against
+//! local stand-ins, so no test ever opens an SSH connection.
+//!
+//! - `install_goes_to_our_paths_only`: the installer's real `run()` with a `RemoteOps` that
+//!   runs every command locally under a scratch `$HOME`. It installs this build's
+//!   `arteffect-session`, launches it as the "remote" daemon, and proves it; every command
+//!   and path it used is checked for tty7's names (the remote half of `isolate()`, D56).
+//! - `a_pane_routes_through_the_stdio_server`: a pane spawned through the local daemon's
+//!   router (`RouteTarget::LocalStdio` running `arteffect-session --stdio --pane`) lands in
+//!   a second daemon, as it would on a remote host.
+
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
+
+use tty7_core::client::{DaemonMsg, PaneClient, ShellSpec, WinSize};
+use tty7_core::daemon::install::{
+    ExecOutput, InstallConfirm, InstallDecision, InstallRequest, Installer, RemoteOps, RemoteStat,
+};
+
+const BIN: &str = env!("CARGO_BIN_EXE_arteffect-session");
+
+/// A "remote" that is this machine with HOME set to a scratch dir and nothing else of the
+/// caller's environment.
+struct LocalOps {
+    home: PathBuf,
+    journal: Mutex<Vec<String>>,
+}
+
+impl LocalOps {
+    fn sh(&self, cmd: &str) -> Command {
+        self.journal.lock().unwrap().push(cmd.to_string());
+        let mut c = Command::new("sh");
+        c.arg("-c").arg(cmd).env_clear().env("HOME", &self.home).env("PATH", "/usr/bin:/bin");
+        c
+    }
+    fn note(&self, path: &str) {
+        self.journal.lock().unwrap().push(path.to_string());
+    }
+}
+
+impl RemoteOps for LocalOps {
+    fn home_dir(&self) -> Result<String, String> {
+        Ok(self.home.display().to_string())
+    }
+    fn run(&self, cmd: &str) -> Result<ExecOutput, String> {
+        let out = self.sh(cmd).stdin(Stdio::null()).output().map_err(|e| e.to_string())?;
+        Ok(ExecOutput {
+            status: out.status.code().map(|c| c as u32),
+            stdout: String::from_utf8_lossy(&out.stdout).into_owned(),
+            stderr: String::from_utf8_lossy(&out.stderr).into_owned(),
+        })
+    }
+    fn spawn_detached(&self, cmd: &str) -> Result<(), String> {
+        self.sh(cmd).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status().map(|_| ()).map_err(|e| e.to_string())
+    }
+    fn stat(&self, path: &str) -> Result<Option<RemoteStat>, String> {
+        self.note(path);
+        use std::os::unix::fs::PermissionsExt;
+        Ok(std::fs::metadata(path).ok().map(|m| RemoteStat { size: m.len(), mode: m.permissions().mode(), is_dir: m.is_dir() }))
+    }
+    fn mkdir(&self, path: &str) -> Result<(), String> {
+        self.note(path);
+        match std::fs::create_dir(path) {
+            Err(e) if e.kind() != std::io::ErrorKind::AlreadyExists => Err(e.to_string()),
+            _ => Ok(()),
+        }
+    }
+    fn chmod(&self, path: &str, mode: u32) -> Result<(), String> {
+        self.note(path);
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode)).map_err(|e| e.to_string())
+    }
+    fn put(&self, path: &str, bytes: &[u8]) -> Result<(), String> {
+        self.note(path);
+        std::fs::write(path, bytes).map_err(|e| e.to_string())
+    }
+    fn rename(&self, from: &str, to: &str) -> Result<(), String> {
+        self.note(from);
+        self.note(to);
+        std::fs::rename(from, to).map_err(|e| e.to_string())
+    }
+    fn remove_file(&self, path: &str) -> Result<(), String> {
+        self.note(path);
+        std::fs::remove_file(path).map_err(|e| e.to_string())
+    }
+    fn list_dir(&self, path: &str) -> Result<Option<Vec<String>>, String> {
+        self.note(path);
+        Ok(std::fs::read_dir(path).ok().map(|d| d.flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect()))
+    }
+}
+
+#[derive(Default)]
+struct Recorder(Mutex<Vec<InstallRequest>>);
+impl InstallConfirm for Recorder {
+    fn confirm(&self, r: &InstallRequest) -> InstallDecision {
+        self.0.lock().unwrap().push(r.clone());
+        InstallDecision::Approve
+    }
+}
+
+/// Stops the scratch "remote" daemon and removes the scratch home.
+struct Home(PathBuf);
+impl Drop for Home {
+    fn drop(&mut self) {
+        let _ = Command::new(BIN).arg("stop").env_clear().env("HOME", &self.0).env("PATH", "/usr/bin:/bin").status();
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+#[test]
+fn install_goes_to_our_paths_only() {
+    let home = std::env::temp_dir().join(format!("aer-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&home);
+    std::fs::create_dir_all(&home).unwrap();
+    let home = Home(home.canonicalize().unwrap());
+    let ops = LocalOps { home: home.0.clone(), journal: Mutex::new(Vec::new()) };
+    // This build's binary, as the daemon's own source would hand it over.
+    let source = arteffect_session::remote::ServerSource {
+        dirs: vec![],
+        own: Some((arteffect_session::remote::this_build_asset().unwrap(), PathBuf::from(BIN))),
+    };
+    let confirm = Recorder::default();
+    let report = Installer::with_source(&ops, &source, &confirm, "stand-in").run().expect("install and launch");
+
+    let expected = arteffect_session::remote::check_remote_paths(&home.0.display().to_string()).unwrap();
+    assert!(report.installed && report.confirmed && report.launched, "{report:?}");
+    assert_eq!(report.paths.binary, expected.binary);
+    let asked = confirm.0.lock().unwrap().clone();
+    assert_eq!(asked.len(), 1, "one consent prompt");
+    assert_eq!(asked[0].remote_path, expected.binary);
+    assert_eq!(asked[0].source_url, BIN);
+    let bytes = std::fs::read(BIN).unwrap();
+    assert_eq!(asked[0].size_bytes, bytes.len() as u64);
+    assert_eq!(std::fs::read(&expected.binary).unwrap(), bytes, "the uploaded file is this build");
+
+    // The daemon it launched answers on its own socket, in our dir on the "remote".
+    let probe = ops.run(&format!("'{}' --stdio --bridge </dev/null", expected.binary)).unwrap();
+    assert!(probe.success(), "{probe:?}");
+    assert!(home.0.join(".local/share/arteffect/session/.arteffect-session").is_file());
+
+    // Nothing it ran or touched names tty7, and it wrote only under .local/share/arteffect.
+    for entry in ops.journal.lock().unwrap().iter() {
+        assert!(!entry.contains("tty7"), "the installer used {entry:?}");
+    }
+    let mut written = Vec::new();
+    for e in walk(&home.0) {
+        written.push(e.strip_prefix(&home.0).unwrap().display().to_string());
+    }
+    assert!(written.iter().all(|p| p.starts_with(".local/share/arteffect") || p == ".local" || p == ".local/share"), "{written:?}");
+
+    // A second connect finds it serving in one round trip.
+    let again = Installer::with_source(&ops, &source, &confirm, "stand-in").quick_prove().expect("already serving");
+    assert_eq!(again.binary, expected.binary);
+    assert_eq!(confirm.0.lock().unwrap().len(), 1, "no second prompt");
+}
+
+fn walk(dir: &Path) -> Vec<PathBuf> {
+    let mut out = Vec::new();
+    for e in std::fs::read_dir(dir).unwrap().flatten() {
+        let p = e.path();
+        out.push(p.clone());
+        if p.is_dir() && !p.is_symlink() {
+            out.extend(walk(&p));
+        }
+    }
+    out
+}
+
+struct Daemons(Vec<PathBuf>);
+impl Drop for Daemons {
+    fn drop(&mut self) {
+        for d in &self.0 {
+            let _ = Command::new(BIN).arg("stop").arg("--config-dir").arg(d).status();
+            let _ = std::fs::remove_dir_all(d);
+        }
+    }
+}
+
+#[test]
+fn a_pane_routes_through_the_stdio_server() {
+    let base = std::env::temp_dir();
+    let local = base.join(format!("aeL-{}", std::process::id()));
+    let far = base.join(format!("aeF-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&local);
+    let _ = std::fs::remove_dir_all(&far);
+    let _daemons = Daemons(vec![local.clone(), far.clone()]);
+    arteffect_session::isolate(Some(local.clone())).unwrap();
+    arteffect_session::ensure_daemon(Path::new(BIN)).unwrap();
+
+    let target = tty7_core::daemon::router::RouteTarget::LocalStdio {
+        program: BIN.into(),
+        args: vec!["--stdio".into(), "--pane".into(), "--config-dir".into(), far.display().to_string()],
+    };
+    let routed = PaneClient::routed(target);
+    let v = routed.version().expect("the far daemon answers through the route");
+    assert_eq!(v.protocol, 6);
+
+    let size = WinSize { cols: 80, rows: 24, cell_w: 8, cell_h: 16 };
+    let shell = ShellSpec { program: "/bin/sh".into(), args: vec![], args_are_tty7_defaults: false };
+    let mut s = routed.spawn(None, size, Some(shell), Some("arteffect-test".into()), None).unwrap();
+    let pane = s.pane_id();
+    s.input(b"echo far-$((6*7)) $TTY7_CONFIG_DIR\n").unwrap();
+    s.set_recv_timeout(Some(Duration::from_millis(200))).unwrap();
+    let deadline = Instant::now() + Duration::from_secs(10);
+    let mut text = Vec::new();
+    while !String::from_utf8_lossy(&text).contains("far-42 /") {
+        assert!(Instant::now() < deadline, "no echo: {:?}", String::from_utf8_lossy(&text));
+        match s.recv() {
+            Ok(DaemonMsg::Output(b)) | Ok(DaemonMsg::Snapshot(b)) => text.extend_from_slice(&b),
+            Ok(_) => {}
+            Err(e) if matches!(e.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut) => {}
+            Err(e) => panic!("recv: {e}"),
+        }
+    }
+    // The pane's shell runs under the far daemon (its TTY7_CONFIG_DIR), not the local one.
+    assert!(String::from_utf8_lossy(&text).contains(&format!("far-42 {}", far.display())), "{:?}", String::from_utf8_lossy(&text));
+    assert!(routed.list().unwrap().iter().any(|p| p.pane_id == pane));
+    assert!(!PaneClient::local().list().unwrap().iter().any(|p| p.title == "arteffect-test"), "not in the local daemon");
+    s.kill().unwrap();
+}

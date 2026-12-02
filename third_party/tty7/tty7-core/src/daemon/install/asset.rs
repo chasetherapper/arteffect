@@ -1,32 +1,43 @@
 use std::fmt;
 
-pub const ASSET_LINUX_X86_64: &str = "tty7-server-linux-x86_64-musl";
-pub const ASSET_LINUX_AARCH64: &str = "tty7-server-linux-aarch64-musl";
+// Modified by arteffect contributors (see third_party/tty7/UPSTREAM): the server this
+// installs is arteffect's own `arteffect-session`, under arteffect-named paths, so a
+// remote that also runs tty7 keeps its `~/.local/share/tty7` and its `tty7-server-*`
+// untouched. Every name below derives from SERVER_NAME and INSTALL_DIR_COMPONENTS.
+
+/// The file-name stem of the remote server: assets, the installed binary
+/// (`arteffect-session-c{control}p{protocol}`) and the process scans all use it.
+pub const SERVER_NAME: &str = "arteffect-session";
+
+pub const ASSET_LINUX_X86_64: &str = "arteffect-session-linux-x86_64";
+pub const ASSET_LINUX_AARCH64: &str = "arteffect-session-linux-aarch64";
 
 /// The macOS servers carry no libc suffix because there is nothing to choose:
 /// they link the system libSystem every macOS has, which is as portable there
 /// as static musl is on Linux. Same flat, version-free shape as the others —
 /// the tag in the download URL carries the version.
-pub const ASSET_MACOS_X86_64: &str = "tty7-server-macos-x86_64";
-pub const ASSET_MACOS_AARCH64: &str = "tty7-server-macos-aarch64";
+pub const ASSET_MACOS_X86_64: &str = "arteffect-session-macos-x86_64";
+pub const ASSET_MACOS_AARCH64: &str = "arteffect-session-macos-aarch64";
 
 /// Windows servers keep the `.exe` suffix in the published name as well as on
 /// disk: it is what makes the file runnable over there, and a checksum line is
 /// looked up by exactly this name.
-pub const ASSET_WINDOWS_X86_64: &str = "tty7-server-windows-x86_64.exe";
-pub const ASSET_WINDOWS_AARCH64: &str = "tty7-server-windows-aarch64.exe";
+pub const ASSET_WINDOWS_X86_64: &str = "arteffect-session-windows-x86_64.exe";
+pub const ASSET_WINDOWS_AARCH64: &str = "arteffect-session-windows-aarch64.exe";
 
 pub const CHECKSUMS_ASSET: &str = "checksums.txt";
 
-pub const RELEASE_BASE: &str = "https://github.com/l0ng-ai/tty7/releases/download";
+/// Never fetched by arteffect: the `remote-install` feature that downloads is off, and
+/// the daemon installs from a source it is handed (`set_server_source`).
+pub const RELEASE_BASE: &str = "https://github.com/chasetherapper/arteffect/releases/download";
 
-pub const INSTALL_DIR_COMPONENTS: [&str; 4] = [".local", "share", "tty7", "bin"];
+pub const INSTALL_DIR_COMPONENTS: [&str; 4] = [".local", "share", "arteffect", "bin"];
 
-/// `%LOCALAPPDATA%\tty7\bin`, spelled from the profile directory SFTP reports
+/// `%LOCALAPPDATA%\arteffect\bin`, spelled from the profile directory SFTP reports
 /// as home rather than read from the environment: the installer only ever sees
 /// the far end through SFTP paths, and `%LOCALAPPDATA%` is this directory on
 /// every profile that has not been redirected by policy.
-pub const WINDOWS_INSTALL_DIR_COMPONENTS: [&str; 4] = ["AppData", "Local", "tty7", "bin"];
+pub const WINDOWS_INSTALL_DIR_COMPONENTS: [&str; 4] = ["AppData", "Local", "arteffect", "bin"];
 
 /// Which family of machine a remote workspace installs onto. It decides the
 /// install directory, the binary's file name, and — in `install` — the shell
@@ -91,17 +102,17 @@ impl fmt::Display for UnsupportedTarget {
         match self {
             Self::UnsupportedSystem { raw } => write!(
                 f,
-                "a remote tty7 workspace needs a Linux, macOS or Windows host; this machine \
+                "a remote workspace needs a Linux, macOS or Windows host; this machine \
                  reports `uname -sm` = {raw:?}"
             ),
             Self::UnknownWindowsMachine { raw } => write!(
                 f,
-                "no tty7-server is published for this Windows architecture \
+                "no arteffect-session is built for this Windows architecture \
                  (`PROCESSOR_ARCHITECTURE` = {raw:?}); supported: AMD64 and ARM64"
             ),
             Self::UnknownMachine { raw } => write!(
                 f,
-                "no tty7-server is published for this architecture (`uname -sm` = {raw:?}); \
+                "no arteffect-session is built for this architecture (`uname -sm` = {raw:?}); \
                  supported: Linux on x86_64/amd64 and aarch64/arm64, macOS on x86_64 and arm64"
             ),
             Self::Unparseable { raw } => write!(
@@ -250,7 +261,7 @@ pub fn remote_paths_on(
 }
 
 pub fn binary_name(control: u32, protocol: u32) -> String {
-    format!("tty7-server-c{control}p{protocol}")
+    format!("{SERVER_NAME}-c{control}p{protocol}")
 }
 
 pub fn remote_paths_for_binary(
@@ -328,7 +339,7 @@ fn strip_exe(name: &str) -> &str {
 
 pub fn dialect_from_path(path: &str) -> Option<(u32, u32)> {
     let name = strip_exe(path.rsplit(['/', '\\']).next()?);
-    let (control, protocol) = name.strip_prefix("tty7-server-c")?.split_once('p')?;
+    let (control, protocol) = name.strip_prefix(SERVER_NAME)?.strip_prefix("-c")?.split_once('p')?;
     Some((control.parse().ok()?, protocol.parse().ok()?))
 }
 
@@ -462,20 +473,20 @@ mod tests {
     fn download_urls_point_at_the_release_the_tag_names() {
         assert_eq!(
             download_url(&release_tag("26.7.5"), ASSET_LINUX_X86_64),
-            "https://github.com/l0ng-ai/tty7/releases/download/v26.7.5/tty7-server-linux-x86_64-musl"
+            "https://github.com/chasetherapper/arteffect/releases/download/v26.7.5/arteffect-session-linux-x86_64"
         );
         assert_eq!(
             download_url(&release_tag("26.7.6-nightly.20260727"), CHECKSUMS_ASSET),
-            "https://github.com/l0ng-ai/tty7/releases/download/nightly/checksums.txt"
+            "https://github.com/chasetherapper/arteffect/releases/download/nightly/checksums.txt"
         );
     }
 
     #[test]
     fn asset_names_are_the_ones_the_release_workflow_publishes() {
-        assert_eq!(ASSET_LINUX_X86_64, "tty7-server-linux-x86_64-musl");
-        assert_eq!(ASSET_LINUX_AARCH64, "tty7-server-linux-aarch64-musl");
-        assert_eq!(ASSET_MACOS_X86_64, "tty7-server-macos-x86_64");
-        assert_eq!(ASSET_MACOS_AARCH64, "tty7-server-macos-aarch64");
+        assert_eq!(ASSET_LINUX_X86_64, "arteffect-session-linux-x86_64");
+        assert_eq!(ASSET_LINUX_AARCH64, "arteffect-session-linux-aarch64");
+        assert_eq!(ASSET_MACOS_X86_64, "arteffect-session-macos-x86_64");
+        assert_eq!(ASSET_MACOS_AARCH64, "arteffect-session-macos-aarch64");
 
         let all = [
             ASSET_LINUX_X86_64,
@@ -503,19 +514,19 @@ mod tests {
     #[test]
     fn remote_paths_are_posix_and_named_by_dialect() {
         let p = remote_paths("/home/me", 3, 4);
-        assert_eq!(p.bin_dir, "/home/me/.local/share/tty7/bin");
-        assert_eq!(p.binary, "/home/me/.local/share/tty7/bin/tty7-server-c3p4");
+        assert_eq!(p.bin_dir, "/home/me/.local/share/arteffect/bin");
+        assert_eq!(p.binary, "/home/me/.local/share/arteffect/bin/arteffect-session-c3p4");
         assert_eq!(
             p.temp,
-            "/home/me/.local/share/tty7/bin/.tty7-server-c3p4.tmp"
+            "/home/me/.local/share/arteffect/bin/.arteffect-session-c3p4.tmp"
         );
         assert_eq!(
             p.dir_chain,
             vec![
                 "/home/me/.local",
                 "/home/me/.local/share",
-                "/home/me/.local/share/tty7",
-                "/home/me/.local/share/tty7/bin",
+                "/home/me/.local/share/arteffect",
+                "/home/me/.local/share/arteffect/bin",
             ]
         );
         assert!(
@@ -537,31 +548,31 @@ mod tests {
     fn trailing_slash_on_home_is_absorbed() {
         assert_eq!(
             remote_paths("/root/", 1, 1).binary,
-            "/root/.local/share/tty7/bin/tty7-server-c1p1"
+            "/root/.local/share/arteffect/bin/arteffect-session-c1p1"
         );
-        assert_eq!(remote_paths("/", 1, 1).bin_dir, "/.local/share/tty7/bin");
+        assert_eq!(remote_paths("/", 1, 1).bin_dir, "/.local/share/arteffect/bin");
     }
 
     #[test]
     fn dialects_are_recoverable_from_an_install_path() {
         assert_eq!(
-            dialect_from_path("/home/me/.local/share/tty7/bin/tty7-server-c3p4"),
+            dialect_from_path("/home/me/.local/share/arteffect/bin/arteffect-session-c3p4"),
             Some((3, 4))
         );
-        assert_eq!(dialect_from_path("tty7-server-c12p30"), Some((12, 30)));
-        assert_eq!(dialect_from_path("/usr/bin/tty7-server"), None);
+        assert_eq!(dialect_from_path("arteffect-session-c12p30"), Some((12, 30)));
+        assert_eq!(dialect_from_path("/usr/bin/arteffect-session"), None);
         assert_eq!(dialect_from_path("/bin/bash"), None);
-        assert_eq!(dialect_from_path("tty7-server-c3"), None);
-        assert_eq!(dialect_from_path("tty7-server-cxpy"), None);
+        assert_eq!(dialect_from_path("arteffect-session-c3"), None);
+        assert_eq!(dialect_from_path("arteffect-session-cxpy"), None);
     }
 
     #[test]
     fn legacy_version_named_binaries_carry_no_dialect() {
         for legacy in [
-            "/home/me/.local/share/tty7/bin/tty7-server-26.7.4",
-            "tty7-server-26.7.6-nightly.20260727",
-            "tty7-server-0.1.0",
-            "/usr/local/bin/tty7-server-",
+            "/home/me/.local/share/arteffect/bin/arteffect-session-26.7.4",
+            "arteffect-session-26.7.6-nightly.20260727",
+            "arteffect-session-0.1.0",
+            "/usr/local/bin/arteffect-session-",
         ] {
             assert_eq!(dialect_from_path(legacy), None, "{legacy}");
         }
@@ -632,22 +643,22 @@ mod tests {
     fn windows_remote_paths_live_under_local_app_data_and_end_in_exe() {
         let p = remote_paths_on(RemotePlatform::Windows, "/C:/Users/me/", 3, 4);
         assert_eq!(p.platform, RemotePlatform::Windows);
-        assert_eq!(p.bin_dir, "/C:/Users/me/AppData/Local/tty7/bin");
+        assert_eq!(p.bin_dir, "/C:/Users/me/AppData/Local/arteffect/bin");
         assert_eq!(
             p.binary,
-            "/C:/Users/me/AppData/Local/tty7/bin/tty7-server-c3p4.exe"
+            "/C:/Users/me/AppData/Local/arteffect/bin/arteffect-session-c3p4.exe"
         );
         assert_eq!(
             p.temp,
-            "/C:/Users/me/AppData/Local/tty7/bin/.tty7-server-c3p4.tmp.exe"
+            "/C:/Users/me/AppData/Local/arteffect/bin/.arteffect-session-c3p4.tmp.exe"
         );
         assert_eq!(
             p.dir_chain,
             vec![
                 "/C:/Users/me/AppData",
                 "/C:/Users/me/AppData/Local",
-                "/C:/Users/me/AppData/Local/tty7",
-                "/C:/Users/me/AppData/Local/tty7/bin",
+                "/C:/Users/me/AppData/Local/arteffect",
+                "/C:/Users/me/AppData/Local/arteffect/bin",
             ]
         );
         assert_eq!(
@@ -678,15 +689,15 @@ mod tests {
     #[test]
     fn windows_paths_convert_between_sftp_and_native_spelling() {
         assert_eq!(
-            windows_native_path("/C:/Users/me/AppData/Local/tty7/bin/x.exe").as_deref(),
-            Some(r"C:\Users\me\AppData\Local\tty7\bin\x.exe")
+            windows_native_path("/C:/Users/me/AppData/Local/arteffect/bin/x.exe").as_deref(),
+            Some(r"C:\Users\me\AppData\Local\arteffect\bin\x.exe")
         );
         assert_eq!(windows_native_path("/D:").as_deref(), Some(r"D:\"));
         assert_eq!(windows_native_path("/home/me/x"), None);
 
         assert_eq!(
-            sftp_path_from_windows(r"C:\Users\me\AppData\Local\tty7\bin\x.exe").as_deref(),
-            Some("/C:/Users/me/AppData/Local/tty7/bin/x.exe")
+            sftp_path_from_windows(r"C:\Users\me\AppData\Local\arteffect\bin\x.exe").as_deref(),
+            Some("/C:/Users/me/AppData/Local/arteffect/bin/x.exe")
         );
         assert_eq!(
             sftp_path_from_windows("C:/Users/me/\r\n").as_deref(),
@@ -704,7 +715,7 @@ mod tests {
             assert_eq!(sftp_path_from_windows(not_a_drive), None, "{not_a_drive:?}");
         }
 
-        let sftp = "/C:/Users/me/AppData/Local/tty7/bin/tty7-server-c3p4.exe";
+        let sftp = "/C:/Users/me/AppData/Local/arteffect/bin/arteffect-session-c3p4.exe";
         assert_eq!(
             sftp_path_from_windows(&windows_native_path(sftp).unwrap()).as_deref(),
             Some(sftp)
@@ -714,20 +725,20 @@ mod tests {
     #[test]
     fn dialects_are_recoverable_from_a_windows_install_path() {
         assert_eq!(
-            dialect_from_path(r"C:\Users\me\AppData\Local\tty7\bin\tty7-server-c3p4.exe"),
+            dialect_from_path(r"C:\Users\me\AppData\Local\arteffect\bin\arteffect-session-c3p4.exe"),
             Some((3, 4))
         );
         assert_eq!(
-            dialect_from_path("/C:/Users/me/AppData/Local/tty7/bin/tty7-server-c3p4.EXE"),
+            dialect_from_path("/C:/Users/me/AppData/Local/arteffect/bin/arteffect-session-c3p4.EXE"),
             Some((3, 4))
         );
-        assert_eq!(dialect_from_path(r"C:\tools\tty7-server.exe"), None);
+        assert_eq!(dialect_from_path(r"C:\tools\arteffect-session.exe"), None);
     }
 
     #[test]
     fn windows_asset_names_are_distinct_and_intern_to_themselves() {
-        assert_eq!(ASSET_WINDOWS_X86_64, "tty7-server-windows-x86_64.exe");
-        assert_eq!(ASSET_WINDOWS_AARCH64, "tty7-server-windows-aarch64.exe");
+        assert_eq!(ASSET_WINDOWS_X86_64, "arteffect-session-windows-x86_64.exe");
+        assert_eq!(ASSET_WINDOWS_AARCH64, "arteffect-session-windows-aarch64.exe");
         let all = [
             ASSET_LINUX_X86_64,
             ASSET_LINUX_AARCH64,
