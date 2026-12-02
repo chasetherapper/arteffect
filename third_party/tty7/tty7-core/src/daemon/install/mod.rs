@@ -219,7 +219,7 @@ impl ServerBinarySource for ReleaseDownload<'_> {
             })?;
         let manifest = String::from_utf8(manifest).map_err(|_| InstallError::Download {
             url: manifest_url.clone(),
-            reason: "checksums.txt is not valid UTF-8".to_string(),
+            reason: "arteffect-session-checksums.txt is not valid UTF-8".to_string(),
         })?;
 
         let asset_url = asset::download_url(&tag, asset);

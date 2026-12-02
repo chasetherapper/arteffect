@@ -1,3 +1,5 @@
+// Modified by arteffect contributors (see third_party/tty7/UPSTREAM): the checksums file is
+// arteffect-session-checksums.txt.
 use std::fmt;
 
 use sha2::{Digest as _, Sha256};
@@ -25,11 +27,11 @@ impl fmt::Display for ChecksumError {
         match self {
             Self::Missing { asset } => write!(
                 f,
-                "checksums.txt has no entry for {asset}; refusing to install an unverified binary"
+                "arteffect-session-checksums.txt has no entry for {asset}; refusing to install an unverified binary"
             ),
             Self::Malformed { asset, line } => write!(
                 f,
-                "checksums.txt entry for {asset} is malformed ({line:?}); \
+                "arteffect-session-checksums.txt entry for {asset} is malformed ({line:?}); \
                  refusing to install an unverified binary"
             ),
             Self::Mismatch {

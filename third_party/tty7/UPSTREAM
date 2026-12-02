@@ -15,7 +15,9 @@ Patches (keep this list small and current):
 2. Remote server is arteffect's (M5, D56/D57), so a host that also runs tty7 keeps tty7's
    files and processes untouched:
    - daemon/install/asset.rs: SERVER_NAME = "arteffect-session"; assets
-     arteffect-session-{linux,macos}-{x86_64,aarch64} (no -musl suffix), install dir
+     arteffect-session-linux-{x86_64,aarch64}-musl and arteffect-session-macos-{x86_64,aarch64}
+     (what arteffect's release build publishes), checksums file
+     arteffect-session-checksums.txt (also in checksums.rs messages), install dir
      ~/.local/share/arteffect/bin (Windows AppData/Local/arteffect/bin), binary
      arteffect-session-c{control}p{protocol}; dialect_from_path reads that name;
      RELEASE_BASE points at arteffect's repo (never fetched).

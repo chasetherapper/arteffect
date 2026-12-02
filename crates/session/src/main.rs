@@ -133,7 +133,12 @@ fn main() -> ExitCode {
         },
         "hosts" => {
             for (alias, spec) in arteffect_session::ssh_spec::config_hosts() {
-                println!("  {alias}  {}@{}:{}", spec.user, spec.host, spec.port);
+                let jump = spec.jump.as_ref().map(|j| format!("  via {}@{}:{}", j.user, j.host, j.port)).unwrap_or_default();
+                println!("  {alias}  {}@{}:{}{jump}{}", spec.user, spec.host, spec.port, if spec.x11 { "  (X11)" } else { "" });
+            }
+            // What ~/.ssh/config sets that remote workspaces don't use (as tty7 reads it).
+            for o in arteffect_session::ssh_config::import_report().ignored {
+                println!("  not used: {} (on {})", o.option, o.hosts.join(", "));
             }
             ExitCode::SUCCESS
         }

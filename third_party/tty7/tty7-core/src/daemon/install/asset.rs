@@ -9,8 +9,8 @@ use std::fmt;
 /// (`arteffect-session-c{control}p{protocol}`) and the process scans all use it.
 pub const SERVER_NAME: &str = "arteffect-session";
 
-pub const ASSET_LINUX_X86_64: &str = "arteffect-session-linux-x86_64";
-pub const ASSET_LINUX_AARCH64: &str = "arteffect-session-linux-aarch64";
+pub const ASSET_LINUX_X86_64: &str = "arteffect-session-linux-x86_64-musl";
+pub const ASSET_LINUX_AARCH64: &str = "arteffect-session-linux-aarch64-musl";
 
 /// The macOS servers carry no libc suffix because there is nothing to choose:
 /// they link the system libSystem every macOS has, which is as portable there
@@ -25,7 +25,7 @@ pub const ASSET_MACOS_AARCH64: &str = "arteffect-session-macos-aarch64";
 pub const ASSET_WINDOWS_X86_64: &str = "arteffect-session-windows-x86_64.exe";
 pub const ASSET_WINDOWS_AARCH64: &str = "arteffect-session-windows-aarch64.exe";
 
-pub const CHECKSUMS_ASSET: &str = "checksums.txt";
+pub const CHECKSUMS_ASSET: &str = "arteffect-session-checksums.txt";
 
 /// Never fetched by arteffect: the `remote-install` feature that downloads is off, and
 /// the daemon installs from a source it is handed (`set_server_source`).
@@ -473,18 +473,18 @@ mod tests {
     fn download_urls_point_at_the_release_the_tag_names() {
         assert_eq!(
             download_url(&release_tag("26.7.5"), ASSET_LINUX_X86_64),
-            "https://github.com/chasetherapper/arteffect/releases/download/v26.7.5/arteffect-session-linux-x86_64"
+            "https://github.com/chasetherapper/arteffect/releases/download/v26.7.5/arteffect-session-linux-x86_64-musl"
         );
         assert_eq!(
             download_url(&release_tag("26.7.6-nightly.20260727"), CHECKSUMS_ASSET),
-            "https://github.com/chasetherapper/arteffect/releases/download/nightly/checksums.txt"
+            "https://github.com/chasetherapper/arteffect/releases/download/nightly/arteffect-session-checksums.txt"
         );
     }
 
     #[test]
     fn asset_names_are_the_ones_the_release_workflow_publishes() {
-        assert_eq!(ASSET_LINUX_X86_64, "arteffect-session-linux-x86_64");
-        assert_eq!(ASSET_LINUX_AARCH64, "arteffect-session-linux-aarch64");
+        assert_eq!(ASSET_LINUX_X86_64, "arteffect-session-linux-x86_64-musl");
+        assert_eq!(ASSET_LINUX_AARCH64, "arteffect-session-linux-aarch64-musl");
         assert_eq!(ASSET_MACOS_X86_64, "arteffect-session-macos-x86_64");
         assert_eq!(ASSET_MACOS_AARCH64, "arteffect-session-macos-aarch64");
 
