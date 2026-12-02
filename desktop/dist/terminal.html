@@ -108,6 +108,16 @@
   .consent ul.ending { margin: 0 0 12px; padding-left: 20px; font: 12px ui-monospace, monospace; max-height: 30vh; overflow: auto; }
   .consent .err { color: #d0584f; }
   .consent button:disabled { opacity: .6; cursor: default; }
+  /* arteffect itself on a host (D84): pick a Node, see the command. */
+  .consent.arteffect .box { width: min(680px, calc(100vw - 32px)); max-height: calc(100vh - 40px); overflow: auto; }
+  .consent .nodes { display: grid; gap: 6px; margin: 0 0 10px; }
+  .consent label.node { display: flex; gap: 8px; align-items: flex-start; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }
+  .consent label.node.off { opacity: .55; cursor: default; }
+  .consent label.node small { color: var(--muted); }
+  .consent code, .consent pre { font: 12px ui-monospace, monospace; overflow-wrap: anywhere; }
+  .consent pre.cmd { margin: 0 0 10px; padding: 6px 8px; white-space: pre-wrap; background: var(--bar); border-radius: 6px; }
+  .consent label.setup { display: flex; gap: 8px; align-items: flex-start; margin: 0 0 14px; }
+  .consent .prog { font: 12px ui-monospace, monospace; overflow-wrap: anywhere; }
   /* A finished command's mark, in the gutter by its prompt (shell integration): faint when
      it worked, red when it failed. */
   .xterm-screen .xterm-decoration-container .xterm-decoration.cmd-mark { left: -5px !important; width: 3px !important; border-radius: 2px; background: var(--muted); opacity: .45; }

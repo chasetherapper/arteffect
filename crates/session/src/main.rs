@@ -41,6 +41,16 @@ USAGE:
                                                      end it ($ARTEFFECT_REMOTE_HOME and
                                                      $ARTEFFECT_REMOTE_CLI override its home
                                                      and CLI there, for checks)
+    arteffect-session remote <host> [--yes] install-arteffect [--node <path>] [--setup] [--tarball <tgz>]
+                                                     install this machine's arteffect there for
+                                                     remote exhibits: packs it (arteffect self
+                                                     pack, or the --tarball given), shows what
+                                                     goes where and with which Node and npm
+                                                     (the one the agents in your shells there
+                                                     use, unless --node), asks, copies it over
+                                                     the SSH link and runs npm install -g;
+                                                     --setup also runs `arteffect setup --yes`
+                                                     there (writes its agents' configs)
     arteffect-session --stdio [--pane|--bridge|--serve]
                                                      a routed link's remote end (over ssh)
     arteffect-session --protocol                     the dialect this build speaks, as JSON
@@ -377,6 +387,9 @@ fn remote_cmd(args: &[String]) -> ExitCode {
                 Err(e) => return fail("connect", &e),
             };
             let mut keeper = Keeper::default();
+            keeper.surface = arteffect_session::hostpkg::Surface::Cli;
+            // This machine's arteffect, so a failure can say what's needed and whether npm's would do.
+            arteffect_session::hostpkg::set_local(arteffect_session::hostpkg::Local::from_cli().ok());
             let list = |c: &PaneClient| c.list().map_err(|e| e.to_string());
             if words.get(1).map(|w| w.as_str()) == Some("stop") {
                 let panes = match list(&client) {
@@ -395,11 +408,14 @@ fn remote_cmd(args: &[String]) -> ExitCode {
                     Err(e) => break fail("list", &e),
                 };
                 match keeper.poll(alias, &spec, &client, &ctl, &panes) {
-                    Seen::Ready { url, version } => {
+                    Seen::Ready { url, version, older } => {
                         println!("{alias}: arteffect {version} viewer at {url} (forwarded from {alias})");
+                        if let Some(o) = older {
+                            println!("  older than this machine's ({}): `arteffect-session remote {alias} install-arteffect` updates it", o.why);
+                        }
                         break ExitCode::SUCCESS;
                     }
-                    Seen::Failed(e) => break fail("viewer", &e),
+                    Seen::Failed { text, .. } => break fail("viewer", &text),
                     Seen::Starting if std::time::Instant::now() > deadline => break fail("viewer", &"still starting after 60 s"),
                     Seen::Starting => std::thread::sleep(std::time::Duration::from_millis(700)),
                 }
@@ -407,6 +423,8 @@ fn remote_cmd(args: &[String]) -> ExitCode {
             ctl.close();
             code
         }
+        // Remote exhibits (D83-D86): this machine's arteffect, packed, copied and installed there.
+        "install-arteffect" => install_arteffect(alias, &spec, &target, &client, yes, args),
         "server" | "update" => {
             // Connecting proves the server, and the daemon then asks the host what runs there (D69).
             let since = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
@@ -469,6 +487,126 @@ fn remote_cmd(args: &[String]) -> ExitCode {
             eprintln!("arteffect-session: unknown remote command {other:?}");
             ExitCode::FAILURE
         }
+    }
+}
+
+/// `remote <host> install-arteffect` (D83-D86): what the app's Install dialog does, on the terminal.
+fn install_arteffect(alias: &str, spec: &tty7_core::daemon::protocol::NativeSshSpec, target: &tty7_core::daemon::router::RouteTarget, client: &tty7_core::client::PaneClient, yes: bool, args: &[String]) -> ExitCode {
+    use arteffect_session::hostpkg;
+    use tty7_core::client::{ControlClient, ControlHello};
+    let fail = |what: &str, e: &dyn std::fmt::Display| {
+        eprintln!("arteffect-session: {alias}: {what}: {e}");
+        ExitCode::FAILURE
+    };
+    let flag = |name: &str| arteffect_session::flag_value(args, name);
+    let local = hostpkg::Local::from_cli();
+    hostpkg::set_local(local.as_ref().ok().cloned());
+    let packed = match flag("--tarball") {
+        Some(t) => hostpkg::packed_file(&t),
+        None => {
+            eprintln!("Packing this machine's arteffect (arteffect self pack)…");
+            hostpkg::pack_with_cli()
+        }
+    };
+    let packed = match packed {
+        Ok(p) => p,
+        Err(e) => return fail("pack", &e),
+    };
+    let hello = ControlHello::host_rpc(tty7_core::daemon::protocol::process_instance(), "arteffect-session remote");
+    let ctl = match ControlClient::routed(target.clone(), &hello) {
+        Ok(c) => c,
+        Err(e) => return fail("connect", &e),
+    };
+    let panes = match client.list() {
+        Ok(p) => p,
+        Err(e) => return fail("list", &e),
+    };
+    // Every process in the shells there: the agents' PATHs say which Node they use.
+    let shells: Vec<_> = panes.iter().filter(|p| p.alive && !matches!(p.owner.as_deref(), Some(arteffect_session::viewer::VIEWER_OWNER) | Some(hostpkg::INSTALL_OWNER))).map(|p| (p.pane_id, p.cwd.clone())).collect();
+    let places = arteffect_session::remote::pane_places(&mut |r| ctl.request(r), &shells);
+    let pids: Vec<u32> = places.values().flat_map(|pl| pl.pids.iter().copied()).collect();
+    eprintln!("Looking at the Node installs on {alias}…");
+    let probe = match hostpkg::probe(client, &ctl, &pids) {
+        Ok(p) => p,
+        Err(e) => return fail("probe", &e),
+    };
+    for (i, n) in probe.nodes.iter().enumerate() {
+        let mark = if Some(i) == probe.pick { "*" } else { " " };
+        println!("{mark} {}  Node {}  {}", n.node, if n.version.is_empty() { "?" } else { &n.version }, n.reasons.join("; "));
+        if let Some(a) = &n.arteffect {
+            println!("      has arteffect {} at {}", a.build.version, a.bin);
+        }
+        if let Some(p) = &n.problem {
+            println!("      can't use: {p}");
+        }
+    }
+    let chosen = match flag("--node") {
+        Some(want) => probe.nodes.iter().find(|n| n.node == want || n.node.starts_with(&format!("{}/", want.trim_end_matches('/')))),
+        None => probe.pick.map(|i| &probe.nodes[i]),
+    };
+    let Some(node) = chosen else {
+        return fail("install-arteffect", &format!("no usable Node 22+ with npm on {alias}{}", if flag("--node").is_some() { " at --node" } else { "" }));
+    };
+    if let Some(p) = &node.problem {
+        return fail("install-arteffect", &format!("{} can't be used: {p}", node.node));
+    }
+    let home_o = std::env::var(arteffect_session::viewer::HOME_ENV).ok().filter(|s| !s.is_empty());
+    let home = home_o.clone().unwrap_or_else(|| probe.home.clone());
+    let remote = hostpkg::remote_tgz(&home, &packed);
+    let setup = args.iter().any(|a| a == "--setup");
+    eprintln!(
+        "Install arteffect on {alias}?\n  package  {} ({} bytes)\n  sha256   {}\n  from     {}\n  copy to  {remote}\n  Node     {} ({})\n  npm      {}\n  runs     {}{}",
+        packed.name,
+        packed.size,
+        packed.sha256,
+        packed.file,
+        node.node,
+        node.version,
+        node.npm.as_deref().unwrap_or("?"),
+        hostpkg::command_line(node, &remote, home_o.is_some()),
+        if setup { "\n  then     arteffect setup --yes (writes its agents' MCP and hook configs there)" } else { "" }
+    );
+    if let Ok(l) = &local {
+        if let Some(n) = &l.npm {
+            eprintln!("  ({})", n.note);
+        }
+    }
+    if yes {
+        eprintln!("  (--yes: approved)");
+    } else {
+        eprint!("Install? [y/N] ");
+        let mut line = String::new();
+        let _ = std::io::stdin().read_line(&mut line);
+        if !line.trim().eq_ignore_ascii_case("y") {
+            return ExitCode::FAILURE;
+        }
+    }
+    let last = std::cell::RefCell::new(String::new());
+    let progress = |p: hostpkg::Phase| {
+        let line = match p {
+            hostpkg::Phase::Packing => "packing".to_string(),
+            hostpkg::Phase::Uploading { done, total } => format!("copied {done} of {total} bytes"),
+            hostpkg::Phase::Installing { line } => line,
+        };
+        if *last.borrow() != line {
+            eprintln!("  {alias}: {line}");
+            *last.borrow_mut() = line;
+        }
+    };
+    let r = hostpkg::install(client, &ctl, &packed, node, setup, &progress);
+    // A viewer already running there is the old one: end it, so the next look starts the new one.
+    if r.is_ok() {
+        let mut k = arteffect_session::viewer::Keeper::default();
+        k.release(alias, spec, client, &client.list().unwrap_or_default());
+    }
+    ctl.close();
+    match r {
+        Ok(i) => {
+            println!("{alias}: installed arteffect {} at {}{}", i.version, i.bin, i.setup.map(|s| format!(" ({s})")).unwrap_or_default());
+            println!("  `arteffect-session remote {alias} viewer` starts its viewer for remote exhibits");
+            ExitCode::SUCCESS
+        }
+        Err(e) => fail("install-arteffect", &e),
     }
 }
 

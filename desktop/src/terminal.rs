@@ -787,6 +787,21 @@ pub async fn term_host_update(window: tauri::WebviewWindow, alias: String) -> Re
     tauri::async_runtime::spawn_blocking(move || crate::remote::update(&alias)).await.map_err(|e| e.to_string())?
 }
 
+/// arteffect itself on a host, for remote exhibits (D83-D86): what an install would put there,
+/// for the dialog (packs this app's arteffect and probes the host's Node installs).
+#[tauri::command]
+pub async fn term_arteffect_plan(window: tauri::WebviewWindow, alias: String) -> Result<serde_json::Value, String> {
+    check(&window)?;
+    tauri::async_runtime::spawn_blocking(move || crate::remote::arteffect_plan(&alias)).await.map_err(|e| e.to_string())?
+}
+
+/// Install what the dialog showed, with the Node the person picked (and `arteffect setup` if they ticked it).
+#[tauri::command]
+pub async fn term_arteffect_install(window: tauri::WebviewWindow, alias: String, node: String, setup: bool) -> Result<serde_json::Value, String> {
+    check(&window)?;
+    tauri::async_runtime::spawn_blocking(move || crate::remote::install_arteffect(&alias, &node, setup)).await.map_err(|e| e.to_string())?
+}
+
 /// The person's answer to "install arteffect's server on this host?" (D59).
 #[tauri::command]
 pub fn term_install_answer(window: tauri::WebviewWindow, id: u64, approve: bool) -> Result<(), String> {

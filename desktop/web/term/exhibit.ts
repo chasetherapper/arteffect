@@ -53,7 +53,7 @@ export interface HostView {
   alias: string;
   link: { state: 'connecting' | 'connected' | 'reconnecting' | 'disconnected'; n?: number };
   error?: string | null;
-  viewer?: { state: 'starting' | 'ready' | 'failed'; url?: string; error?: string } | null;
+  viewer?: { state: 'starting' | 'ready' | 'failed'; url?: string; error?: string; fix?: 'install' | 'update' | null } | null;
 }
 
 /** An exhibit id's host, or null for one on this computer (local ids have no '@'). */
@@ -65,11 +65,14 @@ export function remoteOf(id: string | null): { id: string; alias: string } | nul
 let hostViews: HostView[] = [];
 /** Retry / Connect on a remote exhibit pane's strip (terminal.ts: watch the host again). */
 let onRetry: (alias: string) => void = () => {};
+/** Install / Update arteffect there (D84), when that's what's missing. */
+let onFix: (alias: string, mode: 'install' | 'update') => void = () => {};
 
 /** The hosts' states arrived (terminal.ts onHosts): remote panes follow them. */
-export function setHosts(list: HostView[], retry: (alias: string) => void) {
+export function setHosts(list: HostView[], retry: (alias: string) => void, fix?: (alias: string, mode: 'install' | 'update') => void) {
   hostViews = list;
   onRetry = retry;
+  if (fix) onFix = fix;
   for (const p of all) p.follow();
 }
 
@@ -177,6 +180,12 @@ export class ExhibitPane {
     if (h.link.state === 'reconnecting') return this.setStrip(`Reconnecting to ${alias}… (${h.link.n ?? 1})`);
     if (h.link.state === 'connecting') return this.setStrip(`Connecting to ${alias}…`);
     if (!v || v.state === 'starting') return this.setStrip(`Starting arteffect on ${alias}…`);
+    if (v.state === 'failed' && v.fix) {
+      // The first sentence on the strip; the dialog says the rest.
+      const first = (v.error ?? '').split(/(?<=\.) /)[0];
+      const mode = v.fix;
+      return this.setStrip(`Can't show ${alias}'s exhibits: ${first}`, true, { label: mode === 'update' ? 'Update arteffect…' : 'Install arteffect…', run: () => onFix(alias, mode) });
+    }
     if (v.state === 'failed' || !v.url) return this.setStrip(`Can't show ${alias}'s exhibits: ${v.error ?? 'its viewer is not running'}`, true, retry);
     const base = `${v.url}/?app=desktop&embed=1`;
     // Back from a drop, or a new forward: load it again (its old connections are gone).

@@ -113,6 +113,10 @@ struct Host {
     /// Its arteffect viewer for remote exhibits (D74-D78), as the last poll left it; None
     /// until the host is connected.
     viewer: Option<arteffect_session::viewer::Seen>,
+    /// arteffect itself on the host (D83-D86): the tarball and probe the dialog showed, and an
+    /// install's progress while one runs.
+    pkg: Option<Plan>,
+    installing: Option<arteffect_session::hostpkg::Phase>,
     /// Bumped to make the poller try again now.
     kick: u64,
     stop: bool,
@@ -206,7 +210,7 @@ pub fn connect(alias: &str) -> Result<(), String> {
     }
     hosts.insert(
         alias.to_string(),
-        Host { label: label(&spec), link: Link::Connecting, error: None, progress: None, panes: Vec::new(), agents: HashMap::new(), places: HashMap::new(), update: None, updating: false, viewer: None, kick: 0, stop: false },
+        Host { label: label(&spec), link: Link::Connecting, error: None, progress: None, panes: Vec::new(), agents: HashMap::new(), places: HashMap::new(), update: None, updating: false, viewer: None, pkg: None, installing: None, kick: 0, stop: false },
     );
     let alias = alias.to_string();
     std::thread::Builder::new().name(format!("remote-{alias}")).spawn(move || poll(alias)).map_err(|e| e.to_string())?;
@@ -231,6 +235,139 @@ pub fn update(alias: &str) -> Result<(), String> {
     let r = arteffect_session::servers::update_server(&spec);
     set(false);
     r
+}
+
+// ---- arteffect itself on the host (D83-D86) ---------------------------------------------
+
+/// The local viewer, which is this app's arteffect: it describes and packs itself.
+static VIEWER_URL: Mutex<Option<String>> = Mutex::new(None);
+
+/// The app found its viewer: learn this app's arteffect from it now and every 10 minutes, so a
+/// host's failure can say what's needed and an older host can be offered an update.
+pub fn set_viewer_url(url: &str) {
+    let first = VIEWER_URL.lock().unwrap().replace(url.to_string()).is_none();
+    if first {
+        let _ = std::thread::Builder::new().name("arteffect-self".into()).spawn(|| loop {
+            if let Ok(l) = local_from_viewer() {
+                arteffect_session::hostpkg::set_local(Some(l));
+            }
+            std::thread::sleep(Duration::from_secs(600));
+        });
+    }
+}
+
+fn viewer_agent(timeout: Duration) -> ureq::Agent {
+    ureq::Agent::config_builder().timeout_global(Some(timeout)).http_status_as_error(false).build().new_agent()
+}
+
+fn local_from_viewer() -> Result<arteffect_session::hostpkg::Local, String> {
+    let url = VIEWER_URL.lock().unwrap().clone().ok_or("the viewer isn't running")?;
+    let mut res = viewer_agent(Duration::from_secs(15)).get(&format!("{url}/api/self")).call().map_err(|e| e.to_string())?;
+    if res.status() != 200 {
+        return Err(format!("the viewer at {url} doesn't describe itself (HTTP {}): an arteffect from before `self`", res.status()));
+    }
+    res.body_mut().read_json().map_err(|e| e.to_string())
+}
+
+fn pack_from_viewer() -> Result<arteffect_session::hostpkg::Packed, String> {
+    let url = VIEWER_URL.lock().unwrap().clone().ok_or("the viewer isn't running")?;
+    let mut res = viewer_agent(Duration::from_secs(600))
+        .post(&format!("{url}/api/self/pack"))
+        .header("x-arteffect", "1")
+        .header("content-type", "application/json")
+        .send("{}")
+        .map_err(|e| e.to_string())?;
+    let v: serde_json::Value = res.body_mut().read_json().map_err(|e| e.to_string())?;
+    if res.status() != 200 {
+        return Err(v["error"].as_str().map(str::to_string).unwrap_or_else(|| format!("HTTP {}", res.status())));
+    }
+    serde_json::from_value(v).map_err(|e| e.to_string())
+}
+
+/// What the Install dialog showed: install exactly that.
+#[derive(Clone)]
+struct Plan {
+    packed: arteffect_session::hostpkg::Packed,
+    probe: arteffect_session::hostpkg::Probe,
+}
+
+/// For the Install / Update dialog: this app's arteffect packed (file, size, sha256), the host's
+/// Node installs ranked (the one its agents use first) with the npm command each would run, and
+/// what's there now. Packs and probes at once; nothing is written on the host but the probe's file.
+pub fn arteffect_plan(alias: &str) -> Result<serde_json::Value, String> {
+    use arteffect_session::hostpkg;
+    let pids: Vec<u32> = remotes().hosts.lock().unwrap().get(alias).map(|h| h.places.values().flat_map(|p| p.pids.iter().copied()).collect()).unwrap_or_default();
+    let packing = std::thread::spawn(pack_from_viewer);
+    let local = local_from_viewer();
+    if let Ok(l) = &local {
+        hostpkg::set_local(Some(l.clone()));
+    }
+    let c = client(alias)?;
+    let hello = ControlHello::host_rpc(tty7_core::daemon::protocol::process_instance(), "arteffect workbench");
+    let ctl = ControlClient::routed(target(alias)?, &hello).map_err(|e| e.to_string())?;
+    let probe = hostpkg::probe(&c, &ctl, &pids);
+    ctl.close();
+    let probe = probe?;
+    let packed = packing.join().map_err(|_| "packing panicked".to_string())??;
+    let scratch = std::env::var(arteffect_session::viewer::HOME_ENV).ok().filter(|s| !s.is_empty());
+    let home = scratch.clone().unwrap_or_else(|| probe.home.clone());
+    let remote = hostpkg::remote_tgz(&home, &packed);
+    let nodes: Vec<serde_json::Value> = probe
+        .nodes
+        .iter()
+        .map(|n| {
+            let mut v = serde_json::to_value(n).unwrap_or_default();
+            v["command"] = serde_json::json!(hostpkg::command_line(n, &remote, scratch.is_some()));
+            v
+        })
+        .collect();
+    let out = serde_json::json!({
+        "alias": alias,
+        "local": local.as_ref().ok(),
+        "localError": local.as_ref().err(),
+        "packed": packed,
+        "copyTo": remote,
+        "nodes": nodes,
+        "pick": probe.pick,
+        "viewer": probe.viewer.as_ref().map(|(bin, node, build)| serde_json::json!({ "bin": bin, "node": node, "build": build })),
+        "scratch": scratch,
+    });
+    if let Some(h) = remotes().hosts.lock().unwrap().get_mut(alias) {
+        h.pkg = Some(Plan { packed, probe });
+    }
+    Ok(out)
+}
+
+/// Install what the dialog showed with the Node the person picked (by path), then end the
+/// host's viewer so the next poll starts the new one. Progress is in `hosts_json` meanwhile.
+pub fn install_arteffect(alias: &str, node: &str, setup: bool) -> Result<serde_json::Value, String> {
+    use arteffect_session::hostpkg;
+    let plan = remotes().hosts.lock().unwrap().get(alias).and_then(|h| h.pkg.clone()).ok_or("nothing to install: open the dialog again")?;
+    let chosen = plan.probe.nodes.iter().find(|n| n.node == node).ok_or_else(|| format!("{node} isn't one of the host's Node installs"))?;
+    let set = |p: Option<hostpkg::Phase>| {
+        if let Some(h) = remotes().hosts.lock().unwrap().get_mut(alias) {
+            h.installing = p;
+        }
+    };
+    set(Some(hostpkg::Phase::Uploading { done: 0, total: plan.packed.size }));
+    let c = client(alias)?;
+    let hello = ControlHello::host_rpc(tty7_core::daemon::protocol::process_instance(), "arteffect workbench");
+    let r = ControlClient::routed(target(alias)?, &hello).map_err(|e| e.to_string()).and_then(|ctl| {
+        let r = hostpkg::install(&c, &ctl, &plan.packed, chosen, setup, &|p| set(Some(p)));
+        ctl.close();
+        r
+    });
+    set(None);
+    let done = r?;
+    // The viewer running there (if any) is the old arteffect: end it; the poller starts the new one.
+    let panes = c.list().unwrap_or_default();
+    arteffect_session::viewer::stop(&c, &panes);
+    if let Some(h) = remotes().hosts.lock().unwrap().get_mut(alias) {
+        h.pkg = None;
+        h.viewer = Some(arteffect_session::viewer::Seen::Starting);
+        h.kick += 1;
+    }
+    Ok(serde_json::to_value(done).unwrap_or_default())
 }
 
 /// Stop watching `alias`. Its shells keep running over there.
@@ -353,7 +490,7 @@ fn host_info(alias: &str, listed: &[(u64, Option<std::path::PathBuf>)], all: &[P
     // With this link open the SSH connection is up, which the forward needs.
     let viewer = match arteffect_session::ssh_spec::spec_for_alias(alias) {
         Some(spec) => keeper.poll(alias, &spec, &client(alias)?, &c, all),
-        None => arteffect_session::viewer::Seen::Failed(format!("no Host {alias} in ~/.ssh/config")),
+        None => arteffect_session::viewer::Seen::failed(format!("no Host {alias} in ~/.ssh/config")),
     };
     c.close();
     let agents = match reply.map_err(|e| e.to_string())? {
@@ -408,6 +545,7 @@ pub fn hosts_json() -> serde_json::Value {
                 "progress": h.progress,
                 "ask": asks.iter().find(|(a, _)| &a.host == alias).map(|(a, _)| a),
                 "updating": h.updating,
+                "installing": h.installing,
                 "viewer": viewer_json(h),
                 "update": h.update.as_ref().filter(|_| !h.updating).map(|(u, shells)| serde_json::json!({
                     "old_sha256": u.old_sha256,
@@ -431,8 +569,8 @@ fn viewer_json(h: &Host) -> serde_json::Value {
         return serde_json::Value::Null;
     }
     match &h.viewer {
-        Some(Seen::Ready { url, version }) => serde_json::json!({ "state": "ready", "url": url, "version": version }),
-        Some(Seen::Failed(e)) => serde_json::json!({ "state": "failed", "error": e }),
+        Some(Seen::Ready { url, version, older }) => serde_json::json!({ "state": "ready", "url": url, "version": version, "older": older }),
+        Some(Seen::Failed { text, fix }) => serde_json::json!({ "state": "failed", "error": text, "fix": fix }),
         Some(Seen::Starting) | None => serde_json::json!({ "state": "starting" }),
     }
 }
@@ -516,7 +654,7 @@ mod tests {
     #[test]
     fn a_shell_in_a_repo_over_there_is_placed_as_repo_at_host() {
         use arteffect_session::remote::PanePlace;
-        let mut h = Host { label: String::new(), link: Link::Connected, error: None, progress: None, panes: Vec::new(), agents: HashMap::new(), places: HashMap::new(), update: None, updating: false, viewer: None, kick: 0, stop: false };
+        let mut h = Host { label: String::new(), link: Link::Connected, error: None, progress: None, panes: Vec::new(), agents: HashMap::new(), places: HashMap::new(), update: None, updating: false, viewer: None, pkg: None, installing: None, kick: 0, stop: false };
         let pane = |id: u64, cwd: Option<&str>| PaneInfo { pane_id: id, cwd: cwd.map(Into::into), title: String::new(), osc_title: None, alive: true, owner: None };
         h.places.insert(1, PanePlace { cwd: Some("/home/joey/src/arteffect/web".into()), repo: Some(Some("/home/joey/src/arteffect".into())), pids: vec![] });
         h.places.insert(2, PanePlace { cwd: Some("/home/joey".into()), repo: Some(None), pids: vec![] });

@@ -13,6 +13,8 @@
     "allow-term-host-forget",
     "allow-term-install-answer",
     "allow-term-host-update",
+    "allow-term-arteffect-plan",
+    "allow-term-arteffect-install",
     "allow-term-spawn",
     "allow-term-links",
     "allow-term-open-link",

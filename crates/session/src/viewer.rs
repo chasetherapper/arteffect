@@ -48,34 +48,59 @@ pub fn error_path(home: &str) -> String {
     format!("{}/error", dir(home))
 }
 
-/// The script, run as `/bin/sh -c SCRIPT arteffect-viewer <state> <error> <cli> <home>`.
-const SCRIPT: &str = r#"state=$1; err=$2; cli=$3
-if [ -n "$4" ]; then HOME=$4; export HOME; fi
-dir=${state%/*}
-mkdir -p "$dir" || exit 1
-rm -f "$state" "$err"
-fail() { printf '%s\n' "$*" > "$err"; echo "$*"; exit 1; }
-nl='
+/// How the scripts here find Node installs and arteffect on the host, shared by the start
+/// script and the install probe (crate::hostpkg): `$dirs` is every place a per-user Node install
+/// puts its binaries (newest nvm/fnm version first within each manager), `newest` sorts by
+/// version, and `$vdir/cli` / `$vdir/node`, when the app installed arteffect (D84), name what it
+/// installed and the Node it used, which win over any search.
+pub(crate) const FIND: &str = r#"nl='
 '
 if printf 'v1\n' | sort -V -r >/dev/null 2>&1; then newest() { sort -V -r; }; else newest() { sort -r; }; fi
 dirs="$HOME/.volta/bin$nl$HOME/.npm-global/bin$nl$HOME/.local/bin$nl$HOME/bin$nl/opt/homebrew/bin$nl/usr/local/bin"
 vers=$(ls -d "$HOME"/.local/share/nvm/v*/bin "$HOME"/.nvm/versions/node/v*/bin "$HOME"/.local/share/fnm/node-versions/*/installation/bin "$HOME"/Library/Application\ Support/fnm/node-versions/*/installation/bin 2>/dev/null | newest)
 [ -n "$vers" ] && dirs="$dirs$nl$vers"
-bin=$cli
-if [ -z "$bin" ]; then bin=$(command -v arteffect 2>/dev/null); fi
-oldifs=$IFS; IFS=$nl
-if [ -z "$bin" ]; then for d in $dirs; do if [ -x "$d/arteffect" ]; then bin=$d/arteffect; break; fi; done; fi
-IFS=$oldifs
-[ -n "$bin" ] || fail "arteffect isn't installed on this machine (looked on PATH and in nvm, volta, fnm, npm's global bin, ~/.local/bin, /usr/local/bin, /opt/homebrew/bin). Install it there, e.g. npm install -g arteffect, then Retry."
-node=
-if [ -x "${bin%/*}/node" ]; then node=${bin%/*}/node; fi
-if [ -z "$node" ]; then node=$(command -v node 2>/dev/null); fi
-oldifs=$IFS; IFS=$nl
-if [ -z "$node" ]; then for d in $dirs; do if [ -x "$d/node" ]; then node=$d/node; break; fi; done; fi
-IFS=$oldifs
-[ -n "$node" ] || fail "Node.js wasn't found on this machine for $bin."
-v=$("$node" -e 'process.stdout.write(process.versions.node)' 2>/dev/null) || fail "$node didn't run."
-[ "${v%%.*}" -ge 22 ] 2>/dev/null || fail "arteffect needs Node 22 or newer; $node is $v."
+nodever() { "$1" -e 'process.stdout.write(process.versions.node)' 2>/dev/null; }
+find_arteffect() {
+  bin=$cli
+  if [ -z "$bin" ] && [ -f "$vdir/cli" ]; then bin=$(cat "$vdir/cli"); [ -x "$bin" ] || bin=; fi
+  if [ -z "$bin" ]; then bin=$(command -v arteffect 2>/dev/null); fi
+  oldifs=$IFS; IFS=$nl
+  if [ -z "$bin" ]; then for d in $dirs; do if [ -x "$d/arteffect" ]; then bin=$d/arteffect; break; fi; done; fi
+  IFS=$oldifs
+  node=
+  if [ -n "$bin" ] && [ -z "$cli" ] && [ "$bin" = "$(cat "$vdir/cli" 2>/dev/null)" ] && [ -f "$vdir/node" ]; then node=$(cat "$vdir/node"); [ -x "$node" ] || node=; fi
+  if [ -n "$bin" ] && [ -z "$node" ] && [ -x "${bin%/*}/node" ]; then node=${bin%/*}/node; fi
+  if [ -n "$bin" ] && [ -z "$node" ]; then node=$(command -v node 2>/dev/null); fi
+  oldifs=$IFS; IFS=$nl
+  if [ -n "$bin" ] && [ -z "$node" ]; then for d in $dirs; do if [ -x "$d/node" ]; then node=$d/node; break; fi; done; fi
+  IFS=$oldifs
+}
+"#;
+
+/// The start script, run as `/bin/sh -c SCRIPT arteffect-viewer <state> <error> <cli> <home>`
+/// with [`FIND`] before it. A failure goes in `<error>` as `[kind] detail` (see [`Failure`]),
+/// which the app turns into words with what it knows of its own build.
+const SCRIPT: &str = r#"state=$1; err=$2; cli=$3
+if [ -n "$4" ]; then HOME=$4; export HOME; fi
+dir=${state%/*}; vdir=$dir
+mkdir -p "$dir" || exit 1
+rm -f "$state" "$err"
+fail() { k=$1; shift; printf '[%s] %s\n' "$k" "$*" > "$err"; echo "$*"; exit 1; }
+find_arteffect
+if [ -z "$bin" ]; then
+  good=; old=
+  oldifs=$IFS; IFS=$nl
+  for n in $(command -v node 2>/dev/null) $(for d in $dirs; do [ -x "$d/node" ] && echo "$d/node"; done); do
+    v=$(nodever "$n") || continue
+    if [ "${v%%.*}" -ge 22 ] 2>/dev/null; then good="$good, $n $v"; else old="$old, $n $v"; fi
+  done
+  IFS=$oldifs
+  [ -n "$good" ] && fail missing "${good#, }"
+  fail nonode "${old#, }"
+fi
+[ -n "$node" ] || fail nonode "none found for $bin"
+v=$(nodever "$node") || fail nonode "$node didn't run"
+[ "${v%%.*}" -ge 22 ] 2>/dev/null || fail oldnode "$node $v"
 PATH="${node%/*}:${bin%/*}:$PATH"; export PATH
 cd "$HOME" || cd /
 echo "arteffect viewer for the desktop app on another computer: $bin (Node $v)"
@@ -84,7 +109,7 @@ case $bin in
   *) "$bin" dev --forwarded --port 0 --state-file "$state" 2>>"$dir/viewer.log" ;;
 esac
 code=$?
-fail "arteffect dev ($bin) stopped with code $code: $(tail -n 3 "$dir/viewer.log" 2>/dev/null | tr '\n' ' ')"
+fail stopped "arteffect dev ($bin) stopped with code $code: $(tail -n 3 "$dir/viewer.log" 2>/dev/null | tr '\n' ' ')"
 "#;
 
 /// The pane's program: the script with where to leave its state, on a host whose home is `home`.
@@ -95,7 +120,7 @@ pub fn start_shell(home: &str, cli: Option<&str>, home_override: Option<&str>) -
         program: "/bin/sh".into(),
         args: vec![
             "-c".into(),
-            SCRIPT.into(),
+            format!("{FIND}{SCRIPT}"),
             "arteffect-viewer".into(),
             state_path(h),
             error_path(h),
@@ -115,6 +140,53 @@ pub struct ViewerState {
     pub version: String,
     #[serde(default)]
     pub forwarded: u32,
+    /// The build it runs (from D85 on; older ones leave it out).
+    #[serde(default)]
+    pub commit: Option<String>,
+    #[serde(default, rename = "committedAt")]
+    pub committed_at: Option<String>,
+}
+
+/// Why the host's viewer couldn't start, as the start script (or the keeper) found it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Failure {
+    /// No arteffect found; the detail lists the Node 22+ installs that are there.
+    Missing(String),
+    /// No Node 22 or newer at all (the detail lists older ones found).
+    NoNode(String),
+    /// arteffect is there, but the Node it would run under is older than 22 (`<path> <version>`).
+    OldNode(String),
+    /// An arteffect without `dev --forwarded` (or an older protocol); the detail is its version if known.
+    TooOld(String),
+    /// Anything else, already in words.
+    Other(String),
+}
+
+impl Failure {
+    /// The start script's `[kind] detail`; a file from an older script is taken as words.
+    pub fn parse(text: &str) -> Failure {
+        let t = text.trim();
+        let Some((kind, detail)) = t.strip_prefix('[').and_then(|r| r.split_once("] ")).or_else(|| t.strip_prefix('[').and_then(|r| r.strip_suffix(']')).map(|k| (k, ""))) else {
+            return Failure::Other(t.to_string());
+        };
+        let d = detail.trim().to_string();
+        match kind {
+            "missing" => Failure::Missing(d),
+            "nonode" => Failure::NoNode(d),
+            "oldnode" => Failure::OldNode(d),
+            "tooold" => Failure::TooOld(d),
+            _ => Failure::Other(d),
+        }
+    }
+
+    /// What the app can do about it: install or update arteffect there (D84), or nothing (Node is the person's to install).
+    pub fn fix(&self) -> Option<crate::hostpkg::Fix> {
+        match self {
+            Failure::Missing(_) => Some(crate::hostpkg::Fix::Install),
+            Failure::TooOld(_) => Some(crate::hostpkg::Fix::Update),
+            _ => None,
+        }
+    }
 }
 
 /// A host's viewer, as the last look found it.
@@ -122,10 +194,10 @@ pub struct ViewerState {
 pub enum HostViewer {
     /// Its pane runs and hasn't said where it listens yet (started `since` this long ago, as far as we know).
     Starting,
-    /// Listening on the host's loopback at `port`.
-    Ready { port: u16, version: String },
-    /// It couldn't start, or isn't one we can use; the reason, in words for the person.
-    Failed(String),
+    /// Listening on the host's loopback at `port`, running that build.
+    Ready { port: u16, version: String, build: crate::hostpkg::Build },
+    /// It couldn't start, or isn't one we can use.
+    Failed(Failure),
 }
 
 /// The live viewer pane among a host's panes.
@@ -146,7 +218,7 @@ pub fn look(ctl: &ControlClient, panes: &[PaneInfo], home_override: Option<&str>
     let home = home_override.map(str::to_string).unwrap_or_else(|| ctl.hello().home.clone());
     let Some(pane) = viewer_pane(panes) else {
         return match read_file(ctl, &error_path(&home)) {
-            Some(e) if !e.trim().is_empty() => HostViewer::Failed(e.trim().to_string()),
+            Some(e) if !e.trim().is_empty() => HostViewer::Failed(Failure::parse(&e)),
             _ => HostViewer::Starting,
         };
     };
@@ -162,9 +234,10 @@ pub fn look(ctl: &ControlClient, panes: &[PaneInfo], home_override: Option<&str>
         return HostViewer::Starting;
     }
     if state.forwarded < PROTOCOL {
-        return HostViewer::Failed(format!("arteffect {} on this machine is too old for remote exhibits; update it there (npm install -g arteffect)", state.version));
+        return HostViewer::Failed(Failure::TooOld(state.version));
     }
-    HostViewer::Ready { port: state.port, version: state.version }
+    let build = crate::hostpkg::Build { version: state.version.clone(), commit: state.commit.clone(), committed_at: state.committed_at.clone(), forwarded: state.forwarded };
+    HostViewer::Ready { port: state.port, version: state.version, build }
 }
 
 /// Start the viewer in a new pane of the host's daemon (detached: it keeps running).
@@ -251,9 +324,18 @@ pub fn answers(url: &str) -> bool {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Seen {
     Starting,
-    /// Reachable here at `url` (`http://127.0.0.1:<local port>`).
-    Ready { url: String, version: String },
-    Failed(String),
+    /// Reachable here at `url` (`http://127.0.0.1:<local port>`). `older` says how the host's
+    /// arteffect is older than this app's, when it is (an update is offered, D85).
+    Ready { url: String, version: String, older: Option<crate::hostpkg::Older> },
+    /// It can't run there: the reason in words (with what's needed and how to get it), and
+    /// what the app could do about it.
+    Failed { text: String, fix: Option<crate::hostpkg::Fix> },
+}
+
+impl Seen {
+    pub fn failed(text: String) -> Seen {
+        Seen::Failed { text, fix: None }
+    }
 }
 
 /// How long after a failure the viewer isn't started again by itself (Retry does it at once).
@@ -265,7 +347,9 @@ const RETRY_AFTER: Duration = Duration::from_secs(300);
 pub struct Keeper {
     /// When we first saw its pane without a state file.
     started: Option<std::time::Instant>,
-    failed: Option<(std::time::Instant, String)>,
+    failed: Option<(std::time::Instant, Seen)>,
+    /// Who reads the failure text: the app's sidebar, or the CLI (each names its own way to install).
+    pub surface: crate::hostpkg::Surface,
     /// The forward last handed out, and whether the link dropped since (its forward is dead).
     port: Option<u16>,
     stale: bool,
@@ -287,7 +371,8 @@ impl Keeper {
         let cli = std::env::var(CLI_ENV).ok().filter(|s| !s.is_empty());
         let home = std::env::var(HOME_ENV).ok().filter(|s| !s.is_empty());
         match look(ctl, panes, home.as_deref()) {
-            HostViewer::Ready { port, version } => {
+            HostViewer::Ready { port, version, build } => {
+                let older = crate::hostpkg::local().and_then(|l| crate::hostpkg::older(&build, &l));
                 self.started = None;
                 self.failed = None;
                 if self.stale {
@@ -304,17 +389,18 @@ impl Keeper {
                         }
                         self.port = Some(local);
                         self.stale = false;
-                        Seen::Ready { url, version }
+                        Seen::Ready { url, version, older }
                     }
-                    Err(e) => Seen::Failed(format!("Couldn't forward a port to the viewer on {alias}: {e}")),
+                    Err(e) => Seen::failed(format!("Couldn't forward a port to the viewer on {alias}: {e}")),
                 }
             }
-            HostViewer::Failed(e) => {
+            HostViewer::Failed(f) => {
                 // A viewer that runs but won't do (too old): end it, so it doesn't sit there.
                 stop(client, panes);
                 self.started = None;
-                self.failed = Some((std::time::Instant::now(), e.clone()));
-                Seen::Failed(e)
+                let seen = Seen::Failed { text: crate::hostpkg::explain(&f, alias, crate::hostpkg::local().as_ref(), self.surface), fix: f.fix() };
+                self.failed = Some((std::time::Instant::now(), seen.clone()));
+                seen
             }
             HostViewer::Starting => {
                 if viewer_pane(panes).is_some() {
@@ -324,13 +410,15 @@ impl Keeper {
                     }
                     stop(client, panes);
                     self.started = None;
-                    let e = format!("arteffect on {alias} didn't start a viewer for the app within {} s. It may be too old for remote exhibits (it needs `arteffect dev --forwarded`): update it there, then Retry.", START_GRACE.as_secs());
-                    self.failed = Some((std::time::Instant::now(), e.clone()));
-                    return Seen::Failed(e);
+                    // An arteffect too old to know --forwarded starts a plain viewer and never says where.
+                    let f = Failure::TooOld(format!("it didn't start a viewer for the app within {} s", START_GRACE.as_secs()));
+                    let seen = Seen::Failed { text: crate::hostpkg::explain(&f, alias, crate::hostpkg::local().as_ref(), self.surface), fix: f.fix() };
+                    self.failed = Some((std::time::Instant::now(), seen.clone()));
+                    return seen;
                 }
-                if let Some((at, e)) = &self.failed {
+                if let Some((at, seen)) = &self.failed {
                     if at.elapsed() < RETRY_AFTER {
-                        return Seen::Failed(e.clone());
+                        return seen.clone();
                     }
                 }
                 self.failed = None;
@@ -340,9 +428,9 @@ impl Keeper {
                         Seen::Starting
                     }
                     Err(e) => {
-                        let e = format!("Couldn't start arteffect's viewer on {alias}: {e}");
-                        self.failed = Some((std::time::Instant::now(), e.clone()));
-                        Seen::Failed(e)
+                        let seen = Seen::failed(format!("Couldn't start arteffect's viewer on {alias}: {e}"));
+                        self.failed = Some((std::time::Instant::now(), seen.clone()));
+                        seen
                     }
                 }
             }
@@ -353,7 +441,9 @@ impl Keeper {
     pub fn release(&mut self, alias: &str, spec: &NativeSshSpec, client: &PaneClient, panes: &[PaneInfo]) {
         stop(client, panes);
         let _ = unforward(spec, alias);
+        let surface = self.surface;
         *self = Keeper::default();
+        self.surface = surface;
     }
 }
 
@@ -383,7 +473,7 @@ mod tests {
         let state = state_path(&home.display().to_string());
         let err = error_path(&home.display().to_string());
         let out = std::process::Command::new("/bin/sh")
-            .args(["-c", SCRIPT, "arteffect-viewer", &state, &err, cli, ""])
+            .args(["-c", &format!("{FIND}{SCRIPT}"), "arteffect-viewer", &state, &err, cli, ""])
             .env_clear()
             .env("HOME", home)
             .env("PATH", path)
@@ -401,7 +491,8 @@ mod tests {
         let _ = std::fs::remove_dir_all(&home);
         std::fs::create_dir_all(&home).unwrap();
         let (_, err) = run_script(&home, "/usr/bin:/bin", "");
-        assert!(err.contains("arteffect isn't installed on this machine"), "{err}");
+        // No arteffect: "missing" with the Node 22+ installs there, or "nonode" (this box's own Node decides which).
+        assert!(err.starts_with("[missing] ") || err.starts_with("[nonode]"), "{err}");
         let exe = |p: &std::path::Path, body: &str| {
             std::fs::create_dir_all(p.parent().unwrap()).unwrap();
             std::fs::write(p, body).unwrap();
@@ -422,7 +513,15 @@ mod tests {
         exe(&home.join(".local/bin/arteffect"), "#!/bin/sh\necho old\n");
         exe(&home.join(".local/bin/node"), "#!/bin/sh\nprintf '18.2.0'\n");
         let (_, err) = run_script(&home, "/usr/bin:/bin", &home.join(".local/bin/arteffect").display().to_string());
-        assert!(err.contains("needs Node 22 or newer") && err.contains("18.2.0"), "{err}");
+        assert!(err.starts_with("[oldnode] ") && err.contains("18.2.0"), "{err}");
+        assert_eq!(Failure::parse(&err), Failure::OldNode(format!("{} 18.2.0", home.join(".local/bin/node").display())));
+        // What the app installed (D84) wins over a search, with the Node it was installed with.
+        let vdir = home.join(".local/share/arteffect/viewer");
+        exe(&home.join("prefix/bin/arteffect"), "#!/bin/sh\necho \"ran installed $*\"\n");
+        std::fs::write(vdir.join("cli"), format!("{}\n", home.join("prefix/bin/arteffect").display())).unwrap();
+        std::fs::write(vdir.join("node"), format!("{}\n", home.join(".nvm/versions/node/v22.1.0/bin/node").display())).unwrap();
+        let (out, _) = run_script(&home, "/usr/bin:/bin", "");
+        assert!(out.contains("ran installed dev --forwarded"), "{out}");
         std::fs::remove_dir_all(&home).unwrap();
     }
 }

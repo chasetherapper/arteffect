@@ -88,6 +88,8 @@ fn main() {
             terminal::term_host_forget,
             terminal::term_install_answer,
             terminal::term_host_update,
+            terminal::term_arteffect_plan,
+            terminal::term_arteffect_install,
             viewer_url,
             terminal::term_diagnose,
             terminal::term_input,
@@ -152,6 +154,8 @@ fn main() {
                     let state = handle.state::<State>();
                     *state.server.lock().unwrap() = Some(s);
                     *state.url.lock().unwrap() = Some(url.clone());
+                    // This app's arteffect, for remote exhibits' install and update offers (D83-D86).
+                    remote::set_viewer_url(&url);
                     // The workbench page asks for the viewer itself (viewer_url).
                     if !state.workbench {
                         let hash = state.pending.lock().unwrap().take().map(|id| format!("#/{id}")).unwrap_or_default();

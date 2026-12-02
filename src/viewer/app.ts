@@ -149,6 +149,9 @@ export const APP_HTML = /* html */ `<!doctype html>
   .name { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .meta { color: var(--muted); font-size: 12px; }
   .side-empty { color: var(--muted); padding: 6px 12px; font-size: 13px; }
+  .side-note details { margin-top: 4px; font-size: 12px; line-height: 1.45; overflow-wrap: anywhere; }
+  .side-note summary { cursor: pointer; }
+  .side-fix { display: block; margin-top: 6px; padding: 3px 10px; border: 1px solid var(--line); border-radius: 6px; background: transparent; color: var(--fg); font: inherit; font-size: 12px; cursor: pointer; }
   ul.list ul { list-style: none; margin: 0; padding: 2px 0 0; display: flex; flex-direction: column; gap: 2px; }
   ul.list a.away { opacity: .5; }
   ul.list a.away:hover, ul.list a.away[aria-current="true"] { opacity: .8; }
@@ -2049,7 +2052,13 @@ function paintSide(items, list) {
   for (const mc of state.machines) {
     const v = mc.viewer;
     const g = v && v.state === 'failed' && gs.find((x) => parseMachineKey(x.key)?.alias === mc.alias);
-    if (g) g.note = '<li class="side-empty" title="' + esc(v.error || '') + '">' + esc(mc.alias + '’s exhibits: ' + (v.error || 'its viewer isn’t running')) + '</li>';
+    if (!g) continue;
+    // The first sentence; what's needed and how to get it under a fold; Install / Update arteffect there when the app can (D84).
+    const text = v.error || 'its viewer isn’t running';
+    const first = text.split(/(?<=\.) /)[0];
+    const rest = text.slice(first.length).trim();
+    const fix = v.fix === 'install' || v.fix === 'update' ? '<button type="button" class="side-fix" data-hostfix="' + esc(mc.alias) + '" data-mode="' + v.fix + '">' + (v.fix === 'update' ? 'Update' : 'Install') + ' arteffect on ' + esc(mc.alias) + '…</button>' : '';
+    g.note = '<li class="side-empty side-note">' + esc(mc.alias + '’s exhibits: ' + first) + (rest ? '<details><summary>What’s needed</summary>' + esc(rest) + '</details>' : '') + fix + '</li>';
   }
   const pinGroup = pins.length ? groupHtml({ key: PINNED, repo: null, name: 'Pinned', tip: 'Shells, split views and exhibits you pinned', items: [], rows: pins }) : '';
   const body = queueHtml() + pinGroup + gs.map(groupHtml).join('');
@@ -2090,6 +2099,7 @@ function paintList() {
 }
 /** A group's fold button and its "Show N more". */
 function wireGroups(list) {
+  list.querySelectorAll('[data-hostfix]').forEach((b) => (b.onclick = () => toHost({ type: 'hostfix', alias: b.dataset.hostfix, mode: b.dataset.mode })));
   // Fold in place so the height can animate; a full repaint would jump.
   list.querySelectorAll('[data-collapse]').forEach((b) => (b.onclick = () => {
     const k = b.dataset.collapse;
