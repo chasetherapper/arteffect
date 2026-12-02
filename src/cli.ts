@@ -96,6 +96,9 @@ Usage:
                                      Settings > Sharing turns it on and off while the viewer runs
   arteffect dev --forwarded [--port 0] [--state-file f]
                                      A viewer on one port for the desktop app on another computer, through an SSH forward
+  arteffect self [--json]            This build: version, commit, and whether npm's arteffect is the same
+  arteffect self pack [--out dir] [--json]
+                                     Pack this build as an npm tarball, to install on another computer
   arteffect ls [query] [--tag t] [--kind page|picture|3d|board] [--type t] [--store home|repo]
                                      List exhibits, newest first
   arteffect show <id> [--version v] [--out dir]
@@ -398,6 +401,17 @@ async function main(argv: string[]) {
     return;
   }
   if (cmd === 'version' || cmd === '--version') return console.log(values.json ? JSON.stringify(buildInfo()) : SERVER_VERSION);
+  if (cmd === 'self') {
+    // This build as a package for another computer (remote exhibits, TTY7 D83-D86).
+    const { packSelf, selfWithNpm } = await import('./self-package.js');
+    if (rest[0] === 'pack') {
+      const packed = await packSelf(str('out'));
+      return console.log(values.json ? JSON.stringify(packed) : `${packed.file}\n  ${packed.size} bytes, sha256 ${packed.sha256}`);
+    }
+    const info = await selfWithNpm();
+    if (values.json) return console.log(JSON.stringify(info));
+    return console.log(`arteffect ${info.version}${info.commit ? ` (${info.commit.slice(0, 7)})` : ''}, forwarded viewer protocol ${info.forwarded}\n  ${info.checkout ? 'source build' : 'installed'} at ${info.root}\n  ${info.npm?.note ?? ''}`);
+  }
   if (cmd === 'conformance') {
     // Reads files and git only: no store is opened or created.
     const report = await checkConformance(rest[0] ?? '.');
@@ -501,7 +515,8 @@ async function main(argv: string[]) {
     const port = typeof values.port === 'string' ? Number(values.port) : 0;
     const stateFile = typeof values['state-file'] === 'string' ? values['state-file'] : undefined;
     const viewer = await startViewer(ws, { port, forwarded: true });
-    const state = { pid: process.pid, port: viewer.appPort, version: SERVER_VERSION, forwarded: FORWARDED_PROTOCOL, startedAt: new Date().toISOString() };
+    const build = buildInfo();
+    const state = { pid: process.pid, port: viewer.appPort, version: SERVER_VERSION, forwarded: FORWARDED_PROTOCOL, commit: build.commit, committedAt: build.committedAt, startedAt: new Date().toISOString() };
     if (stateFile) await writeStateFile(stateFile, state);
     console.log(`arteffect viewer running at ${viewer.url} (for a forwarded port; content at ${viewer.contentOrigin})`);
     const stop = () => {
@@ -1132,7 +1147,7 @@ async function readStdin(): Promise<string> {
   return s;
 }
 
-const COMMANDS = ['new', 'setup', 'doctor', 'version', 'kinds', 'init', 'mcp', 'dev', 'ls', 'show', 'create', 'build', 'write', 'edit', 'set', 'export', 'check', 'log', 'diff', 'revert', 'move', 'history', 'migrate', 'feedback', 'comment', 'board', 'hooks', 'hook', 'watch', 'comment-agent', 'tail', 'perf'];
+const COMMANDS = ['new', 'setup', 'doctor', 'version', 'kinds', 'init', 'mcp', 'dev', 'ls', 'show', 'create', 'build', 'write', 'edit', 'set', 'export', 'check', 'log', 'diff', 'revert', 'move', 'history', 'migrate', 'feedback', 'comment', 'board', 'hooks', 'hook', 'watch', 'comment-agent', 'tail', 'perf', 'self'];
 
 function unknownCommand(cmd: string): ArteffectError {
   const near = closest(cmd, COMMANDS);

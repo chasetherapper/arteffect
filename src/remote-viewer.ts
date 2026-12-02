@@ -22,6 +22,9 @@ export interface ForwardedState {
   port: number;
   version: string;
   forwarded: number;
+  /** The build (dist/build-info.json), so the app can tell an older one from its own (D85). */
+  commit?: string;
+  committedAt?: string;
   startedAt: string;
 }
 

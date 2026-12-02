@@ -15,6 +15,7 @@ import { FORMAT_INFO, capabilitiesOf, isHtmlDeck, kindOf } from '../kinds.js';
 import { NotFoundError, VersionConflictError, type ElementAnchor, type ModelAnchor, type Vec3 } from '../store.js';
 import { livePresence, liveWaiters } from '../presence.js';
 import { buildInfo, fixIssue, healthCheck } from '../health.js';
+import { packSelf, selfWithNpm } from '../self-package.js';
 import { setExperiment, listExperiments } from '../experiments.js';
 import { agentModels, DEFAULTS_AGENTS, openCodeMajor, readAgentDefaults, setAgentDefaults } from '../agent-defaults.js';
 import { claudeSessionsMentioning, freshPrompt, isScratchFolder, installedTerminals, reconnect, RECONNECT_FRESH, reconnectConfig, reconnectPrompt, sessionResumable, setTerminal, shellLine, specLine, launchSpec, summarizeAgents, terminalId, type LaunchSpec } from '../reconnect.js';
@@ -1372,6 +1373,8 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
       // The startup health check: only problems, each with a one-line fix. Empty when all is well.
       if (p === '/api/health') return json(res, 200, { issues: (await healthCheck()).filter((i) => i.level === 'problem') });
       if (p === '/api/presence') return json(res, 200, { agents: agents() });
+      // This build, for the desktop app to install it on an SSH host (D83-D86). Not over the tailnet.
+      if (p === '/api/self') return access.remote ? json(res, 403, { error: 'Forbidden' }) : json(res, 200, await selfWithNpm());
       if (p === '/api/new') return json(res, 200, await newExhibitState());
       if (p === '/api/workbench/agents') return json(res, 200, { agents: startableAgents() });
       if (p === '/api/watch') return json(res, 200, { enabled: !!readConfig().watch?.enabled, wakes: await watchStatus(workspace.home.root) });
@@ -1461,6 +1464,16 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
       body = JSON.parse(await readBody(req, /^\/api\/exhibits\/[a-z0-9-]+\/comments$/.test(p) ? 8_000_000 : 1_000_000));
     } catch {
       return json(res, 400, { error: 'Invalid JSON' });
+    }
+    // Pack this build for an SSH host (D83-D86): only from this machine, never a forwarded viewer.
+    if (p === '/api/self/pack') {
+      const g = gate(req);
+      if (!g.ok || g.remote || opts.forwarded) return json(res, 403, { error: 'Forbidden' });
+      try {
+        return json(res, 200, await packSelf());
+      } catch (e) {
+        return json(res, 500, { error: e instanceof Error ? e.message : String(e) });
+      }
     }
     // The workbench sidebar's shells and their processes (D41). Only from this machine.
     if (p === '/api/workbench/panes') {
