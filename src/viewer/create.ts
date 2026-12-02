@@ -422,9 +422,11 @@ function nxWire(root) {
     if (ds.nxGo != null) return nxCreate();
   });
 }
-async function nxOpen(prompt) {
+/** The new-exhibit dialog; folder ('' for Loose) picks where it's saved, else nxDefaultFolder(). */
+async function nxOpen(prompt, folder) {
   if (!NX.opts) await nxLoad();
   NX.draft = nxNewDraft(prompt);
+  if (folder != null && ((NX.opts && NX.opts.folders) || []).some((x) => x.path === folder)) NX.draft.folder = folder;
   $('#modal').innerHTML = '<div class="nx-bg" id="nxbg"><div class="nx-dlg" id="nxdlg" role="dialog" aria-modal="true" aria-labelledby="nxh">' +
     '<div class="nx-dh"><b id="nxh">What do you want to create?</b><button type="button" class="nx-x" data-nx-close aria-label="Close" title="Close   Esc">' + NX_I.x + '</button></div>' +
     '<div id="nxroot" data-rows="4" data-autofocus="1" data-ph="Describe what you want. For example: mock up three directions for the onboarding screen. Type @ to call out a kind"></div></div></div>';

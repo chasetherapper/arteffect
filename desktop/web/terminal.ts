@@ -80,6 +80,14 @@ const SIDEBAR_KEY = 'arteffect.terminal.sidebar';
 /** The last terminal settings the viewer sent (settings.json terminal), for the next start. */
 const SETTINGS_KEY = 'arteffect.terminal.settings';
 const panesEl = document.getElementById('panes')!;
+/** The layout's boxes: a slot per pane on screen, and the dividers. */
+const treeEl = document.createElement('div');
+treeEl.className = 'tree';
+/** Every pane's element, on screen or warm, laid over its slot. It never leaves the page: an
+ * iframe taken out reloads, and a terminal put back draws from nothing. */
+const layerEl = document.createElement('div');
+layerEl.className = 'layer';
+panesEl.append(treeEl, layerEl);
 const sidebar = document.getElementById('sidebar') as HTMLIFrameElement;
 /** Settings over the whole window (the viewer's ?embed=settings, D37). */
 const settingsFrame = document.getElementById('settings') as HTMLIFrameElement;
@@ -144,7 +152,10 @@ const hooks = {
     if (p.kind === 'exhibit') save();
     tellSidebar();
   },
-  exit: (p: Pane) => closePane(p, false),
+  exit: (p: Pane) => {
+    p.exited = true;
+    closePane(p, false);
+  },
 };
 // Exhibit panes and the sidebar pass on the layout keys pressed in them.
 const runKey = (e: KeyLike) => {
@@ -361,7 +372,7 @@ function applySettings(t: Partial<TermSettings>) {
 
 function restyle() {
   document.documentElement.dataset.theme = isDark() ? 'dark' : 'light';
-  for (const p of terms()) p.configure(fontSize);
+  for (const p of allTerms()) p.configure(fontSize);
 }
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
   if (settings.theme === 'system') restyle();
@@ -459,7 +470,7 @@ function acceptDrops() {
 /** The daemon's shells, for the sidebar. Polled: titles and folders change, and shells end on their own. */
 /** End a shell, on screen or in a split view that isn't (the sidebar's "End shell"). */
 async function endShell(pane: number) {
-  const on = terms().find((p) => p.pane === pane);
+  const on = allTerms().find((p) => p.pane === pane);
   if (on) return closePane(on, true, true);
   try {
     await invoke('term_kill', { pane });
@@ -494,16 +505,45 @@ const shown = () => leaves(shownTree());
 /** The terminal to act on: the active pane, or the one last used. */
 const termNow = () => (L.active?.kind === 'term' ? L.active : lastTerm && terms().includes(lastTerm) ? lastTerm : terms()[0]);
 
+/** Each slot on screen and the pane laid over it. */
+const slots = new Map<HTMLElement, Leaf>();
+const slotWatch = new ResizeObserver(() => layout());
+
 function render() {
-  panesEl.replaceChildren(build(L.zoomed ? leaf(L.active) : shownTree()));
+  slots.clear();
+  slotWatch.disconnect();
+  treeEl.replaceChildren(build(L.zoomed ? leaf(L.active) : shownTree()));
+  for (const slot of slots.keys()) slotWatch.observe(slot);
+  layout();
   markActive();
   tellSidebar();
 }
 
+/** Lay each pane on screen over its slot; the rest (warm, or hidden exhibits) stay where
+ * they were, invisible, still drawn. */
+function layout() {
+  const base = panesEl.getBoundingClientRect();
+  const on = new Set<Element>();
+  for (const [slot, p] of slots) {
+    if (p.el.parentElement !== layerEl) layerEl.append(p.el);
+    const r = slot.getBoundingClientRect();
+    const st = p.el.style;
+    st.left = `${r.left - base.left}px`;
+    st.top = `${r.top - base.top}px`;
+    st.width = `${r.width}px`;
+    st.height = `${r.height}px`;
+    p.el.classList.remove('off');
+    on.add(p.el);
+  }
+  for (const el of layerEl.children) if (!on.has(el)) el.classList.add('off');
+}
+
 function build(n: Node<Leaf>): HTMLElement {
   if (n.kind === 'leaf') {
-    n.pane.el.style.flex = '';
-    return n.pane.el;
+    const slot = document.createElement('div');
+    slot.className = 'slot';
+    slots.set(slot, n.pane);
+    return slot;
   }
   const box = document.createElement('div');
   box.className = `split ${n.dir}`;
@@ -586,10 +626,51 @@ function commit() {
   }
 }
 
+// --- Warm panes ---------------------------------------------------------------------------
+// tty7 switches instantly because nothing is rebuilt: a pane leaving the screen is kept,
+// drawn and attached, and comes back as it was. A new xterm would start empty and wait for
+// the daemon's replay; a new iframe would load the exhibit again.
+
+/** Panes off screen, kept ready; the least recently shown first. */
+let warm: Leaf[] = [];
+/** How many of each stay warm: WebKit allows about 16 WebGL contexts a page. */
+const WARM_TERMS = 8;
+const WARM_EXHIBITS = 6;
+
+/** Take `p` off screen but keep it, unless it can't come back (an exited shell, an exhibit
+ * pane still asking which). The least recent go past the limits. */
+function park(p: Leaf) {
+  warm = warm.filter((x) => x !== p);
+  if (p.kind === 'term' ? p.exited || !p.pane : !p.exhibit) return drop(p);
+  warm.push(p);
+  const n = { term: 0, exhibit: 0 };
+  for (const x of [...warm].reverse()) if (++n[x.kind] > (x.kind === 'term' ? WARM_TERMS : WARM_EXHIBITS)) drop(x);
+}
+
+/** Close a pane for good (a shell's keeps running unless `kill`). */
+function drop(p: Leaf, kill = false) {
+  warm = warm.filter((x) => x !== p);
+  if (p.kind === 'term') p.close(kill);
+  else p.close();
+}
+
+/** The pane already showing `s`, on screen or warm (taken out of the warm ones). */
+function reuse(s: SavedLeaf): Leaf | null {
+  const is = (x: Leaf) => (typeof s === 'number' ? x.kind === 'term' && x.pane === s && !x.exited : x.kind === 'exhibit' && x.exhibit === s.exhibit);
+  const p = onScreen().find(is) ?? warm.find(is) ?? null;
+  if (p) warm = warm.filter((x) => x !== p);
+  return p;
+}
+
+/** Every terminal, on screen or warm (settings reach them all). */
+const allTerms = () => [...terms(), ...warm.filter((p): p is Pane => p.kind === 'term')];
+
 /** Panes for a saved tree; the shells attach when `open` is called, once laid out. */
 function materialize(t: Node<SavedLeaf>): { root: Node<Leaf>; open: () => Promise<unknown> } {
   const opening: [Pane, number][] = [];
   const root = mapLeaves(t, (s): Leaf => {
+    const was = reuse(s);
+    if (was) return was;
     if (typeof s !== 'number') return new ExhibitPane(exhibitHooks, s.exhibit);
     const p = new Pane(hooks, fontSize);
     p.pane = s; // known already, so a save before it attaches keeps it in the view
@@ -604,7 +685,7 @@ function materialize(t: Node<SavedLeaf>): { root: Node<Leaf>; open: () => Promis
  * once it's laid out. The caller has already committed the view it replaces. */
 function present(root: Node<Leaf>, active: Leaf, split: number | null, hidden: boolean, open?: () => unknown) {
   const keep = new Set(leaves(root));
-  for (const p of onScreen()) if (!keep.has(p)) p.kind === 'term' ? p.close(false) : p.close();
+  for (const p of onScreen()) if (!keep.has(p)) park(p);
   L.root = root;
   L.active = active;
   L.zoomed = false;
@@ -661,6 +742,8 @@ const leafKey = (p: Leaf) => {
 
 /** A pane for a shell or exhibit, and how to attach it once it's laid out. */
 function makeLeaf(s: SavedLeaf): { p: Leaf; open?: () => unknown } {
+  const was = reuse(s);
+  if (was) return { p: was };
   if (typeof s !== 'number') return { p: new ExhibitPane(exhibitHooks, s.exhibit) };
   const p = new Pane(hooks, fontSize);
   p.pane = s;
@@ -679,6 +762,7 @@ function join(a: string, b: string) {
   const exhibitFirst = typeof A !== 'number' && typeof B === 'number';
   if (pb) {
     // Into the view on screen, beside b; nothing else on screen changes.
+    makeRoom(pb);
     const { p, open } = makeLeaf(A);
     L.root = splitAt(L.root, pb, 'row', p, exhibitFirst, exhibitFirst ? FIRST_EXHIBIT_RATIO : 0.5);
     L.active = p;
@@ -691,8 +775,7 @@ function join(a: string, b: string) {
   }
   if (pa) {
     // a leaves the view on screen for b's.
-    if (pa.kind === 'term') pa.close(false);
-    else pa.close();
+    park(pa);
     const rest = remove(L.root, pa);
     if (rest) {
       L.root = rest;
@@ -707,7 +790,8 @@ function join(a: string, b: string) {
   const had = sb ? splits.find((s) => s.id === sb.id)! : null;
   const rest = had ? prune(had, (x) => keyOf(x) !== a)[0] : null;
   let root: Node<SavedLeaf>;
-  if (rest) {
+  if (rest && leaves(rest.root).length < 2) {
+    // (two at most: b's partner leaves b's view for a)
     const target = leaves(rest.root).find((x) => keyOf(x) === b)!;
     root = splitAt(rest.root, target, 'row', A, exhibitFirst, exhibitFirst ? FIRST_EXHIBIT_RATIO : 0.5);
   } else {
@@ -747,7 +831,7 @@ async function splitOp(id: number, op: string, at?: number) {
   if (op === 'separate') {
     // Each shows on its own; the one in use stays on screen.
     const keep = L.active;
-    for (const p of onScreen()) if (p !== keep) p.kind === 'term' ? p.close(false) : p.close();
+    for (const p of onScreen()) if (p !== keep) park(p);
     L.root = leaf(keep);
     L.zoomed = false;
     L.exhibitsHidden = false;
@@ -788,6 +872,7 @@ async function openPane(p: Pane, pane?: number, cwdOf?: number, cwd?: string, co
     if (pane !== undefined) {
       // A saved pane that can't be reattached any more: drop it quietly.
       console.warn(`pane ${pane}:`, e);
+      p.exited = true; // nothing to keep warm
       if (onScreen().includes(p)) closePane(p, false);
       return;
     }
@@ -799,7 +884,19 @@ async function openPane(p: Pane, pane?: number, cwdOf?: number, cwd?: string, co
 }
 
 /** Put `p` beside the active pane: after it (right, below) or `before` it (left, above). */
+/** A view holds two panes at most. With two on screen, the one not in use makes room for a
+ * new one: it leaves the view (a shell keeps running, on its own in the sidebar). */
+function makeRoom(keep: Leaf) {
+  const out = leaves(L.root).length >= 2 ? leaves(L.root).find((x) => x !== keep) : undefined;
+  if (!out) return;
+  park(out);
+  L.root = remove(L.root, out) ?? L.root;
+  if (L.active === out) L.active = keep;
+  L.exhibitsHidden = false;
+}
+
 function place(p: Leaf, dir: Dir, before: boolean, ratio = 0.5) {
+  makeRoom(L.active);
   L.root = splitAt(L.root, L.active, dir, p, before, ratio);
   L.active = p;
   L.zoomed = false;
@@ -905,7 +1002,7 @@ function openExhibit(id: string, notify = false) {
     tellSidebar();
     return;
   }
-  showAlone(new ExhibitPane(exhibitHooks, id));
+  showAlone(reuse({ exhibit: id }) ?? new ExhibitPane(exhibitHooks, id));
 }
 
 /** Remove a pane; `kill` ends its shell (on purpose), otherwise it exited, is gone, or just
@@ -913,9 +1010,15 @@ function openExhibit(id: string, notify = false) {
 /** Take `p` off screen; `kill` ends its shell. `stay` keeps the window open when it was the
  * last shell (ended from the sidebar, a fresh one opens). */
 function closePane(p: Leaf, kill: boolean, stay = false) {
+  if (!onScreen().includes(p)) {
+    // A warm one (its shell ended, or was ended from the sidebar).
+    drop(p, kill);
+    void refreshLive();
+    return;
+  }
   const rest = remove(L.root, p);
-  if (p.kind === 'term') p.close(kill);
-  else p.close();
+  if (kill) drop(p, true);
+  else park(p);
   if (!rest) {
     // The only pane: show another shell, or a new one; a shell ended with nothing else
     // running closes the window.
@@ -1017,7 +1120,7 @@ function run(a: Action) {
         if (a.delta === null) localStorage.removeItem(FONT_KEY);
         else localStorage.setItem(FONT_KEY, String(fontSize));
       } catch {}
-      for (const p of terms()) p.setFontSize(fontSize);
+      for (const p of allTerms()) p.setFontSize(fontSize);
       return;
   }
 }

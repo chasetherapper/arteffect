@@ -206,7 +206,8 @@ export const APP_HTML = /* html */ `<!doctype html>
   ul.list .dropline.on { opacity: 1; }
   ul.list.dragging .grp.drop > .gh { background: var(--row-hover); }
   #side { position: relative; }
-  .menu.ctx { top: 0; z-index: 30; }
+  .menu.ctx { top: 0; z-index: 30; max-width: calc(100% - 8px); box-sizing: border-box; }
+  .menu.ctx button > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   /* Quiet tooltips with the shortcut; the label stays the accessible name. */
   [data-tip] { position: relative; }
   [data-tip]::after { content: attr(data-tip); position: absolute; top: calc(100% + 8px); left: 50%; margin-left: var(--tip-dx, 0px); transform: translate(-50%, -3px); padding: 5px 8px; border-radius: 7px; background: var(--tip); color: var(--tip-fg); font-size: 11.5px; font-weight: 500; line-height: 1.3; white-space: nowrap; opacity: 0; pointer-events: none; z-index: 60; transition: opacity 120ms var(--fade), transform 200ms var(--move); }
@@ -867,13 +868,15 @@ export const APP_HTML = /* html */ `<!doctype html>
   body.embed.h:not(.choosing) { grid-template-rows: minmax(0, 1fr); }
   body.embed .xtab:hover .x { opacity: 1; }
   /* A repo's +: a new shell there. It shows when the group is pointed at. */
-  .gh .addterm { all: unset; box-sizing: border-box; flex: none; display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; margin-right: 6px; border-radius: 6px; color: var(--muted); opacity: 0; transition: opacity 140ms var(--fade), background-color 120ms var(--fade); }
-  .gh:hover .addterm, .gh .addterm:focus-visible { opacity: 1; transition-duration: 70ms; }
-  .gh .addterm:hover { background: var(--press); color: var(--fg); }
+  .gh .addterm { all: unset; box-sizing: border-box; flex: none; display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; margin: 0 -4px 0 8px; border-radius: 6px; color: var(--faint); transition: background-color 120ms var(--fade), color 120ms var(--fade); }
+  .gh:hover .addterm, .gh .addterm:focus-visible { color: var(--muted); }
+  .gh .addterm:hover, .gh .addterm[aria-expanded="true"] { background: var(--press); color: var(--fg); }
+  .gh .addterm:focus-visible { box-shadow: 0 0 0 1.5px var(--accent); }
+  .pmenu.at { position: fixed; }
   .gh .addterm svg { width: 14px; height: 14px; }
   /* A split view (D31): its panes as items side by side, like a browser's split tabs. */
   ul.list li.sv .svrow { display: flex; gap: 4px; }
-  ul.list a.chip { flex: 1 1 0; min-width: 0; gap: 8px; padding: 0 4px 0 10px; background: color-mix(in srgb, var(--row-hover) 55%, transparent); }
+  ul.list a.chip { flex: 1 1 0; min-width: 0; gap: 8px; padding: 0 4px 0 10px; }
   ul.list li.sv.cur a.chip { background: var(--panel); color: var(--fg); box-shadow: var(--lift); }
   ul.list li.sv.cur a.chip:not([aria-current="true"]) { color: var(--soft); }
   ul.list a.chip .name { flex: 1 1 auto; margin-right: 0; }
@@ -1834,7 +1837,8 @@ function groupHtml(g) {
   // A quiet label with a chevron folds the group; the branch slides in over the count on hover.
   return '<li class="grp' + (g.key === PINNED ? ' pinned' : '') + (open ? '' : ' shut') + '"><div class="gh">' +
     '<button class="gn" data-collapse="' + esc(g.key) + '" aria-expanded="' + !!open + '" title="' + esc(g.tip) + '"><span class="name">' + esc(g.name) + '</span><span class="chev">' + I.hchev + '</span></button>' +
-    '<span class="gm">' + (LIST && g.key !== PINNED ? '<button class="addterm" data-newterm="' + esc(g.key) + '" aria-label="New terminal in ' + esc(g.name) + '" title="New terminal ' + (g.key ? 'in ' + esc(g.name) : 'in your home folder') + '">' + J.plus + '</button>' : '') + '<span class="cnt">' + rows.length + '</span>' + (g.repo && g.repo.branch ? '<span class="br" aria-hidden="true">' + I.branch + '<span>' + esc(g.repo.branch) + '</span></span>' : '') + '</span></div>' +
+    '<span class="gm"><span class="cnt">' + rows.length + '</span>' + (g.repo && g.repo.branch ? '<span class="br" aria-hidden="true">' + I.branch + '<span>' + esc(g.repo.branch) + '</span></span>' : '') + '</span>' +
+    (LIST && g.key !== PINNED ? '<button class="addterm" data-gnew="' + esc(g.key) + '" data-gname="' + esc(g.name) + '" aria-haspopup="menu" aria-expanded="false" aria-label="New in ' + esc(g.name) + '" title="New terminal, exhibit or agent ' + (g.key ? 'in ' + esc(g.name) : 'in your home folder') + '">' + J.plus + '</button>' : '') + '</div>' +
     '<div class="gb"' + (open ? '' : ' inert') + '><ul data-g="' + esc(g.key) + '"' + rest + '>' + (rows.length ? shownRows.map((r) => (r.a ? row(r.a) : r.html)).join('') + more : '<li class="side-empty">No exhibits yet</li>') + '</ul></div></li>';
 }
 function renderList() {
@@ -2210,8 +2214,13 @@ if (LIST) {
     if (e.target.closest('[data-pin]')) return;
     const x = e.target.closest('[data-unsplit]');
     if (x) { e.preventDefault(); e.stopPropagation(); toHost({ type: 'unsplit', key: x.dataset.unsplit }); return; }
-    const n = e.target.closest('[data-newterm]');
-    if (n) { e.preventDefault(); e.stopPropagation(); toHost({ type: 'newterm', cwd: n.dataset.newterm || null }); return; }
+    const n = e.target.closest('[data-gnew]');
+    if (n) {
+      e.preventDefault(); e.stopPropagation();
+      if (plusMenu && plusAnchor === n) closePlus();
+      else openPlus(n, { path: n.dataset.gnew, name: n.dataset.gnew ? n.dataset.gname : 'home folder' });
+      return;
+    }
     const a = e.target.closest('a[data-split], a[data-term], a[data-id]');
     if (!a) return;
     e.preventDefault();
@@ -6336,6 +6345,8 @@ $('#health').addEventListener('click', (e) => {
 // The workbench sidebar's + menu: New terminal, New exhibit, and a session of each agent that
 // can be started, in the project the sidebar shows (else the shell on screen's folder).
 let plusMenu = null;
+/** The button the + menu hangs from: the sidebar's top +, or a project's. */
+let plusAnchor = null;
 let plusAgents = null;
 /** The app's keys for the menu's items ({ newTab, newExhibit, agent1… }), as it binds them now. */
 let plusKeys = {};
@@ -6351,8 +6362,7 @@ function keyLabel(k) {
 }
 const plusKey = (name) => (plusKeys[name] ? '<span class="k">' + esc(keyLabel(plusKeys[name])) + '</span>' : '');
 /** Start a session of an agent in the + menu's folder; the app opens it in a new shell. */
-async function startPlusAgent(key) {
-  const where = plusFolder();
+async function startPlusAgent(key, where = plusFolder()) {
   try {
     const r = await post('/api/workbench/agent', { agent: key, folder: where ? where.path : '' });
     if (r.ok && r.inApp) launchInApp(r);
@@ -6373,8 +6383,10 @@ function closePlus(focus) {
   if (!plusMenu) return;
   plusMenu.remove();
   plusMenu = null;
-  $('[data-wnew]').setAttribute('aria-expanded', 'false');
-  if (focus) $('[data-wnew]').focus();
+  const a = plusAnchor && plusAnchor.isConnected ? plusAnchor : $('[data-wnew]');
+  plusAnchor = null;
+  a.setAttribute('aria-expanded', 'false');
+  if (focus) a.focus();
 }
 /** Where a new shell or agent starts: the project in view, else the folder of the shell on screen. */
 function plusFolder() {
@@ -6384,9 +6396,10 @@ function plusFolder() {
   const at = t && (t.repo || t.cwd);
   return at ? { path: at, name: at.split('/').filter(Boolean).pop() } : null;
 }
-async function openPlus() {
+/** The + menu, from the top + (where: the project in view) or a project's + (where: that project). */
+async function openPlus(anchor = $('[data-wnew]'), at = null) {
   closePlus();
-  const where = plusFolder();
+  const where = at || plusFolder();
   const m = document.createElement('div');
   m.className = 'menu pmenu';
   m.setAttribute('role', 'menu');
@@ -6399,20 +6412,30 @@ async function openPlus() {
       (plusAgents === null ? '<div class="anote">Looking…</div>' : ags.length ? ags.map((a, i) => '<button role="menuitem" data-pagent="' + esc(a.agent) + '"><span class="pi"><span class="av av-agent av-sm">' + agentMark(a.agent) + '</span></span><span>' + esc(a.name) + '</span>' + (i < 9 ? plusKey('agent' + (i + 1)) : '') + '</button>').join('') : '<div class="anote">No agent is installed that can be started here.</div>');
   };
   paint();
-  $('.wtop').appendChild(m);
+  if (at) {
+    // Under the project's +, its right edge on the button's; above it when there's no room below.
+    m.classList.add('at');
+    document.body.appendChild(m);
+    const r = anchor.getBoundingClientRect();
+    m.style.right = Math.max(6, innerWidth - r.right) + 'px';
+    const h = m.offsetHeight + 120;
+    if (r.bottom + 4 + h > innerHeight && r.top > h) { m.style.top = 'auto'; m.style.bottom = innerHeight - r.top + 4 + 'px'; }
+    else m.style.top = r.bottom + 4 + 'px';
+  } else $('.wtop').appendChild(m);
   plusMenu = m;
-  $('[data-wnew]').setAttribute('aria-expanded', 'true');
+  plusAnchor = anchor;
+  anchor.setAttribute('aria-expanded', 'true');
   const first = m.querySelector('button');
   if (first) first.focus({ preventScroll: true });
   m.onclick = async (ev) => {
     const b = ev.target.closest('button');
     if (!b) return;
     if (b.dataset.pnew === 'term') { closePlus(); toHost({ type: 'newterm', cwd: where ? where.path : null }); return; }
-    if (b.dataset.pnew === 'exhibit') { closePlus(); $('.nx-newb').click(); return; }
+    if (b.dataset.pnew === 'exhibit') { closePlus(); nxOpen(undefined, at ? at.path : undefined); return; }
     const key = b.dataset.pagent;
     if (!key) return;
     closePlus();
-    startPlusAgent(key);
+    startPlusAgent(key, where);
   };
   m.onkeydown = (ev) => {
     const bs = [...m.querySelectorAll('button:not(:disabled)')];
@@ -6425,7 +6448,8 @@ async function openPlus() {
   try { plusAgents = (await api('/api/workbench/agents')).agents || []; } catch { plusAgents = plusAgents || []; }
   if (plusMenu === m) { const f = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.pnew : null; paint(); const again = f && m.querySelector('[data-pnew="' + f + '"]'); if (again) again.focus({ preventScroll: true }); }
 }
-if (LIST) document.addEventListener('mousedown', (e) => { if (plusMenu && !e.target.closest('.pmenu, [data-wnew]')) closePlus(); }, true);
+if (LIST) document.addEventListener('mousedown', (e) => { if (plusMenu && !e.target.closest('.pmenu, [data-wnew], [data-gnew]')) closePlus(); }, true);
+if (LIST) document.addEventListener('scroll', (e) => { if (plusMenu && plusMenu.classList.contains('at') && !plusMenu.contains(e.target)) closePlus(); }, true);
 // The workbench's project switcher (?embed=switcher): every project (a repo with shells or
 // exhibits, and Loose) on the left, the shells and exhibits of the one picked on the right,
 // one search over both. Enter on a project scopes the sidebar to it; on an item, shows it.
