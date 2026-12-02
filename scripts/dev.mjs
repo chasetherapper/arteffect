@@ -3,7 +3,6 @@
 // tabs and the app reload themselves when the server restarts.
 //   npm run dev -- --no-desktop     just the viewer, for a browser tab
 //   npm run dev -- --port 4500      other args go to `arteffect dev`
-//   npm run dev -- --terminal       the workbench: terminals beside exhibits (off without it)
 // Linux: switches for comparing WebKitGTK rendering paths in the app (combine freely):
 //   --no-dmabuf        WEBKIT_DISABLE_DMABUF_RENDERER=1  (older buffer-sharing path)
 //   --no-compositing   WEBKIT_DISABLE_COMPOSITING_MODE=1 (no GPU compositing)
@@ -18,7 +17,6 @@ const node = process.execPath;
 
 const args = process.argv.slice(2);
 const desktop = !args.includes('--no-desktop');
-const terminal = args.includes('--terminal');
 const webkitFlags = {
   '--no-dmabuf': ['WEBKIT_DISABLE_DMABUF_RENDERER', '1'],
   '--no-compositing': ['WEBKIT_DISABLE_COMPOSITING_MODE', '1'],
@@ -26,8 +24,7 @@ const webkitFlags = {
 };
 const appEnv = Object.fromEntries(args.filter((a) => a in webkitFlags).map((a) => webkitFlags[a]));
 if (Object.keys(appEnv).length && process.platform !== 'linux') console.error('--no-dmabuf, --no-compositing and --x11 only affect WebKitGTK on Linux.');
-if (terminal) appEnv.ARTEFFECT_TERMINAL = '1';
-const devArgs = args.filter((a) => a !== '--no-desktop' && a !== '--terminal' && !(a in webkitFlags));
+const devArgs = args.filter((a) => a !== '--no-desktop' && !(a in webkitFlags));
 
 // tsc --watch compiles everything on its first pass, so wait for that pass (then vendor the
 // viewer's libraries, which reads dist/) before starting the server; otherwise its first

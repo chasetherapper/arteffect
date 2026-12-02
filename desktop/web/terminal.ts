@@ -1,6 +1,6 @@
 // The in-app terminal page (M1). Bundled by scripts/build-terminal.mjs into
 // desktop/dist/terminal/. Rust side: desktop/src/terminal.rs. In the workbench (the main
-// window with --terminal) this page is the whole app.
+// window) this page is the whole app.
 //
 // A sidebar (D29: the viewer's library list, ?embed=list) beside one view. The sidebar
 // lists, under each repo, its shells and its exhibits (D31), like a browser's vertical

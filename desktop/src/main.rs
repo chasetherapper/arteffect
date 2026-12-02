@@ -47,7 +47,8 @@ fn main() {
     if let Err(e) = arteffect_session::isolate(None) {
         eprintln!("terminal sessions unavailable: {e:#}");
     }
-    let workbench = wants_terminal(&std::env::args().collect::<Vec<_>>());
+    // On this branch the main window is always the workbench (D27, D40): no --terminal flag.
+    let workbench = true;
     let context = tauri::generate_context!();
     let updates = update::configured(context.config());
     let version = context.package_info().version.to_string();
@@ -273,12 +274,6 @@ fn exhibit_arg(argv: &[String]) -> Option<String> {
         .skip(1)
         .find(|a| !a.starts_with('-') && !a.is_empty() && a.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-'))
         .cloned()
-}
-
-/// `--terminal` (or ARTEFFECT_TERMINAL=1) makes the main window the workbench (D27). It is
-/// the whole feature's switch (D40): without it there are no terminals, panes or daemon.
-fn wants_terminal(argv: &[String]) -> bool {
-    argv.iter().skip(1).any(|a| a == "--terminal") || std::env::var_os("ARTEFFECT_TERMINAL").is_some_and(|v| v == "1")
 }
 
 /// For the terminal page's exhibit panes (D28): the viewer's single-exhibit URL once its

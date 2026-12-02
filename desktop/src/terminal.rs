@@ -28,8 +28,7 @@ use tty7_core::client::{DaemonMsg, PaneClient, PaneInput, PaneOutput, ShellSpec,
 use tty7_core::core::cli_agent::CLIAgent;
 
 /// The one window whose page may drive panes: the main window when it is the workbench
-/// (`--terminal`, D27, D28, D40), and only the app's own page, never the viewer's http origin.
-/// Without `--terminal` there are no terminals at all.
+/// (D27, D28, D40), and only the app's own page, never the viewer's http origin.
 pub fn check(window: &tauri::WebviewWindow) -> Result<(), String> {
     let own_page = window.url().is_ok_and(|u| u.scheme() == "tauri" || u.host_str() == Some("tauri.localhost"));
     if window.label() == "main" && own_page && window.app_handle().state::<crate::State>().workbench {
