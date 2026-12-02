@@ -889,7 +889,12 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
   /** How long exhibit file requests take, for the load timings the page posts (see perf.ts). */
   const perf = new ContentTimings();
   /** Connected agents, as the viewer shows them. */
-  const agents = () => livePresence(workspace.home.root).map((a) => ({ agent: a.agent ?? 'agent', repo: a.repo ?? null, since: a.startedAt }));
+  // With the workbench shell each one runs in, if any (the tray opens it).
+  const agents = () =>
+    livePresence(workspace.home.root).map((a) => {
+      const pane = paneOf(workbenchPanes, [a.pid])?.pane;
+      return { agent: a.agent ?? 'agent', repo: a.repo ?? null, since: a.startedAt, ...(pane !== undefined ? { pane } : {}) };
+    });
 
   /** The terminal Reconnect opens and whether comment wakes open one too, for Settings. */
   const agentSettings = () => {

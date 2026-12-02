@@ -439,7 +439,12 @@ fn tray_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
         menu.append(&MenuItem::new(app, format!("{n} agent{} connected", if n == 1 { "" } else { "s" }), false, None::<&str>)?)?;
         for a in agents {
             let repo = a.repo.as_deref().and_then(|r| r.rsplit(['/', '\\']).next()).map(|r| format!(" · {r}")).unwrap_or_default();
-            menu.append(&MenuItem::new(app, format!("● {}{repo}", a.agent), false, None::<&str>)?)?;
+            let label = format!("● {}{repo}", a.agent);
+            // One in a workbench shell opens that shell; others have nothing to open.
+            match a.pane {
+                Some(pane) => menu.append(&MenuItem::with_id(app, format!("pane:{pane}"), label, true, None::<&str>)?)?,
+                None => menu.append(&MenuItem::new(app, label, false, None::<&str>)?)?,
+            }
         }
     }
     menu.append(&PredefinedMenuItem::separator(app)?)?;

@@ -11,6 +11,9 @@ use std::time::Duration;
 pub struct Agent {
     pub agent: String,
     pub repo: Option<String>,
+    /// The workbench shell it runs in, if any.
+    #[serde(default)]
+    pub pane: Option<u64>,
 }
 
 #[derive(Debug, Clone, PartialEq)]

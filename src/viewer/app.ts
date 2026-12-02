@@ -6342,7 +6342,7 @@ $('#health').addEventListener('click', (e) => {
   else if (d.hcRun) return runHealthFix(d.hcRun);
   paintHealth();
 });
-// The workbench sidebar's + menu: New terminal, New exhibit, and a session of each agent that
+// The workbench sidebar's + menu: New exhibit, New terminal, and a session of each agent that
 // can be started, in the project the sidebar shows (else the shell on screen's folder).
 let plusMenu = null;
 /** The button the + menu hangs from: the sidebar's top +, or a project's. */
@@ -6406,8 +6406,8 @@ async function openPlus(anchor = $('[data-wnew]'), at = null) {
   const paint = () => {
     const ags = plusAgents || [];
     m.innerHTML =
-      '<button role="menuitem" data-pnew="term">' + TERM_ICON + '<span>New terminal</span>' + plusKey('newTab') + '</button>' +
       '<button role="menuitem" data-pnew="exhibit"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h8"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg><span>New exhibit</span>' + plusKey('newExhibit') + '</button>' +
+      '<button role="menuitem" data-pnew="term">' + TERM_ICON + '<span>New terminal</span>' + plusKey('newTab') + '</button>' +
       '<div class="sepl" role="separator"></div><div class="mhead">Agents' + (where ? ' in ' + esc(where.name) : '') + '</div>' +
       (plusAgents === null ? '<div class="anote">Looking…</div>' : ags.length ? ags.map((a, i) => '<button role="menuitem" data-pagent="' + esc(a.agent) + '"><span class="pi"><span class="av av-agent av-sm">' + agentMark(a.agent) + '</span></span><span>' + esc(a.name) + '</span>' + (i < 9 ? plusKey('agent' + (i + 1)) : '') + '</button>').join('') : '<div class="anote">No agent is installed that can be started here.</div>');
   };
