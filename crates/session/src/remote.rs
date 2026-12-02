@@ -33,49 +33,111 @@ pub fn this_build_asset() -> Option<&'static str> {
     }
 }
 
-/// Where an install gets the server's bytes (D57): a file named by the asset in one of
-/// `dirs` (`$ARTEFFECT_SERVER_DIR`, then `servers/` beside the executable), else, when the
-/// remote is the same kind of machine as this one, this build's own `arteffect-session`.
-/// Never a download.
+/// Where an install gets the server's bytes (D57, D68): a static build named by its asset in
+/// one of `dirs`, else, only when the remote is the same kind of machine as this one, this
+/// build's own `arteffect-session`. Never a download.
+///
+/// `dirs`, in order ([`ServerSource::discover`]): `$ARTEFFECT_SERVER_DIR`, then where each
+/// way of running the app keeps them beside the `arteffect-session` binary:
+/// - `servers/`: next to it (a hand-made layout, and Tauri's resources in a cargo target dir);
+/// - `../Resources/servers`: the macOS `.app` (binary in `Contents/MacOS`);
+/// - `../lib/arteffect/servers` (and `arteffect-dev`): Linux `.deb`/`.rpm`/AppImage, where
+///   Tauri puts resources (`/usr/lib/<productName>`);
+/// - `../session-release`: a cargo target dir (`target/debug/` → `target/session-release`),
+///   where `scripts/build-session-release.mjs` writes them and `npm run dev` builds them.
 pub struct ServerSource {
     pub dirs: Vec<PathBuf>,
-    /// This build's binary and the asset it stands for.
-    pub own: Option<(&'static str, PathBuf)>,
+    /// This build's binary and the assets it can stand in for: its own OS and arch, or both
+    /// macOS arches for a universal (fat) binary, as the macOS app ships it.
+    pub own: Vec<(&'static str, PathBuf)>,
+}
+
+/// Whether `bytes` start a fat (universal) Mach-O: `lipo`'s output, which runs on both Mac arches.
+fn is_fat_macho(bytes: &[u8]) -> bool {
+    bytes.len() >= 8 && bytes[..4] == [0xca, 0xfe, 0xba, 0xbe] && u32::from_be_bytes([bytes[4], bytes[5], bytes[6], bytes[7]]) < 20
 }
 
 impl ServerSource {
     pub fn discover() -> ServerSource {
-        let exe = std::env::current_exe().ok();
-        let mut dirs = Vec::new();
-        if let Some(d) = std::env::var_os(SERVER_DIR_ENV).filter(|d| !d.is_empty()) {
-            dirs.push(PathBuf::from(d));
+        match std::env::current_exe() {
+            Ok(exe) => ServerSource::beside(&exe),
+            Err(_) => ServerSource { dirs: env_dir().into_iter().collect(), own: Vec::new() },
         }
-        if let Some(parent) = exe.as_deref().and_then(Path::parent) {
-            dirs.push(parent.join("servers"));
-        }
-        ServerSource { dirs, own: this_build_asset().zip(exe) }
     }
-}
 
-impl ServerBinarySource for ServerSource {
-    fn load(&self, _version: &str, wanted: &'static str) -> Result<LoadedBinary, InstallError> {
-        let mut searched = Vec::new();
-        let mut candidates: Vec<PathBuf> = self.dirs.iter().map(|d| d.join(wanted)).collect();
-        if let Some((own_asset, exe)) = &self.own
-            && *own_asset == wanted
-        {
-            candidates.push(exe.clone());
+    /// The source for the `arteffect-session` at `exe` (the daemon's own, or the one the app
+    /// starts: the desktop asks about the same files the daemon will install).
+    pub fn beside(exe: &Path) -> ServerSource {
+        let mut dirs: Vec<PathBuf> = env_dir().into_iter().collect();
+        if let Some(parent) = exe.parent() {
+            dirs.push(parent.join("servers"));
+            dirs.push(parent.join("../Resources/servers"));
+            dirs.push(parent.join("../lib/arteffect/servers"));
+            dirs.push(parent.join("../lib/arteffect-dev/servers"));
+            dirs.push(parent.join("../session-release"));
         }
-        for path in candidates {
-            match std::fs::read(&path) {
-                Ok(bytes) if !bytes.is_empty() => {
-                    return Ok(LoadedBinary { bytes, origin: path.display().to_string() });
+        let mut own = Vec::new();
+        if let Some(asset) = this_build_asset() {
+            own.push((asset, exe.to_path_buf()));
+            let fat = std::fs::File::open(exe).ok().and_then(|mut f| {
+                let mut head = [0u8; 8];
+                std::io::Read::read_exact(&mut f, &mut head).ok().map(|_| is_fat_macho(&head))
+            });
+            if cfg!(target_os = "macos") && fat == Some(true) {
+                for other in [asset::ASSET_MACOS_AARCH64, asset::ASSET_MACOS_X86_64] {
+                    if other != asset {
+                        own.push((other, exe.to_path_buf()));
+                    }
                 }
+            }
+        }
+        ServerSource { dirs, own }
+    }
+
+    /// The file an install of `wanted` would read, and whether it is this build's own binary
+    /// standing in for a missing static one; or where it looked.
+    pub fn locate(&self, wanted: &str) -> Result<(PathBuf, bool), Vec<String>> {
+        let mut searched = Vec::new();
+        for d in &self.dirs {
+            let path = d.join(wanted);
+            match std::fs::metadata(&path) {
+                Ok(m) if m.is_file() && m.len() > 0 => return Ok((path, false)),
                 Ok(_) => searched.push(format!("{} (empty)", path.display())),
                 Err(_) => searched.push(path.display().to_string()),
             }
         }
-        Err(InstallError::MissingBundled { asset: wanted, searched })
+        if let Some((_, exe)) = self.own.iter().find(|(a, _)| *a == wanted) {
+            return Ok((exe.clone(), true));
+        }
+        Err(searched)
+    }
+}
+
+fn env_dir() -> Option<PathBuf> {
+    std::env::var_os(SERVER_DIR_ENV).filter(|d| !d.is_empty()).map(PathBuf::from)
+}
+
+/// What the consent dialog says about the bytes' origin when it is this computer's own build:
+/// it runs over there only because it's the same OS and arch, and (on Linux) only if that
+/// machine's C library is as new as this one's. A static build fixes that.
+pub fn own_build_note(path: &Path, wanted: &str) -> String {
+    format!(
+        "{} (this computer's own build: no static {wanted} was found, so it runs there only if that machine's system libraries are as new as this one's; `node scripts/build-session-release.mjs` builds the static one)",
+        path.display()
+    )
+}
+
+impl ServerBinarySource for ServerSource {
+    fn load(&self, _version: &str, wanted: &'static str) -> Result<LoadedBinary, InstallError> {
+        let (path, own) = self.locate(wanted).map_err(|searched| InstallError::MissingBundled { asset: wanted, searched })?;
+        let bytes = std::fs::read(&path).map_err(|e| InstallError::MissingBundled { asset: wanted, searched: vec![format!("{} ({e})", path.display())] })?;
+        let origin = if own {
+            log::warn!("no static {wanted} found in {:?}; installing this computer's own build {}", self.dirs, path.display());
+            own_build_note(&path, wanted)
+        } else {
+            path.display().to_string()
+        };
+        Ok(LoadedBinary { bytes, origin })
     }
 }
 
@@ -269,16 +331,39 @@ mod tests {
         std::fs::create_dir_all(&tmp).unwrap();
         let own = tmp.join("own");
         std::fs::write(&own, b"own build").unwrap();
-        let src = ServerSource { dirs: vec![tmp.join("nope")], own: Some((asset::ASSET_LINUX_X86_64, own.clone())) };
-        assert_eq!(src.load("x", asset::ASSET_LINUX_X86_64).unwrap().bytes, b"own build");
+        let src = ServerSource { dirs: vec![tmp.join("nope")], own: vec![(asset::ASSET_LINUX_X86_64, own.clone())] };
+        let got = src.load("x", asset::ASSET_LINUX_X86_64).unwrap();
+        assert_eq!(got.bytes, b"own build");
+        assert!(got.origin.contains("this computer's own build"), "the dialog says it's the fallback: {}", got.origin);
         // Another platform's asset: no file, no download, an error that says where it looked.
         match src.load("x", asset::ASSET_LINUX_AARCH64) {
             Err(InstallError::MissingBundled { searched, .. }) => assert!(searched[0].contains("nope")),
             other => panic!("{other:?}"),
         }
         std::fs::write(tmp.join(asset::ASSET_LINUX_X86_64), b"prebuilt").unwrap();
-        let src = ServerSource { dirs: vec![tmp.clone()], own: Some((asset::ASSET_LINUX_X86_64, own)) };
-        assert_eq!(src.load("x", asset::ASSET_LINUX_X86_64).unwrap().bytes, b"prebuilt");
+        let src = ServerSource { dirs: vec![tmp.clone()], own: vec![(asset::ASSET_LINUX_X86_64, own)] };
+        let got = src.load("x", asset::ASSET_LINUX_X86_64).unwrap();
+        assert_eq!(got.bytes, b"prebuilt", "a static build wins over this build");
+        assert_eq!(got.origin, tmp.join(asset::ASSET_LINUX_X86_64).display().to_string());
         std::fs::remove_dir_all(&tmp).unwrap();
+    }
+
+    /// Where each way of running the app keeps the static servers, relative to the binary.
+    #[test]
+    fn static_servers_are_found_where_each_layout_keeps_them() {
+        let src = ServerSource::beside(Path::new("/opt/app/target/debug/arteffect-session"));
+        let dirs: Vec<String> = src.dirs.iter().map(|d| d.display().to_string()).collect();
+        for want in [
+            "/opt/app/target/debug/servers",
+            "/opt/app/target/debug/../Resources/servers",
+            "/opt/app/target/debug/../lib/arteffect/servers",
+            "/opt/app/target/debug/../session-release",
+        ] {
+            assert!(dirs.iter().any(|d| d == want), "{want} not in {dirs:?}");
+        }
+        assert!(is_fat_macho(&[0xca, 0xfe, 0xba, 0xbe, 0, 0, 0, 2]));
+        assert!(!is_fat_macho(&[0x7f, b'E', b'L', b'F', 2, 1, 1, 0]));
+        // Java class files share the magic; their next word is a version, far above 20.
+        assert!(!is_fat_macho(&[0xca, 0xfe, 0xba, 0xbe, 0, 0, 0, 52]));
     }
 }

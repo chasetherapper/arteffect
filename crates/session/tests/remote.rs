@@ -116,11 +116,10 @@ fn install_goes_to_our_paths_only() {
     std::fs::create_dir_all(&home).unwrap();
     let home = Home(home.canonicalize().unwrap());
     let ops = LocalOps { home: home.0.clone(), journal: Mutex::new(Vec::new()) };
-    // This build's binary, as the daemon's own source would hand it over.
-    let source = arteffect_session::remote::ServerSource {
-        dirs: vec![],
-        own: Some((arteffect_session::remote::this_build_asset().unwrap(), PathBuf::from(BIN))),
-    };
+    // What the daemon's own source would hand over (D68): the static build beside this binary
+    // (`target/session-release`, when build-session-release.mjs has run), else this build.
+    let source = arteffect_session::remote::ServerSource::beside(Path::new(BIN));
+    let (from, own) = source.locate(arteffect_session::remote::this_build_asset().unwrap()).expect("something to install");
     let confirm = Recorder::default();
     let report = Installer::with_source(&ops, &source, &confirm, "stand-in").run().expect("install and launch");
 
@@ -130,10 +129,16 @@ fn install_goes_to_our_paths_only() {
     let asked = confirm.0.lock().unwrap().clone();
     assert_eq!(asked.len(), 1, "one consent prompt");
     assert_eq!(asked[0].remote_path, expected.binary);
-    assert_eq!(asked[0].source_url, BIN);
-    let bytes = std::fs::read(BIN).unwrap();
+    if own {
+        assert_eq!(from, PathBuf::from(BIN));
+        assert!(asked[0].source_url.starts_with(BIN) && asked[0].source_url.contains("own build"), "{}", asked[0].source_url);
+    } else {
+        assert!(from.ends_with(arteffect_session::remote::this_build_asset().unwrap()), "{from:?}");
+        assert_eq!(asked[0].source_url, from.display().to_string(), "the static build, named as such");
+    }
+    let bytes = std::fs::read(&from).unwrap();
     assert_eq!(asked[0].size_bytes, bytes.len() as u64);
-    assert_eq!(std::fs::read(&expected.binary).unwrap(), bytes, "the uploaded file is this build");
+    assert_eq!(std::fs::read(&expected.binary).unwrap(), bytes, "the uploaded file is the one the dialog named");
 
     // The daemon it launched answers on its own socket, in our dir on the "remote".
     let probe = ops.run(&format!("'{}' --stdio --bridge </dev/null", expected.binary)).unwrap();

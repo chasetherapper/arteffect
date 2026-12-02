@@ -4,6 +4,11 @@
     "beforeBuildCommand": "node scripts/build-sidecar.mjs"
   },
   "bundle": {
-    "externalBin": ["binaries/arteffect-session"]
+    "externalBin": [
+      "binaries/arteffect-session"
+    ],
+    "resources": {
+      "servers/*": "servers/"
+    }
   }
 }
