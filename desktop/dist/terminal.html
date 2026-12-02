@@ -87,6 +87,9 @@
   .strip.down .dot { background: #c43c3c; }
   .strip .msg { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .strip button { padding: 2px 8px; border: 1px solid var(--line); border-radius: 4px; background: var(--bg); color: var(--fg); font: inherit; cursor: pointer; }
+  /* While its link is down the terminal is faded (D62); the strip above it is not. */
+  .pane .xterm-host { transition: opacity .2s, filter .2s; }
+  .pane.linkdown .xterm-host { opacity: .45; filter: saturate(.4); }
   /* Install consent for a remote host (D59). */
   .consent { position: fixed; inset: 0; z-index: 50; display: flex; align-items: center; justify-content: center; background: rgb(0 0 0 / .35); font: 13px ui-sans-serif, system-ui, sans-serif; color: var(--fg); }
   .consent .box { width: min(560px, calc(100vw - 32px)); padding: 18px 20px; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 8px 30px rgb(0 0 0 / .3); }

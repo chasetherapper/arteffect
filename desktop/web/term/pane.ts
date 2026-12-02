@@ -100,6 +100,9 @@ export class Pane {
   /** Closed on purpose: messages still in flight are ignored. */
   private closed = false;
   private strip: { el: HTMLDivElement; msg: HTMLSpanElement; btn: HTMLButtonElement } | null = null;
+  /** The link strip shows: the pane is faded, its cursor still and hidden, and it takes no
+   * input until its link is back (D62). */
+  private down = false;
   renderer = 'dom';
   readonly el: HTMLDivElement;
   readonly term: Terminal;
@@ -190,7 +193,7 @@ export class Pane {
     this.term.textarea?.addEventListener('focus', () => this.hooks.focus(this));
     this.term.onData((data) => this.send(data));
     this.term.onBinary((s) => {
-      if (!this.exited) invoke('term_input_bytes', { view: this.view, bytes: Array.from(s, (c) => c.charCodeAt(0) & 0xff) }).catch(() => {});
+      if (!this.exited && !this.down) invoke('term_input_bytes', { view: this.view, bytes: Array.from(s, (c) => c.charCodeAt(0) & 0xff) }).catch(() => {});
     });
     this.term.onResize(({ cols, rows }) => {
       this.log(`resize ${cols}x${rows} → ${this.term.buffer.active.viewportY}/${this.term.buffer.active.baseY}`);
@@ -265,6 +268,7 @@ export class Pane {
   /** Show the link strip over the pane (connecting / reconnecting n / disconnected), with an
    * optional button; null hides it. */
   setStrip(text: string | null, down = false, button?: { label: string; run: () => void }) {
+    this.setDown(text !== null);
     if (text === null) {
       if (this.strip) this.strip.el.hidden = true;
       return;
@@ -294,6 +298,28 @@ export class Pane {
       s.btn.onclick = button.run;
     }
   }
+
+  /** While the link is down (connecting, reconnecting, disconnected): fade the terminal, stop
+   * its cursor blinking and hide it, and take no keys; all of it back when the link is. */
+  private setDown(down: boolean) {
+    if (this.down === down) return;
+    this.down = down;
+    this.el.classList.toggle('linkdown', down);
+    const o = this.term.options;
+    o.cursorBlink = !down && prefs.cursorBlink;
+    o.cursorInactiveStyle = down ? 'none' : 'outline';
+    o.disableStdin = down;
+    // Out of the terminal, so its cursor draws as inactive (none). Layout keys still work:
+    // the page's own key handler takes them when no terminal has focus.
+    if (down && this.el.contains(document.activeElement)) {
+      this.refocus = true;
+      this.term.blur();
+    } else if (!down && this.refocus) {
+      this.refocus = false;
+      if (!document.activeElement || document.activeElement === document.body) this.term.focus();
+    }
+  }
+  private refocus = false;
 
   private message(buf: ArrayBuffer) {
     if (this.closed) return;
@@ -545,6 +571,7 @@ export class Pane {
   }
 
   send(data: string) {
+    if (this.down) return;
     if (!this.exited && this.opened) invoke('term_input', { view: this.view, data }).catch((e) => console.error(e));
   }
 
@@ -588,7 +615,7 @@ export class Pane {
     o.fontSize = fontSize;
     o.lineHeight = prefs.lineHeight;
     o.cursorStyle = prefs.cursorStyle;
-    o.cursorBlink = prefs.cursorBlink;
+    o.cursorBlink = prefs.cursorBlink && !this.down;
     o.theme = theme();
     this.refit();
   }
