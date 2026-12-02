@@ -14,6 +14,8 @@ USAGE:
     arteffect-session status  [--config-dir <dir>]   version and panes, or exit 1
     arteffect-session agents  [--config-dir <dir>]   each pane's agent and its status
     arteffect-session dir                            print the session directory
+    arteffect-session run <command>                  run a command in a new pane (starting the
+                                                     daemon if needed), print what it shows, end it
     arteffect-session --daemon [--config-dir <dir>]  run the daemon in the foreground
     arteffect-session hook <agent> <event>           agent status hook: reports to this
                                                      daemon from its own panes only
@@ -149,6 +151,28 @@ fn main() -> ExitCode {
             ExitCode::SUCCESS
         }
         "remote" => remote_cmd(&args[1..]),
+        "run" => {
+            let mut words = Vec::new();
+            let mut it = args[1..].iter();
+            while let Some(a) = it.next() {
+                if a == "--config-dir" {
+                    it.next();
+                } else {
+                    words.push(a.as_str());
+                }
+            }
+            let Some(bin) = arteffect_session::session_bin().or_else(|| std::env::current_exe().ok()) else {
+                return ExitCode::FAILURE;
+            };
+            if let Err(e) = arteffect_session::ensure_daemon(&bin) {
+                eprintln!("arteffect-session: no daemon: {e:#}");
+                return ExitCode::FAILURE;
+            }
+            run_in(&tty7_core::client::PaneClient::local(), &words.join(" "), "arteffect-session run").unwrap_or_else(|(what, e)| {
+                eprintln!("arteffect-session: {what}: {e}");
+                ExitCode::FAILURE
+            })
+        }
         "stop" | "--stop" => {
             tty7_core::daemon::spawn::stop();
             ExitCode::SUCCESS
@@ -226,7 +250,7 @@ impl tty7_core::daemon::install::InstallProgress for StderrProgress {
 }
 
 fn remote_cmd(args: &[String]) -> ExitCode {
-    use tty7_core::client::{ControlClient, ControlHello, ControlRequest, DaemonMsg, PaneClient, ReplyOk, ShellSpec, WinSize};
+    use tty7_core::client::{ControlClient, ControlHello, ControlRequest, PaneClient, ReplyOk, WinSize};
     use tty7_core::daemon::router::RouteTarget;
     let Some(alias) = args.first() else {
         eprint!("arteffect-session: remote needs a host\n\n{USAGE}");
@@ -316,27 +340,7 @@ fn remote_cmd(args: &[String]) -> ExitCode {
         }
         "run" => {
             let command = words[1..].iter().map(|w| w.as_str()).collect::<Vec<_>>().join(" ");
-            let shell = ShellSpec { program: "/bin/sh".into(), args: vec!["-c".into(), format!("{command}; echo; echo __arteffect_done__ $?")], args_are_tty7_defaults: false };
-            let size = WinSize { cols: 120, rows: 40, cell_w: 8, cell_h: 16 };
-            let mut s = match client.spawn(None, size, Some(shell), Some("arteffect-session remote".into()), None) {
-                Ok(s) => s,
-                Err(e) => return fail("spawn", &e),
-            };
-            let _ = s.set_recv_timeout(Some(std::time::Duration::from_millis(300)));
-            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
-            let mut out = Vec::new();
-            while std::time::Instant::now() < deadline && !String::from_utf8_lossy(&out).contains("__arteffect_done__") {
-                match s.recv() {
-                    Ok(DaemonMsg::Output(b)) | Ok(DaemonMsg::Snapshot(b)) => out.extend_from_slice(&b),
-                    Ok(DaemonMsg::Exited { .. }) => break,
-                    Ok(_) => {}
-                    Err(e) if matches!(e.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut) => {}
-                    Err(e) => return fail("recv", &e),
-                }
-            }
-            print!("{}", String::from_utf8_lossy(&out));
-            let _ = s.kill();
-            ExitCode::SUCCESS
+            run_in(&client, &command, "arteffect-session remote").unwrap_or_else(|(what, e)| fail(what, &e))
         }
         // A shell left running over there (detached), and ending one by id.
         "spawn" => {
@@ -420,6 +424,29 @@ fn remote_cmd(args: &[String]) -> ExitCode {
             ExitCode::FAILURE
         }
     }
+}
+
+/// Run `command` under /bin/sh in a new pane of `client`'s daemon, print what it shows, end it.
+fn run_in(client: &tty7_core::client::PaneClient, command: &str, owner: &str) -> Result<ExitCode, (&'static str, String)> {
+    use tty7_core::client::{DaemonMsg, ShellSpec, WinSize};
+    let shell = ShellSpec { program: "/bin/sh".into(), args: vec!["-c".into(), format!("{command}; echo; echo __arteffect_done__ $?")], args_are_tty7_defaults: false };
+    let size = WinSize { cols: 120, rows: 40, cell_w: 8, cell_h: 16 };
+    let mut s = client.spawn(None, size, Some(shell), Some(owner.into()), None).map_err(|e| ("spawn", e.to_string()))?;
+    let _ = s.set_recv_timeout(Some(std::time::Duration::from_millis(300)));
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+    let mut out = Vec::new();
+    while std::time::Instant::now() < deadline && !String::from_utf8_lossy(&out).contains("__arteffect_done__") {
+        match s.recv() {
+            Ok(DaemonMsg::Output(b)) | Ok(DaemonMsg::Snapshot(b)) => out.extend_from_slice(&b),
+            Ok(DaemonMsg::Exited { .. }) => break,
+            Ok(_) => {}
+            Err(e) if matches!(e.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut) => {}
+            Err(e) => return Err(("recv", e.to_string())),
+        }
+    }
+    print!("{}", String::from_utf8_lossy(&out));
+    let _ = s.kill();
+    Ok(ExitCode::SUCCESS)
 }
 
 fn tty7_version() -> &'static str {
