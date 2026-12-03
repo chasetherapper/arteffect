@@ -481,6 +481,11 @@ pub struct ProcEntry {
     pub cpu_ns: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub started: Option<u64>,
+    /// The process's working directory, read when the list is made (arteffect
+    /// patch 4: a host without /proc, macOS, has no other way to ask it). `None`
+    /// from a daemon that predates it or could not read it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cwd: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

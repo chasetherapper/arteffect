@@ -19,7 +19,41 @@ pub(crate) fn fill(procs: &mut [ProcEntry]) {
         p.rss = u.rss;
         p.cpu_ns = u.cpu_ns;
         p.started = u.started;
+        p.cwd = cwd(p.pid);
     }
+}
+
+/// A process's working directory (arteffect patch 4), as `PaneProcs` reports it.
+#[cfg(target_os = "macos")]
+fn cwd(pid: u32) -> Option<String> {
+    let mut vinfo: libc::proc_vnodepathinfo = unsafe { std::mem::zeroed() };
+    let size = std::mem::size_of::<libc::proc_vnodepathinfo>() as libc::c_int;
+    // SAFETY: `vinfo` is a correctly sized, writable `proc_vnodepathinfo`.
+    let ret = unsafe {
+        libc::proc_pidinfo(
+            pid as libc::c_int,
+            libc::PROC_PIDVNODEPATHINFO,
+            0,
+            &mut vinfo as *mut _ as *mut libc::c_void,
+            size,
+        )
+    };
+    if ret != size {
+        return None;
+    }
+    // SAFETY: the kernel NUL-terminates `vip_path` within its MAXPATHLEN bytes.
+    let s = unsafe { std::ffi::CStr::from_ptr(vinfo.pvi_cdir.vip_path.as_ptr() as *const libc::c_char) };
+    s.to_str().ok().filter(|s| !s.is_empty()).map(str::to_owned)
+}
+
+#[cfg(target_os = "linux")]
+fn cwd(pid: u32) -> Option<String> {
+    std::fs::read_link(format!("/proc/{pid}/cwd")).ok().and_then(|p| p.to_str().map(str::to_owned))
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "linux")))]
+fn cwd(_pid: u32) -> Option<String> {
+    None
 }
 
 /// `512 KB`, `38 MB`, `1.2 GB`: binary units under the short names `ps` and

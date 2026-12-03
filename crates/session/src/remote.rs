@@ -194,8 +194,9 @@ pub struct PanePlace {
 /// comes from a /proc probe the daemon runs only on output at a prompt mark, a change of
 /// foreground program or a poll interval, none of which a `cd` produces: the folder updated
 /// only when the next command was typed. So read it fresh: the pane's foreground process
-/// (`PaneProcs`) and that process's `/proc/<pid>/cwd` (`Canonicalize`), falling back to the
-/// listed cwd where the host has no /proc (macOS). Then `RepoRoot` for each folder, every
+/// (`PaneProcs`) and that process's folder, which the daemon reads with the list (tty7-core
+/// patch 4: `proc_pidinfo` on macOS, `/proc/<pid>/cwd` on Linux), or `/proc/<pid>/cwd`
+/// (`Canonicalize`) from an older daemon, falling back to the listed cwd. Then `RepoRoot` for each folder, every
 /// time: a folder can become a repo (`git init`, a clone) at any moment, and the answer is
 /// one cheap request.
 pub fn pane_places(
@@ -211,9 +212,14 @@ pub fn pane_places(
             Ok(ReplyOk::PaneProcs(pp)) => {
                 pids = pp.procs.iter().map(|e| e.pid).collect();
                 let pick = pp.procs.iter().filter(|e| e.foreground).min_by_key(|e| e.depth).or_else(|| pp.procs.iter().min_by_key(|e| e.depth));
-                match pick.map(|e| ask(ControlRequest::Canonicalize { path: format!("/proc/{}/cwd", e.pid) })) {
-                    Some(Ok(ReplyOk::Path(p))) if p.starts_with('/') => Some(PathBuf::from(p)),
-                    _ => None,
+                // The folder the host's daemon read with the list (any host: macOS has no
+                // /proc), else /proc/<pid>/cwd from a daemon that predates that.
+                match pick {
+                    Some(e) if e.cwd.as_deref().is_some_and(|c| c.starts_with('/')) => e.cwd.as_deref().map(PathBuf::from),
+                    _ => match pick.map(|e| ask(ControlRequest::Canonicalize { path: format!("/proc/{}/cwd", e.pid) })) {
+                        Some(Ok(ReplyOk::Path(p))) if p.starts_with('/') => Some(PathBuf::from(p)),
+                        _ => None,
+                    },
                 }
             }
             _ => None,
@@ -277,9 +283,14 @@ mod tests {
             Ok(match r {
                 ControlRequest::PaneProcs { pane_id: 1 } => ReplyOk::PaneProcs(PaneProcs {
                     procs: vec![
-                        ProcEntry { pid: 10, name: "fish".into(), depth: 0, foreground: false, rss: None, cpu_ns: None, started: None },
-                        ProcEntry { pid: 11, name: "vim".into(), depth: 1, foreground: true, rss: None, cpu_ns: None, started: None },
+                        ProcEntry { pid: 10, name: "fish".into(), depth: 0, foreground: false, rss: None, cpu_ns: None, started: None, cwd: None },
+                        ProcEntry { pid: 11, name: "vim".into(), depth: 1, foreground: true, rss: None, cpu_ns: None, started: None, cwd: None },
                     ],
+                    ..Default::default()
+                }),
+                // A daemon that reads each process's folder with the list (a macOS host: no /proc).
+                ControlRequest::PaneProcs { pane_id: 5 } => ReplyOk::PaneProcs(PaneProcs {
+                    procs: vec![ProcEntry { pid: 20, name: "zsh".into(), depth: 0, foreground: true, cwd: Some("/Users/me/app".into()), ..Default::default() }],
                     ..Default::default()
                 }),
                 ControlRequest::PaneProcs { .. } => ReplyOk::PaneProcs(PaneProcs::default()),
@@ -294,6 +305,9 @@ mod tests {
         assert_eq!(p[&1], PanePlace { cwd: Some("/home/me/projects/chat".into()), repo: Some(None), pids: vec![10, 11] }, "the fresh folder, not the listed one");
         assert_eq!(p[&2], PanePlace { cwd: Some("/srv/x".into()), repo: Some(None), pids: vec![] }, "no /proc: the listed folder");
         assert_eq!(p[&3], PanePlace { cwd: None, repo: Some(None), pids: vec![] });
+        let mac = pane_places(&mut ask, &[(5, Some(PathBuf::from("/Users/me")))]);
+        assert_eq!(mac[&5].cwd.as_deref(), Some(Path::new("/Users/me/app")), "the folder the daemon read, not the listed one");
+        assert!(!asked.borrow().iter().any(|a| a.contains("/proc/20/")), "no /proc asked for it: {:?}", asked.borrow());
         // `git init` there: the next poll sees it.
         repo_dirs.borrow_mut().push("/home/me/projects/chat".into());
         let p = pane_places(&mut ask, &listed);

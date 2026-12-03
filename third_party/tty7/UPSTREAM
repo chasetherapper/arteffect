@@ -42,6 +42,12 @@ Patches (keep this list small and current):
    arteffect can tell what runs there from what an install would put there now and offer
    `RouteAction::UpdateServer`. Unset, nothing happens (upstream behaviour).
 
+4. daemon/protocol.rs + daemon/procstat.rs: `ProcEntry::cwd` (arteffect D94), each listed
+   process's working directory, read with the rest of `PaneProcs` (`proc_pidinfo`
+   PROC_PIDVNODEPATHINFO on macOS, `/proc/<pid>/cwd` on Linux). arteffect reads a remote
+   shell's folder fresh from it (D65); a macOS host has no /proc to `Canonicalize`.
+   Optional and skipped when absent, so older peers are unaffected.
+
 Also copied (outside this directory, header kept and marked modified):
 - crates/tty7-server/src/main.rs (run_stdio, bridge_panes, bridge) -> crates/session/src/stdio.rs:
   `arteffect-session --stdio [--pane|--bridge|--serve]`, unix only.
