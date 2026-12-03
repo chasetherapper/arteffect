@@ -365,12 +365,26 @@ add() { cands="$cands$1$tab$2$nl"; }
 [ -n "$extra" ] && add "$extra" "named by \$ARTEFFECT_REMOTE_NODE"
 shells=
 for pid in "$@"; do
-  [ -r "/proc/$pid/environ" ] || continue
-  comm=$(cat "/proc/$pid/comm" 2>/dev/null)
-  exe=$(readlink "/proc/$pid/exe" 2>/dev/null)
+  if [ -d /proc ]; then
+    [ -r "/proc/$pid/environ" ] || continue
+    comm=$(cat "/proc/$pid/comm" 2>/dev/null)
+    exe=$(readlink "/proc/$pid/exe" 2>/dev/null)
+    p=$(tr '\0' '\n' < "/proc/$pid/environ" 2>/dev/null | sed -n 's/^PATH=//p')
+  else
+    # No /proc (a Mac): ps names the program, by path when it was started by one (comm, else
+    # argv[0]), or by name (a login shell's -zsh), which is then looked up. For this user's own
+    # processes it also shows the environment they started with (-E).
+    c=$(ps -p "$pid" -o comm= 2>/dev/null); a=$(ps -p "$pid" -o args= 2>/dev/null | cut -d' ' -f1)
+    exe=
+    for e in "$c" "$a" "$(command -v "${c#-}" 2>/dev/null)"; do
+      case $e in /*) if [ -x "$e" ]; then exe=$e; break; fi ;; esac
+    done
+    [ -n "$exe" ] || continue
+    comm=${exe##*/}
+    p=$(ps -E -p "$pid" -o command= 2>/dev/null | tr ' ' '\n' | sed -n 's/^PATH=//p' | tail -n 1)
+  fi
   case ${exe##*/} in node|nodejs) add "$exe" "runs $comm" ;; esac
   case ${exe##*/} in sh|bash|zsh|fish|ksh|mksh|tcsh|csh) case "$nl$shells" in *"$nl$exe$nl"*) ;; *) shells="$shells$exe$nl" ;; esac ;; esac
-  p=$(tr '\0' '\n' < "/proc/$pid/environ" 2>/dev/null | sed -n 's/^PATH=//p')
   oldifs=$IFS; IFS=:
   for d in $p; do if [ -x "$d/node" ]; then add "$d/node" "on PATH in $comm"; break; fi; done
   IFS=$oldifs

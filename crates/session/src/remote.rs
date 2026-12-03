@@ -351,7 +351,8 @@ mod tests {
         let src = ServerSource { dirs: vec![tmp.clone()], own: vec![(asset::ASSET_LINUX_X86_64, own)] };
         let got = src.load("x", asset::ASSET_LINUX_X86_64).unwrap();
         assert_eq!(got.bytes, b"prebuilt", "a static build wins over this build");
-        assert_eq!(got.origin, tmp.join(asset::ASSET_LINUX_X86_64).display().to_string());
+        // Canonical, as the source reports it (macOS keeps temp_dir under /var, a link to /private/var).
+        assert_eq!(got.origin, tmp.join(asset::ASSET_LINUX_X86_64).canonicalize().unwrap().display().to_string());
         std::fs::remove_dir_all(&tmp).unwrap();
     }
 
