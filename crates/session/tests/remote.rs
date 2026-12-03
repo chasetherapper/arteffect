@@ -155,7 +155,7 @@ fn install_goes_to_our_paths_only() {
     // The daemon it launched answers on its own socket, in our dir on the "remote".
     let probe = ops.run(&format!("'{}' --stdio --bridge </dev/null", expected.binary)).unwrap();
     assert!(probe.success(), "{probe:?}");
-    assert!(home.0.join(".local/share/arteffect/session/.arteffect-session").is_file());
+    assert!(session_dir(&home.0).join(".arteffect-session").is_file());
 
     // Nothing it ran or touched names tty7, and it wrote only under .local/share/arteffect.
     for entry in ops.journal.lock().unwrap().iter() {
@@ -165,7 +165,10 @@ fn install_goes_to_our_paths_only() {
     for e in walk(&home.0) {
         written.push(e.strip_prefix(&home.0).unwrap().display().to_string());
     }
-    assert!(written.iter().all(|p| p.starts_with(".local/share/arteffect") || p == ".local" || p == ".local/share"), "{written:?}");
+    // Our install dir, and the session dir the launched daemon keeps (macOS: under Library).
+    let ours = |p: &str| p.starts_with(".local/share/arteffect") || p == ".local" || p == ".local/share";
+    let mac = |p: &str| cfg!(target_os = "macos") && (p.starts_with("Library/Application Support/arteffect") || p == "Library" || p == "Library/Application Support");
+    assert!(written.iter().all(|p| ours(p) || mac(p)), "{written:?}");
 
     // A second connect finds it serving in one round trip.
     let again = Installer::with_source(&ops, &source, &confirm, "stand-in").quick_prove().expect("already serving");
@@ -213,7 +216,7 @@ fn an_update_replaces_and_restarts_the_installed_server() {
     assert_ne!(running.pid, old_pid, "a new daemon");
     assert_eq!(running.sha256.as_deref(), Some(u.new_sha256.as_str()));
     assert_eq!(after.update(), None);
-    assert!(!std::path::Path::new(&format!("/proc/{old_pid}")).exists(), "the old daemon is gone");
+    assert!(!alive(&old_pid.to_string()), "the old daemon is gone");
 }
 
 /// D71: this machine as the host (setup B), with the arteffect app's own daemon already running
@@ -230,7 +233,7 @@ fn a_host_running_the_app_keeps_its_daemon_and_shares_it() {
     // The app's daemon: started from the app's own binary (here, this build where cargo put it).
     let start = Command::new(BIN).arg("start").env_clear().env("HOME", &home.0).env("PATH", "/usr/bin:/bin").status().unwrap();
     assert!(start.success());
-    let pidfile = home.0.join(".local/share/arteffect/session/daemon.pid");
+    let pidfile = session_dir(&home.0).join("daemon.pid");
     let app_pid = std::fs::read_to_string(&pidfile).unwrap().trim().to_string();
     let app_bin = std::fs::read(BIN).unwrap();
 
@@ -249,7 +252,7 @@ fn a_host_running_the_app_keeps_its_daemon_and_shares_it() {
     assert_eq!(report.mismatch, None);
     assert!(report.paths.binary.contains("/.local/share/arteffect/bin/arteffect-session-c"), "{}", report.paths.binary);
     assert_eq!(std::fs::read_to_string(&pidfile).unwrap().trim(), app_pid, "the app's daemon is the one serving");
-    assert!(Path::new(&format!("/proc/{app_pid}")).exists(), "and it still runs");
+    assert!(alive(&app_pid), "and it still runs");
     assert_eq!(std::fs::read(BIN).unwrap(), app_bin, "the app's binary is untouched");
     // Our server bridges to it rather than serving on its own.
     let bridged = ops.run(&format!("'{}' --stdio --bridge </dev/null", report.paths.binary)).unwrap();
@@ -260,6 +263,20 @@ fn a_host_running_the_app_keeps_its_daemon_and_shares_it() {
     assert_eq!(running.pid.to_string(), app_pid);
     assert!(!running.installed);
     assert_eq!(r.update(), None, "{r:?}");
+}
+
+/// The session dir a daemon started with `HOME=home` uses (`arteffect_session::default_dir`).
+fn session_dir(home: &Path) -> PathBuf {
+    if cfg!(target_os = "macos") {
+        home.join("Library/Application Support/arteffect/session")
+    } else {
+        home.join(".local/share/arteffect/session")
+    }
+}
+
+/// Whether `pid` runs (signal 0: checks, sends nothing), on hosts with or without /proc.
+fn alive(pid: &str) -> bool {
+    Command::new("kill").args(["-0", pid]).stderr(std::process::Stdio::null()).status().is_ok_and(|s| s.success())
 }
 
 fn walk(dir: &Path) -> Vec<PathBuf> {
