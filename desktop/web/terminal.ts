@@ -821,10 +821,16 @@ function showAlone(p: Leaf, open?: () => unknown) {
   present(leaf(p), p, null, false, open);
 }
 
+/** The `i`th of `list`, by position only: `i` can come from the sidebar's messages, so it's
+ * never used as a property name. */
+function nth<T>(list: readonly T[], i: number | undefined): T | undefined {
+  return list.find((_, j) => j === i);
+}
+
 /** Show a split view, focusing its `at`th pane (or the one last active). */
 function showSplit(id: number, at?: number) {
   if (cur === id) {
-    const p = at === undefined ? L.active : onScreen()[at];
+    const p = at === undefined ? L.active : nth(onScreen(), at);
     if (!p) return;
     if ((L.exhibitsHidden && p.kind === 'exhibit') || L.zoomed) {
       L.exhibitsHidden &&= p.kind !== 'exhibit';
@@ -839,7 +845,7 @@ function showSplit(id: number, at?: number) {
   if (!s) return;
   const { root, open } = materialize(s.root);
   const all = leaves(root);
-  present(root, all[at ?? s.active] ?? all[0], id, !!s.exhibitsHidden && (at === undefined || all[at]?.kind === 'term'), open);
+  present(root, nth(all, at ?? s.active) ?? all[0], id, !!s.exhibitsHidden && (at === undefined || nth(all, at)?.kind === 'term'), open);
 }
 
 /** The split view a shell or exhibit is in, and where in it. */
@@ -926,7 +932,7 @@ async function splitOp(id: number, op: string, at?: number) {
   if (!s) return;
   const flip = (n: Node<SavedLeaf> | Node<Leaf>) => (n.kind === 'split' ? { ...n, dir: n.dir === 'row' ? ('column' as const) : ('row' as const) } : n);
   const reverse = <P>(n: Node<P>): Node<P> => (n.kind === 'split' ? { ...n, a: n.b, b: n.a, ratio: 1 - n.ratio } : n);
-  const saved = leaves(s.root)[at ?? -1];
+  const saved = nth(leaves(s.root), at);
   if (cur !== id) {
     if (op === 'separate') splits = splits.filter((x) => x !== s);
     else if (op === 'stack') s.root = flip(s.root) as Node<SavedLeaf>;
@@ -952,7 +958,7 @@ async function splitOp(id: number, op: string, at?: number) {
     L.zoomed = false;
     L.exhibitsHidden = false;
   } else if (op === 'close') {
-    const p = onScreen()[at ?? -1];
+    const p = nth(onScreen(), at);
     if (p) closePane(p, p.kind === 'term');
     return;
   } else if (op === 'stack') {
@@ -1579,7 +1585,7 @@ function askUpdate(alias: string, u: NonNullable<HostState['update']>) {
   box.setAttribute('role', 'dialog');
   box.setAttribute('aria-modal', 'true');
   const mb = (n: number) => `${(n / 1048576).toFixed(1)} MB`;
-  const row = (k: string, v: string) => `<dt>${k}</dt><dd>${esc(v)}</dd>`;
+  const row = (k: string, v: string) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`;
   const n = u.shells.length;
   const shells = n
     ? `<p><b>Updating restarts it, and ${n === 1 ? 'the shell' : `the ${n} shells`} it runs on ${esc(alias)} will end:</b></p><ul class="ending">${u.shells.map((s) => `<li>${esc(s.title || `shell ${s.pane % 2 ** 40}`)}</li>`).join('')}</ul>`
@@ -1642,7 +1648,7 @@ function askArteffect(alias: string, mode: 'install' | 'update') {
   if (document.querySelector('.consent')) return;
   const esc = (v: unknown) => String(v ?? '').replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
   const mb = (n: number) => `${(n / 1048576).toFixed(1)} MB`;
-  const row = (k: string, v: string) => `<dt>${k}</dt><dd>${esc(v)}</dd>`;
+  const row = (k: string, v: string) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`;
   const verb = mode === 'update' ? 'Update' : 'Install';
   const box = document.createElement('div');
   box.className = 'consent arteffect';
