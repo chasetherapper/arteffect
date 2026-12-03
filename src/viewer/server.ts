@@ -802,6 +802,11 @@ export function asMe(threads: CommentThread[], self = selfNames(), name = userNa
   return threads.map((t) => ({ ...t, messages: t.messages.map((m) => ({ ...m, author: fix(m.author) })), ...(t.decision ? { decision: { ...t.decision, by: fix(t.decision.by) } } : {}) }));
 }
 
+/** What a failed request tells the page: an error's message, never its stack or whatever else was thrown. */
+function errorText(e: unknown): string {
+  return e instanceof Error ? e.message : 'Something went wrong';
+}
+
 function send(res: ServerResponse, status: number, body: string | Uint8Array, headers: Record<string, string> = {}) {
   res.writeHead(status, { 'cache-control': 'no-store', ...headers });
   res.end(body);
@@ -1452,7 +1457,7 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
       }
       return send(res, 404, 'Not found');
     } catch (err) {
-      return json(res, err instanceof NotFoundError ? 404 : 500, { error: err instanceof Error ? err.message : String(err) });
+      return json(res, err instanceof NotFoundError ? 404 : 500, { error: errorText(err) });
     }
   });
 
@@ -1482,7 +1487,7 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
       try {
         return json(res, 200, await packSelf());
       } catch (e) {
-        return json(res, 500, { error: e instanceof Error ? e.message : String(e) });
+        return json(res, 500, { error: errorText(e) });
       }
     }
     // The workbench sidebar's shells and their processes (D41). Only from this machine.
@@ -1679,7 +1684,7 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
         try {
           process.kill(a.place.pid, 'SIGTERM');
         } catch (err) {
-          return json(res, 409, { error: `Couldn’t end it: ${err instanceof Error ? err.message : String(err)}` });
+          return json(res, 409, { error: `Couldn’t end it: ${errorText(err)}` });
         }
       }
       return json(res, 200, await exhibitAgents(ses[1]));
@@ -1739,7 +1744,7 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
         const snap = home ? await workspace.move(mv[1], 'home', by) : await workspace.move(mv[1], 'repo', by, body.repo as string);
         return json(res, 200, { version: snap.version, store: snap.store });
       } catch (err) {
-        return json(res, err instanceof NotFoundError ? 404 : 400, { error: err instanceof Error ? err.message : String(err) });
+        return json(res, err instanceof NotFoundError ? 404 : 400, { error: errorText(err) });
       }
     }
 
@@ -1749,7 +1754,7 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
         await workspace.remove(del[1], { agent: `person:${person.name}`, task: 'Deleted in the arteffect viewer' });
         return json(res, 200, { ok: true });
       } catch (err) {
-        return json(res, err instanceof NotFoundError ? 404 : 400, { error: err instanceof Error ? err.message : String(err) });
+        return json(res, err instanceof NotFoundError ? 404 : 400, { error: errorText(err) });
       }
     }
 
@@ -1761,7 +1766,7 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
         const r = await connectAgent(a, { remove: body.connect === false });
         return json(res, 200, { result: r, state: setupState() });
       } catch (err) {
-        return json(res, 400, { error: err instanceof Error ? err.message : String(err) });
+        return json(res, 400, { error: errorText(err) });
       }
     }
     if (p === '/api/setup/root') {
@@ -1774,7 +1779,7 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
         const picked = await pickFolder(String(body.prompt ?? 'Choose a folder'), typeof body.start === 'string' ? expandHome(body.start) : undefined);
         return json(res, 200, { path: picked ? tildify(picked) : null });
       } catch (err) {
-        return json(res, 501, { error: err instanceof Error ? err.message : String(err) });
+        return json(res, 501, { error: errorText(err) });
       }
     }
     // Settings > Exhibits, after setup: the library's code folders, and the home folder.
