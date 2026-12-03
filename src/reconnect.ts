@@ -117,6 +117,8 @@ export const WAKE_VISIBLE: Record<string, string[]> = {
 export const RECONNECT_FRESH: Record<string, string[]> = {
   'claude-code': ['claude', '{prompt}'],
   codex: ['codex', '{prompt}'],
+  // OpenCode's positional is the project folder, so the prompt goes in a flag.
+  opencode: ['opencode', '--prompt={prompt}'],
 };
 
 /** Saves the terminal Reconnect opens: an id from TERMINALS, or undefined for the default. */
@@ -251,10 +253,70 @@ export function reconnectArgv(
       if (prompt) out.push(prompt);
       continue;
     }
+    // An argument that carries the prompt (`--prompt={prompt}`) goes when there is none.
+    if (arg.includes('{prompt}') && !prompt) continue;
     if (arg.includes('{session}') && !session) return undefined;
     out.push(arg.replace(/\{session\}/g, session ?? '').replace(/\{prompt\}/g, prompt));
   }
   return out;
+}
+
+/**
+ * How to open an agent session, before it is flattened into a shell line: the argv to run,
+ * the folder to run it in, and what to call the window. The external-terminal launch derives
+ * its line from this (specLine); an in-app terminal can take it as is. `host` is reserved
+ * for remote sessions and is always undefined (local) for now.
+ */
+export interface LaunchSpec {
+  /** The folder the command runs in. */
+  cwd: string;
+  /** The command, unquoted: one element per argument. */
+  argv: string[];
+  /** The window or pane title: "<agent> · <exhibit>" when both are known. */
+  title: string;
+  /** The exhibit id the session is opened for. */
+  exhibit?: string;
+  /** The agent key, e.g. "claude-code". */
+  agent?: string;
+  /** Variables the command runs with, e.g. the agent's profile (CLAUDE_CONFIG_DIR, CODEX_HOME). */
+  env?: Record<string, string>;
+  /** Where to run it; undefined means this machine. */
+  host?: string;
+}
+
+/** The title for a launch: "<agent name> · <exhibit>", or whichever is known, or the folder's name. */
+export function launchTitle(cwd: string, agent?: string, exhibit?: string): string {
+  const name = agent ? agentDisplayName(agent) || agent : undefined;
+  if (name && exhibit) return `${name} · ${exhibit}`;
+  return name || exhibit || basename(cwd) || cwd;
+}
+
+/** A LaunchSpec for argv in cwd. */
+export function launchSpec(argv: string[], cwd: string, opts: { agent?: string; exhibit?: string; env?: Record<string, string> } = {}): LaunchSpec {
+  return {
+    cwd,
+    argv: [...argv],
+    title: launchTitle(cwd, opts.agent, opts.exhibit),
+    ...(opts.exhibit ? { exhibit: opts.exhibit } : {}),
+    ...(opts.agent ? { agent: opts.agent } : {}),
+    ...(opts.env && Object.keys(opts.env).length ? { env: { ...opts.env } } : {}),
+  };
+}
+
+/**
+ * The LaunchSpec that reopens `last` (or, with startFresh, starts a new session) in its
+ * folder, with the model and effort picked in Settings and on the profile (account) the
+ * session ran under; undefined when reconnectArgv has no command or there is no folder.
+ */
+export function reconnectSpec(
+  last: Pick<AgentOnExhibit, 'agent' | 'session' | 'folder' | 'profile'>,
+  prompt: string,
+  opts: { cfg?: { resume: Record<string, string[]>; fresh: Record<string, string[]> }; fresh?: boolean; exhibit?: string } = {},
+): LaunchSpec | undefined {
+  const bare = reconnectArgv(last, prompt, opts.cfg, opts.fresh);
+  if (!bare || !last.folder) return undefined;
+  const argv = withAgentDefaults(agentKey(last.agent) ?? last.agent, bare);
+  return launchSpec(argv, last.folder, { agent: last.agent, exhibit: opts.exhibit, env: profileEnv(last.agent, last.profile) });
 }
 
 /** What a new session is told: which exhibit, and any comments waiting on it. */
@@ -379,6 +441,11 @@ export function shellLine(argv: string[], cwd: string, env: Record<string, strin
   return `cd ${shellQuote(cwd)} && ${vars}${argv.map(shellQuote).join(' ')}`;
 }
 
+/** The shell line for a LaunchSpec, what the external terminal runs and Copy command copies. */
+export function specLine(spec: Pick<LaunchSpec, 'argv' | 'cwd' | 'env'>): string {
+  return shellLine(spec.argv, spec.cwd, spec.env);
+}
+
 const appleString = (s: string) => `"${s.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
 
 /**
@@ -443,8 +510,20 @@ export function installedTerminals(platform: NodeJS.Platform = process.platform,
 export function terminalId(terminal: string | undefined): string | undefined {
   if (!terminal) return undefined;
   const t = terminal.toLowerCase().replace(/[^a-z]/g, '').replace(/^iterm\d*$/, 'iterm');
-  return TERMINALS.some((x) => x.id === t) ? t : undefined;
+  return t === APP_TERMINAL || t === SYSTEM_TERMINAL || TERMINALS.some((x) => x.id === t) ? t : undefined;
 }
+
+/**
+ * "In the app": sessions open in a pane of the desktop app's workbench (TTY7 D38). Where no
+ * workbench asks for them (a browser, the app without terminals, a wake with no workbench
+ * open) they fall back to the system default terminal: terminalArgv treats it as unset.
+ * With no terminal picked it's the default too, wherever a workbench is open (D39).
+ */
+export const APP_TERMINAL = 'app';
+/** The system default terminal, picked on purpose: never the app (D39). */
+export const SYSTEM_TERMINAL = 'default';
+/** Whether a workbench should open sessions itself: "In the app", or nothing picked (D39). */
+export const opensInApp = (terminal: string | string[] | undefined) => terminal === undefined || terminal === APP_TERMINAL;
 
 /**
  * How to open a terminal window running `line`, as argv, or undefined where we don't know
@@ -479,6 +558,10 @@ export interface ReconnectResult {
   ok: boolean;
   /** The line to paste into a terminal, for Copy command and when no terminal could open. */
   command: string;
+  /** The structured launch the command was derived from, when there is one. */
+  spec?: LaunchSpec;
+  /** Nothing was opened: the workbench that asked opens `command` in a pane of its own. */
+  inApp?: boolean;
   error?: string;
 }
 
@@ -517,18 +600,20 @@ const launch: Launcher = (argv) =>
 export async function reconnect(
   last: Pick<AgentOnExhibit, 'agent' | 'session' | 'folder' | 'profile'>,
   prompt: string,
-  deps: { launcher?: Launcher; platform?: NodeJS.Platform; fresh?: boolean } = {},
+  deps: { launcher?: Launcher; platform?: NodeJS.Platform; fresh?: boolean; exhibit?: string; inApp?: boolean; appOnly?: boolean } = {},
 ): Promise<ReconnectResult> {
   const cfg = reconnectConfig();
-  const bare = reconnectArgv(last, prompt, cfg, deps.fresh);
-  // The model and effort the person picked for this agent in Settings.
-  const argv = bare && withAgentDefaults(agentKey(last.agent) ?? last.agent, bare);
-  if (!argv || !last.folder) return { ok: false, command: '', error: `Don't know how to ${deps.fresh ? 'start' : 'resume'} ${agentDisplayName(last.agent) || 'this agent'}` };
-  if (!existsSync(last.folder)) return { ok: false, command: '', error: `The folder ${last.folder} is gone` };
-  // On the profile (account) the session ran under, never whichever one the viewer has.
-  const command = shellLine(argv, last.folder, profileEnv(last.agent, last.profile));
+  // The model and effort picked in Settings, on the profile (account) the session ran under,
+  // never whichever one the viewer has.
+  const spec = reconnectSpec(last, prompt, { cfg, fresh: deps.fresh, exhibit: deps.exhibit });
+  if (!spec) return { ok: false, command: '', error: `Don't know how to ${deps.fresh ? 'start' : 'resume'} ${agentDisplayName(last.agent) || 'this agent'}` };
+  if (!existsSync(spec.cwd)) return { ok: false, command: '', error: `The folder ${spec.cwd} is gone` };
+  const command = specLine(spec);
+  // Asked from the workbench, with "In the app" (or nothing) picked: the workbench opens it.
+  // appOnly: the app asked from another computer (a forwarded viewer), so a window here is no use.
+  if (deps.inApp && (deps.appOnly || opensInApp(cfg.terminal))) return { ok: true, command, spec, inApp: true };
   const term = terminalArgv(command, deps.platform, cfg.terminal);
-  if (!term) return { ok: false, command, error: 'No terminal to open here. Copy the command instead' };
+  if (!term) return { ok: false, command, spec, error: 'No terminal to open here. Copy the command instead' };
   const r = await (deps.launcher ?? launch)(term);
-  return { ok: r.ok, command, ...(r.error ? { error: r.error } : {}) };
+  return { ok: r.ok, command, spec, ...(r.error ? { error: r.error } : {}) };
 }

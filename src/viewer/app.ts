@@ -119,6 +119,27 @@ export const APP_HTML = /* html */ `<!doctype html>
   ul.list a { display: flex; align-items: center; gap: 11px; height: 34px; padding: 0 0 0 12px; border-radius: 9px; color: var(--soft); text-decoration: none; transition: background-color 180ms var(--fade), box-shadow 220ms var(--fade), color 180ms var(--fade), opacity 180ms var(--fade); }
   ul.list a .ti { flex: none; display: flex; color: var(--faint); transition: color 180ms var(--fade); }
   ul.list a .ti svg { width: 16px; height: 16px; }
+  /* A shell running an agent: the agent's mark on a badge of its colour (colours inline). */
+  .ti.ag { width: 16px; height: 16px; border-radius: 4px; align-items: center; justify-content: center; box-shadow: inset 0 0 0 1px rgb(127 127 127 / 0.18); }
+  .ti.ag svg { width: 12px !important; height: 12px !important; }
+  .ti.ag, .ti.st { position: relative; }
+  /* A shell's agent status (D44): a dot on its badge. */
+  .ti .sd { position: absolute; right: -3px; bottom: -3px; width: 7px; height: 7px; border-radius: 50%; box-shadow: 0 0 0 2px var(--bg); }
+  .ti .sd.working { background: var(--accent); animation: pg-wait 1.4s ease-in-out infinite; }
+  .ti .sd.needs { background: var(--warn); }
+  .ti .sd.done { background: var(--live); }
+  /* The needs-you queue on top of the workbench sidebar (D48). */
+  .grp.queue .qh { padding: 0 6px 0 12px; font-size: 12.5px; font-weight: 500; color: var(--warn); }
+  ul.list a.qrow { height: 44px; }
+  ul.list a.qrow .qt { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+  ul.list a.qrow .qt .name { margin-right: 0; }
+  ul.list a.qrow .qm { color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  ul.list a.qrow .qa { flex: none; margin: 0 10px 0 4px; align-self: flex-start; padding-top: 7px; color: var(--faint); font-size: 11.5px; font-variant-numeric: tabular-nums; }
+  ul.list a .tneed { flex: none; margin-left: auto; padding: 0 5px; border-radius: 4px; background: var(--warn-soft); color: var(--warn); font-size: 11px; font-weight: 500; line-height: 16px; }
+  /* The pin button takes the row's right end on hover; the dot still says it. */
+  ul.list a:hover .tneed, ul.list a:focus-within .tneed { visibility: hidden; }
+  @media (prefers-reduced-motion: reduce) { .ti .sd.working { animation: none; } }
+  .ti.ag .agm { display: block; width: 11px; height: 11px; background: currentColor; -webkit-mask: var(--m) center / contain no-repeat; mask: var(--m) center / contain no-repeat; }
   ul.list a .name { flex: 0 1 auto; min-width: 0; margin-right: 12px; font-weight: 400; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   ul.list a:hover { background: var(--row-hover); color: var(--fg); transition-duration: 70ms; }
   ul.list a:hover .ti { color: var(--soft); }
@@ -128,6 +149,10 @@ export const APP_HTML = /* html */ `<!doctype html>
   .name { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .meta { color: var(--muted); font-size: 12px; }
   .side-empty { color: var(--muted); padding: 6px 12px; font-size: 13px; }
+  .side-note { overflow-wrap: anywhere; }
+  .side-note details { margin-top: 4px; font-size: 12px; line-height: 1.45; overflow-wrap: anywhere; }
+  .side-note summary { cursor: pointer; }
+  .side-fix { display: block; margin-top: 6px; padding: 3px 10px; border: 1px solid var(--line); border-radius: 6px; background: transparent; color: var(--fg); font: inherit; font-size: 12px; cursor: pointer; }
   ul.list ul { list-style: none; margin: 0; padding: 2px 0 0; display: flex; flex-direction: column; gap: 2px; }
   ul.list a.away { opacity: .5; }
   ul.list a.away:hover, ul.list a.away[aria-current="true"] { opacity: .8; }
@@ -185,7 +210,8 @@ export const APP_HTML = /* html */ `<!doctype html>
   ul.list .dropline.on { opacity: 1; }
   ul.list.dragging .grp.drop > .gh { background: var(--row-hover); }
   #side { position: relative; }
-  .menu.ctx { top: 0; z-index: 30; }
+  .menu.ctx { top: 0; z-index: 30; max-width: calc(100% - 8px); box-sizing: border-box; }
+  .menu.ctx button > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   /* Quiet tooltips with the shortcut; the label stays the accessible name. */
   [data-tip] { position: relative; }
   [data-tip]::after { content: attr(data-tip); position: absolute; top: calc(100% + 8px); left: 50%; margin-left: var(--tip-dx, 0px); transform: translate(-50%, -3px); padding: 5px 8px; border-radius: 7px; background: var(--tip); color: var(--tip-fg); font-size: 11.5px; font-weight: 500; line-height: 1.3; white-space: nowrap; opacity: 0; pointer-events: none; z-index: 60; transition: opacity 120ms var(--fade), transform 200ms var(--move); }
@@ -337,6 +363,8 @@ export const APP_HTML = /* html */ `<!doctype html>
   .prog.picked i { background: #d29922; }
   .prog.working i { background: var(--accent); animation: beat 1.2s ease-in-out infinite; }
   .prog.changed i { background: var(--live); }
+  .prog.asks i { background: var(--needs, #d29922); }
+  .pg.asks .st { color: var(--fg); }
   .prog span { word-break: break-word; }
   @keyframes beat { 0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 45%, transparent); } 50% { box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 0%, transparent); } }
   @media (prefers-reduced-motion: reduce) { .prog.working i { animation: none; } }
@@ -457,11 +485,12 @@ export const APP_HTML = /* html */ `<!doctype html>
   .amenu .aown { position: relative; display: flex; flex-direction: column; }
   .amenu .aowner .chv { display: inline-flex; color: var(--muted); transition: transform 160ms var(--move); }
   .amenu .aowner[aria-expanded="true"] .chv { transform: rotate(180deg); }
-  .amenu .opop { position: absolute; top: calc(100% + 2px); right: 0; width: 196px; padding: 4px; background: var(--panel); border-radius: 10px; box-shadow: var(--pop); display: flex; flex-direction: column; z-index: 8; }
+  .amenu .opop { position: absolute; top: calc(100% + 2px); right: 0; width: 220px; padding: 4px; background: var(--panel); border-radius: 10px; box-shadow: var(--pop); display: flex; flex-direction: column; z-index: 8; }
   .amenu .opick { padding-left: 10px !important; }
   .amenu .opick > .av, .mention-pick button > .av, .amenu .aowner .av { flex: none !important; overflow: visible !important; }
   .amenu .opick > span:nth-child(2), .mention-pick button > span:nth-child(2) { flex: 1; }
   .amenu .opick > .dot, .mention-pick button > .dot { flex: none; width: 6px; height: 6px; margin-left: auto; }
+  .amenu .opick > .k { flex: none; color: var(--muted); font-size: 11px; white-space: nowrap; }
   /* @mention picker above the comment box, and mentions in comments */
   .mention-pick { position: absolute; left: 0; bottom: calc(100% + 6px); min-width: 180px; padding: 4px; background: var(--panel); border-radius: 10px; box-shadow: var(--pop); display: flex; flex-direction: column; z-index: 8; }
   .mention-pick button { display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 8px; border: 0; border-radius: 6px; background: none; text-align: left; white-space: nowrap; }
@@ -830,6 +859,117 @@ export const APP_HTML = /* html */ `<!doctype html>
   #modal { display: contents; }
   body.h { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
   body.h #side { display: none; }
+  /* Embedded in a desktop pane (D28): its one exhibit's name, which opens the picker. */
+  body.embed .xtab .num, body.embed .dragstrip, body.embed #addTab { display: none; }
+  /* The desktop workbench's sidebar (D29): the list alone, with the app's terminals on top. */
+  body.sidelist { grid-template-columns: minmax(0, 1fr); }
+  body.sidelist #main, body.sidelist #top, body.sidelist .dragstrip { display: none; }
+  body.sidelist #side { height: 100vh; max-height: none; }
+  /* An embedded pane's one tab: its × closes the pane (the app does), so it always shows. */
+  body.embed .xtab, body.embed .xtabs { max-width: 260px; }
+  body.embed .xtab .x { opacity: .6; transform: none; }
+  /* An exhibit in a workbench pane has no top bar: the sidebar names it, searches and holds
+     settings, and the split view's menu closes it. A pane still choosing keeps it. */
+  body.embed.h:not(.choosing) #top { display: none; }
+  body.embed.h:not(.choosing) { grid-template-rows: minmax(0, 1fr); }
+  body.embed .xtab:hover .x { opacity: 1; }
+  /* A repo's +: a new shell there. It shows when the group is pointed at. */
+  .gh .addterm { all: unset; box-sizing: border-box; flex: none; display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; margin: 0 -4px 0 8px; border-radius: 6px; color: var(--faint); transition: background-color 120ms var(--fade), color 120ms var(--fade); }
+  .gh:hover .addterm, .gh .addterm:focus-visible { color: var(--muted); }
+  .gh .addterm:hover, .gh .addterm[aria-expanded="true"] { background: var(--press); color: var(--fg); }
+  .gh .addterm:focus-visible { box-shadow: 0 0 0 1.5px var(--accent); }
+  .pmenu.at { position: fixed; }
+  .gh .addterm svg { width: 14px; height: 14px; }
+  /* A split view (D31): its panes as items side by side, like a browser's split tabs. */
+  ul.list li.sv .svrow { display: flex; gap: 4px; }
+  ul.list a.chip { flex: 1 1 0; min-width: 0; gap: 8px; padding: 0 4px 0 10px; }
+  ul.list li.sv.cur a.chip { background: var(--panel); color: var(--fg); box-shadow: var(--lift); }
+  ul.list li.sv.cur a.chip:not([aria-current="true"]) { color: var(--soft); }
+  ul.list a.chip .name { flex: 1 1 auto; margin-right: 0; }
+  ul.list a.chip:hover .name { margin-right: 0; }
+  ul.list a.chip .cx { all: unset; flex: none; display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; border-radius: 6px; color: var(--muted); opacity: 0; transition: opacity 140ms var(--fade); }
+  ul.list a.chip:hover .cx, ul.list a.chip .cx:focus-visible { opacity: 1; }
+  ul.list a.chip .cx:hover { background: var(--press); color: var(--fg); }
+  /* Drag one row onto another to split them. */
+  ul.list.joining a { pointer-events: auto; }
+  ul.list a.lifting { opacity: .45; }
+  ul.list a.jointo { box-shadow: 0 0 0 1.5px var(--accent); background: var(--row-hover); }
+  a.ghost { position: fixed; left: 0; top: 0; z-index: 80; display: flex; align-items: center; gap: 11px; height: 34px; padding: 0 12px; border-radius: 9px; background: var(--panel); color: var(--fg); box-shadow: var(--drag); pointer-events: none; text-decoration: none; opacity: .95; }
+  a.ghost .ti { display: flex; color: var(--soft); }
+  a.ghost .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  a.ghost .rpin, a.ghost .cx, a.ghost .num { display: none; }
+  a.ghost.out { opacity: .7; }
+  /* The workbench sidebar's top, as tty7 draws it: a row with the window's buttons (macOS) and
+     + and hide on the right, the project button, then a filter box. Its empty space drags the window. */
+  .sact.sterm, .wtop, .sfind { display: none; }
+  body.sidelist .brand, body.sidelist .sact[data-find] { display: none; }
+  body.sidelist .wtop { flex: none; display: flex; align-items: center; justify-content: flex-end; gap: 2px; height: 44px; margin: 0 -4px 0 0; }
+  body.sidelist .wtop .ib { width: 28px; height: 28px; color: var(--muted); }
+  body.sidelist .sscope { margin: 2px 0 8px; }
+  body.sidelist .scope { height: 40px; padding: 0 8px; }
+  body.sidelist .scope .t { font-weight: 600; font-size: 15px; }
+  .scope .av { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 50%; background: var(--row-hover); color: var(--soft); font-size: 11.5px; font-weight: 600; text-transform: uppercase; }
+  .scope .av svg { width: 13px; height: 13px; }
+  body.sidelist .sfind { flex: none; display: flex; align-items: center; gap: 9px; height: 34px; margin: 0 0 12px; padding: 0 12px; border-radius: 9px; background: var(--row-hover); color: var(--faint); cursor: text; }
+  body.sidelist .sfind:focus-within { box-shadow: 0 0 0 1.5px var(--accent); }
+  .sfind input { flex: 1; min-width: 0; height: 100%; border: 0; padding: 0; background: none; outline: none; color: var(--fg); font: inherit; }
+  .sfind input::placeholder { color: var(--faint); }
+  .sfind input::-webkit-search-cancel-button { display: none; }
+  body.sidelist .sact.nx-newb { display: none; }
+  /* The + menu: a new terminal or exhibit, or a session of each agent that can be started. */
+  body.sidelist .wtop { position: relative; }
+  .pmenu { top: 38px; right: 0; width: 232px; max-width: calc(100vw - 12px); box-sizing: border-box; padding: 5px; border-radius: 12px; z-index: 30; }
+  /* Every item: the same padding, a 20px icon column (an empty .pi when it has no icon), and a
+     label that ellipsizes inside the menu instead of pushing the item past its edge. */
+  .pmenu button { min-width: 0; height: 34px; gap: 10px; border-radius: 8px; font-size: 13.5px; color: var(--fg); }
+  .pmenu button > span:not(.pi):not(.k) { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .pmenu .mhead { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pmenu button.off { color: var(--muted); cursor: default; }
+  .pmenu button.off:hover { background: none; }
+  .pmenu button:focus-visible { outline: none; background: var(--hover); }
+  .pmenu button > svg, .pmenu .pi { flex: none; display: inline-flex; width: 20px; justify-content: center; color: var(--soft); }
+  .pmenu button .pi { flex: 0 0 20px !important; }
+  .pmenu button .pi .av { flex: 0 0 20px; width: 20px !important; height: 20px; padding: 0; }
+  .pmenu button .k { margin-left: auto; color: var(--muted); font-size: 12px; }
+  .pmenu .mhead { padding: 8px 10px 4px; }
+  .pmenu .sepl { height: 1px; margin: 5px 8px; background: var(--sep); }
+  .pmenu .anote { padding: 4px 10px 8px; color: var(--muted); font-size: 12.5px; white-space: normal; }
+  /* The project switcher (?embed=switcher): projects on the left, the picked one's items on the right. */
+  html:has(body.swonly), body.swonly { background: transparent; }
+  body.swonly > :not(#modal) { display: none !important; }
+  .modal-bg.sw-bg { padding-top: 9vh; align-items: flex-start; }
+  .finder.sw { width: clamp(720px, 76vw, 1000px); height: min(600px, 76vh); max-width: 100%; display: flex; flex-direction: column; }
+  .sw .fq kbd { flex: none; padding: 3px 7px; border-radius: 6px; background: var(--row-hover); color: var(--muted); font: 500 12px ui-sans-serif, system-ui, sans-serif; }
+  .swb { flex: 1; min-height: 0; display: flex; border-top: 0.5px solid var(--sep); }
+  .swl, .swr { min-height: 0; overflow: auto; padding: 8px; scrollbar-width: thin; }
+  .swl { flex: 0 0 44%; border-right: 0.5px solid var(--sep); }
+  .swr { flex: 1; min-width: 0; }
+  .swh { display: flex; justify-content: space-between; padding: 8px 12px 8px; color: var(--muted); font-size: 13px; }
+  .swp, .swi { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 12px; width: 100%; padding: 8px 12px; border-radius: 10px; cursor: default; color: var(--fg); }
+  .swp.on, .swi.on { background: var(--pick); }
+  .sw:not(.right) .swp.on, .sw.right .swi.on { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 35%, transparent); }
+  .swp .av { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; border-radius: 50%; background: var(--row-hover); color: var(--soft); font-size: 13px; font-weight: 600; text-transform: uppercase; }
+  .swp .av svg { width: 15px; height: 15px; }
+  .swt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+  .swt .n { display: flex; align-items: baseline; gap: 7px; font-size: 14.5px; overflow: hidden; white-space: nowrap; }
+  .swt .n > span:first-child { overflow: hidden; text-overflow: ellipsis; }
+  .swt .n i { font-style: normal; color: var(--muted); font-size: 12.5px; }
+  .swt .m { color: var(--muted); font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .swk { flex: none; color: var(--muted); font-size: 12.5px; text-align: right; }
+  .swi .ti { flex: none; display: flex; width: 22px; justify-content: center; color: var(--faint); }
+  .swi .ti.ag { width: 20px; height: 20px; }
+  .swe { padding: 28px 12px; text-align: center; color: var(--faint); font-size: 14px; }
+  .swf { flex: none; display: flex; align-items: center; gap: 16px; height: 46px; padding: 0 16px; border-top: 0.5px solid var(--sep); color: var(--muted); font-size: 13px; }
+  .swf .grow { flex: 1; }
+  .swf button { all: unset; display: inline-flex; align-items: center; gap: 8px; padding: 5px 8px; margin-left: -8px; border-radius: 7px; color: var(--soft); cursor: default; }
+  .swf button:hover { background: var(--row-hover); color: var(--fg); }
+  .swf kbd { display: inline-flex; align-items: center; justify-content: center; min-width: 20px; height: 20px; margin-right: 3px; border-radius: 5px; background: var(--row-hover); font: 500 11.5px ui-sans-serif, system-ui, sans-serif; color: var(--soft); }
+  /* A split view's right-click menu, like a browser's. */
+  .menu.ctx .sepl { height: 1px; margin: 4px 8px; background: var(--sep); }
+  .menu.ctx button svg { flex: none; color: var(--soft); }
+  .menu.ctx button.warn, .menu.ctx button.warn svg { color: var(--danger, #d1242f); }
+  /* Dropping between rows puts it there, on its own. */
+  ul.list .dropline.on { opacity: 1; }
   body.h #top { display: flex; align-items: center; gap: 0; height: 44px; padding: 0 8px 0 14px; background: var(--bar); min-width: 0; user-select: none; -webkit-user-select: none; cursor: default; }
   body.h #main { padding: 0; }
   body.h .card { border-radius: 0; box-shadow: 0 -0.5px 0 var(--hair); }
@@ -914,6 +1054,8 @@ export const APP_HTML = /* html */ `<!doctype html>
   body.overlay.h #top { padding-left: 84px; }
 
   /* settings: a page per topic, nav on the left */
+  html:has(body.setonly), body.setonly { background: transparent; }
+  body.setonly > :not(#modal) { display: none !important; }
   .modal-bg { position: fixed; inset: 0; background: rgb(0 0 0 / 28%); display: flex; align-items: center; justify-content: center; padding: 16px; z-index: 50; }
   .set-dlg { --set-nav: #f5f7fa; --set-card: #f9fafc; --set-exp: #7a5af5; --set-exp-soft: #f1edfe; --set-warn: #b45309; position: relative; display: flex; width: clamp(780px, 72vw, 1040px); max-width: 100%; height: clamp(580px, 80vh, 760px); max-height: calc(100vh - 32px); background: var(--panel); border-radius: 16px; font-size: 14px; box-shadow: var(--pop); overflow: hidden; animation: set-in 160ms var(--fade); }
   @keyframes set-in { from { opacity: 0; transform: scale(.985); } }
@@ -958,6 +1100,7 @@ export const APP_HTML = /* html */ `<!doctype html>
   .set-t > span:first-child { display: flex; align-items: center; gap: 7px; }
   .set-m { color: var(--muted); font-size: 13px; line-height: 1.4; }
   .set-path { font: 12.5px ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--soft); overflow-wrap: anywhere; }
+  .set-st { display: block; margin-top: 2px; font-size: 12.5px; color: var(--soft); }
   .set-ic { display: inline-flex; }
   .set-ok { color: var(--live); }
   .set-bad { color: var(--set-warn); }
@@ -1098,11 +1241,14 @@ ${NEW_CSS}
 </header>
 <nav id="side" aria-label="Exhibits">
   <div class="brand" data-tauri-drag-region><span class="conn" id="conn" hidden></span></div>
+  <div class="wtop"><button class="ib" data-wnew aria-label="New" aria-haspopup="menu" aria-expanded="false" data-tip="New"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button><button class="ib tip-end" data-wside aria-label="Hide the sidebar" data-tip="Hide sidebar"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4.5" width="18" height="15" rx="3"/><path d="M9.5 4.5v15"/></svg></button></div>
   <div class="sscope" id="sscope" hidden>
     <button class="scope" id="scopeBtn" aria-haspopup="menu" aria-expanded="false"><span class="rp" id="scopeIcon"></span><span class="st"><span class="t" id="scopeName">All exhibits</span><span class="s" id="scopeSub" hidden></span></span><span class="ud"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 9l4-4 4 4M8 15l4 4 4-4"/></svg></span></button>
   </div>
   <button class="sact nx-newb" data-new aria-label="New exhibit"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h8"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg><span>New exhibit</span></button>
+  <div class="sact sterm" role="button" tabindex="0" data-newterm-top aria-label="New terminal" title="A new shell (Ctrl+Shift+T)"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4.5" width="18" height="15" rx="2.5"/><path d="M7.5 10l2.5 2-2.5 2M12.5 14h4"/></svg><span>New terminal</span></div>
   <button class="sact" data-find aria-label="Search exhibits"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></svg><span>Search</span></button>
+  <label class="sfind"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></svg><input id="sideq" type="search" placeholder="Filter" autocomplete="off" spellcheck="false" aria-label="Filter shells and exhibits"></label>
   <ul class="list" id="list"></ul>
   <button class="updrow" data-updpill hidden><i></i><span>Update ready</span><b>Restart</b></button>
   <div class="sfoot">
@@ -1147,6 +1293,7 @@ const I = {
   dots: '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="19" cy="12" r="1.4"/></svg>',
   hchev: '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 10l5 5 5-5"/></svg>',
   chev: '<svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 4l2.5 2.5L7.5 4"/></svg>',
+  popout: '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h6v6M20 4l-8 8"/><path d="M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4"/></svg>',
   pin: '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4h6l-1 6 3 3v2H7v-2l3-3z"/><path d="M12 15v5"/></svg>',
   pinned: '<svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4h6l-1 6 3 3v2H7v-2l3-3z"/><path d="M12 15v5" fill="none"/></svg>',
   branch: '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="8" r="2"/><path d="M6 7v10M18 10c0 4-5 4-11 7"/></svg>',
@@ -1199,7 +1346,9 @@ const TYPE_ICON = {
   pdf: ti('<path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5"/><path d="M9 13h1.5a1.5 1.5 0 0 1 0 3H9v-3zM9 16v2"/>'),
   slides: ti('<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M12 16v4M8 20h8"/>'),
 };
-const state = { exhibits: [], repos: [], repoFilter: null, agents: [], onEx: null, contentOrigin: '', q: '', current: null, detail: null, version: null, tab: 'preview', diffFor: null, fbShow: 'open', fbType: 'all', openThread: null, picking: false, pick: null,
+const state = { exhibits: [], repos: [], repoFilter: null, agents: [], onEx: null,
+  // The workbench's shells: from the app in its sidebar, from the status bridge elsewhere (D47).
+  terms: [], machines: [], sshHosts: [], contentOrigin: '', q: '', current: null, detail: null, version: null, tab: 'preview', diffFor: null, fbShow: 'open', fbType: 'all', openThread: null, picking: false, pick: null,
   // How each type is shown, set from the exhibit bar.
   view: { width: 'desktop', md: 'rendered', bg: 'checker', data: 'table', cad: 'model', shade: 'solid', cbg: 'light', deck: 'slide' },
   // A deck being presented full screen.
@@ -1212,6 +1361,21 @@ const $ = (s) => document.querySelector(s);
 const QS = new URLSearchParams(location.search);
 const APP = QS.get('app') === 'desktop';
 const OVERLAY = APP && QS.get('chrome') === 'overlay';
+// The desktop workbench (D28, D29) frames the viewer two ways. ?embed=1: one exhibit in a
+// pane of the app's layout, with one tab, its exhibit (the picker swaps it in place).
+// ?embed=list: the window's sidebar, the library list only, plus the app's terminals; a
+// click asks the app to show that exhibit or terminal. Both pass on the app's layout keys.
+const EMBED = APP && QS.get('embed') === '1';
+const LIST = APP && QS.get('embed') === 'list';
+// ?embed=settings: Settings over the whole workbench window (D37), opened by the sidebar or a
+// pane, which are too small for it. Closing it tells the app to take it away.
+const SETTINGS = APP && QS.get('embed') === 'settings';
+// ?embed=switcher: the workbench's project switcher over the whole window (the sidebar's
+// project button), like Settings: projects on the left, the picked one's shells and exhibits
+// on the right. Picking tells the app, which takes it away.
+const SWITCHER = APP && QS.get('embed') === 'switcher';
+/** Framed by the desktop app's workbench, which can open agent sessions in its panes. */
+const WORKBENCH = (EMBED || LIST || SETTINGS || SWITCHER) && window.parent !== window;
 /** Per-viewer preferences, kept in this browser (or the app's webview). */
 const prefs = { tabs: APP ? 'horizontal' : 'vertical', open: [] };
 try { Object.assign(prefs, JSON.parse(localStorage.getItem('arteffect.prefs') || '{}')); } catch {}
@@ -1221,17 +1385,39 @@ if (!Array.isArray(prefs.pinned)) prefs.pinned = [];
 if (!prefs.order || typeof prefs.order !== 'object' || Array.isArray(prefs.order)) prefs.order = {};
 if (!Array.isArray(prefs.more)) prefs.more = [];
 if (typeof prefs.scope === 'string' && prefs.scope) state.repoFilter = prefs.scope;
+// A pane's one exhibit isn't a tab, so an embedded viewer leaves the saved tabs as they are.
+if (EMBED || LIST) prefs.open = [];
 /** Remembers the board page in view as this exhibit's last page (prefs.lastPage), so it reopens there. */
 function rememberPage(page) {
   if (!state.current || !page || (prefs.lastPage && prefs.lastPage[state.current] === page)) return;
   prefs.lastPage = notePage(prefs.lastPage, state.current, page);
   savePrefs();
 }
-function savePrefs() { try { localStorage.setItem('arteffect.prefs', JSON.stringify(prefs)); } catch {} }
-const horizontal = () => prefs.tabs === 'horizontal';
+function savePrefs() {
+  try {
+    let out = prefs;
+    if (EMBED || LIST) { let open = []; try { open = JSON.parse(localStorage.getItem('arteffect.prefs') || '{}').open || []; } catch {} out = Object.assign({}, prefs, { open }); }
+    localStorage.setItem('arteffect.prefs', JSON.stringify(out));
+  } catch {}
+}
+const horizontal = () => EMBED || (!LIST && prefs.tabs === 'horizontal');
+/** To the app around an embedded viewer. */
+// A comment's Show: the workbench switches to the shell its agent works in.
+document.addEventListener('click', (e) => {
+  const b = e.target && e.target.closest ? e.target.closest('[data-showpane]') : null;
+  if (!b) return;
+  e.preventDefault();
+  e.stopPropagation();
+  toHost({ type: 'showpane', pane: Number(b.dataset.showpane) });
+}, true);
+function toHost(m) { if ((EMBED || LIST || SETTINGS || SWITCHER) && window.parent !== window) window.parent.postMessage(Object.assign({ arteffectEmbed: 1 }, m), '*'); }
 function applyLayout() {
   document.body.classList.toggle('h', horizontal());
   document.body.classList.toggle('overlay', OVERLAY);
+  document.body.classList.toggle('embed', EMBED);
+  document.body.classList.toggle('sidelist', LIST);
+  document.body.classList.toggle('setonly', SETTINGS);
+  document.body.classList.toggle('swonly', SWITCHER);
 }
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const short = (v) => (v || '').slice(0, 7);
@@ -1383,11 +1569,13 @@ function wireAgentsChip() {
   const b = document.querySelector('#achip [data-menu]');
   if (b) b.onclick = () => { cv.menu = cv.menu === 'agents' ? null : 'agents'; paintMenus(); };
 }
+/** The workbench pane a running session is in (D34, D41): only in the workbench, which can show it. */
+function inPane(a) { return WORKBENCH && a && a.state !== 'last' && a.place && Number.isInteger(a.place.pane) ? a.place.pane : null; }
 /** Where a running session is: its folder and terminal, or that it has no window. */
 function placeText(a) {
   const pl = a.place || {};
   const where = a.folder ? 'in ' + (a.folderName || a.folder) : '';
-  const term = pl.terminal ? pl.terminal : pl.pid && !pl.tty ? 'no window' : '';
+  const term = inPane(a) ? (pl.paneTitle ? '“' + pl.paneTitle + '”' : 'a shell here') : pl.terminal ? pl.terminal : pl.pid && !pl.tty ? 'no window' : '';
   return [where, term].filter(Boolean).join(' · ');
 }
 /** The account a session runs on, when it isn't the agent's default profile: "Acme" for ~/.claude-acme. */
@@ -1399,15 +1587,19 @@ function profileChip(a) {
 function agentRow(a) {
   const o = state.onEx || {};
   const owner = o.owner && o.owner.agent === a.agent;
-  const what = a.stopped ? 'Stopped, takes no comments' : a.problem && a.state !== 'last' ? 'Signed out' : a.state === 'live' ? 'Working' : a.state === 'listening' ? 'Waiting for comments' : 'Last here ' + agoLong(a.at);
+  // In one of the app's shells, its hooks say best what it is doing (D44, D47).
+  const pst = a.state !== 'last' && a.place && Number.isInteger(a.place.pane) ? termStatus(termBy(a.place.pane)) : null;
+  const what = a.stopped ? 'Stopped, takes no comments' : a.problem && a.state !== 'last' ? 'Signed out' : pst ? pst.text : a.state === 'live' ? 'Working' : a.state === 'listening' ? 'Waiting for comments' : 'Last here ' + agoLong(a.at);
   const where = a.state === 'last' ? (a.folder ? ' in ' + (a.folderName || a.folder) : '') : (placeText(a) ? ' ' + placeText(a) : '');
   const pid = a.pids && a.pids[0];
   const tip = a.place && a.place.pid ? (a.folder || '') + ' · pid ' + a.place.pid + (a.place.tty ? ' · ' + a.place.tty : '') : a.folder || '';
+  const pane = inPane(a);
   const acts = a.state === 'last' || !pid ? '' : '<div class="aacts">' +
     (a.stopped
       ? '<button role="menuitem" data-sess="resume" data-pid="' + pid + '">Resume</button>'
       : '<button role="menuitem" data-sess="show" data-pid="' + pid + '">Show session</button><button role="menuitem" data-sess="stop" data-pid="' + pid + '">Stop</button>') +
-    (a.place && a.place.canQuit ? '<button role="menuitem" data-sess="quit" data-pid="' + pid + '" data-name="' + esc(a.name) + '">Quit</button>' : '') + '</div>';
+    (a.place && a.place.canQuit ? '<button role="menuitem" data-sess="quit" data-pid="' + pid + '" data-name="' + esc(a.name) + '">Quit</button>' : '') +
+    (pane ? '<button role="menuitem" data-sess="endshell" data-pid="' + pid + '" data-name="' + esc(a.name) + '">End shell</button>' : '') + '</div>';
   return '<div class="arow' + (a.state === 'last' ? ' gone' : '') + (a.stopped ? ' off' : '') + '"><span class="av av-agent">' + agentMark(a.agent) + '</span>' +
     '<span class="at"><b>' + esc(a.name) + profileChip(a) + (owner ? '<span class="own" title="Comments without an @mention go to the owner first">Owner</span>' : '') + '</b><span' + (tip ? ' title="' + esc(tip) + '"' : '') + '>' + esc(what) + esc(where) + '</span></span>' +
     (a.state === 'last' || a.stopped ? '' : '<span class="dot ' + (a.problem ? 'warn' : 'on') + '" aria-hidden="true"></span>') + acts + signInNote(a) + wrongProfileNote(a) + '</div>';
@@ -1432,8 +1624,18 @@ function ownerHtml(o) {
   const head = '<button role="menuitem" class="aowner" data-ownermenu aria-expanded="' + !!cv.ownerOpen + '"><span>Owner</span><span class="k">' +
     (cur ? '<span class="av av-agent av-sm">' + agentMark(cur.agent) + '</span>' + esc(cur.name) : 'None yet') + '<span class="chv">' + I.chev + '</span></span></button>';
   if (!cv.ownerOpen) return '<div class="aown">' + head + '</div>';
-  const opts = (o.mentionable || []).map((m) => '<button role="menuitemradio" class="opick" aria-checked="' + !!(cur && cur.picked && cur.agent === m.key) + '" data-owner="' + m.key + '"><span class="av av-agent av-sm">' + agentMark(m.key) + '</span><span>' + esc(m.name) + '</span>' + (m.live ? '<span class="dot on" aria-hidden="true"></span>' : '') + '</button>').join('');
+  // Agents in the workbench's shells first: comments go to them first anyway (D43).
+  const ms = (o.mentionable || []).slice().sort((a, b) => (!!b.inApp - !!a.inApp) || (!!b.live - !!a.live));
+  const opts = ms.map((m) => '<button role="menuitemradio" class="opick" aria-checked="' + !!(cur && cur.picked && cur.agent === m.key) + '" data-owner="' + m.key + '"><span class="av av-agent av-sm">' + agentMark(m.key) + '</span><span>' + esc(m.name) + '</span>' + (m.inApp ? '<span class="k">In the app</span>' : '') + (m.live ? '<span class="dot on" aria-hidden="true"></span>' : '') + '</button>').join('');
   return '<div class="aown">' + head + '<div class="opop" role="menu">' + opts + '<button role="menuitemradio" class="opick" aria-checked="' + !!(cur ? !cur.picked : true) + '" data-owner=""><span>Whoever made it</span></button></div></div>';
+}
+/** Running sessions: in the workbench, those in its own shells first, then the rest under "Elsewhere" (D34). */
+function agentGroups(list) {
+  if (!list.length) return '';
+  const here = list.filter((a) => inPane(a) !== null);
+  if (!here.length) return '<div class="mhead">On this exhibit</div>' + list.map(agentRow).join('');
+  const away = list.filter((a) => inPane(a) === null);
+  return '<div class="mhead">In the app</div>' + here.map(agentRow).join('') + (away.length ? '<div class="mhead">Elsewhere</div>' + away.map(agentRow).join('') : '');
 }
 function agentsMenu() {
   const o = state.onEx;
@@ -1443,7 +1645,7 @@ function agentsMenu() {
   const who = last ? last.name : 'the last agent';
   const on = onAgents();
   return '<div class="menu r amenu" role="menu">' +
-    (o.agents.length ? '<div class="mhead">On this exhibit</div>' + o.agents.map(agentRow).join('') : '') +
+    agentGroups(o.agents) +
     (last ? agentRow(last) +
       (last.canReconnect
         ? '<button class="abtn" role="menuitem" data-reconnect>' + J.reconnect + '<span>Reconnect</span></button>'
@@ -1473,9 +1675,10 @@ async function startAgent(btn) {
   const a = ((state.onEx && state.onEx.start && state.onEx.start.agents) || []).find((x) => x.agent === key);
   btn.disabled = true;
   try {
-    const r = await post('/api/exhibits/' + encodeURIComponent(state.current) + '/reconnect', { fresh: true, agent: key });
+    const r = await post('/api/exhibits/' + encodeURIComponent(state.current) + '/reconnect', { fresh: true, agent: key, inApp: WORKBENCH });
     cv.menu = null; paintMenus();
-    if (r.ok) toast('Started ' + (a ? a.name : 'the agent') + ' in a new terminal window');
+    if (r.ok && r.inApp) launchInApp(r);
+    else if (r.ok) toast('Started ' + (a ? a.name : 'the agent') + ' in a new terminal window');
     else toast((r.error || 'Could not open a terminal') + '.', r.command ? { label: 'Copy command', run: () => copyText(r.command) } : undefined);
     loadExAgents();
   } catch (e) {
@@ -1492,6 +1695,22 @@ async function sessionAction(btn) {
     btn.classList.add('warn');
     btn.textContent = 'Quit ' + btn.dataset.name + '?';
     setTimeout(() => { if (btn.isConnected) { delete btn.dataset.sure; btn.classList.remove('warn'); btn.textContent = 'Quit'; } }, 4000);
+    return;
+  }
+  if (what === 'endshell' && !btn.dataset.sure) {
+    btn.dataset.sure = '1';
+    btn.classList.add('warn');
+    btn.textContent = 'End ' + btn.dataset.name + '’s shell?';
+    setTimeout(() => { if (btn.isConnected) { delete btn.dataset.sure; btn.classList.remove('warn'); btn.textContent = 'End shell'; } }, 4000);
+    return;
+  }
+  // In one of the workbench's shells: the app shows or ends that pane itself (D41).
+  const mine = (state.onEx.agents || []).find((x) => x.pids && x.pids.includes(pid));
+  const pane = inPane(mine);
+  if (pane !== null && (what === 'show' || what === 'endshell')) {
+    cv.menu = null; paintMenus();
+    toHost({ type: what === 'show' ? 'showpane' : 'endpane', pane });
+    if (what === 'endshell') setTimeout(loadExAgents, 800);
     return;
   }
   btn.disabled = true;
@@ -1539,14 +1758,19 @@ function copyText(text, done = 'Copied. Paste it in a terminal') {
   if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(() => toast(done), () => { fallback(); toast(done); });
   else { fallback(); toast(done); }
 }
+/** The workbench opens a session in a pane of its own ("In the app", D38): here, or on host (its cwd is that host's, D89). */
+function launchInApp(r, host) {
+  toHost({ type: 'launch', cwd: r.spec ? r.spec.cwd : null, command: r.command, title: r.spec ? r.spec.title : '', ...(host ? { host } : {}) });
+}
 async function reconnectAgent(btn, fresh) {
   const o = state.onEx;
   if (!o || !o.last) return;
   if (btn) btn.disabled = true;
   try {
-    const r = await post('/api/exhibits/' + encodeURIComponent(state.current) + '/reconnect', fresh ? { fresh: true } : {});
+    const r = await post('/api/exhibits/' + encodeURIComponent(state.current) + '/reconnect', fresh ? { fresh: true, inApp: WORKBENCH } : { inApp: WORKBENCH });
     cv.menu = null; paintMenus();
-    if (r.ok) toast((fresh ? 'Started ' : 'Opened ') + o.last.name + ' in a new terminal window');
+    if (r.ok && r.inApp) launchInApp(r);
+    else if (r.ok) toast((fresh ? 'Started ' : 'Opened ') + o.last.name + ' in a new terminal window');
     else toast((r.error || 'Could not open a terminal') + '.', r.command ? { label: 'Copy command', run: () => copyText(r.command) } : undefined);
   } catch (e) {
     toast('Could not reconnect: ' + e.message);
@@ -1575,15 +1799,25 @@ async function toggleWatch() {
 // ---- list ---------------------------------------------------------------------
 async function loadList() {
   const data = await api('/api/exhibits');
-  state.exhibits = data.exhibits;
+  // Remote exhibits (M5, D74-D78): each watched SSH host's own, as <id>@<alias>, in the
+  // workbench's sidebar and switcher only (the app shows them through that host's viewer).
+  state.remote = LIST || SWITCHER ? (data.remote || []) : [];
+  state.exhibits = data.exhibits.concat(state.remote.flatMap((r) => (r.exhibits || []).filter((a) => a && a.host)));
   state.repos = data.repos || [];
+  nxRemoteLanded();
   state.contentOrigin = data.contentOrigin;
   if (data.me) state.me = data.me;
-  if (state.repoFilter && state.repoFilter !== LOOSE && !state.repos.some((r) => r.path === state.repoFilter)) state.repoFilter = null;
+  if (state.repoFilter && state.repoFilter !== LOOSE && !parseMachineKey(state.repoFilter) && !state.repos.some((r) => r.path === state.repoFilter)) state.repoFilter = null;
   renderList();
   paintTabs();
 }
 function repoOf(a) { return a.repo || a.madeIn || null; }
+/** A remote exhibit's group: repo@alias when its repo is one that host's viewer lists, else the host (D64's keys). */
+function remoteKey(a) {
+  const lib = (state.remote || []).find((r) => r.alias === a.host);
+  const r = repoOf(a);
+  return machineKey(String(a.host), r && lib && (lib.repos || []).some((x) => x.path === r) ? r : null);
+}
 function repoName(path) { const r = state.repos.find((x) => x.path === path); return r ? r.name : ''; }
 function visible() {
   const q = state.q.toLowerCase();
@@ -1610,28 +1844,38 @@ function row(a) {
   const pinned = prefs.pinned.includes(a.id);
   // title="" keeps the row's own tooltip off the pin button, which has its own.
   const cls = [away ? 'away' : '', a.nx ? 'nx-pending' : ''].filter(Boolean).join(' ');
-  return '<li><a href="#/' + esc(a.id) + '" data-id="' + esc(a.id) + '" draggable="false" aria-current="' + (a.id === state.current) + '" title="' + esc(a.nx ? 'Being made by ' + nxAgentName(a.nx.agent) : title) + '"' + (cls ? ' class="' + cls + '"' : '') + '><span class="ti">' + (TYPE_ICON[a.type] || '') + '</span><span class="name">' + esc(a.name) + '</span>' + nxMark(a.id) +
+  // The agent in the app's shell that last worked on it (D46): its working / needs you / finished dot.
+  const t = a.pane != null ? termBy(a.pane) : null;
+  const s = t && t.agent ? termStatus(t) : null;
+  const tip = s ? (t.agent.name || 'Agent') + ' in “' + (t.title || 'shell') + '”: ' + s.text : '';
+  return '<li><a href="#/' + esc(a.id) + '" data-id="' + esc(a.id) + '" draggable="false" aria-current="' + (a.id === state.current) + '" title="' + esc(a.nx ? 'Being made by ' + nxAgentName(a.nx.agent) : tip ? title + ' · ' + tip : title) + '"' + (cls ? ' class="' + cls + '"' : '') + '><span class="ti' + (s ? ' st' : '') + '">' + (TYPE_ICON[a.type] || '') + (s ? '<i class="sd ' + s.cls + '" aria-hidden="true"></i>' : '') + '</span><span class="name">' + esc(a.name) + (s ? '<span class="sr">, ' + esc(tip) + '</span>' : '') + '</span>' + nxMark(a.id) +
     '<button class="rpin tip-l" data-pin="' + esc(a.id) + '" aria-label="' + (pinned ? 'Unpin ' : 'Pin ') + esc(a.name) + '" data-tip="' + (pinned ? 'Unpin' : 'Pin') + '" title="">' + (pinned ? I.pinned : I.pin) + '</button></a></li>';
 }
 /** Long groups show their first rows and a "Show N more" row, until it's clicked (remembered per group). */
 const MORE_AT = 8, MORE_SHOW = 6;
 function groupHtml(g) {
   const open = state.q || !prefs.collapsed.includes(g.key);
+  // Rows: an exhibit's is { id, a }; the workbench sidebar's shells and split views bring their own html.
+  const rows = g.rows || g.items.map((a) => ({ id: a.id, a }));
   // The open exhibit is never hidden behind the cap: its group shows in full while it's open (not remembered).
-  const capped = g.key !== PINNED && !state.q && !state.repoFilter && g.items.length >= MORE_AT && !prefs.more.includes(g.key) &&
-    !g.items.slice(MORE_SHOW).some((a) => a.id === state.current);
-  const items = capped ? g.items.slice(0, MORE_SHOW) : g.items;
-  const more = capped ? '<li><a class="more" href="#" role="button" data-more="' + esc(g.key) + '"><span class="ti">' + I.dots + '</span><span class="name">Show ' + (g.items.length - MORE_SHOW) + ' more</span></a></li>' : '';
-  const rest = capped ? ' data-rest="' + esc(g.items.slice(MORE_SHOW).map((a) => a.id).join(' ')) + '"' : '';
+  // Shells and split views never hide behind it either.
+  const capped = g.key !== PINNED && !state.q && !state.repoFilter && rows.length >= MORE_AT && !prefs.more.includes(g.key) &&
+    !rows.slice(MORE_SHOW).some((r) => r.a && r.a.id === state.current);
+  const hidden = capped ? rows.slice(MORE_SHOW).filter((r) => r.a) : [];
+  const shownRows = hidden.length ? rows.filter((r, i) => i < MORE_SHOW || !r.a) : rows;
+  const more = hidden.length ? '<li><a class="more" href="#" role="button" data-more="' + esc(g.key) + '"><span class="ti">' + I.dots + '</span><span class="name">Show ' + hidden.length + ' more</span></a></li>' : '';
+  const rest = hidden.length ? ' data-rest="' + esc(hidden.map((r) => r.id).join(' ')) + '"' : '';
   // A quiet label with a chevron folds the group; the branch slides in over the count on hover.
   return '<li class="grp' + (g.key === PINNED ? ' pinned' : '') + (open ? '' : ' shut') + '"><div class="gh">' +
     '<button class="gn" data-collapse="' + esc(g.key) + '" aria-expanded="' + !!open + '" title="' + esc(g.tip) + '"><span class="name">' + esc(g.name) + '</span><span class="chev">' + I.hchev + '</span></button>' +
-    '<span class="gm"><span class="cnt">' + g.items.length + '</span>' + (g.repo && g.repo.branch ? '<span class="br" aria-hidden="true">' + I.branch + '<span>' + esc(g.repo.branch) + '</span></span>' : '') + '</span></div>' +
-    '<div class="gb"' + (open ? '' : ' inert') + '><ul data-g="' + esc(g.key) + '"' + rest + '>' + (g.items.length ? items.map(row).join('') + more : '<li class="side-empty">No exhibits yet</li>') + '</ul></div></li>';
+    '<span class="gm">' + (g.machine ? machineBadge(g.machine) : '') + '<span class="cnt">' + rows.length + '</span>' + (g.repo && g.repo.branch ? '<span class="br" aria-hidden="true">' + I.branch + '<span>' + esc(g.repo.branch) + '</span></span>' : '') + '</span>' +
+    (LIST && g.key !== PINNED ? '<button class="addterm" data-gnew="' + esc(g.key) + '" data-gname="' + esc(g.name) + '" aria-haspopup="menu" aria-expanded="false" aria-label="New in ' + esc(g.name) + '" title="New terminal, exhibit or agent ' + (g.key ? 'in ' + esc(g.name) : 'in your home folder') + '">' + J.plus + '</button>' : '') + '</div>' +
+    '<div class="gb"' + (open ? '' : ' inert') + '><ul data-g="' + esc(g.key) + '"' + rest + '>' + (g.note || '') + (rows.length ? shownRows.map((r) => (r.a ? row(r.a) : r.html)).join('') + more : '<li class="side-empty">' + (g.machine ? 'No shells here yet' : 'No exhibits yet') + '</li>') + '</ul></div></li>';
 }
 function renderList() {
-  // A drag holds the rows still; it repaints when it lands.
+  // A drag holds the rows still; it repaints when it lands. So does an open row menu.
   if (rowDrag && rowDrag.on) { rowDrag.stale = true; return; }
+  if (rowMenu) { menuStale = true; return; }
   paintScope();
   paintMe();
   paintList();
@@ -1645,12 +1889,205 @@ function numberList() {
 function sideRows() {
   return Array.from(document.querySelectorAll('#list a[href^="#/"]')).filter((a) => !a.closest('.grp.shut'));
 }
+/** The workbench sidebar (?embed=list, D31): under each repo, its shells and split views,
+ * then its exhibits. The app sends the shells and split views in 'terminals' messages. */
+const TERM_ICON = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4.5" width="18" height="15" rx="2.5"/><path d="M7.5 10l2.5 2-2.5 2M12.5 14h4"/></svg>';
+const termBy = (pane) => state.terms.find((t) => t.pane === pane);
+const exBy = (id) => state.exhibits.find((a) => a.id === id);
+const memberKey = (m) => (m.term != null ? 't' + m.term : m.exhibit ? 'e' + m.exhibit : null);
+/** SSH hosts (M5): a machine's shells group under 'ssh:<alias>', and those in a git repo over
+ * there under 'ssh:<alias>:<the repo's path there>', shown as repo@alias (D64). */
+const MACHINE = 'ssh:';
+// Function declarations with the prefix spelled out: the scope card and the switcher may use
+// them before this part of the script has run.
+function machineKey(alias, repo) { return 'ssh:' + alias + (repo ? ':' + repo : ''); }
+function parseMachineKey(key) {
+  if (!String(key || '').startsWith('ssh:')) return null;
+  const rest = key.slice(4);
+  const i = rest.indexOf(':');
+  return i < 0 ? { alias: rest, repo: null } : { alias: rest.slice(0, i), repo: rest.slice(i + 1) };
+}
+function baseName(path) { return String(path).split('/').filter(Boolean).pop() || String(path); }
+/** A machine group's label: repo@alias, or the alias for shells outside any repo. */
+function machineLabel(k) { return k.repo ? baseName(k.repo) + '@' + k.alias : k.alias; }
+const machineOf = (key) => { const k = parseMachineKey(key); return k ? state.machines.find((x) => x.alias === k.alias) || null : null; };
+/** A machine's link as words: connected, connecting, reconnecting n, disconnected. */
+function machineLink(mc) {
+  const l = mc && mc.link ? mc.link : { state: 'connecting' };
+  if (l.state === 'connected') return { cls: 'ok', text: 'Connected' };
+  if (l.state === 'reconnecting') return { cls: 'warn', text: 'Reconnecting' + (l.n ? ' (' + l.n + ')' : '') };
+  if (l.state === 'disconnected') return { cls: 'down', text: 'Disconnected' + (mc.error ? ': ' + mc.error : '') };
+  return { cls: 'warn', text: 'Connecting' };
+}
+function machineBadge(mc) {
+  const l = machineLink(mc);
+  const color = l.cls === 'ok' ? '#3f9a52' : l.cls === 'down' ? '#c43c3c' : '#c27a12';
+  return '<span class="mlink" title="' + esc(l.text) + '" style="display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:6px;background:' + color + '" aria-label="' + esc(l.text) + '"></span>';
+}
+/** A shell's icon: the mark of the agent running in it (from tty7, drawn as tty7 draws its
+ * tabs: the mark in fg on a badge of the agent's colour), else the terminal glyph. */
+function termIcon(t) {
+  const ag = t && t.agent;
+  if (!ag || typeof ag !== 'object') return '<span class="ti">' + TERM_ICON + '</span>';
+  const hex = (c, d) => (/^#[0-9a-f]{6}$/i.test(c || '') ? c : d);
+  const mark = typeof ag.icon === 'string' && ag.icon.startsWith('<svg')
+    ? '<i class="agm" style="' + esc('--m: url("data:image/svg+xml,' + encodeURIComponent(ag.icon) + '")') + '"></i>'
+    : TERM_ICON;
+  return '<span class="ti ag" style="background:' + hex(ag.bg, '#6b6b66') + ';color:' + hex(ag.fg, '#ffffff') + '" title="' + esc(String(ag.name || 'Agent')) + '">' + mark + statusDot(t) + '</span>';
+}
+/** What a shell's agent is doing, from its hooks (D44): working, needs you (a permission or a
+ * question), or a finished turn the person hasn't looked at yet. Idle and seen finishes say nothing. */
+function termStatus(t) {
+  const st = t && t.status;
+  if (!st || typeof st !== 'object') return null;
+  const since = typeof st.since === 'number' && st.since > 0 ? ago(new Date(st.since).toISOString()) : '';
+  const msg = typeof st.message === 'string' && st.message ? st.message : '';
+  if (st.state === 'working') return { cls: 'working', text: 'Working' + (since && since !== 'now' ? ' for ' + since : '') };
+  if (st.state === 'waiting') return { cls: 'needs', text: 'Needs you' + (msg ? ': ' + msg : '') };
+  if (st.state === 'done' && st.unseen) return { cls: 'done', text: 'Finished' + (since && since !== 'now' ? ' ' + since + ' ago' : '') };
+  return null;
+}
+function statusDot(t) {
+  const s = termStatus(t);
+  return s ? '<i class="sd ' + s.cls + '" aria-hidden="true"></i>' : '';
+}
+const termTip = (t) => { const s = termStatus(t); return (t && t.agent && t.agent.name ? t.agent.name + ' · ' : '') + (s ? s.text + ' · ' : '') + ((t && t.cwd) || ''); };
+function termRow(t) {
+  const s = termStatus(t);
+  return '<li data-row="#t' + Number(t.pane) + '"><a href="#" data-term="' + Number(t.pane) + '" data-key="t' + Number(t.pane) + '" draggable="false" aria-current="' + (state.alone === 't' + t.pane) + '" title="' + esc(termTip(t) + ' · drag onto another row to show them side by side') + '">' + termIcon(t) + '<span class="name">' + esc(t.title || 'shell') + (s ? '<span class="sr">, ' + esc(s.text) + '</span>' : '') + '</span>' + (s && s.cls === 'needs' ? '<span class="tneed">Needs you</span>' : '') + pinButton('#t' + t.pane, t.title || 'shell') + '</a></li>';
+}
+/** The needs-you queue (D48): shells whose agent waits on the person, longest waiting first,
+ * then finished turns not seen yet. A row shows the shell, where you answer it. */
+function queueHtml() {
+  const at = (t) => (t.status && typeof t.status.since === 'number' ? t.status.since : 0);
+  const waiting = state.terms.filter((t) => t.agent && t.status && t.status.state === 'waiting').sort((a, b) => at(a) - at(b));
+  const done = state.terms.filter((t) => t.agent && t.status && t.status.state === 'done' && t.status.unseen).sort((a, b) => at(a) - at(b));
+  if (!waiting.length && !done.length) return '';
+  const where = (t) => { const r = t.host ? machineLabel({ alias: String(t.host), repo: t.repo }) : t.repo ? baseName(t.repo) : ''; return [t.agent.name, r].filter(Boolean).join(' · '); };
+  const qrow = (t) => {
+    const s = termStatus(t);
+    const need = t.status.state === 'waiting';
+    const line = need ? (t.status.message || 'Waiting for you') : s.text;
+    const age = at(t) ? ago(new Date(at(t)).toISOString()) : '';
+    return '<li><a href="#" class="qrow" data-term="' + Number(t.pane) + '" draggable="false" title="' + esc(termTip(t) + ' · show the shell') + '">' + termIcon(t) +
+      '<span class="qt"><span class="name">' + esc(t.title || 'shell') + '<span class="sr">, ' + esc(s.text) + '</span></span><span class="qm">' + esc(line) + '</span></span>' +
+      '<span class="qa" title="' + esc(where(t)) + '">' + esc(age && age !== 'now' ? age : 'now') + '</span></a></li>';
+  };
+  const n = waiting.length;
+  const head = n ? 'Needs you' : 'Finished';
+  return '<li class="grp queue" aria-label="' + esc(n ? n + (n === 1 ? ' shell needs' : ' shells need') + ' you' : done.length + ' finished') + '"><div class="gh"><span class="qh">' + head + '</span><span class="gm"><span class="cnt">' + (n || done.length) + '</span></span></div>' +
+    '<div class="gb"><ul data-q="1">' + waiting.concat(done).map(qrow).join('') + '</ul></div></li>';
+}
+function pinButton(id, name) {
+  const pinned = prefs.pinned.includes(id);
+  return '<button class="rpin tip-l" data-pin="' + esc(id) + '" aria-label="' + (pinned ? 'Unpin ' : 'Pin ') + esc(name) + '" data-tip="' + (pinned ? 'Unpin' : 'Pin') + '" title="">' + (pinned ? I.pinned : I.pin) + '</button>';
+}
+/** A row's key in a group's saved order (prefs.order) and in prefs.pinned: an exhibit's id,
+ * '#t<pane>' for a shell, '#s' and its panes' keys (sorted) for a split view. */
+const splitRowKey = (v) => '#s' + (v.members.map(memberKey).filter(Boolean).sort().join('+') || v.id);
+const rowKeyOfMember = (k) => (k[0] === 't' ? '#' + k : k.slice(1));
+/** A split view: one row, a chip per pane; a chip's pop-out button shows it on its own again. */
+function splitRow(v) {
+  const chip = (m, i) => {
+    const k = memberKey(m);
+    const t = m.term != null ? termBy(m.term) : null;
+    const a = m.exhibit ? exBy(m.exhibit) : null;
+    const name = m.term != null ? (t ? t.title || 'shell' : 'shell') : a ? a.name : m.exhibit || 'Choose an exhibit';
+    const icon = m.term != null ? termIcon(t) : '<span class="ti">' + (a ? TYPE_ICON[a.type] || '' : '') + '</span>';
+    const st = t ? termStatus(t) : null;
+    return '<a href="#" class="chip" data-split="' + Number(v.id) + '" data-at="' + i + '"' + (k ? ' data-key="' + esc(k) + '"' : '') + ' draggable="false" aria-current="' + !!(v.current && m.active) + '" title="' + esc(t && t.agent ? termTip(t) : name) + '">' + icon + '<span class="name">' + esc(name) + (st ? '<span class="sr">, ' + esc(st.text) + '</span>' : '') + '</span>' +
+      (k ? '<button class="cx" data-unsplit="' + esc(k) + '" aria-label="Show ' + esc(name) + ' on its own" title="Show on its own">' + I.popout + '</button>' : '') + '</a>';
+  };
+  return '<li class="sv' + (v.current ? ' cur' : '') + '" data-row="' + esc(splitRowKey(v)) + '"><div class="svrow">' + v.members.map(chip).join('') + '</div></li>';
+}
+function paintSide(items, list) {
+  const q = state.q.toLowerCase();
+  const inSplit = new Set(state.splits.flatMap((v) => v.members.map(memberKey)).filter(Boolean));
+  const termHit = (t) => !q || (t.title + ' ' + (t.cwd || '')).toLowerCase().includes(q);
+  const known = new Set(state.repos.map((r) => r.path));
+  const exKey = (a) => { if (a && a.host) return remoteKey(a); const r = a && repoOf(a); return r && known.has(r) ? r : ''; };
+  const termKey = (t) => (t && t.host ? machineKey(t.host, t.repo) : (t && t.repo) || '');
+  // Every group: the library's repos, any repo only a shell is in, each watched SSH host's
+  // repos and its shells outside them (M5, D64), and '' (not in a repo).
+  const by = new Map();
+  const grp = (key) => {
+    const mk = !by.has(key) && parseMachineKey(key);
+    if (mk) {
+      const mc = machineOf(key);
+      by.set(key, { key, repo: null, items: [], lead: [], machine: mc, name: machineLabel(mk), tip: (mk.repo ? mk.repo + ' on ' : '') + (mc ? mc.label + ' · ' : '') + machineLink(mc).text });
+    }
+    if (!by.has(key)) {
+      const repo = state.repos.find((r) => r.path === key) || (key ? { path: key, name: key.split('/').filter(Boolean).pop() || key, display: key } : null);
+      by.set(key, { key, repo, items: [], lead: [], name: repo ? repo.name : 'Loose', tip: repo ? (repo.display || key) + (repo.branch ? ' · ' + repo.branch : '') : 'Shells and home-store exhibits not in a repo' });
+    }
+    return by.get(key);
+  };
+  for (const r of state.repos) grp(r.path);
+  // Pinned rows of any kind (exhibits, shells, split views) leave their group for Pinned.
+  const pinnedIds = new Set(prefs.pinned);
+  const pinRows = [];
+  // A split view sits under its first pane's repo.
+  for (const v of state.splits) {
+    const hit = !q || v.members.some((m) => (m.term != null ? termHit(termBy(m.term) || { title: '' }) : (exBy(m.exhibit) || { name: '' }).name.toLowerCase().includes(q)));
+    if (!hit) continue;
+    const m = v.members[0];
+    const r = { id: splitRowKey(v), html: splitRow(v) };
+    if (pinnedIds.has(r.id)) pinRows.push(r);
+    else grp(m.term != null ? termKey(termBy(m.term)) : exKey(exBy(m.exhibit))).lead.push(r);
+  }
+  for (const t of state.terms) {
+    if (inSplit.has('t' + t.pane) || !termHit(t)) continue;
+    const r = { id: '#t' + t.pane, html: termRow(t) };
+    if (pinnedIds.has(r.id)) pinRows.push(r);
+    else grp(termKey(t)).lead.push(r);
+  }
+  // A watched machine with no shells yet (connecting, or its first shell starting) still shows.
+  for (const mc of state.machines) if (![...by.keys()].some((k) => parseMachineKey(k)?.alias === mc.alias)) grp(machineKey(mc.alias));
+  const free = items.filter((a) => !inSplit.has('e' + a.id));
+  for (const a of free) if (pinnedIds.has(a.id) && inScope(a)) pinRows.push({ id: a.id, a });
+  const pins = arrange(pinRows, prefs.pinned);
+  for (const a of free) if (!pinnedIds.has(a.id)) grp(exKey(a)).items.push(a);
+  const latest = (g) => g.items.reduce((m, a) => (a.updatedAt > m ? a.updatedAt : m), '');
+  // Repos with shells first (where you're working), then by their latest exhibit; Loose last.
+  let gs = [...by.values()].filter((g) => g.key && (g.items.length || g.lead.length || g.machine || (!state.q && g.key === state.repoFilter)))
+    .sort((x, y) => (y.lead.length ? 1 : 0) - (x.lead.length ? 1 : 0) || latest(y).localeCompare(latest(x)));
+  const loose = by.get('');
+  if (loose && (loose.items.length || loose.lead.length)) gs.push(loose);
+  // Shells and split views first, then exhibits, unless rows were dragged into another order.
+  gs = gs.map((g) => Object.assign(g, { rows: arrange(g.lead.concat(g.items.map((a) => ({ id: a.id, a }))), prefs.order[g.key]) }));
+  if (state.repoFilter) { const fk = state.repoFilter === LOOSE ? '' : state.repoFilter; gs = gs.filter((g) => g.key === fk); }
+  // A host whose exhibits can't be shown (no arteffect there, too old a Node...) says why, once, atop its first group (D76).
+  for (const mc of state.machines) {
+    const v = mc.viewer;
+    const top = v && gs.find((x) => parseMachineKey(x.key)?.alias === mc.alias);
+    // Starting, or running with nothing to list yet: say so, so an install or Retry is seen to
+    // have taken (the user's "maybe I need to reconnect", D90).
+    if (top && v.state === 'starting') { top.note = '<li class="side-empty side-note">' + esc('Starting arteffect on ' + mc.alias + '…') + '</li>'; continue; }
+    const lib = (state.remote || []).find((r) => r.alias === mc.alias);
+    if (top && v.state === 'ready' && lib && lib.state === 'ok' && !(lib.exhibits || []).length) {
+      top.note = '<li class="side-empty side-note">' + esc('No exhibits on ' + mc.alias + ' yet.' + (parseMachineKey(top.key).repo ? ' New exhibit in this group’s + menu makes one there.' : '')) + '</li>';
+      continue;
+    }
+    const g = v && v.state === 'failed' && top;
+    if (!g) continue;
+    // The first sentence; what's needed and how to get it under a fold; Install / Update arteffect there when the app can (D84).
+    const text = v.error || 'its viewer isn’t running';
+    const first = text.split(/(?<=\\.) /)[0];
+    const rest = text.slice(first.length).trim();
+    const fix = v.fix === 'install' || v.fix === 'update' ? '<button type="button" class="side-fix" data-hostfix="' + esc(mc.alias) + '" data-mode="' + v.fix + '">' + (v.fix === 'update' ? 'Update' : 'Install') + ' arteffect on ' + esc(mc.alias) + '…</button>' : '';
+    g.note = '<li class="side-empty side-note">' + esc(mc.alias + '’s exhibits: ' + first) + (rest ? '<details><summary>What’s needed</summary>' + esc(rest) + '</details>' : '') + fix + '</li>';
+  }
+  const pinGroup = pins.length ? groupHtml({ key: PINNED, repo: null, name: 'Pinned', tip: 'Shells, split views and exhibits you pinned', items: [], rows: pins }) : '';
+  const body = queueHtml() + pinGroup + gs.map(groupHtml).join('');
+  list.innerHTML = body || '<li class="side-empty">' + (q ? 'Nothing matches.' : 'No shells or exhibits yet.') + '</li>';
+}
 function paintList() {
   const q = state.q.toLowerCase();
   const items = nxRows().filter((a) => !q || a.name.toLowerCase().includes(q)).concat(visible());
   const list = $('#list');
   closeRowMenu();
   delete list.dataset.g;
+  if (LIST) { paintSide(items, list); wireGroups(list); return; }
   if (!items.length) {
     list.innerHTML = '<li class="side-empty">' + (state.exhibits.length ? 'No exhibits match.' : 'No exhibits yet.') + '</li>';
     return;
@@ -1663,7 +2100,7 @@ function paintList() {
   if (!state.repos.length) {
     // Nothing to group by: keep the plain list.
     const flat = arrange(rest, prefs.order['']);
-    if (!pins.length) { list.dataset.g = ''; list.innerHTML = flat.map(row).join(''); }
+    if (!pins.length && !LIST) { list.dataset.g = ''; list.innerHTML = flat.map(row).join(''); }
     else list.innerHTML = pinGroup + (flat.length ? '<li class="grp"><ul data-g="">' + flat.map(row).join('') + '</ul></li>' : '');
   } else {
     const gs = groups(rest).map((g) => Object.assign({}, g, {
@@ -1675,6 +2112,11 @@ function paintList() {
     const shown = state.repoFilter ? gs.filter((g) => g.key === fk) : gs;
     list.innerHTML = pinGroup + shown.map(groupHtml).join('') || '<li class="side-empty">No exhibits here yet.</li>';
   }
+  wireGroups(list);
+}
+/** A group's fold button and its "Show N more". */
+function wireGroups(list) {
+  list.querySelectorAll('[data-hostfix]').forEach((b) => (b.onclick = () => toHost({ type: 'hostfix', alias: b.dataset.hostfix, mode: b.dataset.mode })));
   // Fold in place so the height can animate; a full repaint would jump.
   list.querySelectorAll('[data-collapse]').forEach((b) => (b.onclick = () => {
     const k = b.dataset.collapse;
@@ -1701,15 +2143,29 @@ const LOOSE = '#loose';
 function inScope(a) {
   const f = state.repoFilter;
   if (!f) return true;
+  if (a && a.host) return f === remoteKey(a);
   const r = repoOf(a);
   const known = !!r && state.repos.some((x) => x.path === r);
   return f === LOOSE ? !known : known && r === f;
 }
+/** A project's mark in the workbench: its initial on a disc, as tty7 marks a workspace. */
+const projectMark = (name, all) => '<span class="av" aria-hidden="true">' + (all ? I.stack : esc((name || '?').trim().charAt(0) || '?')) + '</span>';
 function paintScope() {
   const box = $('#sscope');
-  box.hidden = !state.repos.length;
+  box.hidden = !LIST && !state.repos.length;
   const f = state.repoFilter;
   const repo = f && f !== LOOSE ? state.repos.find((r) => r.path === f) : null;
+  if (LIST) {
+    // The workbench: the project the sidebar shows; the button opens the switcher.
+    const mk = f && parseMachineKey(f);
+    const name = repo ? repo.name : mk ? machineLabel(mk) : f === LOOSE ? 'Loose' : f ? f.split('/').filter(Boolean).pop() : 'All projects';
+    $('#scopeIcon').innerHTML = projectMark(name, !f);
+    $('#scopeName').textContent = name;
+    $('#scopeSub').hidden = true;
+    $('#scopeBtn').title = 'Switch project (' + MOD + 'K)';
+    $('#scopeBtn').setAttribute('aria-haspopup', 'dialog');
+    return;
+  }
   $('#scopeIcon').innerHTML = f === LOOSE ? I.home : I.folder;
   $('#scopeName').textContent = repo ? repo.name : f === LOOSE ? 'Loose' : 'All exhibits';
   const sub = $('#scopeSub');
@@ -1767,13 +2223,13 @@ async function rescan(b) {
   try {
     const out = await post('/api/repos/rescan', {});
     state.exhibits = out.exhibits; state.repos = out.repos || [];
-    if (state.repoFilter && state.repoFilter !== LOOSE && !state.repos.some((r) => r.path === state.repoFilter)) state.repoFilter = null;
+    if (state.repoFilter && state.repoFilter !== LOOSE && !parseMachineKey(state.repoFilter) && !state.repos.some((r) => r.path === state.repoFilter)) state.repoFilter = null;
     toast(out.added ? 'Found ' + out.added + ' more repo' + (out.added === 1 ? '' : 's') + ' with exhibits' : 'No new repos with exhibits');
   } catch (e) { toast('Could not rescan: ' + e.message); }
   closeScope(true);
   renderList();
 }
-$('#scopeBtn').onclick = () => (scopeMenu ? closeScope() : openScope());
+$('#scopeBtn').onclick = () => (LIST ? toHost({ type: 'switcher' }) : scopeMenu ? closeScope() : openScope());
 /** Keeps a tooltip inside the window and any clipping panel: nudges it sideways before it shows. */
 let tipRuler = null;
 function fitTip(e) {
@@ -1806,6 +2262,193 @@ function paintMe() {
   $('#meBtn').hidden = !n;
 }
 
+// Settings over the workbench: the app sends its terminal shortcuts once this page is ready.
+if (SETTINGS) {
+  window.addEventListener('message', (e) => {
+    const m = e.data;
+    if (e.source !== window.parent || !m || m.arteffectHost !== 1) return;
+    if (m.type === 'termKeys' && Array.isArray(m.actions)) {
+      set.termKeys = m.actions.filter((a) => a && typeof a.name === 'string' && typeof a.label === 'string' && typeof a.keys === 'string');
+      setPaint('terminal');
+    }
+  });
+}
+if (LIST) {
+  $('[data-wnew]').onclick = () => (plusMenu ? closePlus() : openPlus());
+  $('[data-wside]').onclick = () => toHost({ type: 'togglesidebar' });
+  // The filter box narrows the shells and exhibits shown as you type; Esc clears it.
+  const sq = $('#sideq');
+  sq.oninput = () => { state.q = sq.value.trim(); renderList(); };
+  sq.onkeydown = (e) => {
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); sq.value = ''; state.q = ''; renderList(); sq.blur(); }
+    else if (e.key === 'ArrowDown') { const a = sideRows()[0] || document.querySelector('#list a'); if (a) { e.preventDefault(); a.focus(); } }
+    else if (e.key === 'Enter') { const a = document.querySelector('#list a[data-term], #list a[data-id], #list a[data-split]'); if (a) { e.preventDefault(); a.click(); } }
+  };
+  // Empty space (not a row, button, field or menu) drags the window, as a browser's tab strip
+  // does; a double click zooms it. The app does it: this page is a frame of its window.
+  document.addEventListener('mousedown', (e) => {
+    if (e.button !== 0 || e.target.closest('a, button, input, textarea, select, label, [role="button"], [role="menu"], .menu, .gh, li, #meBtn, [draggable="true"]')) return;
+    e.preventDefault();
+    toHost({ type: 'drag', zoom: e.detail === 2 });
+  });
+}
+if (LIST) {
+  const top = $('[data-newterm-top]');
+  top.onclick = () => toHost({ type: 'newterm', cwd: null });
+  top.onkeydown = (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target === top) { e.preventDefault(); top.click(); } };
+}
+// The sidebar asks the app to show what was clicked rather than showing it itself.
+if (LIST) {
+  state.terms = [];
+  state.splits = [];
+  state.alone = null;
+  $('#list').addEventListener('click', (e) => {
+    if (e.target.closest('[data-pin]')) return;
+    const x = e.target.closest('[data-unsplit]');
+    if (x) { e.preventDefault(); e.stopPropagation(); toHost({ type: 'unsplit', key: x.dataset.unsplit }); return; }
+    const n = e.target.closest('[data-gnew]');
+    if (n) {
+      e.preventDefault(); e.stopPropagation();
+      if (plusMenu && plusAnchor === n) closePlus();
+      else openPlus(n, { path: n.dataset.gnew, name: n.dataset.gnew ? n.dataset.gname : 'home folder' });
+      return;
+    }
+    const a = e.target.closest('a[data-split], a[data-term], a[data-id]');
+    if (!a) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (a.dataset.split) toHost({ type: 'view', split: Number(a.dataset.split), at: Number(a.dataset.at) });
+    else if (a.dataset.term) toHost({ type: 'terminal', pane: Number(a.dataset.term) });
+    else toHost({ type: 'open', id: a.dataset.id });
+  }, true);
+  /** Tell the viewer server which processes run in which shell, so exhibits can show an agent's pane (D41). Only on change. */
+  let panesSaid = '';
+  const reportPanes = (items) => {
+    // A remote shell's pids are its host's: the server sends them on to that host's viewer
+    // (D77), with its repo there so that viewer shows the repo's exhibits at once.
+    const panes = items.map((t) => ({ pane: t.pane, title: t.title || '', pids: Array.isArray(t.pids) ? t.pids : [], agent: t.agent && t.agent.name ? t.agent.name : undefined, status: t.status || undefined, ...(t.host ? { host: String(t.host), repo: t.repo || undefined } : {}) }));
+    const remotes = (state.machines || []).filter((m) => m.viewer && m.viewer.state === 'ready' && m.viewer.url).map((m) => ({ alias: m.alias, url: m.viewer.url }));
+    const said = JSON.stringify([panes, remotes]);
+    if (said === panesSaid) return;
+    panesSaid = said;
+    post('/api/workbench/panes', { panes, remotes }).catch(() => { panesSaid = ''; });
+  };
+  window.addEventListener('message', (e) => {
+    const m = e.data;
+    if (e.source !== window.parent || !m || m.arteffectHost !== 1) return;
+    if (m.type === 'scope' && typeof m.key === 'string') { setScope(m.key); return; }
+    if (m.type === 'newexhibit') { closePlus(); nxOpen(); return; }
+    if (m.type === 'newagent' && Number.isInteger(m.index)) { startAgentAt(m.index); return; }
+    if (m.type === 'terminals') {
+      state.terms = Array.isArray(m.items) ? m.items : [];
+      // SSH hosts (M5): the watched machines with their link, and ~/.ssh/config's for the + menu.
+      state.machines = Array.isArray(m.machines) ? m.machines.filter((x) => x && typeof x.alias === 'string') : [];
+      state.sshHosts = Array.isArray(m.sshHosts) ? m.sshHosts.filter((x) => x && typeof x.alias === 'string') : [];
+      reportPanes(state.terms);
+      state.splits = Array.isArray(m.splits) ? m.splits.filter((v) => v && Array.isArray(v.members)) : [];
+      state.alone = typeof m.alone === 'string' ? m.alone : null;
+      state.current = state.alone && state.alone[0] === 'e' ? state.alone.slice(1) : null;
+      if (m.keys && typeof m.keys === 'object') plusKeys = m.keys;
+      if (!sideDrag) renderList();
+    }
+  });
+  // Drag a row (a shell, an exhibit, or a split view's chip) onto another to show them side
+  // by side, or between two rows of its group to put it there on its own (a chip leaves its
+  // split view); a chip dropped anywhere else shows on its own too.
+  const rowKey = (li) => li.dataset.row || (li.firstElementChild && li.firstElementChild.dataset.id) || null;
+  const keyOfA = (a) => a.dataset.key || 'e' + a.dataset.id;
+  $('#list').addEventListener('pointerdown', (e) => {
+    const a = e.target.closest('a[data-key], a[data-id]');
+    if (!a || e.button !== 0 || e.target.closest('.rpin, [data-unsplit]') || sideDrag) return;
+    const li = a.closest('.gb > ul > li');
+    sideDrag = { a, li, ul: li && li.parentElement, key: keyOfA(a), x0: e.clientX, y0: e.clientY, on: false, over: null, slot: null };
+  });
+  document.addEventListener('pointermove', (e) => {
+    const d = sideDrag;
+    if (!d) return;
+    const list = $('#list');
+    if (!d.on) {
+      if (Math.hypot(e.clientX - d.x0, e.clientY - d.y0) < 5) return;
+      d.on = true;
+      closeRowMenu();
+      const r = d.a.getBoundingClientRect();
+      d.ghost = d.a.cloneNode(true);
+      d.ghost.className = (d.a.className + ' ghost').trim();
+      d.ghost.style.width = r.width + 'px';
+      d.dx = e.clientX - r.left; d.dy = e.clientY - r.top;
+      document.body.appendChild(d.ghost);
+      d.a.classList.add('lifting');
+      list.classList.add('joining');
+      d.line = document.createElement('li');
+      d.line.className = 'dropline';
+      d.line.setAttribute('aria-hidden', 'true');
+      list.appendChild(d.line);
+    }
+    d.ghost.style.transform = 'translate(' + (e.clientX - d.dx) + 'px,' + (e.clientY - d.dy) + 'px)';
+    const el = document.elementFromPoint(e.clientX, e.clientY);
+    const y = e.clientY;
+    let over = null, slot = null;
+    // The row under the pointer, or in a gap, the nearest row of that group.
+    let li = el && el.closest('#list .gb > ul > li');
+    if (!li && el && el.matches('#list .gb > ul')) li = [...el.children].reduce((best, x) => { const r = x.getBoundingClientRect(); const dd = Math.abs(y - (r.top + r.bottom) / 2); return !best || dd < best.d ? { x, d: dd } : best; }, null)?.x || null;
+    if (li && !li.classList.contains('dropline')) {
+      const r = li.getBoundingClientRect();
+      const edge = Math.min(10, r.height * 0.3);
+      const onRow = y >= r.top + edge && y <= r.bottom - edge;
+      const t = onRow && el && el.closest('#list a[data-key], #list a[data-id]');
+      if (t && t !== d.a && keyOfA(t) !== d.key) over = t;
+      else if (!onRow && li.parentElement === d.ul && rowKey(li)) {
+        const after = y > (r.top + r.bottom) / 2;
+        const next = after ? li.nextElementSibling : li;
+        // Just above or below itself is where it already is (a chip leaving its split view
+        // may land there).
+        const own = li === d.li || (after ? li.nextElementSibling === d.li : li.previousElementSibling === d.li);
+        if (!own || d.a.classList.contains('chip')) slot = { before: next && rowKey(next) ? rowKey(next) : null, y: after ? r.bottom + 1 : r.top - 1 };
+      }
+    }
+    if (d.over !== over) { if (d.over) d.over.classList.remove('jointo'); d.over = over; if (over) over.classList.add('jointo'); }
+    d.slot = slot;
+    if (slot) d.line.style.top = (slot.y - list.getBoundingClientRect().top + list.scrollTop) + 'px';
+    d.line.classList.toggle('on', !!slot);
+    // A chip off its own row goes back on its own.
+    d.out = !over && !slot && d.a.classList.contains('chip') && !(el && el.closest('.svrow') === d.a.closest('.svrow'));
+    d.ghost.classList.toggle('out', !!(d.out || slot));
+  });
+  const end = (e) => {
+    const d = sideDrag;
+    if (!d) return;
+    sideDrag = null;
+    if (!d.on) return;
+    const list = $('#list');
+    const stop = (ev) => { ev.preventDefault(); ev.stopPropagation(); };
+    list.addEventListener('click', stop, { capture: true, once: true });
+    setTimeout(() => list.removeEventListener('click', stop, { capture: true }), 0);
+    d.ghost.remove();
+    d.line.remove();
+    d.a.classList.remove('lifting');
+    list.classList.remove('joining');
+    if (d.over) d.over.classList.remove('jointo');
+    if (e.type !== 'pointercancel') {
+      const chip = d.a.classList.contains('chip');
+      if (d.over) toHost({ type: 'split', a: d.key, b: keyOfA(d.over) });
+      else if (d.slot) {
+        // Its place in the group's order (rows behind "Show N more" keep theirs after).
+        const me = chip ? rowKeyOfMember(d.key) : rowKey(d.li);
+        const keys = [...d.ul.children].map(rowKey).filter(Boolean).concat((d.ul.dataset.rest || '').split(' ').filter(Boolean));
+        const g = d.ul.dataset.g;
+        if (g === PINNED) prefs.pinned = putBefore(prefs.pinned, me, d.slot.before);
+        else prefs.order[g] = putBefore(keys, me, d.slot.before);
+        savePrefs();
+        if (chip) toHost({ type: 'unsplit', key: d.key });
+      } else if (d.out) toHost({ type: 'unsplit', key: d.key });
+    }
+    renderList();
+  };
+  document.addEventListener('pointerup', end);
+  document.addEventListener('pointercancel', end);
+}
+let sideDrag = null;
+
 // ---- pinning: the pin at a row's end, or the row's context menu
 function togglePin(id) {
   const had = document.activeElement && document.activeElement.dataset && document.activeElement.dataset.pin === id;
@@ -1824,23 +2467,22 @@ $('#list').addEventListener('click', (e) => {
   togglePin(b.dataset.pin);
 });
 let rowMenu = null;
-function closeRowMenu() { if (rowMenu) { rowMenu.remove(); rowMenu = null; } }
-$('#list').addEventListener('contextmenu', (e) => {
-  const a = e.target.closest('a[data-id]');
-  if (!a) return;
-  e.preventDefault();
+let menuStale = false;
+function closeRowMenu() {
+  if (!rowMenu) return;
+  rowMenu.remove();
+  rowMenu = null;
+  if (menuStale) { menuStale = false; renderList(); }
+}
+/** Opens a menu of html buttons at the pointer (or under a from the keyboard); act gets the clicked one. */
+function popMenu(e, a, html, act) {
   closeRowMenu();
-  const id = a.dataset.id;
-  const key = a.closest('[data-g]').dataset.g;
-  const pinned = prefs.pinned.includes(id);
   const m = document.createElement('div');
   m.className = 'menu ctx';
   m.setAttribute('role', 'menu');
-  m.innerHTML = '<button role="menuitem" data-act="pin"><span>' + (pinned ? 'Unpin' : 'Pin') + '</span></button>' +
-    (key !== PINNED && prefs.order[key] ? '<button role="menuitem" data-act="reset"><span>Reset order</span></button>' : '');
+  m.innerHTML = html;
   const side = $('#side');
   side.appendChild(m);
-  // At the pointer, or under the row when the menu key opened it; kept inside the sidebar.
   const r = side.getBoundingClientRect();
   const at = e.clientX || e.clientY ? { x: e.clientX, y: e.clientY } : (() => { const b = a.getBoundingClientRect(); return { x: b.left + 12, y: b.bottom + 2 }; })();
   m.style.left = Math.max(4, Math.min(at.x - r.left, r.width - m.offsetWidth - 4)) + 'px';
@@ -1848,11 +2490,10 @@ $('#list').addEventListener('contextmenu', (e) => {
   m.onclick = (ev) => {
     const b = ev.target.closest('[data-act]');
     if (!b) return;
+    // An item with data-confirm asks once more, in place, before it acts.
+    if (b.dataset.confirm && !b.dataset.sure) { b.dataset.sure = '1'; b.classList.add('warn'); b.querySelector('span').textContent = b.dataset.confirm; return; }
     closeRowMenu();
-    if (b.dataset.act === 'pin') return togglePin(id);
-    delete prefs.order[key];
-    savePrefs();
-    renderList();
+    act(b);
   };
   m.onkeydown = (ev) => {
     const bs = [...m.querySelectorAll('button')];
@@ -1862,7 +2503,99 @@ $('#list').addEventListener('contextmenu', (e) => {
   };
   rowMenu = m;
   m.querySelector('button').focus({ preventScroll: true });
+}
+const SPLIT_ICON = {
+  separate: sv('<path d="M14 4h6v6M10 20H4v-6M20 4l-6.5 6.5M4 20l6.5-6.5"/>'),
+  left: sv('<rect x="3.5" y="5" width="17" height="14" rx="2"/><path d="M9.5 5v14"/>'),
+  right: sv('<rect x="3.5" y="5" width="17" height="14" rx="2"/><path d="M14.5 5v14"/>'),
+  top: sv('<rect x="3.5" y="5" width="17" height="14" rx="2"/><path d="M3.5 10h17"/>'),
+  bottom: sv('<rect x="3.5" y="5" width="17" height="14" rx="2"/><path d="M3.5 14h17"/>'),
+  stack: sv('<rect x="3.5" y="5" width="17" height="14" rx="2"/><path d="M3.5 12h17"/>'),
+  side: sv('<rect x="3.5" y="5" width="17" height="14" rx="2"/><path d="M12 5v14"/>'),
+  reverse: sv('<path d="M7 8h12l-3-3M17 16H5l3 3"/>'),
+};
+/** A split view's menu (right-click a chip): separate, close one, stacked or side by side, reverse. */
+function splitMenu(e, a) {
+  const v = state.splits.find((x) => x.id === Number(a.dataset.split));
+  if (!v) return;
+  const n = v.members.length;
+  const where = n === 2 ? (v.dir === 'column' ? ['top', 'bottom'] : ['left', 'right']) : null;
+  const name = (m) => (m.term != null ? (termBy(m.term) || {}).title || 'shell' : (exBy(m.exhibit) || {}).name || 'exhibit');
+  // Closing an exhibit's view takes it out (it stays in the library); a shell's ends the shell.
+  const close = v.members.map((m, i) => '<button role="menuitem" data-act="close" data-at="' + i + '">' + (where ? SPLIT_ICON[where[i]] : SPLIT_ICON.left) + '<span>' +
+    esc(m.term != null ? 'End ' + (where ? where[i] + ' shell' : name(m)) : 'Close ' + (where ? where[i] + ' view' : name(m))) + '</span></button>').join('');
+  const html = '<button role="menuitem" data-act="separate">' + SPLIT_ICON.separate + '<span>Separate views</span></button><div class="sepl" role="separator"></div>' + close +
+    '<div class="sepl" role="separator"></div>' +
+    (n === 2 ? '<button role="menuitem" data-act="stack">' + (v.dir === 'column' ? SPLIT_ICON.side + '<span>Show side by side' : SPLIT_ICON.stack + '<span>Show stacked') + '</span></button>' : '') +
+    '<button role="menuitem" data-act="reverse">' + SPLIT_ICON.reverse + '<span>Reverse views</span></button>' +
+    '<div class="sepl" role="separator"></div><button role="menuitem" data-act="pin">' + sv('<path d="M9 4h6l-1 6 3 3v2H7v-2l3-3z"/><path d="M12 15v5"/>') + '<span>' + (prefs.pinned.includes(splitRowKey(v)) ? 'Unpin split view' : 'Pin split view') + '</span></button>';
+  popMenu(e, a, html, (b) => b.dataset.act === 'pin' ? togglePin(splitRowKey(v)) : toHost({ type: 'splitop', split: v.id, op: b.dataset.act, at: b.dataset.at != null ? Number(b.dataset.at) : null }));
+}
+$('#list').addEventListener('contextmenu', (e) => {
+  const chip = LIST && e.target.closest('a.chip[data-split]');
+  if (chip) { e.preventDefault(); return splitMenu(e, chip); }
+  const term = LIST && e.target.closest('a[data-term]');
+  if (term) {
+    e.preventDefault();
+    const id = '#t' + term.dataset.term;
+    const pane = Number(term.dataset.term);
+    const PIN = sv('<path d="M9 4h6l-1 6 3 3v2H7v-2l3-3z"/><path d="M12 15v5"/>');
+    const END = sv('<rect x="3.5" y="5" width="17" height="14" rx="2"/><path d="M9.5 10l5 5M14.5 10l-5 5"/>');
+    return popMenu(e, term, '<button role="menuitem" data-act="pin">' + PIN + '<span>' + (prefs.pinned.includes(id) ? 'Unpin' : 'Pin') + '</span></button>' +
+      '<div class="sepl" role="separator"></div><button role="menuitem" data-act="end">' + END + '<span>End shell</span></button>',
+      (b) => (b.dataset.act === 'end' ? toHost({ type: 'endshell', pane }) : togglePin(id)));
+  }
+  const a = e.target.closest('a[data-id]');
+  if (!a) return;
+  e.preventDefault();
+  exhibitMenu(e, a);
 });
+/** An exhibit row's menu (right-click): pin, reset the group's order, move it to another repo or Loose, delete it. */
+function exhibitMenu(e, a) {
+  const id = a.dataset.id;
+  const key = a.closest('[data-g]').dataset.g;
+  const ex = exBy(id);
+  const PIN = sv('<path d="M9 4h6l-1 6 3 3v2H7v-2l3-3z"/><path d="M12 15v5"/>');
+  const MOVE = sv('<path d="M3.5 7.5a2 2 0 0 1 2-2h4l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/><path d="M10 13.5h6M13.5 11l2.5 2.5-2.5 2.5"/>');
+  const DEL = sv('<path d="M4.5 7h15M10 4h4M6.5 7l1 12.5h9l1-12.5M10.5 10.5v6M13.5 10.5v6"/>');
+  const item = (act, icon, label, extra = '') => '<button role="menuitem" data-act="' + act + '"' + extra + '>' + icon + '<span>' + esc(label) + '</span></button>';
+  const sep = '<div class="sepl" role="separator"></div>';
+  // Where it can go: each other repo in the library (the one it was made from first), or Loose.
+  // Another machine's exhibit is moved or deleted over there (its own viewer, or the agent), not from here.
+  const far = !!(ex && ex.host);
+  const here = ex ? ex.repo || null : null;
+  const made = ex && !ex.repo ? ex.madeIn : null;
+  const repos = far ? [] : state.repos.filter((r) => r.path !== here).sort((x, y) => (y.path === made) - (x.path === made));
+  const moves = (ex && !far ? repos.map((r) => item('move', MOVE, 'Move to ' + r.name, ' data-repo="' + esc(r.path) + '"')).join('') : '') +
+    (ex && ex.repo && !far ? item('move', MOVE, 'Move to Loose', ' data-home="1"') : '');
+  const name = ex ? ex.name || id : id;
+  const html = item('pin', PIN, prefs.pinned.includes(id) ? 'Unpin' : 'Pin') +
+    (key !== PINNED && prefs.order[key] ? item('reset', '', 'Reset order') : '') +
+    (moves ? sep + moves : '') +
+    (ex && !far ? sep + item('delete', DEL, 'Delete', ' data-confirm="' + esc('Delete “' + name + '”? Click again') + '"') : '');
+  popMenu(e, a, html, (b) => {
+    if (b.dataset.act === 'pin') return togglePin(id);
+    if (b.dataset.act === 'reset') { delete prefs.order[key]; savePrefs(); return renderList(); }
+    if (b.dataset.act === 'move') return moveExhibit(id, b.dataset.home ? { to: 'home' } : { repo: b.dataset.repo });
+    if (b.dataset.act === 'delete') return deleteExhibit(id, name);
+  });
+}
+async function moveExhibit(id, where) {
+  try {
+    await post('/api/exhibits/' + encodeURIComponent(id) + '/move', where);
+    toast(where.to === 'home' ? 'Moved to Loose' : 'Moved into ' + repoName(where.repo) + '/exhibits. Commit it with your code.');
+    await loadList();
+    if (state.current === id) await select(id);
+  } catch (err) { toast('Could not move it: ' + err.message); }
+}
+async function deleteExhibit(id, name) {
+  try {
+    await post('/api/exhibits/' + encodeURIComponent(id) + '/delete', {});
+    toast('Deleted ' + name + '. Its history is kept.');
+    if (state.current === id) location.hash = '#/';
+    await loadList();
+  } catch (err) { toast('Could not delete it: ' + err.message); }
+}
 document.addEventListener('pointerdown', (e) => { if (rowMenu && !rowMenu.contains(e.target)) closeRowMenu(); }, true);
 document.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape' || !rowMenu) return;
@@ -1878,7 +2611,7 @@ $('#list').addEventListener('scroll', closeRowMenu);
 let rowDrag = null;
 $('#list').addEventListener('pointerdown', (e) => {
   const a = e.target.closest('a[data-id]');
-  if (!a || e.button !== 0 || e.ctrlKey || e.target.closest('.rpin') || state.q || rowDrag) return;
+  if (LIST || !a || e.button !== 0 || e.ctrlKey || e.target.closest('.rpin') || state.q || rowDrag) return;
   const ul = a.closest('[data-g]');
   const lis = [...ul.children].filter((x) => x.firstElementChild && x.firstElementChild.matches('a[data-id]'));
   rowDrag = { li: a.parentElement, a, ul, key: ul.dataset.g, lis, from: lis.indexOf(a.parentElement), to: lis.indexOf(a.parentElement), y0: e.clientY, on: false, pin: null };
@@ -2007,10 +2740,14 @@ function paintTabs() {
     const a = known.get(id);
     const name = a ? a.name : id;
     return '<a class="xtab' + (fresh(id) ? ' new' : '') + '" href="#/' + esc(id) + '" data-id="' + esc(id) + '" draggable="false" aria-current="' + (id === state.current) + '" title="' + esc(name) + '">' + numBadge(i, prefs.open.length) + '<span class="ti" aria-hidden="true">' + (a ? TYPE_ICON[a.type] || '' : '') + '</span><span class="n">' + esc(name) + '</span><button class="x" data-close="' + esc(id) + '" aria-label="Close ' + esc(name) + '" title="Close">' + I.x + '</button></a>';
-  }).join('');
+  }).join('') + (EMBED && !prefs.open.length ? '<a class="xtab" href="#/" data-id="" draggable="false" aria-current="true"><span class="n">Choose an exhibit</span><button class="x" data-close="" aria-label="Close this pane" title="Close this pane">' + I.x + '</button></a>' : '');
   if (state.exhibits.length) paintedTabs = new Set(prefs.open);
-  $('#xtabs').querySelectorAll('[data-close]').forEach((b) => (b.onclick = (e) => { e.preventDefault(); e.stopPropagation(); closeTab(b.dataset.close); }));
-  $('#xtabs').querySelectorAll('.xtab').forEach((t) => (t.onpointerdown = (e) => tabDown(e, t)));
+  if (EMBED) document.body.classList.toggle('choosing', !prefs.open.length);
+  $('#xtabs').querySelectorAll('[data-close]').forEach((b) => (b.onclick = (e) => { e.preventDefault(); e.stopPropagation(); if (EMBED) toHost({ type: 'close' }); else closeTab(b.dataset.close); }));
+  $('#xtabs').querySelectorAll('.xtab').forEach((t) => {
+    if (EMBED) t.onclick = (e) => { e.preventDefault(); togglePicker(true); };
+    else t.onpointerdown = (e) => tabDown(e, t);
+  });
   placeInd(!indPlaced);
 }
 /** Moves the shared active-tab surface under the current tab (its layout spot plus any drag shift). */
@@ -2169,7 +2906,7 @@ function togglePicker(on) {
   bg.onclick = (e) => { if (e.target === bg) closeSettings(); };
   const q = $('#fq'), box = $('#finder'), list = $('#flist');
   finder.sel = 0;
-  const tip = (a) => !horizontal() ? 'Open' : a.id === state.current ? 'Current tab' : prefs.open.includes(a.id) ? 'Switch to tab' : 'Open in a new tab';
+  const tip = (a) => EMBED ? (a.id === state.current ? 'Shown here' : 'Show here') : !horizontal() ? 'Open' : a.id === state.current ? 'Current tab' : prefs.open.includes(a.id) ? 'Switch to tab' : 'Open in a new tab';
   const row = (a, i, words, dot) => '<li role="option" id="fo' + i + '" aria-selected="' + (i === finder.sel) + '"><button class="fi' + (i === finder.sel ? ' on' : '') + '" data-i="' + i + '" tabindex="-1" title="' + esc(tip(a)) + '">' +
     '<span class="ti" aria-label="' + esc(typeLabel(a)) + '">' + (TYPE_ICON[a.type] || '') + '</span><span class="name">' + markMatch(a.name, words) + '</span>' +
     (dot ? '<span class="dot" aria-hidden="true"></span>' : '') + '<span class="ret">' + RET + '</span></button></li>';
@@ -2259,6 +2996,7 @@ const SET_ICON = {
   general: SV('<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-2.7 1.1V21a2 2 0 1 1-4 0v-.1a1.6 1.6 0 0 0-2.7-1.1l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.6 1.6 0 0 0-1.1-2.7H3a2 2 0 1 1 0-4h.1a1.6 1.6 0 0 0 1.1-2.7l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.6 1.6 0 0 0 2.7-1.1V3a2 2 0 1 1 4 0v.1a1.6 1.6 0 0 0 2.7 1.1l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.6 1.6 0 0 0 1.1 2.7H21a2 2 0 1 1 0 4h-.1a1.6 1.6 0 0 0-1.5 1z"/>'),
   agents: SV('<circle cx="9" cy="9" r="3.2"/><path d="M3.5 19c.8-3 3-4.6 5.5-4.6s4.7 1.6 5.5 4.6"/><path d="M16 6.2a3 3 0 0 1 0 5.6M17.5 14.6c1.6.6 2.6 2 3 4.4"/>'),
   exhibits: SV('<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>'),
+  terminal: SV('<rect x="3" y="4.5" width="18" height="15" rx="2"/><path d="M7 9.5l3 2.5-3 2.5M12.5 15h4.5"/>'),
   notify: SV('<path d="M6 16V11a6 6 0 1 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/>'),
   health: SV('<path d="M3 12h4l2.5-6 5 12 2.5-6h4"/>'),
   share: SV('<rect x="2.5" y="5" width="12" height="9" rx="1.6"/><path d="M5.5 17.5h6"/><rect x="16.5" y="8" width="5" height="10.5" rx="1.3"/><path d="M14.5 9.5h2"/>'),
@@ -2270,11 +3008,11 @@ const SET_ICON = {
   light: SV('<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>', 13),
   dark: SV('<path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/>', 13),
 };
-const SET_PAGES = [['general', 'General', 'How the viewer looks.'], ['agents', 'Agents', 'Who arteffect works with, and how it starts them when a comment wakes one or you reconnect.'], ['exhibits', 'Exhibits', 'Where exhibits are saved and found.'], ['share', 'Sharing', 'Open this viewer on your phone or another computer, over Tailscale.'], ['notify', 'Notifications', 'While the window is in the background.'], ['health', 'Health', 'Checks that your agents can reach arteffect. Same as arteffect doctor.'], ['labs', 'Experimental', 'Early features. Try them, and they may change or go away.']];
+const SET_PAGES = [['general', 'General', 'How the viewer looks.'], ...(WORKBENCH ? [['terminal', 'Terminal', 'The app’s terminals: text, colors, cursor and keyboard shortcuts.']] : []), ['agents', 'Agents', 'Who arteffect works with, and how it starts them when a comment wakes one or you reconnect.'], ['exhibits', 'Exhibits', 'Where exhibits are saved and found.'], ['share', 'Sharing', 'Open this viewer on your phone or another computer, over Tailscale.'], ['notify', 'Notifications', 'While the window is in the background.'], ['health', 'Health', 'Checks that your agents can reach arteffect. Same as arteffect doctor.'], ['labs', 'Experimental', 'Early features. Try them, and they may change or go away.']];
 const SET_STAGE = { new: ['New', 'new'], experimental: ['Experimental', ''], beta: ['Beta', 'beta'], graduating: ['Graduating', 'grad'] };
 // What the health check looks at, for the all-clear list (src/health.ts).
 const SET_CHECKS = [['Agent hooks and MCP', 'Each connected agent has arteffect’s tools and hooks'], ['OpenCode plugin', 'Loads in OpenCode’s latest session'], ['arteffect build', 'Hooks call a build that starts and is up to date'], ['Comment leases', 'No comment stuck with an agent that went away']];
-const set = { page: 'general', q: '', ag: null, cfg: null, setup: null, busy: null, ts: null, edit: null, pf: null, pfAdd: false };
+const set = { page: 'general', q: '', ag: null, cfg: null, setup: null, busy: null, ts: null, edit: null, pf: null, pfAdd: false, termKeys: null };
 
 // Theme: System follows the computer; Light or Dark pins the viewer (not the exhibits).
 function applyTheme() {
@@ -2344,12 +3082,45 @@ function setPageAgents() {
   const none = kinds.length ? '' : setRow('No agents found on this computer', 'arteffect works with Claude Code, Codex, Cursor and OpenCode');
   return (kinds.length ? '<div class="set-g"><div class="set-card"><div class="set-agrid" role="group" aria-label="Agents"><span class="set-hd">Agent</span><span class="set-hd">Model</span><span class="set-hd">Effort</span>' + rows + '</div></div></div>' : '') +
     setConnections(none) +
+    setComments() +
     setProfiles() +
-    (ag && ag.terminals.length ? setGroup('Reconnect', setRow('Terminal', 'Where Reconnect opens an agent’s session', '<select class="sel" data-terminal aria-label="Terminal">' +
+    (ag && ag.terminals.length ? setGroup('Reconnect', setRow('Terminal', setTermWhy(ag), '<select class="sel" data-terminal aria-label="Terminal">' +
       (ag.terminal === 'custom' ? '<option value="custom" selected>Custom (from config)</option>' : '') +
-      ag.terminals.map((t, i) => '<option value="' + esc(t.id) + '"' + (ag.terminal === t.id || (!ag.terminal && i === 0) ? ' selected' : '') + '>' + esc(t.name) + '</option>').join('') +
-      (ag.terminal && ag.terminal !== 'custom' && !ag.terminals.some((t) => t.id === ag.terminal) ? '<option value="' + esc(ag.terminal) + '" selected>' + esc(ag.terminal) + '</option>' : '') +
+      setTermOptions(ag) +
       '</select>')) : '');
+}
+
+/** Comments: who takes the ones that name no agent, and which agent the comment agent runs. */
+function setComments() {
+  const c = set.ag && set.ag.comments;
+  if (!c) return '';
+  const on = c.taker === 'comment-agent';
+  return setGroup('Comments',
+    setRow('Who takes comments', on ? 'An agent of its own, in a shell per project in the app’s sidebar, so a busy session never gets sidetracked. A comment that @mentions an agent, or an owner you picked, still goes to that agent.' : 'Whichever agent on the project asks first, at the end of its turn.',
+      setSeg('cmtaker', [['comment-agent', 'The comment agent'], ['any', 'Any running agent']], c.taker, 'Who takes comments')) +
+    (on ? setRow('Comment agent', 'Its model and effort are the agent’s, above. Each exhibit gets its own session, resumed for a day.', setSeg('cmagent', [['claude-code', 'Claude Code'], ['codex', 'Codex']], c.agent, 'Comment agent')) : ''));
+}
+
+// In the workbench, sessions open in its panes unless another terminal is picked (D39);
+// anywhere else the first terminal is the default and "In the app" shows only once picked.
+function setTermPicked(ag) {
+  if (ag.terminal === 'custom') return 'custom';
+  if (!ag.terminal) return WORKBENCH ? 'app' : (ag.terminals[0] && ag.terminals[0].id);
+  // "default" is the Linux system default, picked on purpose; elsewhere the first one.
+  return ag.terminal === 'default' && !ag.terminals.some((t) => t.id === 'default') ? (ag.terminals[0] && ag.terminals[0].id) : ag.terminal;
+}
+function setTermWhy(ag) {
+  if (setTermPicked(ag) !== 'app') return 'Where Reconnect opens an agent’s session';
+  return 'Reconnect and visible wakes open in the app’s terminal panes; ' + (ag.terminals[0] ? esc(ag.terminals[0].name) : 'the system terminal') + ' when the app’s terminals aren’t open';
+}
+function setTermOptions(ag) {
+  const picked = setTermPicked(ag);
+  const opt = (id, name) => '<option value="' + esc(id) + '"' + (picked === id ? ' selected' : '') + '>' + esc(name) + '</option>';
+  // The desktop app's own terminals (D38), first where they are the default.
+  const app = WORKBENCH || ag.terminal === 'app' ? opt('app', 'In the app') : '';
+  const others = ag.terminals.map((t) => opt(t.id, t.name)).join('');
+  const odd = ag.terminal && ag.terminal !== 'custom' && ag.terminal !== 'app' && ag.terminal !== 'default' && !ag.terminals.some((t) => t.id === ag.terminal) ? opt(ag.terminal, ag.terminal) : '';
+  return (WORKBENCH ? app + others : others + app) + odd;
 }
 
 // Connect or disconnect each agent (and each of its profiles) right here: the same as the
@@ -2362,7 +3133,12 @@ function setConnections(none) {
   const rows = here.map((a) => {
     const busy = set.busy === 'conn:' + a.id;
     const meta = busy ? (a.connected ? 'Disconnecting…' : 'Connecting…') : a.partial ? 'Half set up. Turn on to finish.' : a.kind === 'codex' && a.connected ? 'Run /hooks in Codex once to trust the hooks' : '<span class="set-path">' + esc(a.configDir) + '</span>';
-    return setRow('<span class="av av-agent">' + agentMark(a.kind) + '</span>' + esc(a.name) + (a.profile ? '<span class="set-m">' + esc(a.profile) + '</span>' : ''), meta,
+    // Its status in the app's shells (D45): the sidebar's working / needs you / finished dots.
+    const st = a.connected && a.status;
+    const fixing = set.busy === a.id + ':status';
+    const status = !st ? '' : '<span class="set-st">' + (st === 'on' ? 'Shows its status in the app’s shells' : st === 'tty7' ? 'Shows its status in the app’s shells through tty7’s hooks' : st === 'off' ? 'No status in the app’s shells yet' : 'Status hooks point at another app build') + '</span>';
+    const fix = st === 'off' || st === 'outdated' ? setBtn('data-setfix="' + esc(a.id + ':status') + '"' + (fixing ? ' disabled' : ''), fixing ? 'Updating…' : st === 'off' ? 'Add' : 'Update') : '';
+    return setRow('<span class="av av-agent">' + agentMark(a.kind) + '</span>' + esc(a.name) + (a.profile ? '<span class="set-m">' + esc(a.profile) + '</span>' : ''), meta + status, fix +
       setSwitch('data-setconn="' + esc(a.id) + '"' + (busy ? ' disabled' : ''), a.connected, 'Connect ' + a.name + (a.profile ? ' (' + a.profile + ')' : '')));
   }).join('');
   return setGroup('Connected to arteffect', (none || '') + rows +
@@ -2441,7 +3217,46 @@ function setPageNotify() {
   const n = (appSettings && appSettings.notify) || {};
   if (!(APP && appSettings)) return setGroup('', setRow('Notifications are in the Mac app', 'Open arteffect from the app to get a notification when an agent replies or makes an exhibit.'));
   const sw = (key, label, hint) => setRow(label, hint, setSwitch('data-notify="' + key + '"', n[key] !== false, label));
-  return setGroup('', sw('replies', 'When an agent replies to a comment', '') + sw('exhibits', 'When an agent makes a new exhibit', 'Opens it when you come back') + sw('badge', 'Show a count on the dock icon', 'Clears when you focus the window'));
+  return setGroup('', sw('replies', 'When an agent replies to a comment', '') + sw('exhibits', 'When an agent makes a new exhibit', 'Opens it when you come back') + sw('badge', 'Show a count on the dock icon', 'Clears when you focus the window') +
+    // The workbench's shells (D49): it alone has them.
+    (WORKBENCH ? sw('agents', 'When an agent in a shell needs you or finishes', 'Shows that shell when you come back') : ''));
+}
+
+/** The app's terminals (settings.json terminal, D37). The shortcuts come from the app
+ * (set.termKeys: each action's name, label and default keys), when Settings is open over it. */
+function setPageTerminal() {
+  const t = appSettings && appSettings.terminal;
+  if (!t) return setGroup('', setRow('Terminals are in the desktop app', ''));
+  const inp = (key, v, extra, label) => '<input class="set-pinp" data-tset="' + key + '" value="' + esc(String(v)) + '" aria-label="' + label + '" spellcheck="false" autocomplete="off" ' + extra + '>';
+  const keys = set.termKeys;
+  const keyRows = keys
+    ? keys.map((a) => {
+        const own = Object.prototype.hasOwnProperty.call(t.keys, a.name);
+        const v = own ? t.keys[a.name] : a.keys;
+        return setRow(esc(a.label), own ? 'Default: ' + esc(a.keys || 'none') : '',
+          inp('', v, 'data-tkey="' + esc(a.name) + '" placeholder="Unbound" style="width:170px"', esc(a.label) + ' keys') +
+          (own ? setBtn('data-tkeyreset="' + esc(a.name) + '"', 'Default') : ''));
+      }).join('')
+    : setRow('Change a shortcut', 'Open Settings from the terminal window to list them here');
+  return setGroup('Text',
+      setRow('Font', 'Tried first; Hack and symbol fonts fill in', inp('fontFamily', t.fontFamily, 'placeholder="Hack" style="width:170px"', 'Font')) +
+      setRow('Size', 'Ctrl+= and Ctrl+- change it for the window', inp('fontSize', t.fontSize, 'type="number" min="8" max="40" step="1" style="width:70px"', 'Size')) +
+      setRow('Line spacing', 'Row height, as a multiple of the font’s', inp('lineHeight', t.lineHeight, 'type="number" min="1" max="2" step="0.01" style="width:70px"', 'Line spacing'))) +
+    setGroup('Look',
+      setRow('Colors', '', setSeg('tsettheme', [['system', SET_ICON.system + 'System'], ['light', SET_ICON.light + 'Light'], ['dark', SET_ICON.dark + 'Dark']], t.theme, 'Terminal colors')) +
+      setRow('Cursor', '', setSeg('tsetcursor', [['block', 'Block'], ['bar', 'Bar'], ['underline', 'Underline']], t.cursorStyle, 'Cursor')) +
+      setRow('Blinking cursor', '', setSwitch('data-tset="cursorBlink"', t.cursorBlink, 'Blinking cursor'))) +
+    (/Linux/.test(navigator.platform) ? setGroup('Selection', setRow('Copy on select', 'Selected text pastes with a middle click', setSwitch('data-tset="copyOnSelect"', t.copyOnSelect, 'Copy on select'))) : '') +
+    setGroup('Keyboard shortcuts', (keys ? setRow('', 'Keys like ctrl+shift+t, several separated by commas; empty to turn one off') : '') + keyRows);
+}
+
+/** Save terminal settings and pass them to the app's terminals. */
+async function saveTerm(patch) {
+  try {
+    appSettings = await post('/api/settings', { terminal: patch });
+    toHost({ type: 'termSettings', terminal: appSettings.terminal });
+  } catch (err) { toast('Could not save: ' + err.message); }
+  setPaint('terminal');
 }
 
 function setPageHealth() {
@@ -2516,9 +3331,11 @@ async function setPick(which) {
   if (which === 'home') await setSaveHome(r.path); else await setAddRoot(r.path);
 }
 
-const SET_BODY = { general: setPageGeneral, agents: setPageAgents, exhibits: setPageExhibits, share: setPageShare, notify: setPageNotify, health: setPageHealth, labs: setPageLabs };
+const SET_BODY = { general: setPageGeneral, terminal: setPageTerminal, agents: setPageAgents, exhibits: setPageExhibits, share: setPageShare, notify: setPageNotify, health: setPageHealth, labs: setPageLabs };
 
 async function openSettings(page) {
+  // In the workbench, Settings opens over the whole window (the host makes a SETTINGS frame).
+  if ((EMBED || LIST) && window.parent !== window) return toHost({ type: 'settings', page: page || null });
   if (page) set.page = page;
   const [as, ag, cfg, setup, ts, pf] = await Promise.all([
     APP && !appSettings ? api('/api/settings').catch(() => null) : Promise.resolve(appSettings),
@@ -2654,6 +3471,19 @@ async function setClick(e) {
     setPaint('agents');
     return;
   }
+  if (d.cmtaker || d.cmagent) {
+    try { set.ag = await post('/api/agent-settings', { comments: d.cmtaker ? { taker: d.cmtaker } : { agent: d.cmagent } }); } catch (err) { toast('Could not save: ' + err.message); }
+    setPaint('agents');
+    return;
+  }
+  if (d.tsettheme || d.tsetcursor) {
+    await saveTerm(d.tsettheme ? { theme: d.tsettheme } : { cursorStyle: d.tsetcursor });
+    return;
+  }
+  if (d.tkeyreset) {
+    await saveTerm({ keys: { [d.tkeyreset]: null } });
+    return;
+  }
   if (d.settheme) {
     prefs.theme = d.settheme === 'system' ? undefined : d.settheme;
     savePrefs(); applyTheme(); setPaint('general');
@@ -2690,13 +3520,14 @@ async function setClick(e) {
     } catch (err) { toast('Could not rescan: ' + err.message); }
     setPaint('exhibits');
   } else if (d.setfix) {
-    set.busy = d.setfix; setPaint('health');
+    set.busy = d.setfix; setPaint('health'); setPaint('agents');
     try {
       const r = await post('/api/health/fix', { id: d.setfix });
       health.issues = r.issues || [];
       if (!(r.ok && r.fixed)) toast(r.error || 'Still not right after the fix. Try the command in a terminal.');
     } catch (err) { toast('Could not run the fix: ' + err.message); }
-    set.busy = null; paintHealth(); setPaint('health'); setNav();
+    if (d.setfix.endsWith(':status')) set.setup = await api('/api/setup').catch(() => set.setup);
+    set.busy = null; paintHealth(); setPaint('health'); setPaint('agents'); setNav();
   } else if ('setrecheck' in d) {
     b.disabled = true;
     await checkHealth();
@@ -2725,14 +3556,26 @@ async function setChange(e) {
   if (d.pfpick) {
     try { set.pf = await post('/api/profiles', { folder: d.pffolder, agent: d.pfpick, profile: t.value || null }); } catch (err) { toast('Could not save: ' + err.message); }
     setPaint('agents');
+  } else if (d.tkey) {
+    const a = (set.termKeys || []).find((x) => x.name === d.tkey);
+    const v = t.value.trim().toLowerCase();
+    await saveTerm({ keys: { [d.tkey]: a && v === a.keys ? null : v } });
+  } else if (d.tset) {
+    const k = d.tset;
+    const v = t.type === 'checkbox' ? t.checked : t.type === 'number' ? Number(t.value) : t.value;
+    await saveTerm({ [k]: v });
   } else if (d.notify) {
     const next = { notify: Object.assign({}, appSettings.notify, { [d.notify]: t.checked }) };
     try { appSettings = await post('/api/settings', next); } catch (err) { t.checked = !t.checked; toast('Could not save: ' + err.message); }
   } else if ('terminal' in d) {
     if (t.value === 'custom') return;
-    // The first choice is the default, so picking it clears the setting.
-    const first = set.ag.terminals[0] && set.ag.terminals[0].id;
-    try { set.ag = await post('/api/agent-settings', { terminal: t.value === first ? null : t.value }); } catch (err) { toast('Could not save: ' + err.message); }
+    // The default choice clears the setting: In the app in the workbench (D39), else the
+    // first terminal. In the workbench, any other terminal is saved by name.
+    const def = WORKBENCH ? 'app' : set.ag.terminals[0] && set.ag.terminals[0].id;
+    try { set.ag = await post('/api/agent-settings', { terminal: t.value === def ? null : t.value }); } catch (err) { toast('Could not save: ' + err.message); }
+    // The row says what the pick does.
+    const why = t.closest('.set-row') && t.closest('.set-row').querySelector('.set-m');
+    if (why) why.innerHTML = setTermWhy(set.ag);
   } else if ('setcob' in d) {
     try { set.cfg = await post('/api/app-config', { commentsOnBranch: t.value === 'auto' ? null : t.value === 'on' }); } catch (err) { toast('Could not save: ' + err.message); }
   } else if (d.setconn) {
@@ -2840,7 +3683,7 @@ function wireAgentDefaults(bg, key, ag) {
   paint();
   api('/api/agent-models/' + encodeURIComponent(key)).then((r) => { models = (r && r.models) || []; version = r && typeof r.version === 'number' ? r.version : null; }, () => { models = []; }).then(() => { if (mBox.isConnected) paint(); });
 }
-function closeSettings() { $('#modal').innerHTML = ''; }
+function closeSettings() { $('#modal').innerHTML = ''; if (SETTINGS) toHost({ type: 'closesettings' }); if (SWITCHER) toHost({ type: 'closeswitcher' }); }
 function relayout() {
   applyLayout();
   if (horizontal() && state.current && !prefs.open.includes(state.current)) { prefs.open.push(state.current); savePrefs(); }
@@ -2858,7 +3701,8 @@ async function select(id, version, tab) {
   if (id !== state.current) { if (state.presenting) { state.presenting = false; document.body.classList.remove('presenting'); } state.deckAt = 0; state.openThread = null; cv.pop = null; state.edit = null; state.pdf = null; state.onEx = null; if (cv.menu === 'agents') cv.menu = null; }
   if (id && id.startsWith('new:')) { const r = nxReqFor(id); if (r && r.exhibit) { id = r.exhibit.id; history.replaceState(null, '', '#/' + id); } }
   state.current = id;
-  if (id && !id.startsWith('new:') && !prefs.open.includes(id)) {
+  if (EMBED) { prefs.open = id ? [id] : []; if (id && $('#finder')) closeSettings(); }
+  else if (id && !id.startsWith('new:') && !prefs.open.includes(id)) {
     const at = prefs.open.indexOf(from);
     prefs.open.splice(at < 0 ? prefs.open.length : at + 1, 0, id);
     savePrefs();
@@ -2868,14 +3712,16 @@ async function select(id, version, tab) {
   renderList();
   // A newly opened exhibit's row scrolls into the sidebar's view (search can open one far down the list).
   if (id && id !== from) { const r = document.querySelector('#list a[aria-current="true"]'); if (r) r.scrollIntoView({ block: 'nearest' }); }
-  if (!id) { state.detail = null; return renderEmpty(); }
+  if (!id) { state.detail = null; toHost({ type: 'exhibit', id: null, name: null }); return renderEmpty(); }
   if (nxPaint()) return;
   try {
     const t = performance.now();
     state.detail = await api(detailUrl());
+    toHost({ type: 'exhibit', id, name: state.detail.manifest.name });
     state.fetched = { id, ms: performance.now() - t };
   } catch (e) {
     state.detail = null;
+    toHost({ type: 'exhibit', id, name: null, missing: true });
     paintTabs();
     $('#main').innerHTML = '<div class="card"><div class="empty"><h2>Not found</h2><p>' + esc(e.message) + '</p></div></div>';
     return;
@@ -2902,10 +3748,12 @@ function renderEmpty() {
   writeHash();
   if (nxEmpty()) return;
   $('#main').innerHTML = '<div class="card">' + (state.exhibits.length
-    ? '<div class="empty"><h2>Pick an exhibit</h2><p>Choose one from the list to see it, its history and its comments.</p></div>'
+    ? (EMBED ? '<div class="empty"><h2>Pick an exhibit</h2><p>Choose what this pane shows.</p><button class="ob-btn2" type="button" data-emptypick>Choose an exhibit</button></div>' : '<div class="empty"><h2>Pick an exhibit</h2><p>Choose one from the list to see it, its history and its comments.</p></div>')
     : '<div class="empty"><h2>No exhibits yet</h2><p>Ask a connected agent to make something, like "make an exhibit that explains this repo". It shows up here as soon as it exists.</p><button class="ob-btn2" type="button" data-emptysetup>Connect agents</button></div>') + '</div>';
   const b = $('#main [data-emptysetup]');
   if (b) b.onclick = () => openSetup('agents');
+  const pk = $('#main [data-emptypick]');
+  if (pk) pk.onclick = () => togglePicker(true);
 }
 
 function frameSrc() {
@@ -3630,12 +4478,28 @@ function progressHtml(t) {
   const last = t.messages[t.messages.length - 1];
   if (p.state === 'changed' && last.author.kind === 'agent' && p.at && last.at >= p.at) return '';
   const who = agentLabel(p.agent);
-  const word = progressWord(p.state);
-  const text = p.state === 'waiting' ? waitingWord(p) : who + ' · ' + word + (p.state === 'working' && p.note ? ': ' + p.note : '');
-  return '<span class="prog ' + p.state + '" title="' + esc(text) + '"><i></i><span>' + esc(text) + '</span></span>';
+  const sh = progressShell(p);
+  const word = sh && sh.asks && p.state !== 'waiting' ? 'Has a question' : progressWord(p.state);
+  const text = p.state === 'waiting' ? waitingWord(p) + (sh ? ' · in “' + sh.title + '”' : '') : who + ' · ' + word + (p.state === 'working' && p.note && !(sh && sh.asks) ? ': ' + p.note : '') + (sh ? ' · in “' + sh.title + '”' : '');
+  return '<span class="prog ' + (sh && sh.asks && p.state !== 'waiting' ? 'asks' : p.state) + '" title="' + esc(text) + '"><i></i><span>' + esc(text) + '</span></span>';
+}
+/** The app's shell the agent works in, while it's open: its name, and whether the agent waits on the person there. */
+function progressShell(p) {
+  // A comment waiting for the comment agent shows its shell too, so you can watch it get there.
+  const pane = p && p.state === 'waiting' ? (p.commentAgent ? p.commentAgent.pane : null) : p ? p.pane : null;
+  if (!Number.isInteger(pane)) return null;
+  const t = termBy(pane);
+  if (!t) return null;
+  return { pane: t.pane, title: t.title || 'shell', asks: !!(t.agent && t.status && t.status.state === 'waiting'), canShow: WORKBENCH };
+}
+/** Show: the workbench switches to the agent's shell. */
+function showShellButton(sh) {
+  return sh && sh.canShow ? '<button class="pf-x" type="button" data-showpane="' + Number(sh.pane) + '" title="Show “' + esc(sh.title) + '”">Show</button>' : '';
 }
 /** "Waiting for OpenCode" when the comment @mentions agents, else "Waiting for an agent". */
 function waitingWord(p) {
+  const ca = p.commentAgent;
+  if (ca) return ca.state === 'on' ? 'With the comment agent' : ca.state === 'queued' ? 'Next for the comment agent, after “' + ca.after + '”' : 'Starting the comment agent';
   return p.for && p.for.length ? 'Waiting for ' + p.for.map(agentLabel).join(' or ') : progressWord('waiting');
 }
 function progressWord(state) {
@@ -3646,8 +4510,13 @@ function progressRow(t) {
   if (!progressHtml(t)) return '';
   const p = t.progress;
   const av = p.state === 'waiting' ? '<span class="av av-wait" aria-hidden="true"></span>' : avatarHtml({ kind: 'agent', name: p.agent || '' });
-  const note = p.state === 'working' && p.note ? '<span class="pg-note">' + esc(p.note) + '</span>' : '';
-  return '<div class="pg ' + p.state + '" role="status">' + av + '<div class="pgb"><span class="st">' + esc(p.state === 'waiting' ? waitingWord(p) : progressWord(p.state)) + '</span>' + note + '</div></div>';
+  const sh = progressShell(p);
+  const asks = !!(sh && sh.asks) && p.state !== 'waiting';
+  const where = sh ? 'In “' + sh.title + '”' + (asks ? ': answer it there' : '') : '';
+  const lines = [p.state === 'working' && p.note && !asks ? p.note : '', where].filter(Boolean);
+  const note = lines.map((l) => '<span class="pg-note">' + esc(l) + '</span>').join('');
+  const word = p.state === 'waiting' ? waitingWord(p) : asks ? agentLabel(p.agent) + ' has a question' : progressWord(p.state);
+  return '<div class="pg ' + (asks ? 'asks' : p.state) + '" role="status">' + av + '<div class="pgb"><span class="st">' + esc(word) + '</span>' + note + '</div>' + showShellButton(sh) + '</div>';
 }
 /** The progress row, plus the plan's count and Stop while an agent is drafting new artboards for this comment. */
 function planRow(t) {
@@ -3709,7 +4578,7 @@ function paintFeedback() {
   list.innerHTML = ts.length ? ts.map((t) => {
     const on = state.openThread === t.id;
     const extra = inline && on
-      ? '<div class="open-thread">' + proposalHtml(t) + msgsHtml(t, 1) + (readOnly() || t.status === 'resolved' ? '' : sayHtml(t.id, 'Reply')) +
+      ? '<div class="open-thread">' + proposalHtml(t) + msgsHtml(t, 1) + progressRow(t) + (readOnly() || t.status === 'resolved' ? '' : sayHtml(t.id, 'Reply')) +
         (askingYou(t) && !readOnly() ? decideHtml(t, '<button class="btn" data-status="resolved" data-t="' + t.id + '">Resolve</button>') + '</div>' :
         '<div style="display:flex;gap:6px">' + (t.status === 'resolved' ? '<button class="btn" data-status="open" data-t="' + t.id + '">Reopen</button>' : '<button class="btn" data-status="resolved" data-t="' + t.id + '">Resolve</button>') + '</div></div>')
       : '';
@@ -3823,12 +4692,14 @@ function mentionQuery(inp) {
   return m ? { q: m[2], start: before.length - m[2].length - 1 } : null;
 }
 function mentionOptions(q) {
-  const live = new Set(((state.onEx && state.onEx.mentionable) || []).filter((m) => m.live).map((m) => m.key));
+  const ms = (state.onEx && state.onEx.mentionable) || [];
+  const live = new Set(ms.filter((m) => m.live).map((m) => m.key));
+  const inApp = new Set(ms.filter((m) => m.inApp).map((m) => m.key));
   const owner = state.onEx && state.onEx.owner ? state.onEx.owner.agent : null;
   const n = q.toLowerCase().replace(/[ -]/g, '');
   return MENTION_AGENTS.filter(([k, name]) => name.toLowerCase().replace(/ /g, '').startsWith(n) || k.startsWith(n))
-    .map(([k, name]) => ({ key: k, name, live: live.has(k), owner: owner === k }))
-    .sort((a, b) => (b.live - a.live) || (b.owner - a.owner));
+    .map(([k, name]) => ({ key: k, name, live: live.has(k), inApp: inApp.has(k), owner: owner === k }))
+    .sort((a, b) => (b.inApp - a.inApp) || (b.live - a.live) || (b.owner - a.owner));
 }
 function closeMention(inp) {
   const box = inp.parentNode.querySelector('.mention-pick');
@@ -3847,7 +4718,7 @@ function mentionPick(inp) {
   const i = Math.min(sel, opts.length - 1);
   box.dataset.sel = String(i);
   box.innerHTML = opts.map((o, j) => '<button type="button" role="option" aria-selected="' + (j === i) + '" data-mention="' + o.key + '"><span class="av av-agent av-sm">' + agentMark(o.key) + '</span><span>' + esc(o.name) + '</span>' +
-    (o.live ? '<span class="dot on" aria-hidden="true" title="Running"></span>' : o.owner ? '<span class="k">Owner</span>' : '') + '</button>').join('');
+    (o.live ? '<span class="dot on" aria-hidden="true" title="' + (o.inApp ? 'Running in the app' : 'Running') + '"></span>' : o.owner ? '<span class="k">Owner</span>' : '') + '</button>').join('');
   box.querySelectorAll('[data-mention]').forEach((b) => {
     b.onmousedown = (e) => e.preventDefault();
     b.onclick = () => insertMention(inp, b.dataset.mention);
@@ -5146,6 +6017,7 @@ async function refresh(ids) {
   const before = new Set(state.exhibits.map((a) => a.id));
   await loadList();
   if (NX.reqs.some((r) => !r.done)) nxLoad();
+  if (LIST) return;
   if (nxPaint()) return;
   const added = state.exhibits.find((a) => !before.has(a.id));
   if (!state.current && added) return select(added.id);
@@ -5154,7 +6026,7 @@ async function refresh(ids) {
   let detail;
   try { detail = await api(detailUrl()); } catch { return select(null); }
   loadExAgents();
-  const sig = (d) => d.version + '|' + (d.comments || []).map((t) => t.id + t.updatedAt + (t.progress ? t.progress.state + (t.progress.at || '') + (t.progress.note || '') : '')).join(',') +
+  const sig = (d) => d.version + '|' + (d.comments || []).map((t) => t.id + t.updatedAt + (t.progress ? t.progress.state + (t.progress.at || '') + (t.progress.note || '') + (t.progress.pane ?? '') + (t.progress.commentAgent ? JSON.stringify(t.progress.commentAgent) : '') : '')).join(',') +
     '|' + (d.plans || []).map((pl) => pl.id + pl.status + pl.updatedAt).join(',');
   if (state.detail && sig(detail) === sig(state.detail)) return;
   const sameVersion = state.detail && detail.version === state.detail.version;
@@ -5185,7 +6057,9 @@ async function refresh(ids) {
 
 function connect() {
   const conn = $('#conn');
-  const es = new EventSource('/api/events');
+  // The workbench's sidebar is where in-app wakes arrive (D38).
+  const es = new EventSource('/api/events' + (LIST ? '?workbench=1' : ''));
+  if (LIST) es.addEventListener('launch', (e) => { const d = JSON.parse(e.data); toHost({ type: 'launch', cwd: d.cwd, command: d.command, title: d.title, background: !!d.background }); });
   let dropped = false;
   es.onopen = () => {
     conn.className = 'conn on';
@@ -5204,6 +6078,18 @@ function connect() {
   es.addEventListener('presence', (e) => { state.agents = JSON.parse(e.data).agents || []; paintAgent(); loadExAgents(); });
   es.addEventListener('changed', (e) => refresh(JSON.parse(e.data).ids));
   es.addEventListener('requests', () => nxLoad());
+  // The workbench's shells and their agents' states (the status bridge, D47); the sidebar has them from the app.
+  if (!LIST) es.addEventListener('workbench', (e) => {
+    const panes = (JSON.parse(e.data).panes || []).filter((p) => p && Number.isInteger(p.pane));
+    state.terms = panes.map((p) => ({ pane: p.pane, title: p.title || '', agent: p.agent ? { name: p.agent } : null, status: p.status || null }));
+    renderList();
+    if (cv.menu === 'agents') paintMenus();
+    // A comment's agent line names its shell and says when it asks something there.
+    if (state.detail && (state.detail.comments || []).some((t) => t.progress && (Number.isInteger(t.progress.pane) || t.progress.commentAgent))) {
+      if (state.tab === 'comments') paintFeedback();
+      if (isCanvas() && cv.pop) paintPop();
+    }
+  });
   // Catch up when the tab comes back into view, in case an event was missed.
   document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh([]); });
 }
@@ -5219,9 +6105,30 @@ function fitView(actual) {
 // WebKit (the macOS app) treats Backspace outside a text field as "go back", which would
 // step through previously opened tabs.
 const editable = (t) => t && t.closest && !!t.closest('input, textarea, select, [contenteditable=""], [contenteditable="true"]');
+// Embedded: the app's own layout keys (new tab, split, move between panes, close; its
+// keymap is desktop/web/term/keys.ts) go to the app instead, so they work from any pane.
+if (EMBED || LIST) {
+  const layoutKey = (e) => {
+    const sec = e.ctrlKey || e.metaKey;
+    if (/^(Control|Shift|Alt|Meta)/.test(e.key)) return false;
+    if (sec && e.shiftKey && !/^Key[ACVXZ]$/.test(e.code)) return true; // not copy, paste, cut, redo
+    if (e.altKey && !sec && (/^Arrow/.test(e.code) || /^Digit[1-9]$/.test(e.code))) return true;
+    if (e.ctrlKey && (e.code === 'Tab' || e.code === 'PageUp' || e.code === 'PageDown')) return true;
+    if (e.metaKey && e.altKey && /^Arrow/.test(e.code)) return true;
+    return /Mac/.test(navigator.platform) && e.metaKey && !e.altKey && /^(KeyT|KeyW|KeyD|KeyE|BracketLeft|BracketRight|Digit[1-9])$/.test(e.code);
+  };
+  window.addEventListener('keydown', (e) => {
+    if (!layoutKey(e)) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    toHost({ type: 'key', key: e.key, code: e.code, ctrlKey: e.ctrlKey, shiftKey: e.shiftKey, altKey: e.altKey, metaKey: e.metaKey });
+  }, true);
+  window.addEventListener('focus', () => toHost({ type: 'focus' }));
+  window.addEventListener('pointerdown', () => toHost({ type: 'focus' }), true);
+}
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Backspace' && !editable(e.target)) e.preventDefault();
-  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); return togglePicker(); }
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); return LIST ? toHost({ type: 'switcher' }) : SWITCHER ? undefined : togglePicker(); }
   if (e.key === 'Meta' || (e.key === 'Control' && !/Mac/.test(navigator.platform))) cmdHeld(true);
   else if (e.metaKey || e.ctrlKey) cmdHeld(false);
   if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && /^[1-9]$/.test(e.key) && goTab(Number(e.key))) { e.preventDefault(); cmdHeld(false); return; }
@@ -5597,18 +6504,368 @@ $('#health').addEventListener('click', (e) => {
   else if (d.hcRun) return runHealthFix(d.hcRun);
   paintHealth();
 });
+// The workbench sidebar's + menu: New exhibit, New terminal, and a session of each agent that
+// can be started, in the project the sidebar shows (else the shell on screen's folder).
+let plusMenu = null;
+/** The button the + menu hangs from: the sidebar's top +, or a project's. */
+let plusAnchor = null;
+let plusAgents = null;
+/** The app's keys for the menu's items ({ newTab, newExhibit, agent1… }), as it binds them now. */
+let plusKeys = {};
+/** "ctrl+shift+e" as macOS writes it (⌃⇧E), or "Ctrl+Shift+N" elsewhere. */
+function keyLabel(k) {
+  if (!k) return '';
+  const parts = String(k).toLowerCase().split('+').map((x) => x.trim()).filter(Boolean);
+  const key = parts.pop() || '';
+  const name = key.length === 1 ? key.toUpperCase() : key.charAt(0).toUpperCase() + key.slice(1);
+  if (MOD !== '⌘') return parts.map((p) => p.charAt(0).toUpperCase() + p.slice(1)).concat(name).join('+');
+  const sym = { ctrl: '⌃', alt: '⌥', option: '⌥', shift: '⇧', cmd: '⌘', meta: '⌘', super: '⌘' };
+  return ['ctrl', 'alt', 'option', 'shift', 'cmd', 'meta', 'super'].filter((p) => parts.includes(p)).map((p) => sym[p]).join('') + name;
+}
+const plusKey = (name) => (plusKeys[name] ? '<span class="k">' + esc(keyLabel(plusKeys[name])) + '</span>' : '');
+/** Start a session of an agent in the + menu's folder; the app opens it in a new shell. */
+async function startPlusAgent(key, where = plusFolder()) {
+  try {
+    const r = await post('/api/workbench/agent', { agent: key, folder: where ? where.path : '' });
+    if (r.ok && r.inApp) launchInApp(r);
+    else if (r.ok) toast('Started it in a new terminal window');
+    else toast((r.error || 'Could not start it') + '.', r.command ? { label: 'Copy command', run: () => copyText(r.command) } : undefined);
+  } catch (e) {
+    toast('Could not start it: ' + e.message);
+  }
+}
+/** The index'th agent in the + menu (its keys, Ctrl+Shift+1…). */
+async function startAgentAt(i) {
+  if (!plusAgents) { try { plusAgents = (await api('/api/workbench/agents')).agents || []; } catch { return; } }
+  const a = plusAgents[i];
+  if (a) startPlusAgent(a.agent);
+  else toast(plusAgents.length ? 'There ' + (plusAgents.length === 1 ? 'is one agent' : 'are ' + plusAgents.length + ' agents') + ' in the + menu' : 'No agent is installed that can be started here');
+}
+function closePlus(focus) {
+  if (!plusMenu) return;
+  plusMenu.remove();
+  plusMenu = null;
+  const a = plusAnchor && plusAnchor.isConnected ? plusAnchor : $('[data-wnew]');
+  plusAnchor = null;
+  a.setAttribute('aria-expanded', 'false');
+  if (focus) a.focus();
+}
+/** Where a new shell or agent starts: the project in view, else the folder of the shell on screen. */
+function plusFolder() {
+  const f = state.repoFilter;
+  if (f && f !== LOOSE) return { path: f, name: repoName(f) || f.split('/').filter(Boolean).pop() };
+  const t = state.alone && state.alone[0] === 't' ? termBy(Number(state.alone.slice(1))) : null;
+  // A remote shell's folder is on its machine, not here (M5).
+  const at = t && !t.host && (t.repo || t.cwd);
+  return at ? { path: at, name: at.split('/').filter(Boolean).pop() } : null;
+}
+const NEW_EXHIBIT_ICON = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h8"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>';
+/**
+ * A repo@host's New exhibit (D89): made on that host by its own viewer, so only while that
+ * viewer runs. Otherwise the item stays, off, saying why, with the Install / Update action
+ * when the app can do it (D83-D86).
+ */
+function remoteNewExhibit(host, mk) {
+  const mc = machineOf(MACHINE + host);
+  const v = mc && mc.link.state === 'connected' ? mc.viewer : null;
+  if (v && v.state === 'ready') return '<button role="menuitem" data-pnew="exhibit" title="New exhibit in ' + esc(machineLabel(mk)) + ', made on ' + esc(host) + '">' + NEW_EXHIBIT_ICON + '<span>New exhibit</span></button>';
+  const why = !v ? (mc && mc.link.state !== 'connected' ? host + ' isn’t connected' : 'arteffect isn’t running on ' + host + ' yet')
+    : v.state === 'failed' ? (v.fix === 'install' ? 'Needs arteffect on ' + host : v.fix === 'update' ? 'Needs a newer arteffect on ' + host : 'arteffect can’t run on ' + host)
+    : 'Starting arteffect on ' + host + '…';
+  const off = '<button role="menuitem" aria-disabled="true" class="off" title="' + esc(why) + '">' + NEW_EXHIBIT_ICON + '<span>New exhibit</span><span class="k">' + esc(v && v.state === 'failed' ? (v.fix ? 'needs arteffect' : 'unavailable') : 'starting') + '</span></button>';
+  const fix = v && v.state === 'failed' && (v.fix === 'install' || v.fix === 'update') ? '<button role="menuitem" data-pfix="' + v.fix + '"><span class="pi"></span><span>' + (v.fix === 'update' ? 'Update' : 'Install') + ' arteffect on ' + esc(host) + '…</span></button>' : '';
+  return off + fix;
+}
+const PLUS_REMOVE_ICON = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17"/></svg>';
+/** The + menu, from the top + (where: the project in view) or a project's + (where: that project). */
+async function openPlus(anchor = $('[data-wnew]'), at = null) {
+  closePlus();
+  const where = at || plusFolder();
+  const m = document.createElement('div');
+  m.className = 'menu pmenu';
+  m.setAttribute('role', 'menu');
+  const mk = where && parseMachineKey(where.path);
+  const host = mk ? mk.alias : null;
+  // Shells on SSH hosts from ~/.ssh/config (M5), only in the top + menu (D66); a machine's
+  // own + opens shells there.
+  const remote = () => host
+    ? '<div class="sepl" role="separator"></div>' +
+      (machineOf(MACHINE + host) && machineOf(MACHINE + host).link.state !== 'connected' ? '<button role="menuitem" data-phost-retry="' + esc(host) + '">' + I.reload + '<span>Reconnect</span></button>' : '') +
+      '<button role="menuitem" data-phost-forget="' + esc(host) + '" title="Remove ' + esc(host) + ' from the sidebar (its shells keep running there)">' + PLUS_REMOVE_ICON + '<span>Remove from the sidebar</span></button>'
+    : !at && state.sshHosts.length
+      ? '<div class="sepl" role="separator"></div><div class="mhead">Shell on another machine</div>' + state.sshHosts.map((h) => '<button role="menuitem" data-phost="' + esc(h.alias) + '" title="' + esc(h.label) + ' (from ~/.ssh/config)">' + TERM_ICON + '<span>' + esc(h.alias) + '</span></button>').join('')
+      : '';
+  const paint = () => {
+    const ags = plusAgents || [];
+    if (host) {
+      // Short: the group it opens from already names repo@host (the tooltip says it in full).
+      m.innerHTML = (mk.repo ? remoteNewExhibit(host, mk) : '') + '<button role="menuitem" data-pnew="term" title="' + (mk.repo ? 'New terminal in ' + esc(machineLabel(mk)) : 'New terminal on ' + esc(host)) + '">' + TERM_ICON + '<span>New terminal</span></button>' + remote();
+      return;
+    }
+    m.innerHTML =
+      '<button role="menuitem" data-pnew="exhibit"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h8"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg><span>New exhibit</span>' + plusKey('newExhibit') + '</button>' +
+      '<button role="menuitem" data-pnew="term">' + TERM_ICON + '<span>New terminal</span>' + plusKey('newTab') + '</button>' +
+      '<div class="sepl" role="separator"></div><div class="mhead">Agents' + (where ? ' in ' + esc(where.name) : '') + '</div>' +
+      (plusAgents === null ? '<div class="anote">Looking…</div>' : ags.length ? ags.map((a, i) => '<button role="menuitem" data-pagent="' + esc(a.agent) + '"><span class="pi"><span class="av av-agent av-sm">' + agentMark(a.agent) + '</span></span><span>' + esc(a.name) + '</span>' + (i < 9 ? plusKey('agent' + (i + 1)) : '') + '</button>').join('') : '<div class="anote">No agent is installed that can be started here.</div>') + remote();
+  };
+  paint();
+  if (at) {
+    // Under the project's +, its right edge on the button's; above it when there's no room below.
+    m.classList.add('at');
+    document.body.appendChild(m);
+    const r = anchor.getBoundingClientRect();
+    // Its right edge on the button's, shifted to stay inside the sidebar (6px from each side).
+    m.style.right = 'auto';
+    m.style.left = Math.max(6, Math.min(r.right - m.offsetWidth, innerWidth - m.offsetWidth - 6)) + 'px';
+    const h = m.offsetHeight + 120;
+    if (r.bottom + 4 + h > innerHeight && r.top > h) { m.style.top = 'auto'; m.style.bottom = innerHeight - r.top + 4 + 'px'; }
+    else m.style.top = r.bottom + 4 + 'px';
+  } else $('.wtop').appendChild(m);
+  plusMenu = m;
+  plusAnchor = anchor;
+  anchor.setAttribute('aria-expanded', 'true');
+  const first = m.querySelector('button');
+  if (first) first.focus({ preventScroll: true });
+  m.onclick = async (ev) => {
+    const b = ev.target.closest('button');
+    if (!b) return;
+    if (b.dataset.pnew === 'term') { closePlus(); toHost(host ? { type: 'newterm', cwd: mk.repo, host } : { type: 'newterm', cwd: where ? where.path : null }); return; }
+    if (b.dataset.phost) { closePlus(); toHost({ type: 'hostconnect', alias: b.dataset.phost }); toHost({ type: 'newterm', cwd: null, host: b.dataset.phost }); return; }
+    if (b.dataset.phostRetry) { closePlus(); toHost({ type: 'hostconnect', alias: b.dataset.phostRetry }); return; }
+    if (b.dataset.phostForget) { closePlus(); toHost({ type: 'hostforget', alias: b.dataset.phostForget }); return; }
+    if (b.dataset.pnew === 'exhibit' && host) { closePlus(); nxOpen(undefined, mk.repo, host); return; }
+    if (b.dataset.pfix) { closePlus(); toHost({ type: 'hostfix', alias: host, mode: b.dataset.pfix }); return; }
+    if (b.dataset.pnew === 'exhibit') { closePlus(); nxOpen(undefined, at ? at.path : undefined); return; }
+    const key = b.dataset.pagent;
+    if (!key) return;
+    closePlus();
+    startPlusAgent(key, where);
+  };
+  m.onkeydown = (ev) => {
+    const bs = [...m.querySelectorAll('button:not(:disabled)')];
+    const i = bs.indexOf(document.activeElement);
+    if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') { ev.preventDefault(); if (bs.length) bs[(i + (ev.key === 'ArrowDown' ? 1 : bs.length - 1)) % bs.length].focus(); }
+    else if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); closePlus(true); }
+    else if (ev.key === 'Tab') closePlus();
+  };
+  // The agents that can be started, fresh each time (one may have been installed since).
+  try { plusAgents = (await api('/api/workbench/agents')).agents || []; } catch { plusAgents = plusAgents || []; }
+  if (plusMenu === m) { const f = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.pnew : null; paint(); const again = f && m.querySelector('[data-pnew="' + f + '"]'); if (again) again.focus({ preventScroll: true }); }
+}
+if (LIST) document.addEventListener('mousedown', (e) => { if (plusMenu && !e.target.closest('.pmenu, [data-wnew], [data-gnew]')) closePlus(); }, true);
+if (LIST) document.addEventListener('scroll', (e) => { if (plusMenu && plusMenu.classList.contains('at') && !plusMenu.contains(e.target)) closePlus(); }, true);
+// The workbench's project switcher (?embed=switcher): every project (a repo with shells or
+// exhibits, and Loose) on the left, the shells and exhibits of the one picked on the right,
+// one search over both. Enter on a project scopes the sidebar to it; on an item, shows it.
+const sw = { pi: 0, ii: 0, right: false, projects: [], items: [] };
+function swProjects() {
+  const known = new Set(state.repos.map((r) => r.path));
+  const map = new Map();
+  const get = (path) => {
+    if (!map.has(path)) {
+      const repo = state.repos.find((r) => r.path === path) || null;
+      map.set(path, { key: path || LOOSE, path, repo, name: repo ? repo.name : path ? path.split('/').filter(Boolean).pop() || path : 'Loose', terms: [], exhibits: [], last: '' });
+    }
+    return map.get(path);
+  };
+  for (const r of state.repos) get(r.path);
+  // A remote shell is filed under its host (repo@host, or the host outside a repo; D67), never
+  // under a local project whose path happens to match the one it has over there.
+  const remote = new Map();
+  for (const t of state.terms) {
+    if (!t.host) { get(t.repo || '').terms.push(t); continue; }
+    const mk = { alias: String(t.host), repo: t.repo || null };
+    const key = machineKey(mk.alias, mk.repo);
+    if (!remote.has(key)) remote.set(key, { key, path: mk.repo, host: mk.alias, repo: null, name: machineLabel(mk), terms: [], exhibits: [], last: '' });
+    remote.get(key).terms.push(t);
+  }
+  for (const a of state.exhibits) {
+    if (a.host) {
+      // Filed under its host like that host's shells, never under a local project.
+      const key = remoteKey(a);
+      const mk = parseMachineKey(key);
+      if (!remote.has(key)) remote.set(key, { key, path: mk.repo, host: mk.alias, repo: null, name: machineLabel(mk), terms: [], exhibits: [], last: '' });
+      const rp = remote.get(key);
+      rp.exhibits.push(a);
+      if ((a.updatedAt || '') > rp.last) rp.last = a.updatedAt;
+      continue;
+    }
+    const r = repoOf(a);
+    const p = get(r && known.has(r) ? r : '');
+    p.exhibits.push(a);
+    if ((a.updatedAt || '') > p.last) p.last = a.updatedAt;
+  }
+  for (const p of [...map.values(), ...remote.values()]) p.exhibits.sort((x, y) => (y.updatedAt || '').localeCompare(x.updatedAt || ''));
+  const ps = [...map.values()].filter((p) => p.path && (p.terms.length || p.exhibits.length)).concat([...remote.values()])
+    .sort((x, y) => (y.terms.length ? 1 : 0) - (x.terms.length ? 1 : 0) || y.last.localeCompare(x.last));
+  const loose = map.get('');
+  if (loose && (loose.terms.length || loose.exhibits.length)) ps.push(loose);
+  return ps;
+}
+const swHome = (p) => String(p || '').replace(/^\\/(Users|home)\\/[^/]+/, '~');
+const swCurrent = (key) => (state.repoFilter || '') === key;
+function swItemsOf(p, words, all) {
+  const has = (hay) => words.every((w) => hay.toLowerCase().includes(w));
+  const inName = !all && words.length && has([p.name, p.path, p.host, p.repo && p.repo.branch].join(' '));
+  const pick = (hay) => !words.length || inName || has(hay);
+  const out = [];
+  for (const t of p.terms) if (pick([t.title, t.cwd, t.host, t.agent && t.agent.name].join(' '))) out.push({ t, p });
+  for (const a of p.exhibits) if (pick([a.name, a.description, TYPE[a.type], ...(a.tags || [])].join(' '))) out.push({ a, p });
+  return out;
+}
+function swPaint() {
+  const box = $('#sw');
+  if (!box) return;
+  const words = $('#swq').value.toLowerCase().split(/ +/).filter(Boolean);
+  const all = swProjects();
+  const ofAll = { key: '', path: null, name: 'All projects', all: true, terms: all.flatMap((p) => p.terms), exhibits: all.flatMap((p) => p.exhibits) };
+  const has = (p) => words.every((w) => [p.name, p.path, p.host, p.repo && p.repo.branch].join(' ').toLowerCase().includes(w));
+  const projects = words.length ? all.filter((p) => has(p) || swItemsOf(p, words).length) : [ofAll].concat(all);
+  sw.projects = projects;
+  sw.pi = Math.min(sw.pi, Math.max(0, projects.length - 1));
+  const cur = projects[sw.pi];
+  sw.items = !cur ? [] : cur.all ? all.flatMap((p) => swItemsOf(p, words, true)) : swItemsOf(cur, words);
+  sw.ii = Math.min(sw.ii, Math.max(0, sw.items.length - 1));
+  if (!sw.items.length) sw.right = false;
+  box.classList.toggle('right', sw.right);
+  const count = (p) => { const n = p.terms.length + p.exhibits.length; return n + (n === 1 ? ' item' : ' items'); };
+  const prow = (p, i) => {
+    const where = p.host ? (p.path ? swHome(p.path) + ' on ' + p.host : 'Not in a repo, on ' + p.host) : p.path ? swHome(p.path) : 'Not in a repo';
+    const sub = p.all ? 'Every shell and exhibit, by project' : [p.repo && p.repo.branch, where, p.last ? ago(p.last) + (ago(p.last) === 'now' ? '' : ' ago') : ''].filter(Boolean).join(' · ');
+    const shells = p.terms.length ? '<i>' + p.terms.length + (p.terms.length === 1 ? ' shell' : ' shells') + '</i>' : '';
+    return '<button class="swp' + (i === sw.pi ? ' on' : '') + '" data-p="' + i + '" tabindex="-1">' + projectMark(p.name, p.all) +
+      '<span class="swt"><span class="n"><span>' + esc(p.name) + '</span>' + shells + '</span><span class="m">' + esc(sub) + '</span></span>' +
+      '<span class="swk">' + (swCurrent(p.key) ? 'Shown' : esc(count(p))) + '</span></button>';
+  };
+  const irow = (x, i) => {
+    const here = x.t ? state.alone === 't' + x.t.pane : state.alone === 'e' + x.a.id;
+    let icon, name, sub;
+    if (x.t) {
+      const st = termStatus(x.t);
+      icon = termIcon(x.t); name = x.t.title || 'shell';
+      sub = [st ? st.text : x.t.agent && x.t.agent.name, swHome(x.t.cwd) + (x.t.host ? ' on ' + x.t.host : '')].filter(Boolean).join(' · ');
+    } else {
+      icon = '<span class="ti">' + (TYPE_ICON[x.a.type] || '') + '</span>'; name = x.a.name;
+      sub = [TYPE[x.a.type], x.a.updatedAt ? ago(x.a.updatedAt) + (ago(x.a.updatedAt) === 'now' ? '' : ' ago') : ''].filter(Boolean).join(' · ');
+    }
+    if (cur && cur.all) sub = x.p.name + ' · ' + sub;
+    return '<button class="swi' + (i === sw.ii ? ' on' : '') + '" data-i="' + i + '" tabindex="-1">' + icon +
+      '<span class="swt"><span class="n"><span>' + esc(name) + '</span>' + (x.t && x.t.host ? '<i>@' + esc(x.t.host) + '</i>' : '') + '</span><span class="m">' + esc(sub) + '</span></span>' +
+      (here ? '<span class="swk">Current</span>' : '') + '</button>';
+  };
+  $('#swl').innerHTML = projects.length ? projects.map(prow).join('') : '<div class="swe">No project matches.</div>';
+  $('#swr').innerHTML = !cur ? '' : '<div class="swh"><span>' + esc(cur.name) + '</span><span>' + sw.items.length + (sw.items.length === 1 ? ' item' : ' items') + '</span></div>' +
+    (sw.items.length ? sw.items.map(irow).join('') : '<div class="swe">' + (words.length ? 'Nothing here matches.' : 'No shells or exhibits yet.') + '</div>');
+  const nt = $('#swnew');
+  nt.hidden = !cur;
+  if (cur) nt.querySelector('span').textContent = cur.host ? (cur.path ? 'New terminal in ' + cur.name : 'New terminal on ' + cur.host) : cur.all || !cur.path ? 'New terminal' : 'New terminal in ' + cur.name;
+  const on = box.querySelector(sw.right ? '.swi.on' : '.swp.on');
+  if (on) on.scrollIntoView({ block: 'nearest' });
+}
+/** Show a project in the sidebar (and close). */
+function swScope(p) { toHost({ type: 'scope', key: p.all ? '' : p.key }); }
+/** Show a shell or exhibit; a sidebar scoped to another project follows it there. */
+function swOpen(x) {
+  const scope = state.repoFilter && state.repoFilter !== x.p.key ? x.p.key : undefined;
+  if (x.t) toHost({ type: 'terminal', pane: Number(x.t.pane), scope });
+  else toHost({ type: 'open', id: x.a.id, scope });
+}
+function openSwitcher() {
+  $('#modal').innerHTML = '<div class="modal-bg finder-bg sw-bg" id="modalbg"><div class="finder sw" id="sw" role="dialog" aria-modal="true" aria-label="Switch project">' +
+    '<div class="fq"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></svg>' +
+    '<input id="swq" type="search" placeholder="Search projects, shells and exhibits…" autocomplete="off" spellcheck="false" aria-label="Search projects, shells and exhibits"><kbd>esc</kbd></div>' +
+    '<div class="swb"><div class="swl" id="swl" role="listbox" aria-label="Projects"></div><div class="swr" id="swr" role="listbox" aria-label="Shells and exhibits"></div></div>' +
+    '<div class="swf"><button id="swnew" hidden>' + J.plus + '<span>New terminal</span></button><span class="grow"></span>' +
+    '<span><kbd>↑</kbd><kbd>↓</kbd> Navigate</span><span><kbd>←</kbd><kbd>→</kbd> Projects, items</span><span><kbd>↵</kbd> Open</span></div></div></div>';
+  const bg = $('#modalbg');
+  bg.onmousedown = (e) => { if (e.target === bg) toHost({ type: 'closeswitcher' }); };
+  const q = $('#swq');
+  // Start on the project the sidebar shows.
+  const start = swProjects().findIndex((p) => swCurrent(p.key));
+  sw.pi = state.repoFilter && start >= 0 ? start + 1 : 0;
+  sw.ii = 0; sw.right = false;
+  q.oninput = () => { sw.pi = 0; sw.ii = 0; sw.right = false; swPaint(); };
+  q.onkeydown = (e) => {
+    const n = sw.right ? sw.items.length : sw.projects.length;
+    if (e.key === 'Escape') { e.preventDefault(); if (q.value) { q.value = ''; q.oninput(); } else toHost({ type: 'closeswitcher' }); }
+    else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      if (!n) return;
+      const d = e.key === 'ArrowDown' ? 1 : n - 1;
+      if (sw.right) sw.ii = (sw.ii + d) % n; else { sw.pi = (sw.pi + d) % n; sw.ii = 0; }
+      swPaint();
+    }
+    else if ((e.key === 'ArrowRight' && q.selectionStart === q.value.length) || (e.key === 'Tab' && !e.shiftKey && !sw.right)) { if (sw.items.length) { e.preventDefault(); sw.right = true; swPaint(); } }
+    else if ((e.key === 'ArrowLeft' && q.selectionStart === 0) || (e.key === 'Tab' && e.shiftKey) || (e.key === 'Tab' && sw.right)) { e.preventDefault(); sw.right = false; swPaint(); }
+    else if (e.key === 'Enter') {
+      e.preventDefault();
+      if (sw.right && sw.items[sw.ii]) swOpen(sw.items[sw.ii]);
+      else if (sw.projects[sw.pi]) swScope(sw.projects[sw.pi]);
+    }
+  };
+  $('#swl').onmousemove = (e) => {
+    const b = e.target.closest('.swp');
+    if (!b || (Number(b.dataset.p) === sw.pi && !sw.right)) return;
+    sw.pi = Number(b.dataset.p); sw.ii = 0; sw.right = false; swPaint();
+  };
+  $('#swr').onmousemove = (e) => {
+    const b = e.target.closest('.swi');
+    if (!b || (Number(b.dataset.i) === sw.ii && sw.right)) return;
+    sw.ii = Number(b.dataset.i); sw.right = true; swPaint();
+  };
+  $('#swl').onclick = (e) => { const b = e.target.closest('.swp'); if (b && sw.projects[Number(b.dataset.p)]) swScope(sw.projects[Number(b.dataset.p)]); };
+  $('#swr').onclick = (e) => { const b = e.target.closest('.swi'); if (b && sw.items[Number(b.dataset.i)]) swOpen(sw.items[Number(b.dataset.i)]); };
+  $('#swnew').onclick = () => { const p = sw.projects[sw.pi]; toHost(p && p.host ? { type: 'newterm', cwd: p.path || null, host: p.host } : { type: 'newterm', cwd: p && !p.all && p.path ? p.path : null }); };
+  swPaint();
+  q.focus();
+}
+if (SWITCHER) {
+  state.terms = [];
+  state.splits = [];
+  state.alone = null;
+  window.addEventListener('message', (e) => {
+    const m = e.data;
+    if (e.source !== window.parent || !m || m.arteffectHost !== 1 || m.type !== 'terminals') return;
+    state.terms = Array.isArray(m.items) ? m.items : [];
+    state.splits = Array.isArray(m.splits) ? m.splits : [];
+    state.alone = typeof m.alone === 'string' ? m.alone : null;
+    swPaint();
+  });
+}
 ${ONBOARDING_JS}
 
 (async () => {
   applyLayout();
-  await maybeOnboard();
+  // Settings and the switcher are frames over the app's window: it gives the frame this page's
+  // colour scheme, or WebKit paints the frame opaque and hides the window behind it.
+  if (SETTINGS || SWITCHER) toHost({ type: 'scheme', dark: getComputedStyle(document.documentElement).colorScheme.includes('dark') });
+  if (SWITCHER) {
+    await loadList();
+    openSwitcher();
+    toHost({ type: 'ready' });
+    return;
+  }
+  if (SETTINGS) {
+    toHost({ type: 'ready' });
+    await openSettings(QS.get('page') || undefined);
+    checkHealth().then(setNav).catch(() => {});
+    return;
+  }
+  if (!EMBED && !LIST) await maybeOnboard();
   await loadList();
   await nxLoad();
+  if (LIST) {
+    toHost({ type: 'ready' });
+    // The app's terminals draw with settings.json's terminal settings (D37).
+    api('/api/settings').then((st) => { appSettings = st; toHost({ type: 'termSettings', terminal: st.terminal }); }).catch(() => {});
+    return connect();
+  }
   try { state.agents = (await api('/api/presence')).agents; } catch {}
   const h = readHash();
-  // With tabs along the top, come back to the last open tab.
+  // With tabs along the top, come back to the last open tab. A new pane asks what to show.
   const last = horizontal() && prefs.open.find((id) => state.exhibits.some((a) => a.id === id));
-  await select(h.id || last || (state.exhibits[0] && state.exhibits[0].id) || null, h.version, h.tab);
+  await select(h.id || (EMBED ? null : last || (state.exhibits[0] && state.exhibits[0].id)) || null, h.version, h.tab);
+  if (EMBED && !h.id && horizontal() && state.exhibits.length) togglePicker(true);
   connect();
   checkHealth();
   setInterval(checkHealth, 10 * 60_000);

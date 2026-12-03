@@ -140,6 +140,51 @@ describe('arteffect watch', () => {
     expect(await watchStatus()).toEqual([expect.objectContaining({ exhibit: id, state: 'failed', attempts: 5 })]);
   });
 
+  it('opens a visible wake in the workbench when "In the app" is picked, else a terminal window', async () => {
+    await stoppedSession();
+    const input = { threads: await listFeedback(ws, { status: 'all' }), ledger: await deliveries(), presence: [], repos: await exhibitRepos(), repoPath: ws.repoPath, resume: DEFAULT_RESUME, now: Date.now() + LATER, cli: 'arteffect' };
+    const [p] = planWakes({ ...input, visible: { terminal: 'app', platform: 'darwin' } });
+    expect(p).toMatchObject({ visible: true, inApp: true });
+    expect(p.argv[0]).toBe('osascript'); // the fallback
+    const ran: string[][] = [];
+    const run = async (argv: string[]) => (ran.push(argv), { ok: true });
+    const opened: string[] = [];
+    const s = await runWake(p, { run, launch: (spec, line) => (opened.push(line), spec.cwd === p.repo) });
+    expect(s.state).toBe('resumed');
+    expect(ran).toEqual([]);
+    expect(opened[0]).toContain('codex resume');
+    // No workbench open: the terminal window.
+    await runWake(p, { run, launch: () => false });
+    expect(ran.length).toBe(1);
+    // Another terminal picked: never the app.
+    const [q] = planWakes({ ...input, visible: { terminal: 'iterm', platform: 'darwin' } });
+    expect(q.inApp).toBeUndefined();
+    expect(planWakes({ ...input, visible: { terminal: 'default', platform: 'darwin' } })[0].inApp).toBeUndefined();
+    // Nothing picked (D39): the app when a workbench is open, else the terminal window.
+    expect(planWakes({ ...input, visible: { platform: 'darwin' } })[0]).toMatchObject({ visible: true, inApp: true });
+  });
+
+  it('runs a background wake as a hidden workbench shell when one is open, else headless (D42)', async () => {
+    await stoppedSession();
+    const input = { threads: await listFeedback(ws, { status: 'all' }), ledger: await deliveries(), presence: [], repos: await exhibitRepos(), repoPath: ws.repoPath, resume: DEFAULT_RESUME, now: Date.now() + LATER, cli: 'arteffect' };
+    const [p] = planWakes({ ...input, inApp: {} });
+    expect(p).toMatchObject({ inApp: true, background: true });
+    expect(p.visible).toBeUndefined();
+    expect(p.argv.slice(0, 3)).toEqual(['codex', 'exec', 'resume']); // headless stays the fallback
+    expect(p.spec?.argv[0]).toBe('codex');
+    const ran: string[][] = [];
+    const run = async (argv: string[]) => (ran.push(argv), { ok: true });
+    const asked: (boolean | undefined)[] = [];
+    expect((await runWake(p, { run, launch: (_s, _l, o) => (asked.push(o?.background), true) })).state).toBe('resumed');
+    expect(asked).toEqual([true]);
+    expect(ran).toEqual([]);
+    await runWake(p, { run, launch: () => false });
+    expect(ran[0].slice(0, 3)).toEqual(['codex', 'exec', 'resume']);
+    // Another terminal picked: background wakes stay headless.
+    expect(planWakes({ ...input, inApp: { terminal: 'kitty' } })[0].inApp).toBeUndefined();
+    expect(planWakes(input)[0].inApp).toBeUndefined();
+  });
+
   it('stops retrying once an agent takes the comment, and records a success', async () => {
     await stoppedSession();
     const [p] = await plan();

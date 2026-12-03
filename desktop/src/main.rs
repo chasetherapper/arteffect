@@ -6,7 +6,11 @@
 //! opening links outside the app in the default browser.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod mirror;
+mod remote;
 mod server;
+mod status;
+mod terminal;
 mod update;
 mod watch;
 
@@ -27,9 +31,27 @@ struct State {
     unread: Mutex<i64>,
     agents: Mutex<Vec<watch::Agent>>,
     tray: Mutex<Option<TrayIcon>>,
+    /// Agents in the workbench's shells, as the status poller last saw them (D49).
+    status: Mutex<status::Tracker>,
+    /// Shells whose agent waits on the person, for the tray: (pane, label), longest first.
+    needs: Mutex<Vec<(u64, String)>>,
+    /// The shell the last agent notification was about: coming back to the window shows it.
+    pending_pane: Mutex<Option<status::Notice>>,
+    /// The main window is the workbench (D27): the terminal page, with exhibits as panes
+    /// beside the terminals (D28). Otherwise it shows the viewer alone, as before.
+    workbench: bool,
 }
 
 fn main() {
+    // Before any thread starts: pin tty7-core to arteffect's session dir and drop
+    // inherited TTY7* variables, so the app never reaches a real tty7's daemon.
+    if let Err(e) = arteffect_session::isolate(None) {
+        eprintln!("terminal sessions unavailable: {e:#}");
+    }
+    // On this branch the main window is always the workbench (D27, D40): no --terminal flag.
+    let workbench = true;
+    // Installs of our server on SSH hosts ask the page first (remote.rs, D59).
+    remote::install_hooks();
     let context = tauri::generate_context!();
     let updates = update::configured(context.config());
     let version = context.package_info().version.to_string();
@@ -47,25 +69,62 @@ fn main() {
         builder = builder.plugin(tauri_plugin_updater::Builder::new().build());
     }
     builder
-        .manage(State::default())
+        .manage(State { workbench, ..State::default() })
+        .manage(terminal::Terms::default())
         .manage(update::Updates::new(updates, version))
-        .invoke_handler(tauri::generate_handler![update::update_status, update::update_check, update::update_restart])
-        .setup(|app| {
+        .invoke_handler(tauri::generate_handler![
+            terminal::term_open,
+            terminal::term_panes,
+            terminal::term_close,
+            terminal::term_kill,
+            terminal::term_spawn,
+            terminal::term_links,
+            terminal::term_open_link,
+            terminal::term_primary_set,
+            terminal::term_primary_get,
+            terminal::term_close_window,
+            terminal::term_hosts,
+            terminal::term_host_connect,
+            terminal::term_host_forget,
+            terminal::term_install_answer,
+            terminal::term_host_update,
+            terminal::term_arteffect_plan,
+            terminal::term_arteffect_install,
+            viewer_url,
+            terminal::term_diagnose,
+            terminal::term_input,
+            terminal::term_input_bytes,
+            terminal::term_resize,
+            terminal::term_drop_paths,
+            terminal::term_drop_save,
+            terminal::term_bench_config,
+            terminal::term_bench_report,
+            update::update_status,
+            update::update_check,
+            update::update_restart
+        ])
+        .setup(move |app| {
             let handle = app.handle().clone();
             stop_server_on_signals(&handle);
             update::start(&handle);
             *app.state::<State>().pending.lock().unwrap() = exhibit_arg(&std::env::args().collect::<Vec<_>>());
-            let builder = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
+            let page = if workbench { "terminal.html" } else { "index.html" };
+            let builder = WebviewWindowBuilder::new(app, "main", WebviewUrl::App(page.into()))
                 .title("arteffect")
                 .inner_size(1280.0, 820.0)
                 .min_inner_size(640.0, 420.0);
-            // On macOS the viewer draws its own top bar under the window buttons,
-            // so tabs and actions share one row (see VIEWER_QUERY).
+            // On macOS the workbench takes file drops itself (terminal.ts acceptDrops): Tauri's
+            // handler reads only paths, and a screenshot's thumbnail promises its file instead
+            // of naming one, so it dropped nothing. WebKit receives promised files.
             #[cfg(target_os = "macos")]
-            let builder = builder
-                .title_bar_style(tauri::TitleBarStyle::Overlay)
-                .hidden_title(true)
-                .traffic_light_position(tauri::LogicalPosition::new(16.0, 22.0));
+            let builder = if workbench { builder.disable_drag_drop_handler() } else { builder };
+            // On macOS the viewer draws its own top bar under the window buttons,
+            // so tabs and actions share one row (see VIEWER_QUERY). The workbench's
+            // window buttons sit in its sidebar's top row (44px), as tty7's do.
+            #[cfg(target_os = "macos")]
+            let builder = builder.title_bar_style(tauri::TitleBarStyle::Overlay).hidden_title(true).traffic_light_position(
+                if workbench { tauri::LogicalPosition::new(16.0, 16.0) } else { tauri::LogicalPosition::new(16.0, 22.0) },
+            );
             let win = builder
                 .on_navigation(|url| {
                     if is_local(url) {
@@ -85,7 +144,9 @@ fn main() {
                 Ok(r) => r?,
                 Err(_) => eprintln!("No system tray available; continuing without it."),
             }
-
+            if workbench {
+                watch_agents(handle.clone());
+            }
             std::thread::spawn(move || match server::connect() {
                 Ok(s) => {
                     let url = s.url.clone();
@@ -93,9 +154,14 @@ fn main() {
                     let state = handle.state::<State>();
                     *state.server.lock().unwrap() = Some(s);
                     *state.url.lock().unwrap() = Some(url.clone());
-                    let hash = state.pending.lock().unwrap().take().map(|id| format!("#/{id}")).unwrap_or_default();
-                    if let Ok(u) = Url::parse(&format!("{url}/{VIEWER_QUERY}{hash}")) {
-                        let _ = win.navigate(u);
+                    // This app's arteffect, for remote exhibits' install and update offers (D83-D86).
+                    remote::set_viewer_url(&url);
+                    // The workbench page asks for the viewer itself (viewer_url).
+                    if !state.workbench {
+                        let hash = state.pending.lock().unwrap().take().map(|id| format!("#/{id}")).unwrap_or_default();
+                        if let Ok(u) = Url::parse(&format!("{url}/{VIEWER_QUERY}{hash}")) {
+                            let _ = win.navigate(u);
+                        }
                     }
                     let h = handle.clone();
                     watch::run(url, move |ev| on_event(&h, ev));
@@ -110,21 +176,30 @@ fn main() {
         .on_window_event(|window, event| match event {
             // On macOS closing the window keeps the app in the menu bar, so
             // agent replies still notify. Quit from the menu or with Cmd+Q.
-            WindowEvent::CloseRequested { api, .. } if cfg!(target_os = "macos") => {
+            WindowEvent::CloseRequested { api, .. } if cfg!(target_os = "macos") && window.label() == "main" => {
                 api.prevent_close();
                 let _ = window.hide();
             }
-            WindowEvent::Focused(true) => {
+            // A window with terminals closing detaches its panes; the shells live on.
+            WindowEvent::Destroyed if window.label() == "main" && window.app_handle().state::<State>().workbench => {
+                terminal::window_gone(window.app_handle(), window.label());
+            }
+            WindowEvent::Focused(true) if window.label() == "main" => {
                 let app = window.app_handle();
                 let state = app.state::<State>();
                 *state.unread.lock().unwrap() = 0;
                 if let Some(w) = app.get_webview_window("main") {
                     let _ = w.set_badge_count(None);
                 }
-                // Coming back after a notification lands on that exhibit.
+                // Coming back after a notification lands on that exhibit, or on the shell whose
+                // agent it was about while that agent is still where it said (D49).
                 let pending = state.pending.lock().unwrap().take();
                 if let Some(id) = pending {
                     open_exhibit(app, &id);
+                }
+                let notice = state.pending_pane.lock().unwrap().take();
+                if let Some(n) = notice.filter(|n| state.status.lock().unwrap().still(n)) {
+                    show_pane(app, n.pane());
                 }
             }
             _ => {}
@@ -178,12 +253,14 @@ struct Notify {
     replies: bool,
     exhibits: bool,
     badge: bool,
+    /// Agents in the workbench's shells that need the person or finish a turn (D49).
+    agents: bool,
 }
 
 impl Notify {
     fn from_json(v: &serde_json::Value) -> Notify {
         let on = |k: &str| v.pointer(&format!("/notify/{k}")).and_then(|b| b.as_bool()).unwrap_or(true);
-        Notify { replies: on("replies"), exhibits: on("exhibits"), badge: on("badge") }
+        Notify { replies: on("replies"), exhibits: on("exhibits"), badge: on("badge"), agents: on("agents") }
     }
 
     fn fetch(base: Option<String>) -> Notify {
@@ -211,6 +288,19 @@ fn exhibit_arg(argv: &[String]) -> Option<String> {
         .cloned()
 }
 
+/// For the terminal page's exhibit panes (D28): the viewer's single-exhibit URL once its
+/// server is up (None while it starts); whether this is the workbench; and, for the main
+/// window, an exhibit to open first (from the command line or a notification).
+#[tauri::command]
+fn viewer_url(app: AppHandle, window: tauri::WebviewWindow) -> Result<serde_json::Value, String> {
+    terminal::check(&window)?;
+    let state = app.state::<State>();
+    let url = state.url.lock().unwrap().clone().map(|u| format!("{u}/?app=desktop&embed=1"));
+    let main = window.label() == "main" && state.workbench;
+    let open = if url.is_some() && main { state.pending.lock().unwrap().take() } else { None };
+    Ok(serde_json::json!({ "workbench": main, "url": url, "open": open }))
+}
+
 fn show(app: &AppHandle) {
     if let Some(w) = app.get_webview_window("main") {
         let _ = w.show();
@@ -223,7 +313,12 @@ fn open_exhibit(app: &AppHandle, id: &str) {
     let state = app.state::<State>();
     let Some(w) = app.get_webview_window("main") else { return };
     if state.url.lock().unwrap().is_some() {
-        let _ = w.eval(format!("location.hash = {}", serde_json::to_string(&format!("/{id}")).unwrap()));
+        let id = serde_json::to_string(id).unwrap();
+        let _ = if state.workbench {
+            w.eval(format!("window.arteffectOpenExhibit?.({id})")) // in an exhibit pane (desktop/web/terminal.ts)
+        } else {
+            w.eval(format!("location.hash = '/' + {id}"))
+        };
     } else {
         *state.pending.lock().unwrap() = Some(id.to_string());
     }
@@ -270,12 +365,84 @@ fn on_event(app: &AppHandle, ev: watch::Event) {
     }
 }
 
+/// Show a shell in the workbench (desktop/web/terminal.ts arteffectShowPane).
+fn show_pane(app: &AppHandle, pane: u64) {
+    if let Some(w) = app.get_webview_window("main") {
+        let _ = w.eval(format!("window.arteffectShowPane?.({pane})"));
+    }
+}
+
+/// Agents in the workbench's shells (D49): notify while the window is in the background,
+/// and keep the tray's list of shells that need the person. Polls the session daemon's
+/// agent states; never starts the daemon.
+fn watch_agents(app: AppHandle) {
+    std::thread::spawn(move || loop {
+        std::thread::sleep(std::time::Duration::from_secs(1));
+        // No daemon (or it couldn't answer): skip, rather than forget every pane and
+        // announce them all again on the next answer.
+        let Ok(mut states) = arteffect_session::agent_states() else { continue };
+        // Agents in shells on watched SSH hosts (M5), by their page ids, from the hosts' pollers.
+        let remote = remote::agent_rows();
+        states.extend(remote.iter().map(|(pane, _, _, agent, st)| tty7_core::daemon::control::PaneAgentState { pane_id: *pane, agent: *agent, state: st.clone() }));
+        let state = app.state::<State>();
+        let (notices, waiting) = {
+            let mut t = state.status.lock().unwrap();
+            let n = t.update(&states, std::time::Instant::now());
+            (n, t.waiting())
+        };
+        let said: Vec<u64> = state.needs.lock().unwrap().iter().map(|(p, _)| *p).collect();
+        if notices.is_empty() && said == waiting {
+            continue;
+        }
+        let mut places = terminal::pane_places();
+        places.extend(remote.into_iter().map(|(pane, alias, title, _, _)| (pane, (title, alias))));
+        let place = |pane: u64| places.get(&pane).cloned();
+        if said != waiting {
+            let labels = waiting
+                .iter()
+                .map(|&p| {
+                    let agent = states.iter().find(|s| s.pane_id == p).and_then(|s| s.agent).map(|a| a.display_name()).unwrap_or("Agent");
+                    let at = place(p).map(|(title, _)| format!(" · {title}")).unwrap_or_default();
+                    (p, format!("● {agent} needs you{at}"))
+                })
+                .collect();
+            *state.needs.lock().unwrap() = labels;
+            let _ = refresh_tray(&app);
+        }
+        if notices.is_empty() {
+            continue;
+        }
+        // The sidebar shows it while the window has focus (tty7 holds back only for the
+        // pane being looked at; the app can't tell which pane the person is reading).
+        let focused = app.get_webview_window("main").and_then(|w| w.is_focused().ok()).unwrap_or(false);
+        if focused || !Notify::fetch(state.url.lock().unwrap().clone()).agents {
+            continue;
+        }
+        for n in notices {
+            let (title, body) = status::text(&n, place(n.pane()).map(|(_, repo)| repo).as_deref());
+            let body: String = if body.chars().count() > 180 { body.chars().take(179).chain(['…']).collect() } else { body };
+            let _ = app.notification().builder().title(title).body(body).show();
+            *state.pending_pane.lock().unwrap() = Some(n);
+        }
+    });
+}
+
 fn tray_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
     let state = app.state::<State>();
     let agents = state.agents.lock().unwrap().clone();
+    let needs = state.needs.lock().unwrap().clone();
     let menu = Menu::new(app)?;
     menu.append(&MenuItem::with_id(app, "open", "Open arteffect", true, None::<&str>)?)?;
     menu.append(&PredefinedMenuItem::separator(app)?)?;
+    // Shells whose agent waits on the person (D49): pick one to answer it.
+    if !needs.is_empty() {
+        let n = needs.len();
+        menu.append(&MenuItem::new(app, format!("{n} shell{} need{} you", if n == 1 { "" } else { "s" }, if n == 1 { "s" } else { "" }), false, None::<&str>)?)?;
+        for (pane, label) in needs {
+            menu.append(&MenuItem::with_id(app, format!("pane:{pane}"), label, true, None::<&str>)?)?;
+        }
+        menu.append(&PredefinedMenuItem::separator(app)?)?;
+    }
     if agents.is_empty() {
         menu.append(&MenuItem::new(app, "No agents connected", false, None::<&str>)?)?;
     } else {
@@ -283,7 +450,12 @@ fn tray_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
         menu.append(&MenuItem::new(app, format!("{n} agent{} connected", if n == 1 { "" } else { "s" }), false, None::<&str>)?)?;
         for a in agents {
             let repo = a.repo.as_deref().and_then(|r| r.rsplit(['/', '\\']).next()).map(|r| format!(" · {r}")).unwrap_or_default();
-            menu.append(&MenuItem::new(app, format!("● {}{repo}", a.agent), false, None::<&str>)?)?;
+            let label = format!("● {}{repo}", a.agent);
+            // One in a workbench shell opens that shell; others have nothing to open.
+            match a.pane {
+                Some(pane) => menu.append(&MenuItem::with_id(app, format!("pane:{pane}"), label, true, None::<&str>)?)?,
+                None => menu.append(&MenuItem::new(app, label, false, None::<&str>)?)?,
+            }
         }
     }
     menu.append(&PredefinedMenuItem::separator(app)?)?;
@@ -303,6 +475,11 @@ fn tray_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
 }
 
 fn tooltip(app: &AppHandle) -> String {
+    match app.state::<State>().needs.lock().unwrap().len() {
+        0 => {}
+        1 => return "arteffect · a shell needs you".into(),
+        n => return format!("arteffect · {n} shells need you"),
+    }
     match app.state::<State>().agents.lock().unwrap().len() {
         0 => "arteffect · no agents connected".into(),
         1 => "arteffect · 1 agent connected".into(),
@@ -332,7 +509,12 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
                 });
             }
             "quit" => app.exit(0),
-            _ => {}
+            id => {
+                if let Some(pane) = id.strip_prefix("pane:").and_then(|p| p.parse().ok()) {
+                    show(app);
+                    show_pane(app, pane);
+                }
+            }
         });
     if let Some(icon) = app.default_window_icon() {
         builder = builder.icon(icon.clone());
@@ -368,9 +550,10 @@ mod tests {
 
     #[test]
     fn notify_settings() {
-        let all = Notify { replies: true, exhibits: true, badge: true };
+        let all = Notify { replies: true, exhibits: true, badge: true, agents: true };
         assert_eq!(Notify::from_json(&serde_json::Value::Null), all);
         assert_eq!(Notify::from_json(&serde_json::json!({ "notify": { "replies": false } })), Notify { replies: false, ..all });
+        assert_eq!(Notify::from_json(&serde_json::json!({ "notify": { "agents": false } })), Notify { agents: false, ..all });
         assert_eq!(Notify::from_json(&serde_json::json!({ "notify": { "badge": "no" } })), all);
     }
 

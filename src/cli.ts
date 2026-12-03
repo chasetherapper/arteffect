@@ -1,7 +1,10 @@
 #!/usr/bin/env node
 import { parseArgs } from 'node:util';
-import { agentDisplayName } from './agent-names.js';
+import { agentDisplayName, agentKey } from './agent-names.js';
+import { commentAgentOn, commentSettings, setCommentSettings } from './comment-agent.js';
+import { runCommentAgent } from './comment-runner.js';
 import { runDoctor, runSetup } from './setup-cli.js';
+import { refreshStatusHooks } from './setup.js';
 import { buildInfo } from './health.js';
 import { profilesCommand } from './profiles-cli.js';
 import { EXPERIMENT_STAGES, EXPERIMENTS, listExperiments, setExperiment } from './experiments.js';
@@ -20,6 +23,7 @@ import { migrateRepo, share, shareStatus, unshare } from './repo-history.js';
 import { existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { startViewer } from './viewer/server.js';
+import { FORWARDED_PROTOCOL, removeStateFile, writeStateFile } from './remote-viewer.js';
 import { tailscaleBinary } from './tailscale.js';
 import { readConfig } from './config.js';
 import { DEFAULT_RESUME, readWatchConfig, setExhibitWatch, setWatch, startWatcher, watchActive, watchStatus } from './watch.js';
@@ -90,6 +94,11 @@ Usage:
                                      for your own tailnet login only unless --allow (or "tailscale": {"allow": [...]}
                                      in the config) names others. Stopping the viewer stops the serve.
                                      Settings > Sharing turns it on and off while the viewer runs
+  arteffect dev --forwarded [--port 0] [--state-file f]
+                                     A viewer on one port for the desktop app on another computer, through an SSH forward
+  arteffect self [--json]            This build: version, commit, and whether npm's arteffect is the same
+  arteffect self pack [--out dir] [--json]
+                                     Pack this build as an npm tarball, to install on another computer
   arteffect ls [query] [--tag t] [--kind page|picture|3d|board] [--type t] [--store home|repo]
                                      List exhibits, newest first
   arteffect show <id> [--version v] [--out dir]
@@ -228,6 +237,15 @@ Waking stopped agents (off by default):
   arteffect watch status [--json]    Show the resume commands and what the watcher last did
   arteffect watch                    Watch in this terminal instead of the viewer
 
+The comment agent (comments go to an agent of their own, in the desktop app's workbench):
+  arteffect comment-agent status     Who takes comments and which agent the comment agent runs
+  arteffect comment-agent on|off     On (default): comments that name no agent go to the comment agent while
+                                     the desktop app is open. Off: any running agent may take them, as before
+  arteffect comment-agent use <agent>
+                                     The agent it runs: claude-code (default) or codex
+  arteffect comment-agent [--folder <path> | --loose]
+                                     What a comment shell runs; the desktop app starts one per project
+
 Agent profiles (which account each agent uses per folder; also in the viewer's Settings > Agents):
   arteffect profiles [--json]        List the folder rules and live sessions, flagging any on the wrong profile
   arteffect profiles set <folder> --agent claude-code|codex --profile <dir>
@@ -319,6 +337,10 @@ const OPTIONS = {
   cursor: { type: 'boolean' },
   tailscale: { type: 'boolean' },
   allow: { type: 'string', multiple: true },
+  folder: { type: 'string' },
+  loose: { type: 'boolean' },
+  forwarded: { type: 'boolean' },
+  'state-file': { type: 'string' },
 } as const satisfies NonNullable<Parameters<typeof parseArgs>[0]>['options'];
 
 async function main(argv: string[]) {
@@ -361,6 +383,7 @@ async function main(argv: string[]) {
   }
 
   if (cmd === 'setup') return runSetup({ yes: !!values.yes, agent: str('agent'), remove: !!values.remove, json: !!values.json, home: str('home'), watch: !!values.watch });
+  if (cmd === 'comment-agent') return commentAgentCommand(rest, { folder: values.loose ? '' : resolve(str('folder') ?? repoPath), json: !!values.json });
   if (cmd === 'watch' && rest[0]) return watchCommand(rest[0], { agent: str('agent'), command: str('command'), json: !!values.json, exhibit: str('exhibit') });
   if (cmd === 'doctor') {
     if (!(await runDoctor({ fix: values.fix ? (rest[0] ?? true) : undefined, json: !!values.json }))) process.exitCode = 1;
@@ -378,6 +401,17 @@ async function main(argv: string[]) {
     return;
   }
   if (cmd === 'version' || cmd === '--version') return console.log(values.json ? JSON.stringify(buildInfo()) : SERVER_VERSION);
+  if (cmd === 'self') {
+    // This build as a package for another computer (remote exhibits, TTY7 D83-D86).
+    const { packSelf, selfWithNpm } = await import('./self-package.js');
+    if (rest[0] === 'pack') {
+      const packed = await packSelf(str('out'));
+      return console.log(values.json ? JSON.stringify(packed) : `${packed.file}\n  ${packed.size} bytes, sha256 ${packed.sha256}`);
+    }
+    const info = await selfWithNpm();
+    if (values.json) return console.log(JSON.stringify(info));
+    return console.log(`arteffect ${info.version}${info.commit ? ` (${info.commit.slice(0, 7)})` : ''}, forwarded viewer protocol ${info.forwarded}\n  ${info.checkout ? 'source build' : 'installed'} at ${info.root}\n  ${info.npm?.note ?? ''}`);
+  }
   if (cmd === 'conformance') {
     // Reads files and git only: no store is opened or created.
     const report = await checkConformance(rest[0] ?? '.');
@@ -473,11 +507,32 @@ async function main(argv: string[]) {
 
   const ws = await Workspace.open({ repoPath });
 
+  if (cmd === 'dev' && values.forwarded) {
+    // Remote exhibits (TTY7 D75, D76): the desktop app on another computer started this in a
+    // pane of the session server here and reaches it through an SSH port forward. One port,
+    // nothing of the person's setup touched (no status hooks, no tailnet); where it listens
+    // goes in --state-file, which the app reads.
+    const port = typeof values.port === 'string' ? Number(values.port) : 0;
+    const stateFile = typeof values['state-file'] === 'string' ? values['state-file'] : undefined;
+    const viewer = await startViewer(ws, { port, forwarded: true });
+    const build = buildInfo();
+    const state = { pid: process.pid, port: viewer.appPort, version: SERVER_VERSION, forwarded: FORWARDED_PROTOCOL, commit: build.commit, committedAt: build.committedAt, startedAt: new Date().toISOString() };
+    if (stateFile) await writeStateFile(stateFile, state);
+    console.log(`arteffect viewer running at ${viewer.url} (for a forwarded port; content at ${viewer.contentOrigin})`);
+    const stop = () => {
+      if (stateFile) removeStateFile(stateFile, process.pid);
+      process.exit(0);
+    };
+    for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) process.once(sig, stop);
+    return;
+  }
+
   if (cmd === 'dev') {
     const port = typeof values.port === 'string' ? Number(values.port) : 4400;
     // --tailscale: also reach it from the person's other devices, at this computer's tailnet name.
     // Settings > Sharing does the same while it runs, and remembers it for the next start.
     if (values.tailscale && !tailscaleBinary()) throw new Error('The Tailscale CLI was not found. Install Tailscale (https://tailscale.com/download), then try again.');
+    for (const id of await refreshStatusHooks().catch(() => [])) console.log(`Pointed ${id}'s status hooks at this app's session binary.`);
     const viewer = await startViewer(ws, { port, tailscale: { share: !!values.tailscale, allow: (values.allow as string[] | undefined) ?? [] } });
     console.log(`arteffect viewer running at ${viewer.url}`);
     console.log(`Exhibits are sandboxed on ${viewer.contentOrigin}. Press Ctrl+C to stop.`);
@@ -1001,6 +1056,21 @@ function asUsage<T>(fn: () => T): T {
   }
 }
 
+async function commentAgentCommand(rest: string[], f: { folder: string; json: boolean }) {
+  const [sub, arg] = rest;
+  if (!sub) return runCommentAgent({ folder: f.folder });
+  if (sub === 'on' || sub === 'off') setCommentSettings({ taker: sub === 'on' ? 'comment-agent' : 'any' });
+  else if (sub === 'use') {
+    const k = agentKey(arg);
+    if (!k) throw usage('Usage: arteffect comment-agent use claude-code|codex');
+    setCommentSettings({ agent: k });
+  } else if (sub !== 'status') throw usage('Usage: arteffect comment-agent [status|on|off|use <agent>] [--folder <path> | --loose]');
+  const c = commentSettings();
+  if (f.json) return console.log(JSON.stringify({ ...c, active: commentAgentOn(homeStorePath()) }, null, 2));
+  console.log(c.taker === 'comment-agent' ? `Comments go to the comment agent (${agentDisplayName(c.agent) || c.agent}), in a shell per project, while the desktop app is open.` : 'Any running agent may take comments.');
+  if (c.taker === 'comment-agent' && !commentAgentOn(homeStorePath())) console.log('The desktop app isn\'t open, so for now any running agent may take them.');
+}
+
 async function watchCommand(sub: string, f: { agent?: string; command?: string; json?: boolean; exhibit?: string }) {
   if (f.exhibit && (sub === 'enable' || sub === 'disable')) {
     setExhibitWatch(f.exhibit, sub === 'enable');
@@ -1077,7 +1147,7 @@ async function readStdin(): Promise<string> {
   return s;
 }
 
-const COMMANDS = ['new', 'setup', 'doctor', 'version', 'kinds', 'init', 'mcp', 'dev', 'ls', 'show', 'create', 'build', 'write', 'edit', 'set', 'export', 'check', 'log', 'diff', 'revert', 'move', 'history', 'migrate', 'feedback', 'comment', 'board', 'hooks', 'hook', 'watch', 'tail', 'perf'];
+const COMMANDS = ['new', 'setup', 'doctor', 'version', 'kinds', 'init', 'mcp', 'dev', 'ls', 'show', 'create', 'build', 'write', 'edit', 'set', 'export', 'check', 'log', 'diff', 'revert', 'move', 'history', 'migrate', 'feedback', 'comment', 'board', 'hooks', 'hook', 'watch', 'comment-agent', 'tail', 'perf', 'self'];
 
 function unknownCommand(cmd: string): ArteffectError {
   const near = closest(cmd, COMMANDS);

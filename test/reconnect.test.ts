@@ -9,7 +9,7 @@ import { addComment } from '../src/comments.js';
 import { claimFeedback, noteRepo } from '../src/delivery.js';
 import { readConfig, updateConfig } from '../src/config.js';
 import { announce, announceWaiter, liveWaiters, type Presence } from '../src/presence.js';
-import { claudeProjectDirs, claudeSessionsMentioning, freshPrompt, installedTerminals, isScratchFolder, reconnect, reconnectArgv, reconnectConfig, reconnectPrompt, setTerminal, shellLine, summarizeAgents, terminalArgv, terminalId } from '../src/reconnect.js';
+import { claudeProjectDirs, claudeSessionsMentioning, freshPrompt, installedTerminals, isScratchFolder, launchSpec, launchTitle, reconnect, reconnectArgv, reconnectSpec, specLine, reconnectConfig, reconnectPrompt, setTerminal, shellLine, summarizeAgents, terminalArgv, terminalId } from '../src/reconnect.js';
 import { isWatched, planWakes, readWatchConfig, setExhibitWatch, setWakeVisible, watchActive } from '../src/watch.js';
 import { startViewer } from '../src/viewer/server.js';
 import { tempHome } from './helpers.js';
@@ -101,6 +101,8 @@ describe('reconnect commands', () => {
     const fp = freshPrompt('page', 0, 'arteffect');
     expect(reconnectArgv({ agent: 'claude-code' }, fp, undefined, true)).toEqual(['claude', fp]);
     expect(reconnectArgv({ agent: 'codex' }, fp, undefined, true)).toEqual(['codex', fp]);
+    expect(reconnectArgv({ agent: 'opencode' }, fp, undefined, true)).toEqual(['opencode', '--prompt=' + fp]);
+    expect(reconnectArgv({ agent: 'opencode' }, '', undefined, true)).toEqual(['opencode']);
     expect(reconnectArgv({ agent: 'cursor', session: 'x' }, '')).toBeUndefined();
   });
 
@@ -121,13 +123,99 @@ describe('reconnect commands', () => {
       const seen: string[][] = [];
       const folder = realpathSync(tmpdir());
       const r = await reconnect({ agent: 'claude-code', session: 'abc', folder }, '', { platform: 'darwin', launcher: async (a) => (seen.push(a), { ok: true }) });
-      expect(r).toEqual({ ok: true, command: `cd ${folder} && claude --resume abc` });
+      expect(r).toEqual({ ok: true, command: `cd ${folder} && claude --resume abc`, spec: { cwd: folder, argv: ['claude', '--resume', 'abc'], title: 'Claude Code', agent: 'claude-code' } });
       expect(seen[0][0]).toBe('osascript');
       const r2 = await reconnect({ agent: 'claude-code', session: 'abc', folder }, '', { platform: 'win32' });
       expect(r2.ok).toBe(false);
       expect(r2.command).toContain('claude --resume abc');
     } finally {
       await home.cleanup();
+    }
+  });
+});
+
+describe('in the app (D38)', () => {
+  it('is a terminal choice, and a window opens it only when asked from the workbench', async () => {
+    const home = await tempHome();
+    try {
+      expect(terminalId('app')).toBe('app');
+      setTerminal('app');
+      expect(reconnectConfig().terminal).toBe('app');
+      // Anywhere but the workbench, the system default.
+      expect(terminalArgv('ls', 'darwin', 'app')).toEqual(terminalArgv('ls', 'darwin'));
+      const folder = realpathSync(tmpdir());
+      const seen: string[][] = [];
+      const launcher = async (a: string[]) => (seen.push(a), { ok: true });
+      const r = await reconnect({ agent: 'claude-code', session: 'abc', folder }, '', { platform: 'darwin', launcher, inApp: true });
+      expect(r).toMatchObject({ ok: true, inApp: true, command: `cd ${folder} && claude --resume abc` });
+      expect(seen).toEqual([]);
+      const r2 = await reconnect({ agent: 'claude-code', session: 'abc', folder }, '', { platform: 'darwin', launcher });
+      expect(r2.inApp).toBeUndefined();
+      expect(seen[0][0]).toBe('osascript');
+      // Another terminal picked: the workbench asking doesn't matter.
+      setTerminal('iterm');
+      seen.length = 0;
+      expect((await reconnect({ agent: 'claude-code', session: 'abc', folder }, '', { platform: 'darwin', launcher, inApp: true })).inApp).toBeUndefined();
+      expect(seen.length).toBe(1);
+      // Nothing picked (D39): the workbench opens it when it asks; anywhere else, a window.
+      setTerminal(undefined);
+      seen.length = 0;
+      expect((await reconnect({ agent: 'claude-code', session: 'abc', folder }, '', { platform: 'darwin', launcher, inApp: true })).inApp).toBe(true);
+      expect(seen).toEqual([]);
+      expect((await reconnect({ agent: 'claude-code', session: 'abc', folder }, '', { platform: 'darwin', launcher })).inApp).toBeUndefined();
+      expect(seen.length).toBe(1);
+      // The system default picked on purpose: always a window.
+      expect(terminalId('default')).toBe('default');
+      setTerminal('default');
+      expect(reconnectConfig().terminal).toBe('default');
+      seen.length = 0;
+      expect((await reconnect({ agent: 'claude-code', session: 'abc', folder }, '', { platform: 'darwin', launcher, inApp: true })).inApp).toBeUndefined();
+      expect(seen[0][0]).toBe('osascript');
+      expect(terminalArgv('ls', 'linux', 'default', '/bin/sh', { onPath: (b) => b === 'xdg-terminal-exec', env: {} } as never)).toEqual(terminalArgv('ls', 'linux', undefined, '/bin/sh', { onPath: (b) => b === 'xdg-terminal-exec', env: {} } as never));
+    } finally {
+      await home.cleanup();
+    }
+  });
+});
+
+describe('launch specs', () => {
+  it('builds argv, cwd and title from the resume command', () => {
+    const p = reconnectPrompt('page', 1, 'arteffect');
+    const spec = reconnectSpec({ agent: 'claude-code', session: 'abc', folder: '/work/proj' }, p, { exhibit: 'page' })!;
+    expect(spec).toEqual({ cwd: '/work/proj', argv: ['claude', '--resume', 'abc', p], title: 'Claude Code · page', exhibit: 'page', agent: 'claude-code' });
+    expect(spec.host).toBeUndefined();
+    expect(reconnectSpec({ agent: 'codex' }, freshPrompt('page', 0, 'arteffect'), { fresh: true, exhibit: 'page' })).toBeUndefined();
+    expect(reconnectSpec({ agent: 'claude-code', folder: '/w' }, '')).toBeUndefined();
+    const fresh = reconnectSpec({ agent: 'codex', folder: '/w' }, 'go', { fresh: true })!;
+    expect(fresh.argv).toEqual(['codex', 'go']);
+    expect(fresh.title).toBe('Codex');
+    expect(fresh.exhibit).toBeUndefined();
+  });
+
+  it('titles "<agent> · <exhibit>" only when both are known', () => {
+    expect(launchTitle('/w/proj', 'claude-code', 'page')).toBe('Claude Code · page');
+    expect(launchTitle('/w/proj', 'claude-code')).toBe('Claude Code');
+    expect(launchTitle('/w/proj', undefined, 'page')).toBe('page');
+    expect(launchTitle('/w/proj')).toBe('proj');
+    expect(launchSpec(['x'], '/w/proj', { agent: 'codex', exhibit: 'e1' }).title).toBe('Codex · e1');
+  });
+
+  it('derives the same shell line as before, and it round-trips awkward args through sh', async () => {
+    const argv = ['claude', '--resume', 'abc', "Run it's check", 'two  spaces', 'say "hi"', '$HOME and `pwd` and $(id)', 'back\\slash', '', 'tab\there', 'new\nline'];
+    const spec = launchSpec(argv, "/Users/me/My Project");
+    expect(specLine(spec)).toBe(shellLine(argv, "/Users/me/My Project"));
+    expect(specLine(launchSpec(['claude', '--resume', 'abc', "Run it's check"], '/Users/me/My Project'))).toBe(`cd '/Users/me/My Project' && claude --resume abc 'Run it'\\''s check'`);
+
+    const base = await mkdtemp(join(tmpdir(), 'ae-spec-'));
+    try {
+      const dir = join(base, "it's a $dir");
+      mkdirSync(dir);
+      const out = execFileSync('/bin/sh', ['-c', specLine(launchSpec(['sh', '-c', 'pwd; printf "%s\\0" "$@"', 'sh', ...argv], dir))], { encoding: 'utf8' });
+      const [cwd, ...rest] = out.split('\n');
+      expect(cwd).toBe(realpathSync(dir));
+      expect(rest.join('\n').split('\0').slice(0, -1)).toEqual(argv);
+    } finally {
+      await rm(base, { recursive: true, force: true });
     }
   });
 });
@@ -244,6 +332,8 @@ describe('viewer', () => {
       const rc = await (await post(`/api/exhibits/${id}/reconnect`, {})).json();
       expect(rc.ok).toBe(true);
       expect(rc.command).toMatch(/^cd .+ && CLAUDE_CONFIG_DIR=\S+ claude --resume sess-42 'A comment is waiting on arteffect exhibit /);
+      expect(rc.spec).toMatchObject({ argv: ['claude', '--resume', 'sess-42', expect.stringContaining('A comment is waiting')], title: `Claude Code · ${id}`, exhibit: id, agent: 'claude-code', env: { CLAUDE_CONFIG_DIR: expect.any(String) } });
+      expect(shellLine(rc.spec.argv, rc.spec.cwd, rc.spec.env)).toBe(rc.command);
 
       expect((await (await post(`/api/exhibits/${id}/watch`, { on: true })).json()).watching).toBe(true);
       const as = await (await post('/api/agent-settings', { wakeVisible: true })).json();
@@ -258,6 +348,16 @@ describe('viewer', () => {
       r = await (await fetch(`${viewer.url}/api/exhibits/${id}/agents`)).json();
       expect(r.agents).toEqual([expect.objectContaining({ name: 'Claude Code', state: 'listening' })]);
       expect(r.last).toBeUndefined();
+      expect(r.agents[0].place.pane).toBeUndefined();
+      // The workbench says this process runs in its pane 7 (D41): the session is shown there.
+      expect((await post('/api/workbench/panes', { panes: 'x' })).status).toBe(400);
+      expect((await post('/api/workbench/panes', { panes: [{ pane: 3, title: 'fish', pids: [] }, { pane: 7, title: 'claude', pids: [1, process.pid] }] })).status).toBe(200);
+      r = await (await fetch(`${viewer.url}/api/exhibits/${id}/agents`)).json();
+      expect(r.agents[0].place).toMatchObject({ pane: 7, paneTitle: 'claude' });
+      // The owner picker knows Claude Code runs in the app, where comments go first (D43).
+      expect(r.mentionable.find((m: { key: string }) => m.key === 'claude-code')).toMatchObject({ live: true, inApp: true });
+      expect(r.mentionable.find((m: { key: string }) => m.key === 'codex').inApp).toBeUndefined();
+      await post('/api/workbench/panes', { panes: [] });
       p.stop();
       stop();
       expect(liveWaiters(home.dir)).toEqual([]);
@@ -371,7 +471,11 @@ describe('terminal setting', () => {
     expect(pa.visible).toBe(true);
     expect(pa.argv.slice(0, 5)).toEqual(['open', '-na', 'Ghostty', '--args', '-e']);
     expect(pa.argv.at(-1)).toMatch(/^cd \/proj && claude --resume s-a 'New feedback on arteffect exhibit a/);
+    expect(pa.spec).toMatchObject({ cwd: '/proj', title: 'Claude Code · a', exhibit: 'a', agent: 'claude-code' });
+    expect(pa.spec!.argv.slice(0, 3)).toEqual(['claude', '--resume', 's-a']);
+    expect(pa.argv.at(-1)).toContain(shellLine(pa.spec!.argv, '/proj'));
     expect(pb.visible).toBeUndefined();
+    expect(pb.spec).toBeUndefined();
     expect(pb.argv[0]).toBe('opencode');
   });
 });

@@ -15,18 +15,19 @@ import { FORMAT_INFO, capabilitiesOf, isHtmlDeck, kindOf } from '../kinds.js';
 import { NotFoundError, VersionConflictError, type ElementAnchor, type ModelAnchor, type Vec3 } from '../store.js';
 import { livePresence, liveWaiters } from '../presence.js';
 import { buildInfo, fixIssue, healthCheck } from '../health.js';
+import { packSelf, selfWithNpm } from '../self-package.js';
 import { setExperiment, listExperiments } from '../experiments.js';
 import { agentModels, DEFAULTS_AGENTS, openCodeMajor, readAgentDefaults, setAgentDefaults } from '../agent-defaults.js';
-import { claudeSessionsMentioning, freshPrompt, isScratchFolder, installedTerminals, reconnect, RECONNECT_FRESH, reconnectConfig, reconnectPrompt, sessionResumable, setTerminal, shellLine, summarizeAgents, terminalId } from '../reconnect.js';
+import { claudeSessionsMentioning, freshPrompt, isScratchFolder, installedTerminals, reconnect, RECONNECT_FRESH, reconnectConfig, reconnectPrompt, sessionResumable, setTerminal, shellLine, specLine, launchSpec, summarizeAgents, terminalId, type LaunchSpec } from '../reconnect.js';
 import { expectedProfile, mismatchMode, PROFILE_ENV, profileChoices, profileEnv, profileLabel, profileMismatch, readProfileRules, setProfileRule, tildePath } from '../profiles.js';
 import { reachesAgent } from '../comments.js';
 import { isWatched, readWatchConfig, setExhibitWatch, setWakeVisible, startWatcher, watchStatus } from '../watch.js';
 import { isFresh, readActivity } from '../activity.js';
-import { deliveries, exhibitRepos, isHeld } from '../delivery.js';
-import { agentOfArgs, isStopped, mentionsIn, MENTIONABLE, OWNER_HISTORY, ownerOf, readOwners, placeOf, procTable, readStopped, resumeSession, setOwner, stopSession, focusSession } from '../routing.js';
+import { deliveries, exhibitRepos, isHeld, notedRepos } from '../delivery.js';
+import { agentOfArgs, forCommentAgent, isStopped, mentionsIn, MENTIONABLE, OWNER_HISTORY, ownerOf, readOwners, placeOf, procTable, readStopped, resumeSession, setOwner, stopSession, focusSession } from '../routing.js';
 import { agentDisplayName, agentKey } from '../agent-names.js';
-import { canonical, libraryRepos } from '../repos.js';
-import { gitIn } from '../git.js';
+import { canonical, libraryRepos, repoHasExhibits } from '../repos.js';
+import { findRepoRoot, gitIn } from '../git.js';
 import { appendPerf, cleanRecord, ContentTimings } from '../perf.js';
 import type { Store } from '../store.js';
 import { readSettings, updateSettings } from '../settings.js';
@@ -46,11 +47,16 @@ import { homedir } from 'node:os';
 import { exportCanvas, exportDeckPdf } from '../export.js';
 import { EventReader } from '../events.js';
 import { isRequestKey, newRequestKey, NEW_KINDS, readRequest, removeRequest, requestPrompt, requestStatuses, saveRequest, type NewKind } from '../requests.js';
-import { cliCommand } from '../hooks.js';
+import { cliArgv, cliCommand } from '../hooks.js';
+import { commentAgentOn, commentSettings, liveRunners, looseFolder, setCommentHost, setCommentSettings, type CommentRunner } from '../comment-agent.js';
+import { commentFolderFor, commentQueue } from '../comment-queue.js';
 import { KINDS } from '../kinds.js';
 import { listPlans, removeFrame, reshapeFrame, resumePlan, retryFrame, stopPlan } from '../plans.js';
 
 import { TailnetShare, tailnetAccess, type ShareDeps, type Tailnet } from '../tailscale.js';
+import { paneOf, publicPanes, readPanes, remoteReportFile, savePanes, type WorkbenchPane } from '../workbench.js';
+import { paneTouches } from '../pane-env.js';
+import { readRemoteRefs, RemoteViewers, splitPanes } from '../remote-viewer.js';
 
 const INSPECT_VERSION = createHash('sha256').update(INSPECT_JS).digest('hex').slice(0, 12);
 const INSPECT_TAG = `<script src="/__arteffect/inspect.js?v=${INSPECT_VERSION}"></script>`;
@@ -77,6 +83,23 @@ export interface ViewerOptions {
    * when `share` is true or the config says `tailscale.enabled`. See TailnetShare.
    */
   tailscale?: { share?: boolean; allow?: string[]; deps?: ShareDeps };
+  /**
+   * Answer on one port, for clients that reach this viewer through a port forward: the
+   * desktop app showing another machine's exhibits (remote exhibits, TTY7 D75). The app is
+   * at http://127.0.0.1:<p> and the sandboxed content at http://localhost:<p>, two origins
+   * on one port, where <p> is the port the request was sent to (its Host header): each
+   * client's forward may have its own local port, so nothing here is fixed to a number.
+   * Other host names are refused (DNS rebinding).
+   */
+  forwarded?: boolean;
+}
+
+/** In forwarded mode: the port a request was sent to, and whether it's for the content origin. */
+export function forwardedTarget(host: string | undefined): { port: number; content: boolean } | null {
+  const m = /^(127\.0\.0\.1|localhost):(\d{1,5})$/i.exec(host ?? '');
+  if (!m) return null;
+  const port = Number(m[2]);
+  return port > 0 && port < 65536 ? { port, content: m[1].toLowerCase() === 'localhost' } : null;
 }
 
 export interface Viewer {
@@ -148,7 +171,9 @@ export function contentSecurityPolicy(manifest: Manifest, origin?: string): stri
     `media-src ${src} data: blob:`,
     "form-action 'none'",
     "base-uri 'none'",
-    'frame-ancestors *',
+    // `*` matches only network schemes, and the desktop workbench (D27) frames the viewer from
+    // its own tauri:// page (Linux, macOS), which is an ancestor of every exhibit frame.
+    'frame-ancestors * tauri:',
   ].join('; ');
 }
 
@@ -777,6 +802,11 @@ export function asMe(threads: CommentThread[], self = selfNames(), name = userNa
   return threads.map((t) => ({ ...t, messages: t.messages.map((m) => ({ ...m, author: fix(m.author) })), ...(t.decision ? { decision: { ...t.decision, by: fix(t.decision.by) } } : {}) }));
 }
 
+/** What a failed request tells the page: an error's message, never its stack or whatever else was thrown. */
+function errorText(e: unknown): string {
+  return e instanceof Error ? e.message : 'Something went wrong';
+}
+
 function send(res: ServerResponse, status: number, body: string | Uint8Array, headers: Record<string, string> = {}) {
   res.writeHead(status, { 'cache-control': 'no-store', ...headers });
   res.end(body);
@@ -805,37 +835,63 @@ export async function liveData(store: Store, id: string, manifest: Manifest): Pr
 
 /** Where an agent is with a thread whose last word is the person's, as the comments panel shows it. */
 export type Progress =
-  | { state: 'waiting'; for?: string[] }
-  | { state: 'picked'; agent: string; at: string }
-  | { state: 'working'; agent: string; note?: string; at: string }
-  | { state: 'changed'; agent: string; at: string; version: string };
+  | { state: 'waiting'; for?: string[]; commentAgent?: CommentAgentWait }
+  | { state: 'picked'; agent: string; at: string; pane?: number }
+  | { state: 'working'; agent: string; note?: string; at: string; pane?: number }
+  | { state: 'changed'; agent: string; at: string; version: string; pane?: number };
+
+/**
+ * A comment waiting for the comment agent (comment-agent.ts): its shell is starting, the
+ * agent is on this exhibit (its shell named), or it's busy with another exhibit's comments.
+ */
+export type CommentAgentWait = { state: 'starting' } | { state: 'on'; pane?: number } | { state: 'queued'; after: string; pane?: number };
+
+/** For withProgress: which waiting comments go to the comment agent, and its shell for this exhibit's group. */
+export interface CommentAgentView {
+  forIt: (t: CommentThread, messageId: string) => boolean;
+  exhibit: string;
+  runner?: CommentRunner;
+}
+
+function commentAgentWait(v: CommentAgentView): CommentAgentWait {
+  const r = v.runner;
+  const pane = r?.pane !== undefined ? { pane: r.pane } : {};
+  if (!r) return { state: 'starting' };
+  if (r.exhibit === v.exhibit) return { state: 'on', ...pane };
+  if (r.exhibit && r.childPid) return { state: 'queued', after: r.exhibitName ?? r.exhibit, ...pane };
+  return { state: 'starting', ...pane };
+}
 
 /**
  * Adds `progress` to each open thread still waiting on an agent: not picked up yet,
  * handed to an agent (delivered.json), being worked on (a fresh activity.json heartbeat),
  * or changed by a new agent version since it was handed over.
  */
-export async function withProgress(home: string, threads: CommentThread[], history: HistoryEntry[]): Promise<(CommentThread & { progress?: Progress })[]> {
+export async function withProgress(home: string, threads: CommentThread[], history: HistoryEntry[], ca?: CommentAgentView): Promise<(CommentThread & { progress?: Progress })[]> {
   const [ledger, activity] = await Promise.all([deliveries(home), readActivity(home)]);
   const now = Date.now();
   return threads.map((t) => {
     const last = t.messages[t.messages.length - 1];
     if (t.status === 'resolved' || !last || last.author.kind === 'agent') return t;
     const act = activity[t.id];
-    if (isFresh(act, now)) return { ...t, progress: { state: 'working', agent: act.agent, ...(act.note ? { note: act.note } : {}), at: act.at } };
     const rec = ledger[last.id];
+    // The app's shell the agent works in, so the comment can show it (and the agent's question, if it asks one).
+    const pane = act?.pane ?? (isHeld(rec, now) ? rec.pane : undefined);
+    const inPane = pane !== undefined ? { pane } : {};
+    if (isFresh(act, now)) return { ...t, progress: { state: 'working', agent: act.agent, ...(act.note ? { note: act.note } : {}), at: act.at, ...inPane } };
     // A hand-over that ran out is waiting for the next agent again.
     if (!isHeld(rec, now)) {
       // Who it waits for, when the comment (or the one that started the thread) @mentions agents.
       const first = t.messages.find((m) => m.author.kind === 'person');
       const want = mentionsIn(last.body).length ? mentionsIn(last.body) : first ? mentionsIn(first.body) : [];
+      if (ca?.forIt(t, last.id)) return { ...t, progress: { state: 'waiting', commentAgent: commentAgentWait(ca) } };
       return { ...t, progress: want.length ? { state: 'waiting', for: want } : { state: 'waiting' } };
     }
     // Git dates have one-second precision, so allow a second of slack.
     const since = Date.parse(rec.at) - 1000;
     const edit = history.find((h) => h.agent && !h.agent.startsWith('person:') && Date.parse(h.date) >= since);
-    if (edit) return { ...t, progress: { state: 'changed', agent: edit.agent!, at: edit.date, version: edit.version } };
-    return { ...t, progress: { state: 'picked', agent: rec.to, at: rec.at } };
+    if (edit) return { ...t, progress: { state: 'changed', agent: edit.agent!, at: edit.date, version: edit.version, ...inPane } };
+    return { ...t, progress: { state: 'picked', agent: rec.to, at: rec.at, ...inPane } };
   });
 }
 
@@ -859,6 +915,32 @@ export { editTable, tableRows };
 export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}): Promise<Viewer> {
   const host = opts.host ?? '127.0.0.1';
   const clients = new Set<ServerResponse>();
+  /** Event streams from desktop workbenches (the sidebar, ?workbench=1), newest last: an
+   * in-app wake opens in the newest (D38). */
+  const workbenches: ServerResponse[] = [];
+  /** Whether this viewer starts comment shells (comment-agent.ts): a live one, like the watcher. */
+  const commentShells = (opts.watch ?? opts.live !== false) !== false;
+  /** The workbench's shells and the processes in each, from its sidebar (D41); none while no workbench is connected. */
+  let workbenchPanes: WorkbenchPane[] = [];
+  /** Remote exhibits (D75–D77): the hosts' forwarded viewers the workbench shows, followed from here. Not in a forwarded viewer itself. */
+  const remotes = opts.forwarded ? undefined : new RemoteViewers((ids) => {
+    for (const id of ids) pending.add(id);
+    schedule();
+  });
+  /** The workbench's shells and their agents' states as last sent out (the status bridge, D47). */
+  let panesSaid = JSON.stringify({ panes: [] });
+  const tellPanes = () => {
+    const said = JSON.stringify({ panes: publicPanes(workbenchPanes) });
+    if (said === panesSaid) return;
+    panesSaid = said;
+    for (const c of clients) c.write(`event: workbench\ndata: ${said}\n\n`);
+  };
+  const launchInApp = (spec: LaunchSpec, line: string, o?: { background?: boolean }): boolean => {
+    const w = workbenches.at(-1);
+    if (!w) return false;
+    w.write(`event: launch\ndata: ${JSON.stringify({ cwd: spec.cwd, command: line, title: spec.title, ...(o?.background ? { background: true } : {}) })}\n\n`);
+    return true;
+  };
   // Other viewer windows learn about a new or cleared request right away (they poll only while one is working).
   const requestsChanged = () => {
     for (const c of clients) c.write('event: requests\ndata: {}\n\n');
@@ -866,7 +948,12 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
   /** How long exhibit file requests take, for the load timings the page posts (see perf.ts). */
   const perf = new ContentTimings();
   /** Connected agents, as the viewer shows them. */
-  const agents = () => livePresence(workspace.home.root).map((a) => ({ agent: a.agent ?? 'agent', repo: a.repo ?? null, since: a.startedAt }));
+  // With the workbench shell each one runs in, if any (the tray opens it).
+  const agents = () =>
+    livePresence(workspace.home.root).map((a) => {
+      const pane = paneOf(workbenchPanes, [a.pid])?.pane;
+      return { agent: a.agent ?? 'agent', repo: a.repo ?? null, since: a.startedAt, ...(pane !== undefined ? { pane } : {}) };
+    });
 
   /** The terminal Reconnect opens and whether comment wakes open one too, for Settings. */
   const agentSettings = () => {
@@ -875,6 +962,8 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
       terminal: Array.isArray(t) ? 'custom' : (terminalId(t) ?? null),
       terminals: installedTerminals(),
       wakeVisible: !!readWatchConfig().visible,
+      // Who takes comments, and the agent the comment agent runs (comment-agent.ts).
+      comments: commentSettings(),
       // Model and effort per agent, for the agents that take them.
       defaults: Object.fromEntries(DEFAULTS_AGENTS.map((a) => [a, readAgentDefaults()[a] ?? {}])),
     };
@@ -896,6 +985,22 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
       experiments: listExperiments(c),
     };
   };
+
+  /** While comments go to the comment agent: which of this exhibit's do, and its group's comment shell. */
+  async function commentAgentView(id: string, storeKind: string): Promise<CommentAgentView | undefined> {
+    const home = workspace.home.root;
+    if (!commentAgentOn(home)) return undefined;
+    const [ledger, repos] = await Promise.all([deliveries(), exhibitRepos()]);
+    const owners = readOwners();
+    const commentAgent = commentSettings().agent;
+    const folder = commentFolderFor(workspace, id, storeKind, repos);
+    const ctx = { commentAgent, ownerOf: () => undefined, ownerPickedAt: (x: string) => owners[x]?.at, ledger };
+    return {
+      exhibit: id,
+      forIt: (t, mid) => forCommentAgent({ ...t, exhibit: { id, name: '', store: storeKind } }, mid, ctx),
+      runner: liveRunners(home).find((r) => r.folder === folder),
+    };
+  }
 
   /** Who is on one exhibit now, or who was last, plus its waiting comments and Watch state. */
   async function exhibitAgents(id: string) {
@@ -940,10 +1045,13 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
       const pid = a.pids?.[0];
       const place = pid ? placeOf(pid, table, a.folder) : {};
       const off = isStopped(stopped, { session: a.session }) || (a.pids ?? []).some((p) => isStopped(stopped, { pid: p }));
-      return { ...a, ...(off ? { stopped: true } : {}), ...wrongProfile(a), place: { terminal: place.terminal, tty: place.tty, pid: place.agentPid, canQuit: !!place.agent && !place.viaFolder && !place.shared, shared: !!place.shared } };
+      // In one of the workbench's own shells (D34): shown and ended there.
+      const pane = paneOf(workbenchPanes, [place.agentPid, ...(a.pids ?? [])]);
+      return { ...a, ...(off ? { stopped: true } : {}), ...wrongProfile(a), place: { terminal: place.terminal, tty: place.tty, pid: place.agentPid, canQuit: !!place.agent && !place.viaFolder && !place.shared, shared: !!place.shared, ...(pane ? { pane: pane.pane, paneTitle: pane.title } : {}) } };
     });
     const owner = ownerOf(id, readOwners()[id] ? [] : await store.history(id, OWNER_HISTORY));
     const live = new Set(agents.filter((a) => !a.stopped).map((a) => a.agent));
+    const inApp = new Set(agents.filter((a) => !a.stopped && a.place.pane !== undefined).map((a) => a.agent));
     // A new session starts on the profile the folder's rule names, else the one the last session used.
     const last = summary.last && { ...summary.last, ...wrongProfile(summary.last), ...freshProfile(summary.last) };
     return {
@@ -954,7 +1062,8 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
       waiting,
       watching: isWatched(readWatchConfig(), id),
       owner: owner ? { agent: owner.agent, name: agentDisplayName(owner.agent), picked: owner.picked } : null,
-      mentionable: MENTIONABLE.map((m) => ({ ...m, live: live.has(m.key) })),
+      // inApp: running in one of the workbench's shells, which comments go to first (D43).
+      mentionable: MENTIONABLE.map((m) => ({ ...m, live: live.has(m.key), ...(inApp.has(m.key) ? { inApp: true } : {}) })),
     };
   }
 
@@ -992,6 +1101,9 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
     const lib = await library();
     const fresh = reconnectConfig().fresh;
     const folders = [...lib.repos.map((r) => ({ path: r.path, name: r.name, display: r.display })), { path: '', name: 'Loose', display: '' }];
+    // Forwarded (D89): the repos of the app's shells here too, exhibits or not, so a repo@host's
+    // New exhibit can make the first one there.
+    if (opts.forwarded) for (const r of shellRepos) if (!folders.some((f) => f.path === r)) folders.splice(folders.length - 1, 0, { path: r, name: basename(r), display: tildePath(r) });
     const seen = new Set<string>();
     const agents = detectAgents()
       .filter((a) => a.installed && isConnected(a) && fresh[a.kind] && !seen.has(a.kind) && seen.add(a.kind))
@@ -1002,6 +1114,16 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
       }));
     const kinds = [...NEW_KINDS, ...((KINDS as readonly string[]).includes('deck') ? (['deck'] as const) : [])];
     return { kinds, folders, agents, requests: requestStatuses(workspace.home.root, lib.exhibits, livePresence(workspace.home.root)) };
+  }
+
+  /** The agents the workbench's + menu can start a session of: installed, with a start command, by name. */
+  function startableAgents() {
+    const fresh = reconnectConfig().fresh;
+    const seen = new Set<string>();
+    return detectAgents()
+      .filter((a) => a.installed && fresh[a.kind] && !seen.has(a.kind) && seen.add(a.kind))
+      .map((a) => ({ agent: a.kind, name: agentDisplayName(a.kind) }))
+      .sort((a, b) => a.name.localeCompare(b.name));
   }
 
   /** Settings > Agents > Profiles: the folder rules, and every profile folder per agent to pick from. */
@@ -1039,7 +1161,7 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
       await drainBody(req);
       const access = gate(req);
       if (!access.ok) return send(res, 403, access.reason);
-      const contentOrigin = access.remote ? tailnet()!.contentOrigin : localContentOrigin;
+      const contentOrigin = access.remote ? tailnet()!.contentOrigin : contentOriginFor(req);
       const url = new URL(req.url ?? '/', 'http://x');
       if (url.pathname.startsWith('/__arteffect/vendor/')) {
         const file = await vendorFile(url.pathname.slice('/__arteffect/vendor/'.length));
@@ -1146,6 +1268,7 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
       agents: detectAgents().map((a) => ({
         id: a.id, kind: a.kind, name: a.name, profile: a.profile ?? null,
         configDir: tildify(a.configDir), installed: a.installed, connected: isConnected(a), partial: (a.mcp || a.hooks) && !isConnected(a),
+        status: a.status ?? null,
       })),
     };
   }
@@ -1158,10 +1281,13 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
     const [exhibits, noted] = await Promise.all([workspace.list(), exhibitRepos()]);
     const stores = workspace.repoStores().filter((s) => s.repoRoot);
     const known = new Map(stores.map((s) => [canonical(s.repoRoot!), s.repoRoot!]));
+    // The app's shell whose agent last saved it or took its comments (D46): its row shows that agent's state.
+    const touched = paneTouches(workspace.home.root);
     const out = exhibits.map((a) => {
-      if (a.repo) return a;
+      const pane = touched[a.id] ? { pane: touched[a.id].pane } : {};
+      if (a.repo) return { ...a, ...pane };
       const made = (noted[a.id] ?? []).map(canonical).find((r) => known.has(r));
-      return made ? { ...a, madeIn: known.get(made) } : a;
+      return made ? { ...a, madeIn: known.get(made), ...pane } : { ...a, ...pane };
     });
     const repos = await Promise.all(
       stores.map(async (s) => ({
@@ -1177,8 +1303,19 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
 
   /** Finds repos with exhibits under the scan roots (and ones agents worked in) and adds them. */
   /** Also drops repos that are gone (deleted, or their folder was removed from the library). */
+  /**
+   * Forwarded (D77): the repos the other computer's shells here are in, from its pane report.
+   * Their exhibits show at once (an agent in that shell just made one), not at the next rescan.
+   */
+  let shellRepos: string[] = [];
+  const shellReposWithExhibits = () => shellRepos.filter((r) => repoHasExhibits(r));
+  async function addShellRepos() {
+    const added = await workspace.addRepos([...shellReposWithExhibits(), ...(await notedRepos()).filter((r) => repoHasExhibits(r))]);
+    for (const s of added) watchStore(s);
+    if (added.length) schedule();
+  }
   async function refreshRepos(): Promise<{ added: number; removed: number }> {
-    const found = (await libraryRepos(workspace.home.root)).map((r) => r.path);
+    const found = [...(await libraryRepos(workspace.home.root)).map((r) => r.path), ...shellReposWithExhibits()];
     const removed = workspace.dropRepos(found);
     for (const s of removed) unwatchStore(s);
     const added = await workspace.addRepos(found);
@@ -1190,12 +1327,24 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
   // ---- app origin ---------------------------------------------------------
   let localContentOrigin = '';
   let appOrigins: string[] = [];
+  /** The content origin a page loaded by this request should frame exhibits from. */
+  const contentOriginFor = (req: IncomingMessage): string => {
+    if (!opts.forwarded) return localContentOrigin;
+    const t = forwardedTarget(req.headers.host);
+    return t ? `http://localhost:${t.port}` : localContentOrigin;
+  };
+  /** Whether a browser's Origin may write: the app's own origin (in forwarded mode, the one the request was sent to). */
+  const appOriginOk = (req: IncomingMessage, origin: string): boolean => {
+    if (!opts.forwarded) return appOrigins.includes(origin);
+    const t = forwardedTarget(req.headers.host);
+    return !!t && !t.content && origin === `http://127.0.0.1:${t.port}`;
+  };
   const app = createServer(async (req, res) => {
     try {
       const access = gate(req);
       if (!access.ok) return send(res, 403, access.reason);
       // Pages opened over the tailnet frame exhibits from the tailnet content origin.
-      const contentOrigin = access.remote ? tailnet()!.contentOrigin : localContentOrigin;
+      const contentOrigin = access.remote ? tailnet()!.contentOrigin : contentOriginFor(req);
       const url = new URL(req.url ?? '/', 'http://x');
       const p = url.pathname;
       if (req.method === 'POST') return await handlePost(req, res, p);
@@ -1210,14 +1359,39 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
         res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive' });
         res.write(`event: hello\ndata: ${JSON.stringify({ boot: BOOT_ID })}\n\n`);
         res.write(`event: presence\ndata: ${JSON.stringify({ agents: agents() })}\n\n`);
+        if (workbenchPanes.length) res.write(`event: workbench\ndata: ${panesSaid}\n\n`);
         clients.add(res);
-        req.on('close', () => clients.delete(res));
+        if (url.searchParams.get('workbench') === '1') {
+          workbenches.push(res);
+          // A workbench can run comment shells: comments go to the comment agent (comment-agent.ts).
+          if (commentShells) setCommentHost(workspace.home.root, true);
+        }
+        req.on('close', () => {
+          clients.delete(res);
+          const i = workbenches.indexOf(res);
+          if (i >= 0) workbenches.splice(i, 1);
+          if (!workbenches.length && !opts.forwarded) {
+            savePanes((workbenchPanes = []));
+            tellPanes();
+            setCommentHost(workspace.home.root, false);
+          }
+        });
         return;
       }
       // The startup health check: only problems, each with a one-line fix. Empty when all is well.
       if (p === '/api/health') return json(res, 200, { issues: (await healthCheck()).filter((i) => i.level === 'problem') });
       if (p === '/api/presence') return json(res, 200, { agents: agents() });
+      // This build, for the desktop app to install it on an SSH host (D83-D86). Not over the tailnet.
+      if (p === '/api/self') return access.remote ? json(res, 403, { error: 'Forbidden' }) : json(res, 200, await selfWithNpm());
       if (p === '/api/new') return json(res, 200, await newExhibitState());
+      // New exhibit in a repo@host (D89): what that host's viewer offers (its agents and folders).
+      if (p === '/api/remote/new') {
+        const alias = url.searchParams.get('alias') ?? '';
+        if (!remotes || access.remote) return json(res, 403, { error: 'Forbidden' });
+        const r = await remotes.ask(alias, '/api/new');
+        return json(res, r.status, r.json);
+      }
+      if (p === '/api/workbench/agents') return json(res, 200, { agents: startableAgents() });
       if (p === '/api/watch') return json(res, 200, { enabled: !!readConfig().watch?.enabled, wakes: await watchStatus(workspace.home.root) });
       const ag = p.match(/^\/api\/exhibits\/([a-z0-9-]+)\/agents$/);
       if (ag) {
@@ -1237,7 +1411,7 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
       if (p === '/api/tailscale') return json(res, 200, { ...(share ? share.status() : { state: 'off', installed: false, wanted: false, unavailable: true }), remote: access.remote });
       const logo = p.match(/^\/__arteffect\/logos\/([a-z-]+)\.svg$/);
       if (logo && AGENT_LOGOS[logo[1]]) return send(res, 200, AGENT_LOGOS[logo[1]], { 'content-type': 'image/svg+xml', 'cache-control': 'max-age=86400' });
-      if (p === '/api/exhibits') return json(res, 200, { contentOrigin, me: userName(), repo: workspace.repo ? workspace.repoPath : null, ...(await library()) });
+      if (p === '/api/exhibits') return json(res, 200, { contentOrigin, me: userName(), repo: workspace.repo ? workspace.repoPath : null, ...(await library()), remote: access.remote ? [] : (remotes?.libraries() ?? []) });
       const src = p.match(/^\/api\/exhibits\/([a-z0-9-]+)\/source$/);
       if (src) {
         const snap = await workspace.storeFor(src[1]).read(src[1]);
@@ -1268,7 +1442,7 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
           canvas,
           // Changes when anything but canvas.json changes, so moving a board doesn't reload the others.
           boardsKey: canvas ? boardsKey(snap.files, snap.manifest.entry) : undefined,
-          comments: await withProgress(workspace.home.root, asMe(await store.comments(id)), history),
+          comments: await withProgress(workspace.home.root, asMe(await store.comments(id)), history, await commentAgentView(id, snap.store)),
           liveData: await liveData(store, id, snap.manifest),
           // Open plans of new artboards, plus ones stopped or closed in the last minute (for Undo and the toast).
           plans: canvas ? (await listPlans(workspace, id, { all: true })).filter((pl) => pl.status === 'open' || Date.now() - Date.parse(pl.updatedAt) < 60_000) : [],
@@ -1283,7 +1457,7 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
       }
       return send(res, 404, 'Not found');
     } catch (err) {
-      return json(res, err instanceof NotFoundError ? 404 : 500, { error: err instanceof Error ? err.message : String(err) });
+      return json(res, err instanceof NotFoundError ? 404 : 500, { error: errorText(err) });
     }
   });
 
@@ -1296,7 +1470,7 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
    */
   async function handlePost(req: IncomingMessage, res: ServerResponse, p: string) {
     const origin = req.headers.origin;
-    if (req.headers['x-arteffect'] !== '1' || !String(req.headers['content-type'] ?? '').startsWith('application/json') || (origin && !appOrigins.includes(origin) && origin !== tailnet()?.origin)) {
+    if (req.headers['x-arteffect'] !== '1' || !String(req.headers['content-type'] ?? '').startsWith('application/json') || (origin && !appOriginOk(req, origin) && origin !== tailnet()?.origin)) {
       return json(res, 403, { error: 'Forbidden' });
     }
     let body: any;
@@ -1305,6 +1479,51 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
       body = JSON.parse(await readBody(req, /^\/api\/exhibits\/[a-z0-9-]+\/comments$/.test(p) ? 8_000_000 : 1_000_000));
     } catch {
       return json(res, 400, { error: 'Invalid JSON' });
+    }
+    // Pack this build for an SSH host (D83-D86): only from this machine, never a forwarded viewer.
+    if (p === '/api/self/pack') {
+      const g = gate(req);
+      if (!g.ok || g.remote || opts.forwarded) return json(res, 403, { error: 'Forbidden' });
+      try {
+        return json(res, 200, await packSelf());
+      } catch (e) {
+        return json(res, 500, { error: errorText(e) });
+      }
+    }
+    // The workbench sidebar's shells and their processes (D41). Only from this machine.
+    if (p === '/api/workbench/panes') {
+      const g = gate(req);
+      if (!g.ok || g.remote) return json(res, 403, { error: 'Forbidden' });
+      // Shells on SSH hosts (M5) come with that host's process ids: they go to that host's
+      // viewer for its routing (D77), and count here without them.
+      const { local, byHost } = splitPanes(body);
+      const panes = readPanes(Array.isArray(body?.panes) ? { panes: local } : body);
+      if (!panes) return json(res, 400, { error: 'panes is required' });
+      workbenchPanes = panes;
+      if (opts.forwarded && Array.isArray(body.panes)) {
+        shellRepos = [...new Set((body.panes as { repo?: unknown }[]).map((x) => x?.repo).filter((r): r is string => typeof r === 'string' && r.startsWith('/')))];
+        void addShellRepos().catch(() => null);
+      }
+      // For comment routing in agents' own processes (D43). A forwarded viewer keeps the
+      // other computer's report in a file of its own (D77).
+      savePanes(panes, undefined, opts.forwarded ? remoteReportFile() : undefined);
+      if (remotes) {
+        if ('remotes' in body) remotes.set(readRemoteRefs(body.remotes));
+        remotes.setPanes(new Map([...byHost].map(([h, list]) => [h, readPanes({ panes: list }) ?? []])));
+      }
+      tellPanes();
+      return json(res, 200, { ok: true });
+    }
+    // The workbench's + menu: a new session of an agent in a folder (the home folder for none),
+    // with the profile a folder rule picks. The workbench opens the returned command in a shell.
+    if (p === '/api/workbench/agent') {
+      const g = gate(req);
+      if (!g.ok || g.remote) return json(res, 403, { error: 'Forbidden' });
+      const pick = startableAgents().find((a) => a.agent === body.agent);
+      if (!pick) return json(res, 409, { error: 'That agent can’t be started from here' });
+      const folder = typeof body.folder === 'string' && body.folder ? body.folder : homedir();
+      const out = await reconnect({ agent: pick.agent, folder, profile: expectedProfile(pick.agent, folder) }, '', { fresh: true, inApp: true });
+      return json(res, out.ok ? 200 : 400, out);
     }
     // Load timings for a Board, kept on this machine only (`arteffect perf dump`).
     if (p === '/api/perf') {
@@ -1317,24 +1536,41 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
     }
     const person = { kind: 'person' as const, name: typeof body.name === 'string' && body.name.trim() ? body.name.trim().slice(0, 100) : userName() };
 
+    // New exhibit in a repo@host (D89): the host's viewer starts the request and answers with the
+    // command, which the workbench runs in a new shell on that host.
+    if (p === '/api/remote/new') {
+      const g = gate(req);
+      if (!remotes || !g.ok || g.remote) return json(res, 403, { error: 'Forbidden' });
+      const alias = typeof body.alias === 'string' ? body.alias : '';
+      const r = await remotes.ask(alias, '/api/new', { prompt: body.prompt, kind: body.kind, folder: body.folder, agent: body.agent, inApp: true });
+      return json(res, r.status, { ...r.json, host: alias });
+    }
     // "What do you want to create?": start the picked agent in the picked folder with the prompt.
     if (p === '/api/new') {
       const prompt = typeof body.prompt === 'string' ? body.prompt.trim().slice(0, 4000) : '';
       if (!prompt) return json(res, 400, { error: 'Say what you want made' });
       const st = await newExhibitState();
-      const place = st.folders.find((f) => f.path === (typeof body.folder === 'string' ? body.folder : ''));
+      let place = st.folders.find((f) => f.path === (typeof body.folder === 'string' ? body.folder : ''));
+      // Forwarded (D93): the app shows this repo as repo@host, so it is one over here; take any
+      // folder that is a git repo's top level on this machine, and keep it in the library.
+      if (!place && opts.forwarded && typeof body.folder === 'string' && body.folder.startsWith('/') && (await findRepoRoot(body.folder).catch(() => undefined)) === body.folder) {
+        place = { path: body.folder, name: basename(body.folder), display: tildePath(body.folder) };
+        if (!shellRepos.includes(body.folder)) shellRepos = [...shellRepos, body.folder];
+      }
       if (!place) return json(res, 400, { error: 'That folder isn’t in your library' });
       const pick = st.agents.find((a) => a.agent === body.agent);
       if (!pick) return json(res, 409, { error: 'That agent can’t be started from here. Connect it in Settings › Agents' });
       const kind = typeof body.kind === 'string' && (st.kinds as string[]).includes(body.kind) ? (body.kind as NewKind) : undefined;
       const folder = place.path || homedir();
       const r = { key: newRequestKey(), prompt, ...(kind ? { kind } : {}), folder, store: place.path ? ('repo' as const) : ('home' as const), agent: pick.agent, startedAt: new Date().toISOString() };
-      const out = await reconnect({ agent: pick.agent, folder, profile: expectedProfile(pick.agent, folder) }, requestPrompt(r, cliCommand()), { fresh: true });
+      // A forwarded viewer serves the app on another computer: it never opens a terminal window
+      // over here, the app runs the command in a shell of its own (D89).
+      const out = await reconnect({ agent: pick.agent, folder, profile: expectedProfile(pick.agent, folder) }, requestPrompt(r, cliCommand()), { fresh: true, inApp: body.inApp === true || !!opts.forwarded, appOnly: !!opts.forwarded });
       if (!out.ok) return json(res, out.command ? 200 : 400, { ...out, request: null });
       saveRequest(workspace.home.root, r);
       requestsChanged();
       schedule();
-      return json(res, 200, { ok: true, key: r.key, requests: (await newExhibitState()).requests });
+      return json(res, 200, { ...out, ok: true, key: r.key, requests: (await newExhibitState()).requests });
     }
     const nr = p.match(/^\/api\/new\/(r_[0-9a-f]{12})\/(seen|dismiss)$/);
     if (nr) {
@@ -1367,6 +1603,15 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
         setTerminal(body.terminal ?? undefined);
       }
       if (typeof body.wakeVisible === 'boolean') setWakeVisible(body.wakeVisible);
+      const c = body.comments;
+      if (c && typeof c === 'object') {
+        const { taker, agent } = c as Record<string, unknown>;
+        try {
+          setCommentSettings({ ...(taker === 'any' || taker === 'comment-agent' ? { taker } : {}), ...(typeof agent === 'string' ? { agent } : {}) });
+        } catch (e) {
+          return json(res, 400, { error: (e as Error).message });
+        }
+      }
       const d = body.defaults;
       if (d && typeof d === 'object') {
         const { agent, model, effort } = d as Record<string, unknown>;
@@ -1385,19 +1630,21 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
       // Recomputed here, never taken from the request: the page only says which exhibit.
       const { last, waiting } = await exhibitAgents(rc[1]);
       const fresh = body.fresh === true;
+      // From the desktop app's workbench, which can open the session in a pane (D38).
+      const inApp = body.inApp === true;
       if (fresh && typeof body.agent === 'string' && !last) {
         // Nobody has been here: start the agent the person picked, in the exhibit's folder.
         const ex = await exhibitAgents(rc[1]);
         const pick = ex.start?.agents.find((a) => a.agent === body.agent);
         if (!pick || !ex.start?.folder) return json(res, 409, { error: 'Can’t start that agent here' });
         const folder = expandHome(ex.start.folder);
-        const r = await reconnect({ agent: pick.agent, folder, profile: expectedProfile(pick.agent, folder) }, freshPrompt(rc[1], waiting), { fresh: true });
+        const r = await reconnect({ agent: pick.agent, folder, profile: expectedProfile(pick.agent, folder) }, freshPrompt(rc[1], waiting), { fresh: true, exhibit: rc[1], inApp });
         return json(res, r.ok ? 200 : r.command ? 200 : 400, r);
       }
       if (!last || !(fresh ? last.canStartFresh : last.canReconnect)) return json(res, 409, { error: fresh ? 'No agent to start on this exhibit' : 'No session to reconnect on this exhibit' });
       const r = fresh
-        ? await reconnect({ agent: last.agent, folder: last.folder, profile: last.freshProfile ?? last.profile }, freshPrompt(rc[1], waiting), { fresh: true })
-        : await reconnect(last, reconnectPrompt(rc[1], waiting));
+        ? await reconnect({ agent: last.agent, folder: last.folder, profile: last.freshProfile ?? last.profile }, freshPrompt(rc[1], waiting), { fresh: true, exhibit: rc[1], inApp })
+        : await reconnect(last, reconnectPrompt(rc[1], waiting), { exhibit: rc[1], inApp });
       return json(res, r.ok ? 200 : r.command ? 200 : 400, r);
     }
     const own = p.match(/^\/api\/exhibits\/([a-z0-9-]+)\/owner$/);
@@ -1437,7 +1684,7 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
         try {
           process.kill(a.place.pid, 'SIGTERM');
         } catch (err) {
-          return json(res, 409, { error: `Couldn’t end it: ${err instanceof Error ? err.message : String(err)}` });
+          return json(res, 409, { error: `Couldn’t end it: ${errorText(err)}` });
         }
       }
       return json(res, 200, await exhibitAgents(ses[1]));
@@ -1489,12 +1736,25 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
     }
     const mv = p.match(/^\/api\/exhibits\/([a-z0-9-]+)\/move$/);
     if (mv) {
-      if (typeof body.repo !== 'string') return json(res, 400, { error: 'repo is required' });
+      // Into a repo in the library ({ repo }), or out to the home store, Loose ({ to: 'home' }).
+      const home = body.to === 'home';
+      if (!home && typeof body.repo !== 'string') return json(res, 400, { error: 'repo is required' });
       try {
-        const snap = await workspace.move(mv[1], 'repo', { agent: `person:${person.name}`, task: 'Moved in the arteffect viewer' }, body.repo);
+        const by = { agent: `person:${person.name}`, task: 'Moved in the arteffect viewer' };
+        const snap = home ? await workspace.move(mv[1], 'home', by) : await workspace.move(mv[1], 'repo', by, body.repo as string);
         return json(res, 200, { version: snap.version, store: snap.store });
       } catch (err) {
-        return json(res, err instanceof NotFoundError ? 404 : 400, { error: err instanceof Error ? err.message : String(err) });
+        return json(res, err instanceof NotFoundError ? 404 : 400, { error: errorText(err) });
+      }
+    }
+
+    const del = p.match(/^\/api\/exhibits\/([a-z0-9-]+)\/delete$/);
+    if (del) {
+      try {
+        await workspace.remove(del[1], { agent: `person:${person.name}`, task: 'Deleted in the arteffect viewer' });
+        return json(res, 200, { ok: true });
+      } catch (err) {
+        return json(res, err instanceof NotFoundError ? 404 : 400, { error: errorText(err) });
       }
     }
 
@@ -1506,7 +1766,7 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
         const r = await connectAgent(a, { remove: body.connect === false });
         return json(res, 200, { result: r, state: setupState() });
       } catch (err) {
-        return json(res, 400, { error: err instanceof Error ? err.message : String(err) });
+        return json(res, 400, { error: errorText(err) });
       }
     }
     if (p === '/api/setup/root') {
@@ -1519,7 +1779,7 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
         const picked = await pickFolder(String(body.prompt ?? 'Choose a folder'), typeof body.start === 'string' ? expandHome(body.start) : undefined);
         return json(res, 200, { path: picked ? tildify(picked) : null });
       } catch (err) {
-        return json(res, 501, { error: err instanceof Error ? err.message : String(err) });
+        return json(res, 501, { error: errorText(err) });
       }
     }
     // Settings > Exhibits, after setup: the library's code folders, and the home folder.
@@ -1864,6 +2124,8 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
   if (live) await refreshRepos().catch(() => null);
   // Repos gain exhibits (and new repos appear) while the viewer runs.
   const rescan = live ? setInterval(() => void refreshRepos().catch(() => null), 5 * 60_000) : undefined;
+  // Forwarded: repos an agent here just made a first exhibit in (noted) or the other computer's shells are in.
+  const quickRepos = live && opts.forwarded ? setInterval(() => void addShellRepos().catch(() => null), 5000) : undefined;
   // Hand-overs and "working" heartbeats live outside the exhibits; a change refreshes the open one.
   const signals = live ? ['delivered.json', 'activity.json'].map((f) => join(workspace.home.root, f)) : [];
   for (const f of signals) {
@@ -1873,7 +2135,41 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
   }
   // Resumes stopped agent sessions when someone comments, if the person turned it on
   // (it checks the config on every tick, so enabling it later needs no restart).
-  const watcher = (opts.watch ?? opts.live !== false) === false ? undefined : startWatcher(workspace);
+  const watcher = (opts.watch ?? opts.live !== false) === false ? undefined : startWatcher(workspace, { launch: launchInApp });
+  // The comment agent (comment-agent.ts): while a workbench is open, a comment that goes to it
+  // starts its project's comment shell (in the sidebar, not on screen), unless one runs.
+  const shellStarted = new Map<string, number>();
+  const startCommentShells = async () => {
+    const home = workspace.home.root;
+    if (!workbenches.length || !commentAgentOn(home)) return;
+    const queue = await commentQueue(workspace);
+    if (!queue.length) return;
+    const running = new Set(liveRunners(home).map((r) => r.folder));
+    const now = Date.now();
+    for (const folder of new Set(queue.map((w) => w.folder))) {
+      // One start a minute per group, in case its shell fails to come up.
+      if (running.has(folder) || now - (shellStarted.get(folder) ?? 0) < 60_000) continue;
+      if (folder && !existsSync(folder)) continue;
+      const spec = launchSpec([...cliArgv(), 'comment-agent', ...(folder ? ['--folder', folder] : ['--loose'])], folder || looseFolder());
+      spec.title = `Comments · ${folder ? basename(folder) : 'Loose'}`;
+      if (launchInApp(spec, specLine(spec), { background: true })) shellStarted.set(folder, now);
+    }
+  };
+  let shellsBusy = false;
+  // A comment shell starting or switching exhibits changes what waiting comments say.
+  let runnersSaid = '';
+  const commentPoll = commentShells
+    ? setInterval(() => {
+        const said = JSON.stringify(liveRunners(workspace.home.root).map((r) => [r.folder, r.pane, r.exhibit, r.childPid]));
+        if (said !== runnersSaid) {
+          runnersSaid = said;
+          schedule();
+        }
+        if (shellsBusy) return;
+        shellsBusy = true;
+        startCommentShells().catch(() => {}).finally(() => (shellsBusy = false));
+      }, 3000)
+    : undefined;
   // Agents come and go without touching any exhibit, so presence is polled.
   // Idle sessions listening for comments count too: they change who the header shows.
   const listening = () => liveWaiters(workspace.home.root).map((w) => [w.agent, w.repo, w.session]);
@@ -1894,11 +2190,22 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
       server.once('error', reject);
       server.listen(port, host, () => resolve((server.address() as AddressInfo).port));
     });
-  const appPort = await listen(app, opts.port ?? 4400);
-  const contentPort = await listen(content, opts.contentPort ?? (opts.port === 0 ? 0 : appPort + 1));
-  localContentOrigin = `http://${host}:${contentPort}`;
+  // Forwarded (remote exhibits, D75): one port, the app and the content told apart by Host.
+  const front = opts.forwarded
+    ? createServer((req, res) => {
+        const t = forwardedTarget(req.headers.host);
+        if (!t) {
+          req.resume();
+          return send(res, 421, 'This viewer answers only at 127.0.0.1 and localhost.');
+        }
+        (t.content ? content : app).emit('request', req, res);
+      })
+    : undefined;
+  const appPort = await listen(front ?? app, opts.port ?? 4400);
+  const contentPort = front ? appPort : await listen(content, opts.contentPort ?? (opts.port === 0 ? 0 : appPort + 1));
+  localContentOrigin = front ? `http://localhost:${appPort}` : `http://${host}:${contentPort}`;
   appOrigins = [`http://${host}:${appPort}`, `http://localhost:${appPort}`, `http://127.0.0.1:${appPort}`];
-  if (opts.tailscale ?? opts.live !== false) {
+  if (!opts.forwarded && (opts.tailscale ?? opts.live !== false)) {
     const t = opts.tailscale ?? {};
     share = new TailnetShare({ app: appPort, content: contentPort }, () => [...(t.allow ?? []), ...(readConfig().tailscale?.allow ?? [])], t.deps);
     if (t.share || readConfig().tailscale?.enabled) await share.set(true);
@@ -1914,13 +2221,18 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
       await share?.set(false);
       clearInterval(heartbeat);
       clearInterval(presencePoll);
+      if (commentPoll) clearInterval(commentPoll);
+      remotes?.close();
+      if (opts.forwarded) savePanes([], undefined, remoteReportFile());
+      setCommentHost(workspace.home.root, false);
       watcher?.stop();
       clearInterval(rescan);
+      clearInterval(quickRepos);
       clearTimeout(timer);
       for (const w of watchers) w.close();
       for (const f of [...refs, ...signals]) unwatchFile(f);
       for (const c of clients) c.end();
-      await Promise.all([app, content].map((s) => new Promise((r) => s.close(r))));
+      await Promise.all((front ? [front] : [app, content]).map((s) => new Promise((r) => s.close(r))));
     },
   };
 }

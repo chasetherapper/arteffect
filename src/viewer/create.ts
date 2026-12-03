@@ -29,8 +29,11 @@ export const NEW_CSS = /* css */ `
   @keyframes nx-fade { from { opacity: 0; } }
   .nx-dlg { width: min(600px, 100%); padding: 6px 18px 14px; border-radius: 16px; background: var(--panel); color: var(--fg); box-shadow: var(--pop); animation: nx-pop 220ms var(--move); }
   @keyframes nx-pop { from { opacity: 0; transform: translateY(6px) scale(.985); } }
-  .nx-dh { display: flex; align-items: center; gap: 12px; height: 50px; }
-  .nx-dh b { flex: 1; font-size: 15px; font-weight: 600; letter-spacing: -0.01em; }
+  .nx-dh { display: flex; align-items: center; gap: 12px; min-height: 50px; padding: 8px 0; box-sizing: border-box; }
+  .nx-dh b { flex: 1; min-width: 0; font-size: 15px; font-weight: 600; line-height: 1.3; letter-spacing: -0.01em; }
+  .nx-dh .nx-x { flex: none; }
+  /* In the workbench's sidebar (about 250px): less margin, so the composer fits. */
+  @media (max-width: 420px) { .nx-bg { padding: 10px 8px 8px; } .nx-dlg { padding: 2px 12px 12px; } }
   .nx-x { all: unset; box-sizing: border-box; width: 30px; height: 30px; border-radius: 8px; color: var(--muted); display: inline-flex; align-items: center; justify-content: center; }
   .nx-x:hover { background: var(--row-hover); color: var(--fg); }
   .nx-x:focus-visible { box-shadow: 0 0 0 1.5px var(--accent); }
@@ -49,8 +52,10 @@ export const NEW_CSS = /* css */ `
   .nx-go { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; border-radius: 8px; background: var(--ink); color: var(--on-ink); transition: opacity 160ms var(--fade); }
   .nx-go:disabled { opacity: .28; }
   .nx-go:focus-visible { box-shadow: 0 0 0 2px var(--panel), 0 0 0 3.5px var(--accent); }
-  .nx-opts { display: flex; align-items: center; gap: 2px; margin: 8px 0 0 4px; }
-  .nx-ddw { position: relative; display: inline-flex; }
+  .nx-opts { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; margin: 8px 0 0 4px; min-width: 0; }
+  .nx-ddw { position: relative; display: inline-flex; min-width: 0; max-width: 100%; }
+  .nx-ddw > .nx-pill { max-width: 100%; }
+  .nx-pill > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .nx-pill { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 6px; border-radius: 8px; color: var(--muted); font-size: 12.5px; font-weight: 500; white-space: nowrap; transition: background-color 120ms var(--fade), color 120ms var(--fade); }
   .nx-pill > svg:last-child { opacity: 0; margin-left: -2px; color: var(--faint); transition: opacity 120ms var(--fade); }
   .nx-pill:hover, .nx-pill[aria-expanded="true"], .nx-pill:focus-visible { background: var(--tint); color: var(--fg); }
@@ -58,7 +63,7 @@ export const NEW_CSS = /* css */ `
   .nx-pill .nx-lg, .nx-dd .nx-lg { width: 14px; height: 14px; display: inline-flex; }
   .nx-pill .nx-lg img, .nx-dd .nx-lg img, .nx-pill .nx-lg svg { width: 14px; height: 14px; }
   .nx-pill .ti svg { width: 14px; height: 14px; }
-  .nx-dd { position: absolute; z-index: 5; left: 0; top: calc(100% + 6px); min-width: 200px; max-width: 300px; padding: 5px; border-radius: 12px; background: var(--panel); box-shadow: var(--pop); animation: nx-pop 160ms var(--move); }
+  .nx-dd { position: absolute; z-index: 5; left: 0; top: calc(100% + 6px); min-width: min(200px, calc(100vw - 24px)); max-width: min(300px, calc(100vw - 24px)); box-sizing: border-box; padding: 5px; border-radius: 12px; background: var(--panel); box-shadow: var(--pop); animation: nx-pop 160ms var(--move); }
   .nx-dd button { all: unset; box-sizing: border-box; width: 100%; display: flex; align-items: center; gap: 10px; min-height: 34px; padding: 6px 10px; border-radius: 8px; color: var(--fg); font-size: 13.5px; }
   .nx-dd button:hover, .nx-dd button.on { background: var(--row-hover); }
   .nx-dd button > svg, .nx-dd button .ti { color: var(--soft); display: inline-flex; }
@@ -128,7 +133,9 @@ export const NEW_CSS = /* css */ `
 
 export const NEW_JS = String.raw`
 // ---- new exhibits: "What do you want to create?" (src/viewer/create.ts) ------------------------
-const NX = { opts: null, reqs: [], sig: '', timer: null, revealed: new Set(), shown: {}, draft: null };
+const NX = { opts: null, reqs: [], sig: '', timer: null, revealed: new Set(), shown: {}, draft: null, remote: null };
+/** The composer's options: this computer's, or, for a repo@host's New exhibit (D89), that host's. */
+const nxO = () => (NX.remote ? NX.remote.opts : NX.opts);
 const NX_SV = (d, n) => '<svg width="' + (n || 16) + '" height="' + (n || 16) + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + '</svg>';
 const NX_I = {
   compose: NX_SV('<path d="M12 20h8"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>'),
@@ -150,9 +157,9 @@ const NX_KINDS = {
   '3d': { name: '3D', type: 'cad', verbs: ['Taking measurements', 'Modeling'] },
 };
 const nxKindIcon = (k) => k === 'deck' ? NX_I.deck : (TYPE_ICON[(NX_KINDS[k] || NX_KINDS.page).type] || '');
-const nxKinds = () => ((NX.opts && NX.opts.kinds) || ['page', 'board', 'picture', '3d']).filter((k) => NX_KINDS[k]);
+const nxKinds = () => ((nxO() && nxO().kinds) || ['page', 'board', 'picture', '3d']).filter((k) => NX_KINDS[k]);
 const nxLogo = (key) => key && LOGO(key) ? '<img src="' + LOGO(key) + '" alt="">' : I.spark;
-const nxAgentName = (key) => { const a = NX.opts && NX.opts.agents.find((x) => x.agent === key); return a ? a.name : agentLabel(key); };
+const nxAgentName = (key) => { const a = nxO() && (nxO().agents || []).find((x) => x.agent === key); return a ? a.name : agentLabel(key); };
 
 /** The kind the prompt sounds like, shown as "Auto · Board" before the agent has picked. Only a hint: the agent chooses. */
 function nxGuess(p) {
@@ -289,7 +296,7 @@ function nxDefaultFolder() {
   return state.repos.length ? state.repos[0].path : '';
 }
 function nxNewDraft(prompt) {
-  const agents = (NX.opts && NX.opts.agents) || [];
+  const agents = (nxO() && nxO().agents) || [];
   const agent = agents.some((a) => a.agent === prefs.nxAgent) ? prefs.nxAgent : agents[0] ? agents[0].agent : null;
   return { prompt: prompt || '', kind: null, folder: nxDefaultFolder(), agent, dd: null, at: null, busy: false, err: '' };
 }
@@ -297,9 +304,9 @@ const nxKind = (d) => d.kind || nxMentioned(d.prompt);
 function nxOptsHtml(d) {
   const k = nxKind(d);
   const kindLabel = k ? NX_KINDS[k].name : d.prompt.trim() ? 'Auto · ' + NX_KINDS[nxGuess(d.prompt)].name : 'Exhibit';
-  const folders = (NX.opts && NX.opts.folders) || [{ path: '', name: 'Loose' }];
+  const folders = (nxO() && nxO().folders) || [{ path: '', name: 'Loose' }];
   const f = folders.find((x) => x.path === d.folder) || folders[0];
-  const agents = (NX.opts && NX.opts.agents) || [];
+  const agents = (nxO() && nxO().agents) || [];
   const ag = agents.find((a) => a.agent === d.agent);
   const ck = (on) => on ? '<span class="ck">' + NX_I.check + '</span>' : '';
   const pill = (key, icon, label, tip) => '<button type="button" class="nx-pill" data-nx-dd="' + key + '" aria-haspopup="menu" aria-expanded="' + (d.dd === key) + '" title="' + tip + '">' + icon + '<span>' + esc(label) + '</span>' + NX_I.chev + '</button>';
@@ -309,7 +316,8 @@ function nxOptsHtml(d) {
   const agentDd = d.dd === 'agent' ? '<div class="nx-dd" role="menu">' + agents.map((a) => '<button type="button" role="menuitemradio" aria-checked="' + (a.agent === d.agent) + '" data-nx-agent="' + esc(a.agent) + '"><span class="nx-lg">' + nxLogo(a.agent) + '</span><span class="tx"><span>' + esc(a.name) + '</span><span class="s">' + esc(prof(a)) + '</span></span>' + ck(a.agent === d.agent) + '</button>').join('') + '</div>' : '';
   return '<div class="nx-opts">' +
     '<span class="nx-ddw">' + pill('kind', k ? '<span class="ti">' + nxKindIcon(k) + '</span>' : NX_I.wand, kindLabel, 'What kind of exhibit. Type @ in the prompt to call one out') + kindDd + '</span>' +
-    '<span class="nx-ddw">' + pill('folder', f.path ? NX_I.folder : NX_I.home, f.name, 'Where it’s saved') + folderDd + '</span>' +
+    (NX.remote ? '<span class="nx-ddw"><span class="nx-pill" title="Saved in ' + esc((f.display || f.path).replace(/\/+$/, '') + '/exhibits') + ' on ' + esc(NX.remote.alias) + '">' + NX_I.folder + '<span>' + esc(f.name + '@' + NX.remote.alias) + '</span></span></span>' :
+    '<span class="nx-ddw">' + pill('folder', f.path ? NX_I.folder : NX_I.home, f.name, 'Where it’s saved') + folderDd + '</span>') +
     (ag ? '<span class="nx-ddw">' + pill('agent', '<span class="nx-lg">' + nxLogo(ag.agent) + '</span>', ag.name, 'Which agent makes it') + agentDd + '</span>' : '') +
     '</div>';
 }
@@ -323,13 +331,13 @@ function nxAtMenu(d) {
 }
 /** The composer, in the dialog or as the empty state. */
 function nxComposerHtml(d, rows, ph) {
-  const agents = (NX.opts && NX.opts.agents) || [];
+  const agents = (nxO() && nxO().agents) || [];
   const can = d.prompt.trim() && d.agent && !d.busy;
   return '<div class="nx-comp"><div class="nx-ta"><div class="nx-hl" aria-hidden="true">' + nxHl(d.prompt) + '</div>' +
     '<textarea id="nxq" rows="' + rows + '" placeholder="' + esc(ph) + '" aria-label="What do you want to create?" spellcheck="true">' + esc(d.prompt) + '</textarea></div>' + nxAtMenu(d) +
     '<div class="nx-send"><button type="button" class="nx-go" data-nx-go' + (can ? '' : ' disabled') + ' title="Create   ↩" aria-label="Create">' + NX_I.up + '</button></div></div>' +
     nxOptsHtml(d) +
-    (!agents.length && NX.opts ? '<p class="nx-err">No agent can be started from here yet. Connect one in Settings › Agents.</p>' : d.err ? '<p class="nx-err">' + esc(d.err) + '</p>' : '');
+    (!agents.length && nxO() ? '<p class="nx-err">' + (NX.remote ? 'No agent can be started on ' + esc(NX.remote.alias) + ' yet: connect one to arteffect there (arteffect setup on ' + esc(NX.remote.alias) + ').' : 'No agent can be started from here yet. Connect one in Settings › Agents.') + '</p>' : d.err ? '<p class="nx-err">' + esc(d.err) + '</p>' : '');
 }
 /** Repaints the composer where it is (dialog or empty state), keeping the caret. */
 function nxPaintComposer() {
@@ -345,6 +353,9 @@ function nxPaintComposer() {
   if (focus || root.dataset.autofocus) { t.focus({ preventScroll: true }); t.setSelectionRange(a, b); delete root.dataset.autofocus; }
   else if (pill) { const p = root.querySelector('[data-nx-dd="' + pill + '"]'); if (p) p.focus({ preventScroll: true }); }
   nxSyncScroll();
+  // An open dropdown stays inside the window (a pill at the right of a narrow composer).
+  const dd = root.querySelector('.nx-opts .nx-dd');
+  if (dd) { const over = dd.getBoundingClientRect().right - (innerWidth - 8); if (over > 0) dd.style.left = -over + 'px'; }
 }
 function nxSyncScroll() { const t = $('#nxq'), h = $('#nxroot .nx-hl'); if (t && h) h.scrollTop = t.scrollTop; }
 /** Where the caret is inside the box, for the @ menu: measured on the chip layer with a marker. */
@@ -422,9 +433,20 @@ function nxWire(root) {
     if (ds.nxGo != null) return nxCreate();
   });
 }
-async function nxOpen(prompt) {
-  if (!NX.opts) await nxLoad();
+/** The new-exhibit dialog; folder ('' for Loose) picks where it's saved, else nxDefaultFolder(). */
+async function nxOpen(prompt, folder, host) {
+  NX.remote = null;
+  if (host) {
+    // A repo@host's + (D89): that host's viewer says which agents can start there.
+    let opts;
+    try { opts = await api('/api/remote/new?alias=' + encodeURIComponent(host)); } catch (e) { return toast('Couldn’t ask ' + host + ': ' + e.message); }
+    const name = (folder || '').split('/').filter(Boolean).pop() || host;
+    const known = (opts.folders || []).find((x) => x.path === folder);
+    NX.remote = { alias: host, folder, opts: { kinds: opts.kinds, agents: opts.agents || [], folders: [known ? { ...known } : { path: folder, name, display: folder }] } };
+  } else if (!NX.opts) await nxLoad();
   NX.draft = nxNewDraft(prompt);
+  if (NX.remote) NX.draft.folder = folder;
+  else if (folder != null && ((NX.opts && NX.opts.folders) || []).some((x) => x.path === folder)) NX.draft.folder = folder;
   $('#modal').innerHTML = '<div class="nx-bg" id="nxbg"><div class="nx-dlg" id="nxdlg" role="dialog" aria-modal="true" aria-labelledby="nxh">' +
     '<div class="nx-dh"><b id="nxh">What do you want to create?</b><button type="button" class="nx-x" data-nx-close aria-label="Close" title="Close   Esc">' + NX_I.x + '</button></div>' +
     '<div id="nxroot" data-rows="4" data-autofocus="1" data-ph="Describe what you want. For example: mock up three directions for the onboarding screen. Type @ to call out a kind"></div></div></div>';
@@ -434,7 +456,7 @@ async function nxOpen(prompt) {
   nxWire($('#nxroot'));
   nxPaintComposer();
 }
-function nxClose() { if ($('#nxdlg')) $('#modal').innerHTML = ''; }
+function nxClose() { if ($('#nxdlg')) $('#modal').innerHTML = ''; NX.remote = null; }
 
 async function nxCreate() {
   const d = NX.draft;
@@ -442,8 +464,11 @@ async function nxCreate() {
   d.busy = true; d.dd = null; d.at = null;
   nxPaintComposer();
   let out;
+  const remote = NX.remote;
   try {
-    out = await post('/api/new', { prompt: d.prompt.trim(), kind: nxKind(d), folder: d.folder, agent: d.agent });
+    out = remote
+      ? await post('/api/remote/new', { alias: remote.alias, prompt: d.prompt.trim(), kind: nxKind(d), folder: d.folder, agent: d.agent })
+      : await post('/api/new', { prompt: d.prompt.trim(), kind: nxKind(d), folder: d.folder, agent: d.agent, inApp: WORKBENCH });
   } catch (e) {
     d.busy = false; d.err = e.message; if (!$('#nxroot')) toast(d.err); return nxPaintComposer();
   }
@@ -455,14 +480,40 @@ async function nxCreate() {
     if (out.command) toast('Couldn’t open a terminal.', { label: 'Copy command', run: () => copyText(out.command) });
     return;
   }
+  const agentName = nxAgentName(d.agent);
   nxClose();
-  toast('Started ' + nxAgentName(d.agent) + ' in a new terminal window');
+  if (remote) {
+    // The host's viewer has the request; the agent runs in a new shell there, and its exhibit
+    // opens here as a remote exhibit pane once the host lists it (D89).
+    launchInApp(out, remote.alias);
+    nxWatchRemote(remote.alias, d.folder);
+    NX.draft = null;
+    return toast('Started ' + agentName + ' on ' + remote.alias + '. Its exhibit opens here when it’s made');
+  }
+  if (out.inApp) launchInApp(out);
+  else toast('Started ' + agentName + ' in a new terminal window');
   NX.draft = null;
   nxTake(out.requests || []);
   // Show the new row where it lives, and open it.
   const r = (out.requests || []).find((x) => x.key === out.key);
   if (r && state.repoFilter && state.repoFilter !== (r.store === 'repo' ? r.folder : LOOSE)) setScope(r.store === 'repo' ? r.folder : LOOSE);
   location.hash = '#/new:' + out.key;
+}
+
+/** A New exhibit asked of a host (D89): the first exhibit of that repo there that wasn't
+ * listed before opens as a pane, once, within an hour. loadList() calls nxRemoteLanded(). */
+function nxWatchRemote(alias, folder) {
+  const before = new Set(state.exhibits.filter((a) => a.host === alias).map((a) => a.id));
+  NX.remoteWait = { alias, folder, before, until: Date.now() + 3600_000 };
+}
+function nxRemoteLanded() {
+  const w = NX.remoteWait;
+  if (!w) return;
+  if (Date.now() > w.until) { NX.remoteWait = null; return; }
+  const a = state.exhibits.find((x) => x.host === w.alias && !w.before.has(x.id) && (!w.folder || repoOf(x) === w.folder));
+  if (!a) return;
+  NX.remoteWait = null;
+  toHost({ type: 'open', id: a.id });
 }
 
 /** No exhibits at all yet: the composer is the empty state. */

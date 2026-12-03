@@ -10,7 +10,8 @@ concurrency:
 jobs:
   changes:
     # The desktop (Rust) tests are most of our Actions minutes, macOS bills at 10x, and
-    # few changes touch desktop/. Only run them when desktop/ or this workflow changed.
+    # few changes touch the Rust side. Only run them when the cargo workspace (desktop/,
+    # crates/, the vendored third_party/, the root manifest or lock) or this workflow changed.
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -26,6 +27,10 @@ jobs:
           filters: |
             desktop:
               - 'desktop/**'
+              - 'crates/**'
+              - 'third_party/**'
+              - 'Cargo.toml'
+              - 'Cargo.lock'
               - '.github/workflows/ci.yml'
             website:
               - 'website/**'
@@ -86,9 +91,11 @@ jobs:
     strategy:
       matrix:
         os: [ubuntu-latest, macos-latest]
-    defaults:
-      run:
-        working-directory: desktop
+    # Runs from the repo root: Cargo.toml there is the workspace, and its default members
+    # (desktop, crates/session) are what `cargo test` covers. The vendored tty7-core is built
+    # as session's dependency but its own tests are not run here. It needs no system packages
+    # beyond the Tauri ones: rusqlite is bundled, russh's aws-lc-sys wants cmake and a C
+    # compiler (both preinstalled on the runners), and the krb5-linked `gssapi` feature is off.
     steps:
       - uses: actions/checkout@v4
       - if: runner.os == 'Linux'
@@ -96,5 +103,5 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
-          workspaces: desktop
+          workspaces: . -> target
       - run: cargo test --locked

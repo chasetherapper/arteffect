@@ -26,8 +26,15 @@ To build an installable app (`.app`/`.dmg` on macOS, `.deb`/AppImage on Linux, `
 
 ```sh
 cargo install tauri-cli --version "^2" --locked
-cargo tauri build
+cd desktop
+cargo tauri build --config tauri.bundle.conf.json     # add --target <triple> to cross-build
 ```
+
+`tauri.bundle.conf.json` adds the terminal's session daemon (`arteffect-session`, from `crates/session`) as a sidecar: its `beforeBuildCommand` runs `scripts/build-sidecar.mjs`, which builds the daemon in release mode and copies it to `desktop/binaries/arteffect-session-<target-triple>` (gitignored), and the bundle installs it next to `arteffect-desktop` (`usr/bin` in the `.deb`/AppImage, `Contents/MacOS` in the `.app`), where the app looks for it. It is a separate file because Tauri's build script requires every `externalBin` to exist on each `cargo build`, so plain `cargo run`/`cargo test` leave it out; without the flag the bundle has no daemon and the in-app terminal won't start. In development the app looks for the daemon next to itself in `target/debug/` (`npm run dev` builds it; by hand, `cargo build -p arteffect-session`), or wherever `ARTEFFECT_SESSION_BIN` points.
+
+The same file also ships the static Linux builds of `arteffect-session` that SSH remote workspaces install on a host (`servers/` as bundle resources: `Contents/Resources/servers` in the `.app`, `/usr/lib/arteffect/servers` in the `.deb`/AppImage). `build-sidecar.mjs` builds them with `scripts/build-session-release.mjs` (needs `cargo-zigbuild`, zig and the two `*-unknown-linux-musl` rust targets, on Linux or a Mac), or copies them from `$ARTEFFECT_PREBUILT_SERVERS`. A Mac host gets the app's own (universal) binary. The daemon prefers a static server over its own build, and installs its own build only on a host of the same OS and arch when no static one is there (the consent dialog says so). In development `npm run dev` builds them into `target/session-release/` in the background, where the dev daemon looks; `ARTEFFECT_SERVER_DIR` points it at another folder.
+
+`desktop/` is a member of the cargo workspace at the repo root, so builds land in `target/` there (bundles in `target/release/bundle/`), not `desktop/target/`.
 
 The app finds the CLI through your login shell's `PATH`, so a Homebrew, nvm or npm-global install works even when the app is opened from Finder or the Dock.
 
@@ -58,7 +65,7 @@ The icon is the arteffect Gallery mark: a 4x4 grid of tiles on violet with one y
 
 ## Releases
 
-Pushing a `vX.Y.Z` tag runs `.github/workflows/release.yml`: one macOS runner builds a universal `.dmg` (Apple silicon and Intel), attaches it to a draft GitHub Release along with a stable-named `arteffect-macos.dmg` for the website's download link, and leaves the draft for a person to publish. The tag must match `version` in `package.json`, `desktop/tauri.conf.json` and `desktop/Cargo.toml`. Until the Apple Developer ID secrets listed in that workflow are set, the app is ad-hoc signed and macOS shows an "unidentified developer" warning on first open.
+Pushing a `vX.Y.Z` tag runs `.github/workflows/release.yml`. A Linux job builds the static `arteffect-session` servers for x86_64 and aarch64 Linux (`scripts/build-session-release.mjs`) and their `arteffect-session-checksums.txt`, once. One macOS runner then builds a universal `.dmg` (Apple silicon and Intel) with `tauri.bundle.conf.json`, so the `.app` carries the session daemon (`Contents/MacOS/arteffect-session`, signed and notarized with the app) and those same servers (`Contents/Resources/servers/`, passed in through `$ARTEFFECT_PREBUILT_SERVERS`). After `scripts/check-bundle.mjs` confirms the `.app` and the update bundle hold exactly those servers by sha256, it creates a draft GitHub Release and attaches the `.dmg`, a stable-named `arteffect-macos.dmg` for the website's download link, the update bundle and `latest.json`, the two servers and the checksums, and leaves the draft for a person to publish. The app never downloads servers: they are attached to install by hand or to check against. There are no Mac servers: a Mac host gets the `.app`'s own universal daemon. The tag must match `version` in `package.json`, `desktop/tauri.conf.json`, `desktop/Cargo.toml` and `crates/session/Cargo.toml`. To build a tag again without attaching anything, run the workflow by hand with `attach` off (`gh workflow run release.yml -f tag=vX.Y.Z -f attach=false`); the assets are kept as a workflow artifact. Until the Apple Developer ID secrets listed in that workflow are set, the app is ad-hoc signed and macOS shows an "unidentified developer" warning on first open.
 
 ### Automatic updates
 
@@ -71,7 +78,7 @@ Release builds update themselves (`src/update.rs`, Tauri's updater plugin). Abou
 
 The update signing key is separate from the Apple certificate. Make it once on a Mac with `scripts/updater-key.sh`: it keeps the key in `~/.tauri/arteffect-updater.key` (password in the login Keychain) and sets the `TAURI_SIGNING_PRIVATE_KEY`, `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` secrets and the `TAURI_UPDATER_PUBKEY` variable. Back the key and password up: installed apps accept only updates signed with it. A release fails without the key rather than ship an app that can't update.
 
-If GitHub's macOS runners won't pick the job up, build the same draft on a Mac instead with `scripts/release-mac.sh vX.Y.Z`. It signs with the Developer ID in your keychain, notarizes with your App Store Connect key, signs the update with the updater key, checks the result with `spctl`, and uploads the app, update bundle and `latest.json` to the draft release.
+If GitHub's macOS runners won't pick the job up, build the same draft on a Mac instead with `scripts/release-mac.sh vX.Y.Z`. It builds the Linux servers first (or takes them from `$ARTEFFECT_PREBUILT_SERVERS`, such as a CI run's `servers` artifact, and stops if it has neither), signs with the Developer ID in your keychain, notarizes with your App Store Connect key, signs the update with the updater key, checks the servers in the `.app` and the result with `spctl`, and uploads the same assets as the workflow to the draft release.
 
 ## Dev build
 

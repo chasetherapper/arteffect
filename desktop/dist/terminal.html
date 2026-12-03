@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>arteffect terminal</title>
+<link rel="stylesheet" href="terminal/xterm.css">
+<style>
+  /* Hack ships with the app (as tty7 does): installed or not, every glyph draws in it. */
+  @font-face { font-family: Hack; src: local("Hack-Regular"), url(terminal/fonts/Hack-Regular.ttf) format("truetype"); font-weight: normal; font-style: normal; }
+  @font-face { font-family: Hack; src: local("Hack-Bold"), url(terminal/fonts/Hack-Bold.ttf) format("truetype"); font-weight: bold; font-style: normal; }
+  @font-face { font-family: Hack; src: local("Hack-Italic"), url(terminal/fonts/Hack-Italic.ttf) format("truetype"); font-weight: normal; font-style: italic; }
+  @font-face { font-family: Hack; src: local("Hack-BoldItalic"), url(terminal/fonts/Hack-BoldItalic.ttf) format("truetype"); font-weight: bold; font-style: italic; }
+  :root { --bg: #fbfbfa; --bar: #f0f0ee; --fg: #1f1f1e; --muted: #74746f; --line: #e2e2df; --accent: #6b5bd6; --warn: #c27a12; }
+  /* The terminal's theme setting (D37) sets data-theme; before it does, the system's. */
+  @media (prefers-color-scheme: dark) { :root:not([data-theme=light]) { --bg: #141413; --bar: #1c1c1b; --fg: #ececea; --muted: #8f8f89; --line: #2c2c2a; --accent: #9d8ff0; --warn: #e0a243; } }
+  :root[data-theme=dark] { --bg: #141413; --bar: #1c1c1b; --fg: #ececea; --muted: #8f8f89; --line: #2c2c2a; --accent: #9d8ff0; --warn: #e0a243; }
+  html, body { height: 100%; margin: 0; background: var(--bg); overflow: hidden; }
+  body { display: flex; flex-direction: row; font: 12px/1 ui-sans-serif, system-ui, sans-serif; }
+
+  /* The sidebar (D29, D31): the viewer's list, shells and exhibits by repo. Ctrl+Shift+B hides it. */
+  #sidecol { position: relative; flex: 0 0 252px; display: flex; }
+  #sidebar { flex: 1; min-width: 0; border: 0; border-right: 1px solid var(--line); background: var(--bar); }
+  body.no-sidebar #sidecol { display: none; }
+  /* macOS: no title bar; the window buttons sit in the sidebar's top row (44px), and any empty
+     space in the sidebar drags the window (it asks; terminal.ts). With the sidebar hidden, a bar
+     over the panes holds the buttons and a way back to the sidebar. */
+  #maincol { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  #topbar { display: none; flex: none; height: 38px; align-items: center; padding-left: 80px; background: var(--bar); border-bottom: 1px solid var(--line); }
+  body.overlay.no-sidebar #topbar { display: flex; }
+  #topbar button { all: unset; display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 7px; color: var(--muted); }
+  #topbar button:hover { background: color-mix(in srgb, var(--fg) 8%, transparent); color: var(--fg); }
+  /* Elsewhere (a native title bar): with the sidebar hidden, a thin strip at the panes' left
+     edge brings it back. It sits beside the panes, so it covers no terminal text or exhibit toolbar. */
+  #sideedge { all: unset; display: none; flex: 0 0 14px; align-items: center; justify-content: center; background: var(--bar); border-right: 1px solid var(--line); color: var(--muted); cursor: pointer; }
+  #sideedge:hover, #sideedge:focus-visible { background: color-mix(in srgb, var(--accent) 12%, var(--bar)); color: var(--fg); }
+  #sideedge:focus-visible { box-shadow: inset 0 0 0 1.5px var(--accent); }
+  body.no-sidebar:not(.overlay):not(.no-viewer) #sideedge { display: flex; }
+  /* The project switcher over the whole window, as Settings is; the viewer draws its backdrop.
+     Both frames take their page's colour scheme (it says which), else WebKit paints them opaque. */
+  #switcher { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; z-index: 100; background: transparent; color-scheme: light dark; }
+  #switcher[hidden] { display: none; }
+  /* Loading: there, so its page loads, but not seen until it gives its colour scheme (terminal.ts). */
+  #switcher.loading, #settings.loading { visibility: hidden; }
+  body.dragging iframe { pointer-events: none; }
+  /* Settings over the whole window (D37); the viewer draws its own dimmed backdrop. */
+  #settings { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; z-index: 100; background: transparent; color-scheme: light dark; }
+  #settings[hidden] { display: none; }
+
+  #panes { position: relative; display: flex; flex: 1; min-width: 0; min-height: 0; }
+  .split { display: flex; flex: 1 1 0; min-width: 0; min-height: 0; }
+  .split.row { flex-direction: row; }
+  .split.column { flex-direction: column; }
+  .divider { flex: 0 0 5px; background: var(--line); background-clip: content-box; padding: 0 2px; cursor: col-resize; box-sizing: border-box; }
+  .split.column > .divider { padding: 2px 0; cursor: row-resize; }
+  .divider:hover { background-color: var(--accent); }
+  .tree { display: flex; flex: 1; min-width: 0; min-height: 0; }
+  .slot { flex: 1 1 0; min-width: 0; min-height: 0; }
+  /* Panes lie over their slots, so changing the layout never takes one out of the page. */
+  .layer { position: absolute; inset: 0; pointer-events: none; }
+  .pane { position: absolute; display: flex; min-width: 0; min-height: 0; pointer-events: auto; box-sizing: border-box; }
+  /* Warm: still laid out and drawn (so it comes back as it was), but not seen or clicked. */
+  .pane.off { visibility: hidden; pointer-events: none; z-index: -1; }
+  /* Its agent needs you (a permission or a question, D46): an amber edge until you're in it. */
+  .pane.needs::before { content: ''; position: absolute; inset: 0; box-shadow: inset 0 0 0 2px var(--warn); pointer-events: none; z-index: 1; }
+  .pane.drop-target::before { content: ''; position: absolute; inset: 0; box-shadow: inset 0 0 0 2px var(--accent); pointer-events: none; z-index: 2; }
+  .pane.active::after { content: ''; position: absolute; inset: 0; border-top: 2px solid var(--accent); pointer-events: none; opacity: .7; }
+  .exhibit-pane iframe { flex: 1; border: 0; width: 100%; min-width: 0; background: var(--bg); }
+  /* Nothing on screen (D88): the last shell ended; the window stays. */
+  .empty { flex: 1; display: grid; place-items: center; min-width: 0; padding: 16px; background: var(--bg); color: var(--fg); font: 13px ui-sans-serif, system-ui, sans-serif; }
+  .empty .inner { display: flex; flex-direction: column; align-items: center; gap: 10px; max-width: 100%; text-align: center; }
+  .empty .title { margin: 0 0 4px; color: var(--muted); font-size: 14px; }
+  .empty .head { margin: 10px 0 0; color: var(--muted); font-size: 12px; }
+  .empty button { display: inline-flex; align-items: center; gap: 12px; max-width: 100%; padding: 6px 14px; border: 1px solid var(--line); border-radius: 6px; background: var(--bar); color: var(--fg); font: inherit; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .empty button:hover, .empty button:focus-visible { border-color: var(--accent); outline: none; }
+  .empty .k { color: var(--muted); font-size: 12px; }
+  .empty .k:empty { display: none; }
+  .empty .hosts { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; max-width: 420px; }
+  .pane-msg { position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted); padding: 16px; text-align: center; line-height: 1.5; }
+  .pane-msg.error { color: #d0584f; }
+  .pane-msg[hidden] { display: none; }
+  /* The bottom padding is kept clear of the grid (pane.ts proposed()), so the last row never sits
+     flush on the window's edge: what's left below it is 8px to 8px plus a row. */
+  .xterm-host { flex: 1; min-width: 0; min-height: 0; padding: 4px 0 8px 6px; box-sizing: border-box; overflow: hidden; }
+  /* A terminal never scrolls sideways: a pane briefly narrower than its grid (mid-split,
+     before the refit) mustn't grow a bar. */
+  .xterm .xterm-scrollable-element > .scrollbar.horizontal { display: none; }
+  /* The scrollbar shows while scrolling (a moment after the wheel) and while scrolled up from
+     the end, or when pointed at to drag it; not merely because the mouse is over the pane. */
+  .pane:not(.scrolling):not(.scrolled-up) .xterm .xterm-scrollable-element > .scrollbar.vertical:not(:hover) { opacity: 0; }
+  /* Find in scrollback (Ctrl+Shift+F): a bar over the pane's top right. */
+  .find { position: absolute; top: 6px; right: 14px; z-index: 5; display: flex; align-items: center; gap: 2px; padding: 3px; background: var(--bar); border: 1px solid var(--line); border-radius: 6px; box-shadow: 0 2px 8px rgb(0 0 0 / .15); font: 12px ui-sans-serif, system-ui, sans-serif; color: var(--fg); }
+  .find[hidden] { display: none; }
+  .find input { width: 180px; padding: 3px 6px; border: 1px solid var(--line); border-radius: 4px; background: var(--bg); color: var(--fg); font: inherit; outline: none; }
+  .find input:focus { border-color: var(--accent); }
+  .find .count { min-width: 64px; padding: 0 6px; color: var(--muted); text-align: right; white-space: nowrap; }
+  .find button { width: 22px; height: 22px; padding: 0; border: 0; border-radius: 4px; background: none; color: var(--fg); font: inherit; cursor: pointer; }
+  .find button:hover { background: var(--line); }
+  /* A remote shell's link to its host (M5, D60): connecting, reconnecting n, disconnected. */
+  .strip { position: absolute; left: 0; right: 0; top: 0; z-index: 6; display: flex; align-items: center; gap: 8px; padding: 4px 10px; background: var(--bar); border-bottom: 1px solid var(--line); font: 12px ui-sans-serif, system-ui, sans-serif; color: var(--fg); }
+  .strip[hidden] { display: none; }
+  .strip .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--warn); flex: none; }
+  .strip.down .dot { background: #c43c3c; }
+  .strip .msg { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .strip button { padding: 2px 8px; border: 1px solid var(--line); border-radius: 4px; background: var(--bg); color: var(--fg); font: inherit; cursor: pointer; }
+  /* While its link is down the terminal is faded (D62); the strip above it is not. */
+  .pane .xterm-host { transition: opacity .2s, filter .2s; }
+  .pane.linkdown .xterm-host { opacity: .45; filter: saturate(.4); }
+  .exhibit-pane.linkdown iframe { opacity: .45; filter: saturate(.4); }
+  /* A short notice at the pane's foot: why this shell is on screen (D63). */
+  .notice { position: absolute; left: 50%; bottom: 12px; z-index: 6; transform: translateX(-50%); max-width: calc(100% - 24px); padding: 5px 12px; background: var(--bar); border: 1px solid var(--line); border-radius: 6px; box-shadow: 0 2px 8px rgb(0 0 0 / .2); font: 12px ui-sans-serif, system-ui, sans-serif; color: var(--fg); pointer-events: none; }
+  .notice[hidden] { display: none; }
+  /* Install consent for a remote host (D59). */
+  .consent { position: fixed; inset: 0; z-index: 50; display: flex; align-items: center; justify-content: center; background: rgb(0 0 0 / .35); font: 13px ui-sans-serif, system-ui, sans-serif; color: var(--fg); }
+  .consent .box { width: min(560px, calc(100vw - 32px)); padding: 18px 20px; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 8px 30px rgb(0 0 0 / .3); }
+  .consent h2 { margin: 0 0 8px; font-size: 15px; }
+  .consent p { margin: 0 0 10px; color: var(--muted); }
+  .consent dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin: 0 0 14px; }
+  .consent dt { color: var(--muted); }
+  .consent dd { margin: 0; font: 12px ui-monospace, monospace; overflow-wrap: anywhere; }
+  .consent .row { display: flex; justify-content: flex-end; gap: 8px; }
+  .consent button { padding: 5px 14px; border: 1px solid var(--line); border-radius: 6px; background: var(--bar); color: var(--fg); font: inherit; cursor: pointer; }
+  .consent button.go { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .consent ul.ending { margin: 0 0 12px; padding-left: 20px; font: 12px ui-monospace, monospace; max-height: 30vh; overflow: auto; }
+  .consent .err { color: #d0584f; }
+  .consent button:disabled { opacity: .6; cursor: default; }
+  /* arteffect itself on a host (D84): pick a Node, see the command. */
+  .consent.arteffect .box { width: min(680px, calc(100vw - 32px)); max-height: calc(100vh - 40px); overflow: auto; }
+  .consent .nodes { display: grid; gap: 6px; margin: 0 0 10px; }
+  .consent label.node { display: flex; gap: 8px; align-items: flex-start; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }
+  .consent label.node.off { opacity: .55; cursor: default; }
+  .consent label.node small { color: var(--muted); }
+  .consent code, .consent pre { font: 12px ui-monospace, monospace; overflow-wrap: anywhere; }
+  .consent pre.cmd { margin: 0 0 10px; padding: 6px 8px; white-space: pre-wrap; background: var(--bar); border-radius: 6px; }
+  .consent label.setup { display: flex; gap: 8px; align-items: flex-start; margin: 0 0 14px; }
+  .consent .prog { font: 12px ui-monospace, monospace; overflow-wrap: anywhere; }
+  /* A finished command's mark, in the gutter by its prompt (shell integration): faint when
+     it worked, red when it failed. */
+  .xterm-screen .xterm-decoration-container .xterm-decoration.cmd-mark { left: -5px !important; width: 3px !important; border-radius: 2px; background: var(--muted); opacity: .45; }
+  .xterm-screen .xterm-decoration-container .xterm-decoration.cmd-mark.failed { background: #d0584f; opacity: 1; }
+  /* A link under the pointer: how to open it. */
+  .link-hint { position: absolute; z-index: 6; max-width: 360px; padding: 3px 7px; border-radius: 4px; background: var(--fg); color: var(--bg); font: 11px ui-sans-serif, system-ui, sans-serif; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
+  .link-hint[hidden] { display: none; }
+</style>
+</head>
+<body>
+  <div id="sidecol">
+    <iframe id="sidebar" aria-label="Terminals and exhibits"></iframe>
+  </div>
+  <button id="sideedge" type="button" aria-label="Show the sidebar" title="Show the sidebar"><svg width="10" height="16" viewBox="0 0 10 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 4l4 4-4 4"/></svg></button>
+  <iframe id="settings" aria-label="Settings" hidden></iframe>
+  <iframe id="switcher" aria-label="Switch project" hidden></iframe>
+  <div id="maincol">
+    <div id="topbar" data-tauri-drag-region><button id="showside" aria-label="Show the sidebar" title="Show the sidebar"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4.5" width="18" height="15" rx="3"/><path d="M9.5 4.5v15"/></svg></button></div>
+    <div id="panes"></div>
+  </div>
+  <script type="module" src="terminal/terminal.js"></script>
+</body>
+</html>
