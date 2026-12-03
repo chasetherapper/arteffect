@@ -159,7 +159,11 @@ export async function packSelf(outDir = packDir(), info: SelfInfo = selfInfo()):
     const tmp = join(outDir, `.pack-${process.pid}-${Date.now()}`);
     mkdirSync(tmp, { recursive: true });
     try {
-      await run(npm.cmd, ['pack', '--ignore-scripts', '--pack-destination', tmp, info.root], info.root, npm.env);
+      // npm 10 (Node 22's) runs `prepare` for a folder despite --ignore-scripts (pacote's
+      // DirFetcher only honors it from npm 11), which would rebuild a checkout or fail in an
+      // installed package (no tsc there). A shell that does nothing makes that a no-op.
+      const noScripts = process.platform === 'win32' ? [] : ['--script-shell', 'true'];
+      await run(npm.cmd, ['pack', '--ignore-scripts', ...noScripts, '--pack-destination', tmp, info.root], info.root, npm.env);
       // The one tarball npm left (its --json output is an array up to npm 11, an object from npm 12).
       const tgz = readdirSync(tmp).find((f) => f.endsWith('.tgz'));
       if (!tgz) throw new Error(`npm pack left no tarball for ${info.root}`);
