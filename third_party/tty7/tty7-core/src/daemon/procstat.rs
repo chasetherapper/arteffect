@@ -1,3 +1,5 @@
+// Modified by arteffect contributors (see third_party/tty7/UPSTREAM, patch 4): each listed
+// process's working directory (ProcEntry::cwd).
 //! Resident memory and CPU time for the Info panel's process rows.
 //!
 //! Read per walked pid rather than in `process_table`'s pass over every pid on

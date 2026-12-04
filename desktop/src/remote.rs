@@ -21,8 +21,8 @@ use std::time::{Duration, Instant};
 use tty7_core::client::{ControlClient, ControlHello, ControlRequest, PaneClient, PaneInfo, ReplyOk};
 use tty7_core::core::cli_agent::{AgentSessionState, CLIAgent};
 use tty7_core::daemon::install::{InstallConfirm, InstallDecision, InstallPhase, InstallProgress, InstallRequest};
-use tty7_core::daemon::protocol::NativeSshSpec;
-use tty7_core::daemon::router::RouteTarget;
+use tty7_core::daemon::protocol::{AuthPromptKind, AuthResponse, NativeSshSpec};
+use tty7_core::daemon::router::{RouteAuthResponder, RouteTarget};
 
 /// A remote pane's page id is `slot << SHIFT | pane`. 12 bits of slot keep it under 2^53,
 /// where a JS number is still exact.
@@ -126,11 +126,13 @@ pub struct Remotes {
     hosts: Mutex<HashMap<String, Host>>,
     asks: Mutex<Vec<(Ask, mpsc::Sender<bool>)>>,
     next_ask: Mutex<u64>,
+    /// Host key questions waiting on the person; a changed key's notice has no sender.
+    key_asks: Mutex<Vec<(KeyAsk, Option<mpsc::Sender<bool>>)>>,
 }
 
 pub fn remotes() -> &'static Remotes {
     static R: OnceLock<Remotes> = OnceLock::new();
-    R.get_or_init(|| Remotes { hosts: Mutex::new(HashMap::new()), asks: Mutex::new(Vec::new()), next_ask: Mutex::new(1) })
+    R.get_or_init(|| Remotes { hosts: Mutex::new(HashMap::new()), asks: Mutex::new(Vec::new()), next_ask: Mutex::new(1), key_asks: Mutex::new(Vec::new()) })
 }
 
 fn label(spec: &NativeSshSpec) -> String {
@@ -142,6 +144,84 @@ fn label(spec: &NativeSshSpec) -> String {
 pub fn install_hooks() {
     tty7_core::daemon::install::set_install_confirm(Arc::new(DesktopConfirm));
     tty7_core::daemon::install::set_install_progress(Arc::new(DesktopProgress));
+    tty7_core::daemon::router::set_route_auth_responder(Arc::new(DesktopAuth));
+}
+
+/// A host key the person is asked about. `changed` is a key that differs from the one
+/// on file: never accepted from here (as OpenSSH refuses it), only explained.
+#[derive(Clone, Debug, serde::Serialize)]
+pub struct KeyAsk {
+    pub id: u64,
+    pub host: String,
+    pub target: String,
+    pub algorithm: String,
+    pub fingerprint: String,
+    pub changed: bool,
+    /// The fingerprint on file, for a changed key.
+    pub old_fingerprint: Option<String>,
+    /// The algorithm the host is on file under, when only the algorithm is new.
+    pub known_as: Option<String>,
+}
+
+/// The daemon's auth questions on our routes. Without this, tty7-core's default cancels
+/// every one, so a host missing from ~/.ssh/known_hosts could never connect. Host keys
+/// go to the page; passwords and passphrases stay unsupported (keys come from ssh-agent or
+/// unencrypted files, see ssh_spec.rs), so those are cancelled as before.
+struct DesktopAuth;
+impl RouteAuthResponder for DesktopAuth {
+    fn respond(&self, machine: &RouteTarget, prompt: &AuthPromptKind) -> AuthResponse {
+        let (host, port, algorithm, fingerprint, old, known_as) = match prompt {
+            AuthPromptKind::HostKeyUnknown { host, port, algorithm, fingerprint_sha256, previously_known_as } => {
+                (host, *port, algorithm, fingerprint_sha256, None, previously_known_as.clone())
+            }
+            AuthPromptKind::HostKeyChanged { host, port, algorithm, fingerprint_sha256, old_fingerprint_sha256 } => {
+                (host, *port, algorithm, fingerprint_sha256, Some(old_fingerprint_sha256.clone()), None)
+            }
+            _ => return AuthResponse::Cancelled,
+        };
+        let alias = match machine {
+            RouteTarget::Ssh(spec) => host_for_request(&label(spec)),
+            _ => host.clone(),
+        };
+        let id = {
+            let mut n = remotes().next_ask.lock().unwrap();
+            *n += 1;
+            *n
+        };
+        let target = if port == 22 { host.clone() } else { format!("[{host}]:{port}") };
+        let changed = old.is_some();
+        let ask = KeyAsk { id, host: alias.clone(), target, algorithm: algorithm.clone(), fingerprint: fingerprint.clone(), changed, old_fingerprint: old, known_as };
+        if changed {
+            // Refused now; the notice stays (one per host) until the page closes it.
+            let mut asks = remotes().key_asks.lock().unwrap();
+            asks.retain(|(a, _)| a.host != alias);
+            asks.push((ask, None));
+            return AuthResponse::Cancelled;
+        }
+        let (tx, rx) = mpsc::channel();
+        remotes().key_asks.lock().unwrap().push((ask, Some(tx)));
+        // The daemon's prompt broker gives up at 120s; answer a little before that.
+        let ok = rx.recv_timeout(Duration::from_secs(110)).unwrap_or(false);
+        remotes().key_asks.lock().unwrap().retain(|(a, _)| a.id != id);
+        if ok { AuthResponse::HostKeyDecision { accept: true, remember: true } } else { AuthResponse::Cancelled }
+    }
+}
+
+/// The page's answer to a host key question (or the close of a changed key's notice). It
+/// answers every question waiting on the same key, since several connections to one host
+/// (its poller, a new shell) can ask at once.
+pub fn host_key_answer(id: u64, accept: bool) {
+    let mut asks = remotes().key_asks.lock().unwrap();
+    let Some((host, fingerprint, changed)) = asks.iter().find(|(a, _)| a.id == id).map(|(a, _)| (a.host.clone(), a.fingerprint.clone(), a.changed)) else { return };
+    if changed {
+        asks.retain(|(a, _)| a.id != id);
+        return;
+    }
+    for (a, tx) in asks.iter() {
+        if let (true, Some(tx)) = (a.host == host && a.fingerprint == fingerprint, tx) {
+            let _ = tx.send(accept);
+        }
+    }
 }
 
 /// Asks the page (D59): the request waits in `asks` until `answer` or a timeout. The
@@ -532,6 +612,7 @@ fn repo_of(h: &Host, p: &PaneInfo) -> Option<String> {
 pub fn hosts_json() -> serde_json::Value {
     let hosts = remotes().hosts.lock().unwrap();
     let asks = remotes().asks.lock().unwrap();
+    let key_asks = remotes().key_asks.lock().unwrap();
     let mut list: Vec<_> = hosts
         .iter()
         .filter(|(_, h)| !h.stop)
@@ -544,6 +625,7 @@ pub fn hosts_json() -> serde_json::Value {
                 "error": h.error,
                 "progress": h.progress,
                 "ask": asks.iter().find(|(a, _)| &a.host == alias).map(|(a, _)| a),
+                "hostkey": key_asks.iter().find(|(a, _)| &a.host == alias).map(|(a, _)| a),
                 "updating": h.updating,
                 "installing": h.installing,
                 "viewer": viewer_json(h),
