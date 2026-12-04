@@ -87,6 +87,7 @@ fn main() {
             terminal::term_host_connect,
             terminal::term_host_forget,
             terminal::term_install_answer,
+            terminal::term_host_key_answer,
             terminal::term_host_update,
             terminal::term_arteffect_plan,
             terminal::term_arteffect_install,

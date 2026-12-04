@@ -1,3 +1,5 @@
+// Modified by arteffect contributors (see third_party/tty7/UPSTREAM, patch 4): each listed
+// process's working directory (ProcEntry::cwd).
 use std::io::{self, Read, Write};
 use std::path::PathBuf;
 
