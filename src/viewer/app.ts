@@ -1475,7 +1475,7 @@ async function startAgent(btn) {
   try {
     const r = await post('/api/exhibits/' + encodeURIComponent(state.current) + '/reconnect', { fresh: true, agent: key });
     cv.menu = null; paintMenus();
-    if (r.ok) toast('Started ' + (a ? a.name : 'the agent') + ' in a new terminal window');
+    if (r.ok) toast(r.note ? 'Started ' + (a ? a.name : 'the agent') + '. ' + r.note + '.' : 'Started ' + (a ? a.name : 'the agent') + ' in a new terminal window');
     else toast((r.error || 'Could not open a terminal') + '.', r.command ? { label: 'Copy command', run: () => copyText(r.command) } : undefined);
     loadExAgents();
   } catch (e) {
@@ -1546,7 +1546,7 @@ async function reconnectAgent(btn, fresh) {
   try {
     const r = await post('/api/exhibits/' + encodeURIComponent(state.current) + '/reconnect', fresh ? { fresh: true } : {});
     cv.menu = null; paintMenus();
-    if (r.ok) toast((fresh ? 'Started ' : 'Opened ') + o.last.name + ' in a new terminal window');
+    if (r.ok) toast(r.note ? (fresh ? 'Started ' : 'Opened ') + o.last.name + '. ' + r.note + '.' : (fresh ? 'Started ' : 'Opened ') + o.last.name + ' in a new terminal window');
     else toast((r.error || 'Could not open a terminal') + '.', r.command ? { label: 'Copy command', run: () => copyText(r.command) } : undefined);
   } catch (e) {
     toast('Could not reconnect: ' + e.message);
@@ -2348,7 +2348,7 @@ function setPageAgents() {
     (ag && ag.terminals.length ? setGroup('Reconnect', setRow('Terminal', 'Where Reconnect opens an agent’s session', '<select class="sel" data-terminal aria-label="Terminal">' +
       (ag.terminal === 'custom' ? '<option value="custom" selected>Custom (from config)</option>' : '') +
       ag.terminals.map((t, i) => '<option value="' + esc(t.id) + '"' + (ag.terminal === t.id || (!ag.terminal && i === 0) ? ' selected' : '') + '>' + esc(t.name) + '</option>').join('') +
-      (ag.terminal && ag.terminal !== 'custom' && !ag.terminals.some((t) => t.id === ag.terminal) ? '<option value="' + esc(ag.terminal) + '" selected>' + esc(ag.terminal) + '</option>' : '') +
+      (ag.terminal && ag.terminal !== 'custom' && !ag.terminals.some((t) => t.id === ag.terminal) ? '<option value="' + esc(ag.terminal) + '" selected>' + esc((ag.terminalName || ag.terminal) + ' (not installed)') + '</option>' : '') +
       '</select>')) : '');
 }
 
