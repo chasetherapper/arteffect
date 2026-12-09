@@ -40,6 +40,17 @@ export interface ExhibitRequest {
   firstVersion?: string;
   /** When the agent said it was finished. */
   doneAt?: string;
+  /** A short title the agent gave it early (`arteffect new title`), shown while it's being made. */
+  title?: string;
+}
+
+/** Longest title kept: it's a heading, not a second prompt. */
+export const TITLE_MAX = 60;
+
+/** A title as the viewer shows it: one line, trimmed, capped. Empty when there's nothing usable. */
+export function cleanTitle(raw: string): string {
+  const t = raw.replace(/\s+/g, ' ').trim().replace(/^["'“‘]+|["'”’]+$/g, '').trim();
+  return t.length > TITLE_MAX ? t.slice(0, TITLE_MAX - 1).trimEnd() + '…' : t;
 }
 
 export type RequestStep = 0 | 1 | 2 | 3;
@@ -162,7 +173,8 @@ export function requestPrompt(r: ExhibitRequest, cli: string): string {
   const store = r.store === 'home' ? ' --store home' : '';
   return (
     `Make a new arteffect exhibit. The person asked for: "${plainPrompt(r.prompt)}". ${what} ` +
-    `Give it a short, plain name and create it with \`${cli} create --name "<name>" --idempotency-key ${r.key}${store} <files>\`, ` +
+    `First, before anything else, give it a short, plain title (2 to 5 words, like "Settings sidebar") and run \`${cli} new title ${r.key} "<title>"\` so the viewer can show it while you work. ` +
+    `Create it with that title as its name with \`${cli} create --name "<name>" --idempotency-key ${r.key}${store} <files>\`, ` +
     `then keep working on it with \`${cli} write\` and check how it renders with \`${cli} check <id>\`. ` +
     `When it's finished, run \`${cli} new done ${r.key}\`.`
   );

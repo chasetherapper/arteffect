@@ -100,6 +100,7 @@ Usage:
                                      Make an exhibit from local files (a folder adds its files). --source names
                                      the script a CAD model is built from; the model is built if it's missing.
                                      A retried create with the same --idempotency-key returns the first exhibit
+  arteffect new title <key> "<title>"  Give a new exhibit someone asked for in the viewer a short title to show while you make it
   arteffect new done <key>             Say a new exhibit someone asked for in the viewer is finished (its key is in the request)
   arteffect build <id> [--source f] [--python p] [--summary s]
                                      Re-run a CAD exhibit's source script (CadQuery .py or OpenSCAD .scad) and
@@ -518,10 +519,18 @@ async function main(argv: string[]) {
 
   switch (cmd) {
     case 'new': {
-      if (rest[0] !== 'done' || !rest[1]) throw usage('Usage: arteffect new done <key> (the key is in the prompt you were started with)');
-      const { readRequest, saveRequest } = await import('./requests.js');
+      const sub = rest[0];
+      if (!((sub === 'done' && rest[1]) || (sub === 'title' && rest[1] && rest[2])))
+        throw usage('Usage: arteffect new title <key> "<short title>" | arteffect new done <key> (the key is in the prompt you were started with)');
+      const { readRequest, saveRequest, cleanTitle } = await import('./requests.js');
       const r = readRequest(ws.home.root, rest[1]);
       if (!r) throw usage(`No new exhibit is waiting on ${rest[1]}. It may already be done and opened.`);
+      if (sub === 'title') {
+        const title = cleanTitle(rest.slice(2).join(' '));
+        if (!title) throw usage('Give it a title of a few words.');
+        saveRequest(ws.home.root, { ...r, title });
+        return console.log(`Titled it "${title}". The viewer shows that while you work.`);
+      }
       saveRequest(ws.home.root, { ...r, doneAt: new Date().toISOString() });
       return console.log('Marked it finished. The viewer shows it as ready.');
     }

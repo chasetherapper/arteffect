@@ -76,9 +76,10 @@ A plan is review state, kept next to the comments, not in `canvas.json`: a frame
 
 ## New exhibits asked for from the viewer
 
-When a person asks for a new exhibit from the viewer ("What do you want to create?"), the viewer starts their agent in the chosen folder with a prompt that carries a request key such as `r_1a2b3c4d5e6f`. Create the exhibit with that key so the viewer knows which exhibit answers the request, keep saving as you go (the viewer shows Making, then Polishing), and say when it's finished:
+When a person asks for a new exhibit from the viewer ("What do you want to create?"), the viewer starts their agent in the chosen folder with a prompt that carries a request key such as `r_1a2b3c4d5e6f`. First give it a short title (2 to 5 words), which the viewer shows in place of the person's prompt while you work. Create the exhibit with that key so the viewer knows which exhibit answers the request, keep saving as you go (the viewer shows Making, then Polishing), and say when it's finished:
 
 ```sh
+arteffect new title r_1a2b3c4d5e6f "Pricing page"
 arteffect create --name "Pricing page" --idempotency-key r_1a2b3c4d5e6f index.html
 arteffect write pricing-page-3f9a1c index.html
 arteffect new done r_1a2b3c4d5e6f
