@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { idempotencySuffix } from '../src/cli-exhibits.js';
-import { exhibitFor, isRequestKey, newRequestKey, plainPrompt, QUIET_MS, readRequests, removeRequest, requestPrompt, requestStatuses, saveRequest, STALL_MS, type ExhibitRequest } from '../src/requests.js';
+import { cleanTitle, exhibitFor, isRequestKey, newRequestKey, plainPrompt, QUIET_MS, readRequests, removeRequest, requestPrompt, requestStatuses, saveRequest, STALL_MS, type ExhibitRequest } from '../src/requests.js';
 import type { ExhibitSummary } from '../src/store.js';
 
 const home = () => mkdtempSync(join(tmpdir(), 'arteffect-req-'));
@@ -63,6 +63,13 @@ describe('new exhibit requests', () => {
     expect(p).toContain('--idempotency-key r_0123456789ab');
     expect(p).toContain('a Board');
     expect(p).toContain('arteffect new done r_0123456789ab');
+    expect(p).toContain('arteffect new title r_0123456789ab');
     expect(requestPrompt({ ...r, kind: undefined, store: 'home' }, 'arteffect')).toMatch(/Pick the kind[\s\S]*--store home/);
+  });
+
+  it('keeps an agent\'s title to one short line', () => {
+    expect(cleanTitle('  "Settings   sidebar"\n')).toBe('Settings sidebar');
+    expect(cleanTitle('x'.repeat(80))).toHaveLength(60);
+    expect(cleanTitle('   ')).toBe('');
   });
 });
