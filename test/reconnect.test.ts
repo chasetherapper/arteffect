@@ -9,7 +9,7 @@ import { addComment } from '../src/comments.js';
 import { claimFeedback, noteRepo } from '../src/delivery.js';
 import { readConfig, updateConfig } from '../src/config.js';
 import { announce, announceWaiter, liveWaiters, type Presence } from '../src/presence.js';
-import { claudeProjectDirs, claudeSessionsMentioning, freshPrompt, installedTerminals, isScratchFolder, launchSpec, launchTitle, reconnect, reconnectArgv, reconnectSpec, specLine, reconnectConfig, reconnectPrompt, setTerminal, shellLine, summarizeAgents, terminalArgv, terminalId } from '../src/reconnect.js';
+import { availableTerminal, claudeProjectDirs, claudeSessionsMentioning, freshPrompt, installedTerminals, isScratchFolder, launchSpec, launchTitle, reconnect, reconnectArgv, reconnectSpec, specLine, reconnectConfig, reconnectPrompt, setTerminal, shellLine, summarizeAgents, terminalArgv, terminalId } from '../src/reconnect.js';
 import { isWatched, planWakes, readWatchConfig, setExhibitWatch, setWakeVisible, watchActive } from '../src/watch.js';
 import { startViewer } from '../src/viewer/server.js';
 import { tempHome } from './helpers.js';
@@ -131,6 +131,64 @@ describe('reconnect commands', () => {
     } finally {
       await home.cleanup();
     }
+  });
+
+  it('falls back to the default terminal when the chosen one is not installed', async () => {
+    const home = await tempHome();
+    try {
+      setTerminal('Ghostty');
+      const folder = realpathSync(tmpdir());
+      // Not installed: straight to Terminal, and says so.
+      const seen: string[][] = [];
+      const r = await reconnect({ agent: 'claude-code', session: 'abc', folder }, '', { platform: 'darwin', installed: () => false, launcher: async (a) => (seen.push(a), { ok: true }) });
+      expect(r.ok).toBe(true);
+      expect(r.note).toMatch(/^Ghostty isn’t installed, so it opened in Terminal/);
+      expect(seen).toHaveLength(1);
+      expect(seen[0][0]).toBe('osascript');
+      // Looks installed, but macOS can't find it: one retry in Terminal.
+      const seen2: string[][] = [];
+      const r2 = await reconnect({ agent: 'claude-code', session: 'abc', folder }, '', {
+        platform: 'darwin', installed: () => true,
+        launcher: async (a) => (seen2.push(a), a[0] === 'open' ? { ok: false, error: "Unable to find application named 'Ghostty'" } : { ok: true }),
+      });
+      expect(r2.ok).toBe(true);
+      expect(r2.note).toContain('Ghostty');
+      expect(seen2.map((a) => a[0])).toEqual(['open', 'osascript']);
+      // Nothing opens: a clear error, with the command to copy.
+      const r3 = await reconnect({ agent: 'claude-code', session: 'abc', folder }, '', { platform: 'darwin', installed: () => true, launcher: async () => ({ ok: false, error: "Unable to find application named 'Ghostty'" }) });
+      expect(r3.ok).toBe(false);
+      expect(r3.error).toBe('Couldn’t open Ghostty: it isn’t installed. Copy the command, or pick a terminal in Settings › Agents');
+      expect(r3.command).toContain('claude --resume abc');
+      // Other failures don't retry.
+      const seen4: string[][] = [];
+      const r4 = await reconnect({ agent: 'claude-code', session: 'abc', folder }, '', { platform: 'darwin', installed: () => true, launcher: async (a) => (seen4.push(a), { ok: false, error: 'boom' }) });
+      expect(seen4).toHaveLength(1);
+      expect(r4.error).toBe('Couldn’t open Ghostty (boom). Copy the command, or pick a terminal in Settings › Agents');
+    } finally {
+      await home.cleanup();
+    }
+  });
+
+  it('opens a Mac terminal app by its path when it is installed', async () => {
+    const home = await mkdtemp(join(tmpdir(), 'ae-apps-'));
+    try {
+      mkdirSync(join(home, 'Applications', 'Ghostty.app'), { recursive: true });
+      const argv = terminalArgv('ls', 'darwin', 'ghostty', '/bin/zsh', undefined, home)!;
+      expect(argv.slice(0, 3)).toEqual(['open', '-na', join(home, 'Applications', 'Ghostty.app')]);
+      expect(availableTerminal('ghostty', 'darwin', home)).toBe('ghostty');
+    } finally {
+      await rm(home, { recursive: true, force: true });
+    }
+  });
+
+  it('keeps only a configured terminal that is installed', () => {
+    expect(availableTerminal('ghostty', 'darwin', '/nowhere')).toBeUndefined();
+    expect(availableTerminal('terminal', 'darwin', '/nowhere')).toBe('terminal');
+    expect(availableTerminal(['wt', '{command}'], 'darwin', '/nowhere')).toEqual(['wt', '{command}']);
+    expect(availableTerminal(undefined, 'darwin')).toBeUndefined();
+    const sys = (bins: string[]) => ({ onPath: (b: string) => bins.includes(b), env: {} });
+    expect(availableTerminal('ghostty', 'linux', '/x', sys(['ghostty']))).toBe('ghostty');
+    expect(availableTerminal('ghostty', 'linux', '/x', sys(['konsole']))).toBeUndefined();
   });
 });
 

@@ -87,7 +87,10 @@ export const NEW_CSS = /* css */ `
   .nx-draft .who .nx-av { width: 21px; height: 21px; border-radius: 6px; display: inline-flex; align-items: center; justify-content: center; background: #fff; box-shadow: 0 0 0 0.5px var(--sep); animation: nx-pulse 1.6s ease-in-out infinite; }
   .nx-draft .who .nx-av img, .nx-draft .who .nx-av svg { width: 13px; height: 13px; }
   @keyframes nx-pulse { 0%, 100% { box-shadow: 0 0 0 0.5px var(--sep), 0 0 0 0 color-mix(in srgb, var(--accent) 30%, transparent); } 50% { box-shadow: 0 0 0 0.5px var(--sep), 0 0 0 7px color-mix(in srgb, var(--accent) 0%, transparent); } }
-  .nx-draft .ask { margin: 14px 0 22px; font-size: 19px; line-height: 1.45; letter-spacing: -0.015em; color: var(--fg); text-wrap: pretty; overflow-wrap: anywhere; }
+  .nx-draft .ask { margin: 14px 0 22px; font-size: 19px; line-height: 1.45; letter-spacing: -0.015em; color: var(--fg); text-wrap: pretty; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+  .nx-draft .ask.ttl { margin-bottom: 6px; font-size: 22px; line-height: 1.3; font-weight: 600; letter-spacing: -0.02em; -webkit-line-clamp: 2; }
+  .nx-draft .ask.ttl.in { animation: nx-in 420ms var(--move); }
+  .nx-draft .pr { margin: 0 0 22px; font-size: 13.5px; line-height: 1.5; color: var(--muted); text-wrap: pretty; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
   .nx-draft .bar { align-self: stretch; display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
   .nx-draft .bar i { position: relative; height: 3px; border-radius: 2px; background: var(--tint2); overflow: hidden; }
   .nx-draft .bar i.done::after { content: ""; position: absolute; inset: 0; border-radius: inherit; background: var(--accent); transform-origin: left; }
@@ -133,7 +136,7 @@ export const NEW_CSS = /* css */ `
 
 export const NEW_JS = String.raw`
 // ---- new exhibits: "What do you want to create?" (src/viewer/create.ts) ------------------------
-const NX = { opts: null, reqs: [], sig: '', timer: null, revealed: new Set(), shown: {}, draft: null, remote: null };
+const NX = { opts: null, reqs: [], sig: '', timer: null, revealed: new Set(), shown: {}, titled: {}, draft: null, remote: null };
 /** The composer's options: this computer's, or, for a repo@host's New exhibit (D89), that host's. */
 const nxO = () => (NX.remote ? NX.remote.opts : NX.opts);
 const NX_SV = (d, n) => '<svg width="' + (n || 16) + '" height="' + (n || 16) + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + '</svg>';
@@ -182,8 +185,8 @@ function nxMentioned(p) {
 function nxHl(p) {
   return esc(p || '').replace(NX_MENTION(), (_, pre, at) => pre + '<span class="nx-chip">' + at + '</span>') + '​';
 }
-/** The row's name until the agent names the exhibit. */
-function nxTitle() { return 'Untitled'; }
+/** What a request is called before its exhibit exists: the short title the agent gave it, else Untitled. */
+function nxTitle(r) { return (r.exhibit && r.exhibit.name) || r.title || 'Untitled'; }
 
 // ---- requests: load, poll while any is working, and fold them into the sidebar ----------------
 async function nxLoad() {
@@ -193,7 +196,7 @@ async function nxLoad() {
 function nxTake(reqs) {
   const before = NX.reqs;
   NX.reqs = reqs;
-  const sig = reqs.map((r) => r.key + r.step + r.done + r.stalled + (r.exhibit ? r.exhibit.id + r.exhibit.name : '')).join(',');
+  const sig = reqs.map((r) => r.key + r.step + r.done + r.stalled + (r.title || '') + (r.exhibit ? r.exhibit.id + r.exhibit.name : '')).join(',');
   const changed = sig !== NX.sig;
   NX.sig = sig;
   clearTimeout(NX.timer);
@@ -221,7 +224,7 @@ function nxReqFor(id) {
 /** Requests with no exhibit yet, as rows in the sidebar: they sit at the top of their folder's group. */
 function nxRows() {
   return NX.reqs.filter((r) => !r.exhibit).map((r) => ({
-    id: 'new:' + r.key, name: nxTitle(r.prompt), type: (NX_KINDS[r.kind] || NX_KINDS.page).type, kind: r.kind || 'page',
+    id: 'new:' + r.key, name: nxTitle(r), type: (NX_KINDS[r.kind] || NX_KINDS.page).type, kind: r.kind || 'page',
     repo: r.store === 'repo' ? r.folder : undefined, updatedAt: new Date().toISOString(), tags: [], nx: r,
   }));
 }
@@ -242,7 +245,10 @@ function nxPaint() {
   state.detail = null;
   paintTabs();
   const k = r.kind || (r.exhibit && r.exhibit.kind) || null;
-  const name = r.exhibit ? r.exhibit.name : nxTitle(r.prompt);
+  const name = nxTitle(r);
+  const ttl = r.exhibit ? r.exhibit.name : r.title;
+  const tFresh = !!ttl && NX.titled[r.key] === false;
+  NX.titled[r.key] = !!ttl;
   const verbs = (NX_KINDS[k] || { verbs: ['Planning', 'Making it'] }).verbs;
   const step = r.step || 0;
   const label = r.stalled ? nxAgentName(r.agent) + ' hasn’t made it yet' : ['Thinking', verbs[0], verbs[1], 'Polishing'][step];
@@ -254,7 +260,8 @@ function nxPaint() {
   const bar = [0, 1, 2, 3].map((i) => i < step ? '<i class="done' + (fresh && i === step - 1 ? ' fill' : '') + '"></i>' : i === step && !r.stalled ? '<i class="now"><b' + sync(1600) + '></b></i>' : '<i></i>').join('');
   $('#main').innerHTML = '<div class="card nx-card"><div class="nx-hd"><h1>' + esc(name) + '</h1>' + (k ? '<span class="k">' + esc(NX_KINDS[k].name) + '</span>' : '') + '<span class="sp"></span></div>' +
     '<div class="nx-body"><div class="nx-draft"><div class="who"><span class="nx-av"' + sync(1600) + '>' + nxLogo(r.agent) + '</span>' + esc(nxAgentName(r.agent)) + '</div>' +
-    '<p class="ask">' + nxHl(r.prompt) + '</p><div class="bar">' + bar + '</div>' +
+    (ttl ? '<p class="ask ttl' + (tFresh ? ' in' : '') + '">' + esc(ttl) + '</p><p class="pr" title="' + esc(r.prompt) + '">' + nxHl(r.prompt) + '</p>'
+      : '<p class="ask" title="' + esc(r.prompt) + '">' + nxHl(r.prompt) + '</p>') + '<div class="bar">' + bar + '</div>' +
     '<div class="st' + (fresh ? ' in' : '') + (r.stalled ? ' stalled' : '') + '"><span' + sync(2000) + '>' + esc(label) + '</span></div>' +
     (r.stalled ? '<div class="acts"><button class="set-btn" type="button" data-nx-dismiss="' + esc(r.key) + '">Remove</button></div>' : '') +
     '</div></div></div>';
@@ -491,7 +498,7 @@ async function nxCreate() {
     return toast('Started ' + agentName + ' on ' + remote.alias + '. Its exhibit opens here when it’s made');
   }
   if (out.inApp) launchInApp(out);
-  else toast('Started ' + agentName + ' in a new terminal window');
+  else toast(out.note ? 'Started ' + agentName + '. ' + out.note + '.' : 'Started ' + agentName + ' in a new terminal window');
   NX.draft = null;
   nxTake(out.requests || []);
   // Show the new row where it lives, and open it.

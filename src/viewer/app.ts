@@ -1678,7 +1678,7 @@ async function startAgent(btn) {
     const r = await post('/api/exhibits/' + encodeURIComponent(state.current) + '/reconnect', { fresh: true, agent: key, inApp: WORKBENCH });
     cv.menu = null; paintMenus();
     if (r.ok && r.inApp) launchInApp(r);
-    else if (r.ok) toast('Started ' + (a ? a.name : 'the agent') + ' in a new terminal window');
+    else if (r.ok) toast(r.note ? 'Started ' + (a ? a.name : 'the agent') + '. ' + r.note + '.' : 'Started ' + (a ? a.name : 'the agent') + ' in a new terminal window');
     else toast((r.error || 'Could not open a terminal') + '.', r.command ? { label: 'Copy command', run: () => copyText(r.command) } : undefined);
     loadExAgents();
   } catch (e) {
@@ -1770,7 +1770,7 @@ async function reconnectAgent(btn, fresh) {
     const r = await post('/api/exhibits/' + encodeURIComponent(state.current) + '/reconnect', fresh ? { fresh: true, inApp: WORKBENCH } : { inApp: WORKBENCH });
     cv.menu = null; paintMenus();
     if (r.ok && r.inApp) launchInApp(r);
-    else if (r.ok) toast((fresh ? 'Started ' : 'Opened ') + o.last.name + ' in a new terminal window');
+    else if (r.ok) toast(r.note ? (fresh ? 'Started ' : 'Opened ') + o.last.name + '. ' + r.note + '.' : (fresh ? 'Started ' : 'Opened ') + o.last.name + ' in a new terminal window');
     else toast((r.error || 'Could not open a terminal') + '.', r.command ? { label: 'Copy command', run: () => copyText(r.command) } : undefined);
   } catch (e) {
     toast('Could not reconnect: ' + e.message);
@@ -3119,7 +3119,7 @@ function setTermOptions(ag) {
   // The desktop app's own terminals (D38), first where they are the default.
   const app = WORKBENCH || ag.terminal === 'app' ? opt('app', 'In the app') : '';
   const others = ag.terminals.map((t) => opt(t.id, t.name)).join('');
-  const odd = ag.terminal && ag.terminal !== 'custom' && ag.terminal !== 'app' && ag.terminal !== 'default' && !ag.terminals.some((t) => t.id === ag.terminal) ? opt(ag.terminal, ag.terminal) : '';
+  const odd = ag.terminal && ag.terminal !== 'custom' && ag.terminal !== 'app' && ag.terminal !== 'default' && !ag.terminals.some((t) => t.id === ag.terminal) ? opt(ag.terminal, (ag.terminalName || ag.terminal) + ' (not installed)') : '';
   return (WORKBENCH ? app + others : others + app) + odd;
 }
 

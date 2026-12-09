@@ -492,10 +492,21 @@ export function linuxDefaultTerminal(sys: TerminalSystem = realSystem()): { name
   return first ? { name: first.name, prefix: [first.bin!, ...first.exec!] } : undefined;
 }
 
+/**
+ * Where a macOS app is installed, or undefined. Opening it by path doesn't depend on Launch
+ * Services resolving its name, which can fail ("Unable to find application named 'Ghostty'")
+ * even with the app in /Applications.
+ */
+export function macAppPath(app: string, home = homedir()): string | undefined {
+  const names = app === 'iTerm' ? ['iTerm.app', 'iTerm2.app'] : [`${app}.app`];
+  for (const d of ['/Applications', '/System/Applications/Utilities', join(home, 'Applications')]) for (const n of names) if (existsSync(join(d, n))) return join(d, n);
+  return undefined;
+}
+
 /** The terminals installed here, for the Settings menu. On Linux the system default comes first. */
 export function installedTerminals(platform: NodeJS.Platform = process.platform, home = homedir(), sys: TerminalSystem = realSystem()): { id: string; name: string }[] {
   if (platform === 'darwin') {
-    const has = (app: string) => app === 'Terminal' || ['/Applications', '/System/Applications/Utilities', join(home, 'Applications')].some((d) => existsSync(join(d, `${app}.app`)) || (app === 'iTerm' && existsSync(join(d, 'iTerm2.app'))));
+    const has = (app: string) => app === 'Terminal' || !!macAppPath(app, home);
     return TERMINALS.filter((t) => t.mac && has(t.mac)).map(({ id, name }) => ({ id, name }));
   }
   if (platform === 'linux') {
@@ -526,12 +537,36 @@ export const SYSTEM_TERMINAL = 'default';
 export const opensInApp = (terminal: string | string[] | undefined) => terminal === undefined || terminal === APP_TERMINAL;
 
 /**
+ * The configured terminal, or undefined (the default) when it is a known app that isn't
+ * installed here: a terminal picked in Settings and later removed, or a config copied from
+ * another computer. Custom argvs and unknown names are kept as they are.
+ */
+export function availableTerminal(terminal: string | string[] | undefined, platform: NodeJS.Platform = process.platform, home = homedir(), sys?: TerminalSystem): string | string[] | undefined {
+  if (!terminal || Array.isArray(terminal)) return terminal;
+  const id = terminalId(terminal);
+  if (!id || (platform !== 'darwin' && platform !== 'linux')) return terminal;
+  if (platform === 'linux' && !TERMINALS.some((t) => t.id === id && t.bin)) return terminal;
+  return installedTerminals(platform, home, sys).some((t) => t.id === id) ? terminal : undefined;
+}
+
+/** The name a person knows a configured terminal by ("Ghostty"), for messages. */
+export function terminalName(terminal: string | string[] | undefined, platform: NodeJS.Platform = process.platform): string {
+  if (Array.isArray(terminal)) return terminal[0] ? basename(terminal[0]) : 'your terminal';
+  const t = TERMINALS.find((x) => x.id === terminalId(terminal));
+  if (t) return t.name;
+  return terminal || (platform === 'darwin' ? 'Terminal' : 'your terminal');
+}
+
+/** A launch that failed because the terminal app isn't there, as opposed to the command failing. */
+const MISSING_APP = /Unable to find application|ENOENT|not found|No such file/i;
+
+/**
  * How to open a terminal window running `line`, as argv, or undefined where we don't know
  * how. `terminal` is a name from TERMINALS (default: Terminal on macOS, linuxDefaultTerminal
  * on Linux) or an argv with {command}. Apps other than macOS Terminal and iTerm run the line
  * in the person's login shell, so their PATH applies, and stay open on a shell afterwards.
  */
-export function terminalArgv(line: string, platform: NodeJS.Platform = process.platform, terminal?: string | string[], shell = process.env.SHELL || (platform === 'darwin' ? '/bin/zsh' : '/bin/sh'), sys?: TerminalSystem): string[] | undefined {
+export function terminalArgv(line: string, platform: NodeJS.Platform = process.platform, terminal?: string | string[], shell = process.env.SHELL || (platform === 'darwin' ? '/bin/zsh' : '/bin/sh'), sys?: TerminalSystem, home = homedir()): string[] | undefined {
   if (Array.isArray(terminal)) return terminal.length ? terminal.map((a) => a.replace(/\{command\}/g, line)) : undefined;
   const id = terminalId(terminal);
   const run = [shell, '-lc', `${line}; exec ${shellQuote(shell)} -l`];
@@ -539,10 +574,11 @@ export function terminalArgv(line: string, platform: NodeJS.Platform = process.p
     if (id === 'iterm') {
       return ['osascript', '-e', 'tell application "iTerm"', '-e', 'activate', '-e', 'set w to (create window with default profile)', '-e', `tell current session of w to write text ${appleString(line)}`, '-e', 'end tell'];
     }
-    if (id === 'ghostty') return ['open', '-na', 'Ghostty', '--args', '-e', ...run];
-    if (id === 'wezterm') return ['open', '-na', 'WezTerm', '--args', 'start', '--', ...run];
-    if (id === 'kitty') return ['open', '-na', 'kitty', '--args', ...run];
-    if (id === 'alacritty') return ['open', '-na', 'Alacritty', '--args', '-e', ...run];
+    const app = (name: string) => macAppPath(name, home) ?? name;
+    if (id === 'ghostty') return ['open', '-na', app('Ghostty'), '--args', '-e', ...run];
+    if (id === 'wezterm') return ['open', '-na', app('WezTerm'), '--args', 'start', '--', ...run];
+    if (id === 'kitty') return ['open', '-na', app('kitty'), '--args', ...run];
+    if (id === 'alacritty') return ['open', '-na', app('Alacritty'), '--args', '-e', ...run];
     return ['osascript', '-e', 'tell application "Terminal"', '-e', 'activate', '-e', `do script ${appleString(line)}`, '-e', 'end tell'];
   }
   if (platform === 'linux') {
@@ -563,6 +599,8 @@ export interface ReconnectResult {
   /** Nothing was opened: the workbench that asked opens `command` in a pane of its own. */
   inApp?: boolean;
   error?: string;
+  /** Opened, but not where Settings says (the chosen terminal isn't installed): tell the person. */
+  note?: string;
 }
 
 export type Launcher = (argv: string[]) => Promise<{ ok: boolean; error?: string }>;
@@ -600,7 +638,7 @@ const launch: Launcher = (argv) =>
 export async function reconnect(
   last: Pick<AgentOnExhibit, 'agent' | 'session' | 'folder' | 'profile'>,
   prompt: string,
-  deps: { launcher?: Launcher; platform?: NodeJS.Platform; fresh?: boolean; exhibit?: string; inApp?: boolean; appOnly?: boolean } = {},
+  deps: { launcher?: Launcher; platform?: NodeJS.Platform; fresh?: boolean; exhibit?: string; inApp?: boolean; appOnly?: boolean; installed?: (terminal: string | string[] | undefined) => boolean } = {},
 ): Promise<ReconnectResult> {
   const cfg = reconnectConfig();
   // The model and effort picked in Settings, on the profile (account) the session ran under,
@@ -612,8 +650,25 @@ export async function reconnect(
   // Asked from the workbench, with "In the app" (or nothing) picked: the workbench opens it.
   // appOnly: the app asked from another computer (a forwarded viewer), so a window here is no use.
   if (deps.inApp && (deps.appOnly || opensInApp(cfg.terminal))) return { ok: true, command, spec, inApp: true };
-  const term = terminalArgv(command, deps.platform, cfg.terminal);
-  if (!term) return { ok: false, command, spec, error: 'No terminal to open here. Copy the command instead' };
-  const r = await (deps.launcher ?? launch)(term);
-  return { ok: r.ok, command, spec, ...(r.error ? { error: r.error } : {}) };
+  const platform = deps.platform ?? process.platform;
+  const launcher = deps.launcher ?? launch;
+  // "In the app" and "default" outside a workbench are the system default terminal (D39).
+  const wanted = cfg.terminal === APP_TERMINAL || cfg.terminal === SYSTEM_TERMINAL ? undefined : cfg.terminal;
+  // A terminal picked in Settings that isn't installed (any more): use the default instead.
+  const chosen = deps.installed ? (deps.installed(wanted) ? wanted : undefined) : availableTerminal(wanted, platform);
+  const term = terminalArgv(command, platform, chosen);
+  if (!term) return { ok: false, command, spec, error: 'No terminal to open here. Copy the command, or pick a terminal in Settings › Agents' };
+  const missing = wanted !== undefined && chosen === undefined;
+  const r = await launcher(term);
+  const fellBack = `${terminalName(wanted, platform)} isn’t installed, so it opened in ${terminalName(undefined, platform)}. Pick another terminal in Settings › Agents`;
+  if (r.ok) return { ok: true, command, spec, ...(missing ? { note: fellBack } : {}) };
+  // The configured app is there by name but the system can't find it: try the default once.
+  if (chosen !== undefined && !Array.isArray(chosen) && MISSING_APP.test(r.error ?? '')) {
+    const def = terminalArgv(command, platform, undefined);
+    const again = def && (await launcher(def));
+    if (again && again.ok) return { ok: true, command, spec, note: fellBack };
+  }
+  const name = terminalName(chosen, platform);
+  const why = r.error && MISSING_APP.test(r.error) ? `Couldn’t open ${name}: it isn’t installed` : `Couldn’t open ${name}${r.error ? ` (${r.error})` : ''}`;
+  return { ok: false, command, spec, error: `${why}. Copy the command, or pick a terminal in Settings › Agents` };
 }

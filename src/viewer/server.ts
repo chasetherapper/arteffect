@@ -18,7 +18,7 @@ import { buildInfo, fixIssue, healthCheck } from '../health.js';
 import { packSelf, selfWithNpm } from '../self-package.js';
 import { setExperiment, listExperiments } from '../experiments.js';
 import { agentModels, DEFAULTS_AGENTS, openCodeMajor, readAgentDefaults, setAgentDefaults } from '../agent-defaults.js';
-import { claudeSessionsMentioning, freshPrompt, isScratchFolder, installedTerminals, reconnect, RECONNECT_FRESH, reconnectConfig, reconnectPrompt, sessionResumable, setTerminal, shellLine, specLine, launchSpec, summarizeAgents, terminalId, type LaunchSpec } from '../reconnect.js';
+import { claudeSessionsMentioning, freshPrompt, isScratchFolder, installedTerminals, reconnect, RECONNECT_FRESH, reconnectConfig, reconnectPrompt, sessionResumable, setTerminal, shellLine, specLine, launchSpec, summarizeAgents, terminalId, terminalName, type LaunchSpec } from '../reconnect.js';
 import { expectedProfile, mismatchMode, PROFILE_ENV, profileChoices, profileEnv, profileLabel, profileMismatch, readProfileRules, setProfileRule, tildePath } from '../profiles.js';
 import { reachesAgent } from '../comments.js';
 import { isWatched, readWatchConfig, setExhibitWatch, setWakeVisible, startWatcher, watchStatus } from '../watch.js';
@@ -960,6 +960,7 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
     const t = reconnectConfig().terminal;
     return {
       terminal: Array.isArray(t) ? 'custom' : (terminalId(t) ?? null),
+      terminalName: Array.isArray(t) || !t ? null : terminalName(t),
       terminals: installedTerminals(),
       wakeVisible: !!readWatchConfig().visible,
       // Who takes comments, and the agent the comment agent runs (comment-agent.ts).
