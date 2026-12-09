@@ -7,7 +7,7 @@ import { readConfig, updateConfig } from './config.js';
 import { deliveries, exhibitRepos, isHeld, type DeliveryRecord } from './delivery.js';
 import { cliCommand } from './hooks.js';
 import { livePresence, type Presence } from './presence.js';
-import { cleanAgentEnv, reconnectConfig, sessionResumable, shellLine, terminalArgv, WAKE_VISIBLE } from './reconnect.js';
+import { availableTerminal, cleanAgentEnv, reconnectConfig, sessionResumable, shellLine, terminalArgv, WAKE_VISIBLE } from './reconnect.js';
 import { homeStorePath, type Workspace } from './workspace.js';
 import { agentKey } from './agent-names.js';
 import { expectedProfile, mismatchMode, profileEnv, profileMismatch, readProfileRules, type MismatchMode, type ProfileRule } from './profiles.js';
@@ -461,7 +461,7 @@ export function startWatcher(
       resumable: (agent, session, cwd, profile) => !cwd || sessionResumable(agent, session, cwd, profile),
       rules: readProfileRules(),
       mismatch: mismatchMode(),
-      visible: cfg.visible ? { terminal: reconnectConfig().terminal } : undefined,
+      visible: cfg.visible ? { terminal: availableTerminal(reconnectConfig().terminal) } : undefined,
       defaults: readAgentDefaults(),
       graceMs: cfg.graceMs,
     }).filter((p) => !busy.has(p.session) && p.messageIds.some((id) => !tried.has(id)));

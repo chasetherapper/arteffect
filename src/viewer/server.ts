@@ -17,7 +17,7 @@ import { livePresence, liveWaiters } from '../presence.js';
 import { buildInfo, fixIssue, healthCheck } from '../health.js';
 import { setExperiment, listExperiments } from '../experiments.js';
 import { agentModels, DEFAULTS_AGENTS, openCodeMajor, readAgentDefaults, setAgentDefaults } from '../agent-defaults.js';
-import { claudeSessionsMentioning, freshPrompt, isScratchFolder, installedTerminals, reconnect, RECONNECT_FRESH, reconnectConfig, reconnectPrompt, sessionResumable, setTerminal, shellLine, summarizeAgents, terminalId } from '../reconnect.js';
+import { claudeSessionsMentioning, freshPrompt, isScratchFolder, installedTerminals, reconnect, RECONNECT_FRESH, reconnectConfig, reconnectPrompt, sessionResumable, setTerminal, shellLine, summarizeAgents, terminalId, terminalName } from '../reconnect.js';
 import { expectedProfile, mismatchMode, PROFILE_ENV, profileChoices, profileEnv, profileLabel, profileMismatch, readProfileRules, setProfileRule, tildePath } from '../profiles.js';
 import { reachesAgent } from '../comments.js';
 import { isWatched, readWatchConfig, setExhibitWatch, setWakeVisible, startWatcher, watchStatus } from '../watch.js';
@@ -873,6 +873,7 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
     const t = reconnectConfig().terminal;
     return {
       terminal: Array.isArray(t) ? 'custom' : (terminalId(t) ?? null),
+      terminalName: Array.isArray(t) || !t ? null : terminalName(t),
       terminals: installedTerminals(),
       wakeVisible: !!readWatchConfig().visible,
       // Model and effort per agent, for the agents that take them.
@@ -1334,7 +1335,7 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
       saveRequest(workspace.home.root, r);
       requestsChanged();
       schedule();
-      return json(res, 200, { ok: true, key: r.key, requests: (await newExhibitState()).requests });
+      return json(res, 200, { ok: true, key: r.key, ...(out.note ? { note: out.note } : {}), requests: (await newExhibitState()).requests });
     }
     const nr = p.match(/^\/api\/new\/(r_[0-9a-f]{12})\/(seen|dismiss)$/);
     if (nr) {

@@ -456,7 +456,7 @@ async function nxCreate() {
     return;
   }
   nxClose();
-  toast('Started ' + nxAgentName(d.agent) + ' in a new terminal window');
+  toast(out.note ? 'Started ' + nxAgentName(d.agent) + '. ' + out.note + '.' : 'Started ' + nxAgentName(d.agent) + ' in a new terminal window');
   NX.draft = null;
   nxTake(out.requests || []);
   // Show the new row where it lives, and open it.
