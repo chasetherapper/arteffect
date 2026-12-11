@@ -21,7 +21,10 @@ let tgz = process.argv[2] && resolve(process.argv[2]);
 if (!tgz) {
   step('npm pack');
   const out = JSON.parse(execFileSync(npm, ['pack', '--json', '--pack-destination', tmp], { cwd: repo, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] }));
-  tgz = join(tmp, out[0].filename);
+  // npm up to 11 prints an array of packages; npm 12 prints an object keyed by package name.
+  const first = Array.isArray(out) ? out[0] : Object.values(out)[0];
+  if (!first?.filename) fail(`npm pack --json gave no filename: ${JSON.stringify(out).slice(0, 200)}`);
+  tgz = join(tmp, first.filename);
 }
 const size = statSync(tgz).size;
 console.log(`tarball ${tgz} (${(size / 1e6).toFixed(1)} MB)`);
