@@ -347,6 +347,8 @@ async function ntLiveCreate() {
     launchInApp(out);
   }
   if (out.reused) toast('Opened the live board you already had for ' + at);
+  // Words with no agent to find the page: the board opens at its first page.
+  else if (out.error) toast(out.error + '. The board opened at /.');
 }
 
 // ---- wiring ----
