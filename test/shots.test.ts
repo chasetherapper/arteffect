@@ -3,6 +3,9 @@ import { mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { readShot, saveShot, shotsOf, withShots } from '../src/shots.js';
+import { createServer, type ServerResponse } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { findBrowser, screenshotLive } from '../src/export.js';
 
 describe('live board pictures', () => {
   it('keeps before and after per message and adds them to threads', async () => {
@@ -22,5 +25,28 @@ describe('live board pictures', () => {
     const home = await mkdtemp(join(tmpdir(), 'shots-'));
     await expect(saveShot(home, '../x', 't', 'm', 'before', Buffer.from(''))).rejects.toThrow();
     await expect(saveShot(home, 'ex', '../t', 'm', 'before', Buffer.from(''))).rejects.toThrow();
+  });
+});
+
+describe('screenshotLive', () => {
+  it.skipIf(!findBrowser())('draws a page that keeps a connection open, in real time', { timeout: 30_000 }, async () => {
+    // An open event stream never lets a virtual-time budget settle; a live app often has one.
+    const streams: ServerResponse[] = [];
+    const server = createServer((req, res) => {
+      if (req.url === '/ev') { res.writeHead(200, { 'content-type': 'text/event-stream' }); res.write('data: hi\n\n'); streams.push(res); return; }
+      res.writeHead(200, { 'content-type': 'text/html' }).end('<body style="margin:0;background:#fff"><script>new EventSource("/ev");setTimeout(()=>document.body.style.background="#f00",300)</script></body>');
+    });
+    await new Promise<void>((ok) => server.listen(0, '127.0.0.1', ok));
+    try {
+      const port = (server.address() as AddressInfo).port;
+      const png = await screenshotLive(`http://127.0.0.1:${port}/`, { width: 200, height: 100, wait: 800, deadline: 15_000 });
+      expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([200, 100]);
+      expect(png.subarray(1, 4).toString()).toBe('PNG');
+      await expect(screenshotLive(`http://127.0.0.1:${port}/`, { width: 200, height: 100, wait: 5000, deadline: 500 })).rejects.toThrow(/longer than/);
+    } finally {
+      for (const s of streams) s.destroy();
+      server.closeAllConnections();
+      await new Promise((ok) => server.close(ok));
+    }
   });
 });

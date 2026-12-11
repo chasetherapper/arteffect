@@ -129,6 +129,14 @@ export class LiveApps {
     this.procs.set(key, proc);
   }
 
+  /** Adds a line of arteffect's own to the app's log, when arteffect runs the app. */
+  note(url: string, line: string): void {
+    const p = this.procs.get(norm(url));
+    if (!p) return;
+    p.log.push(line);
+    if (p.log.length > LOG_LINES) p.log.splice(0, p.log.length - LOG_LINES);
+  }
+
   /** Stops the app's process, if arteffect started it. */
   stop(url: string): boolean {
     const p = this.procs.get(norm(url));

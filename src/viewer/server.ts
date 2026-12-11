@@ -49,7 +49,7 @@ import { defaultHomeStorePath, homeStorePath } from '../workspace.js';
 import { existsSync, statSync } from 'node:fs';
 import { writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { exportCanvas, exportDeckPdf, findBrowser, screenshot } from '../export.js';
+import { exportCanvas, exportDeckPdf, findBrowser, screenshotLive } from '../export.js';
 import { EventReader } from '../events.js';
 import { isRequestKey, newRequestKey, NEW_KINDS, readRequest, removeRequest, requestPrompt, requestStatuses, saveRequest, type NewKind } from '../requests.js';
 import { cliArgv, cliCommand } from '../hooks.js';
@@ -2199,12 +2199,21 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
         const st = await liveApps.state(canvas.app.url, 'localhost');
         if (st.status !== 'live') return;
         if (kind === 'after') await new Promise((r) => setTimeout(r, 2500));
-        const png = await screenshot(canvas.app.url.replace(/\/+$/, '') + board.path, { width: Math.round(board.width), height: Math.round(board.height), browser: shotBrowser, settle: 2500 });
-        await saveShot(workspace.home.root, exhibit, thread, message, kind, png);
+        const url = canvas.app.url.replace(/\/+$/, '') + board.path;
+        try {
+          const png = await screenshotLive(url, { width: Math.round(board.width), height: Math.round(board.height), browser: shotBrowser, wait: 2500, deadline: 20_000 });
+          await saveShot(workspace.home.root, exhibit, thread, message, kind, png);
+        } catch (e) {
+          // A picture is a nicety, so the comment goes on without it, but say why it's missing.
+          const why = `No ${kind} picture of ${board.name}: ${(e as Error).message}`;
+          liveApps.note(canvas.app.url, `[arteffect] ${why}`);
+          console.warn(`arteffect: ${exhibit}: ${why}`);
+          return;
+        }
         pending.add(exhibit);
         schedule();
       } catch {
-        // A picture is a nicety: a board that can't be drawn just has none.
+        // The exhibit or thread went away; nothing to draw.
       }
     });
   }
