@@ -45,6 +45,23 @@ export function withoutFrameAncestors(csp: string): string {
     .join('; ');
 }
 
+/**
+ * Lets the picker script load under the app's CSP: its URL is added to the directive that
+ * governs scripts (script-src-elem, else script-src, else default-src). A policy that runs
+ * scripts by nonce also needs that nonce on the tag, so it is returned for the tag.
+ */
+export function allowScript(csp: string, src: string): { csp: string; nonce?: string } {
+  const dirs = csp.split(';').map((d) => d.trim()).filter(Boolean);
+  const name = (d: string) => d.split(/\s+/)[0].toLowerCase();
+  const i = ['script-src-elem', 'script-src', 'default-src'].map((n) => dirs.findIndex((d) => name(d) === n)).find((x) => x >= 0);
+  if (i === undefined) return { csp };
+  const parts = dirs[i].split(/\s+/);
+  const nonce = parts.map((p) => /^'nonce-([^']+)'$/.exec(p)?.[1]).find(Boolean);
+  const rest = parts.slice(1).filter((p) => p.toLowerCase() !== "'none'");
+  dirs[i] = [parts[0], ...rest, src].join(' ');
+  return { csp: dirs.join('; '), nonce };
+}
+
 /** Puts the script tag into an HTML page: before </body> when there is one, else at the end. */
 export function injectTag(html: string, tag: string): string {
   const i = html.search(/<\/body\s*>/i);
@@ -170,10 +187,19 @@ export class LiveApps {
           res.writeHead(pres.statusCode ?? 502, h);
           return pres.pipe(res);
         }
+        // The app's own CSP must let the picker in: its URL (or the policy's nonce) is added.
+        let tag = opts.inspectTag;
+        const pick = `${self}/__arteffect/inspect.js`;
+        for (const k of ['content-security-policy', 'content-security-policy-report-only']) {
+          const v = h[k];
+          const fix = (c: string) => { const a = allowScript(c, pick); if (a.nonce && k === 'content-security-policy' && !/\snonce=/.test(tag)) tag = tag.replace('<script ', `<script nonce="${a.nonce.replace(/"/g, '')}" `); return a.csp; };
+          if (typeof v === 'string') h[k] = fix(v);
+          else if (Array.isArray(v)) h[k] = v.map(fix);
+        }
         const chunks: Buffer[] = [];
         pres.on('data', (c: Buffer) => chunks.push(c));
         pres.on('end', () => {
-          const body = Buffer.from(injectTag(Buffer.concat(chunks).toString('utf8'), opts.inspectTag), 'utf8');
+          const body = Buffer.from(injectTag(Buffer.concat(chunks).toString('utf8'), tag), 'utf8');
           delete h['transfer-encoding'];
           h['content-length'] = body.length;
           res.writeHead(pres.statusCode ?? 200, h);

@@ -3,7 +3,7 @@ import { createServer, request, type Server } from 'node:http';
 import { connect } from 'node:net';
 import type { AddressInfo } from 'node:net';
 import { parseCanvas } from '../src/manifest.js';
-import { LiveApps, injectTag, withoutFrameAncestors } from '../src/live.js';
+import { LiveApps, allowScript, injectTag, withoutFrameAncestors } from '../src/live.js';
 
 const TAG = '<script src="/__arteffect/inspect.js"></script>';
 
@@ -32,6 +32,13 @@ describe('live boards in canvas.json', () => {
 describe('proxy helpers', () => {
   it('drops frame-ancestors and keeps the rest of a CSP', () => {
     expect(withoutFrameAncestors("default-src 'self'; frame-ancestors 'none'; img-src *")).toBe("default-src 'self'; img-src *");
+  });
+  it('lets the picker script in under the app\'s CSP', () => {
+    const src = 'http://localhost:9/__arteffect/inspect.js';
+    expect(allowScript("default-src 'self'; script-src 'unsafe-inline'", src)).toEqual({ csp: `default-src 'self'; script-src 'unsafe-inline' ${src}` });
+    expect(allowScript("default-src 'none'; img-src *", src).csp).toBe(`default-src ${src}; img-src *`);
+    expect(allowScript("script-src 'nonce-abc' 'strict-dynamic'", src)).toEqual({ csp: `script-src 'nonce-abc' 'strict-dynamic' ${src}`, nonce: 'abc' });
+    expect(allowScript('img-src *', src)).toEqual({ csp: 'img-src *' });
   });
   it('adds the tag before </body>, or at the end', () => {
     expect(injectTag('<html><body>x</body></html>', TAG)).toBe(`<html><body>x${TAG}</body></html>`);
@@ -87,7 +94,7 @@ describe('the live app proxy', () => {
     const page = await get(port, '/settings');
     expect(page.body).toBe(`<html><body><h1>Settings</h1>${TAG}</body></html>`);
     expect(page.headers['x-frame-options']).toBeUndefined();
-    expect(page.headers['content-security-policy']).toBe("script-src 'self'");
+    expect(page.headers['content-security-policy']).toBe(`script-src 'self' http://127.0.0.1:${port}/__arteffect/inspect.js`);
     expect(page.headers['x-host']).toBe(new URL(url).host);
     expect(page.headers['x-enc']).toBe('identity');
     expect(Number(page.headers['content-length'])).toBe(Buffer.byteLength(page.body));
