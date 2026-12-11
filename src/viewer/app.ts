@@ -916,6 +916,71 @@ export const APP_HTML = /* html */ `<!doctype html>
   .sfind input::placeholder { color: var(--faint); }
   .sfind input::-webkit-search-cancel-button { display: none; }
   body.sidelist .sact.nx-newb { display: none; }
+  /* The workbench's tabs on top (Settings > Exhibit list > Tabs on top): this page is a 44px
+     bar over the panes instead of the sidebar. Shells, split views and the exhibits opened
+     there are tabs; the project button opens the switcher. While a menu or dialog is open the
+     app stretches this frame over the window (barpop), so the page is see-through below the bar. */
+  #wbar { display: none; }
+  body.tbar, html:has(body.tbar) { background: transparent; }
+  body.tbar #side { display: none; }
+  body.tbar #wbar { position: fixed; left: 0; right: 0; top: 0; display: flex; align-items: center; height: 44px; padding: 0 8px 0 14px; background: var(--bar); box-shadow: 0 0.5px 0 var(--hair); user-select: none; -webkit-user-select: none; cursor: default; }
+  body.tbar.wmac #wbar { padding-left: 84px; }
+  body.tbar .toast { left: 50%; bottom: auto; top: 8px; transform: translateX(-50%); }
+  .wb-proj { all: unset; flex: none; display: inline-flex; align-items: center; gap: 7px; height: 30px; max-width: 220px; padding: 0 7px 0 5px; border-radius: 8px; color: var(--fg); font-weight: 600; letter-spacing: -0.006em; transition: background-color 180ms var(--fade); }
+  .wb-proj:hover { background: var(--row-hover); transition-duration: 70ms; }
+  .wb-proj:focus-visible { box-shadow: 0 0 0 1.5px var(--accent); }
+  .wb-proj .av { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; border-radius: 50%; background: var(--row-hover); color: var(--soft); font-size: 10.5px; font-weight: 600; text-transform: uppercase; }
+  .wb-proj .av svg { width: 12px; height: 12px; }
+  .wb-proj .wn { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .wb-proj .pd { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--warn); }
+  .wb-proj .ud { flex: none; display: flex; color: var(--faint); }
+  .wb-sep { flex: none; width: 1px; height: 16px; margin: 0 8px 0 6px; background: var(--sep); }
+  .wb-tabs { position: relative; display: flex; align-items: center; gap: 3px; min-width: 0; flex: 0 1 auto; overflow: hidden; }
+  .wb-tabs.clip { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 24px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 24px), transparent); }
+  .wtab { position: relative; display: flex; align-items: center; gap: 7px; flex: 0 1 auto; max-width: 200px; min-width: 116px; height: 30px; padding: 0 30px 0 9px; box-sizing: border-box; border-radius: 8px; color: var(--soft); text-decoration: none; white-space: nowrap; letter-spacing: -0.003em; -webkit-user-drag: none; transition: background-color 180ms var(--fade), color 180ms var(--fade), box-shadow 180ms var(--fade); }
+  .wtab:hover { background: var(--tab-hover); transition-duration: 70ms; }
+  .wtab[aria-current="true"], .wtab.sv.cur { background: var(--panel); color: var(--fg); box-shadow: var(--lift); }
+  .wtab:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--bar), 0 0 0 3.5px var(--accent); }
+  .wtab::before { content: ""; position: absolute; left: -2px; top: 8px; width: 1px; height: 14px; background: var(--sep); transition: opacity 180ms var(--fade); }
+  .wtab:first-child::before, .wtab[aria-current="true"]::before, .wtab[aria-current="true"] + .wtab::before, .wtab.cur::before, .wtab.cur + .wtab::before, .wtab:hover::before, .wtab:hover + .wtab::before { opacity: 0; }
+  .wtab > .ti, .wchip > .ti { flex: none; display: flex; color: var(--faint); }
+  .wtab > .ti svg, .wchip > .ti svg { width: 16px; height: 16px; }
+  .wtab:hover > .ti, .wtab[aria-current="true"] > .ti { color: var(--soft); }
+  .wtab .ti .sd, .wchip .ti .sd { box-shadow: 0 0 0 2px var(--bar); }
+  .wtab[aria-current="true"] .ti .sd, .wtab.cur .ti .sd { box-shadow: 0 0 0 2px var(--panel); }
+  .wtab .name, .wchip .name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .wtab .sr, .wchip .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .wtab .wx, .wchip .wx { all: unset; position: absolute; right: 5px; top: 5px; display: inline-flex; align-items: center; justify-content: center; min-width: 20px; height: 20px; box-sizing: border-box; border-radius: 5px; color: var(--muted); opacity: 0; transform: scale(.8); transition: opacity 140ms var(--fade), transform 200ms var(--move), background-color 120ms var(--fade); }
+  .wtab:hover .wx, .wtab .wx:focus-visible, .wchip:hover .wx { opacity: 1; transform: none; }
+  .wtab[aria-current="true"] .wx { opacity: .5; transform: none; }
+  .wtab[aria-current="true"]:hover .wx { opacity: 1; }
+  .wtab .wx:hover, .wchip .wx:hover { background: var(--press); color: var(--fg); }
+  .wtab .wx.sure { opacity: 1; transform: none; padding: 0 6px; background: var(--warn-soft); color: var(--warn); font-size: 11.5px; font-weight: 500; }
+  .wtab.needs { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--warn) 65%, transparent); }
+  .wtab.needs[aria-current="true"], .wtab.sv.cur.needs { box-shadow: var(--lift), inset 0 0 0 1.5px color-mix(in srgb, var(--warn) 75%, transparent); }
+  /* A split view: one tab, its panes side by side inside it, the focused one brighter. */
+  .wtab.sv { gap: 5px; padding: 0 3px; max-width: 380px; min-width: 200px; flex-shrink: .5; }
+  .wchip { position: relative; display: flex; align-items: center; gap: 7px; flex: 0 1 auto; min-width: 0; height: 24px; padding: 0 24px 0 7px; box-sizing: border-box; border-radius: 6px; color: var(--soft); text-decoration: none; -webkit-user-drag: none; }
+  .wchip + .wchip::before { content: ""; position: absolute; left: -3px; top: 5px; width: 1px; height: 14px; background: var(--sep); }
+  .wchip:hover { background: var(--row-hover); }
+  .wtab.sv.cur .wchip[aria-current="true"] { background: var(--row-hover); color: var(--fg); }
+  .wchip .wx { right: 2px; top: 2px; }
+  .wtab.lifting, .wchip.lifting { opacity: .4; }
+  .wtab.jointo { background: var(--accent-soft); color: var(--fg); box-shadow: inset 0 0 0 1.5px var(--accent); }
+  .wb-line { position: absolute; top: 7px; width: 2px; height: 30px; border-radius: 1px; background: var(--accent); pointer-events: none; opacity: 0; }
+  .wb-line.on { opacity: 1; }
+  .wtab.wghost { position: fixed; left: 0; top: 0; z-index: 80; background: var(--panel); color: var(--fg); box-shadow: var(--drag); pointer-events: none; }
+  .wtab.wghost .wx { display: none; }
+  .wb-more { all: unset; flex: none; display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 8px; margin-left: 2px; border-radius: 7px; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+  .wb-more:hover, .wb-more[aria-expanded="true"] { background: var(--row-hover); color: var(--fg); }
+  .wb-more .pd { width: 6px; height: 6px; border-radius: 50%; background: var(--warn); }
+  #wbar .ib { flex: none; width: 28px; height: 28px; color: var(--muted); }
+  #wbar .wb-plus { margin-left: 4px; }
+  #wbar .grow { flex: 1 1 0; min-width: 8px; align-self: stretch; }
+  .wb-menu { position: fixed; z-index: 40; min-width: 220px; max-width: 320px; padding: 5px; border-radius: 12px; }
+  .wb-menu button { height: 32px; gap: 9px; border-radius: 8px; font-size: 13px; color: var(--fg); }
+  .wb-menu button > .name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
+  .wb-menu button .ti { flex: none; display: flex; color: var(--soft); }
   /* The + menu: a new terminal or exhibit, or a session of each agent that can be started. */
   body.sidelist .wtop { position: relative; }
   .pmenu { top: 38px; right: 0; width: 232px; max-width: calc(100vw - 12px); box-sizing: border-box; padding: 5px; border-radius: 12px; z-index: 30; }
@@ -1239,6 +1304,7 @@ ${NEW_CSS}
   <button class="ib" data-find aria-label="Search exhibits" data-tip="Search"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></svg></button>
   <button class="ib tip-end" data-settings aria-label="Settings" data-tip="Settings"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg></button>
 </header>
+<div id="wbar" role="toolbar" aria-label="Shells and exhibits"><button class="wb-proj" id="wbProj" aria-haspopup="dialog"><span class="av" id="wbProjIcon"></span><span class="wn" id="wbProjName"></span><span class="pd" id="wbProjDot" hidden></span><span class="ud"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 9l4-4 4 4M8 15l4 4 4-4"/></svg></span></button><span class="wb-sep" aria-hidden="true"></span><div class="wb-tabs" id="wbTabs" role="tablist"></div><button class="wb-more" id="wbMore" aria-haspopup="menu" aria-expanded="false" hidden></button><button class="ib wb-plus" id="wbPlus" aria-label="New" aria-haspopup="menu" aria-expanded="false" title="New terminal, exhibit or agent"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button><span class="grow"></span><button class="ib" data-settings aria-label="Settings" title="Settings"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg></button><button class="ib" id="wbSide" aria-label="Show exhibits in a sidebar" title="Exhibit list: Sidebar"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4.5" width="18" height="15" rx="3"/><path d="M9.5 4.5v15"/></svg></button></div>
 <nav id="side" aria-label="Exhibits">
   <div class="brand" data-tauri-drag-region><span class="conn" id="conn" hidden></span></div>
   <div class="wtop"><button class="ib" data-wnew aria-label="New" aria-haspopup="menu" aria-expanded="false" data-tip="New"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button><button class="ib tip-end" data-wside aria-label="Hide the sidebar" data-tip="Hide sidebar"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4.5" width="18" height="15" rx="3"/><path d="M9.5 4.5v15"/></svg></button></div>
@@ -1377,7 +1443,8 @@ const SWITCHER = APP && QS.get('embed') === 'switcher';
 /** Framed by the desktop app's workbench, which can open agent sessions in its panes. */
 const WORKBENCH = (EMBED || LIST || SETTINGS || SWITCHER) && window.parent !== window;
 /** Per-viewer preferences, kept in this browser (or the app's webview). */
-const prefs = { tabs: APP ? 'horizontal' : 'vertical', open: [] };
+// The workbench (any of its frames) starts with its sidebar; the app's old viewer window with tabs on top.
+const prefs = { tabs: APP && !(EMBED || LIST || SETTINGS || SWITCHER) ? 'horizontal' : 'vertical', open: [] };
 try { Object.assign(prefs, JSON.parse(localStorage.getItem('arteffect.prefs') || '{}')); } catch {}
 if (!Array.isArray(prefs.open)) prefs.open = [];
 if (!Array.isArray(prefs.collapsed)) prefs.collapsed = [];
@@ -1880,6 +1947,7 @@ function renderList() {
   paintMe();
   paintList();
   numberList();
+  if (LIST) paintBar();
 }
 /** Puts ⌘1–⌘9 badges on the sidebar rows in the order they show (groups, search and collapsing included). */
 function numberList() {
@@ -2288,6 +2356,7 @@ if (LIST) {
   // does; a double click zooms it. The app does it: this page is a frame of its window.
   document.addEventListener('mousedown', (e) => {
     if (e.button !== 0 || e.target.closest('a, button, input, textarea, select, label, [role="button"], [role="menu"], .menu, .gh, li, #meBtn, [draggable="true"]')) return;
+    if (BAR() && !e.target.closest('#wbar')) return;
     e.preventDefault();
     toHost({ type: 'drag', zoom: e.detail === 2 });
   });
@@ -3025,7 +3094,8 @@ function applyTheme() {
  * (WebKit paints a frame opaque when its scheme differs from its page's), and the sidebar tells
  * the window the theme, which its own bars and terminals follow. Again on every change. */
 function tellScheme() {
-  if (SETTINGS || SWITCHER) toHost({ type: 'scheme', dark: getComputedStyle(document.documentElement).colorScheme.includes('dark') });
+  // The sidebar's frame too: as the tabs-on-top bar it covers the window while a menu is open.
+  if (SETTINGS || SWITCHER || LIST) toHost({ type: 'scheme', dark: getComputedStyle(document.documentElement).colorScheme.includes('dark') });
   if (LIST) toHost({ type: 'theme', theme: prefs.theme === 'light' || prefs.theme === 'dark' ? prefs.theme : 'system' });
 }
 applyTheme();
@@ -6629,7 +6699,7 @@ async function openPlus(anchor = $('[data-wnew]'), at = null) {
       (plusAgents === null ? '<div class="anote">Looking…</div>' : ags.length ? ags.map((a, i) => '<button role="menuitem" data-pagent="' + esc(a.agent) + '"><span class="pi"><span class="av av-agent av-sm">' + agentMark(a.agent) + '</span></span><span>' + esc(a.name) + '</span>' + (i < 9 ? plusKey('agent' + (i + 1)) : '') + '</button>').join('') : '<div class="anote">No agent is installed that can be started here.</div>') + remote();
   };
   paint();
-  if (at) {
+  if (at || (BAR() && anchor === $('#wbPlus'))) {
     // Under the project's +, its right edge on the button's; above it when there's no room below.
     m.classList.add('at');
     document.body.appendChild(m);
@@ -6672,8 +6742,294 @@ async function openPlus(anchor = $('[data-wnew]'), at = null) {
   try { plusAgents = (await api('/api/workbench/agents')).agents || []; } catch { plusAgents = plusAgents || []; }
   if (plusMenu === m) { const f = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.pnew : null; paint(); const again = f && m.querySelector('[data-pnew="' + f + '"]'); if (again) again.focus({ preventScroll: true }); }
 }
-if (LIST) document.addEventListener('mousedown', (e) => { if (plusMenu && !e.target.closest('.pmenu, [data-wnew], [data-gnew]')) closePlus(); }, true);
+if (LIST) document.addEventListener('mousedown', (e) => { if (plusMenu && !e.target.closest('.pmenu, [data-wnew], [data-gnew], #wbPlus')) closePlus(); }, true);
 if (LIST) document.addEventListener('scroll', (e) => { if (plusMenu && plusMenu.classList.contains('at') && !plusMenu.contains(e.target)) closePlus(); }, true);
+// ---- The workbench's tabs on top -----------------------------------------------------
+// Settings > Exhibit list > Tabs on top, in the workbench: this frame becomes a 44px bar over
+// the panes (the app moves it, on 'layout'). The bar holds what the sidebar would, for the
+// project in view: split views (one tab, their panes inside it), shells, and the exhibits
+// opened here (prefs.barOpen; the switcher and the + still reach every exhibit). Clicking,
+// dragging one onto another (a split view) and popping one out ask the app, as the sidebar does.
+const BAR = () => LIST && prefs.tabs === 'horizontal';
+const bar = { said: null, pop: false, more: null, drag: null, sure: null };
+if (!Array.isArray(prefs.barOpen)) prefs.barOpen = [];
+if (!Array.isArray(prefs.barOrder)) prefs.barOrder = [];
+function applyBar() {
+  if (!LIST) return;
+  document.body.classList.toggle('tbar', BAR());
+  document.body.classList.toggle('wmac', /Mac/.test(navigator.userAgent));
+  if (bar.said !== BAR()) { bar.said = BAR(); toHost({ type: 'layout', tabs: BAR() }); }
+  if (BAR()) paintBar();
+  else closeBarMore();
+}
+/** A shell's or exhibit's project key, as the sidebar groups them. */
+function barKeyOfTerm(t) { return t && t.host ? machineKey(t.host, t.repo) : (t && t.repo) || ''; }
+function barKeyOfEx(a) { if (a && a.host) return remoteKey(a); const r = a && repoOf(a); return r && state.repos.some((x) => x.path === r) ? r : ''; }
+function barInScope(key) { const f = state.repoFilter; return !f || key === (f === LOOSE ? '' : f); }
+/** The bar's tabs, in order: { key, html } with key 's<id>', 't<pane>' or 'e<id>'. */
+function barEntries() {
+  const inSplit = new Set(state.splits.flatMap((v) => v.members.map(memberKey)).filter(Boolean));
+  const out = [];
+  for (const v of state.splits) {
+    const m = v.members[0];
+    if (!m || !barInScope(m.term != null ? barKeyOfTerm(termBy(m.term)) : barKeyOfEx(exBy(m.exhibit)))) continue;
+    out.push({ key: splitRowKey(v), v });
+  }
+  for (const t of state.terms) if (!inSplit.has('t' + t.pane) && barInScope(barKeyOfTerm(t))) out.push({ key: 't' + t.pane, t });
+  for (const id of prefs.barOpen) { const a = exBy(id); if (a && !inSplit.has('e' + id) && barInScope(barKeyOfEx(a))) out.push({ key: 'e' + id, a }); }
+  const at = (k) => { const i = prefs.barOrder.indexOf(k); return i < 0 ? 1e6 : i; };
+  return out.map((x, i) => Object.assign(x, { i })).sort((x, y) => at(x.key) - at(y.key) || x.i - y.i);
+}
+const BAR_X = '<svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" aria-hidden="true"><path d="M2 2l6 6M8 2 2 8"/></svg>';
+function barTab(x) {
+  if (x.v) {
+    const v = x.v;
+    const needs = v.members.some((m) => m.term != null && termBy(m.term) && termStatus(termBy(m.term)) && termStatus(termBy(m.term)).cls === 'needs');
+    const chip = (m, i) => {
+      const k = memberKey(m);
+      const t = m.term != null ? termBy(m.term) : null;
+      const a = m.exhibit ? exBy(m.exhibit) : null;
+      const name = m.term != null ? (t ? t.title || 'shell' : 'shell') : a ? a.name : m.exhibit || 'Choose an exhibit';
+      const icon = m.term != null ? termIcon(t) : '<span class="ti">' + (a ? TYPE_ICON[a.type] || '' : '') + '</span>';
+      const st = t ? termStatus(t) : null;
+      return '<a href="#" class="wchip" data-split="' + Number(v.id) + '" data-at="' + i + '"' + (k ? ' data-key="' + esc(k) + '"' : '') + ' draggable="false" aria-current="' + !!(v.current && m.active) + '" title="' + esc(t && t.agent ? termTip(t) : name) + '">' + icon +
+        '<span class="name">' + esc(name) + (st ? '<span class="sr">, ' + esc(st.text) + '</span>' : '') + '</span>' +
+        (k ? '<button class="wx" data-unsplit="' + esc(k) + '" aria-label="Show ' + esc(name) + ' on its own" title="Show on its own">' + BAR_X + '</button>' : '') + '</a>';
+    };
+    return '<div class="wtab sv' + (v.current ? ' cur' : '') + (needs ? ' needs' : '') + '" role="tab" aria-selected="' + !!v.current + '" data-bkey="' + esc(x.key) + '">' + v.members.map(chip).join('') + '</div>';
+  }
+  if (x.t) {
+    const t = x.t;
+    const s = termStatus(t);
+    const sure = bar.sure === x.key;
+    return '<a href="#" class="wtab' + (s && s.cls === 'needs' ? ' needs' : '') + '" role="tab" data-bkey="' + x.key + '" data-term="' + Number(t.pane) + '" data-key="' + x.key + '" draggable="false" aria-current="' + (state.alone === x.key) + '" title="' + esc(termTip(t)) + '">' + termIcon(t) +
+      '<span class="name">' + esc(t.title || 'shell') + (s ? '<span class="sr">, ' + esc(s.text) + '</span>' : '') + '</span>' +
+      '<button class="wx' + (sure ? ' sure' : '') + '" data-wend="' + Number(t.pane) + '" aria-label="End ' + esc(t.title || 'shell') + '" title="' + (sure ? 'Click again to end it' : 'End shell') + '">' + (sure ? 'End' : BAR_X) + '</button></a>';
+  }
+  const a = x.a;
+  return '<a href="#" class="wtab" role="tab" data-bkey="' + x.key + '" data-id="' + esc(a.id) + '" data-key="' + x.key + '" draggable="false" aria-current="' + (state.alone === x.key) + '" title="' + esc(a.name) + '"><span class="ti">' + (TYPE_ICON[a.type] || '') + '</span>' +
+    '<span class="name">' + esc(a.name) + '</span><button class="wx" data-wclose="' + esc(a.id) + '" aria-label="Close ' + esc(a.name) + '" title="Close">' + BAR_X + '</button></a>';
+}
+function paintBar() {
+  if (!BAR() || (bar.drag && bar.drag.on)) return;
+  // An exhibit on screen on its own is a tab until its × closes it.
+  if (state.alone && state.alone[0] === 'e' && !prefs.barOpen.includes(state.alone.slice(1))) { prefs.barOpen.push(state.alone.slice(1)); savePrefs(); }
+  const f = state.repoFilter;
+  const repo = f && f !== LOOSE ? state.repos.find((r) => r.path === f) : null;
+  const mk = f && parseMachineKey(f);
+  const name = repo ? repo.name : mk ? machineLabel(mk) : f === LOOSE ? 'Loose' : f ? f.split('/').filter(Boolean).pop() : 'All projects';
+  $('#wbProjIcon').innerHTML = f ? esc((name || '?').trim().charAt(0) || '?') : I.stack;
+  $('#wbProjName').textContent = name;
+  $('#wbProj').title = 'Switch project (' + MOD + 'K)';
+  // A shell outside the project in view that needs you: a dot on the project button.
+  const elsewhere = state.terms.some((t) => !barInScope(barKeyOfTerm(t)) && t.status && t.status.state === 'waiting');
+  $('#wbProjDot').hidden = !elsewhere;
+  if (elsewhere) $('#wbProj').title += ' · a shell in another project needs you';
+  const xs = barEntries();
+  bar.entries = xs;
+  const tabs = $('#wbTabs');
+  tabs.innerHTML = xs.map(barTab).join('');
+  barOverflow();
+}
+/** Tabs past the bar's end go under "N more". */
+function barOverflow() {
+  const tabs = $('#wbTabs');
+  const more = $('#wbMore');
+  more.hidden = true;
+  tabs.classList.remove('clip');
+  const lim = () => tabs.getBoundingClientRect().right + 1;
+  const hidden = () => [...tabs.children].filter((el) => el.getBoundingClientRect().right > lim());
+  if (!hidden().length) { bar.hidden = []; return; }
+  more.hidden = false;
+  tabs.classList.add('clip');
+  const hs = hidden();
+  bar.hidden = hs.map((el) => el.dataset.bkey);
+  const needs = hs.some((el) => el.classList.contains('needs'));
+  more.innerHTML = (needs ? '<span class="pd" aria-hidden="true"></span>' : '') + hs.length + ' more' + I.hchev;
+  more.title = hs.length + ' more' + (needs ? ', one needs you' : '');
+}
+function setBarPop(on) {
+  if (bar.pop === on) return;
+  bar.pop = on;
+  toHost({ type: 'barpop', open: on });
+}
+/** Whether something of this page reaches below the bar: a menu or a dialog. */
+function barPopNow() { return BAR() && !!(plusMenu || bar.more || rowMenu || ($('#modal') && $('#modal').children.length)); }
+if (LIST) new MutationObserver(() => setBarPop(barPopNow())).observe(document.body, { childList: true, subtree: true });
+function closeBarMore() {
+  if (!bar.more) return;
+  bar.more.remove();
+  bar.more = null;
+  $('#wbMore').setAttribute('aria-expanded', 'false');
+}
+function openBarMore() {
+  closeBarMore();
+  const m = document.createElement('div');
+  m.className = 'menu wb-menu';
+  m.setAttribute('role', 'menu');
+  const by = new Map((bar.entries || []).map((x) => [x.key, x]));
+  m.innerHTML = (bar.hidden || []).map((k) => {
+    const x = by.get(k);
+    if (!x) return '';
+    const name = x.v ? x.v.members.map((mm) => (mm.term != null ? (termBy(mm.term) || {}).title || 'shell' : (exBy(mm.exhibit) || {}).name || 'exhibit')).join(' + ') : x.t ? x.t.title || 'shell' : x.a.name;
+    const icon = x.v ? (x.v.members[0].term != null ? termIcon(termBy(x.v.members[0].term)) : '<span class="ti">' + (TYPE_ICON[(exBy(x.v.members[0].exhibit) || {}).type] || '') + '</span>') : x.t ? termIcon(x.t) : '<span class="ti">' + (TYPE_ICON[x.a.type] || '') + '</span>';
+    return '<button role="menuitem" data-bgo="' + esc(k) + '">' + icon + '<span class="name">' + esc(name) + '</span></button>';
+  }).join('');
+  document.body.appendChild(m);
+  const r = $('#wbMore').getBoundingClientRect();
+  m.style.left = Math.max(6, Math.min(r.left, innerWidth - m.offsetWidth - 6)) + 'px';
+  m.style.top = r.bottom + 4 + 'px';
+  bar.more = m;
+  $('#wbMore').setAttribute('aria-expanded', 'true');
+  m.onclick = (e) => {
+    const b = e.target.closest('[data-bgo]');
+    if (!b) return;
+    closeBarMore();
+    // Picked from under "more": it moves to the front, where it can be seen.
+    barMove(b.dataset.bgo, 0);
+    barShow(b.dataset.bgo);
+  };
+  const first = m.querySelector('button');
+  if (first) first.focus({ preventScroll: true });
+}
+/** Put tab key at position "to" among the tabs (prefs.barOrder keeps every key it has seen). */
+function barMove(key, to) {
+  const keys = (bar.entries || []).map((x) => x.key).filter((k) => k !== key);
+  keys.splice(Math.max(0, Math.min(to, keys.length)), 0, key);
+  prefs.barOrder = keys.concat(prefs.barOrder.filter((k) => !keys.includes(k))).slice(0, 400);
+  savePrefs();
+  paintBar();
+}
+/** Ask the app to show a tab: a shell, an exhibit or a split view. */
+function barShow(key) {
+  const x = (bar.entries || []).find((e) => e.key === key);
+  if (!x) return;
+  if (x.v) toHost({ type: 'view', split: Number(x.v.id) });
+  else if (x.t) toHost({ type: 'terminal', pane: Number(x.t.pane) });
+  else toHost({ type: 'open', id: x.a.id });
+}
+if (LIST) {
+  $('#wbProj').onclick = () => toHost({ type: 'switcher' });
+  $('#wbSide').onclick = () => { prefs.tabs = 'vertical'; savePrefs(); applyBar(); };
+  $('#wbPlus').onclick = () => (plusMenu ? closePlus() : openPlus($('#wbPlus')));
+  $('#wbMore').onclick = () => (bar.more ? closeBarMore() : openBarMore());
+  // Settings (another frame of this origin) changes the layout through localStorage.
+  window.addEventListener('storage', (e) => {
+    if (e.key !== 'arteffect.prefs') return;
+    let t = null;
+    try { t = JSON.parse(e.newValue || '{}').tabs; } catch {}
+    if ((t === 'horizontal' || t === 'vertical') && t !== prefs.tabs) { prefs.tabs = t; applyBar(); renderList(); }
+  });
+  document.addEventListener('mousedown', (e) => { if (bar.more && !e.target.closest('.wb-menu, #wbMore')) closeBarMore(); }, true);
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && bar.more) { e.stopPropagation(); closeBarMore(); $('#wbMore').focus(); } }, true);
+  addEventListener('resize', () => { if (BAR()) { closeBarMore(); barOverflow(); } });
+  const tabs = $('#wbTabs');
+  tabs.addEventListener('click', (e) => {
+    const t = e.target;
+    const un = t.closest('[data-unsplit]');
+    if (un) { e.preventDefault(); e.stopPropagation(); toHost({ type: 'unsplit', key: un.dataset.unsplit }); return; }
+    const end = t.closest('[data-wend]');
+    if (end) {
+      e.preventDefault(); e.stopPropagation();
+      const pane = Number(end.dataset.wend);
+      const tt = termBy(pane);
+      // A shell with an agent in it asks once more: its × reads End for a moment.
+      if (tt && tt.agent && bar.sure !== 't' + pane) { bar.sure = 't' + pane; paintBar(); setTimeout(() => { if (bar.sure === 't' + pane) { bar.sure = null; paintBar(); } }, 3000); return; }
+      bar.sure = null;
+      toHost({ type: 'endshell', pane });
+      return;
+    }
+    const cl = t.closest('[data-wclose]');
+    if (cl) {
+      e.preventDefault(); e.stopPropagation();
+      const id = cl.dataset.wclose;
+      const xs = bar.entries || [];
+      const i = xs.findIndex((x) => x.key === 'e' + id);
+      prefs.barOpen = prefs.barOpen.filter((x) => x !== id);
+      savePrefs();
+      // Closing the tab on screen shows its neighbour, as a browser does.
+      if (state.alone === 'e' + id) { const next = xs[i + 1] || xs[i - 1]; if (next) barShow(next.key); }
+      paintBar();
+      return;
+    }
+    const a = t.closest('a.wchip, a.wtab');
+    if (!a) return;
+    e.preventDefault();
+    if (a.dataset.split) toHost({ type: 'view', split: Number(a.dataset.split), at: Number(a.dataset.at) });
+    else if (a.dataset.term) toHost({ type: 'terminal', pane: Number(a.dataset.term) });
+    else if (a.dataset.id) toHost({ type: 'open', id: a.dataset.id });
+  });
+  // Drag a tab onto another's middle to show them side by side; between two tabs to move it.
+  // A split view's pane dragged off its tab shows on its own.
+  tabs.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0 || e.target.closest('.wx')) return;
+    const chip = e.target.closest('.wchip');
+    const tab = e.target.closest('.wtab');
+    if (!tab) return;
+    bar.drag = { tab, chip, key: chip ? chip.dataset.key : tab.dataset.bkey, x0: e.clientX, y0: e.clientY, on: false };
+  });
+  document.addEventListener('pointermove', (e) => {
+    const d = bar.drag;
+    if (!d) return;
+    if (!d.on) {
+      if (Math.hypot(e.clientX - d.x0, e.clientY - d.y0) < 5) return;
+      if (!d.key) { bar.drag = null; return; }
+      d.on = true;
+      const src = d.chip || d.tab;
+      const r = src.getBoundingClientRect();
+      d.dx = e.clientX - r.left; d.dy = e.clientY - r.top;
+      d.ghost = document.createElement('div');
+      d.ghost.className = 'wtab wghost';
+      d.ghost.innerHTML = src.innerHTML;
+      d.ghost.style.width = r.width + 'px';
+      document.body.appendChild(d.ghost);
+      src.classList.add('lifting');
+      d.line = document.createElement('div');
+      d.line.className = 'wb-line';
+      tabs.appendChild(d.line);
+    }
+    d.ghost.style.transform = 'translate(' + (e.clientX - d.dx) + 'px,' + (e.clientY - d.dy) + 'px)';
+    const tr = tabs.getBoundingClientRect();
+    const list = [...tabs.querySelectorAll(':scope > .wtab')];
+    let over = null, slot = null;
+    if (e.clientY < 44 + 16) {
+      for (let i = 0; i < list.length; i++) {
+        const el = list[i], r = el.getBoundingClientRect();
+        if (e.clientX < r.left - 2 || e.clientX > r.right + 2) continue;
+        const edge = Math.min(22, r.width * 0.25);
+        if (e.clientX > r.left + edge && e.clientX < r.right - edge) { if (el !== d.tab && !el.classList.contains('sv') && !(d.tab.classList.contains('sv') && !d.chip)) over = el; }
+        else slot = e.clientX < r.left + r.width / 2 ? i : i + 1;
+        break;
+      }
+      if (!over && slot === null && list.length && e.clientX > list[list.length - 1].getBoundingClientRect().right) slot = list.length;
+      const own = list.indexOf(d.tab);
+      if (!d.chip && slot !== null && (slot === own || slot === own + 1)) slot = null;
+    }
+    if (d.over !== over) { if (d.over) d.over.classList.remove('jointo'); d.over = over; if (over) over.classList.add('jointo'); }
+    d.slot = slot;
+    if (slot !== null) d.line.style.left = (list[slot] ? list[slot].getBoundingClientRect().left - 2.5 : list[list.length - 1].getBoundingClientRect().right + 0.5) - tr.left + 'px';
+    d.line.classList.toggle('on', slot !== null);
+  });
+  const barDrop = () => {
+    const d = bar.drag;
+    bar.drag = null;
+    if (!d || !d.on) return;
+    d.ghost.remove();
+    d.line.remove();
+    (d.chip || d.tab).classList.remove('lifting');
+    if (d.over) {
+      const b = d.over.dataset.key;
+      if (b) toHost({ type: 'split', a: d.key, b });
+    } else if (d.slot !== null) {
+      if (d.chip) { toHost({ type: 'unsplit', key: d.key }); barMove(d.key, d.slot); }
+      else { const own = (bar.entries || []).findIndex((x) => x.key === d.key); barMove(d.key, d.slot > own ? d.slot - 1 : d.slot); }
+      return;
+    } else if (d.chip) toHost({ type: 'unsplit', key: d.key });
+    paintBar();
+  };
+  document.addEventListener('pointerup', barDrop);
+  document.addEventListener('pointercancel', barDrop);
+}
 // The workbench's project switcher (?embed=switcher): every project (a repo with shells or
 // exhibits, and Loose) on the left, the shells and exhibits of the one picked on the right,
 // one search over both. Enter on a project scopes the sidebar to it; on an item, shows it.
@@ -6859,6 +7215,7 @@ ${ONBOARDING_JS}
   // Settings and the switcher are frames over the app's window: it gives the frame this page's
   // colour scheme, or WebKit paints the frame opaque and hides the window behind it.
   tellScheme();
+  applyBar();
   if (SWITCHER) {
     await loadList();
     openSwitcher();

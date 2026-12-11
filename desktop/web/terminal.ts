@@ -396,6 +396,12 @@ window.addEventListener('message', (e) => {
   else if (m.type === 'switcher') openSwitcher();
   else if (m.type === 'togglesidebar') toggleSidebar();
   else if (m.type === 'theme') setTheme(m.theme);
+  // Settings > Exhibit list > Tabs on top: the sidebar's page is a bar over the panes instead.
+  else if (m.type === 'layout') setTabsTop(m.tabs === true);
+  // Its menus and dialogs reach below the bar: the frame covers the window while one is open.
+  else if (m.type === 'barpop') document.body.classList.toggle('barpop', m.open === true && document.body.classList.contains('tabs-top'));
+  // The frame's colour scheme must be its page's, or WebKit paints it opaque (seen while it covers the window).
+  else if (m.type === 'scheme') sidebar.style.colorScheme = m.dark ? 'dark' : 'light';
   else if (m.type === 'drag') dragWindow(m.zoom === true);
   else if (m.type === 'splitop' && typeof m.op === 'string') void splitOp(Number(m.split), m.op, Number.isInteger(m.at) ? m.at : undefined);
   else if (m.type === 'key') runKey({ key: String(m.key), code: String(m.code), ctrlKey: !!m.ctrlKey, shiftKey: !!m.shiftKey, altKey: !!m.altKey, metaKey: !!m.metaKey });
@@ -447,6 +453,15 @@ function setTheme(t: unknown) {
   } catch {}
   setAppTheme(next);
   restyle();
+}
+
+/** The sidebar's page as a bar over the panes (tabs on top) or beside them. The panes refit
+ * themselves to their new size (their slots are watched). */
+function setTabsTop(on: boolean) {
+  if (document.body.classList.contains('tabs-top') === on) return;
+  document.body.classList.toggle('tabs-top', on);
+  if (!on) document.body.classList.remove('barpop');
+  window.dispatchEvent(new Event('resize'));
 }
 
 function toggleSidebar(on = document.body.classList.contains('no-sidebar')) {
