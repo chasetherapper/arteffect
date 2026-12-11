@@ -17,7 +17,7 @@
 import { invoke } from '@tauri-apps/api/core';
 import { getCurrentWebview } from '@tauri-apps/api/webview';
 import { getCurrentWindow } from '@tauri-apps/api/window';
-import { Pane, isRemote, DEFAULT_FONT_SIZE, DEFAULT_PREFS, fontFamily, isDark, setPrefs, type Prefs } from './term/pane.js';
+import { Pane, isRemote, DEFAULT_FONT_SIZE, DEFAULT_PREFS, appDark, fontFamily, setAppTheme, setPrefs, type Prefs } from './term/pane.js';
 import { binding, boundKeys, defaultKeys, setKeys, type Action } from './term/keys.js';
 import { clampRatio, leaf, leaves, mapLeaves, neighbor, parse, remove, splitAt, type Dir, type Node, type Rect, type Saved as SavedLeaf } from './term/layout.js';
 import { dedupe, firstWins, keyOf, pair, parseKey, prune, type SplitView } from './term/views.js';
@@ -155,7 +155,12 @@ interface TermSettings extends Prefs {
 let settings: TermSettings = { ...DEFAULT_PREFS, fontSize: DEFAULT_FONT_SIZE, keys: {}, ...loadJson(SETTINGS_KEY) };
 setPrefs(settings);
 setKeys(settings.keys);
-document.documentElement.dataset.theme = isDark() ? 'dark' : 'light';
+/** The viewer's theme (Settings > General), as its sidebar last said; kept for the next launch's
+ * first paint. The window's chrome follows it, as the viewer frames in it do. */
+const THEME_KEY = 'arteffect.terminal.appTheme';
+const asTheme = (t: unknown): Prefs['theme'] => (t === 'light' || t === 'dark' ? t : 'system');
+setAppTheme(asTheme(localStorage.getItem(THEME_KEY)));
+document.documentElement.dataset.theme = appDark() ? 'dark' : 'light';
 /** The size on screen: the settings' size until Ctrl+= or Ctrl+- (kept for the window). */
 let fontSize = loadNumber(FONT_KEY) ?? settings.fontSize;
 /** Every live shell in the daemon, in the order it lists them (the sidebar's order). */
@@ -390,6 +395,7 @@ window.addEventListener('message', (e) => {
   else if (m.type === 'hostfix' && typeof m.alias === 'string') askArteffect(m.alias, m.mode === 'update' ? 'update' : 'install');
   else if (m.type === 'switcher') openSwitcher();
   else if (m.type === 'togglesidebar') toggleSidebar();
+  else if (m.type === 'theme') setTheme(m.theme);
   else if (m.type === 'drag') dragWindow(m.zoom === true);
   else if (m.type === 'splitop' && typeof m.op === 'string') void splitOp(Number(m.split), m.op, Number.isInteger(m.at) ? m.at : undefined);
   else if (m.type === 'key') runKey({ key: String(m.key), code: String(m.code), ctrlKey: !!m.ctrlKey, shiftKey: !!m.shiftKey, altKey: !!m.altKey, metaKey: !!m.metaKey });
@@ -428,12 +434,20 @@ function applySettings(t: Partial<TermSettings>) {
 }
 
 function restyle() {
-  document.documentElement.dataset.theme = isDark() ? 'dark' : 'light';
+  document.documentElement.dataset.theme = appDark() ? 'dark' : 'light';
   for (const p of allTerms()) p.configure(fontSize);
 }
-matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
-  if (settings.theme === 'system') restyle();
-});
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', restyle);
+
+/** The viewer's theme changed (Settings > General > Theme, said by the sidebar). */
+function setTheme(t: unknown) {
+  const next = asTheme(t);
+  try {
+    localStorage.setItem(THEME_KEY, next);
+  } catch {}
+  setAppTheme(next);
+  restyle();
+}
 
 function toggleSidebar(on = document.body.classList.contains('no-sidebar')) {
   document.body.classList.toggle('no-sidebar', !on);
