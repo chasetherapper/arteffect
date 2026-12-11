@@ -22,6 +22,14 @@
   #sidecol { position: relative; flex: 0 0 252px; display: flex; }
   #sidebar { flex: 1; min-width: 0; border: 0; border-right: 1px solid var(--line); background: var(--bar); }
   body.no-sidebar #sidecol { display: none; }
+  /* Tabs on top (Settings > Exhibit list): the same page as a 44px bar over the panes. The
+     window buttons sit at its left end. While its menu or dialog is open (barpop) it covers
+     the window, see-through below the bar. */
+  body.tabs-top { flex-direction: column; }
+  body.tabs-top #sidecol { flex: 0 0 44px; }
+  body.tabs-top #sidebar { border-right: 0; background: transparent; }
+  body.tabs-top.barpop #sidecol { position: fixed; inset: 0; z-index: 90; }
+  body.tabs-top #sideedge { display: none !important; }
   /* macOS: no title bar; the window buttons sit in the sidebar's top row (44px), and any empty
      space in the sidebar drags the window (it asks; terminal.ts). With the sidebar hidden, a bar
      over the panes holds the buttons and a way back to the sidebar. */
