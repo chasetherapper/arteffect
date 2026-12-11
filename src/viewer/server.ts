@@ -9,6 +9,8 @@ import { userInfo } from 'node:os';
 import { execFileSync } from 'node:child_process';
 import { addComment, checkType, decideThread, ProposalConflictError, requestRefresh, updateThread } from '../comments.js';
 import { parseCanvas, textOf, type Manifest } from '../manifest.js';
+import { saveNotes, type NoteOp } from '../notes.js';
+import { ArteffectError } from '../errors.js';
 import { CAD_PAGE, vendorFile } from './cad.js';
 import { renderReact } from '../react.js';
 import { FORMAT_INFO, capabilitiesOf, isHtmlDeck, kindOf } from '../kinds.js';
@@ -1666,6 +1668,20 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
         provenance: { agent: `person:${person.name}`, task: 'Moved in the arteffect viewer' },
       });
       return json(res, 200, { version: next.version });
+    }
+
+    // Sticky notes on a Board: the viewer sends a batch of changes; they save as one version.
+    const notesM = p.match(/^\/api\/exhibits\/([a-z0-9-]+)\/notes$/);
+    if (notesM) {
+      const ops: NoteOp[] = Array.isArray(body.ops) ? body.ops.filter((o: unknown): o is NoteOp => !!o && typeof o === 'object' && ((o as NoteOp).op === 'put' || (o as NoteOp).op === 'remove')) : [];
+      if (!ops.length) return json(res, 400, { error: 'No note changes' });
+      try {
+        const r = await saveNotes(workspace, notesM[1], { page: typeof body.page === 'string' ? body.page : undefined, ops, by: { kind: 'person', name: person.name }, provenance: { agent: `person:${person.name}`, task: 'Notes in the arteffect viewer' } });
+        return json(res, 200, r ? { version: r.snap.version, added: r.added, changed: r.changed, removed: r.removed } : { version: null });
+      } catch (e) {
+        if (e instanceof ArteffectError) return json(res, 400, { error: e.message });
+        throw e;
+      }
     }
 
     // The Refresh button: asks an agent for fresh live data, the way a comment does.
