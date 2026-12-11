@@ -88,9 +88,8 @@ export const NEW_CSS = /* css */ `
   .nx-draft .who .nx-av img, .nx-draft .who .nx-av svg { width: 13px; height: 13px; }
   @keyframes nx-pulse { 0%, 100% { box-shadow: 0 0 0 0.5px var(--sep), 0 0 0 0 color-mix(in srgb, var(--accent) 30%, transparent); } 50% { box-shadow: 0 0 0 0.5px var(--sep), 0 0 0 7px color-mix(in srgb, var(--accent) 0%, transparent); } }
   .nx-draft .ask { margin: 14px 0 22px; font-size: 19px; line-height: 1.45; letter-spacing: -0.015em; color: var(--fg); text-wrap: pretty; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
-  .nx-draft .ask.ttl { margin-bottom: 6px; font-size: 22px; line-height: 1.3; font-weight: 600; letter-spacing: -0.02em; -webkit-line-clamp: 2; }
+  .nx-draft .ask.ttl { font-size: 22px; line-height: 1.3; font-weight: 600; letter-spacing: -0.02em; -webkit-line-clamp: 2; }
   .nx-draft .ask.ttl.in { animation: nx-in 420ms var(--move); }
-  .nx-draft .pr { margin: 0 0 22px; font-size: 13.5px; line-height: 1.5; color: var(--muted); text-wrap: pretty; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
   .nx-draft .bar { align-self: stretch; display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
   .nx-draft .bar i { position: relative; height: 3px; border-radius: 2px; background: var(--tint2); overflow: hidden; }
   .nx-draft .bar i.done::after { content: ""; position: absolute; inset: 0; border-radius: inherit; background: var(--accent); transform-origin: left; }
@@ -260,7 +259,7 @@ function nxPaint() {
   const bar = [0, 1, 2, 3].map((i) => i < step ? '<i class="done' + (fresh && i === step - 1 ? ' fill' : '') + '"></i>' : i === step && !r.stalled ? '<i class="now"><b' + sync(1600) + '></b></i>' : '<i></i>').join('');
   $('#main').innerHTML = '<div class="card nx-card"><div class="nx-hd"><h1>' + esc(name) + '</h1>' + (k ? '<span class="k">' + esc(NX_KINDS[k].name) + '</span>' : '') + '<span class="sp"></span></div>' +
     '<div class="nx-body"><div class="nx-draft"><div class="who"><span class="nx-av"' + sync(1600) + '>' + nxLogo(r.agent) + '</span>' + esc(nxAgentName(r.agent)) + '</div>' +
-    (ttl ? '<p class="ask ttl' + (tFresh ? ' in' : '') + '">' + esc(ttl) + '</p><p class="pr" title="' + esc(r.prompt) + '">' + nxHl(r.prompt) + '</p>'
+    (ttl ? '<p class="ask ttl' + (tFresh ? ' in' : '') + '">' + esc(ttl) + '</p>'
       : '<p class="ask" title="' + esc(r.prompt) + '">' + nxHl(r.prompt) + '</p>') + '<div class="bar">' + bar + '</div>' +
     '<div class="st' + (fresh ? ' in' : '') + (r.stalled ? ' stalled' : '') + '"><span' + sync(2000) + '>' + esc(label) + '</span></div>' +
     (r.stalled ? '<div class="acts"><button class="set-btn" type="button" data-nx-dismiss="' + esc(r.key) + '">Remove</button></div>' : '') +
