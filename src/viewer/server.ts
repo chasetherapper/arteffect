@@ -360,7 +360,20 @@ function paint() {
     if (g) g.querySelector('.rpin').onclick = (e) => { e.stopPropagation(); post({ type: 'thread', id: p.id }); };
   }
   if (ghost) mark('ghost', ghost, '');
+  reportOn();
 }
+/** Where the open thread's pin is on screen (its tip), so the viewer can open the thread beside it. */
+let lastOn = '';
+function reportOn() {
+  const el = layer.querySelector('.rg.on .rpin');
+  const r = el && el.getBoundingClientRect();
+  const at = r ? { x: r.left / innerWidth, y: r.bottom / innerHeight } : null;
+  const key = JSON.stringify(at);
+  if (key === lastOn) return;
+  lastOn = key;
+  post({ type: 'pinat', at });
+}
+listeners.push(reportOn);
 window.onPictureReady = paint;
 /** Zooms to a region with room around it, never closer than a fifth of its page. */
 function focusRegion(rg) {
@@ -802,7 +815,7 @@ function selfNames(): Set<string> {
 /** Shows this person's older comments, saved under another of their names, under today's name. */
 export function asMe(threads: CommentThread[], self = selfNames(), name = userName()): CommentThread[] {
   const fix = (a: CommentMessage['author']) => (a.kind === 'person' && a.name !== name && self.has(a.name.toLowerCase()) ? { ...a, name } : a);
-  return threads.map((t) => ({ ...t, messages: t.messages.map((m) => ({ ...m, author: fix(m.author) })), ...(t.decision ? { decision: { ...t.decision, by: fix(t.decision.by) } } : {}) }));
+  return threads.map((t) => ({ ...t, messages: t.messages.map((m) => ({ ...m, author: fix(m.author) })), ...(t.decision ? { decision: { ...t.decision, by: fix(t.decision.by) } } : {}), ...(t.resolved ? { resolved: { ...t.resolved, by: fix(t.resolved.by) } } : {}) }));
 }
 
 /** What a failed request tells the page: an error's message, never its stack or whatever else was thrown. */

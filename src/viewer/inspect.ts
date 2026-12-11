@@ -167,8 +167,45 @@ export const INSPECT_JS = String.raw`(() => {
     if (missing.length && tries > 0) setTimeout(() => locate(missing, tries - 1), 600);
   }
 
+  // On a page (not a Board), the viewer draws comment pins over this frame: it keeps asking
+  // where the commented elements are, in fractions of this window, as the page scrolls.
+  let tracked = [], tracking = 0, tries = 0;
+  function trackNow() {
+    tracking = 0;
+    const at = {};
+    let missing = 0;
+    for (const sel of tracked) {
+      let el = null;
+      try { el = document.querySelector(sel); } catch {}
+      const r = el && el.getBoundingClientRect();
+      if (!r || (!r.width && !r.height)) { missing++; continue; }
+      const w = innerWidth || 1, h = innerHeight || 1;
+      at[sel] = { x: r.left / w, y: r.top / h, w: r.width / w, h: r.height / h };
+    }
+    post({ type: 'tracked', at });
+    // Pages that build themselves with script get a few seconds to do it.
+    if (missing && tries-- > 0) setTimeout(track, 600);
+  }
+  function track() { if (tracked.length && !tracking) tracking = requestAnimationFrame(trackNow); }
+  window.addEventListener('scroll', track, true);
+  window.addEventListener('resize', track);
+  window.addEventListener('load', track);
+
   window.addEventListener('message', (e) => {
     if (e.source !== window.parent || !e.data || e.data.arteffect !== 1) return;
+    if (e.data.type === 'track' && Array.isArray(e.data.selectors)) {
+      tracked = e.data.selectors.filter((x) => typeof x === 'string').slice(0, 200);
+      tries = 5;
+      // Opening a thread from the list brings its element into view.
+      if (typeof e.data.reveal === 'string') {
+        let el = null;
+        try { el = document.querySelector(e.data.reveal); } catch {}
+        const r = el && el.getBoundingClientRect();
+        if (r && (r.bottom < 0 || r.top > innerHeight || r.right < 0 || r.left > innerWidth)) el.scrollIntoView({ block: 'center', inline: 'nearest' });
+      }
+      if (!tracked.length) post({ type: 'tracked', at: {} });
+      return track();
+    }
     if (e.data.type === 'locate' && Array.isArray(e.data.selectors)) {
       const sels = e.data.selectors.filter((x) => typeof x === 'string').slice(0, 200);
       if (document.readyState === 'complete') locate(sels, 5);

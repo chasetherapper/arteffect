@@ -271,11 +271,6 @@ export const APP_HTML = /* html */ `<!doctype html>
   .fb h2 { margin: 0; font-size: 14px; font-weight: 600; }
   .fb header .seg { margin-left: auto; }
   .fb ul { list-style: none; margin: 0; padding: 0 8px 8px; overflow: auto; flex: 1; }
-  .fb li > .row { all: unset; box-sizing: border-box; display: flex; gap: 10px; width: 100%; padding: 10px 8px; border-radius: 8px; cursor: pointer; }
-  .fb li > .row:hover, .fb li.on > .row { background: var(--hover); }
-  .fb .txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-  .fb .txt span:first-child { white-space: pre-wrap; word-break: break-word; }
-  .fb .open-thread { padding: 4px 8px 10px 40px; display: flex; flex-direction: column; gap: 8px; }
   .fb .nothing { color: var(--muted); padding: 24px 8px; text-align: center; }
   .fb .compose { padding: 10px 12px 12px; border-top: 1px solid var(--bg); }
   /* Typed comments: a quiet tag per type, a type filter, a proposed edit, and Approve / Reject. */
@@ -857,12 +852,6 @@ export const APP_HTML = /* html */ `<!doctype html>
   .cv-pop.enter { animation: pop-in 160ms var(--move); }
   @keyframes pop-in { from { opacity: 0; transform: scale(0.97) translateY(2px); } }
   @media (prefers-reduced-motion: reduce) { .cv-pop { animation: none; } }
-  .cv-pop .acts { position: absolute; top: 6px; right: 6px; z-index: 1; display: flex; gap: 0; background: var(--panel); border-radius: 8px; }
-  /* The buttons dim, not the island: its solid backing keeps scrolled thread text from showing through. */
-  .cv-pop .acts .ib { opacity: 0.55; transition: opacity 140ms var(--fade), background-color 180ms var(--fade), color 180ms var(--fade); }
-  .cv-pop:hover .acts .ib, .cv-pop:focus-within .acts .ib { opacity: 1; }
-  .cv-pop .acts .ib { width: 26px; height: 26px; border-radius: 6px; }
-  .cv-pop .acts .ib svg { width: 14px; height: 14px; }
   .cv-pop .thread { display: flex; flex-direction: column; gap: 12px; padding: 6px 12px 8px 4px; margin-right: -8px; max-height: min(400px, calc(100vh - 240px)); overflow-y: auto; overscroll-behavior: contain; }
   /* The thread runs to the popover's right edge so a scrollbar sits in the corner, not over text.
      Text keeps the same 12px inset as the left: paintPop trims the right padding by however wide the
@@ -880,13 +869,77 @@ export const APP_HTML = /* html */ `<!doctype html>
   .cv-pop .thread.cvth-up { -webkit-mask-image: linear-gradient(180deg, transparent, #000 28px); mask-image: linear-gradient(180deg, transparent, #000 28px); }
   .cv-pop .thread.cvth-down { -webkit-mask-image: linear-gradient(0deg, transparent, #000 28px); mask-image: linear-gradient(0deg, transparent, #000 28px); }
   .cv-pop .thread.cvth-up.cvth-down { -webkit-mask-image: linear-gradient(180deg, transparent, #000 28px, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(180deg, transparent, #000 28px, #000 calc(100% - 28px), transparent); }
-  .cv-pop .thread .msg:first-child .mh { padding-right: 52px; }
   .cv-pop .say { margin-top: 2px; }
   /* Switching pins moves the open popover instead of closing and reopening it. */
   .cv-pop.glide { transition: left 320ms var(--move), top 320ms var(--move); }
   .cv-pop.glide .thread, .cv-pop.glide > .pg { animation: msg-in 260ms var(--move); }
   @media (prefers-reduced-motion: reduce) { .cv-pop.glide { transition: none; } }
   .cv-pop > .say:only-child { margin: 0; }
+  /* ---- thread cards: one design on the page (popover) and in the comments list.
+     Top to bottom: a quiet head (in the list: where; everywhere: one status word, then Resolve or
+     Reopen as an icon), the ask as the headline, replies as ordinary messages, how it ended, Reply. */
+  .cv-pop.tcp { width: 340px; padding: 6px 8px 8px; gap: 0; }
+  .tc-h { display: flex; align-items: center; gap: 8px; min-height: 28px; padding: 0 0 0 4px; font-size: 12px; color: var(--muted); }
+  .tc-h .tc-wh { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+  .tc-h .tc-wh i { font-style: normal; font-weight: 400; color: var(--faint); margin-left: 6px; }
+  .tc-pin { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; border-radius: 50% 50% 50% 2px; background: var(--accent); color: #fff; font-size: 10px; font-weight: 600; }
+  .tc-pin img { width: 10px; height: 10px; filter: brightness(0) invert(1); }
+  .tc-pin.addressed { background: var(--live); }
+  .tc-pin.ask { background: #d29922; }
+  .tc-pin.resolved { background: var(--tint2); color: var(--muted); }
+  .tc-pin.resolved img { filter: none; opacity: .6; }
+  .tc-sw { flex: none; font-size: 11.5px; font-weight: 500; color: var(--faint); }
+  .tc-sw.work { color: var(--accent); }
+  .tc-sw.ask { color: var(--warn); }
+  .tc-sw.done { color: var(--live); }
+  .tc-tools { margin-left: auto; flex: none; display: inline-flex; gap: 2px; }
+  .tc-tools .ib { width: 26px; height: 26px; border-radius: 7px; color: var(--muted); }
+  .tc-tools .ib svg { width: 14px; height: 14px; }
+  .tc-tools .ib.tc-ok:not(:disabled):hover { background: color-mix(in srgb, var(--live) 14%, transparent); color: var(--live); }
+  .tc-tools .ib:disabled { opacity: .4; }
+  .tc-tags { padding: 2px 0 4px 4px; }
+  /* Messages: the first one is the ask, the largest and darkest text on the card; replies read as
+     ordinary messages with their avatar in the same column. Names are quiet, not bold. */
+  .tc-th { display: flex; flex-direction: column; gap: 12px; }
+  .tc-th .msg .mh b { font-weight: 500; color: var(--muted); font-size: 12px; }
+  .tc-th .msg .mt { font-size: 13.5px; line-height: 1.45; }
+  .tc-th .msg.lead .mt { font-size: 14px; letter-spacing: -0.003em; }
+  .tc-end { display: flex; align-items: center; gap: 6px; padding: 10px 0 0 32px; font-size: 12px; font-weight: 500; color: var(--live); }
+  .tc-end svg { flex: none; width: 13px; height: 13px; }
+  .tc-end time { color: var(--faint); font-weight: 400; margin-left: 4px; }
+  /* Reply: the full width of the card, with a round send icon that is quiet until there's text. */
+  .tcp .say, .tc .say { margin-top: 10px; align-items: center; padding: 4px 4px 4px 12px; border-radius: 12px; }
+  .say .send { opacity: 1; transform: none; pointer-events: none; width: 26px; height: 26px; background: var(--tint2); color: var(--faint); transition: background-color 140ms var(--fade), color 140ms var(--fade), transform 220ms var(--move); }
+  .say .send.ready { background: var(--accent); color: #fff; pointer-events: auto; }
+  .tc-cmp { position: relative; margin-top: 8px; border-radius: 8px; overflow: hidden; box-shadow: 0 0 0 0.5px var(--hair2); background: var(--ghost); cursor: ew-resize; user-select: none; -webkit-user-select: none; touch-action: none; }
+  .tc-cmp img { display: block; width: 100%; height: auto; pointer-events: none; }
+  .tc-cmp .tc-after { position: absolute; inset: 0; clip-path: inset(0 0 0 var(--cut, 50%)); }
+  .tc-cmp .tc-after img { width: 100%; height: 100%; object-fit: cover; object-position: 0 0; }
+  .tc-cmp .tc-bar { position: absolute; top: 0; bottom: 0; left: var(--cut, 50%); width: 2px; margin-left: -1px; background: var(--accent); pointer-events: none; }
+  .tc-cmp .tc-bar::after { content: ""; position: absolute; top: 50%; left: 50%; width: 14px; height: 14px; margin: -7px 0 0 -7px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 1.5px var(--accent), 0 1px 4px rgb(0 0 0 / 20%); }
+  .tc-cmpl { display: flex; justify-content: space-between; margin-top: 4px; font-size: 11px; font-weight: 500; color: var(--faint); }
+  .tc-shot { display: block; max-width: 100%; margin-top: 8px; border-radius: 8px; box-shadow: 0 0 0 0.5px var(--hair2); }
+  /* The comments list: the same cards. A card open on the page is ringed; Resolve waits for a pointer. */
+  .fb ul.tcl { padding: 2px 8px 8px; }
+  .tcl > li { margin-bottom: 4px; }
+  .tc { position: relative; padding: 8px 10px 10px 8px; border-radius: 12px; cursor: default; transition: background-color 140ms var(--fade), box-shadow 140ms var(--fade); }
+  .tc:hover { background: var(--hover); }
+  .tc.on { background: var(--panel); box-shadow: 0 0 0 1.5px var(--accent), 0 6px 18px -10px rgb(0 0 0 / 30%); }
+  .tc .tc-th { padding-top: 6px; }
+  .tc .tc-tools { opacity: 0; transition: opacity 120ms var(--fade); }
+  .tc:hover .tc-tools, .tc.on .tc-tools, .tc .tc-tools:focus-within { opacity: 1; }
+  @media (hover: none) { .tc .tc-tools { opacity: 1; } }
+  .tc .pg { padding: 8px 0 0; }
+  .tc .prop, .tc .decide, .tc .dq { margin-top: 8px; }
+  /* A resolved card at rest folds to the ask, the last reply and how it ended. */
+  .tc.res:not(.on) .msg.lead .mt { color: var(--soft); -webkit-line-clamp: 2; display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; }
+  .tc.res:not(.on) .msg:not(.lead):not(.last), .tc.res:not(.on) .tc-cmp, .tc.res:not(.on) .tc-cmpl, .tc.res:not(.on) .prop, .tc.res:not(.on) .more { display: none; }
+  /* Pins on a page (not a Board): drawn over the frame where the frame says each element is. */
+  .ppins { position: absolute; inset: 0; pointer-events: none; z-index: 5; overflow: hidden; }
+  .ppins .pin { pointer-events: auto; transform: none; cursor: pointer; }
+  .ppins .pin.on { transform: scale(1.15); }
+  .ppins .pmark { position: absolute; box-sizing: border-box; border: 1.5px solid var(--accent); border-radius: 4px; background: color-mix(in srgb, var(--accent) 5%, transparent); pointer-events: none; }
+  .pin.ask { background: #d29922; }
   .banner { position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 5; box-shadow: var(--float); background: var(--panel); }
   .toast { position: fixed; left: 20px; bottom: 24px; padding: 8px 14px; border-radius: 999px; background: var(--fg); color: var(--panel); font-size: 12px; box-shadow: 0 4px 16px rgb(0 0 0 / 18%); z-index: 20; opacity: 0; transition: opacity 160ms; pointer-events: none; }
   .toast.on { opacity: 1; }
@@ -3876,7 +3929,7 @@ function readOnly() { return !!state.version && state.version !== state.detail.v
 
 async function select(id, version, tab) {
   const from = state.current;
-  if (id !== state.current) { if (state.presenting) { state.presenting = false; document.body.classList.remove('presenting'); } state.deckAt = 0; state.openThread = null; cv.pop = null; state.edit = null; state.pdf = null; state.onEx = null; if (cv.menu === 'agents') cv.menu = null; }
+  if (id !== state.current) { if (state.presenting) { state.presenting = false; document.body.classList.remove('presenting'); } state.deckAt = 0; state.openThread = null; cv.pop = null; pp.thread = null; pp.at = null; pp.els = {}; state.edit = null; state.pdf = null; state.onEx = null; if (cv.menu === 'agents') cv.menu = null; }
   if (id && id.startsWith('new:')) { const r = nxReqFor(id); if (r && r.exhibit) { id = r.exhibit.id; history.replaceState(null, '', '#/' + id); } }
   state.current = id;
   if (EMBED) { prefs.open = id ? [id] : []; if (id && $('#finder')) closeSettings(); }
@@ -4564,7 +4617,6 @@ function threads(which) {
   const all = state.detail.comments || [];
   return which === 'done' ? all.filter((t) => t.status === 'resolved') : all.filter((t) => t.status !== 'resolved');
 }
-function initial(t) { return esc((authorName(t.messages[0].author) || '?').charAt(0).toUpperCase()); }
 /** Comment types: a plain comment (the default, and every older thread) shows no tag. */
 const CTYPES = [['comment', 'Comment'], ['question', 'Question'], ['fix', 'Fix'], ['proposal', 'Proposal'], ['approve', 'Approval'], ['data-change', 'Data change']];
 /** The thread's type when it is known and versioned ("proposal@1"); anything else is a plain comment, never a guess. */
@@ -4642,13 +4694,65 @@ function boardName(id) {
   for (const p of (state.detail.canvas || { pages: [] }).pages) for (const b of p.artboards) if (b.id === id) return b.name;
   return id;
 }
-function threadMeta(t) {
+/** Where a thread stands, in one word, when it needs saying: the agent asks you something,
+ * is working on it, or says it's done and it's yours to check. Resolved threads say nothing. */
+const TC_WORD = { ask: 'Needs you', work: 'Working', done: 'Ready to check' };
+function threadState(t) {
+  if (t.status === 'resolved') return '';
+  const p = t.progress, sh = p && progressShell(p);
+  if (askingYou(t) || (sh && sh.asks && p.state !== 'waiting')) return 'ask';
+  if ((isCanvas() && planFor(t.id)) || (p && ['picked', 'working', 'replying'].includes(p.state))) return 'work';
+  if (t.status === 'addressed') return 'done';
+  // An agent's last word on an open thread is a question back to you.
   const last = t.messages[t.messages.length - 1];
-  const where = t.anchor && t.anchor.image ? 'On ' + imageLabel(t.anchor.image) : t.anchor && t.anchor.at ? (t.anchor.near ? 'Near ' + boardName(t.anchor.near) : 'On the canvas') : t.anchor && t.anchor.artboard ? boardName(t.anchor.artboard) : t.anchor && t.anchor.model ? modelPlace(t.anchor.model) : t.anchor && t.anchor.region ? regionPlace(t.anchor.region) : t.anchor && t.anchor.page && state.detail.manifest.type === 'slides' ? 'Slide ' + t.anchor.page : '';
-  const replies = t.messages.length - 1;
-  const who = replies ? replies + (replies === 1 ? ' reply' : ' replies') + ' · ' + ago(last.at) : ago(t.messages[0].at);
-  return [where, who].filter(Boolean).map(esc).join(' · ');
+  return t.messages.length > 1 && last.author.kind === 'agent' && !(p && p.state === 'waiting') ? 'ask' : '';
 }
+/** Where a thread is, for the list (on the page the outline already says it): the element, then the board or page. */
+function threadWhere(t) {
+  const a = t.anchor || {};
+  const el = a.element ? (a.element.text ? a.element.text.replace(/\\s+/g, ' ').trim().slice(0, 48) : a.element.tag) : '';
+  const board = a.image ? 'On ' + imageLabel(a.image) : a.at ? (a.near ? 'Near ' + boardName(a.near) : 'On the canvas') : a.artboard ? boardName(a.artboard) : a.model ? modelPlace(a.model) : a.region ? regionPlace(a.region) : a.page && isDeck() ? 'Slide ' + a.page : '';
+  return el ? { main: el, sub: board } : { main: board, sub: '' };
+}
+/** The pin a thread has on the page, small: the author's initial or the agent's mark, in the thread's color. */
+function miniPin(t) {
+  const au = t.messages[0].author, ag = au.kind === 'agent' ? agentOf(au.name) : null;
+  const st = threadState(t);
+  return '<span class="tc-pin ' + (st === 'ask' ? 'ask' : t.status) + '" aria-hidden="true">' + (ag ? '<img src="' + LOGO(ag.kind) + '" alt="">' : esc(authorName(au).charAt(0).toUpperCase())) + '</span>';
+}
+/** Resolve as a check mark, top right; a resolved thread gets Reopen there instead. Quiet while the agent works. */
+function stateButton(t) {
+  if (readOnly()) return '';
+  return t.status === 'resolved'
+    ? '<button class="ib" data-status="open" data-t="' + t.id + '" aria-label="Reopen" title="Reopen">' + I.undo + '</button>'
+    : '<button class="ib tc-ok" data-status="resolved" data-t="' + t.id + '" aria-label="Resolve" title="Resolve"' + (threadState(t) === 'work' ? ' disabled' : '') + '>' + I.check + '</button>';
+}
+function cardHead(t, onPage) {
+  const st = threadState(t);
+  return '<div class="tc-h">' + (onPage ? '' : miniPin(t) + '<span class="tc-wh">' + esc(threadWhere(t).main || ctypeLabel(t)) + (threadWhere(t).sub ? '<i>' + esc(threadWhere(t).sub) + '</i>' : '') + '</span>') +
+    (st ? '<span class="tc-sw ' + st + '">' + TC_WORD[st] + '</span>' : '') +
+    '<span class="tc-tools">' + stateButton(t) + (onPage ? '<button class="ib" data-closepop aria-label="Close" title="Close (Esc)">' + I.close + '</button>' : '') + '</span></div>';
+}
+/** Type, severity and decision tags; "Needs you" is already the status word. */
+function cardTags(t) {
+  const h = tagsHtml(t).replace('<span class="tag ask">Needs you</span>', '');
+  return h === '<span class="tags"></span>' || !h ? '' : '<div class="tc-tags">' + h + '</div>';
+}
+/** How a resolved thread ended, in a calm green line. */
+function cardEnd(t) {
+  if (t.status !== 'resolved') return '';
+  const r = t.resolved;
+  const who = r && r.by ? (r.by.kind === 'agent' ? agentLabel(r.by.name) : r.by.name === state.me ? 'you' : r.by.name) : '';
+  const at = (r && r.at) || t.updatedAt;
+  return '<div class="tc-end">' + I.check + 'Resolved' + (who ? ' by ' + esc(who) : '') + (at ? '<time datetime="' + esc(at) + '" title="' + esc(new Date(at).toLocaleString()) + '">' + ago(at) + '</time>' : '') + '</div>';
+}
+/** One thread as a card. On the page it drops the where line (the outline already says it) and adds Close. */
+function cardHtml(t, o) {
+  const reply = !readOnly() && t.status !== 'resolved' && o.reply;
+  return cardHead(t, o.onPage) + cardTags(t) + '<div class="tc-th thread">' + msgsHtml(t, 0, o.seen) + proposalHtml(t) + '</div>' + planRow(t) + cardEnd(t) +
+    (reply ? sayHtml(t.id, threadState(t) === 'ask' ? 'Answer ' + (agentLabel(lastAgent(t)) || 'the agent') : 'Reply, or ask for another change') : '') + (o.decide === false ? '' : decideHtml(t));
+}
+function lastAgent(t) { for (let i = t.messages.length - 1; i >= 0; i--) if (t.messages[i].author.kind === 'agent') return t.messages[i].author.name; return ''; }
 /** Where an agent is with this comment: waiting, picked up, working (a live heartbeat), or changed. */
 function progressHtml(t) {
   const p = t.progress;
@@ -4714,15 +4818,41 @@ const unfolded = new Set();
 /** Any long comment folds, a person's or an agent's, and always with Show more. */
 function isLong(m) { return m.body.length > 280 || m.body.split('\\n').length > 6; }
 function msgsHtml(t, from, arriveFrom) {
+  const last = t.messages.length - 1;
   return t.messages.slice(from).map((m, j) => {
     const i = from + j, prev = t.messages[i - 1];
     const cont = prev && prev.author.kind === m.author.kind && prev.author.name === m.author.name;
     const key = t.id + ':' + i, long = isLong(m), open = unfolded.has(key);
-    return '<div class="msg by-' + m.author.kind + (cont ? ' cont' : '') + (arriveFrom != null && i >= arriveFrom ? ' arrive' : '') + '">' + avatarHtml(m.author) +
+    return '<div class="msg by-' + m.author.kind + (i === 0 ? ' lead' : '') + (i === last && i > 0 ? ' last' : '') + (cont ? ' cont' : '') + (arriveFrom != null && i >= arriveFrom ? ' arrive' : '') + '">' + avatarHtml(m.author) +
       '<div class="mb"><div class="mh"><b>' + esc(authorName(m.author)) + '</b><time datetime="' + esc(m.at) + '" title="' + esc(new Date(m.at).toLocaleString()) + '">' + ago(m.at) + '</time></div>' +
       '<div class="mt' + (long && !open ? ' fold' : '') + '">' + withMentions(esc(m.body)) + '</div>' +
-      (long ? '<button class="more" data-more="' + esc(key) + '" aria-expanded="' + open + '">' + (open ? 'Show less' : 'Show more') + '</button>' : '') + '</div></div>';
+      (long ? '<button class="more" data-more="' + esc(key) + '" aria-expanded="' + open + '">' + (open ? 'Show less' : 'Show more') + '</button>' : '') + shotsHtml(t, i) + '</div></div>';
   }).join('');
+}
+/** Pictures a message carries (shots: {before, after}, served by the viewer). A reply with an
+ * after shows it against the last before in the thread, as a compare you drag; Before and
+ * After sit under the picture so the small crop stays clear. */
+const shotUrl = (u) => typeof u === 'string' && /^\\/api\\/exhibits\\/[a-z0-9-]+\\/shots\\/[\\w.-]+$/.test(u) ? u : '';
+function shotsHtml(t, i) {
+  const sh = t.messages[i].shots;
+  if (!sh) return '';
+  const after = shotUrl(sh.after);
+  if (!after) return '';
+  let before = '';
+  for (let k = i; k >= 0 && !before; k--) before = shotUrl(t.messages[k].shots && t.messages[k].shots.before);
+  if (!before) return '<img class="tc-shot" src="' + esc(after) + '" alt="After">';
+  return '<div class="tc-cmp" data-cmp><img src="' + esc(before) + '" alt="Before"><div class="tc-after"><img src="' + esc(after) + '" alt="After"></div><div class="tc-bar"></div></div><div class="tc-cmpl"><span>Before</span><span>After</span></div>';
+}
+/** Drag across a compare to move the line between before and after. */
+function wireCompare(root) {
+  root.querySelectorAll('[data-cmp]').forEach((c) => (c.onpointerdown = (e) => {
+    e.preventDefault();
+    const cut = (ev) => { const r = c.getBoundingClientRect(); c.style.setProperty('--cut', Math.max(0, Math.min(100, ((ev.clientX - r.left) / r.width) * 100)) + '%'); };
+    cut(e);
+    try { c.setPointerCapture(e.pointerId); } catch {}
+    c.onpointermove = cut;
+    c.onpointerup = c.onpointercancel = () => { c.onpointermove = null; };
+  }));
 }
 const MENTION_RE = /(^|[^\\w@])@(claude[ -]?code|claude|codex|cursor|open[ -]?code)(?![\\w-])/gi;
 /** Marks @mentions of agents in escaped comment text. */
@@ -4741,7 +4871,7 @@ function sayHtml(id, placeholder) {
   return '<div class="say"><label class="sr" for="say-' + id + '">' + placeholder + '</label><textarea id="say-' + id + '" rows="1" data-say="' + id + '" placeholder="' + placeholder + '" autocomplete="off"></textarea>' + picker + '<button class="send" data-send="' + id + '" aria-label="Send" title="Send (Enter)" disabled>' + I.up + '</button></div>';
 }
 function fbHtml() {
-  return '<aside class="fb" id="fb" aria-label="Comments"><header><h2>Comments</h2><div class="seg sm" role="group"><button data-show="open" aria-pressed="' + (state.fbShow === 'open') + '">Open<span class="n"></span></button><button data-show="done" aria-pressed="' + (state.fbShow === 'done') + '">Done<span class="n"></span></button></div>' +
+  return '<aside class="fb" id="fb" aria-label="Comments"><header><h2>Comments</h2><div class="seg sm" role="group"><button data-show="open" aria-pressed="' + (state.fbShow === 'open') + '">Open<span class="n"></span></button><button data-show="done" aria-pressed="' + (state.fbShow === 'done') + '">Resolved<span class="n"></span></button></div>' +
     '<button class="ib" data-closefb aria-label="Close comments" title="Close" style="width:28px;height:28px">' + I.close + '</button>' +
     '</header><div class="fbf" id="fbf" role="group" aria-label="Filter by type" hidden></div><ul id="fblist"></ul>' + (isCanvas() || readOnly() ? '' : '<div class="compose">' + sayHtml('new', 'Comment for the agent') + '</div>') + '</aside>';
 }
@@ -4752,24 +4882,33 @@ function paintFeedback() {
   markSeen();
   paintFilter();
   const ts = threads(state.fbShow).filter((t) => state.fbType === 'all' || (state.fbType === 'ask' ? askingYou(t) : ctype(t) === state.fbType));
-  // Done threads open right in the list on every type; open canvas threads open in the popover by their pin.
-  const inline = !isCanvas() || state.fbShow === 'done';
+  // Newest first, with anything waiting on you on top.
+  ts.sort((x, y) => (threadState(y) === 'ask') - (threadState(x) === 'ask') || (x.createdAt < y.createdAt ? 1 : x.createdAt > y.createdAt ? -1 : 0));
+  // The list is the list: a thread opens on the page by its element. One that has no place on the
+  // page (or whose place can't be found) opens right here, with its Reply box.
+  const top = list.scrollTop;
+  const draft = list.querySelector('[data-say]:focus');
+  const keep = draft ? { id: draft.dataset.say, v: draft.value } : null;
+  list.classList.add('tcl');
   list.innerHTML = ts.length ? ts.map((t) => {
     const on = state.openThread === t.id;
-    const extra = inline && on
-      ? '<div class="open-thread">' + proposalHtml(t) + msgsHtml(t, 1) + progressRow(t) + (readOnly() || t.status === 'resolved' ? '' : sayHtml(t.id, 'Reply')) +
-        (askingYou(t) && !readOnly() ? decideHtml(t, '<button class="btn" data-status="resolved" data-t="' + t.id + '">Resolve</button>') + '</div>' :
-        '<div style="display:flex;gap:6px">' + (t.status === 'resolved' ? '<button class="btn" data-status="open" data-t="' + t.id + '">Reopen</button>' : '<button class="btn" data-status="resolved" data-t="' + t.id + '">Resolve</button>') + '</div></div>')
-      : '';
-    return '<li class="' + (on ? 'on' : '') + '"><button class="row" data-thread="' + t.id + '"' + (inline ? ' aria-expanded="' + on + '"' : '') + '>' + (byAgent(t) ? avatarHtml(t.messages[0].author) : '<span class="av ' + t.status + '">' + initial(t) + '</span>') + '<span class="txt"><span>' + withMentions(esc(t.messages[0].body)) + '</span>' + tagsHtml(t) + '<span class="meta">' + (byAgent(t) ? esc(authorName(t.messages[0].author)) + ' · ' : '') + threadMeta(t) + '</span>' + progressHtml(t) + '</span></button>' + extra + '</li>';
+    const here = on && !openOnPage(t.id);
+    return '<li><div class="tc' + (t.status === 'resolved' ? ' res' : '') + (on ? ' on' : '') + '" data-card="' + t.id + '">' + cardHtml(t, { onPage: false, reply: here, decide: here }) + '</div></li>';
   }).join('') : '<li class="nothing">' + (state.fbType !== 'all' ? 'None of this type' : state.fbShow === 'open' ? 'Nothing open' : 'Nothing resolved yet') + '</li>';
-  list.querySelectorAll('[data-thread]').forEach((b) => (b.onclick = () => openThread(b.dataset.thread)));
+  list.scrollTop = top;
+  list.querySelectorAll('[data-card]').forEach((c) => (c.onclick = (e) => {
+    if (e.target.closest('button, a, textarea, input, select, [data-cmp], .say, .prop')) return;
+    openThread(c.dataset.card);
+  }));
+  if (keep) { const box = list.querySelector('[data-say="' + keep.id + '"]'); if (box) { box.value = keep.v; box.focus({ preventScroll: true }); } }
   const fb = $('#fb');
   fb.querySelectorAll('[data-show]').forEach((b) => (b.onclick = () => { state.fbShow = b.dataset.show; fb.querySelectorAll('[data-show]').forEach((x) => x.setAttribute('aria-pressed', String(x === b))); paintFeedback(); if (isCanvas()) paintPins(); }));
   fb.querySelectorAll('[data-closefb]').forEach((b) => (b.onclick = () => go('preview')));
   wireSay(fb);
   wireDecide(fb);
   wireMore(fb, paintFeedback);
+  wireCompare(fb);
+  if (keep) { const box = list.querySelector('[data-say="' + keep.id + '"]'); if (box && box.oninput) box.oninput(); }
   fb.querySelectorAll('[data-status]').forEach((b) => (b.onclick = async () => {
     const id = b.dataset.t, reopen = b.dataset.status === 'open';
     await setStatus(id, b.dataset.status);
@@ -4802,25 +4941,33 @@ function paintFilter() {
   bar.innerHTML = chips.map((c) => '<button type="button" data-ftype="' + c[0] + '" aria-pressed="' + (state.fbType === c[0]) + '">' + esc(c[1]) + '<span class="n">' + c[2] + '</span></button>').join('');
   bar.querySelectorAll('[data-ftype]').forEach((b) => (b.onclick = () => { state.fbType = b.dataset.ftype; paintFeedback(); }));
 }
+/** Whether a thread is open beside its pin on the page right now (so the list doesn't show a second Reply box). */
+function openOnPage(id) {
+  if (isCanvas()) return !!(cv.pop && cv.pop.thread === id && popTarget());
+  return pp.thread === id && !pp.miss;
+}
+/** Opens a thread where it lives: on the page beside its pin, else in the list. Opening it again closes it. */
 function openThread(id) {
   const t = state.detail.comments.find((x) => x.id === id);
   if (!t) return;
+  const again = state.openThread === id;
   if (!isCanvas()) {
-    state.openThread = state.openThread === id ? null : id;
-    if (state.openThread && isDeck() && t.anchor && /^[0-9]+$/.test(t.anchor.page || '')) toFrame({ type: 'deck', page: Number(t.anchor.page) });
+    state.openThread = again ? null : id;
+    closePagePop(true);
+    if (state.openThread) {
+      if (isDeck() && t.anchor && /^[0-9]+$/.test(t.anchor.page || '')) toFrame({ type: 'deck', page: Number(t.anchor.page) });
+      // A comment on an image or PDF page zooms the picture to the spot it points at.
+      if (t.anchor && t.anchor.region) focusRegion(t.anchor.region);
+      if (placeable(t)) openPagePop(t);
+    }
     paintFeedback();
-    // A comment on an image or PDF page zooms the picture to the spot it points at.
-    if (state.openThread && t.anchor && t.anchor.region) focusRegion(t.anchor.region);
+    paintPageThreads();
     return;
   }
-  if (state.fbShow === 'done') {
-    // Expand in the list; its pin shows faintly on the page while it is open.
-    state.openThread = state.openThread === id ? null : id;
-    if (cv.pop) closePop();
-    if (state.openThread && t.anchor && t.anchor.page && t.anchor.page !== cv.page) { cv.page = t.anchor.page; paintCanvas(); paintMenus(); }
+  if (again) {
+    state.openThread = null;
+    closePop();
     paintFeedback();
-    paintPins();
-    if (state.openThread) revealPin(t);
     return;
   }
   state.openThread = id;
@@ -4829,6 +4976,7 @@ function openThread(id) {
   paintFeedback();
   paintPins();
   paintPop();
+  if (popTarget()) revealPin(t);
 }
 function wireSay(root) {
   root.querySelectorAll('[data-ty]').forEach((sel) => (sel.onchange = () => {
@@ -4853,12 +5001,13 @@ function wireSay(root) {
       if (mentionKey(inp, e)) return;
       if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
         e.preventDefault();
-        const t = cv.pop && cv.pop.thread && inp.closest('#pop') ? state.detail.comments.find((x) => x.id === cv.pop.thread) : null;
+        const open = isCanvas() ? cv.pop && cv.pop.thread : pp.thread;
+        const t = open && inp.closest('#pop, #ppop') ? state.detail.comments.find((x) => x.id === open) : null;
         if (t && !readOnly()) setStatus(t.id, t.status === 'resolved' ? 'open' : 'resolved');
         return;
       }
       if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); say(inp.dataset.say, inp.value); }
-      if (e.key === 'Escape') { inp.blur(); if (isCanvas()) closePop(); }
+      if (e.key === 'Escape') { inp.blur(); if (isCanvas()) closePop(); else if (inp.closest('#ppop') && inp.dataset.say !== 'pick') closeAnyPop(); }
     };
     btn.onclick = () => say(inp.dataset.say, inp.value);
   });
@@ -4949,7 +5098,9 @@ async function say(id, text) {
       state.openThread = out.thread.id;
       closePick();
       setPicking(false);
-      if (state.tab !== 'comments') go('comments');
+      // The new thread opens on the page, beside what it is about; the list doesn't take over.
+      if (placeable(out.thread)) { (state.detail.comments = state.detail.comments || []).push(out.thread); openPagePop(out.thread); }
+      else if (state.tab !== 'comments') go('comments');
     } else if (id === 'new') {
       const anchor = isCanvas() && cv.pop && cv.pop.anchor ? cv.pop.anchor : null;
       const shot = anchor && cv.pop && cv.pop.snapshot;
@@ -4973,6 +5124,7 @@ async function setStatus(id, status) {
   try { await post('/api/exhibits/' + encodeURIComponent(state.current) + '/comments/' + id, { status }); } catch (e) { return toast('Could not save: ' + e.message); }
   if (t) t.status = status;
   if (status === 'resolved' && cv.pop && cv.pop.thread === id) closePop();
+  if (status === 'resolved' && pp.thread === id) closePagePop();
   if (status === 'resolved') {
     const exhibit = state.current;
     toast('Resolved', { label: 'Undo', run: async () => {
@@ -6492,7 +6644,8 @@ function paintPins() {
   world.querySelectorAll('.pins, .wpins').forEach((p) => (p.innerHTML = ''));
   const wpins = world.querySelector('.wpins');
   const shown = threads('open');
-  const ghost = state.tab === 'comments' && state.fbShow === 'done' && state.openThread ? threads('done').find((t) => t.id === state.openThread) : null;
+  // A resolved thread shows its pin only while it is open.
+  const ghost = cv.pop && cv.pop.thread ? threads('done').find((t) => t.id === cv.pop.thread) : null;
   if (ghost) shown.push(ghost);
   for (const t of shown) {
     const a = t.anchor || {};
@@ -6501,7 +6654,7 @@ function paintPins() {
     const node = a.at ? wpins : world.querySelector('[data-board="' + CSS.escape(a.artboard) + '"] .pins');
     if (!node) continue;
     const pin = document.createElement('button');
-    pin.className = 'pin ' + t.status + (t === ghost ? ' ghost' : '') + (cv.pop && cv.pop.thread === t.id ? ' on' : '');
+    pin.className = 'pin ' + t.status + (threadState(t) === 'ask' ? ' ask' : '') + (cv.pop && cv.pop.thread === t.id ? ' on' : '');
     const onImg = imageAnchorAt(a);
     if (onImg) { pin.style.left = onImg.x + 'px'; pin.style.top = onImg.y + 'px'; }
     else if (a.at) { pin.style.left = a.at.x + 'px'; pin.style.top = a.at.y + 'px'; }
@@ -6556,12 +6709,15 @@ function popTarget() {
   return { t, at: { x: cv.tx + w.x * cv.z, y: cv.ty + w.y * cv.z } };
 }
 function placePop(node, at) {
-  const r = $('#cv').getBoundingClientRect();
+  // On a Board the popover lives in the canvas; on any other exhibit, over the page.
+  const box = isCanvas() ? $('#cv') : $('#body');
+  if (!box) return;
+  const r = box.getBoundingClientRect();
   // Sit right of the pin; flip to its left when that would run under the comments panel or off the canvas.
-  const fb = $('#cv > .fb');
+  const fb = box.querySelector(':scope > .fb:not(.out)');
   const right = fb ? fb.getBoundingClientRect().left - r.left - 8 : r.width - 8;
   const w = node.offsetWidth;
-  let x = at.x + 22;
+  let x = at.x + 36;
   if (x + w > right) x = at.x - w - 10;
   const left = Math.max(8, Math.min(right - w, x));
   node.style.left = left + 'px';
@@ -6577,52 +6733,50 @@ function paintPop() {
   const target = popTarget();
   if (!target) { host.innerHTML = ''; return; }
   const t = target.t;
-  const key = t ? t.id : 'new';
+  mountPop(host, t ? t.id : 'new', t, (seen) => {
+    if (t) return cardHtml(t, { onPage: true, reply: true, seen });
+    if (cv.pop.anchor && cv.pop.anchor.image) {
+      // On a picture: say the agent will see the area, with a look at it.
+      const shot = cv.pop.snapshot;
+      return (shot ? '<div class="cishot"><img src="' + shot + '" alt=""><span>The agent gets this ' + (cv.pop.anchor.region && cv.pop.anchor.region.w === 1 ? 'picture' : 'area') + '</span></div>' : '') + sayHtml('new', 'What about this?');
+    }
+    if (cv.pop.anchor && cv.pop.anchor.at) {
+      // On empty space: say which artboard "this" means, and that new artboards are fair game.
+      const near = cv.pop.anchor.near;
+      return (near ? '<span class="nchip" title="Near ' + esc(boardName(near)) + '">' + esc(boardName(near)) + '</span>' : '') + sayHtml('new', 'Ask for new artboards, or anything else');
+    }
+    return sayHtml('new', 'Add a comment');
+  }, target.at, paintPop);
+}
+/** Draws a popover (a thread, or a new comment's box) into host at a pin, keeping the draft, focus and scroll across live repaints. */
+function mountPop(host, key, t, build, at, repaint) {
   const old = host.querySelector('[data-say]');
   const draft = old && old.dataset.say === key ? old.value : '';
   const hadFocus = old && document.activeElement === old;
   const prevKey = host.dataset.key, prevNode = host.firstChild;
   // Messages that came in since the last paint of this thread rise in.
   const seen = t && prevKey === key ? Number(host.dataset.count || t.messages.length) : null;
-  let inner;
-  if (t) {
-    const resolveBtn = readOnly() ? '' : t.status === 'resolved'
-      ? '<button class="ib" data-status="open" data-t="' + t.id + '" aria-label="Reopen" title="Reopen">' + I.undo + '</button>'
-      : '<button class="ib" data-status="resolved" data-t="' + t.id + '" aria-label="Resolve" title="Resolve">' + I.check + '</button>';
-    inner = '<div class="acts">' + resolveBtn + '<button class="ib" data-closepop aria-label="Close" title="Close (Esc)">' + I.close + '</button></div>' +
-      (tagsHtml(t) ? '<div style="padding:4px 56px 0 4px">' + tagsHtml(t) + '</div>' : '') +
-      '<div class="thread">' + msgsHtml(t, 0, seen) + proposalHtml(t) + '</div>' + planRow(t) + (readOnly() || t.status === 'resolved' ? '' : sayHtml(t.id, 'Reply')) + decideHtml(t);
-  } else if (cv.pop.anchor && cv.pop.anchor.image) {
-    // On a picture: say the agent will see the area, with a look at it.
-    const shot = cv.pop.snapshot;
-    inner = (shot ? '<div class="cishot"><img src="' + shot + '" alt=""><span>The agent gets this ' + (cv.pop.anchor.region && cv.pop.anchor.region.w === 1 ? 'picture' : 'area') + '</span></div>' : '') + sayHtml('new', 'What about this?');
-  } else if (cv.pop.anchor && cv.pop.anchor.at) {
-    // On empty space: say which artboard "this" means, and that new artboards are fair game.
-    const near = cv.pop.anchor.near;
-    inner = (near ? '<span class="nchip" title="Near ' + esc(boardName(near)) + '">' + esc(boardName(near)) + '</span>' : '') + sayHtml('new', 'Ask for new artboards, or anything else');
-  } else {
-    inner = sayHtml('new', 'Add a comment');
-  }
+  const inner = build(seen);
   // Animate only when a different thread opens, not on every live repaint of the same one.
   const fresh = prevKey !== key || !prevNode;
   // Another thread was open: glide from where that popover sat.
-  const glide = fresh && prevNode && prevKey && prevKey !== 'new' && key !== 'new';
+  const glide = fresh && prevNode && prevKey && prevKey !== 'new' && prevKey !== 'pick' && key !== 'new';
   host.dataset.key = key;
   if (t) host.dataset.count = String(t.messages.length);
   const prevTh = !fresh && host.querySelector('.thread');
   const scroll = prevTh ? prevTh.scrollTop : 0;
   const pinned = prevTh ? prevTh.scrollHeight - prevTh.scrollTop - prevTh.clientHeight < 4 : true;
   const from = glide ? { left: prevNode.style.left, top: prevNode.style.top } : null;
-  host.innerHTML = '<div class="cv-pop cv-ui' + (fresh && !glide ? ' enter' : '') + '" role="dialog" aria-label="Comment">' + inner + '</div>';
+  host.innerHTML = '<div class="cv-pop cv-ui' + (t ? ' tcp' : '') + (fresh && !glide ? ' enter' : '') + '" role="dialog" aria-label="Comment">' + inner + '</div>';
   const node = host.firstChild;
   if (glide) {
     node.style.left = from.left; node.style.top = from.top;
     void node.offsetWidth;
     node.classList.add('glide');
-    clearTimeout(paintPop.glideTimer);
-    paintPop.glideTimer = setTimeout(() => node.classList.remove('glide'), 360);
+    clearTimeout(mountPop.glideTimer);
+    mountPop.glideTimer = setTimeout(() => node.classList.remove('glide'), 360);
   }
-  placePop(node, target.at);
+  placePop(node, at);
   const th = host.querySelector('.thread');
   // A thread opens on its newest message, right above Reply. Live repaints keep the reader's place
   // and follow new messages when they were at the bottom.
@@ -6636,14 +6790,22 @@ function paintPop() {
     th.onscroll = edges;
     edges();
   }
-  wireMore(host, paintPop);
+  wireMore(host, repaint);
+  wireCompare(host);
   wireSay(host);
   host.querySelectorAll('[data-status]').forEach((b) => (b.onclick = () => setStatus(b.dataset.t, b.dataset.status)));
-  host.querySelectorAll('[data-closepop]').forEach((b) => (b.onclick = () => closePop()));
+  host.querySelectorAll('[data-closepop]').forEach((b) => (b.onclick = () => closeAnyPop()));
   host.querySelectorAll('[data-resumeplan]').forEach((b) => (b.onclick = () => planAct('/plans/' + encodeURIComponent(b.dataset.resumeplan) + '/resume')));
   host.querySelectorAll('[data-stopplan]').forEach((b) => (b.onclick = () => planAct('/plans/' + encodeURIComponent(b.dataset.stopplan) + '/stop')));
   const inp = host.querySelector('[data-say]');
   if (inp) { inp.value = draft; inp.oninput(); if (!t || hadFocus) inp.focus({ preventScroll: true }); }
+}
+/** Closes the open thread or new-comment box, wherever it is, and lets the list forget it. */
+function closeAnyPop() {
+  if (isCanvas()) { closePop(); if (state.openThread) { state.openThread = null; paintFeedback(); } return; }
+  state.openThread = null;
+  closePagePop();
+  paintFeedback();
 }
 function closePop() {
   cv.pop = null;
@@ -6922,6 +7084,7 @@ async function refresh(ids) {
   if (sameVersion && (state.tab !== 'comments' || $('#fb'))) {
     paintFeedback();
     repaintBar();
+    paintPageThreads();
     return;
   }
   render();
@@ -7128,21 +7291,117 @@ function regionPlace(rg) {
 function hasRegions() {
   return !!state.detail && ['image', 'pdf'].includes(state.detail.manifest.type);
 }
+// ---- threads on a page (any exhibit but a Board) ---------------------------------
+// A thread opens beside its pin on the page, like on a Board. Pages draw element pins here, over
+// the frame, where the frame says each element is ("tracked"); pictures, PDFs and 3D models draw
+// their own pins and say where the open one is ("pinat"). pp.at is that spot in #body pixels.
+const pp = { thread: null, at: null, els: {}, miss: false, timer: 0 };
+const elSel = (t) => { const a = t.anchor || {}; return a.element && a.element.selector && !a.model && !a.region && !a.artboard ? a.element.selector : ''; };
+const ownPins = () => !!state.detail && (hasRegions() || state.detail.manifest.type === 'cad');
+/** Whether a thread has a pin on this page to open beside. */
+function placeable(t) {
+  const a = t.anchor || {};
+  if (ownPins()) return !!(a.region || a.model);
+  return !!elSel(t) && !isDeck();
+}
+function pageThreads() {
+  return ((state.detail && state.detail.comments) || []).filter((t) => (t.status !== 'resolved' || t.id === pp.thread) && elSel(t));
+}
+/** A point in the frame (fractions of it) in #body pixels. */
+function framePt(fx, fy) {
+  const body = $('#body'), f = $('#frame');
+  if (!body || !f) return null;
+  const b = body.getBoundingClientRect(), r = f.getBoundingClientRect();
+  return { x: r.left - b.left + fx * r.width, y: r.top - b.top + fy * r.height, inside: fx >= 0 && fx <= 1 && fy >= 0 && fy <= 1 };
+}
+function openPagePop(t) {
+  pp.thread = t.id; pp.at = null; pp.miss = false;
+  clearTimeout(pp.timer);
+  // A pin the page can't find (the element is gone) leaves the thread open in the list instead.
+  pp.timer = setTimeout(() => { if (pp.thread === t.id && !pp.at) { pp.miss = true; paintFeedback(); } }, 1600);
+  if (state.tab === 'comments') paintFeedback();
+  trackEls(elSel(t));
+  sendPins();
+}
+function closePagePop(quiet) {
+  const had = pp.thread;
+  pp.thread = null; pp.at = null; pp.miss = false;
+  clearTimeout(pp.timer);
+  const host = $('#ppop');
+  if (host && host.dataset.key && host.dataset.key !== 'pick') { host.innerHTML = ''; delete host.dataset.key; delete host.dataset.count; }
+  if (had && !quiet) { sendPins(); paintPagePins(); }
+}
+/** Asks the page where the commented elements are; it answers now and again whenever it scrolls. */
+function trackEls(reveal) {
+  const f = $('#frame');
+  if (!f || !f.contentWindow || !state.detail || isCanvas() || ownPins() || isDeck()) return;
+  const sels = [...new Set(pageThreads().map(elSel))];
+  f.contentWindow.postMessage(Object.assign({ arteffect: 1, type: 'track', selectors: sels }, reveal ? { reveal } : {}), '*');
+}
+function paintPageThreads() { trackEls(); paintPagePins(); paintPagePop(); }
+function pinFace(t) {
+  const au = t.messages[0].author, ag = au.kind === 'agent' ? agentOf(au.name) : null;
+  return ag ? '<img src="' + LOGO(ag.kind) + '" alt="" style="width:13px;height:13px;vertical-align:-2px;filter:brightness(0) invert(1)">' : esc(authorName(au).charAt(0).toUpperCase());
+}
+/** Element pins over the page, and the open thread's element outlined. */
+function paintPagePins() {
+  const body = $('#body'), f = $('#frame');
+  let layer = $('#ppins');
+  if (!body || !f || isCanvas() || ownPins() || isDeck() || state.edit) { if (layer) layer.remove(); return; }
+  if (!layer || layer.parentNode !== body) { if (layer) layer.remove(); layer = document.createElement('div'); layer.id = 'ppins'; layer.className = 'ppins'; body.appendChild(layer); }
+  const b = body.getBoundingClientRect(), r = f.getBoundingClientRect();
+  Object.assign(layer.style, { left: r.left - b.left + 'px', top: r.top - b.top + 'px', width: r.width + 'px', height: r.height + 'px', right: 'auto', bottom: 'auto' });
+  let h = '';
+  pp.at = null;
+  for (const t of pageThreads()) {
+    const e = pp.els[elSel(t)];
+    if (!e) continue;
+    const x = (e.x + Math.min(e.w / 2, 18 / r.width)) * r.width, y = (e.y + Math.min(e.h / 2, 18 / r.height)) * r.height;
+    const on = pp.thread === t.id;
+    if (on) {
+      h += '<div class="pmark" style="left:' + (e.x * r.width - 2) + 'px;top:' + (e.y * r.height - 2) + 'px;width:' + (e.w * r.width + 4) + 'px;height:' + (e.h * r.height + 4) + 'px"></div>';
+      pp.at = { x: r.left - b.left + x, y: r.top - b.top + y, inside: y >= 0 && y <= r.height && x >= 0 && x <= r.width };
+    }
+    h += '<button class="pin ' + t.status + (threadState(t) === 'ask' ? ' ask' : '') + (on ? ' on' : '') + '" data-ppin="' + t.id + '" style="left:' + x + 'px;top:' + y + 'px" title="' + esc(t.messages[0].body.slice(0, 120)) + '" aria-label="' + esc(ctypeLabel(t) + ' from ' + authorName(t.messages[0].author)) + '">' + pinFace(t) + '</button>';
+  }
+  layer.innerHTML = h;
+  layer.querySelectorAll('[data-ppin]').forEach((p) => (p.onclick = () => openThread(p.dataset.ppin)));
+  if (pp.thread) placePagePop();
+}
+/** The open thread beside its pin; hidden (not dropped, so a draft survives) while its pin is out of view. */
+function paintPagePop() {
+  const host = $('#ppop');
+  if (!host || isCanvas() || state.pick) return;
+  const t = pp.thread && (state.detail.comments || []).find((x) => x.id === pp.thread);
+  if (!t) { if (host.dataset.key && host.dataset.key !== 'pick') { host.innerHTML = ''; delete host.dataset.key; } return; }
+  if (!pp.at) { if (host.firstChild && host.dataset.key === t.id) host.firstChild.style.visibility = 'hidden'; return; }
+  if (pp.miss) { pp.miss = false; paintFeedback(); }
+  mountPop(host, t.id, t, (seen) => cardHtml(t, { onPage: true, reply: true, seen }), pp.at, paintPagePop);
+  host.firstChild.style.visibility = pp.at.inside === false ? 'hidden' : '';
+}
+function placePagePop() {
+  const host = $('#ppop'), node = host && host.firstChild;
+  if (!node || host.dataset.key !== pp.thread) return paintPagePop();
+  if (!pp.at) { node.style.visibility = 'hidden'; return; }
+  node.style.visibility = pp.at.inside === false ? 'hidden' : '';
+  placePop(node, pp.at);
+}
 /** Shows comments pinned to a 3D model, an image or a PDF page as pins in its frame. */
 function sendPins() {
+  trackEls();
   const f = $('#frame');
   if (f && f.contentWindow && state.detail && isDeck()) f.contentWindow.postMessage({ arteffect: 1, type: 'deck', counts: deckCounts() }, '*');
   if (!f || !f.contentWindow || !state.detail) return;
   if (hasRegions()) {
     const pins = (state.detail.comments || [])
       .filter((t) => t.anchor && t.anchor.region && (state.fbShow === 'all' || t.status !== 'resolved' || state.openThread === t.id))
-      .map((t) => ({ id: t.id, region: t.anchor.region, label: (authorName(t.messages[0].author) || '?').charAt(0).toUpperCase(), title: regionPlace(t.anchor.region) + ': ' + t.messages[0].body.slice(0, 80), on: state.openThread === t.id, done: t.status !== 'open' }));
+      .map((t) => ({ id: t.id, region: t.anchor.region, label: (authorName(t.messages[0].author) || '?').charAt(0).toUpperCase(), title: regionPlace(t.anchor.region) + ': ' + t.messages[0].body.slice(0, 80), on: state.openThread === t.id || pp.thread === t.id, done: t.status !== 'open' }));
     return f.contentWindow.postMessage({ arteffect: 1, type: 'pins', pins }, '*');
   }
   if (state.detail.manifest.type !== 'cad') return;
   const pins = (state.detail.comments || [])
     .filter((t) => t.anchor && t.anchor.model && (state.fbShow === 'all' || t.status !== 'resolved'))
-    .map((t) => ({ id: t.id, point: t.anchor.model.point, label: (authorName(t.messages[0].author) || '?').charAt(0).toUpperCase(), title: modelPlace(t.anchor.model) + ': ' + t.messages[0].body.slice(0, 80), on: state.openThread === t.id, done: t.status !== 'open' }));
+    .map((t) => ({ id: t.id, point: t.anchor.model.point, label: (authorName(t.messages[0].author) || '?').charAt(0).toUpperCase(), title: modelPlace(t.anchor.model) + ': ' + t.messages[0].body.slice(0, 80), on: state.openThread === t.id || pp.thread === t.id, done: t.status !== 'open' }));
   f.contentWindow.postMessage({ arteffect: 1, type: 'pins', pins }, '*');
 }
 /** Draws comment mode's hover outline over a board, a little outside the element. */
@@ -7239,11 +7498,20 @@ window.addEventListener('message', (e) => {
     if (cv.pop && cv.pop.thread) paintPop();
     return;
   }
-  if (m.type === 'thread' && frame.id === 'frame') {
-    const id = String(m.id || '');
-    state.openThread = id;
-    if (state.tab !== 'comments') return go('comments');
-    return paintFeedback();
+  // A pin on a picture, PDF or 3D model: its thread opens beside it (pressing it again closes it).
+  if (m.type === 'thread' && frame.id === 'frame') return openThread(String(m.id || ''));
+  if (m.type === 'pinat' && frame.id === 'frame') {
+    const at = m.at && isFinite(m.at.x) && isFinite(m.at.y) ? framePt(Number(m.at.x), Number(m.at.y)) : null;
+    pp.at = pp.thread ? at : null;
+    return placePagePop();
+  }
+  if (m.type === 'tracked' && frame.id === 'frame' && m.at && typeof m.at === 'object') {
+    pp.els = {};
+    for (const [sel, e] of Object.entries(m.at)) {
+      const n = (k) => Number(e && e[k]);
+      if (['x', 'y', 'w', 'h'].every((k) => isFinite(n(k)))) pp.els[sel] = { x: n('x'), y: n('y'), w: n('w'), h: n('h') };
+    }
+    return paintPagePins();
   }
   if (m.type === 'control-state' && frame.id !== 'frame' && typeof m.id === 'string') {
     const ab = frame.closest('.ab');
