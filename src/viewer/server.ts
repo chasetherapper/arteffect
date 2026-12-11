@@ -26,7 +26,8 @@ import { expectedProfile, mismatchMode, PROFILE_ENV, profileChoices, profileEnv,
 import { reachesAgent } from '../comments.js';
 import { isWatched, readWatchConfig, setExhibitWatch, setWakeVisible, startWatcher, watchStatus } from '../watch.js';
 import { isFresh, readActivity } from '../activity.js';
-import { deliveries, exhibitRepos, isHeld, notedRepos } from '../delivery.js';
+import { deliveries, exhibitRepos, isHeld, notedRepos, noteRepo } from '../delivery.js';
+import { detectApp, findPrompt, isLiveSize, liveBoards, newLiveBoard, routesOf, routeName, type LiveSize } from '../live-boards.js';
 import { agentOfArgs, forCommentAgent, isStopped, mentionsIn, MENTIONABLE, OWNER_HISTORY, ownerOf, readOwners, placeOf, procTable, readStopped, resumeSession, setOwner, stopSession, focusSession } from '../routing.js';
 import { agentDisplayName, agentKey } from '../agent-names.js';
 import { canonical, libraryRepos, repoHasExhibits } from '../repos.js';
@@ -1143,6 +1144,17 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
     return { kinds, folders, agents, requests: requestStatuses(workspace.home.root, lib.exhibits, livePresence(workspace.home.root)) };
   }
 
+  /** A library repo's store, by its folder as the New tab page names it (opened if it has no exhibits yet). */
+  async function liveStore(folder: unknown) {
+    if (typeof folder !== 'string' || !folder) throw Object.assign(new Error('Live boards live in a repo: pick one'), { status: 400 });
+    const st = await newExhibitState();
+    if (!st.folders.some((f) => f.path === folder)) throw Object.assign(new Error('That folder isn’t in your library'), { status: 400 });
+    const want = canonical(folder);
+    const store = workspace.repoStores().find((s) => s.repoRoot && canonical(s.repoRoot) === want) ?? (await workspace.addRepos([folder]))[0];
+    if (!store?.repoRoot) throw Object.assign(new Error('That folder isn’t a git repo'), { status: 400 });
+    return { store, root: store.repoRoot };
+  }
+
   /** The agents the workbench's + menu can start a session of: installed, with a start command, by name. */
   function startableAgents() {
     const fresh = reconnectConfig().fresh;
@@ -1412,6 +1424,22 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
       // This build, for the desktop app to install it on an SSH host (D83-D86). Not over the tailnet.
       if (p === '/api/self') return access.remote ? json(res, 403, { error: 'Forbidden' }) : json(res, 200, await selfWithNpm());
       if (p === '/api/new') return json(res, 200, await newExhibitState());
+      // The New tab page's Live board kind: the repo's dev server, its routes and the live boards it has.
+      if (p === '/api/live/setup') {
+        if (access.remote) return json(res, 403, { error: 'Live boards show an app on the machine running arteffect, so they open only there' });
+        try {
+          const { store, root } = await liveStore(url.searchParams.get('folder'));
+          const [boards, routes] = await Promise.all([liveBoards(store), routesOf(root)]);
+          const app = boards[0] ? { ...boards[0].app, from: 'board' } : await detectApp(root);
+          return json(res, 200, {
+            app: app ? { url: app.url, start: app.start ?? null, from: app.from } : null,
+            routes: routes.map((r) => ({ path: r, title: routeName(r) })),
+            boards: boards.map((b) => ({ id: b.id, name: b.name, path: b.path, steps: b.steps })),
+          });
+        } catch (e) {
+          return json(res, (e as { status?: number }).status ?? 500, { error: (e as Error).message });
+        }
+      }
       // New exhibit in a repo@host (D89): what that host's viewer offers (its agents and folders).
       if (p === '/api/remote/new') {
         const alias = url.searchParams.get('alias') ?? '';
@@ -1615,6 +1643,34 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
       requestsChanged();
       schedule();
       return json(res, 200, { ...out, ok: true, key: r.key, requests: (await newExhibitState()).requests });
+    }
+    // The New tab page's Live board kind: a board of a route opens now; a page said in words
+    // opens at "/" and the picked agent finds the page and saves the path (and clicks) once.
+    if (p === '/api/live/new') {
+      const g = gate(req);
+      if (!g.ok || g.remote || opts.forwarded) return json(res, 403, { error: 'Live boards show an app on this machine, so they’re made only here' });
+      const at = typeof body.at === 'string' ? body.at.trim().slice(0, 1000) : '';
+      if (!at) return json(res, 400, { error: 'Say which page: a route like /settings, or the page in words' });
+      const sizes = Array.isArray(body.sizes) ? (body.sizes.filter(isLiveSize) as LiveSize[]) : undefined;
+      let made;
+      try {
+        const { store, root } = await liveStore(body.folder);
+        made = { root, ...(await newLiveBoard(store, root, { at, sizes, provenance: { agent: `person:${userName()}`, task: 'Live board from the arteffect viewer' } })) };
+      } catch (e) {
+        return json(res, (e as { status?: number }).status ?? 400, { error: (e as Error).message });
+      }
+      await noteRepo(made.id, made.root).catch(() => undefined);
+      // Start the dev server now, if it isn't answering and we know how.
+      const st = await liveApps.state(made.app.url, 'localhost').catch(() => null);
+      if (st?.status !== 'live' && made.app.start) liveApps.start(made.app.url, made.app.start, made.root);
+      pending.add(made.id);
+      schedule();
+      if (!made.find) return json(res, 200, { id: made.id, reused: made.reused });
+      const agents = (await newExhibitState()).agents;
+      const pick = agents.find((a) => a.agent === body.agent) ?? (typeof body.agent === 'string' ? undefined : agents[0]);
+      if (!pick) return json(res, 200, { id: made.id, reused: false, finding: false, error: 'No agent to find the page: the board opens at / for now' });
+      const out = await reconnect({ agent: pick.agent, folder: made.root, profile: expectedProfile(pick.agent, made.root) }, findPrompt(made.id, at, cliCommand()), { fresh: true, exhibit: made.id, inApp: body.inApp === true });
+      return json(res, 200, { ...out, id: made.id, reused: false, finding: !!out.ok });
     }
     const nr = p.match(/^\/api\/new\/(r_[0-9a-f]{12})\/(seen|dismiss)$/);
     if (nr) {
@@ -2201,7 +2257,7 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
         if (kind === 'after') await new Promise((r) => setTimeout(r, 2500));
         const url = canvas.app.url.replace(/\/+$/, '') + board.path;
         try {
-          const png = await screenshotLive(url, { width: Math.round(board.width), height: Math.round(board.height), browser: shotBrowser, wait: 2500, deadline: 20_000 });
+          const png = await screenshotLive(url, { width: Math.round(board.width), height: Math.round(board.height), browser: shotBrowser, wait: 2500, ...(board.steps?.length ? { steps: board.steps } : { deadline: 20_000 }) });
           await saveShot(workspace.home.root, exhibit, thread, message, kind, png);
         } catch (e) {
           // A picture is a nicety, so the comment goes on without it, but say why it's missing.

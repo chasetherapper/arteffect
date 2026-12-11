@@ -5,6 +5,8 @@
  * be pinned to it. It is idle otherwise, and never reads anything outside the
  * exhibit's own page.
  */
+import { REPLAY_STEPS_JS } from '../live-steps.js';
+
 export const INSPECT_JS = String.raw`(() => {
   if (window.top === window || window.__arteffectInspect) return;
   window.__arteffectInspect = true;
@@ -215,6 +217,20 @@ export const INSPECT_JS = String.raw`(() => {
     // The viewer cleared this board's outline (the pointer is on another board or the
     // canvas). Forget what was last sent so coming back to the same element shows it again.
     if (e.data.type === 'unhover') { last = null; sent = JSON.stringify(null); if (box) box.style.display = 'none'; return; }
+    // A live board's steps: clicks that take its page to where the board opens (a tab, a dialog).
+    // Once per page load; a hot reload that keeps the page keeps where the clicks left it.
+    if (e.data.type === 'steps' && Array.isArray(e.data.steps)) {
+      if (window.__arteffectSteps) return;
+      // Only on the board's own page: a click that led to another page doesn't start over there.
+      const trim = (x) => String(x || '/').replace(/[?#].*$/, '').replace(/(.)\/$/, '$1');
+      if (typeof e.data.path === 'string' && trim(e.data.path) !== trim(location.pathname)) return;
+      window.__arteffectSteps = true;
+      const steps = e.data.steps.slice(0, 20);
+      const run = () => (${REPLAY_STEPS_JS})(steps).then((r) => post(Object.assign({ type: 'steps-done' }, r)), (err) => post({ type: 'steps-done', ok: false, failed: 0, text: String(err && err.message || err) }));
+      if (document.readyState === 'complete') run();
+      else window.addEventListener('load', run, { once: true });
+      return;
+    }
     if (e.data.type === 'control' && typeof e.data.id === 'string') return control(e.data.id, e.data.value);
     if (e.data.type === 'mode') { play = !!e.data.play; boards = e.data.boards && typeof e.data.boards === 'object' ? e.data.boards : {}; setMode(e.data.comment, e.data.wheel, e.data.overlay); }
   });
