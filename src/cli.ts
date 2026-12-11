@@ -35,6 +35,7 @@ import { matchExisting } from './paths.js';
 import { eventFilter, eventSources, formatEvent, tail } from './tail.js';
 import { EventReader, formatCursor, parseCursor, waitForEvent } from './events.js';
 import { markWorking } from './activity.js';
+import { formatNotes, saveNotes, type NoteOp } from './notes.js';
 import { failFrame, focusFrame, formatPlan, frameReady, listPlans, postPlan, stopPlan, type Plan } from './plans.js';
 import { buildModel } from './build.js';
 import { exportCanvas, exportDeckPdf } from './export.js';
@@ -43,7 +44,7 @@ import { checkConformance, formatConformance } from './conformance.js';
 import { FORMATS, KIND_INFO, resolveFormat } from './kinds.js';
 import { reactProblems } from './react.js';
 import { GUIDES, KIND_ENTRIES, catalogOverview, formatEntry, formatSearch, lookupEntry, searchCatalog } from './catalog.js';
-import { DEFAULT_ENTRY, ExhibitTypeSchema, decodeFile, describeFiles, slugify, type FileContent, type Provenance } from './manifest.js';
+import { DEFAULT_ENTRY, ExhibitTypeSchema, decodeFile, describeFiles, parseCanvas, slugify, textOf, type FileContent, type Provenance } from './manifest.js';
 import {
   cliHandEdits,
   editsFromArgs,
@@ -109,6 +110,7 @@ Usage:
                                      Make an exhibit from local files (a folder adds its files). --source names
                                      the script a CAD model is built from; the model is built if it's missing.
                                      A retried create with the same --idempotency-key returns the first exhibit
+  arteffect new title <key> "<title>"  Give a new exhibit someone asked for in the viewer a short title to show while you make it
   arteffect new done <key>             Say a new exhibit someone asked for in the viewer is finished (its key is in the request)
   arteffect build <id> [--source f] [--python p] [--summary s]
                                      Re-run a CAD exhibit's source script (CadQuery .py or OpenSCAD .scad) and
@@ -215,6 +217,13 @@ New artboards (when someone comments on empty canvas space asking for them):
                                      List open plans (--all: finished and stopped ones too)
   arteffect board stop <id> [--thread t]
                                      Stop a plan: frames still drafting go, landed ones stay
+  arteffect board notes <id> [--page p] [--json]
+                                     List the sticky notes on a Board
+  arteffect board note <id> "text" [--page p] [--board b] [--at x,y] [--color c] [--width n]
+                                     Leave a sticky note (stuck to --board b; colors butter, peach, rose, sage, sky, lilac)
+  arteffect board note <id> --edit <note> ["text"] [--board b|none] [--at x,y] [--color c]
+  arteffect board note <id> <note> --remove
+                                     Change or remove a note. Notes never wake an agent; comments do
 
 Agent hooks (comments reach the agent on their own):
   arteffect hooks install [--agent claude-code|codex|cursor|opencode|agents-md|all] [--user] [--remove]
@@ -307,6 +316,8 @@ const OPTIONS = {
   y: { type: 'string' },
   at: { type: 'string' },
   near: { type: 'string' },
+  color: { type: 'string' },
+  edit: { type: 'string' },
   count: { type: 'string' },
   size: { type: 'string' },
   frames: { type: 'string' },
@@ -573,10 +584,18 @@ async function main(argv: string[]) {
 
   switch (cmd) {
     case 'new': {
-      if (rest[0] !== 'done' || !rest[1]) throw usage('Usage: arteffect new done <key> (the key is in the prompt you were started with)');
-      const { readRequest, saveRequest } = await import('./requests.js');
+      const sub = rest[0];
+      if (!((sub === 'done' && rest[1]) || (sub === 'title' && rest[1] && rest[2])))
+        throw usage('Usage: arteffect new title <key> "<short title>" | arteffect new done <key> (the key is in the prompt you were started with)');
+      const { readRequest, saveRequest, cleanTitle } = await import('./requests.js');
       const r = readRequest(ws.home.root, rest[1]);
       if (!r) throw usage(`No new exhibit is waiting on ${rest[1]}. It may already be done and opened.`);
+      if (sub === 'title') {
+        const title = cleanTitle(rest.slice(2).join(' '));
+        if (!title) throw usage('Give it a title of a few words.');
+        saveRequest(ws.home.root, { ...r, title });
+        return console.log(`Titled it "${title}". The viewer shows that while you work.`);
+      }
       saveRequest(ws.home.root, { ...r, doneAt: new Date().toISOString() });
       return console.log('Marked it finished. The viewer shows it as ready.');
     }
@@ -821,7 +840,37 @@ async function main(argv: string[]) {
     case 'board': {
       const [sub, id, a3, a4] = rest;
       const agent = provenance()?.agent ?? detectAgent() ?? 'agent';
-      if (!id || !['plan', 'focus', 'ready', 'fail', 'show', 'stop'].includes(sub ?? '')) throw usage('Usage: arteffect board plan|focus|ready|fail|show|stop <id> ...');
+      if (!id || !['plan', 'focus', 'ready', 'fail', 'show', 'stop', 'note', 'notes'].includes(sub ?? '')) throw usage('Usage: arteffect board plan|focus|ready|fail|show|stop|note|notes <id> ...');
+      if (sub === 'notes') {
+        const snap = await ws.read(id, str('version'));
+        if (snap.manifest.type !== 'canvas') throw usage(`${id} is not a Board`);
+        const canvas = parseCanvas(textOf(snap.files[snap.manifest.entry]), snap.files);
+        if (values.json) return console.log(JSON.stringify({ pages: canvas.pages.map((p) => ({ id: p.id, notes: p.notes ?? [] })) }));
+        return console.log(formatNotes(canvas, str('page')));
+      }
+      if (sub === 'note') {
+        // board note <id> "text" | board note <id> --edit <note> ["text"] | board note <id> <note> --remove
+        const NOTE_USAGE = 'Usage: arteffect board note <id> "text" [--page p] [--board b] [--at x,y] [--color c] [--width n]\n       arteffect board note <id> --edit <note> ["text"] [--board b|--board none] [--at x,y] [--color c] [--width n]\n       arteffect board note <id> <note> --remove';
+        const by = { kind: 'agent' as const, name: agent };
+        let op: NoteOp;
+        if (values.remove) {
+          if (!a3) throw usage(NOTE_USAGE);
+          op = { op: 'remove', id: a3 };
+        } else {
+          const at = str('at');
+          const xy = at ? at.split(',').map(Number) : undefined;
+          if (xy && (xy.length !== 2 || !xy.every(Number.isFinite))) throw usage('--at is x,y: canvas units, or from the board\'s top left with --board');
+          const w = str('width') !== undefined ? Number(str('width')) : undefined;
+          const on = str('board');
+          op = { op: 'put', id: str('edit'), text: a3, color: str('color'), on: on === 'none' ? null : on, x: xy?.[0], y: xy?.[1], width: w };
+          if (!op.id && !a3) throw usage(NOTE_USAGE);
+        }
+        const r = await saveNotes(ws, id, { page: str('page'), ops: [op], by, provenance: provenance() ?? { agent } });
+        if (!r) return console.log(values.json ? JSON.stringify({ changed: false }) : 'Nothing changed.');
+        if (values.json) return console.log(JSON.stringify({ version: r.snap.version, page: r.page, added: r.added, changed: r.changed, removed: r.removed }));
+        const what = r.added.length ? `Added note ${r.added[0]}` : r.removed.length ? `Removed note ${r.removed[0]}` : `Changed note ${r.changed[0]}`;
+        return console.log(`${what} on ${id} (version ${r.snap.version.slice(0, 12)}). Notes don't wake anyone; leave a comment to ask for something.`);
+      }
       const print = (plan: Plan) => (values.json ? console.log(JSON.stringify({ plan })) : console.log(formatPlan(plan)));
       if (sub === 'show') {
         const plans = await listPlans(ws, id, { all: !!values.all });

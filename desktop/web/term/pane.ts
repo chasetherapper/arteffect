@@ -138,6 +138,10 @@ export class Pane {
   trace: string[] = [];
   /** Every output chunk also goes here (bench mode watches for markers). */
   onOutput: ((bytes: Uint8Array) => void) | null = null;
+  /** Sees every chunk of output as it arrives (bench mode), or stops with null. */
+  watchOutput(fn: ((bytes: Uint8Array) => void) | null) {
+    this.onOutput = fn;
+  }
 
   constructor(private readonly hooks: PaneHooks, fontSize: number) {
     this.el = document.createElement('div');

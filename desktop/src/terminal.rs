@@ -810,6 +810,15 @@ pub fn term_install_answer(window: tauri::WebviewWindow, id: u64, approve: bool)
     Ok(())
 }
 
+/// The person's answer to "trust this SSH host's key?": `accept` trusts it and adds it to
+/// ~/.ssh/known_hosts; false (or a changed key's notice being closed) connects nothing.
+#[tauri::command]
+pub fn term_host_key_answer(window: tauri::WebviewWindow, id: u64, accept: bool) -> Result<(), String> {
+    check(&window)?;
+    crate::remote::host_key_answer(id, accept);
+    Ok(())
+}
+
 fn send(app: &AppHandle, window: &tauri::WebviewWindow, view: u32, cmd: Cmd) -> Result<(), String> {
     check(window)?;
     let live = app.state::<Terms>();

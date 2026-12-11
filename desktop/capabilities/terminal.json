@@ -12,6 +12,7 @@
     "allow-term-host-connect",
     "allow-term-host-forget",
     "allow-term-install-answer",
+    "allow-term-host-key-answer",
     "allow-term-host-update",
     "allow-term-arteffect-plan",
     "allow-term-arteffect-install",

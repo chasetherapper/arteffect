@@ -21,7 +21,7 @@ Everything an agent can do through arteffect's MCP tools, it can also do with th
 | `exhibit_revert` | `arteffect revert <id> <version>` | `--agent`, `--model`, `--task` for provenance |
 | `exhibit_move` | `arteffect move <id> --to home\|repo` | `--agent`, `--model`, `--task` for provenance |
 | `exhibit_comment` | `arteffect comment add <id> "message" [--type t] [--severity s] [--target t] [--selector css] [--file f] [--page p --board b \| --page p --at x,y [--near b]] [--find old --replace new [--replace-all]] [--agent name]` | `--at` pins it to empty canvas space, in canvas units |
-| `exhibit_board` | `arteffect board plan\|focus\|ready\|fail\|show\|stop <id> ...` | New artboards asked for by a comment on empty canvas space. `frames` → `--frames frames.json` (`-` reads stdin), or `near`, `count`, `width`/`height`, `name` → `--near`, `--count`, `--size WxH`, `--name "Variation {n}"`; `file`/`content` → `--file` (a local file, or a path already in the exhibit) |
+| `exhibit_board` | `arteffect board plan\|focus\|ready\|fail\|show\|stop\|note\|notes <id> ...` | New artboards asked for by a comment on empty canvas space; `note`/`notes` add, change, remove and list sticky notes (`text`, `noteId`, `remove`, `on` → `--board`, `at` → `--at x,y`, `color`, `width`). `frames` → `--frames frames.json` (`-` reads stdin), or `near`, `count`, `width`/`height`, `name` → `--near`, `--count`, `--size WxH`, `--name "Variation {n}"`; `file`/`content` → `--file` (a local file, or a path already in the exhibit) |
 | `exhibit_feedback_list` | `arteffect feedback [list] [--status open\|addressed\|resolved\|all] [--id <exhibit>]` | `feedback check` and `feedback wait` also hand new comments over, as the hooks do |
 | `exhibit_feedback_working` | `arteffect feedback working <id> <thread> ["note"] [--agent name] [--epoch n]` | |
 | `exhibit_feedback_reply` | `arteffect feedback reply <id> <thread> [message] [--status s] [--agent name] [--after-message id] [--epoch n]` | |
@@ -76,9 +76,10 @@ A plan is review state, kept next to the comments, not in `canvas.json`: a frame
 
 ## New exhibits asked for from the viewer
 
-When a person asks for a new exhibit from the viewer ("What do you want to create?"), the viewer starts their agent in the chosen folder with a prompt that carries a request key such as `r_1a2b3c4d5e6f`. Create the exhibit with that key so the viewer knows which exhibit answers the request, keep saving as you go (the viewer shows Making, then Polishing), and say when it's finished:
+When a person asks for a new exhibit from the viewer ("What do you want to create?"), the viewer starts their agent in the chosen folder with a prompt that carries a request key such as `r_1a2b3c4d5e6f`. First give it a short title (2 to 5 words), which the viewer shows in place of the person's prompt while you work. Create the exhibit with that key so the viewer knows which exhibit answers the request, keep saving as you go (the viewer shows Making, then Polishing), and say when it's finished:
 
 ```sh
+arteffect new title r_1a2b3c4d5e6f "Pricing page"
 arteffect create --name "Pricing page" --idempotency-key r_1a2b3c4d5e6f index.html
 arteffect write pricing-page-3f9a1c index.html
 arteffect new done r_1a2b3c4d5e6f

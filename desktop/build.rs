@@ -12,6 +12,7 @@ fn main() {
         "term_host_connect",
         "term_host_forget",
         "term_install_answer",
+        "term_host_key_answer",
         "term_host_update",
         "term_arteffect_plan",
         "term_arteffect_install",

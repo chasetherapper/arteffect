@@ -60,6 +60,8 @@ interface HostState {
   error?: string | null;
   progress?: number | null;
   ask?: { id: number; host: string; path: string; source: string; size: number; sha256: string } | null;
+  /** The SSH host key needs the person: an unknown key to trust, or a changed one (refused). */
+  hostkey?: HostKeyAsk | null;
   /** Its server is ours and another build than this app would install (D69). */
   update?: { old_sha256: string; old_exe: string; new_sha256: string; source: string; size: number; shells: { pane: number; title: string }[] } | null;
   updating?: boolean;
@@ -76,6 +78,16 @@ interface HostState {
   } | null;
   /** An arteffect install there is running (D84): its phase. */
   installing?: { phase: 'packing' } | { phase: 'uploading'; done: number; total: number } | { phase: 'installing'; line: string } | null;
+}
+interface HostKeyAsk {
+  id: number;
+  host: string;
+  target: string;
+  algorithm: string;
+  fingerprint: string;
+  changed: boolean;
+  old_fingerprint?: string | null;
+  known_as?: string | null;
 }
 /** A host in ~/.ssh/config, for the + menu. */
 interface ConfigHost {
@@ -1548,6 +1560,7 @@ function retryHost(p: Pane) {
 function onHosts() {
   // Remote exhibit panes follow their host's link and viewer (D78).
   setHosts(hosts, (alias) => void watchHost(alias), (alias, mode) => askArteffect(alias, mode));
+  for (const h of hosts) if (h.hostkey) askHostKey(h.hostkey);
   for (const h of hosts) if (h.ask) askInstall(h.ask);
   for (const h of hosts) if (h.update) askUpdate(h.alias, h.update);
   for (const h of hosts) if (h.link.state === 'connected' && h.viewer?.state === 'ready' && h.viewer.older) offerArteffectUpdate(h.alias, h.viewer.older);
@@ -1575,6 +1588,77 @@ function onHosts() {
   }
 }
 
+/** Text for innerHTML: every character HTML gives meaning to, in text or a quoted attribute. */
+function escapeHtml(v: unknown): string {
+  return String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+
+/** An SSH host's key isn't in ~/.ssh/known_hosts (or is under another algorithm): show its
+ * fingerprint and ask, as ssh does on a first connect; trusting adds it to known_hosts. A key
+ * that changed is refused, as OpenSSH refuses it: the dialog only explains, and how to
+ * clear the old key if the change is expected. One dialog per question (or changed key). */
+const keyAsked = new Set<string>();
+function askHostKey(a: HostKeyAsk) {
+  const once = a.changed ? `changed ${a.host} ${a.fingerprint}` : `ask ${a.id}`;
+  if (keyAsked.has(once)) return;
+  keyAsked.add(once);
+  const el = <K extends keyof HTMLElementTagNameMap>(tag: K, text?: string, cls?: string) => {
+    const e = document.createElement(tag);
+    if (text !== undefined) e.textContent = text;
+    if (cls) e.className = cls;
+    return e;
+  };
+  const box = el('div', undefined, 'consent');
+  box.setAttribute('role', 'dialog');
+  box.setAttribute('aria-modal', 'true');
+  const inner = el('div', undefined, 'box');
+  const dl = el('dl');
+  const row = (k: string, v: string) => dl.append(el('dt', k), el('dd', v));
+  row('Host', a.target);
+  row('Key type', a.algorithm);
+  if (a.changed) {
+    inner.append(
+      el('h2', `${a.host}'s host key has changed`),
+      el('p', `The key ${a.target} sent isn't the one in ~/.ssh/known_hosts. That happens when the server was reinstalled or its keys were rotated, but it can also mean someone is intercepting the connection, so arteffect won't connect.`),
+    );
+    row('Key on file', a.old_fingerprint ?? '');
+    row('Key now', a.fingerprint);
+    inner.append(dl, el('p', 'If you expected the change, remove the old key in a terminal, then retry the host:'));
+    inner.append(el('pre', `ssh-keygen -R ${/^[\w.:-]+$/.test(a.target) ? a.target : `'${a.target.replace(/'/g, `'\\''`)}'`}`, 'cmd'));
+  } else {
+    inner.append(
+      el('h2', `Trust ${a.host}'s host key?`),
+      el('p', a.known_as ? `${a.target} is in ~/.ssh/known_hosts with a ${a.known_as} key, but sent a ${a.algorithm} key this time. Check that this fingerprint is the server's before you trust it.` : `This is the first connection to ${a.target}. Check that this fingerprint is the server's before you trust it. Trusting adds the key to ~/.ssh/known_hosts.`),
+    );
+    row('Fingerprint', a.fingerprint);
+    inner.append(dl);
+  }
+  const buttons = el('div', undefined, 'row');
+  const no = el('button', a.changed ? 'Close' : 'Cancel', 'no');
+  no.type = 'button';
+  buttons.append(no);
+  let go: HTMLButtonElement | null = null;
+  if (!a.changed) {
+    go = el('button', 'Trust and connect', 'go');
+    go.type = 'button';
+    buttons.append(go);
+  }
+  inner.append(buttons);
+  box.append(inner);
+  const done = (accept: boolean) => {
+    box.remove();
+    void invoke('term_host_key_answer', { id: a.id, accept }).catch(() => {});
+    (L.active ?? termNow())?.focus();
+  };
+  no.onclick = () => done(false);
+  if (go) go.onclick = () => done(true);
+  box.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') done(false);
+  });
+  document.body.append(box);
+  no.focus();
+}
+
 /** Install consent (D59): what goes where, from where, and its sha256, before anything is
  * written on the host. One dialog per question. */
 const asked = new Set<number>();
@@ -1586,9 +1670,9 @@ function askInstall(a: NonNullable<HostState['ask']>) {
   box.setAttribute('role', 'dialog');
   box.setAttribute('aria-modal', 'true');
   const mb = (n: number) => `${(n / 1048576).toFixed(1)} MB`;
-  const row = (k: string, v: string) => `<dt>${k}</dt><dd>${v.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`)}</dd>`;
+  const row = (k: string, v: string) => `<dt>${escapeHtml(k)}</dt><dd>${escapeHtml(v)}</dd>`;
   box.innerHTML =
-    `<div class="box"><h2>Install arteffect's session server on ${a.host.replace(/[&<>"]/g, '')}?</h2>` +
+    `<div class="box"><h2>Install arteffect's session server on ${escapeHtml(a.host)}?</h2>` +
     `<p>Remote shells run in arteffect's own server on that machine. It goes in its own folder, apart from anything else there (tty7's server included), and nothing else is changed.</p>` +
     `<dl>${row('Host', a.host)}${row('Installs to', a.path)}${row('From', a.source)}${row('Size', mb(a.size))}${row('SHA-256', a.sha256)}</dl>` +
     `<div class="row"><button type="button" class="no">Cancel</button><button type="button" class="go">Install</button></div></div>`;
@@ -1619,7 +1703,7 @@ function askUpdate(alias: string, u: NonNullable<HostState['update']>) {
   } catch {}
   if (updateOpen || notNow.includes(key) || document.querySelector('.consent')) return;
   updateOpen = true;
-  const esc = (v: string) => v.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
+  const esc = escapeHtml;
   const box = document.createElement('div');
   box.className = 'consent';
   box.setAttribute('role', 'dialog');
@@ -1686,7 +1770,7 @@ let arteffectProgress: (() => void) | null = null;
 const ARTEFFECT_KEY = 'arteffect.terminal.arteffectUpdates.notNow';
 function askArteffect(alias: string, mode: 'install' | 'update') {
   if (document.querySelector('.consent')) return;
-  const esc = (v: unknown) => String(v ?? '').replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
+  const esc = escapeHtml;
   const mb = (n: number) => `${(n / 1048576).toFixed(1)} MB`;
   const row = (k: string, v: string) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`;
   const verb = mode === 'update' ? 'Update' : 'Install';
@@ -1814,7 +1898,7 @@ function offerArteffectUpdate(alias: string, older: NonNullable<NonNullable<Host
     if (localStorage.getItem(key) === older.key) return;
   } catch {}
   if (document.querySelector('.consent')) return;
-  const esc = (v: string) => v.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
+  const esc = escapeHtml;
   const box = document.createElement('div');
   box.className = 'consent';
   box.setAttribute('role', 'dialog');

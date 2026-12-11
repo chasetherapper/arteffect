@@ -20,21 +20,21 @@ function waitFor(p: Pane, marker: string, timeoutMs: number): Promise<number> {
   return new Promise((resolve, reject) => {
     let tail = new Uint8Array(0);
     const timer = setTimeout(() => {
-      p.onOutput = null;
+      p.watchOutput(null);
       reject(new Error(`timed out waiting for ${marker}`));
     }, timeoutMs);
-    p.onOutput = (b) => {
+    p.watchOutput((b) => {
       const joined = new Uint8Array(tail.length + b.length);
       joined.set(tail);
       joined.set(b, tail.length);
       if (indexOf(joined, m) >= 0) {
         clearTimeout(timer);
-        p.onOutput = null;
+        p.watchOutput(null);
         // Resolve once xterm has parsed everything queued so far (write callback), then one frame.
         p.term.write('', () => requestAnimationFrame(() => resolve(performance.now())));
       }
       tail = joined.subarray(Math.max(0, joined.length - m.length));
-    };
+    });
   });
 }
 
