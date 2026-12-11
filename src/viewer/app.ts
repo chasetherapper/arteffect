@@ -970,6 +970,9 @@ export const APP_HTML = /* html */ `<!doctype html>
   .wtab.wghost { position: fixed; left: 0; top: 0; z-index: 80; background: var(--panel); color: var(--fg); box-shadow: var(--drag); pointer-events: none; }
   .wtab.wghost .wx { display: none; }
   .wb-more { all: unset; flex: none; display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 8px; margin-left: 2px; border-radius: 7px; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+  .wb-more[hidden] { display: none; }
+  /* The tab on screen is under it (⌘9, say): it looks selected, as that tab would. */
+  .wb-more.cur { background: var(--panel); color: var(--fg); box-shadow: var(--lift); }
   .wb-more:hover, .wb-more[aria-expanded="true"] { background: var(--row-hover); color: var(--fg); }
   .wb-more .pd { width: 6px; height: 6px; border-radius: 50%; background: var(--warn); }
   #wbar .ib { flex: none; width: 28px; height: 28px; color: var(--muted); }
@@ -978,7 +981,9 @@ export const APP_HTML = /* html */ `<!doctype html>
   .wb-menu { position: fixed; z-index: 40; min-width: 220px; max-width: 320px; padding: 5px; border-radius: 12px; }
   .wb-menu button { height: 32px; gap: 9px; border-radius: 8px; font-size: 13px; color: var(--fg); }
   .wb-menu button > .name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
-  .wb-menu button .ti { flex: none; display: flex; color: var(--soft); }
+  .menu.wb-menu button > span.ti { flex: none; width: 16px; height: 16px; display: flex; color: var(--soft); }
+  .menu.wb-menu button > span.ti:not(.ag) svg { width: 16px; height: 16px; }
+  .menu.wb-menu button > .name { flex: 1 1 auto; }
   /* The + menu: a new terminal or exhibit, or a session of each agent that can be started. */
   body.sidelist .wtop { position: relative; }
   .pmenu { top: 38px; right: 0; width: 232px; max-width: calc(100vw - 12px); box-sizing: border-box; padding: 5px; border-radius: 12px; z-index: 30; }
@@ -2405,6 +2410,7 @@ if (LIST) {
     if (e.source !== window.parent || !m || m.arteffectHost !== 1) return;
     if (m.type === 'scope' && typeof m.key === 'string') { setScope(m.key); return; }
     if (m.type === 'newexhibit') { closePlus(); nxOpen(); return; }
+    if (m.type === 'bartab' && BAR()) { barKey(m); return; }
     if (m.type === 'newagent' && Number.isInteger(m.index)) { startAgentAt(m.index); return; }
     if (m.type === 'terminals') {
       state.terms = Array.isArray(m.items) ? m.items : [];
@@ -6837,16 +6843,22 @@ function barOverflow() {
   const more = $('#wbMore');
   more.hidden = true;
   tabs.classList.remove('clip');
+  more.classList.remove('cur');
+  // Measure every tab afresh: the bar may have grown since some went under "more".
+  for (const el of tabs.children) el.style.display = '';
   const lim = () => tabs.getBoundingClientRect().right + 1;
   const hidden = () => [...tabs.children].filter((el) => el.getBoundingClientRect().right > lim());
   if (!hidden().length) { bar.hidden = []; return; }
   more.hidden = false;
-  tabs.classList.add('clip');
+  // Tabs that don't fit whole leave the bar (no half tab peeking under "more").
   const hs = hidden();
+  for (const el of hs) el.style.display = 'none';
   bar.hidden = hs.map((el) => el.dataset.bkey);
   const needs = hs.some((el) => el.classList.contains('needs'));
+  const onUnder = hs.some((el) => el.getAttribute('aria-current') === 'true' || el.classList.contains('cur'));
+  more.classList.toggle('cur', onUnder);
   more.innerHTML = (needs ? '<span class="pd" aria-hidden="true"></span>' : '') + hs.length + ' more' + I.hchev;
-  more.title = hs.length + ' more' + (needs ? ', one needs you' : '');
+  more.title = hs.length + ' more' + (needs ? ', one needs you' : '') + (onUnder ? ', including the one on screen' : '');
 }
 function setBarPop(on) {
   if (bar.pop === on) return;
@@ -6900,6 +6912,21 @@ function barMove(key, to) {
   savePrefs();
   paintBar();
 }
+/** ⌘1–⌘8 show the bar's first eight tabs and ⌘9 its last; ⌃Tab / ⌃⇧Tab the next or the
+ * previous one. In the bar's order, tabs under "more" included. */
+function barKey(m) {
+  const xs = bar.entries || [];
+  if (!xs.length) return;
+  if (Number.isInteger(m.index)) {
+    const x = m.index === 8 ? xs[xs.length - 1] : xs[m.index];
+    if (x) barShow(x.key);
+    return;
+  }
+  if (!Number.isInteger(m.delta)) return;
+  const on = xs.findIndex((x) => (x.v ? x.v.current : state.alone === x.key));
+  const i = on < 0 ? (m.delta > 0 ? 0 : xs.length - 1) : (on + m.delta + xs.length) % xs.length;
+  barShow(xs[i].key);
+}
 /** Ask the app to show a tab: a shell, an exhibit or a split view. */
 function barShow(key) {
   const x = (bar.entries || []).find((e) => e.key === key);
@@ -6922,7 +6949,10 @@ if (LIST) {
   });
   document.addEventListener('mousedown', (e) => { if (bar.more && !e.target.closest('.wb-menu, #wbMore')) closeBarMore(); }, true);
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && bar.more) { e.stopPropagation(); closeBarMore(); $('#wbMore').focus(); } }, true);
-  addEventListener('resize', () => { if (BAR()) { closeBarMore(); barOverflow(); } });
+  // The frame grows to the window's height while a menu is open (barpop): only a change of
+  // width moves the tabs, and only that closes "more".
+  let barW = innerWidth;
+  addEventListener('resize', () => { if (!BAR() || innerWidth === barW) return; barW = innerWidth; closeBarMore(); barOverflow(); });
   const tabs = $('#wbTabs');
   tabs.addEventListener('click', (e) => {
     const t = e.target;

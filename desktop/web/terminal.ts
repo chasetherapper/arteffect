@@ -467,6 +467,13 @@ function setTheme(t: unknown) {
   restyle();
 }
 
+/** Ask the tabs-on-top bar to act; false when the sidebar isn't a bar. */
+function tellBar(m: Record<string, unknown>) {
+  if (!document.body.classList.contains('tabs-top') || !sidebarOrigin || !sidebar.contentWindow) return false;
+  sidebar.contentWindow.postMessage({ arteffectHost: 1, ...m }, sidebarOrigin);
+  return true;
+}
+
 /** The sidebar's page as a bar over the panes (tabs on top) or beside them. The panes refit
  * themselves to their new size (their slots are watched). */
 function setTabsTop(on: boolean) {
@@ -1273,9 +1280,13 @@ function run(a: Action) {
       if (next !== null) showTerminal(next);
       return;
     }
+    // With tabs on top, these move through the bar's tabs as they show there (shells, split
+    // views and exhibits of the project in view), not through every shell the daemon has.
     case 'tab':
+      if (tellBar({ type: 'bartab', delta: a.delta })) return;
       return cycleTerminal(a.delta);
     case 'tabAt':
+      if (tellBar({ type: 'bartab', index: a.index })) return;
       return cycleTerminal(null, a.index);
     case 'focus':
       if (!L.zoomed) neighbor(rects(), L.active, a.way)?.focus();
