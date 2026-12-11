@@ -980,7 +980,9 @@ export const APP_HTML = /* html */ `<!doctype html>
   .wb-menu { position: fixed; z-index: 40; min-width: 220px; max-width: 320px; padding: 5px; border-radius: 12px; }
   .wb-menu button { height: 32px; gap: 9px; border-radius: 8px; font-size: 13px; color: var(--fg); }
   .wb-menu button > .name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
-  .wb-menu button .ti { flex: none; display: flex; color: var(--soft); }
+  .menu.wb-menu button > span.ti { flex: none; width: 16px; height: 16px; display: flex; color: var(--soft); }
+  .menu.wb-menu button > span.ti:not(.ag) svg { width: 16px; height: 16px; }
+  .menu.wb-menu button > .name { flex: 1 1 auto; }
   /* The + menu: a new terminal or exhibit, or a session of each agent that can be started. */
   body.sidelist .wtop { position: relative; }
   .pmenu { top: 38px; right: 0; width: 232px; max-width: calc(100vw - 12px); box-sizing: border-box; padding: 5px; border-radius: 12px; z-index: 30; }
@@ -6922,7 +6924,10 @@ if (LIST) {
   });
   document.addEventListener('mousedown', (e) => { if (bar.more && !e.target.closest('.wb-menu, #wbMore')) closeBarMore(); }, true);
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && bar.more) { e.stopPropagation(); closeBarMore(); $('#wbMore').focus(); } }, true);
-  addEventListener('resize', () => { if (BAR()) { closeBarMore(); barOverflow(); } });
+  // The frame grows to the window's height while a menu is open (barpop): only a change of
+  // width moves the tabs, and only that closes "more".
+  let barW = innerWidth;
+  addEventListener('resize', () => { if (!BAR() || innerWidth === barW) return; barW = innerWidth; closeBarMore(); barOverflow(); });
   const tabs = $('#wbTabs');
   tabs.addEventListener('click', (e) => {
     const t = e.target;
