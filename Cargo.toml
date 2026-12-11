@@ -1,0 +1,22 @@
+# One cargo workspace for the Rust side of arteffect (D14): the desktop app, the
+# session daemon, and the vendored tty7-core (D11). The Node CLI and viewer are
+# separate (package.json).
+[workspace]
+resolver = "3"
+members = ["desktop", "crates/session", "third_party/tty7/tty7-core"]
+default-members = ["desktop", "crates/session"]
+
+[patch.crates-io]
+# Carried over from tty7's root manifest so the vendored tty7-core builds the SSH
+# stack it was tested with: l0ng-ai/russh at an exact rev (gssapi client auth plus
+# the zlib fixes that stop `Compression yes` hosts from hanging, tty7 #997).
+russh = { git = "https://github.com/l0ng-ai/russh", rev = "34f73e68d875b6fc2529654102ee65bafc691c59" }
+
+# The VT parser runs on every output byte (the desktop's Term mirror); unoptimized it crawls.
+[profile.dev.package.alacritty_terminal]
+opt-level = 3
+
+[profile.release]
+codegen-units = 1
+lto = true
+strip = true

@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, readFile, rm, utimes, writeFile } from 'node:fs/promise
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { connectAgent, detectAgents } from '../src/setup.js';
+import { connectAgent, detectAgents, refreshStatusHooks } from '../src/setup.js';
 import { fixIssue, healthCheck, hookCli } from '../src/health.js';
 import { installHooks, shellJoin } from '../src/hooks.js';
 
@@ -13,11 +13,11 @@ const saved: Record<string, string | undefined> = {};
 
 beforeEach(async () => {
   home = await mkdtemp(join(tmpdir(), 'arteffect-health-'));
-  for (const k of ['HOME', 'CLAUDE_CONFIG_DIR', 'CODEX_HOME', 'XDG_CONFIG_HOME', 'XDG_DATA_HOME', 'ARTEFFECT_CONFIG', 'ARTEFFECT_HOME', 'PATH']) saved[k] = process.env[k];
+  for (const k of ['HOME', 'CLAUDE_CONFIG_DIR', 'CODEX_HOME', 'XDG_CONFIG_HOME', 'XDG_DATA_HOME', 'ARTEFFECT_CONFIG', 'ARTEFFECT_HOME', 'ARTEFFECT_SESSION_BIN', 'PATH']) saved[k] = process.env[k];
   process.env.HOME = home;
   process.env.PATH = '/nonexistent';
   process.env.ARTEFFECT_HOME = join(home, 'store');
-  for (const k of ['CLAUDE_CONFIG_DIR', 'CODEX_HOME', 'XDG_CONFIG_HOME', 'XDG_DATA_HOME', 'ARTEFFECT_CONFIG']) delete process.env[k];
+  for (const k of ['CLAUDE_CONFIG_DIR', 'CODEX_HOME', 'XDG_CONFIG_HOME', 'XDG_DATA_HOME', 'ARTEFFECT_CONFIG', 'ARTEFFECT_SESSION_BIN']) delete process.env[k];
 });
 afterEach(async () => {
   for (const [k, v] of Object.entries(saved)) (v === undefined ? delete process.env[k] : (process.env[k] = v));
@@ -92,6 +92,67 @@ describe('health check', () => {
     expect((await fixIssue('claude-code:.claude-p:connect', opts)).fixed).toBe(true);
     const mcp = JSON.parse(await readFile(join(home, '.claude-p', '.claude.json'), 'utf8'));
     expect(mcp.mcpServers.arteffect.command).toBe(CLI[0]);
+  });
+
+  it('adds status hooks to agents connected before the app ran, and repoints them when the app moves (D45)', async () => {
+    await mkdir(join(home, '.claude'));
+    await connect('claude-code');
+    expect(await healthCheck(opts)).toEqual([]); // no app: nothing to add
+    const bin = join(home, 'app', 'arteffect-session');
+    await mkdir(join(home, 'app'));
+    await writeFile(bin, '');
+    process.env.ARTEFFECT_SESSION_BIN = bin;
+    const [i] = await healthCheck(opts);
+    expect(i).toMatchObject({ id: 'claude-code:status', title: "Claude Code won't show its status in the app's shells" });
+    expect((await fixIssue('claude-code:status', opts)).fixed).toBe(true);
+    expect(detectAgents().find((a) => a.id === 'claude-code')!.status).toBe('on');
+    // The app moved: the viewer it starts repoints them on its own.
+    const moved = join(home, 'app2', 'arteffect-session');
+    await mkdir(join(home, 'app2'));
+    await writeFile(moved, '');
+    process.env.ARTEFFECT_SESSION_BIN = moved;
+    expect(detectAgents().find((a) => a.id === 'claude-code')!.status).toBe('outdated');
+    expect(await refreshStatusHooks()).toEqual(['claude-code']);
+    expect(detectAgents().find((a) => a.id === 'claude-code')!.status).toBe('on');
+    expect(await refreshStatusHooks()).toEqual([]);
+    // Connecting a new agent now brings its status hooks along.
+    await mkdir(join(home, '.codex'));
+    await connect('codex');
+    expect(detectAgents().find((a) => a.id === 'codex')!.status).toBe('on');
+  });
+
+  it('adds OpenCode’s status to a plugin written before the app ran, repoints it, and defers to tty7’s plugin (D52)', async () => {
+    const dir = join(home, '.config', 'opencode');
+    await mkdir(dir, { recursive: true });
+    await connect('opencode');
+    const plugin = join(dir, 'plugin', 'arteffect.js');
+    const oc = () => detectAgents().find((a) => a.id === 'opencode')!;
+    expect(await healthCheck(opts)).toEqual([]); // no app: nothing to add
+    const bin = join(home, 'app', 'arteffect-session');
+    await mkdir(join(home, 'app'));
+    await writeFile(bin, '');
+    process.env.ARTEFFECT_SESSION_BIN = bin;
+    // Only the status is missing: the comment part of the plugin is still current.
+    expect((await healthCheck(opts)).map((i) => [i.id, i.title, i.changes[0]])).toEqual([
+      ['opencode:status', "OpenCode won't show its status in the app's shells", `Add arteffect's status hooks in ~/.config/opencode/plugin/arteffect.js`],
+    ]);
+    expect((await fixIssue('opencode:status', opts)).fixed).toBe(true);
+    expect(oc().status).toBe('on');
+    expect(await readFile(plugin, 'utf8')).toContain(`const CLI = ${JSON.stringify(shellJoin(CLI))};`);
+    expect(await healthCheck(opts)).toEqual([]);
+    // The app moved: the viewer it starts repoints it.
+    const moved = join(home, 'app2', 'arteffect-session');
+    await mkdir(join(home, 'app2'));
+    await writeFile(moved, '');
+    process.env.ARTEFFECT_SESSION_BIN = moved;
+    expect(oc().status).toBe('outdated');
+    expect(await refreshStatusHooks()).toEqual(['opencode']);
+    expect(oc().status).toBe('on');
+    // tty7's own plugin is installed: ours stands down, and nothing needs fixing.
+    await mkdir(join(dir, 'plugins'));
+    await writeFile(join(dir, 'plugins', 'tty7.js'), '// tty7 agent-hook opencode bridge — generated by tty7, do not edit.\n');
+    expect(oc().status).toBe('tty7');
+    expect(await healthCheck(opts)).toEqual([]);
   });
 
   it('reports a connected agent missing its hooks', async () => {

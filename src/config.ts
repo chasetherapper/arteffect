@@ -47,6 +47,8 @@ export interface Config {
   profileMismatch?: 'warn' | 'hold';
   /** Experimental features turned on, by id. See experiments.ts. */
   experiments?: Record<string, boolean>;
+  /** Who takes comments ("comment-agent", the default, or "any") and which agent the comment agent runs. See comment-agent.ts. */
+  comments?: { taker?: 'comment-agent' | 'any'; agent?: string };
 }
 
 /** `$ARTEFFECT_CONFIG`, else `$XDG_CONFIG_HOME/arteffect/config.json` (~/.config by default). */

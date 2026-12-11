@@ -22,6 +22,11 @@ import { heldForProfile } from './profiles.js';
  *    running, others leave the comment alone for OWNER_GRACE_MS.
  * 3. After that, or when the preferred agent isn't running, the first agent to ask gets it.
  *
+ * Among the agents a rule allows, a session in one of the desktop workbench's shells goes
+ * first (D43): while one runs on the exhibit, sessions elsewhere leave the comment to it
+ * for OWNER_GRACE_MS. It never overrides a mention or the owner, only picks between
+ * sessions they allow.
+ *
  * Every agent still sees every thread (exhibit_feedback_list, `feedback list`); routing
  * only decides who is handed a comment to act on. A session the person stopped in the
  * viewer is handed nothing.
@@ -470,6 +475,10 @@ export function focusSession(place: SessionPlace, platform = process.platform): 
 export interface Claimer {
   agent: string;
   session?: string;
+  /** It runs in one of the workbench's shells (D43). */
+  inPane?: boolean;
+  /** It is the comment agent for this exhibit (ARTEFFECT_COMMENT_EXHIBIT, comment-agent.ts). */
+  commentFor?: string;
 }
 
 export interface RouteContext {
@@ -481,6 +490,13 @@ export interface RouteContext {
   ownerPickedAt?: (exhibit: string) => string | undefined;
   ledger: Record<string, DeliveryRecord>;
   now?: number;
+  /** Agent keys running on each exhibit in one of the workbench's shells (D43). */
+  inPaneOn?: (exhibit: string) => Set<string>;
+  /**
+   * The comment agent's key while comments go to it (comment-agent.ts): a comment that names
+   * no other agent, on an exhibit whose owner nobody picked, goes only to that exhibit's comment agent.
+   */
+  commentAgent?: string;
 }
 
 /**
@@ -522,27 +538,49 @@ export function targetOf(t: FeedbackItem, messageId: string, ctx: Pick<RouteCont
 /** Whether `me` may take this person message now. */
 export function mayTake(t: FeedbackItem, messageId: string, me: Claimer, ctx: RouteContext): boolean {
   const key = agentKey(me.agent);
+  // A comment agent works on its own exhibit only, so contexts never mix.
+  if (me.commentFor && me.commentFor !== t.exhibit.id) return false;
+  if (ctx.commentAgent && forCommentAgent(t, messageId, ctx)) return !!me.commentFor && key === ctx.commentAgent;
   const { mentions, preferred } = targetOf(t, messageId, ctx);
-  if (mentions.length) return !!key && mentions.includes(key);
-  if (!preferred || preferred === key) return true;
-  if (!ctx.liveOn(t.exhibit.id).has(preferred)) return true;
   const m = t.messages.find((x) => x.id === messageId);
-  return !!m && (ctx.now ?? Date.now()) - Date.parse(m.at) >= OWNER_GRACE_MS;
+  const inGrace = () => !m || (ctx.now ?? Date.now()) - Date.parse(m.at) < OWNER_GRACE_MS;
+  // D43: leaves it to a session of one of these agents in a workbench shell, for a while.
+  const yieldToPane = (allowed: (k: string) => boolean) => {
+    if (me.inPane || !ctx.inPaneOn) return false;
+    const there = [...ctx.inPaneOn(t.exhibit.id)].filter(allowed);
+    return there.length > 0 && inGrace();
+  };
+  if (mentions.length) return !!key && mentions.includes(key) && !yieldToPane((k) => mentions.includes(k));
+  if (key && preferred === key) return !yieldToPane((k) => k === key);
+  if (preferred && ctx.liveOn(t.exhibit.id).has(preferred)) return !inGrace();
+  return !yieldToPane(() => true);
+}
+
+/**
+ * Whether a comment goes to the comment agent (while ctx.commentAgent is set): it names no
+ * agent, or only the comment agent's kind, and nobody picked the exhibit's owner. A mention of
+ * another agent, or a picked owner, routes as before.
+ */
+export function forCommentAgent(t: FeedbackItem, messageId: string, ctx: Pick<RouteContext, 'ownerOf' | 'ownerPickedAt' | 'ledger' | 'commentAgent'>): boolean {
+  if (!ctx.commentAgent) return false;
+  const { mentions } = targetOf(t, messageId, { ...ctx, ownerOf: () => undefined, ledger: {} });
+  if (mentions.length) return mentions.every((k) => k === ctx.commentAgent);
+  return !ctx.ownerPickedAt?.(t.exhibit.id);
 }
 
 /** Agent keys live on a set of folders, leaving out stopped sessions. */
-export function liveKeys(presence: Presence[], waiters: Waiter[], folders: string[], stopped: StoppedSession[], cfg: Config = readConfig()): Set<string> {
+export function liveKeys(presence: Presence[], waiters: Waiter[], folders: string[], stopped: StoppedSession[], cfg: Config = readConfig(), only?: (pid: number) => boolean): Set<string> {
   const set = new Set(folders.map(canonical));
   const out = new Set<string>();
   // A session kept from comments for being on the wrong profile doesn't count as there.
-  const counts = (x: { agent?: string; repo?: string; profile?: string }) => !heldForProfile(agentKey(x.agent), x.profile, x.repo, cfg);
+  const counts = (x: { pid: number; agent?: string; repo?: string; profile?: string }) => !heldForProfile(agentKey(x.agent), x.profile, x.repo, cfg) && (!only || only(x.pid));
   for (const p of presence) if (p.repo && set.has(canonical(p.repo)) && !isStopped(stopped, p) && agentKey(p.agent) && counts(p)) out.add(agentKey(p.agent)!);
   for (const w of waiters) if (w.repo && set.has(canonical(w.repo)) && !isStopped(stopped, w) && agentKey(w.agent) && counts(w)) out.add(agentKey(w.agent)!);
   return out;
 }
 
 /** Live agents per exhibit, from the presence and waiter files. */
-export function liveOnFactory(folders: (exhibit: string) => string[], home = homeStorePath()): (exhibit: string) => Set<string> {
+export function liveOnFactory(folders: (exhibit: string) => string[], home = homeStorePath(), only?: (pid: number) => boolean): (exhibit: string) => Set<string> {
   const presence = livePresence(home);
   const waiters = liveWaiters(home);
   const stopped = readStopped(home);
@@ -550,7 +588,7 @@ export function liveOnFactory(folders: (exhibit: string) => string[], home = hom
   const cache = new Map<string, Set<string>>();
   return (exhibit) => {
     let s = cache.get(exhibit);
-    if (!s) cache.set(exhibit, (s = liveKeys(presence, waiters, folders(exhibit), stopped, cfg)));
+    if (!s) cache.set(exhibit, (s = liveKeys(presence, waiters, folders(exhibit), stopped, cfg, only)));
     return s;
   };
 }

@@ -281,4 +281,4 @@ The website and docs live in [`website/`](website/README.md) (Astro, static).
 
 ## License
 
-MIT
+MIT. Vendored third-party code under [`third_party/`](third_party/) keeps its own license (tty7-core is Apache-2.0); see [NOTICE](NOTICE).

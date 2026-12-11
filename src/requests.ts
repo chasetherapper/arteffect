@@ -168,9 +168,14 @@ export function plainPrompt(prompt: string): string {
 }
 
 /** What the started agent is told. */
+/** POSIX shell quoting, only where needed. */
+const quote = (arg: string) => (/^[\w@%+=:,./-]+$/.test(arg) ? arg : `'${arg.replace(/'/g, `'\\''`)}'`);
+
 export function requestPrompt(r: ExhibitRequest, cli: string): string {
   const what = r.kind ? `Make it ${KIND_HINT[r.kind]}.` : `Pick the kind that fits (run \`${cli} kinds\` to see them).`;
-  const store = r.store === 'home' ? ' --store home' : '';
+  // Named outright: the agent may run create from a scratch folder outside the repo, and the
+  // CLI would take its store from that folder (the home store, outside any repo).
+  const store = r.store === 'home' ? ' --store home' : ` --store repo --repo ${quote(r.folder)}`;
   return (
     `Make a new arteffect exhibit. The person asked for: "${plainPrompt(r.prompt)}". ${what} ` +
     `First, before anything else, give it a short, plain title (2 to 5 words, like "Settings sidebar") and run \`${cli} new title ${r.key} "<title>"\` so the viewer can show it while you work. ` +

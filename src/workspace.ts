@@ -5,11 +5,15 @@ import { expandHome, readConfig } from './config.js';
 import { findRepoRoot, gitIn } from './git.js';
 import type { Provenance } from './manifest.js';
 import { canonical } from './repos.js';
+import { notePaneTouch, setAgentSaveListener } from './pane-env.js';
 import { HISTORY_REF, NotFoundError, REPO_FOLDER, Store, type ExhibitSnapshot, type ExhibitSummary, type CreateInput, type StoreKind } from './store.js';
 
 export const STORE_DIR = '.arteffect';
 
 /** Where the home store lives: $ARTEFFECT_HOME, else `home` in the config file, else ~/.arteffect. */
+// An agent's save from one of the app's shells marks the exhibit as that shell's work (D46).
+setAgentSaveListener((id) => notePaneTouch(homeStorePath(), [id]));
+
 export function homeStorePath(): string {
   if (process.env.ARTEFFECT_HOME) return resolve(process.env.ARTEFFECT_HOME);
   const configured = readConfig().home;
@@ -209,5 +213,12 @@ export class Workspace {
     await dest.importComments(id, await from.comments(id));
     await from.remove(id, `Move ${snap.manifest.name} to the ${to} store`, provenance);
     return moved;
+  }
+
+  /** Deletes an exhibit: its files go, and its history and comments stay in its store. */
+  async remove(id: string, provenance?: Provenance): Promise<void> {
+    const from = this.storeFor(id);
+    const snap = await from.read(id);
+    await from.remove(id, `Delete ${snap.manifest.name}`, provenance);
   }
 }

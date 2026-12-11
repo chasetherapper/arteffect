@@ -7,12 +7,13 @@ import { readConfig, updateConfig } from './config.js';
 import { deliveries, exhibitRepos, isHeld, type DeliveryRecord } from './delivery.js';
 import { cliCommand } from './hooks.js';
 import { livePresence, type Presence } from './presence.js';
-import { availableTerminal, cleanAgentEnv, reconnectConfig, sessionResumable, shellLine, terminalArgv, WAKE_VISIBLE } from './reconnect.js';
+import { availableTerminal, cleanAgentEnv, opensInApp, launchSpec, reconnectConfig, sessionResumable, specLine, terminalArgv, WAKE_VISIBLE, type LaunchSpec } from './reconnect.js';
 import { homeStorePath, type Workspace } from './workspace.js';
 import { agentKey } from './agent-names.js';
 import { expectedProfile, mismatchMode, profileEnv, profileMismatch, readProfileRules, type MismatchMode, type ProfileRule } from './profiles.js';
 import { readAgentDefaults, withAgentDefaults, type AgentDefaults } from './agent-defaults.js';
-import { isStopped, OWNER_HISTORY, ownerOf, readOwners, readStopped, targetOf, type StoppedSession } from './routing.js';
+import { forCommentAgent, isStopped, OWNER_HISTORY, ownerOf, readOwners, readStopped, targetOf, type StoppedSession } from './routing.js';
+import { commentAgentOn, commentSettings } from './comment-agent.js';
 
 /**
  * `arteffect watch`: wakes a stopped agent when someone comments. Comment push, the MCP
@@ -153,7 +154,7 @@ export function fillCommand(template: string[], vars: Record<'session' | 'prompt
 
 function canonical(p: string): string {
   try {
-    return realpathSync(p);
+    return realpathSync.native(p);
   } catch {
     return resolve(p);
   }
@@ -173,7 +174,19 @@ export interface WakePlan {
   env?: Record<string, string>;
   /** True when argv opens a terminal window rather than running the agent headless. */
   visible?: boolean;
+  /** For a visible wake, the launch argv was built from. */
+  spec?: LaunchSpec;
+  /** "In the app" is the terminal (D38): a workbench opens it in a pane, if one is open;
+   * argv (the system default terminal) is the fallback. */
+  inApp?: boolean;
+  /** A background wake a workbench opens as a shell in its sidebar, not on screen (D42); argv
+   * (headless) is the fallback when none is open. */
+  background?: boolean;
 }
+
+/** Opens a wake in the desktop app's workbench: false when no workbench is open. A background
+ * wake becomes a shell in the sidebar without taking the screen (D42). */
+export type AppLauncher = (spec: LaunchSpec, line: string, opts?: { background?: boolean }) => boolean;
 
 export interface PlanInput {
   /** Every comment thread (any status), with its exhibit. */
@@ -187,6 +200,8 @@ export interface PlanInput {
   resume: Record<string, string[]>;
   /** Open wakes in a terminal window: the terminal setting, and the platform (for tests). */
   visible?: { terminal?: string | string[]; platform?: NodeJS.Platform };
+  /** Background wakes: the terminal setting, when a workbench may run them in its shells (D42). */
+  inApp?: { terminal?: string | string[] };
   /** Per agent, the model and effort picked in Settings (default: none). */
   defaults?: Record<string, AgentDefaults>;
   /** Whether the agent still has a session (default: assume it does). */
@@ -284,8 +299,14 @@ export function planWakes(input: PlanInput): WakePlan[] {
     });
     if (input.visible && WAKE_VISIBLE[last.to]) {
       const interactive = withAgentDefaults(agentKey(last.to) ?? last.to, fillCommand(WAKE_VISIBLE[last.to], { session: last.session!, prompt, exhibit, thread: ids[0], repo }), input.defaults ?? {});
-      const term = terminalArgv(shellLine(interactive, repo, env), input.visible.platform, input.visible.terminal);
-      if (term) Object.assign(plans[plans.length - 1], { argv: term, visible: true });
+      const spec = launchSpec(interactive, repo, { agent: last.to, exhibit, env });
+      const term = terminalArgv(specLine(spec), input.visible.platform, input.visible.terminal);
+      if (term) Object.assign(plans[plans.length - 1], { argv: term, visible: true, spec, ...(opensInApp(input.visible.terminal) ? { inApp: true } : {}) });
+    } else if (input.inApp && opensInApp(input.inApp.terminal) && WAKE_VISIBLE[last.to]) {
+      // In the workbench, a background wake still runs where the person can find it: a shell
+      // in the sidebar (D34, D42). Headless argv stays the fallback.
+      const interactive = withAgentDefaults(agentKey(last.to) ?? last.to, fillCommand(WAKE_VISIBLE[last.to], { session: last.session!, prompt, exhibit, thread: ids[0], repo }), input.defaults ?? {});
+      Object.assign(plans[plans.length - 1], { spec: launchSpec(interactive, repo, { agent: last.to, exhibit, env }), inApp: true, background: true });
     }
   }
   return plans;
@@ -351,7 +372,7 @@ export const runCommand: Runner = (argv, cwd, env) =>
  */
 export async function runWake(
   plan: WakePlan,
-  deps: { run?: Runner; sleep?: (ms: number) => Promise<void>; stillWaiting?: () => Promise<boolean> } = {},
+  deps: { run?: Runner; sleep?: (ms: number) => Promise<void>; stillWaiting?: () => Promise<boolean>; launch?: AppLauncher } = {},
 ): Promise<WakeStatus> {
   const run = deps.run ?? runCommand;
   const sleep = deps.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms)));
@@ -363,8 +384,10 @@ export async function runWake(
   let error: string | undefined;
   for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
     await recordStatus({ ...base, state: 'running', attempts: attempt, at: new Date().toISOString() }).catch(() => {});
-    // A visible wake carries the variables in its terminal line already.
-    const r = await run(plan.argv, plan.repo, plan.visible ? undefined : plan.env);
+    // A visible wake carries the variables in its terminal line already. In the app, the
+    // workbench runs that line in a pane.
+    const inApp = plan.inApp && plan.spec && deps.launch?.(plan.spec, specLine(plan.spec), plan.background ? { background: true } : undefined);
+    const r = inApp ? { ok: true } : await run(plan.argv, plan.repo, plan.visible ? undefined : plan.env);
     if (r.ok) {
       const s: WakeStatus = { ...base, state: 'resumed', attempts: attempt, at: new Date().toISOString() };
       await recordStatus(s).catch(() => {});
@@ -398,7 +421,7 @@ export interface Watcher {
  */
 export function startWatcher(
   ws: Workspace,
-  opts: { intervalMs?: number; run?: Runner; sleep?: (ms: number) => Promise<void>; config?: WatchConfig; autostart?: boolean } = {},
+  opts: { intervalMs?: number; run?: Runner; sleep?: (ms: number) => Promise<void>; config?: WatchConfig; autostart?: boolean; launch?: AppLauncher } = {},
 ): Watcher {
   const home = homeStorePath();
   const lock = join(home, 'watch.pid');
@@ -438,10 +461,15 @@ export function startWatcher(
     if (!watchActive(cfg) || !resume || !Object.keys(resume).length) return [];
     await mkdir(home, { recursive: true }).catch(() => {});
     if (!holdLock()) return [];
-    const threads = await listFeedback(ws, { status: 'all' });
+    const all = await listFeedback(ws, { status: 'all' });
     const ledger = await deliveries();
     // Owners only matter where comments wait; the default owner needs the exhibit's history.
     const owners = readOwners();
+    // Comments the comment agent takes are its to start, not a stopped session's to wake.
+    const commentAgent = commentAgentOn(home) ? commentSettings().agent : undefined;
+    const toCommentAgent = (t: FeedbackItem) =>
+      !!commentAgent && t.messages.some((m) => m.author.kind === 'person' && !isHeld(ledger[m.id]) && forCommentAgent(t, m.id, { commentAgent, ownerOf: () => undefined, ownerPickedAt: (id) => owners[id]?.at, ledger }));
+    const threads = all.filter((t) => !toCommentAgent(t));
     const ownerKeys = new Map<string, string | undefined>();
     for (const id of new Set(threads.filter((t) => t.messages.some((m) => m.author.kind === 'person' && !isHeld(ledger[m.id]))).map((t) => t.exhibit.id))) {
       const history = owners[id] ? [] : await ws.storeFor(id).history(id, OWNER_HISTORY).catch(() => []);
@@ -462,13 +490,14 @@ export function startWatcher(
       rules: readProfileRules(),
       mismatch: mismatchMode(),
       visible: cfg.visible ? { terminal: availableTerminal(reconnectConfig().terminal) } : undefined,
+      inApp: opts.launch ? { terminal: reconnectConfig().terminal } : undefined,
       defaults: readAgentDefaults(),
       graceMs: cfg.graceMs,
     }).filter((p) => !busy.has(p.session) && p.messageIds.some((id) => !tried.has(id)));
     for (const p of plans) {
       for (const id of p.messageIds) tried.add(id);
       busy.add(p.session);
-      void runWake(p, { run: opts.run, sleep: opts.sleep })
+      void runWake(p, { run: opts.run, sleep: opts.sleep, launch: opts.launch })
         .catch(() => {})
         .finally(() => busy.delete(p.session));
     }

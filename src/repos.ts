@@ -9,10 +9,15 @@ import { REPO_FOLDER } from './store.js';
 /** Folders never worth walking into when looking for repos. */
 const SKIP = new Set(['node_modules', 'Library', 'vendor', 'target', 'dist', 'build', 'Pods', 'venv']);
 
-/** A path with symlinks resolved, so one repo reached two ways is listed once. */
+/**
+ * A path with symlinks resolved and spelled the way it is on disk, so one repo reached two
+ * ways (a symlink, or ~/Projects for ~/projects on a case-insensitive disk) is listed once
+ * and matches the paths the app's shells report. The native realpath gives the on-disk
+ * case; Node's JS one keeps whatever case it was given.
+ */
 export function canonical(p: string): string {
   try {
-    return realpathSync(p);
+    return realpathSync.native(p);
   } catch {
     return p;
   }

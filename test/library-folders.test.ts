@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { mkdtemp, rm, mkdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
+import { existsSync, realpathSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { readConfig } from '../src/config.js';
 import { Workspace } from '../src/workspace.js';
@@ -59,6 +60,23 @@ describe('library folders in Settings', () => {
     expect(r.body.library.exhibits.map((x: any) => x.name)).toEqual(['alpha notes']);
 
     expect((await post('/api/setup/roots', { roots: [join(a.root, 'nope')] })).status).toBe(400);
+  });
+
+  // A scan root typed as ~/Projects when the folder is ~/projects (macOS disks ignore case)
+  // must still list the repo as spelled on disk, or the app's shells (which report the
+  // on-disk path) land in a second section of the same name.
+  it('lists a repo by its on-disk path when the scan root is typed in another case', async (ctx) => {
+    const a = await codeFolder('alpha');
+    cleanup.push(a.root);
+    const typed = join(dirname(a.root), basename(a.root).toUpperCase());
+    if (!existsSync(typed)) ctx.skip(); // a case-sensitive disk: nothing to merge
+    viewer = await startViewer(await Workspace.open(), { port: 0 });
+
+    const r = await post('/api/setup/roots', { roots: [typed] });
+    expect(r.status).toBe(200);
+    const onDisk = realpathSync.native(a.repo);
+    expect(r.body.library.repos.map((x: any) => x.path)).toEqual([onDisk]);
+    expect(r.body.library.exhibits.map((x: any) => x.repo)).toEqual([onDisk]);
   });
 
   it('drops a deleted repo on Rescan, without a restart', async () => {

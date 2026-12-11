@@ -1,0 +1,241 @@
+import { createHash, randomUUID } from 'node:crypto';
+import { mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
+import { agentKey } from './agent-names.js';
+import { readConfig, updateConfig } from './config.js';
+
+/**
+ * The comment agent: comments are worked on by an agent of their own, never by a session that
+ * is busy with something else (the plan: exhibit comment-agent).
+ *
+ * - One comment shell per project folder (plus one for Loose), in the desktop app's workbench.
+ *   It runs `arteffect comment-agent`, which starts the agent for one exhibit at a time.
+ * - One agent session per exhibit, so contexts don't mix: a later comment on the same exhibit
+ *   within a day resumes that exhibit's session; after that it starts fresh.
+ * - Routing (routing.ts) hands a comment that names no agent, on an exhibit whose owner nobody
+ *   picked, only to the comment agent for that exhibit. A session knows it is one from
+ *   ARTEFFECT_COMMENT_EXHIBIT, which the runner sets for the agent it starts (its hooks, MCP
+ *   server and CLI calls inherit it).
+ * - It's on while the desktop app's workbench is open (the viewer server keeps a marker file
+ *   naming itself), and the setting "Who takes comments" is "The comment agent" (the default).
+ *   Otherwise comments go to any running agent, as before.
+ */
+
+export const COMMENT_ENV = 'ARTEFFECT_COMMENT_EXHIBIT';
+const SAFE_ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,199}$/;
+
+/** The exhibit this process is the comment agent for, from its environment. */
+export function commentExhibit(env: NodeJS.ProcessEnv = process.env): string | undefined {
+  const v = env[COMMENT_ENV];
+  return v && SAFE_ID.test(v) ? v : undefined;
+}
+
+// ---- settings ------------------------------------------------------------------
+
+export type CommentTaker = 'comment-agent' | 'any';
+export interface CommentSettings {
+  /** Who takes comments that name no agent: the comment agent (default), or any running agent. */
+  taker: CommentTaker;
+  /** The agent the comment agent runs (an agent key). Default Claude Code. */
+  agent: string;
+}
+
+/** Agents the comment agent can be: those with a fresh and a resume command. */
+export const COMMENT_AGENTS = ['claude-code', 'codex'] as const;
+
+export function commentSettings(cfg = readConfig()): CommentSettings {
+  const c: { taker?: unknown; agent?: unknown } = cfg.comments ?? {};
+  const agent = typeof c.agent === 'string' ? agentKey(c.agent) : undefined;
+  return {
+    taker: c.taker === 'any' ? 'any' : 'comment-agent',
+    agent: agent && (COMMENT_AGENTS as readonly string[]).includes(agent) ? agent : 'claude-code',
+  };
+}
+
+export function setCommentSettings(patch: Partial<CommentSettings>): CommentSettings {
+  const next = { ...commentSettings(), ...patch };
+  if (next.taker !== 'any' && next.taker !== 'comment-agent') throw new Error(`Unknown taker: ${next.taker}`);
+  if (!(COMMENT_AGENTS as readonly string[]).includes(next.agent)) throw new Error(`The comment agent can be ${COMMENT_AGENTS.join(' or ')}`);
+  updateConfig({ comments: next });
+  return next;
+}
+
+// ---- on or off -----------------------------------------------------------------
+
+const HOST = 'comment-agent.json';
+
+function alive(pid: unknown): boolean {
+  if (typeof pid !== 'number' || pid <= 1) return false;
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (e) {
+    return (e as NodeJS.ErrnoException).code === 'EPERM';
+  }
+}
+
+function readJson(file: string): Record<string, unknown> | undefined {
+  try {
+    const v = JSON.parse(readFileSync(file, 'utf8'));
+    return v && typeof v === 'object' ? v : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function writeJson(file: string, value: unknown): void {
+  const tmp = `${file}.${process.pid}.tmp`;
+  writeFileSync(tmp, JSON.stringify(value, null, 2) + '\n');
+  renameSync(tmp, file);
+}
+
+/** The viewer server says a workbench is open (it can run comment shells), or that none is. */
+export function setCommentHost(home: string, on: boolean): void {
+  const file = join(home, HOST);
+  try {
+    if (on) {
+      mkdirSync(home, { recursive: true });
+      writeJson(file, { pid: process.pid, at: new Date().toISOString() });
+    } else if (readJson(file)?.pid === process.pid) rmSync(file, { force: true });
+  } catch {
+    // Then comments go to any agent, as before.
+  }
+}
+
+/** Whether comments go to the comment agent now: the setting says so and a workbench is open to run it. */
+export function commentAgentOn(home: string, cfg = readConfig()): boolean {
+  return commentSettings(cfg).taker === 'comment-agent' && alive(readJson(join(home, HOST))?.pid);
+}
+
+// ---- where an exhibit's comments are worked on -----------------------------------
+
+/** The Loose group's key: home-store exhibits with no project folder. */
+export const LOOSE = '';
+
+/** The folder a Loose comment agent works in. */
+export const looseFolder = () => homedir();
+
+/** Which comment shell an exhibit's comments go to: its repo, the project it was made from, or Loose. */
+export function commentFolderOf(ex: { store: string; repoRoot?: string; madeIn?: string[] }): string {
+  if (ex.store === 'repo' && ex.repoRoot) return ex.repoRoot;
+  return ex.madeIn?.[0] ?? LOOSE;
+}
+
+// ---- runners: the comment shells -------------------------------------------------
+
+/** A comment shell's runner, as it describes itself in `<home>/comment-agents/`. */
+export interface CommentRunner {
+  pid: number;
+  /** Its group: a project folder, or LOOSE. */
+  folder: string;
+  /** The app shell it runs in. */
+  pane?: number;
+  /** The exhibit whose agent runs now, if one does. */
+  exhibit?: string;
+  exhibitName?: string;
+  agent?: string;
+  /** The agent's process while it runs. */
+  childPid?: number;
+  since: string;
+}
+
+const RUNNERS = 'comment-agents';
+const runnerFile = (home: string, folder: string) => join(home, RUNNERS, createHash('sha1').update(folder || 'loose').digest('hex').slice(0, 16) + '.json');
+
+export function saveRunner(home: string, r: CommentRunner): void {
+  try {
+    mkdirSync(join(home, RUNNERS), { recursive: true });
+    writeJson(runnerFile(home, r.folder), r);
+  } catch {
+    // The viewer then just starts another one.
+  }
+}
+
+export function dropRunner(home: string, folder: string): void {
+  const f = runnerFile(home, folder);
+  if (readJson(f)?.pid === process.pid) rmSync(f, { force: true });
+}
+
+/** Comment shells running now. Cleans up the records of ones that ended. */
+export function liveRunners(home: string): CommentRunner[] {
+  let names: string[];
+  try {
+    names = readdirSync(join(home, RUNNERS)).filter((n) => n.endsWith('.json'));
+  } catch {
+    return [];
+  }
+  const out: CommentRunner[] = [];
+  for (const n of names) {
+    const f = join(home, RUNNERS, n);
+    const r = readJson(f) as CommentRunner | undefined;
+    if (!r || !alive(r.pid)) {
+      rmSync(f, { force: true });
+      continue;
+    }
+    out.push(r);
+  }
+  return out;
+}
+
+// ---- one session per exhibit -----------------------------------------------------
+
+/** An exhibit's comment session within this long is resumed; an older one starts fresh. */
+export const RESUME_WITHIN_MS = 24 * 3600_000;
+
+export interface CommentSession {
+  agent: string;
+  session: string;
+  folder: string;
+  at: string;
+}
+
+const SESSIONS = 'comment-sessions.json';
+
+export function readCommentSessions(home: string): Record<string, CommentSession> {
+  return (readJson(join(home, SESSIONS))?.exhibits as Record<string, CommentSession>) ?? {};
+}
+
+/** Records (or refreshes) the session that works on an exhibit's comments. */
+export function noteCommentSession(home: string, exhibit: string, s: Omit<CommentSession, 'at'>): void {
+  if (!SAFE_ID.test(exhibit) || !SAFE_ID.test(s.session)) return;
+  try {
+    const all = readCommentSessions(home);
+    const now = Date.now();
+    for (const [id, x] of Object.entries(all)) if (now - Date.parse(x.at) > RESUME_WITHIN_MS) delete all[id];
+    all[exhibit] = { ...s, at: new Date(now).toISOString() };
+    mkdirSync(home, { recursive: true });
+    writeJson(join(home, SESSIONS), { exhibits: all });
+  } catch {
+    // The next comment then starts fresh.
+  }
+}
+
+/** The exhibit's comment session to resume: same agent, same folder, used within a day. */
+export function sessionToResume(home: string, exhibit: string, agent: string, folder: string, now = Date.now()): string | undefined {
+  const s = readCommentSessions(home)[exhibit];
+  if (!s || s.agent !== agent || s.folder !== folder || now - Date.parse(s.at) > RESUME_WITHIN_MS) return undefined;
+  return SAFE_ID.test(s.session) ? s.session : undefined;
+}
+
+/** A new session id, for agents that take one (Claude Code's --session-id). */
+export const newSessionId = () => randomUUID();
+
+// ---- what the agent runs -------------------------------------------------------
+
+/** What the comment agent is told: which exhibit, and how to take its comments. Never the comments themselves. */
+export function commentPrompt(exhibit: string, name: string, cli: string): string {
+  const safeName = name.replace(/["`\\\n\r]/g, ' ').slice(0, 80);
+  return (
+    `You are the comment agent for arteffect exhibit ${exhibit} ("${safeName}"): people's comments on it come to you here. ` +
+    `Run \`${cli} feedback check\` to read the waiting ones and do what it says. Change only this exhibit. ` +
+    `If a comment is unclear, ask the person here before guessing. When you're done, stop: the next comment on this exhibit comes to you here.`
+  );
+}
+
+/** The command that starts (or resumes) the comment agent for one exhibit, as argv. */
+export function commentAgentArgv(agent: string, prompt: string, resume?: string, fresh?: string): string[] {
+  if (agent === 'codex') return resume ? ['codex', 'resume', resume, prompt] : ['codex', prompt];
+  // Claude Code: a session id we pick, so the next comment can resume it.
+  return resume ? ['claude', '--resume', resume, prompt] : ['claude', ...(fresh ? ['--session-id', fresh] : []), prompt];
+}

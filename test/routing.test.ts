@@ -9,6 +9,8 @@ import { claimFeedback, deliveries, exhibitRepos, isFor, noteRepo } from '../src
 import { agentOfArgs, callerStopped, isStopped, mentionsIn, OWNER_GRACE_MS, ownerOf, placeOf, readStopped, resumeSession, setOwner, stopSession, type ProcTable } from '../src/routing.js';
 import { DEFAULT_RESUME, planWakes } from '../src/watch.js';
 import { summarizeAgents } from '../src/reconnect.js';
+import { savePanes } from '../src/workbench.js';
+import { spawn } from 'node:child_process';
 import { tempHome } from './helpers.js';
 
 const chase = { kind: 'person' as const, name: 'chase' };
@@ -146,6 +148,39 @@ describe('routing comments to one agent', () => {
     expect((await claimFeedback(ws, { agent: 'claude-code', session: 'abc' })).count).toBe(0);
     resumeSession({ session: 'abc' });
     expect((await claimFeedback(ws, { agent: 'claude-code', session: 'abc' })).count).toBe(1);
+  });
+
+  it('offers a comment to a session in a workbench shell first, within what mentions and the owner allow (D43)', async () => {
+    // A Claude Code session in a workbench pane (a child process stands in for it); this
+    // test process is a session elsewhere. OpenCode made the exhibit but isn't running.
+    const child = spawn('sleep', ['30']);
+    try {
+      const dir = join(home.dir, 'hooks', 'waiting');
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(join(dir, 'pane.json'), JSON.stringify({ pid: child.pid, agent: 'claude-code', session: 'pane-1', repo: realpathSync(proj), since: new Date().toISOString() }));
+      savePanes([{ pane: 3, title: 'claude', pids: [child.pid!] }]);
+      await addComment(ws, id, { body: 'make it red', author: chase });
+      expect((await claimFeedback(ws, { agent: 'codex' })).count).toBe(0);
+      expect((await claimFeedback(ws, { agent: 'claude-code', session: 'elsewhere' })).count).toBe(0);
+      advance(OWNER_GRACE_MS + 1000);
+      expect((await claimFeedback(ws, { agent: 'codex' })).count).toBe(1);
+
+      // A mention still decides: no Codex in the app, so Codex elsewhere takes it at once.
+      await addComment(ws, id, { body: '@Codex make it blue', author: chase });
+      expect((await claimFeedback(ws, { agent: 'codex' })).count).toBe(1);
+
+      // The session in the pane takes it at once.
+      savePanes([{ pane: 3, title: 'claude', pids: [child.pid!, process.pid] }]);
+      await addComment(ws, id, { body: 'make it green', author: chase });
+      expect((await claimFeedback(ws, { agent: 'claude-code', session: 'pane-1' })).count).toBe(1);
+
+      // No workbench running: no preference.
+      savePanes([]);
+      await addComment(ws, id, { body: 'make it pink', author: chase });
+      expect((await claimFeedback(ws, { agent: 'codex' })).count).toBe(1);
+    } finally {
+      child.kill();
+    }
   });
 
   it('wakes the mentioned agent, not the last one', async () => {

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { readConfig } from '../src/config.js';
+import { DEFAULT_TERMINAL } from '../src/settings.js';
 import { Workspace } from '../src/workspace.js';
 import { editTable, startViewer, tableRows, type Viewer } from '../src/viewer/server.js';
 import { tempHome } from './helpers.js';
@@ -184,13 +185,13 @@ describe('viewer', () => {
 
   it('reads and saves app settings, ignoring unknown keys', async () => {
     const get = async () => (await fetch(`${viewer.url}/api/settings`)).json();
-    expect(await get()).toEqual({ notify: { replies: true, exhibits: true, badge: true } });
+    expect(await get()).toEqual({ notify: { replies: true, exhibits: true, badge: true, agents: true }, terminal: DEFAULT_TERMINAL });
     const save = (body: unknown, headers: Record<string, string> = { 'x-arteffect': '1' }) =>
       fetch(`${viewer.url}/api/settings`, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(body) });
     expect((await save({ notify: { badge: false } }, {})).status).toBe(403);
     const res = await save({ notify: { badge: false, replies: 'no', sneaky: true }, other: 1 });
-    expect(await res.json()).toEqual({ notify: { replies: true, exhibits: true, badge: false } });
-    expect(await get()).toEqual({ notify: { replies: true, exhibits: true, badge: false } });
+    expect(await res.json()).toEqual({ notify: { replies: true, exhibits: true, badge: false, agents: true }, terminal: DEFAULT_TERMINAL });
+    expect(await get()).toEqual({ notify: { replies: true, exhibits: true, badge: false, agents: true }, terminal: DEFAULT_TERMINAL });
   });
 
   it('reads and saves the settings that used to be config-only, and experiments', async () => {
@@ -227,6 +228,35 @@ describe('viewer', () => {
     expect(text).toContain('event: changed');
     expect(text).toContain(a.manifest.id);
     await reader.cancel();
+  });
+
+  it('sends the workbench shells and their agents\' states to every page, without their processes (D47)', async () => {
+    const post = (body: unknown) => fetch(`${viewer.url}/api/workbench/panes`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-arteffect': '1' }, body: JSON.stringify(body) });
+    // The workbench's own stream keeps the report alive; a plain page listens.
+    const wb = await fetch(`${viewer.url}/api/events?workbench=1`);
+    const res = await fetch(`${viewer.url}/api/events`);
+    const reader = res.body!.getReader();
+    await reader.read();
+    await new Promise((r) => setTimeout(r, 100));
+    const status = { state: 'waiting', since: 1700000000000, message: 'Allow git push?', bogus: 1 };
+    expect((await post({ panes: [{ pane: 4, title: 'claude', pids: [4242], agent: 'Claude Code', status }, { pane: 5, title: 'fish', pids: [], status: { state: 'nope' } }] })).status).toBe(200);
+    let text = '';
+    const deadline = Date.now() + 3000;
+    while (!text.includes('event: workbench') && Date.now() < deadline) text += new TextDecoder().decode((await reader.read()).value);
+    const data = JSON.parse(text.split('event: workbench\ndata: ')[1].split('\n')[0]);
+    expect(data.panes).toEqual([
+      { pane: 4, title: 'claude', agent: 'Claude Code', status: { state: 'waiting', since: 1700000000000, message: 'Allow git push?' } },
+      { pane: 5, title: 'fish' },
+    ]);
+    await reader.cancel();
+    // A page that connects later gets the current report straight away.
+    const late = (await fetch(`${viewer.url}/api/events`)).body!.getReader();
+    let first = '';
+    while (!first.includes('event: workbench') && Date.now() < deadline + 3000) first += new TextDecoder().decode((await late.read()).value);
+    expect(first).toContain('"agent":"Claude Code"');
+    expect(first).not.toContain('4242');
+    await late.cancel();
+    await wb.body!.cancel();
   });
 
   it('pushes a change event when a new exhibit is created in an empty store', async () => {

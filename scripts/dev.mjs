@@ -8,6 +8,7 @@
 //   --no-compositing   WEBKIT_DISABLE_COMPOSITING_MODE=1 (no GPU compositing)
 //   --x11              GDK_BACKEND=x11                   (XWayland instead of Wayland)
 import { spawn, spawnSync } from 'node:child_process';
+import { mkdirSync, openSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 
@@ -53,10 +54,43 @@ function startServer() {
     if (!url) return;
     const set = Object.entries(appEnv).map(([k, v]) => `${k}=${v}`).join(' ');
     if (set) console.log(`Opening the desktop app with ${set}`);
-    app = spawn('cargo', ['run'], { cwd: 'desktop', stdio: 'inherit', env: { ...process.env, ...appEnv, ARTEFFECT_URL: url } });
-    app.on('error', (e) => {
-      console.error(`Couldn't start the desktop app (${e.message}). Open ${url} in a browser, or install Rust: https://rustup.rs`);
+    const failed = (e) => console.error(`Couldn't start the desktop app (${e.message}). Open ${url} in a browser, or install Rust: https://rustup.rs`);
+    const run = () => {
+      app = spawn('cargo', ['run'], { cwd: 'desktop', stdio: 'inherit', env: { ...process.env, ...appEnv, ARTEFFECT_URL: url } });
+      app.on('error', failed);
+    };
+    // The workbench (always on, D40) starts the session daemon from the binary next to the
+    // app's, so build it first (cargo run only builds the desktop package).
+    app = spawn('cargo', ['build', '-p', 'arteffect-session'], { stdio: 'inherit' });
+    app.on('error', failed);
+    app.on('exit', (code) => {
+      if (code !== 0) return console.error('Building arteffect-session failed; the in-app terminal will not work.');
+      buildServers();
+      run();
     });
+  });
+}
+
+// The static servers SSH hosts get (D68): built in the background, since the first build takes
+// minutes; cargo makes later ones quick, and stale ones are rebuilt. Until one is there, an
+// install on a host like this one falls back to this computer's own build, and the consent
+// dialog says so. Its output goes to a log, not over the app's.
+function buildServers() {
+  const log = 'target/session-release.log';
+  let out;
+  try {
+    mkdirSync('target', { recursive: true });
+    out = openSync(log, 'w');
+  } catch {
+    return;
+  }
+  console.log(`Building the static remote servers in the background (target/session-release, log ${log})`);
+  const b = spawn(node, ['scripts/build-session-release.mjs', '--dev'], { stdio: ['ignore', out, out] });
+  watchers.push(b);
+  b.on('exit', (code) => {
+    const last = readFileSync(log, 'utf8').trim().split('\n').filter((l) => /skipped|MiB|error/i.test(l)).slice(-2);
+    if (code === 0) console.log(`Static remote servers: ${last.join('; ') || 'done'}`);
+    else if (code !== null) console.error(`Building the static remote servers failed (see ${log}); remote installs fall back to this build.`);
   });
 }
 
@@ -66,6 +100,9 @@ function stop(code) {
 }
 process.on('SIGINT', () => stop());
 process.on('SIGTERM', () => stop());
+// If this script itself dies (an uncaught error), take the children with it: an orphaned
+// `node --watch` keeps the viewer running and throws EPIPE at the next run's first compile.
+process.on('exit', () => stop());
 // Closing the app leaves the viewer running; tsc or the server exiting stops everything.
 function onExit(c) {
   c.on('exit', (code) => stop(code ?? 0));
