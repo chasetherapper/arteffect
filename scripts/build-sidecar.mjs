@@ -55,7 +55,15 @@ const out = join(outDir, `arteffect-session-${triple}${windows ? '.exe' : ''}`);
 
 if (triple === 'universal-apple-darwin') {
   // `cargo tauri build --target universal-apple-darwin` wants one fat binary.
-  const parts = ['aarch64-apple-darwin', 'x86_64-apple-darwin'].map(build);
+  // It also builds each arch on its own, and tauri-build checks externalBin per arch
+  // (binaries/arteffect-session-aarch64-apple-darwin and -x86_64-apple-darwin), so those go too.
+  const arches = ['aarch64-apple-darwin', 'x86_64-apple-darwin'];
+  const parts = arches.map(build);
+  arches.forEach((t, i) => {
+    const each = join(outDir, `arteffect-session-${t}`);
+    copyFileSync(parts[i], each);
+    chmodSync(each, 0o755);
+  });
   run('lipo', ['-create', '-output', out, ...parts], { stdio: 'inherit' });
 } else {
   copyFileSync(build(triple), out);
