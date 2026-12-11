@@ -723,9 +723,14 @@ export const APP_HTML = /* html */ `<!doctype html>
   .cimg.ci-sel { box-shadow: 0 0 0 calc(1.5px * var(--inv, 1)) var(--accent), 0 0 0 calc(4px * var(--inv, 1)) color-mix(in srgb, var(--accent) 18%, transparent); }
   .cimg.ci-sel, .cimg.ci-lift { z-index: 1; }
   .cimg.ci-lift { box-shadow: 0 0 0 0.5px rgb(0 0 0 / 8%), 0 22px 40px -14px rgb(0 0 0 / 38%); }
-  .cimg.ci-saving img { opacity: .55; }
-  .cimg.ci-saving::after { content: ""; position: absolute; left: 0; bottom: 0; height: calc(3px * var(--inv, 1)); width: 40%; background: var(--accent); border-radius: 2px; animation: ci-load 1.1s var(--fade) infinite; }
-  @keyframes ci-load { from { left: 0; width: 10%; } 50% { width: 40%; } to { left: 90%; width: 10%; } }
+  /* Saving: the picture waits under frosted vellum with the drafting glow (the Loom) drifting over it, then clears. */
+  .cimg img { transition: opacity 520ms var(--fade), filter 620ms var(--fade); }
+  .cimg.ci-saving img { opacity: .5; filter: blur(calc(10px * var(--inv, 1))) saturate(.7); }
+  .ci-glow { position: absolute; inset: 0; overflow: hidden; border-radius: inherit; pointer-events: none; opacity: 0; transition: opacity 520ms var(--fade); background: color-mix(in srgb, var(--panel) 40%, transparent); }
+  .ci-glow::before { content: ''; position: absolute; inset: 0; z-index: 2; border-radius: inherit; background: radial-gradient(120% 90% at 50% 0%, rgb(255 255 255 / 42%), transparent 60%); box-shadow: inset 0 0 0 calc(1px * var(--inv, 1)) rgb(255 255 255 / 55%); }
+  .cimg.ci-saving .ci-glow { opacity: 1; transition-duration: 160ms; }
+  .cimg.ci-saving { overflow: hidden; }
+  .ci-glow .loom { opacity: 1; filter: blur(30px) saturate(1.5); }
   .cimg.ci-enter { animation: sn-in 260ms var(--spring); }
   .cimg.ci-broken { background: var(--tint); }
   .cimg.ci-broken img { visibility: hidden; }
@@ -852,7 +857,7 @@ export const APP_HTML = /* html */ `<!doctype html>
   :root[data-theme="dark"] .pf-body::before { background: radial-gradient(120% 90% at 50% 0%, rgb(255 255 255 / 6%), transparent 60%), radial-gradient(100% 80% at 50% 100%, rgb(0 0 0 / 22%), transparent 65%); box-shadow: inset 0 0 0 calc(1px * var(--inv, 1)) rgb(255 255 255 / 8%); }
   :root[data-theme="dark"] .slot-body { background: color-mix(in srgb, var(--panel) 48%, transparent); box-shadow: inset 0 0 0 calc(1px * var(--inv, 1)) rgb(255 255 255 / 12%), 0 0 0 calc(0.5px * var(--inv, 1)) color-mix(in srgb, var(--accent) 26%, transparent), 0 calc(10px * var(--inv, 1)) calc(32px * var(--inv, 1)) rgb(0 0 0 / 32%); }
   @media (prefers-reduced-motion: reduce) {
-    .loom-orb, .acur .bob, .pf.enter, .acur.enter, .ab.landed .ab-body, .ab.landed iframe, .pf-fail, .ab-ring { animation: none !important; }
+    .loom-orb, .cimg img, .ci-glow, .acur .bob, .pf.enter, .acur.enter, .ab.landed .ab-body, .ab.landed iframe, .pf-fail, .ab-ring { animation: none !important; }
     .pf, .acur, .slot { transition: opacity 160ms var(--fade) !important; }
   }
   .float { position: absolute; top: 16px; display: flex; align-items: center; gap: 2px; padding: 4px; background: var(--panel); border-radius: 12px; box-shadow: var(--float); z-index: 5; }
@@ -5650,7 +5655,7 @@ function paintImages() {
       el = document.createElement('div');
       el.className = 'cimg';
       el.dataset.img = m.id;
-      el.innerHTML = '<img alt="" draggable="false" crossorigin="anonymous"><span class="ci-rs" data-irs></span>';
+      el.innerHTML = '<img alt="" draggable="false" crossorigin="anonymous"><div class="ci-glow" aria-hidden="true">' + LOOM + '</div><span class="ci-rs" data-irs></span>';
       const img = el.querySelector('img');
       img.onerror = () => el.classList.add('ci-broken');
       img.onload = () => el.classList.remove('ci-broken');
@@ -5702,8 +5707,22 @@ function readAsDataUrl(blob) {
 function naturalSize(url) {
   return new Promise((res) => { const i = new Image(); i.onload = () => res([i.naturalWidth, i.naturalHeight]); i.onerror = () => res(null); i.src = url; });
 }
+/** Moves a picture that would land on an artboard to the nearest side of it that is clear. */
+function clearOfBoards(m) {
+  const boards = currentPage().artboards;
+  const hits = () => boards.filter((b) => m.x < b.x + b.width && m.x + m.width > b.x && m.y < b.y + b.height && m.y + m.height > b.y);
+  for (let i = 0; i < 8 && hits().length; i++) {
+    const b = hits()[0], gap = 40;
+    const opts = [
+      { x: b.x - m.width - gap, y: m.y }, { x: b.x + b.width + gap, y: m.y },
+      { x: m.x, y: b.y - m.height - gap }, { x: m.x, y: b.y + b.height + gap },
+    ];
+    opts.sort((p, q) => Math.hypot(p.x - m.x, p.y - m.y) - Math.hypot(q.x - m.x, q.y - m.y));
+    m.x = Math.round(opts[0].x); m.y = Math.round(opts[0].y);
+  }
+}
 /** Puts picture files on the board, the first centered on (wx, wy) and the rest in a row after it. */
-async function addImages(files, wx, wy, source) {
+async function addImages(files, wx, wy, source, avoid) {
   if (readOnly()) return toast('Old versions are read only');
   const list = files.filter((f) => IMG_TYPES.includes(f.type));
   if (!list.length) return toast(files.length ? 'Only PNG, JPEG, GIF and WebP pictures can go on a board' : 'Nothing to put on the board');
@@ -5722,6 +5741,7 @@ async function addImages(files, wx, wy, source) {
     const w = Math.round(size[0] * scale * fitK), h = Math.round(w * size[1] / size[0]);
     const name = f.name && !/^image[.](png|jpe?g|gif|webp)$/i.test(f.name) ? f.name : 'Pasted ' + new Date().toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
     const m = { id: newImageId(), file: '', name, x: Math.round(x - (x === wx ? w / 2 : 0)), y: Math.round(wy - h / 2), width: w, height: h, size, _local: local, _saving: true };
+    if (avoid) clearOfBoards(m);
     pageImages().push(m);
     cv.isel = m.id; cv.ienter = m.id;
     x = m.x + w + 40;
@@ -5900,7 +5920,8 @@ document.addEventListener('paste', (e) => {
   e.preventDefault();
   const r = $('#cv').getBoundingClientRect();
   const p = toWorld(r.left + r.width / 2, r.top + r.height / 2);
-  addImages(files, p.x, p.y);
+  // A paste lands near the middle of the view, beside any artboard there rather than behind it.
+  addImages(files, p.x, p.y, undefined, true);
 });
 
 // ---- artboard controls -----------------------------------------------------------------
