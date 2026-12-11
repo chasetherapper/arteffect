@@ -956,8 +956,8 @@ export const APP_HTML = /* html */ `<!doctype html>
   .swt .n i { font-style: normal; color: var(--muted); font-size: 12.5px; }
   .swt .m { color: var(--muted); font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .swk { flex: none; color: var(--muted); font-size: 12.5px; text-align: right; }
-  .swi .ti { flex: none; display: flex; width: 22px; justify-content: center; color: var(--faint); }
-  .swi .ti.ag { width: 20px; height: 20px; }
+  .swi .ti, .swi .ti.ag { flex: none; display: flex; width: 20px; height: 20px; border-radius: 4px; align-items: center; justify-content: center; color: var(--soft); box-shadow: inset 0 0 0 1px rgb(127 127 127 / 0.18); position: relative; }
+  .swi .ti svg { width: 13px; height: 13px; }
   .swe { padding: 28px 12px; text-align: center; color: var(--faint); font-size: 14px; }
   .swf { flex: none; display: flex; align-items: center; gap: 16px; height: 46px; padding: 0 16px; border-top: 0.5px solid var(--sep); color: var(--muted); font-size: 13px; }
   .swf .grow { flex: 1; }
@@ -6730,27 +6730,23 @@ function swPaint() {
   box.classList.toggle('right', sw.right);
   const count = (p) => { const n = p.terms.length + p.exhibits.length; return n + (n === 1 ? ' item' : ' items'); };
   const prow = (p, i) => {
-    const where = p.host ? (p.path ? swHome(p.path) + ' on ' + p.host : 'Not in a repo, on ' + p.host) : p.path ? swHome(p.path) : 'Not in a repo';
-    const sub = p.all ? 'Every shell and exhibit, by project' : [p.repo && p.repo.branch, where, p.last ? ago(p.last) + (ago(p.last) === 'now' ? '' : ' ago') : ''].filter(Boolean).join(' · ');
-    const shells = p.terms.length ? '<i>' + p.terms.length + (p.terms.length === 1 ? ' shell' : ' shells') + '</i>' : '';
     return '<button class="swp' + (i === sw.pi ? ' on' : '') + '" data-p="' + i + '" tabindex="-1">' + projectMark(p.name, p.all) +
-      '<span class="swt"><span class="n"><span>' + esc(p.name) + '</span>' + shells + '</span><span class="m">' + esc(sub) + '</span></span>' +
+      '<span class="swt"><span class="n"><span>' + esc(p.name) + '</span></span></span>' +
       '<span class="swk">' + (swCurrent(p.key) ? 'Shown' : esc(count(p))) + '</span></button>';
   };
   const irow = (x, i) => {
     const here = x.t ? state.alone === 't' + x.t.pane : state.alone === 'e' + x.a.id;
     let icon, name, sub;
     if (x.t) {
-      const st = termStatus(x.t);
       icon = termIcon(x.t); name = x.t.title || 'shell';
-      sub = [st ? st.text : x.t.agent && x.t.agent.name, swHome(x.t.cwd) + (x.t.host ? ' on ' + x.t.host : '')].filter(Boolean).join(' · ');
+      sub = '';
     } else {
       icon = '<span class="ti">' + (TYPE_ICON[x.a.type] || '') + '</span>'; name = x.a.name;
-      sub = [TYPE[x.a.type], x.a.updatedAt ? ago(x.a.updatedAt) + (ago(x.a.updatedAt) === 'now' ? '' : ' ago') : ''].filter(Boolean).join(' · ');
+      sub = '';
     }
-    if (cur && cur.all) sub = x.p.name + ' · ' + sub;
+    if (cur && cur.all) sub = [x.p.name, sub].filter(Boolean).join(' · ');
     return '<button class="swi' + (i === sw.ii ? ' on' : '') + '" data-i="' + i + '" tabindex="-1">' + icon +
-      '<span class="swt"><span class="n"><span>' + esc(name) + '</span>' + (x.t && x.t.host ? '<i>@' + esc(x.t.host) + '</i>' : '') + '</span><span class="m">' + esc(sub) + '</span></span>' +
+      '<span class="swt"><span class="n"><span>' + esc(name) + '</span>' + (x.t && x.t.host ? '<i>@' + esc(x.t.host) + '</i>' : '') + '</span>' + (sub ? '<span class="m">' + esc(sub) + '</span>' : '') + '</span>' +
       (here ? '<span class="swk">Current</span>' : '') + '</button>';
   };
   $('#swl').innerHTML = projects.length ? projects.map(prow).join('') : '<div class="swe">No project matches.</div>';
