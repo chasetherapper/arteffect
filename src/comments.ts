@@ -198,6 +198,8 @@ function writeThread(ws: Workspace, id: string, threadId: string, u: ThreadUpdat
       thread.status = u.status;
       if (u.status === 'addressed') thread.addressedIn = u.addressedIn ?? version;
       if (u.status === 'open') delete thread.addressedIn;
+      if (u.status === 'resolved') thread.resolved = { by: u.author, at };
+      else delete thread.resolved;
     }
     thread.updatedAt = at;
     return thread;
@@ -276,6 +278,7 @@ export async function decideThread(ws: Workspace, id: string, threadId: string, 
     x.messages.push({ id: newId(), author: d.author, body, at });
     x.decision = { outcome: d.outcome === 'approve' ? 'approved' : 'rejected', by: d.author, at, ...(version ? { version } : {}) };
     x.status = 'resolved';
+    x.resolved = { by: d.author, at };
     if (version) x.addressedIn = version;
     x.updatedAt = at;
     return x;

@@ -366,6 +366,18 @@ function placePins() {
     p.el.style.top = ((1 - v.y) / 2) * h + 'px';
     p.el.style.display = v.z > 1 ? 'none' : '';
   }
+  reportOn();
+}
+/** Where the open thread's pin is on screen, so the viewer can open the thread beside it. */
+let lastOn = '';
+function reportOn() {
+  const p = pins.find((x) => x.on && x.el && x.el.style.display !== 'none');
+  const r = p && p.el.getBoundingClientRect();
+  const at = r ? { x: r.left / innerWidth, y: r.bottom / innerHeight } : null;
+  const key = JSON.stringify(at);
+  if (key === lastOn) return;
+  lastOn = key;
+  post({ type: 'pinat', at });
 }
 controls.addEventListener('change', placePins);
 
@@ -373,7 +385,7 @@ window.addEventListener('message', (e) => {
   const m = e.data;
   if (!m || m.arteffect !== 1) return;
   if (m.type === 'mode') setCommenting(m.comment);
-  if (m.type === 'pins' && Array.isArray(m.pins)) { pins = m.pins.filter((p) => Array.isArray(p.point) && p.point.length === 3); paintPins(); placePins(); }
+  if (m.type === 'pins' && Array.isArray(m.pins)) { pins = m.pins.filter((p) => Array.isArray(p.point) && p.point.length === 3); paintPins(); placePins(); reportOn(); }
 });
 window.addEventListener('keydown', (e) => {
   if (e.key === 'Backspace') e.preventDefault();

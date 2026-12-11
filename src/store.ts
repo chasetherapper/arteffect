@@ -198,6 +198,8 @@ export interface CommentThread {
   messages: CommentMessage[];
   /** Version that addressed it, when an agent marks it addressed. */
   addressedIn?: string;
+  /** Who resolved it and when, while it stays resolved. */
+  resolved?: { by: CommentMessage['author']; at: string };
   createdAt: string;
   updatedAt: string;
 }
