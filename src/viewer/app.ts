@@ -6839,6 +6839,8 @@ function barOverflow() {
   const more = $('#wbMore');
   more.hidden = true;
   tabs.classList.remove('clip');
+  // Measure every tab afresh: the bar may have grown since some went under "more".
+  for (const el of tabs.children) el.style.display = '';
   const lim = () => tabs.getBoundingClientRect().right + 1;
   const hidden = () => [...tabs.children].filter((el) => el.getBoundingClientRect().right > lim());
   if (!hidden().length) { bar.hidden = []; return; }
