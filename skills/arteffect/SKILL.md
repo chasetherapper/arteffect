@@ -175,6 +175,21 @@ the Interact button. Don't set `"interactive"` by default: set `true` only when 
 handled from script with nothing button-like on screen (a canvas game), or `false` when a
 board's links are incidental.
 
+## Sticky notes on Boards
+
+People and agents leave sticky notes on a Board's canvas. They are in `canvas.json` on the
+page (`"notes": [{id, text, color, on, x, y, width, by, at}]`); `on` sticks a note to an
+artboard, and then `x`/`y` are from that board's top left. Read the notes before you change a
+board: they are context about it. Notes are not requests, and nobody is woken by one; answer
+comments, not notes. To leave one, or change or remove your own:
+
+```sh
+arteffect board notes <id>
+arteffect board note <id> "I kept the promo field collapsed." --board checkout --color sky
+arteffect board note <id> --edit <note> "New text"
+arteffect board note <id> <note> --remove
+```
+
 ## Limits
 
 | What | Limit |
@@ -206,3 +221,4 @@ board's links are incidental.
 | Reply | `arteffect feedback reply <id> <thread> "..." --status addressed --agent <you>` |
 | Comment | `arteffect comment add <id> "..." --type question\|fix\|proposal` |
 | New artboards | `arteffect board plan <id> --thread <t> --near <b> --count n`, then `board ready` per frame |
+| Sticky notes | `arteffect board notes <id>`, `arteffect board note <id> "..." [--board b]` |

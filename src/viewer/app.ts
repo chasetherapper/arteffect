@@ -23,7 +23,7 @@ export const APP_HTML = /* html */ `<!doctype html>
     --tab-hover: rgb(255 255 255 / 55%); --row-hover: rgb(0 0 0 / 4.5%); --press: rgb(0 0 0 / 6%); --sep: rgb(0 0 0 / 10%); --hair: rgb(0 0 0 / 8%);
     --lift: 0 0 0 0.5px rgb(0 0 0 / 10%), 0 1px 1px rgb(0 0 0 / 4%), 0 2px 6px -1px rgb(0 0 0 / 8%);
     --drag: 0 0 0 0.5px rgb(0 0 0 / 10%), 0 8px 20px -6px rgb(0 0 0 / 25%);
-    --tip: #1f1f1e; --tip-fg: #ffffff;
+    --tip: #1f1f1e; --tip-fg: #ffffff; --note-mix: 100%;
     /* floating toolbars */
     --isle-bg: #ffffff; --isle: 0 0 0 0.5px rgb(0 0 0 / 8%), 0 1px 2px rgb(0 0 0 / 4%), 0 6px 20px rgb(0 0 0 / 6%);
     --tint: rgb(0 0 0 / 4.5%); --tint2: rgb(0 0 0 / 8.5%); --track: rgb(0 0 0 / 5%); --hair2: rgb(0 0 0 / 9%);
@@ -42,7 +42,7 @@ export const APP_HTML = /* html */ `<!doctype html>
       --tab-hover: rgb(255 255 255 / 5%); --row-hover: rgb(255 255 255 / 5%); --press: rgb(255 255 255 / 9%); --sep: rgb(255 255 255 / 9%); --hair: rgb(255 255 255 / 7%);
       --lift: 0 0 0 0.5px rgb(255 255 255 / 10%), 0 1px 2px rgb(0 0 0 / 50%), 0 4px 10px -4px rgb(0 0 0 / 60%);
       --drag: 0 0 0 0.5px rgb(255 255 255 / 12%), 0 10px 24px -6px rgb(0 0 0 / 70%);
-      --tip: #ececea; --tip-fg: #141413;
+      --tip: #ececea; --tip-fg: #141413; --note-mix: 86%;
       --isle-bg: #232322; --isle: 0 0 0 0.5px rgb(255 255 255 / 9%), 0 8px 24px rgb(0 0 0 / 50%);
       --tint: rgb(255 255 255 / 6%); --tint2: rgb(255 255 255 / 11%); --track: rgb(255 255 255 / 6%); --hair2: rgb(255 255 255 / 9%);
       --thumb: #3b3b39; --thumb-ring: 0 0 0 0.5px rgb(255 255 255 / 10%), 0 1px 2px rgb(0 0 0 / 50%);
@@ -60,7 +60,7 @@ export const APP_HTML = /* html */ `<!doctype html>
       --tab-hover: rgb(255 255 255 / 5%); --row-hover: rgb(255 255 255 / 5%); --press: rgb(255 255 255 / 9%); --sep: rgb(255 255 255 / 9%); --hair: rgb(255 255 255 / 7%);
       --lift: 0 0 0 0.5px rgb(255 255 255 / 10%), 0 1px 2px rgb(0 0 0 / 50%), 0 4px 10px -4px rgb(0 0 0 / 60%);
       --drag: 0 0 0 0.5px rgb(255 255 255 / 12%), 0 10px 24px -6px rgb(0 0 0 / 70%);
-      --tip: #ececea; --tip-fg: #141413;
+      --tip: #ececea; --tip-fg: #141413; --note-mix: 86%;
       --isle-bg: #232322; --isle: 0 0 0 0.5px rgb(255 255 255 / 9%), 0 8px 24px rgb(0 0 0 / 50%);
       --tint: rgb(255 255 255 / 6%); --tint2: rgb(255 255 255 / 11%); --track: rgb(255 255 255 / 6%); --hair2: rgb(255 255 255 / 9%);
       --thumb: #3b3b39; --thumb-ring: 0 0 0 0.5px rgb(255 255 255 / 10%), 0 1px 2px rgb(0 0 0 / 50%);
@@ -647,6 +647,54 @@ export const APP_HTML = /* html */ `<!doctype html>
   .ab.live .ab-body { outline: calc(2px * var(--inv, 1)) dashed var(--accent); }
   .ab iframe { border: 0; width: 100%; height: 100%; display: block; }
   .ab-hit { position: absolute; inset: 0; }
+  /* Sticky notes: over the boards, under pins and board controls. Text scales with the canvas; their island stays screen size. */
+  .nlayer { position: absolute; left: 0; top: 0; z-index: 1; }
+  .nlayer.hide { display: none; }
+  .snote { --nbg: #fbe7a1; --nink: #3b3214; position: absolute; box-sizing: border-box; min-height: 150px; padding: 14px 16px 34px; border-radius: 6px; background: color-mix(in srgb, var(--nbg) var(--note-mix, 100%), #000); color: var(--nink); box-shadow: 0 0 0 0.5px rgb(0 0 0 / 6%), 0 1px 1px rgb(0 0 0 / 5%), 0 8px 18px -8px rgb(0 0 0 / 24%); font: 450 15px/1.42 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; letter-spacing: -0.003em; cursor: default; transition: box-shadow 180ms var(--fade), transform 220ms var(--move), opacity 180ms var(--fade); }
+  .snote[data-c="peach"] { --nbg: #f9d4bd; --nink: #43261a; }
+  .snote[data-c="rose"] { --nbg: #f6cfdb; --nink: #42202b; }
+  .snote[data-c="sage"] { --nbg: #d2e7cf; --nink: #1f3320; }
+  .snote[data-c="sky"] { --nbg: #cfe0f5; --nink: #1b2c42; }
+  .snote[data-c="lilac"] { --nbg: #e0d7f5; --nink: #2b2244; }
+  .snote .sn-tx { outline: none; white-space: pre-wrap; overflow-wrap: anywhere; min-height: 1.42em; }
+  .snote.sn-editing { cursor: text; }
+  .snote.sn-editing .sn-tx { -webkit-user-select: text; user-select: text; }
+  .snote.sn-editing .sn-tx:empty::before { content: "Write a note"; color: color-mix(in srgb, var(--nink) 42%, transparent); }
+  .snote .sn-by { position: absolute; left: 16px; right: 12px; bottom: 10px; display: flex; align-items: center; gap: 6px; font-size: 11.5px; font-weight: 500; color: color-mix(in srgb, var(--nink) 58%, transparent); white-space: nowrap; overflow: hidden; }
+  .snote .sn-by span:last-child { overflow: hidden; text-overflow: ellipsis; }
+  .snote .sn-by .av { width: 15px; height: 15px; font-size: 8.5px; box-shadow: none; }
+  .snote .sn-by .av.av-person { background: color-mix(in srgb, var(--nink) 14%, transparent); color: var(--nink); }
+  .snote .sn-by .av.av-agent { background: transparent; border-radius: 4px; }
+  .snote .sn-by .av img, .snote .sn-by .av svg { width: 13px; height: 13px; }
+  .snote.sn-sel { box-shadow: 0 0 0 calc(1.5px * var(--inv, 1)) var(--accent), 0 0 0 calc(4px * var(--inv, 1)) color-mix(in srgb, var(--accent) 18%, transparent), 0 8px 18px -8px rgb(0 0 0 / 24%); }
+  .snote.sn-lift { transform: rotate(-1.2deg) scale(1.02); box-shadow: 0 0 0 0.5px rgb(0 0 0 / 6%), 0 22px 40px -14px rgb(0 0 0 / 38%); transition-duration: 160ms; }
+  .snote.sn-enter { animation: sn-in 260ms var(--spring); }
+  @keyframes sn-in { from { transform: scale(.86); opacity: 0; } to { transform: none; opacity: 1; } }
+  .snote .sn-rs { position: absolute; right: calc(-5px * var(--inv, 1)); bottom: calc(-5px * var(--inv, 1)); width: calc(10px * var(--inv, 1)); height: calc(10px * var(--inv, 1)); border-radius: 50%; background: #fff; box-shadow: 0 0 0 calc(1.5px * var(--inv, 1)) var(--accent); cursor: nwse-resize; display: none; }
+  .snote.sn-sel:not(.editing) .sn-rs { display: block; }
+  .cv.tool-play .snote { opacity: .35; pointer-events: none; }
+  .cv.tool-comment .snote { pointer-events: none; }
+  .cv.tool-note { cursor: crosshair; }
+  .cv.tool-note .ab-label { cursor: crosshair; }
+  .cv.dragging .snote { pointer-events: none; }
+  .cv.focusing .nlayer { visibility: hidden; }
+  .ab.ndrop .ab-body { box-shadow: 0 0 0 calc(2px * var(--inv, 1)) var(--accent), 0 1px 3px rgb(0 0 0 / 8%); }
+  .ab-nc { display: inline-flex; align-items: center; gap: 0.3em; margin-left: 0.55em; color: var(--faint); font-weight: 400; font-variant-numeric: tabular-nums; }
+  .ab-nc i { width: 0.7em; height: 0.7em; border-radius: 0.18em; background: #f1d77a; }
+  /* The selected note's island: colors, where it lives, ask, delete. */
+  .snbar { position: absolute; left: 50%; bottom: 100%; margin-bottom: calc(10px * var(--inv, 1)); transform: translateX(-50%) scale(var(--inv, 1)); transform-origin: 50% 100%; display: flex; align-items: center; gap: 2px; height: 36px; padding: 0 4px; border-radius: 12px; background: var(--isle-bg); box-shadow: var(--isle); white-space: nowrap; color: var(--soft); font: 500 13px/1 ui-sans-serif, system-ui, -apple-system, sans-serif; letter-spacing: normal; z-index: 2; cursor: default; }
+  .snbar .sndot { width: 26px; height: 26px; padding: 0; border: 0; border-radius: 8px; background: transparent; display: inline-flex; align-items: center; justify-content: center; cursor: default; position: relative; }
+  .snbar .sndot i { width: 16px; height: 16px; border-radius: 50%; box-shadow: inset 0 0 0 0.5px rgb(0 0 0 / 14%); transition: transform 160ms var(--spring); }
+  .snbar .sndot:hover i { transform: scale(1.12); }
+  .snbar .sndot[aria-pressed="true"] i { box-shadow: inset 0 0 0 0.5px rgb(0 0 0 / 14%), 0 0 0 2px var(--isle-bg), 0 0 0 3.5px var(--fg); }
+  .snbar .sep { flex: none; width: 1px; height: 16px; margin: 0 4px; background: var(--hair2); }
+  .snbar .ib { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 8px; background: transparent; color: var(--soft); cursor: default; transition: background-color 180ms var(--fade), color 180ms var(--fade); }
+  .snbar .ib:hover { background: var(--tint); color: var(--fg); transition-duration: 70ms; }
+  .snbar .sndel:hover { color: var(--del-fg); }
+  .snbar .snon { position: relative; display: inline-flex; align-items: center; gap: 5px; padding: 0 6px 0 4px; color: var(--muted); font-size: 12px; font-weight: 400; }
+  .snbar .snon b { color: var(--fg); font-weight: 600; }
+  /* A note being dragged, or an old version: no island. */
+  .snote.sn-lift .snbar { display: none; }
   /* Pins are UI, not board content: they sit outside .ab-body so its overflow clip can't cut them, and above every board. */
   .pins { position: absolute; inset: 0; z-index: 3; pointer-events: none; }
   .pins .pin { pointer-events: auto; }
@@ -1379,6 +1427,7 @@ const J = {
   present: sv('<path d="M8.5 6.5v11l9-5.5z" fill="currentColor" stroke="none"/>', 15),
   commentSm: sv('<path d="M5 5.5h14a1 1 0 0 1 1 1V15a1 1 0 0 1-1 1H10l-4.5 3.5V16H5a1 1 0 0 1-1-1V6.5a1 1 0 0 1 1-1z"/>', 15),
   pencil: sv('<path d="M5 19l1-4L16 5l3 3L9 18z"/><path d="M14 7l3 3"/>', 18),
+  note: sv('<path d="M5.5 4.5h13a1 1 0 0 1 1 1V14l-5.5 5.5h-8.5a1 1 0 0 1-1-1v-13a1 1 0 0 1 1-1z"/><path d="M19.5 14h-4.5a1 1 0 0 0-1 1v4.5"/>', 18),
   hand: sv('<path d="M8.5 12.5V6a1.5 1.5 0 0 1 3 0v5"/><path d="M11.5 10.5V4.8a1.5 1.5 0 0 1 3 0v5.7"/><path d="M14.5 10.5V6.3a1.5 1.5 0 0 1 3 0v7.2a6.5 6.5 0 0 1-6.5 6.5h-.6a5 5 0 0 1-4.2-2.3l-2.4-3.8a1.4 1.4 0 0 1 2.2-1.7l2 2"/>', 18),
   click: sv('<path d="M9.5 9.5l10 3.8-4.4 1.5-1.5 4.4z"/><path d="M5.6 3.6l.7 2.5M3.6 5.6l2.5.7M10.6 4l-1.1 2.2M4 10.6l2.2-1.1"/>', 18),
   orbit: sv('<circle cx="12" cy="12" r="2.5"/><path d="M3.5 12c0-2.5 3.8-4.5 8.5-4.5s8.5 2 8.5 4.5-3.8 4.5-8.5 4.5"/><path d="M15 14.5l-3 2 3 2"/>', 18),
@@ -4036,7 +4085,7 @@ function talkHtml() {
 function viewHtml() {
   if (state.tab === 'history' || state.edit) return '';
   const t = state.detail.manifest.type, v = state.view;
-  if (t === 'canvas') return ibtn(J.minus, 'Zoom out', '−', 'data-zc="out"', 'tip-up') +
+  if (t === 'canvas') return '<button class="ib tip-up" data-nhide style="display:none" aria-label="Hide notes" data-tip="Hide notes">' + NJ.eye + '</button><span class="sep" aria-hidden="true" style="display:none"></span>' + ibtn(J.minus, 'Zoom out', '−', 'data-zc="out"', 'tip-up') +
     '<div class="menuwrap"><button class="ib zr tip-up" data-menu="zoom" aria-haspopup="menu" aria-expanded="false" aria-label="Zoom" data-tip="Zoom"><span id="zoom"></span></button><div id="zoommenu"></div></div>' +
     ibtn(J.plus, 'Zoom in', '+', 'data-zc="in"', 'tip-up') + ibtn(J.fit, 'Fit', '⇧1', 'data-zc="fit"', 'tip-up tip-end');
   if (t === 'html' || (t === 'react' && v.md !== 'source')) return ibtn(J.reload, 'Reload', '', 'data-reload', 'tip-up tip-end');
@@ -4050,7 +4099,7 @@ function viewHtml() {
 // 4, bottom center: the dock. The pointer modes this type has, in a fixed order.
 function modes() {
   const t = state.detail.manifest.type;
-  if (t === 'canvas') return [['select', J.pointer, 'Select and move', 'V'], ['play', J.click, 'Interact: click through like a prototype', 'P'], ['comment', J.comment, 'Comment', 'C']];
+  if (t === 'canvas') return [['select', J.pointer, 'Select and move', 'V'], ['play', J.click, 'Interact: click through like a prototype', 'P'], ['note', J.note, 'Sticky note', 'N'], ['comment', J.comment, 'Comment', 'C']];
   const model = t === 'cad' && !codeShown();
   const p = isPicture() ? [J.hand, 'Pan'] : model ? [J.orbit, 'Orbit'] : [J.pointer, 'Pointer'];
   const out = [['pointer', p[0], p[1], 'V'], ['comment', J.comment, model ? 'Comment on a face or edge' : codeShown() ? 'Comment on a line' : 'Comment', 'C']];
@@ -4268,6 +4317,8 @@ function wireBar() {
   if (!bar) return;
   bar.querySelectorAll('[data-mode]').forEach((b) => (b.onclick = () => setMode(b.dataset.mode)));
   bar.querySelectorAll('[data-zc]').forEach((b) => (b.onclick = () => zoomCmd(b.dataset.zc)));
+  bar.querySelectorAll('[data-nhide]').forEach((b) => (b.onclick = () => { cv.nhide = !cv.nhide; if (cv.nhide) { commitNote(); cv.nsel = null; } paintNotes(); }));
+  if (isCanvas() && state.detail.canvas) paintNoteEye(cv.nl && cv.nl.ex === state.current ? cv.nl.local.length : (currentPage().notes || []).length);
   bar.querySelectorAll('[data-menu]').forEach((b) => (b.onclick = () => { cv.menu = cv.menu === b.dataset.menu ? null : b.dataset.menu; paintMenus(); }));
   bar.querySelectorAll('[data-tool]').forEach((b) => (b.onclick = () => setTool(b.dataset.tool)));
   bar.querySelectorAll('[data-opt]').forEach((b) => (b.onclick = () => setView(b.dataset.opt, b.dataset.val)));
@@ -4940,7 +4991,7 @@ function canvasHtml() {
 
 function mountCanvas() {
   const el = $('#cv');
-  if (cv.id !== state.current) { cv.id = state.current; cv.page = (prefs.lastPage || {})[state.current] || null; cv.fitted = {}; cv.sel = null; cv.live = null; cv.pop = null; cv.plans = {}; cv.ctl = {}; cv.inter = {}; cv.ctlMenu = null; cv.focus = null; }
+  if (cv.id !== state.current) { cv.id = state.current; cv.page = (prefs.lastPage || {})[state.current] || null; cv.fitted = {}; cv.sel = null; cv.live = null; cv.pop = null; cv.plans = {}; cv.ctl = {}; cv.inter = {}; cv.ctlMenu = null; cv.focus = null; cv.nsel = null; cv.nedit = null; cv.nhide = false; }
   cv.page = pickPage(state.detail.canvas.pages, cv.page);
   cv.menu = null;
   el.addEventListener('wheel', onWheel, { passive: false });
@@ -5098,11 +5149,367 @@ function paintCanvas() {
     paintTools(node, b);
   }
   world.querySelectorAll('.ab').forEach((n) => { if (!keep.has(n.dataset.board)) n.remove(); });
+  paintNotes();
   paintPins();
   paintPlans();
   paintFocus();
   paintDock();
   applyTransform();
+}
+
+// ---- sticky notes ------------------------------------------------------------------------
+// Notes live in canvas.json on the page (pages[].notes). The viewer keeps a working copy of the
+// page's notes, changes it in place, and saves the difference as one batch a moment after the
+// last change, so typing and dragging make one version, not dozens. A note stuck to a board
+// ("on") keeps x/y from that board's top left and moves with it. Notes never wake an agent.
+const NOTE_COLORS = [['butter', '#fbe7a1', 'Butter'], ['peach', '#f9d4bd', 'Peach'], ['rose', '#f6cfdb', 'Rose'], ['sage', '#d2e7cf', 'Sage'], ['sky', '#cfe0f5', 'Sky'], ['lilac', '#e0d7f5', 'Lilac']];
+const NOTE_W = 200;
+const NJ = {
+  trash: sv('<path d="M5 7h14M10 7V5.5h4V7M7 7l.8 11.2a1 1 0 0 0 1 .8h6.4a1 1 0 0 0 1-.8L17 7"/>', 15),
+  ask: sv('<path d="M5 5.5h14a1 1 0 0 1 1 1V15a1 1 0 0 1-1 1H10l-4.5 3.5V16H5a1 1 0 0 1-1-1V6.5a1 1 0 0 1 1-1z"/>', 15),
+  attach: sv('<path d="M14.5 6.5l-6 6a2.1 2.1 0 0 0 3 3l6.5-6.5a3.5 3.5 0 0 0-5-5L6.5 10.5a5 5 0 0 0 7 7l5-5"/>', 12),
+  eye: sv('<path d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6z"/><circle cx="12" cy="12" r="2.5"/>'),
+  eyeOff: sv('<path d="M2.5 12s3.5-6 9.5-6c1.6 0 3 .4 4.2 1M21.5 12s-3.5 6-9.5 6c-1.6 0-3-.4-4.2-1M4 20L20 4"/>'),
+};
+const clone = (x) => JSON.parse(JSON.stringify(x));
+/** The page's notes as the viewer shows them: the working copy, synced from the server when nothing is pending. */
+function pageNotes() {
+  if (!state.detail || !state.detail.canvas) return [];
+  const page = currentPage();
+  const server = page.notes || [];
+  const nl = cv.nl;
+  if (!nl || nl.ex !== state.current || nl.page !== page.id) {
+    if (nl && nl.dirty) flushNotes();
+    cv.nl = { ex: state.current, page: page.id, base: clone(server), local: clone(server), dirty: false, flight: false, undo: [] };
+    cv.nsel = null; cv.nedit = null;
+  } else if (!nl.dirty && !nl.flight && !cv.nedit && !(cv.act && cv.act.kind === 'note') && JSON.stringify(server) !== JSON.stringify(nl.base)) {
+    nl.base = clone(server); nl.local = clone(server);
+    if (cv.nsel && !nl.local.some((n) => n.id === cv.nsel)) cv.nsel = null;
+  }
+  return cv.nl.local;
+}
+function noteById(id) { return pageNotes().find((n) => n.id === id) || null; }
+function noteBoard(n) { return n.on ? currentPage().artboards.find((b) => b.id === n.on) || null : null; }
+/** Where a note is on the canvas, in canvas units. */
+function noteAbs(n) { const b = noteBoard(n); return b ? { x: b.x + n.x, y: b.y + n.y } : { x: n.x, y: n.y }; }
+function boardUnder(x, y) { return currentPage().artboards.find((b) => x >= b.x && x <= b.x + b.width && y >= b.y && y <= b.y + b.height) || null; }
+/** Sticks a note to the board under its middle, or frees it, keeping it where it is. */
+function restick(n) {
+  const a = noteAbs(n), w = n.width || NOTE_W;
+  const b = boardUnder(a.x + w / 2, a.y + 60);
+  if (b) { n.on = b.id; n.x = Math.round(a.x - b.x); n.y = Math.round(a.y - b.y); }
+  else { delete n.on; n.x = Math.round(a.x); n.y = Math.round(a.y); }
+}
+function noteSnapshot() { const nl = cv.nl; if (!nl) return; nl.undo.push(clone(nl.local)); if (nl.undo.length > 50) nl.undo.shift(); }
+function notesChanged() {
+  const nl = cv.nl;
+  if (!nl) return;
+  nl.dirty = true;
+  clearTimeout(cv.ntimer);
+  cv.ntimer = setTimeout(flushNotes, 900);
+  paintNotes();
+}
+/** The changes between what the server has and the working copy, as note ops. */
+function noteOps(base, local) {
+  const ops = [];
+  const keys = ['text', 'color', 'x', 'y', 'width'];
+  for (const n of local) {
+    const b = base.find((x) => x.id === n.id);
+    if (!n.text || !n.text.trim()) { if (b) ops.push({ op: 'remove', id: n.id }); continue; }
+    const op = { op: 'put', id: n.id };
+    let any = !b;
+    for (const k of keys) if (n[k] !== undefined && (!b || b[k] !== n[k])) { op[k] = n[k]; any = true; }
+    if (!b || (b.on || null) !== (n.on || null)) { op.on = n.on || null; any = true; if (b) { op.x = n.x; op.y = n.y; } }
+    if (!b) { op.x = n.x; op.y = n.y; }
+    if (any) ops.push(op);
+  }
+  for (const b of base) if (!local.some((n) => n.id === b.id)) ops.push({ op: 'remove', id: b.id });
+  return ops;
+}
+async function flushNotes() {
+  clearTimeout(cv.ntimer);
+  const nl = cv.nl;
+  if (!nl || !nl.dirty || nl.flight) return;
+  // A note being typed saves when it's done.
+  if (cv.nedit && nl.ex === state.current) { cv.ntimer = setTimeout(flushNotes, 900); return; }
+  const ops = noteOps(nl.base, nl.local);
+  nl.dirty = false;
+  if (!ops.length) return;
+  nl.flight = true;
+  const sent = clone(nl.local);
+  try {
+    await post('/api/exhibits/' + encodeURIComponent(nl.ex) + '/notes', { page: nl.page, ops });
+    nl.base = sent.filter((n) => n.text && n.text.trim());
+  } catch (err) {
+    toast('Could not save notes: ' + err.message);
+    // Go back to what the server has.
+    nl.base = []; nl.local = []; nl.dirty = false; cv.nl = null;
+  } finally {
+    nl.flight = false;
+  }
+  if (nl.dirty) cv.ntimer = setTimeout(flushNotes, 400);
+  else refresh([]);
+}
+function newNoteId() { return 'n-' + Math.random().toString(16).slice(2, 8); }
+function addNoteAt(wx, wy) {
+  if (readOnly()) return toast('Old versions are read only');
+  // Back to Select first: a tool change ends typing in a note.
+  if (cv.tool === 'note') setTool('select');
+  pageNotes();
+  noteSnapshot();
+  const n = { id: newNoteId(), text: '', color: cv.ncolor || 'butter', x: Math.round(wx - 20), y: Math.round(wy - 20), width: NOTE_W, by: { kind: 'person', name: 'You' }, at: new Date().toISOString(), fresh: true };
+  restick(n);
+  cv.nl.local.push(n);
+  cv.nsel = n.id; cv.nedit = n.id; cv.ndraft = '';
+  cv.nenter = n.id;
+  paintNotes();
+}
+function deleteNote(id) {
+  const nl = cv.nl;
+  if (!nl || readOnly()) return;
+  noteSnapshot();
+  nl.local = nl.local.filter((n) => n.id !== id);
+  if (cv.nsel === id) cv.nsel = null;
+  if (cv.nedit === id) cv.nedit = null;
+  notesChanged();
+  toast('Note deleted', { label: 'Undo', run: undoNotes });
+}
+function undoNotes() {
+  const nl = cv.nl;
+  if (!nl || !nl.undo.length) return false;
+  nl.local = nl.undo.pop();
+  cv.nedit = null;
+  if (cv.nsel && !nl.local.some((n) => n.id === cv.nsel)) cv.nsel = null;
+  notesChanged();
+  return true;
+}
+/** Ends typing in a note: keeps the text, or drops a note left empty. */
+function commitNote() {
+  const id = cv.nedit;
+  if (!id) return;
+  cv.nedit = null;
+  const n = noteById(id);
+  const el = $('#nlayer [data-note="' + CSS.escape(id) + '"] .sn-tx');
+  const text = (el ? el.innerText : cv.ndraft || '').replace(/[ ]+$/gm, '').trim();
+  cv.ndraft = null;
+  if (!n) return paintNotes();
+  if (!text) { cv.nl.local = cv.nl.local.filter((x) => x.id !== id); if (cv.nsel === id) cv.nsel = null; if (n.fresh) { cv.nl.undo.pop(); return paintNotes(); } return notesChanged(); }
+  if (text !== n.text) { if (!n.fresh) noteSnapshot(); n.text = text; n.at = new Date().toISOString(); delete n.fresh; notesChanged(); }
+  else paintNotes();
+}
+function editNote(id) {
+  if (readOnly()) return;
+  const n = noteById(id);
+  if (!n) return;
+  cv.nsel = id; cv.nedit = id; cv.ndraft = n.text;
+  paintNotes();
+}
+function noteBarHtml(n) {
+  const b = noteBoard(n);
+  return '<div class="snbar cv-ui" role="toolbar" aria-label="Note">' +
+    NOTE_COLORS.map((c) => '<button class="sndot tip-up" data-ncolor="' + c[0] + '" aria-pressed="' + ((n.color || 'butter') === c[0]) + '" aria-label="' + c[2] + '" data-tip="' + c[2] + '"><i style="background:' + c[1] + '"></i></button>').join('') +
+    '<span class="sep" aria-hidden="true"></span>' +
+    (b ? '<span class="snon tip-up" data-tip="Moves with the board. Drag it off to free it.">' + NJ.attach + 'On <b>' + esc(b.name) + '</b></span><span class="sep" aria-hidden="true"></span>' : '') +
+    '<button class="ib tip-up" data-nask aria-label="Ask an agent about this note" data-tip="Ask an agent about this note">' + NJ.ask + '</button>' +
+    '<button class="ib tip-up sndel" data-ndel aria-label="Delete" data-tip="Delete   ⌫">' + NJ.trash + '</button></div>';
+}
+/** Draws the page's notes over the boards, keyed by id, leaving a note being typed alone. */
+function paintNotes() {
+  const world = $('#world');
+  if (!world || !state.detail || !state.detail.canvas) return;
+  const notes = pageNotes();
+  let layer = $('#nlayer');
+  if (!layer) {
+    layer = document.createElement('div');
+    layer.id = 'nlayer';
+    layer.className = 'nlayer';
+    world.appendChild(layer);
+    layer.addEventListener('input', (e) => { const t = e.target.closest('.sn-tx'); if (t) cv.ndraft = t.innerText; });
+    layer.addEventListener('keydown', noteKey);
+    layer.addEventListener('click', noteBarClick);
+  }
+  layer.classList.toggle('hide', !!cv.nhide);
+  const seen = new Set();
+  for (const n of notes) {
+    seen.add(n.id);
+    let el = layer.querySelector('[data-note="' + CSS.escape(n.id) + '"]');
+    const editing = cv.nedit === n.id;
+    if (!el) {
+      el = document.createElement('div');
+      el.className = 'snote';
+      el.dataset.note = n.id;
+      el.innerHTML = '<div class="sn-tx"></div><div class="sn-by"></div><span class="sn-rs" data-nrs></span>';
+      layer.appendChild(el);
+      if (cv.nenter === n.id) { el.classList.add('sn-enter'); cv.nenter = null; }
+    }
+    const a = noteAbs(n);
+    if (!(cv.act && cv.act.kind === 'note' && cv.act.id === n.id && cv.act.moved)) { el.style.left = a.x + 'px'; el.style.top = a.y + 'px'; }
+    el.style.width = (n.width || NOTE_W) + 'px';
+    el.dataset.c = n.color || 'butter';
+    el.classList.toggle('sn-sel', cv.nsel === n.id);
+    el.classList.toggle('sn-editing', editing);
+    const tx = el.querySelector('.sn-tx');
+    if (editing) {
+      if (tx.getAttribute('contenteditable') == null) {
+        tx.setAttribute('contenteditable', 'plaintext-only');
+        if (tx.contentEditable !== 'plaintext-only') tx.setAttribute('contenteditable', 'true');
+        tx.textContent = cv.ndraft != null ? cv.ndraft : n.text;
+      }
+      if (document.activeElement !== tx) {
+        const go = () => { if (!tx.isConnected || cv.nedit !== n.id) return; tx.focus({ preventScroll: true }); const r = document.createRange(); r.selectNodeContents(tx); r.collapse(false); const s = getSelection(); s.removeAllRanges(); s.addRange(r); };
+        go(); setTimeout(go, 0);
+      }
+    } else {
+      if (tx.getAttribute('contenteditable') != null) tx.removeAttribute('contenteditable');
+      if (tx.textContent !== n.text) tx.textContent = n.text;
+    }
+    const au = n.by || { kind: 'person', name: '?' };
+    const who = n.fresh || !n.by ? 'You' : authorName(au);
+    const by = avatarHtml(n.fresh ? { kind: 'person', name: 'You' } : au) + '<span>' + esc(who) + (n.at ? ' · ' + ago(n.at) : '') + '</span>';
+    const byEl = el.querySelector('.sn-by');
+    if (byEl.dataset.h !== by) { byEl.dataset.h = by; byEl.innerHTML = by; }
+    // The note's island: above the selected note, at screen size.
+    const bar = el.querySelector('.snbar');
+    const wantBar = cv.nsel === n.id && !(cv.act && cv.act.kind === 'note' && cv.act.moved) && !readOnly();
+    const html = wantBar ? noteBarHtml(n) : '';
+    if (!wantBar && bar) bar.remove();
+    else if (wantBar && (!bar || bar.dataset.h !== html)) { if (bar) bar.remove(); el.insertAdjacentHTML('afterbegin', html); el.querySelector('.snbar').dataset.h = html; }
+  }
+  layer.querySelectorAll('.snote').forEach((el) => { if (!seen.has(el.dataset.note)) el.remove(); });
+  // How many notes each board has, by its name.
+  world.querySelectorAll('.ab').forEach((node) => {
+    const c = notes.filter((n) => n.on === node.dataset.board).length;
+    const lab = node.querySelector('.ab-label');
+    let nc = lab && lab.querySelector('.ab-nc');
+    if (c && lab && !nc) { nc = document.createElement('span'); nc.className = 'ab-nc'; lab.appendChild(nc); }
+    if (nc) { if (c) { nc.innerHTML = '<i></i>' + c; nc.title = c + (c === 1 ? ' note' : ' notes') + ' on this board'; } else nc.remove(); }
+  });
+  paintNoteEye(notes.length);
+}
+/** The eye in the zoom island: shown when the page has notes (or they're hidden), and saying what a press does. */
+function paintNoteEye(count) {
+  const eye = $('#isles [data-nhide]');
+  if (!eye) return;
+  const show = count > 0 || !!cv.nhide;
+  const lbl = cv.nhide ? 'Show notes' : 'Hide notes';
+  eye.style.display = show ? '' : 'none';
+  eye.innerHTML = cv.nhide ? NJ.eyeOff : NJ.eye;
+  eye.dataset.tip = lbl;
+  eye.setAttribute('aria-label', lbl);
+  eye.setAttribute('aria-pressed', String(!!cv.nhide));
+  const sep = eye.nextElementSibling;
+  if (sep && sep.classList.contains('sep')) sep.style.display = show ? '' : 'none';
+}
+/** Moves the notes stuck to a board along with it while the board is dragged. */
+function positionNotes(boardId) {
+  const layer = $('#nlayer');
+  if (!layer || !cv.nl) return;
+  for (const n of cv.nl.local) {
+    if (n.on !== boardId) continue;
+    const el = layer.querySelector('[data-note="' + CSS.escape(n.id) + '"]');
+    if (el) { const a = noteAbs(n); el.style.left = a.x + 'px'; el.style.top = a.y + 'px'; }
+  }
+}
+function noteKey(e) {
+  if (!e.target.closest('.sn-tx')) return;
+  if (e.key === 'Escape' || (e.key === 'Enter' && (e.metaKey || e.ctrlKey))) {
+    e.preventDefault(); e.stopPropagation();
+    commitNote();
+    $('#cv').focus({ preventScroll: true });
+    return;
+  }
+  // Typing belongs to the note, not to the canvas's tool keys.
+  if (!(e.metaKey || e.ctrlKey) || e.key.toLowerCase() === 'z' || e.key.toLowerCase() === 'a') e.stopPropagation();
+}
+function noteBarClick(e) {
+  const note = e.target.closest('.snote');
+  if (!note || !e.target.closest('.snbar')) return;
+  const n = noteById(note.dataset.note);
+  if (!n) return;
+  const c = e.target.closest('[data-ncolor]');
+  if (c) {
+    if (cv.nedit) { cv.ndraft = (note.querySelector('.sn-tx') || {}).innerText; }
+    noteSnapshot(); n.color = c.dataset.ncolor; cv.ncolor = n.color; return notesChanged();
+  }
+  if (e.target.closest('[data-ndel]')) return deleteNote(n.id);
+  if (e.target.closest('[data-nask]')) return askAboutNote(n);
+}
+/** Turns a note into a question for the agent: a comment pinned where the note is, quoting it. */
+function askAboutNote(n) {
+  commitNote();
+  const a = noteAbs(n);
+  const b = noteBoard(n);
+  cv.nsel = null; paintNotes();
+  if (b) cv.pop = { anchor: { page: cv.page, artboard: b.id, x: Math.max(0, Math.min(1, (a.x - b.x) / b.width)), y: Math.max(0, Math.min(1, (a.y - b.y) / b.height)) } };
+  else cv.pop = { anchor: { page: cv.page, at: { x: Math.round(a.x), y: Math.round(a.y) } } };
+  paintPins(); paintPop();
+  const ta = $('#pop [data-say]');
+  if (ta) { ta.value = 'About the note "' + n.text.slice(0, 160) + '": '; ta.dispatchEvent(new Event('input', { bubbles: true })); ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); }
+}
+/** A press on the canvas that belongs to notes: the Note tool, or a note. True when handled. */
+function noteDown(e) {
+  if (e.button !== 0 || cv.space || cv.focus) return false;
+  const el = e.target.closest('.snote');
+  const cvEl = $('#cv');
+  if (cv.tool === 'note' && !el) {
+    const r = cvEl.getBoundingClientRect();
+    if (cv.nedit) commitNote();
+    closePop();
+    e.preventDefault();
+    addNoteAt((e.clientX - r.left - cv.tx) / cv.z, (e.clientY - r.top - cv.ty) / cv.z);
+    return true;
+  }
+  if (!el) {
+    if (cv.nedit || cv.nsel) { commitNote(); cv.nsel = null; paintNotes(); }
+    return false;
+  }
+  const id = el.dataset.note;
+  if (cv.nedit === id) return true;
+  if (cv.nedit) commitNote();
+  closePop();
+  if (cv.sel || cv.live) { cv.sel = null; cv.live = null; paintCanvas(); }
+  const n = noteById(id);
+  if (!n) return true;
+  if (readOnly()) { cv.nsel = id; paintNotes(); return true; }
+  e.preventDefault();
+  const a = noteAbs(n);
+  cv.act = e.target.closest('[data-nrs]') ? { kind: 'nres', id, sx: e.clientX, w0: n.width || NOTE_W, moved: false } : { kind: 'note', id, sx: e.clientX, sy: e.clientY, ax: a.x, ay: a.y, moved: false };
+  if (cv.nsel !== id) { cv.nsel = id; paintNotes(); }
+  cvEl.setPointerCapture(e.pointerId);
+  return true;
+}
+function noteMove(e, a) {
+  const n = noteById(a.id);
+  const el = $('#nlayer [data-note="' + CSS.escape(a.id) + '"]');
+  if (!n || !el) return;
+  const dx = (e.clientX - a.sx) / cv.z, dy = (e.clientY - (a.sy || 0)) / cv.z;
+  if (!a.moved && Math.abs(e.clientX - a.sx) + Math.abs(e.clientY - (a.sy == null ? e.clientY : a.sy)) < 4) return;
+  if (!a.moved) {
+    a.moved = true; noteSnapshot();
+    if (a.kind === 'note') { el.classList.add('sn-lift'); const bar = el.querySelector('.snbar'); if (bar) bar.remove(); $('#cv').classList.add('dragging'); }
+  }
+  if (a.kind === 'nres') { n.width = Math.round(Math.max(140, Math.min(600, a.w0 + dx))); el.style.width = n.width + 'px'; return; }
+  const x = a.ax + dx, y = a.ay + dy;
+  el.style.left = x + 'px'; el.style.top = y + 'px';
+  a.x = x; a.y = y;
+  const b = boardUnder(x + (n.width || NOTE_W) / 2, y + 60);
+  $('#world').querySelectorAll('.ab').forEach((node) => node.classList.toggle('ndrop', !!b && node.dataset.board === b.id));
+}
+function noteUp(a) {
+  $('#world').querySelectorAll('.ab.ndrop').forEach((node) => node.classList.remove('ndrop'));
+  const el = $('#nlayer [data-note="' + CSS.escape(a.id) + '"]');
+  if (el) el.classList.remove('sn-lift');
+  $('#cv').classList.remove('dragging');
+  const n = noteById(a.id);
+  if (!n || !a.moved) return;
+  if (a.kind === 'note') {
+    const was = n.on || null;
+    delete n.on; n.x = Math.round(a.x); n.y = Math.round(a.y);
+    restick(n);
+    const now = n.on || null;
+    if (now !== was) toast(now ? 'Stuck to ' + noteBoard(n).name + '. It moves with the board now.' : 'Unstuck. The note is free on the canvas.');
+  }
+  notesChanged();
 }
 
 // ---- artboard controls -----------------------------------------------------------------
@@ -5841,7 +6248,7 @@ function paintPop() {
   } else if (cv.pop.anchor && cv.pop.anchor.at) {
     // On empty space: say which artboard "this" means, and that new artboards are fair game.
     const near = cv.pop.anchor.near;
-    inner = (near ? '<span class="nchip" title="Near ' + esc(boardName(near)) + '">' + esc(boardName(near)) + '</span>' : '') + sayHtml('new', 'Ask for new artboards, or leave a note');
+    inner = (near ? '<span class="nchip" title="Near ' + esc(boardName(near)) + '">' + esc(boardName(near)) + '</span>' : '') + sayHtml('new', 'Ask for new artboards, or anything else');
   } else {
     inner = sayHtml('new', 'Add a comment');
   }
@@ -5944,7 +6351,9 @@ function canvasEscape() {
   if (cv.menu) { cv.menu = null; return paintMenus(); }
   if (cv.pop) return closePop();
   if (cv.ctlMenu) { cv.ctlMenu = null; return paintCanvas(); }
-  if (cv.tool === 'comment') return setTool('select');
+  if (cv.nedit) return commitNote();
+  if (cv.tool === 'comment' || cv.tool === 'note') return setTool('select');
+  if (cv.nsel) { cv.nsel = null; return paintNotes(); }
   if (cv.focus) return collapseBoard();
   if (cv.tool === 'play') return setTool('select');
   if (cv.live) { cv.live = null; return paintCanvas(); }
@@ -5952,6 +6361,8 @@ function canvasEscape() {
   return paintCanvas();
 }
 function setTool(t, keepLive) {
+  if (cv.nedit) commitNote();
+  if (t !== 'select') cv.nsel = null;
   cv.tool = t;
   // An expanded board stays in use; anywhere else a tool change ends Interact.
   if (!cv.focus && !keepLive) cv.live = null;
@@ -6022,7 +6433,8 @@ function boardAt(target) {
 function onDown(e) {
   const el = $('#cv');
   if (e.target.closest('.cv-ui, .fb')) return;
-  el.focus({ preventScroll: true });
+  if (cv.tool !== 'play' && cv.tool !== 'comment' && noteDown(e)) return;
+  if (!e.target.closest('.snote.sn-editing')) el.focus({ preventScroll: true });
   const pin = e.target.closest('button.pin');
   if (pin) { openThread(pin.dataset.thread); return; }
   if (e.target.closest('.pf.failed button, .acur .pill')) return;
@@ -6067,6 +6479,7 @@ function onDown(e) {
 
 function onMove(e) {
   const a = cv.act;
+  if (a && (a.kind === 'note' || a.kind === 'nres')) return noteMove(e, a);
   // The canvas only sees moves outside the boards' frames, so no board is under the pointer.
   if (!a) { if (cv.tool === 'comment') { clearHovers(null); paintSlot(e); } return; }
   if (a.kind === 'pan') {
@@ -6082,6 +6495,7 @@ function onMove(e) {
   const node = $('#world').querySelector('[data-board="' + CSS.escape(a.board) + '"]');
   node.style.left = b.x + 'px';
   node.style.top = b.y + 'px';
+  positionNotes(b.id);
 }
 
 async function onUp() {
@@ -6089,6 +6503,7 @@ async function onUp() {
   cv.act = null;
   const el = $('#cv');
   if (el) el.classList.remove('panning', 'dragging');
+  if (a && (a.kind === 'note' || a.kind === 'nres')) return noteUp(a);
   if (cv.stale) { cv.stale = false; if (!(a && a.kind === 'drag' && a.moved)) refresh([]); }
   if (a && a.kind === 'pan' && a.click && !a.moved) return commentAt(a.sx, a.sy);
   if (!a || a.kind !== 'drag' || !a.moved) return;
@@ -6101,6 +6516,10 @@ async function onUp() {
 
 function onDouble(e) {
   if (cv.tool !== 'select' || e.target.closest('.cv-ui, .fb, .pin, .ab-label')) return;
+  const sn = e.target.closest('.snote');
+  if (sn) { if (cv.nedit !== sn.dataset.note) editNote(sn.dataset.note); return; }
+  // A double-click on empty canvas leaves a note there.
+  if (!e.target.closest('.ab') && !cv.focus) { const r = $('#cv').getBoundingClientRect(); return addNoteAt((e.clientX - r.left - cv.tx) / cv.z, (e.clientY - r.top - cv.ty) / cv.z); }
   const board = boardAt(e.target);
   if (!isInteractive(board)) return;
   cv.live = board.id;
@@ -6200,7 +6619,7 @@ function fitView(actual) {
 }
 // WebKit (the macOS app) treats Backspace outside a text field as "go back", which would
 // step through previously opened tabs.
-const editable = (t) => t && t.closest && !!t.closest('input, textarea, select, [contenteditable=""], [contenteditable="true"]');
+const editable = (t) => t && t.closest && !!t.closest('input, textarea, select, [contenteditable=""], [contenteditable="true"], [contenteditable="plaintext-only"]');
 // Embedded: the app's own layout keys (new tab, split, move between panes, close; its
 // keymap is desktop/web/term/keys.ts) go to the app instead, so they work from any pane.
 if (EMBED || LIST) {
@@ -6270,10 +6689,14 @@ document.addEventListener('keydown', (e) => {
   if (k === '=' || k === '+') return zoomCmd('in');
   if (k === '-') return zoomCmd('out');
   if (k === 'escape') return canvasEscape();
+  if ((e.metaKey || e.ctrlKey) && !e.shiftKey && k === 'z' && cv.nl && cv.nl.undo.length && !readOnly()) { e.preventDefault(); undoNotes(); return; }
   if (e.metaKey || e.ctrlKey || e.altKey) return;
   if (k === 'v') setTool('select');
   if (k === 'c') setTool('comment');
   if (k === 'p') setTool('play');
+  if (k === 'n' && !readOnly()) setTool('note');
+  if ((k === 'backspace' || k === 'delete') && cv.nsel && !readOnly()) { e.preventDefault(); return deleteNote(cv.nsel); }
+  if (k === 'enter' && cv.nsel && !readOnly()) { e.preventDefault(); return editNote(cv.nsel); }
 });
 document.addEventListener('keyup', (e) => { if (e.key === ' ' && $('#cv')) { cv.space = false; $('#cv').classList.remove('space'); } });
 document.addEventListener('pointerdown', (e) => {
