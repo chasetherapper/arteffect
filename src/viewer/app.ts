@@ -6843,15 +6843,19 @@ function placePop(node, at) {
   const fb = box.querySelector(':scope > .fb:not(.out)');
   const right = fb ? fb.getBoundingClientRect().left - r.left - 8 : r.width - 8;
   const w = node.offsetWidth;
-  let x = at.x + 36;
-  if (x + w > right) x = at.x - w - 10;
+  // With the element's box (pages), sit beside the element, not over it: right of it, else left of
+  // it, else (an element wider than the room) just under it.
+  const el = at.box;
+  let x = el ? el.r + 12 : at.x + 36, y = at.y - 34;
+  if (x + w > right) x = el ? el.l - w - 12 : at.x - w - 10;
+  if (el && x < 8) { x = Math.max(8, el.l); y = el.b + 10; }
   const left = Math.max(8, Math.min(right - w, x));
   node.style.left = left + 'px';
   // Keep the Reply box clear of the tool dock along the bottom edge.
   const dock = $('#isles .dock');
   const dr = dock && dock.getBoundingClientRect();
   const under = dr && dr.height && dr.right > r.left + left && dr.left < r.left + left + w ? dr.top - r.top - 8 : r.height - 8;
-  node.style.top = Math.max(8, Math.min(under - node.offsetHeight, at.y - 34)) + 'px';
+  node.style.top = Math.max(8, Math.min(under - node.offsetHeight, y)) + 'px';
 }
 function paintPop() {
   const host = $('#pop');
@@ -7486,7 +7490,8 @@ function paintPagePins() {
     const on = pp.thread === t.id;
     if (on) {
       h += '<div class="pmark" style="left:' + (e.x * r.width - 2) + 'px;top:' + (e.y * r.height - 2) + 'px;width:' + (e.w * r.width + 4) + 'px;height:' + (e.h * r.height + 4) + 'px"></div>';
-      pp.at = { x: r.left - b.left + x, y: r.top - b.top + y, inside: y >= 0 && y <= r.height && x >= 0 && x <= r.width };
+      const ox = r.left - b.left, oy = r.top - b.top;
+      pp.at = { x: ox + x, y: oy + y, inside: y >= 0 && y <= r.height && x >= 0 && x <= r.width, box: { l: ox + e.x * r.width, r: ox + (e.x + e.w) * r.width, b: oy + (e.y + e.h) * r.height } };
     }
     h += '<button class="pin ' + t.status + (threadState(t) === 'ask' ? ' ask' : '') + (on ? ' on' : '') + '" data-ppin="' + t.id + '" style="left:' + x + 'px;top:' + y + 'px" title="' + esc(t.messages[0].body.slice(0, 120)) + '" aria-label="' + esc(ctypeLabel(t) + ' from ' + authorName(t.messages[0].author)) + '">' + pinFace(t) + '</button>';
   }

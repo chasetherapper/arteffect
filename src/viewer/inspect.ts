@@ -187,7 +187,9 @@ export const INSPECT_JS = String.raw`(() => {
     if (missing && tries-- > 0) setTimeout(track, 600);
   }
   function track() { if (tracked.length && !tracking) tracking = requestAnimationFrame(trackNow); }
-  window.addEventListener('scroll', track, true);
+  // Scrolling reports right away, not on the next frame: WebKit can hold back animation frames
+  // in a frame, which left the pins and the open thread trailing the page by half a second.
+  window.addEventListener('scroll', () => { if (tracked.length) { cancelAnimationFrame(tracking); trackNow(); } }, { capture: true, passive: true });
   window.addEventListener('resize', track);
   window.addEventListener('load', track);
 
