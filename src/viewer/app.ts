@@ -629,8 +629,6 @@ export const APP_HTML = /* html */ `<!doctype html>
   /* A static artboard is a picture of a screen, and a board with nothing to press doesn't need
      clicks: neither takes them, even in Interact. */
   .cv.tool-play .ab.static .ab-hit, .cv.tool-play .ab.inert .ab-hit { display: block; cursor: default; }
-  /* One board in use while the dock is on View: the dock's Interact shows as partly on. */
-  .dock .m.part, .dock .m.part:hover { color: var(--accent); background: var(--accent-soft); }
   .cv.panning iframe, .cv.dragging iframe { pointer-events: none; }
   .pin { position: absolute; width: 28px; height: 28px; margin: -28px 0 0 0; padding: 0; border: 2px solid #fff; border-radius: 50% 50% 50% 0; background: var(--accent); color: #fff; font-size: 12px; font-weight: 600; line-height: 24px; text-align: center; transform: scale(var(--inv, 1)); transform-origin: 0 100%; box-shadow: 0 2px 6px rgb(0 0 0 / 18%); z-index: 2; }
   .pin.addressed { background: var(--live); }
@@ -3115,7 +3113,8 @@ function modes() {
   if (caps().handEdit) out.push(['edit', J.pencil, state.detail.manifest.type === 'data' && state.view.data !== 'raw' ? 'Edit table' : deckText() ? 'Edit text' : 'Edit source', 'E']);
   return out;
 }
-function activeMode() { return isCanvas() ? cv.tool : state.picking ? 'comment' : 'pointer'; }
+/** A board put in use from its own Interact button moves the dock to Interact too: the dock always shows the one mode you're in. */
+function activeMode() { return isCanvas() ? (cv.tool === 'select' && cv.live ? 'play' : cv.tool) : state.picking ? 'comment' : 'pointer'; }
 function dockHtml() {
   if (state.tab === 'history') return '';
   if (state.edit) return editDockHtml();
@@ -3145,8 +3144,6 @@ function paintDock() {
   th.style.transform = 'translateX(' + Math.max(i, 0) * 38 + 'px)';
   th.style.opacity = i < 0 ? '0' : '';
   th.classList.toggle('c', a === 'comment');
-  const play = dock.querySelector('[data-mode="play"]');
-  if (play) play.classList.toggle('part', isCanvas() && cv.tool !== 'play' && !!cv.live);
 }
 function setMode(m) {
   if (isCanvas()) return setTool(m);
@@ -4315,7 +4312,10 @@ function pressControl(boardId, id, v, all) {
   if (id === 'interact') {
     // With the dock's Interact on, every interactive board is in use: stopping one stops them all.
     if (cv.tool === 'play') return setTool('select');
-    cv.live = cv.live === boardId ? null : boardId; cv.sel = boardId; return paintCanvas();
+    cv.live = cv.live === boardId ? null : boardId; cv.sel = boardId;
+    // From Comment, using a board means leaving Comment: the dock moves to Interact with it.
+    if (cv.live && cv.tool === 'comment') return setTool('select', true);
+    return paintCanvas();
   }
   if (id === 'expand') return expandBoard(boardId);
   const s = ctlState(boardId);
@@ -4984,10 +4984,10 @@ function canvasEscape() {
   cv.sel = null;
   return paintCanvas();
 }
-function setTool(t) {
+function setTool(t, keepLive) {
   cv.tool = t;
   // An expanded board stays in use; anywhere else a tool change ends Interact.
-  if (!cv.focus) cv.live = null;
+  if (!cv.focus && !keepLive) cv.live = null;
   const el = $('#cv');
   if (!el) return;
   el.className = 'cv tool-' + t + (cv.space ? ' space' : '');
