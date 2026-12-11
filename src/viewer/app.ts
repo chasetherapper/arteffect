@@ -970,6 +970,7 @@ export const APP_HTML = /* html */ `<!doctype html>
   .wtab.wghost { position: fixed; left: 0; top: 0; z-index: 80; background: var(--panel); color: var(--fg); box-shadow: var(--drag); pointer-events: none; }
   .wtab.wghost .wx { display: none; }
   .wb-more { all: unset; flex: none; display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 8px; margin-left: 2px; border-radius: 7px; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+  .wb-more[hidden] { display: none; }
   .wb-more:hover, .wb-more[aria-expanded="true"] { background: var(--row-hover); color: var(--fg); }
   .wb-more .pd { width: 6px; height: 6px; border-radius: 50%; background: var(--warn); }
   #wbar .ib { flex: none; width: 28px; height: 28px; color: var(--muted); }
