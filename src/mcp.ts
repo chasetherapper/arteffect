@@ -2,7 +2,8 @@ import { McpServer, ResourceTemplate, type CallToolResult } from '@modelcontextp
 import { failFrame, focusFrame, formatPlan, frameReady, listPlans, postPlan } from './plans.js';
 import { z } from 'zod';
 import { agentDisplayName } from './agent-names.js';
-import { DataSourceSchema, ExhibitTypeSchema, ProvenanceSchema, describeFiles } from './manifest.js';
+import { DataSourceSchema, ExhibitTypeSchema, NOTE_COLORS, ProvenanceSchema, describeFiles, parseCanvas, textOf } from './manifest.js';
+import { formatNotes, saveNotes, type NoteOp } from './notes.js';
 import { KINDS, KIND_INFO, kindOf } from './kinds.js';
 import { GUIDES, KIND_ENTRIES, catalogOverview, formatEntry, formatSearch, lookupEntry, searchCatalog } from './catalog.js';
 import { VersionConflictError, type ExhibitSnapshot, type HandEditNotice } from './store.js';
@@ -465,9 +466,9 @@ export function createServer(opts: ServerOptions = {}): McpServer {
     {
       title: 'Plan and land new artboards',
       description:
-        'When someone comments on empty canvas space asking for new artboards, plan them first: action "plan" posts placeholder frames (an id, name, place and size each, or near + count to have them laid out in free space below an artboard), which the person sees at their final size with your cursor on them. Then, as each one is done, action "ready" saves its HTML and adds it to the canvas at the planned place (one version per frame; land each as soon as it is done, don\'t batch). "focus" moves your cursor to the frame you are on, with a few words in note. "fail" marks a frame that could not be made, with one sentence in reason. "show" lists the plans. Plan again on the same thread to change sizes, places or the number of frames. If a person stops the plan, these calls fail with plan_stopped: stop and end your turn. Reply to the thread with status "addressed" when you are done.',
+        'When someone comments on empty canvas space asking for new artboards, plan them first: action "plan" posts placeholder frames (an id, name, place and size each, or near + count to have them laid out in free space below an artboard), which the person sees at their final size with your cursor on them. Then, as each one is done, action "ready" saves its HTML and adds it to the canvas at the planned place (one version per frame; land each as soon as it is done, don\'t batch). "focus" moves your cursor to the frame you are on, with a few words in note. "fail" marks a frame that could not be made, with one sentence in reason. "show" lists the plans. Plan again on the same thread to change sizes, places or the number of frames. If a person stops the plan, these calls fail with plan_stopped: stop and end your turn. Reply to the thread with status "addressed" when you are done. Sticky notes: "notes" lists them; "note" adds one (text, optional on an artboard, at, color, width) or changes one (note id) or removes it (note id and remove). Notes are context on the canvas and never wake anyone; read them before changing a board.',
       inputSchema: z.object({
-        action: z.enum(['plan', 'focus', 'ready', 'fail', 'show']),
+        action: z.enum(['plan', 'focus', 'ready', 'fail', 'show', 'note', 'notes']),
         id: z.string().describe('Exhibit id (a canvas)'),
         thread: z.string().optional().describe('plan: the comment thread that asked for the artboards'),
         page: z.string().optional().describe('plan: canvas page id (default: the thread\'s page, else the first)'),
@@ -486,6 +487,12 @@ export function createServer(opts: ServerOptions = {}): McpServer {
         content: z.string().optional().describe('ready: the board\'s HTML (omit if the file is already saved)'),
         note: z.string().optional().describe('focus: a few words on what you are doing, shown in your cursor'),
         reason: z.string().optional().describe('fail: one sentence a person can act on'),
+        text: z.string().optional().describe('note: the note\'s text (plain, up to 2,000 characters)'),
+        noteId: z.string().optional().describe('note: the note to change or remove (leave out to add one)'),
+        remove: z.boolean().optional().describe('note: remove noteId'),
+        on: z.string().optional().describe('note: stick it to this artboard ("" frees it); then at is from that board\'s top left'),
+        at: z.object({ x: z.number(), y: z.number() }).optional().describe('note: where, in canvas units (or from the board with on)'),
+        color: z.enum(NOTE_COLORS).optional().describe('note: default butter'),
         agent: z.string().optional().describe('Your agent name'),
         repo: repoArg,
       }),
@@ -494,6 +501,19 @@ export function createServer(opts: ServerOptions = {}): McpServer {
       run(async () => {
         const ws = await workspace(args.repo);
         const agent = args.agent ?? server.server.getClientVersion()?.name ?? 'agent';
+        if (args.action === 'notes') {
+          const snap = await ws.read(args.id);
+          const canvas = parseCanvas(textOf(snap.files[snap.manifest.entry]), snap.files);
+          return { content: [text(formatNotes(canvas, args.page))], structuredContent: { pages: canvas.pages.map((p) => ({ id: p.id, notes: p.notes ?? [] })) } };
+        }
+        if (args.action === 'note') {
+          const op: NoteOp = args.remove
+            ? { op: 'remove', id: args.noteId ?? '' }
+            : { op: 'put', id: args.noteId, text: args.text, color: args.color, on: args.on === '' ? null : args.on, x: args.at?.x, y: args.at?.y, width: args.width };
+          if (op.op === 'remove' ? !op.id : !op.id && !op.text) throw new ArteffectError('invalid_arguments', 'exhibit_board "note" needs text (to add), or noteId');
+          const r = await saveNotes(ws, args.id, { page: args.page, ops: [op], by: { kind: 'agent', name: agent }, provenance: { agent } });
+          return { content: [text(r ? `Saved notes on ${args.id} (version ${r.snap.version.slice(0, 12)}): added ${r.added.join(', ') || 'none'}, changed ${r.changed.join(', ') || 'none'}, removed ${r.removed.join(', ') || 'none'}.` : 'Nothing changed.')], structuredContent: r ? { version: r.snap.version, added: r.added, changed: r.changed, removed: r.removed } : { changed: false } };
+        }
         const need = (v: string | undefined, what: string) => {
           if (!v) throw new ArteffectError('invalid_arguments', `exhibit_board "${args.action}" needs ${what}`);
           return v;

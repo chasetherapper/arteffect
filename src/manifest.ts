@@ -222,11 +222,27 @@ export const ArtboardSchema = z.object({
 });
 export type Artboard = z.infer<typeof ArtboardSchema>;
 
+export const NOTE_COLORS = ['butter', 'peach', 'rose', 'sage', 'sky', 'lilac'] as const;
+/** A sticky note on a Board page: context people and agents leave on the canvas. Notes don't wake agents; comments do. */
+export const NoteSchema = z.object({
+  id: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/),
+  text: z.string().max(2000),
+  color: z.enum(NOTE_COLORS).optional().describe('Default "butter"'),
+  on: BoardId.optional().describe('The artboard it is stuck to. Then x and y are from that board\'s top left, so it moves with the board.'),
+  x: z.number().finite(),
+  y: z.number().finite(),
+  width: z.number().finite().min(80).max(1200).optional().describe('Default 200; the height follows the text'),
+  by: z.object({ kind: z.enum(['person', 'agent']), name: z.string().min(1).max(200) }).optional(),
+  at: z.string().max(40).optional().describe('When the text last changed (ISO time)'),
+});
+export type Note = z.infer<typeof NoteSchema>;
+
 export const CanvasPageSchema = z.object({
   id: BoardId,
   name: z.string().min(1).max(200),
   artboards: z.array(ArtboardSchema).max(500).default([]),
   controls: ControlsSchema.optional().describe('Controls for every artboard on this page that doesn\'t list its own.'),
+  notes: z.array(NoteSchema).max(500).optional().describe('Sticky notes on this page, drawn over the canvas.'),
 });
 
 export const CanvasSchema = z.object({
@@ -255,6 +271,11 @@ export function parseCanvas(text: string, files: Record<string, unknown>): Canva
       checkControls(board.controls, `artboard "${board.id}"`);
     }
     checkControls(page.controls, `page "${page.id}"`);
+    const noteIds = new Set<string>();
+    for (const n of page.notes ?? []) {
+      if (noteIds.has(n.id)) throw new Error(`Duplicate note id "${n.id}" on page "${page.id}"`);
+      noteIds.add(n.id);
+    }
   }
   return canvas;
 }
