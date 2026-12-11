@@ -6843,8 +6843,9 @@ function barOverflow() {
   const hidden = () => [...tabs.children].filter((el) => el.getBoundingClientRect().right > lim());
   if (!hidden().length) { bar.hidden = []; return; }
   more.hidden = false;
-  tabs.classList.add('clip');
+  // Tabs that don't fit whole leave the bar (no half tab peeking under "more").
   const hs = hidden();
+  for (const el of hs) el.style.display = 'none';
   bar.hidden = hs.map((el) => el.dataset.bkey);
   const needs = hs.some((el) => el.classList.contains('needs'));
   more.innerHTML = (needs ? '<span class="pd" aria-hidden="true"></span>' : '') + hs.length + ' more' + I.hchev;
