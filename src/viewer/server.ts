@@ -8,7 +8,7 @@ import { editDeckText, htmlDeckHtml, markdownDeckHtml } from './deck.js';
 import { userInfo } from 'node:os';
 import { execFileSync } from 'node:child_process';
 import { addComment, checkType, decideThread, ProposalConflictError, requestRefresh, updateThread } from '../comments.js';
-import { parseCanvas, textOf, type Manifest } from '../manifest.js';
+import { parseCanvas, textOf, type LiveApp, type Manifest } from '../manifest.js';
 import { saveNotes, type NoteOp } from '../notes.js';
 import { ArteffectError } from '../errors.js';
 import { CAD_PAGE, vendorFile } from './cad.js';
@@ -37,6 +37,7 @@ import type { CommentMessage, CommentThread, HistoryEntry } from '../store.js';
 import type { Workspace } from '../workspace.js';
 import { APP_HTML } from './app.js';
 import { INSPECT_JS } from './inspect.js';
+import { LiveApps } from '../live.js';
 import { cleanRegion, saveSnapshot, snapshotBytes } from '../regions.js';
 import { AGENT_LOGOS } from './logos.js';
 import { editTable, tableRows } from './table.js';
@@ -715,7 +716,8 @@ function cleanElement(e: unknown): ElementAnchor | undefined {
   const o = e as Record<string, unknown>;
   const selector = str(o.selector, 500);
   if (!selector) return undefined;
-  return { selector, tag: str(o.tag, 120) ?? 'element', text: str(o.text, 300), html: str(o.html, 2000), file: str(o.file, 300) };
+  const url = str(o.url, 2000);
+  return { selector, tag: str(o.tag, 120) ?? 'element', text: str(o.text, 300), html: str(o.html, 2000), file: str(o.file, 300), ...(url && /^https?:\/\//.test(url) ? { url } : {}) };
 }
 
 /**
@@ -916,6 +918,13 @@ export { editTable, tableRows };
 /** Starts the local viewer: the app on one origin and exhibit content on another. */
 export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}): Promise<Viewer> {
   const host = opts.host ?? '127.0.0.1';
+  const liveApps = new LiveApps({ host, inspectJs: INSPECT_JS, inspectTag: INSPECT_TAG });
+  /** The canvas "app" of an exhibit's latest version, if it has live boards. */
+  const liveAppOf = async (id: string): Promise<LiveApp | undefined> => {
+    const snap = await workspace.read(id);
+    if (snap.manifest.type !== 'canvas') return undefined;
+    return parseCanvas(textOf(snap.files[snap.manifest.entry]), snap.files).app;
+  };
   const clients = new Set<ServerResponse>();
   /** Event streams from desktop workbenches (the sidebar, ?workbench=1), newest last: an
    * in-app wake opens in the newest (D38). */
@@ -1355,7 +1364,8 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
       if (p === '/') {
         return send(res, 200, APP_HTML, {
           'content-type': MIME.html,
-          'content-security-policy': `default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; frame-src ${contentOrigin}; img-src 'self' data:`,
+          // Live boards frame the repo's running app through a proxy on a port of its own (see live.ts).
+          'content-security-policy': `default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; frame-src ${contentOrigin}${access.remote ? '' : ' http://localhost:* http://127.0.0.1:*'}; img-src 'self' data:`,
         });
       }
       if (p === '/api/events') {
@@ -1422,6 +1432,14 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
         // A data exhibit that reads as a table is edited cell by cell; anything else as text.
         const table = snap.manifest.type === 'data' ? tableRows(snap.manifest.entry, content) : null;
         return json(res, 200, { path: snap.manifest.entry, version: snap.version, content, ...(table ? { table } : {}) });
+      }
+      const lv = p.match(/^\/api\/exhibits\/([a-z0-9-]+)\/live$/);
+      if (lv) {
+        if (access.remote) return json(res, 403, { error: 'Live boards show an app on the machine running arteffect, so they open only there' });
+        const app = await liveAppOf(lv[1]);
+        if (!app) return json(res, 404, { error: 'This exhibit has no live app' });
+        const hostname = (req.headers.host ?? 'localhost').replace(/:\d+$/, '');
+        return json(res, 200, { ...(await liveApps.state(app.url, hostname === '127.0.0.1' ? '127.0.0.1' : 'localhost')), start: app.start ?? null, repo: workspace.storeFor(lv[1]).repoRoot ?? null });
       }
       const one = p.match(/^\/api\/exhibits\/([a-z0-9-]+)$/);
       if (one) {
@@ -1627,6 +1645,20 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
         }
       }
       return json(res, 200, agentSettings());
+    }
+    // Start or stop a live board's app (its canvas "app.start"), only from this machine.
+    const lvs = p.match(/^\/api\/exhibits\/([a-z0-9-]+)\/live\/(start|stop)$/);
+    if (lvs) {
+      const g = gate(req);
+      if (!g.ok || g.remote || opts.forwarded) return json(res, 403, { error: 'Forbidden' });
+      const app = await liveAppOf(lvs[1]);
+      if (!app) return json(res, 404, { error: 'This exhibit has no live app' });
+      if (lvs[2] === 'stop') return json(res, 200, { stopped: liveApps.stop(app.url) });
+      const cwd = workspace.storeFor(lvs[1]).repoRoot;
+      if (!app.start) return json(res, 400, { error: 'canvas.json has no app.start command; start the app yourself' });
+      if (!cwd) return json(res, 400, { error: 'Only an exhibit in a git repo can start its app' });
+      liveApps.start(app.url, app.start, cwd);
+      return json(res, 200, { started: true });
     }
     const rc = p.match(/^\/api\/exhibits\/([a-z0-9-]+)\/reconnect$/);
     if (rc) {
@@ -2236,6 +2268,7 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
     share,
     async close() {
       await share?.set(false);
+      await liveApps.close();
       clearInterval(heartbeat);
       clearInterval(presencePoll);
       if (commentPoll) clearInterval(commentPoll);

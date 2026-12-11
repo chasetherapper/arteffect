@@ -73,6 +73,8 @@ export interface ElementAnchor {
   html?: string;
   /** The exhibit file it is in. */
   file?: string;
+  /** On a live board: the page of the running app it is on. */
+  url?: string;
 }
 
 export type Vec3 = [number, number, number];

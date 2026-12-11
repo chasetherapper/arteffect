@@ -86,9 +86,10 @@ export async function exportCanvas(snap: ExhibitSnapshot, opts: ExportOptions = 
   const scale = Math.max(0.25, Math.min(opts.scale ?? 2, MAX_SIDE / width, MAX_SIDE / height));
   const items = boards.map((b) => {
     const left = b.x - minX + pad, top = b.y - minY + pad + label;
-    const src = b.file.split('/').map(encodeURIComponent).join('/');
+ // A live board is drawn from the running app itself.
+    const src = b.path ? esc(canvas.app!.url.replace(/\/$/, '') + b.path) : '/' + b.file!.split('/').map(encodeURIComponent).join('/');
     return (single ? '' : `<div class="l" style="left:${left}px;top:${top - 24}px;max-width:${b.width}px">${esc(b.name)}</div>`) +
-      `<iframe sandbox="allow-scripts" src="/${src}" style="left:${left}px;top:${top}px;width:${b.width}px;height:${b.height}px"></iframe>`;
+      `<iframe sandbox="allow-scripts${b.path ? ' allow-same-origin' : ''}" src="${src}" style="left:${left}px;top:${top}px;width:${b.width}px;height:${b.height}px"></iframe>`;
   }).join('');
   const html = `<!doctype html><meta charset="utf-8"><style>
 html,body{margin:0;width:${width}px;height:${height}px;overflow:hidden;background:${single ? '#fff' : '#f3f2ef'}}

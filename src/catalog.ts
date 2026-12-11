@@ -313,6 +313,32 @@ export const GUIDES: Guide[] = [
     related: ['mockups', 'web-page'],
   },
   {
+    id: 'live-board',
+    title: 'Live board (the running app)',
+    kind: 'board',
+    format: 'canvas',
+    summary: 'Artboards that show routes of the repo\'s own running dev server, so people comment on the real app and see each change land through its hot reload.',
+    intents: ['live board', 'live app', 'running app', 'dev server', 'localhost', 'the app itself', 'real app', 'hot reload', 'iterate on the app', 'review the app', 'breakpoints', 'responsive', 'phone and desktop'],
+    useWhen: ['The thing to review is the repo\'s own app, not a mockup of it', 'The same screen at several widths or themes, kept current as the code changes'],
+    avoidWhen: ['An idea that doesn\'t exist in the code yet (mockups or prototype)', 'Something to keep as it looks today: live boards always show the app as it is now'],
+    steps: [
+      'In canvas.json, add "app": {"url": "http://localhost:5173", "start": "npm run dev"}: the dev server on this machine, and the command that starts it from the repo root.',
+      'Give each live artboard "path" (a route, e.g. "/settings") instead of "file", and the size to show it at (e.g. 1280 x 800, or 390 x 844 for a phone). Name boards by what differs between them (e.g. "Desktop", "Phone, dark"): the route already shows under the name.',
+      'The viewer shows the app through a proxy that adds the comment picker. When the app isn\'t running, the board says so and offers Start dev server, which runs "start".',
+      'A comment on a live board names the element and the app url. Change the app\'s source: its hot reload updates every board showing it. Don\'t edit the exhibit to show a change.',
+    ],
+    rules: [
+      '"app.url" is a dev server on this machine (http://localhost:<port> or 127.0.0.1). A board has "file" or "path", never both; file boards (mockups) can sit beside live ones.',
+      'Live boards open only on the machine running arteffect (not over the tailnet), and `arteffect check` and PR previews skip them.',
+    ],
+    example: {
+      files: {
+        'canvas.json': JSON.stringify({ app: { url: 'http://localhost:5173', start: 'npm run dev' }, pages: [{ id: 'settings', name: 'Settings', artboards: [{ id: 'desktop', name: 'Desktop', path: '/settings', x: 0, y: 0, width: 1280, height: 800 }, { id: 'phone', name: 'Phone', path: '/settings', x: 1360, y: 0, width: 390, height: 844 }] }] }, null, 2) + '\n',
+      },
+    },
+    related: ['prototype', 'mockups'],
+  },
+  {
     id: 'deck',
     title: 'Slide deck',
     kind: 'deck',

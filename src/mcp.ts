@@ -77,7 +77,7 @@ export function formatThread(t: FeedbackItem): string {
   const where = [t.anchor?.page && `page ${t.anchor.page}`, t.anchor?.artboard && `artboard ${t.anchor.artboard}`].filter(Boolean).join(', ');
   const el = t.anchor?.element;
   const target = el
-    ? `\n    On ${el.tag}${el.text ? ` "${el.text}"` : ''}${el.file ? ` in ${el.file}` : ''}\n    Selector: ${el.selector}${el.html ? `\n    HTML: ${el.html}` : ''}`
+    ? `\n    On ${el.tag}${el.text ? ` "${el.text}"` : ''}${el.url ? ` on the running app at ${el.url} (a live board: change the app's source, its hot reload updates the board)` : el.file ? ` in ${el.file}` : ''}\n    Selector: ${el.selector}${el.html ? `\n    HTML: ${el.html}` : ''}`
     : '';
   const sp = t.anchor?.at;
   const space = sp

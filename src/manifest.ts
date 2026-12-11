@@ -205,7 +205,13 @@ const ControlsSchema = z
 export const ArtboardSchema = z.object({
   id: BoardId,
   name: z.string().min(1).max(200),
-  file: z.string().min(1).describe('HTML file inside the exhibit that this artboard shows, e.g. "boards/home.html"'),
+  file: z.string().min(1).optional().describe('HTML file inside the exhibit that this artboard shows, e.g. "boards/home.html". A board has file or path, not both.'),
+  path: z
+    .string()
+    .regex(/^\/[^\s]*$/, 'path is a route that starts with "/"')
+    .max(2000)
+    .optional()
+    .describe('A live board: the route of the page\'s running app (canvas "app.url") that this artboard shows, e.g. "/settings". Its own scripts run, hot reload updates it in place, and comments point at its elements.'),
   x: z.number().finite().default(0),
   y: z.number().finite().default(0),
   width: z.number().finite().min(40).max(10000).default(1280),
@@ -245,7 +251,16 @@ export const CanvasPageSchema = z.object({
   notes: z.array(NoteSchema).max(500).optional().describe('Sticky notes on this page, drawn over the canvas.'),
 });
 
+/** Only a dev server on this machine can be shown on a live board. */
+export const LIVE_APP_URL = /^http:\/\/(localhost|127\.0\.0\.1|\[::1\]):\d{2,5}\/?$/;
+export const LiveAppSchema = z.object({
+  url: z.string().regex(LIVE_APP_URL, 'app.url is the dev server on this machine, e.g. "http://localhost:5173"').describe('The running app on this machine, e.g. "http://localhost:5173". Live boards show routes of it.'),
+  start: z.string().min(1).max(500).optional().describe('The command that starts it, run from the repo root when someone presses Start dev server, e.g. "npm run dev".'),
+});
+export type LiveApp = z.infer<typeof LiveAppSchema>;
+
 export const CanvasSchema = z.object({
+  app: LiveAppSchema.optional().describe('The repo\'s running app, for live boards (artboards with "path" instead of "file").'),
   pages: z.array(CanvasPageSchema).min(1).max(100),
 });
 export type Canvas = z.infer<typeof CanvasSchema>;
@@ -267,7 +282,11 @@ export function parseCanvas(text: string, files: Record<string, unknown>): Canva
     for (const board of page.artboards) {
       if (boardIds.has(board.id)) throw new Error(`Duplicate artboard id "${board.id}" in canvas.json`);
       boardIds.add(board.id);
-      if (!(board.file in files)) throw new Error(`Artboard "${board.id}" points at missing file "${board.file}"`);
+      if (board.file && board.path) throw new Error(`Artboard "${board.id}" has both "file" and "path"; a board shows a file or a live route, not both`);
+      if (board.path) {
+        if (!canvas.app) throw new Error(`Artboard "${board.id}" is a live board (path "${board.path}") but canvas.json has no "app" with the dev server's url`);
+      } else if (!board.file) throw new Error(`Artboard "${board.id}" needs "file" (an HTML file in the exhibit) or "path" (a route of the canvas "app")`);
+      else if (!(board.file in files)) throw new Error(`Artboard "${board.id}" points at missing file "${board.file}"`);
       checkControls(board.controls, `artboard "${board.id}"`);
     }
     checkControls(page.controls, `page "${page.id}"`);
