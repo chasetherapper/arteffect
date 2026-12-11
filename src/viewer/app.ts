@@ -3,6 +3,7 @@ import { ONBOARDING_CSS, ONBOARDING_HTML, ONBOARDING_JS } from './onboarding.js'
 import { LAST_PAGE_JS } from './last-page.js';
 import { ORDER_JS } from './order.js';
 import { NEW_CSS, NEW_JS } from './create.js';
+import { NTP_CSS, NTP_JS } from './newtab.js';
 
 export const APP_HTML = /* html */ `<!doctype html>
 <html lang="en">
@@ -1463,6 +1464,7 @@ export const APP_HTML = /* html */ `<!doctype html>
   }
 ${ONBOARDING_CSS}
 ${NEW_CSS}
+${NTP_CSS}
 </style>
 </head>
 <body>
@@ -8035,8 +8037,11 @@ function paintBar() {
   const xs = barEntries();
   bar.entries = xs;
   const tabs = $('#wbTabs');
-  tabs.innerHTML = xs.map(barTab).join('');
+  tabs.innerHTML = xs.map(barTab).join('') + (ntp.open ? '<a href="#" class="wtab wnt" role="tab" data-bkey="ntp" data-ntp draggable="false" aria-current="' + ntp.on + '" title="New tab"><span class="ti">' + NT_I.tab + '</span><span class="name">New tab</span><button class="wx" data-ntpx aria-label="Close New tab" title="Close">' + BAR_X + '</button></a>' : '');
+  // The New tab on screen: it is the tab that looks selected.
+  if (ntp.on) for (const el of tabs.querySelectorAll('.wtab:not(.wnt)')) { el.setAttribute('aria-current', 'false'); el.classList.remove('cur'); for (const c of el.querySelectorAll('[aria-current="true"]')) c.setAttribute('aria-current', 'false'); }
   barOverflow();
+  if (ntp.on) $('#wbMore').classList.remove('cur');
 }
 /** Tabs past the bar's end go under "N more". */
 function barOverflow() {
@@ -8072,7 +8077,7 @@ function setBarPop(on) {
 function barPopNow() {
   if (!LIST) return false;
   const modal = !!($('#modal') && $('#modal').children.length);
-  return BAR() ? !!(plusMenu || bar.more || rowMenu || modal) : modal;
+  return BAR() ? !!(plusMenu || bar.more || rowMenu || modal || ntp.on) : modal;
 }
 /* The sidebar's dialogs (New exhibit…): the app stretches this frame over the window while one
    is open, so it centres over the panes, not in the sidebar. The list stays pinned at its own
@@ -8163,8 +8168,10 @@ function barKey(m) {
 }
 /** Ask the app to show a tab: a shell, an exhibit or a split view. */
 function barShow(key) {
+  if (key === 'ntp') return ntpShow();
   const x = (bar.entries || []).find((e) => e.key === key);
   if (!x) return;
+  ntpHide();
   if (x.v) toHost({ type: 'view', split: Number(x.v.id) });
   else if (x.t) toHost({ type: 'terminal', pane: Number(x.t.pane) });
   else toHost({ type: 'open', id: x.a.id });
@@ -8172,7 +8179,10 @@ function barShow(key) {
 if (LIST) {
   $('#wbProj').onclick = () => toHost({ type: 'switcher' });
   $('#wbSide').onclick = () => { prefs.tabs = 'vertical'; savePrefs(); applyBar(); };
-  $('#wbPlus').onclick = () => (plusMenu ? closePlus() : openPlus($('#wbPlus')));
+  // The + opens the New tab page (src/viewer/newtab.ts), or goes back to the one already open.
+  $('#wbPlus').onclick = () => ntpShow();
+  $('#wbPlus').title = 'New tab';
+  $('#wbPlus').removeAttribute('aria-haspopup');
   $('#wbMore').onclick = () => (bar.more ? closeBarMore() : openBarMore());
   // Settings (another frame of this origin) changes the layout through localStorage.
   window.addEventListener('storage', (e) => {
@@ -8190,6 +8200,10 @@ if (LIST) {
   const tabs = $('#wbTabs');
   tabs.addEventListener('click', (e) => {
     const t = e.target;
+    if (t.closest('[data-ntpx]')) { e.preventDefault(); e.stopPropagation(); ntpClose(); return; }
+    if (t.closest('[data-ntp]')) { e.preventDefault(); ntpShow(); return; }
+    // Any other tab: the New tab steps aside for it.
+    if (t.closest('a.wchip, a.wtab') && !t.closest('.wx')) ntpHide();
     const un = t.closest('[data-unsplit]');
     if (un) { e.preventDefault(); e.stopPropagation(); toHost({ type: 'unsplit', key: un.dataset.unsplit }); return; }
     const end = t.closest('[data-wend]');
@@ -8229,7 +8243,7 @@ if (LIST) {
     if (e.button !== 0 || e.target.closest('.wx')) return;
     const chip = e.target.closest('.wchip');
     const tab = e.target.closest('.wtab');
-    if (!tab) return;
+    if (!tab || tab.dataset.ntp != null) return;
     bar.drag = { tab, chip, key: chip ? chip.dataset.key : tab.dataset.bkey, x0: e.clientX, y0: e.clientY, on: false };
   });
   document.addEventListener('pointermove', (e) => {
@@ -8470,6 +8484,7 @@ if (SWITCHER) {
 }
 ${ONBOARDING_JS}
 
+${NTP_JS}
 (async () => {
   applyLayout();
   // Settings and the switcher are frames over the app's window: it gives the frame this page's

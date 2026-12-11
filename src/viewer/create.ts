@@ -157,15 +157,20 @@ const NX_KINDS = {
   deck: { name: 'Deck', type: 'canvas', verbs: ['Storyboarding', 'Building the slides'] },
   picture: { name: 'Picture', type: 'svg', verbs: ['Sketching', 'Drawing'] },
   '3d': { name: '3D', type: 'cad', verbs: ['Taking measurements', 'Modeling'] },
+  // Only on the New tab page, when the project has an app to run (src/viewer/newtab.ts).
+  live: { name: 'Live board', type: 'canvas', verbs: ['Starting the app', 'Finding the page'] },
 };
-const nxKindIcon = (k) => k === 'deck' ? NX_I.deck : (TYPE_ICON[(NX_KINDS[k] || NX_KINDS.page).type] || '');
-const nxKinds = () => ((nxO() && nxO().kinds) || ['page', 'board', 'picture', '3d']).filter((k) => NX_KINDS[k]);
+const nxKindIcon = (k) => k === 'live' ? NT_I.live : k === 'deck' ? NX_I.deck : (TYPE_ICON[(NX_KINDS[k] || NX_KINDS.page).type] || '');
+const nxKinds = () => ((nxO() && nxO().kinds) || ['page', 'board', 'picture', '3d']).filter((k) => NX_KINDS[k] && k !== 'live').flatMap((k) => (k === 'board' && nxLiveOk() ? [k, 'live'] : [k]));
+/** Live boards can be asked for here: on the New tab page, for a project the live board API knows. */
+const nxLiveOk = () => !NX.remote && typeof ntp !== 'undefined' && ntp.on && !!ntp.live && ntp.live.ok;
 const nxLogo = (key) => key && LOGO(key) ? '<img src="' + LOGO(key) + '" alt="">' : I.spark;
 const nxAgentName = (key) => { const a = nxO() && (nxO().agents || []).find((x) => x.agent === key); return a ? a.name : agentLabel(key); };
 
 /** The kind the prompt sounds like, shown as "Auto · Board" before the agent has picked. Only a hint: the agent chooses. */
 function nxGuess(p) {
   p = (p || '').toLowerCase();
+  if (/\blive (board|app)\b/.test(p) && nxLiveOk()) return 'live';
   if (/slide|deck|present|pitch|talk/.test(p) && nxKinds().includes('deck')) return 'deck';
   if (/mock|screen|design|direction|flow|onboarding|\bui\b|layout|prototype/.test(p)) return 'board';
   if (/diagram|architecture|chart|graph|map of|svg|logo|drawing/.test(p)) return 'picture';
@@ -342,7 +347,7 @@ function nxComposerHtml(d, rows, ph) {
   return '<div class="nx-comp"><div class="nx-ta"><div class="nx-hl" aria-hidden="true">' + nxHl(d.prompt) + '</div>' +
     '<textarea id="nxq" rows="' + rows + '" placeholder="' + esc(ph) + '" aria-label="What do you want to create?" spellcheck="true">' + esc(d.prompt) + '</textarea></div>' + nxAtMenu(d) +
     '<div class="nx-send"><button type="button" class="nx-go" data-nx-go' + (can ? '' : ' disabled') + ' title="Create   ↩" aria-label="Create">' + NX_I.up + '</button></div></div>' +
-    nxOptsHtml(d) +
+    nxOptsHtml(d) + (nxLiveOk() && (nxKind(d) || (d.prompt.trim() && nxGuess(d.prompt))) === 'live' ? ntLiveRow() : '') +
     (!agents.length && nxO() ? '<p class="nx-err">' + (NX.remote ? 'No agent can be started on ' + esc(NX.remote.alias) + ' yet: connect one to arteffect there (arteffect setup on ' + esc(NX.remote.alias) + ').' : 'No agent can be started from here yet. Connect one in Settings › Agents.') + '</p>' : d.err ? '<p class="nx-err">' + esc(d.err) + '</p>' : '');
 }
 /** Repaints the composer where it is (dialog or empty state), keeping the caret. */
@@ -350,6 +355,7 @@ function nxPaintComposer() {
   const root = $('#nxroot');
   if (!root) return;
   const d = NX.draft;
+  if (root.closest('#ntp')) root.dataset.ph = ntPlaceholder();
   const ta = $('#nxq');
   const focus = ta && document.activeElement === ta;
   const a = ta ? ta.selectionStart : d.prompt.length, b = ta ? ta.selectionEnd : d.prompt.length;
@@ -441,6 +447,8 @@ function nxWire(root) {
 }
 /** The new-exhibit dialog; folder ('' for Loose) picks where it's saved, else nxDefaultFolder(). */
 async function nxOpen(prompt, folder, host) {
+  // With tabs on top, New exhibit is the New tab page.
+  if (!host && typeof ntp !== 'undefined' && BAR()) { ntpShow(); if (prompt && NX.draft) { NX.draft.prompt = prompt; nxPaintComposer(); } return; }
   NX.remote = null;
   if (host) {
     // A repo@host's + (D89): that host's viewer says which agents can start there.
@@ -466,6 +474,7 @@ function nxClose() { if ($('#nxdlg')) $('#modal').innerHTML = ''; NX.remote = nu
 
 async function nxCreate() {
   const d = NX.draft;
+  if (d && !d.busy && d.prompt.trim() && nxLiveOk() && (nxKind(d) || nxGuess(d.prompt)) === 'live') return ntLiveCreate();
   if (!d || d.busy || !d.prompt.trim() || !d.agent) return;
   d.busy = true; d.dd = null; d.at = null;
   nxPaintComposer();
@@ -488,6 +497,7 @@ async function nxCreate() {
   }
   const agentName = nxAgentName(d.agent);
   nxClose();
+  if (typeof ntp !== 'undefined' && ntp.open) ntpClose();
   if (remote) {
     // The host's viewer has the request; the agent runs in a new shell there, and its exhibit
     // opens here as a remote exhibit pane once the host lists it (D89).
