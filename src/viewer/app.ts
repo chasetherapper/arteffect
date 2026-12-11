@@ -5653,8 +5653,22 @@ function readAsDataUrl(blob) {
 function naturalSize(url) {
   return new Promise((res) => { const i = new Image(); i.onload = () => res([i.naturalWidth, i.naturalHeight]); i.onerror = () => res(null); i.src = url; });
 }
+/** Moves a picture that would land on an artboard to the nearest side of it that is clear. */
+function clearOfBoards(m) {
+  const boards = currentPage().artboards;
+  const hits = () => boards.filter((b) => m.x < b.x + b.width && m.x + m.width > b.x && m.y < b.y + b.height && m.y + m.height > b.y);
+  for (let i = 0; i < 8 && hits().length; i++) {
+    const b = hits()[0], gap = 40;
+    const opts = [
+      { x: b.x - m.width - gap, y: m.y }, { x: b.x + b.width + gap, y: m.y },
+      { x: m.x, y: b.y - m.height - gap }, { x: m.x, y: b.y + b.height + gap },
+    ];
+    opts.sort((p, q) => Math.hypot(p.x - m.x, p.y - m.y) - Math.hypot(q.x - m.x, q.y - m.y));
+    m.x = Math.round(opts[0].x); m.y = Math.round(opts[0].y);
+  }
+}
 /** Puts picture files on the board, the first centered on (wx, wy) and the rest in a row after it. */
-async function addImages(files, wx, wy, source) {
+async function addImages(files, wx, wy, source, avoid) {
   if (readOnly()) return toast('Old versions are read only');
   const list = files.filter((f) => IMG_TYPES.includes(f.type));
   if (!list.length) return toast(files.length ? 'Only PNG, JPEG, GIF and WebP pictures can go on a board' : 'Nothing to put on the board');
@@ -5673,6 +5687,7 @@ async function addImages(files, wx, wy, source) {
     const w = Math.round(size[0] * scale * fitK), h = Math.round(w * size[1] / size[0]);
     const name = f.name && !/^image[.](png|jpe?g|gif|webp)$/i.test(f.name) ? f.name : 'Pasted ' + new Date().toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
     const m = { id: newImageId(), file: '', name, x: Math.round(x - (x === wx ? w / 2 : 0)), y: Math.round(wy - h / 2), width: w, height: h, size, _local: local, _saving: true };
+    if (avoid) clearOfBoards(m);
     pageImages().push(m);
     cv.isel = m.id; cv.ienter = m.id;
     x = m.x + w + 40;
@@ -5851,7 +5866,8 @@ document.addEventListener('paste', (e) => {
   e.preventDefault();
   const r = $('#cv').getBoundingClientRect();
   const p = toWorld(r.left + r.width / 2, r.top + r.height / 2);
-  addImages(files, p.x, p.y);
+  // A paste lands near the middle of the view, beside any artboard there rather than behind it.
+  addImages(files, p.x, p.y, undefined, true);
 });
 
 // ---- artboard controls -----------------------------------------------------------------
