@@ -10,7 +10,12 @@ export interface ExhibitHooks {
   key(e: KeyLike): void;
   /** Its × was clicked. */
   close(p: ExhibitPane): void;
+  /** Its new frame has drawn what it shows (or gave up waiting): see `ready`. */
+  ready?(p: ExhibitPane): void;
 }
+
+/** How long a new pane may keep the one it replaces on screen while its viewer boots. */
+const READY_WAIT = 4000;
 
 /** What binding() reads from a key event. */
 export type KeyLike = Pick<KeyboardEvent, 'key' | 'code' | 'ctrlKey' | 'shiftKey' | 'altKey' | 'metaKey'>;
@@ -86,6 +91,9 @@ window.addEventListener('message', (e) => {
     p.exhibit = typeof m.id === 'string' && m.id ? (p.remote ? `${m.id}@${p.remote}` : m.id) : null;
     p.title = typeof m.name === 'string' ? m.name : p.exhibit ?? '';
     p.hooks.title(p);
+  } else if (m.type === 'ready') {
+    // Its first view is drawn (whatever it shows): give it a frame to paint, then show it.
+    requestAnimationFrame(() => requestAnimationFrame(() => p.markReady()));
   } else if (m.type === 'close') {
     p.hooks.close(p);
   } else if (m.type === 'focus') {
@@ -102,6 +110,9 @@ export class ExhibitPane {
   /** The exhibit shown, or null while it asks which. */
   exhibit: string | null;
   title = '';
+  /** False while a new frame boots: the workbench keeps the pane it replaces on screen until
+   * then, so switching exhibits never shows a half-started viewer. */
+  ready = false;
   readonly el: HTMLDivElement;
   readonly frame: HTMLIFrameElement;
   private readonly msg: HTMLDivElement;
@@ -123,8 +134,12 @@ export class ExhibitPane {
     this.msg.textContent = 'Starting the viewer…';
     this.el.append(this.frame, this.msg);
     all.add(this);
+    // Nothing to keep on screen for a pane that asks what to show; and a remote one has its strip.
+    if (exhibit) setTimeout(() => this.markReady(), READY_WAIT);
+    else this.ready = true;
     this.remote = remoteOf(exhibit)?.alias ?? null;
     if (this.remote) {
+      this.ready = true;
       this.msg.hidden = true;
       this.follow();
       return;
@@ -132,6 +147,7 @@ export class ExhibitPane {
     void viewer().then((v) => {
       if (!v.url) {
         this.msg.textContent = "The viewer isn't available here.";
+        this.markReady();
         return;
       }
       if (this.remote) return;
@@ -145,6 +161,13 @@ export class ExhibitPane {
   private src(id: string | null) {
     const r = remoteOf(id);
     return this.base + (id ? `#/${encodeURIComponent(r ? r.id : id)}` : '');
+  }
+
+  /** Its frame showed something (or it's waited long enough). */
+  markReady() {
+    if (this.ready) return;
+    this.ready = true;
+    this.hooks.ready?.(this);
   }
 
   /** Show another exhibit here. Only the fragment changes, so the viewer follows without
@@ -241,6 +264,7 @@ export class ExhibitPane {
     this.msg.textContent = text;
     this.msg.classList.add('error');
     this.msg.hidden = false;
+    this.markReady();
   }
 
   refit() {}
