@@ -3277,7 +3277,7 @@ window.addEventListener('storage', (e) => {
   prefs.theme = next;
   applyTheme();
 });
-matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if (SETTINGS || SWITCHER) tellScheme(); });
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if (SETTINGS || SWITCHER || LIST) tellScheme(); });
 
 const setRow = (title, meta, ctl, attrs) => '<div class="set-row"' + (attrs || '') + '><span class="set-t"><span>' + title + '</span>' + (meta ? '<span class="set-m">' + meta + '</span>' : '') + '</span>' + (ctl || '') + '</div>';
 const setGroup = (h, inner) => '<div class="set-g">' + (h ? '<h4>' + h + '</h4>' : '') + '<div class="set-card">' + inner + '</div></div>';

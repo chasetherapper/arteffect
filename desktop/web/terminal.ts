@@ -304,7 +304,7 @@ window.addEventListener('message', (e) => {
   else if (e.source === settingsFrame.contentWindow && m.type === 'closesettings') closeSettings();
   // The frame's colour scheme must be its page's, or WebKit paints it opaque over the window.
   else if (e.source === settingsFrame.contentWindow && m.type === 'scheme') {
-    settingsFrame.style.colorScheme = m.dark ? 'dark' : 'light';
+    frameScheme(settingsFrame);
     reveal(settingsFrame);
   }
 });
@@ -361,7 +361,7 @@ window.addEventListener('message', (e) => {
   const m = e.data;
   if (!m || m.arteffectEmbed !== 1 || e.origin !== sidebarOrigin || e.source !== switcherFrame.contentWindow) return;
   if (m.type === 'scheme') {
-    switcherFrame.style.colorScheme = m.dark ? 'dark' : 'light';
+    frameScheme(switcherFrame);
     reveal(switcherFrame);
     return;
   }
@@ -413,7 +413,7 @@ window.addEventListener('message', (e) => {
   // Its menus and dialogs reach below the bar: the frame covers the window while one is open.
   else if (m.type === 'barpop') document.body.classList.toggle('barpop', m.open === true && document.body.classList.contains('tabs-top'));
   // The frame's colour scheme must be its page's, or WebKit paints it opaque (seen while it covers the window).
-  else if (m.type === 'scheme') sidebar.style.colorScheme = m.dark ? 'dark' : 'light';
+  else if (m.type === 'scheme') frameScheme(sidebar);
   else if (m.type === 'drag') dragWindow(m.zoom === true);
   else if (m.type === 'splitop' && typeof m.op === 'string') void splitOp(Number(m.split), m.op, Number.isInteger(m.at) ? m.at : undefined);
   else if (m.type === 'key') runKey({ key: String(m.key), code: String(m.code), ctrlKey: !!m.ctrlKey, shiftKey: !!m.shiftKey, altKey: !!m.altKey, metaKey: !!m.metaKey });
@@ -453,9 +453,19 @@ function applySettings(t: Partial<TermSettings>) {
 
 function restyle() {
   document.documentElement.dataset.theme = appDark() ? 'dark' : 'light';
+  for (const f of [sidebar, settingsFrame, switcherFrame]) if (f.style.colorScheme) frameScheme(f);
   for (const p of allTerms()) p.configure(fontSize);
 }
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', restyle);
+
+/** A viewer frame's colour scheme: the window's, never what the frame last said. A frame's
+ * prefers-color-scheme follows its element's color-scheme, so setting it from the page's own
+ * report locks it: a sidebar that loaded light stayed light after macOS went dark (and the
+ * other way), and said so again on every reload. The window knows the theme (System follows
+ * macOS here, where the frame can't see it) and tells every frame on each change. */
+function frameScheme(f: HTMLIFrameElement) {
+  f.style.colorScheme = appDark() ? 'dark' : 'light';
+}
 
 /** The viewer's theme changed (Settings > General > Theme, said by the sidebar). */
 function setTheme(t: unknown) {
