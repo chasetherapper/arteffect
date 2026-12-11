@@ -2227,6 +2227,10 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
           if (id) pending.add(id);
           schedule();
         });
+        // Node's recursive watcher (Linux) emits 'error' when a folder vanishes while it scans
+        // it, e.g. an exhibit deleted right after it was made. With no listener that error
+        // crashes the process; the ref poll still notices the change, so it's safe to ignore.
+        w.on('error', () => {});
         watchers.push(w);
         storeWatchers.set(s.key, w);
       }
