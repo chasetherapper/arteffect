@@ -5232,7 +5232,7 @@ function mountCanvas() {
     const fx = e.target.closest('[data-lvfix]');
     if (fx) { e.stopPropagation(); liveAskFix(fx.dataset.lvfix); }
   });
-  if (cv.id === state.current && lvb.ex !== state.current) { lvb.ex = null; lvb.st = null; lvb.seen = {}; lvb.err = {}; }
+  if (cv.id === state.current && lvb.ex !== state.current) { lvb.ex = null; lvb.st = null; lvb.seen = {}; lvb.err = {}; lvb.stepErr = {}; }
   paintCanvas();
   paintMenus();
   if (state.tab === 'comments') paintFeedback();
@@ -5394,8 +5394,8 @@ function paintCanvas() {
     node.querySelector('.ab-label').innerHTML = isLive
       ? '<span class="lvb-dot s-' + (lerr ? 'err' : lst) + '" title="' + (lerr ? 'The app shows a build error' : ({ live: 'The app is running: this is the live page', starting: 'Starting the app', down: 'The app isn’t running', wait: 'Connecting' })[lst]) + '"></span>' + esc(b.name) +
         // A word only when the app needs attention, before the route so a long route never hides it.
-        (lerr ? '<span class="lvb-word err">Build error</span>' + (readOnly() ? '' : '<button class="lvb-fix cv-ui" data-lvfix="' + esc(b.id) + '">' + esc(fixLabel()) + '</button>') : lst === 'starting' ? '<span class="lvb-word">Starting</span>' : lst === 'down' ? '<span class="lvb-word">Stopped</span>' : '') +
-        '<span class="lvb-route" title="' + esc(liveApp().url + b.path) + '">' + esc(b.path) + '</span>'
+        (lerr ? '<span class="lvb-word err">Build error</span>' + (readOnly() ? '' : '<button class="lvb-fix cv-ui" data-lvfix="' + esc(b.id) + '">' + esc(fixLabel()) + '</button>') : lst === 'live' && lvb.stepErr[b.id] ? '<span class="lvb-word err" title="' + esc(lvb.stepErr[b.id]) + '">Can’t reach the page</span>' : lst === 'starting' ? '<span class="lvb-word">Starting</span>' : lst === 'down' ? '<span class="lvb-word">Stopped</span>' : '') +
+        '<span class="lvb-route" title="' + esc(liveApp().url + b.path) + '">' + esc(b.path) + (b.steps && b.steps.length ? ' + ' + b.steps.length + (b.steps.length === 1 ? ' step' : ' steps') : '') + '</span>'
       : (!isInteractive(b) ? '' : '<span class="ab-lv" title="Interactive: press Interact or double-click to use it">' + CTL_ICON.click + '</span>') + esc(b.name);
     paintTools(node, b);
   }
@@ -6385,7 +6385,7 @@ const ld = { busy: new Set(), raf: 0 };
 // A live board shows a route of the repo's running app (canvas "app" + artboard "path"),
 // through a proxy on its own port that adds the comment picker (see src/live.ts). The app's
 // own hot reload updates the board; the viewer only watches whether the app answers.
-const lvb = { ex: null, st: null, busy: false, timer: 0, seen: {}, err: {} };
+const lvb = { ex: null, st: null, busy: false, timer: 0, seen: {}, err: {}, stepErr: {} };
 function liveApp() { return state.detail && state.detail.canvas && state.detail.canvas.app || null; }
 function liveOrigins() { return lvb.st && lvb.st.origin ? [lvb.st.origin] : []; }
 async function syncLive() {
@@ -7633,8 +7633,19 @@ window.addEventListener('message', (e) => {
       const id = ab.dataset.board, took = !!m.interactive;
       if (s.dark !== !!m.dark || stale || cv.inter[id] !== took) { s.dark = !!m.dark; cv.inter[id] = took; paintCanvas(); }
       restoreControls(ab.dataset.board);
+      // A live board saved past its route: replay its clicks to get back to that page.
+      const lb = ab.dataset.lv === 'true' && currentPage().artboards.find((x) => x.id === id);
+      if (lb && lb.steps && lb.steps.length) frame.contentWindow.postMessage({ arteffect: 1, type: 'steps', path: lb.path, steps: lb.steps }, '*');
     }
     return sendPins();
+  }
+  if (m.type === 'steps-done' && frame.id !== 'frame') {
+    const ab = frame.closest('.ab');
+    if (!ab || ab.dataset.lv !== 'true') return;
+    const was = lvb.stepErr[ab.dataset.board] || '';
+    const now = m.ok ? '' : 'Could not click “' + String(m.text || '').slice(0, 120) + '”';
+    if (was !== now) { if (now) lvb.stepErr[ab.dataset.board] = now; else delete lvb.stepErr[ab.dataset.board]; paintCanvas(); }
+    return;
   }
   if (m.type === 'located' && frame.id !== 'frame' && m.at && typeof m.at === 'object') {
     const ab = frame.closest('.ab');

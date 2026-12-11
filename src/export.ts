@@ -8,6 +8,7 @@ import { dirname, extname, join, relative, resolve } from 'node:path';
 import { parseCanvas, textOf, type Artboard } from './manifest.js';
 import type { ExhibitSnapshot } from './store.js';
 import { isHtmlDeck } from './kinds.js';
+import { REPLAY_STEPS_JS } from './live-steps.js';
 import { htmlDeckHtml, markdownDeckHtml } from './viewer/deck.js';
 
 /**
@@ -211,7 +212,13 @@ export interface LiveShotOptions {
   wait?: number;
   /** Real milliseconds after which the whole attempt gives up (default 20000). */
   deadline?: number;
+  /** A live board's clicks, replayed after the page loads and before the wait. */
+  steps?: { click: string }[];
+  /** Told how the steps went: ok, or which one (from 0) it could not click. */
+  onSteps?: (r: StepsResult) => void;
 }
+
+export interface StepsResult { ok: boolean; failed?: number; text?: string }
 
 /**
  * Draws a running app's page. Unlike screenshot(), this uses real time, not a virtual-time
@@ -263,8 +270,10 @@ export async function screenshotLive(url: string, opts: LiveShotOptions): Promis
   });
   const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
   let timer: NodeJS.Timeout | undefined;
+  // Each step may wait up to 6s for its element, so steps buy time.
+  const limit = opts.deadline ?? 20_000 + (opts.steps?.length ?? 0) * 7_000;
   const deadline = new Promise<never>((_, fail) => {
-    timer = setTimeout(() => fail(new Error(`The browser took longer than ${Math.round((opts.deadline ?? 20_000) / 1000)}s to draw ${url}`)), opts.deadline ?? 20_000);
+    timer = setTimeout(() => fail(new Error(`The browser took longer than ${Math.round(limit / 1000)}s to draw ${url}`)), limit);
   });
   const exited = new Promise<never>((_, fail) => {
     child.on('error', fail);
@@ -281,6 +290,11 @@ export async function screenshotLive(url: string, opts: LiveShotOptions): Promis
       if (nav?.errorText) throw new Error(`The browser could not open ${url}: ${nav.errorText}`);
       // Some apps never fire load (a stuck image); draw what's there after the wait anyway.
       await Promise.race([loaded, sleep(10_000)]);
+      if (opts.steps?.length) {
+        const r = await send('Runtime.evaluate', { expression: `(${REPLAY_STEPS_JS})(${JSON.stringify(opts.steps.slice(0, 20))})`, awaitPromise: true, returnByValue: true }, sessionId);
+        const v = r?.result?.value;
+        opts.onSteps?.(v && typeof v.ok === 'boolean' ? v : { ok: false, failed: 0, text: r?.exceptionDetails?.text ?? 'The steps did not run' });
+      }
       await sleep(opts.wait ?? 2500);
       const { data } = await send('Page.captureScreenshot', { format: 'png' }, sessionId);
       const png = Buffer.from(String(data ?? ''), 'base64');

@@ -233,6 +233,18 @@ New artboards (when someone comments on empty canvas space asking for them):
   arteffect board image <id> <image> --remove
                                      Move, resize, rename or remove a picture
 
+Live boards (artboards showing this repo's running dev server):
+  arteffect live new --at <route | "the page in words"> [--size desktop,tablet,narrow] [--name "..."] [--url http://localhost:5173 --start "npm run dev"]
+                                     Make a live board of a page, or open the one already there for that route.
+                                     The dev server comes from package.json unless given. A page in words opens
+                                     at / and prints how to find it: work out the route, then live save it
+  arteffect live save <id> --path <route> [--step "button text"]... [--board b]
+                                     Where the board opens, and the clicks (a tab, a dialog) replayed after load
+  arteffect live check <id> [--board b] [--out file.png]
+                                     Open the page in a headless browser, replay the clicks, say how each went,
+                                     and save a picture to look at
+  arteffect live ls                  The live boards in this repo
+
 Agent hooks (comments reach the agent on their own):
   arteffect hooks install [--agent claude-code|codex|cursor|opencode|agents-md|all] [--user] [--remove]
                                      Add arteffect's hooks to an agent's config (default: all, in this repo)
@@ -360,6 +372,10 @@ const OPTIONS = {
   loose: { type: 'boolean' },
   forwarded: { type: 'boolean' },
   'state-file': { type: 'string' },
+  step: { type: 'string', multiple: true },
+  path: { type: 'string' },
+  url: { type: 'string' },
+  start: { type: 'string' },
 } as const satisfies NonNullable<Parameters<typeof parseArgs>[0]>['options'];
 
 async function main(argv: string[]) {
@@ -947,6 +963,76 @@ async function main(argv: string[]) {
       const r = await frameReady(ws, id, a3, { file: path, content, name: str('name'), summary: str('summary'), provenance: provenance() ?? { agent } });
       console.log(`Landed ${a3} as ${path} in version ${r.snap.version.slice(0, 12)}.`);
       return print(r.plan);
+    }
+    case 'live': {
+      const sub = rest[0];
+      const LIVE_USAGE = 'Usage: arteffect live new --at <route|"page in words"> [--size desktop,tablet,narrow] [--name n] [--url u --start "cmd"]\n       arteffect live save <id> --path <route> [--step "text"]... [--board b]\n       arteffect live check <id> [--board b] [--out file.png]\n       arteffect live ls';
+      const lb = await import('./live-boards.js');
+      const store = ws.repo;
+      if (sub === 'ls') {
+        if (!store) throw usage('Live boards live in a git repo: run this inside one');
+        const boards = await lb.liveBoards(store);
+        if (values.json) return console.log(JSON.stringify({ boards }));
+        if (!boards.length) return console.log('No live boards here yet. Make one: arteffect live new --at /');
+        for (const b of boards) console.log(`${b.id.padEnd(40)} ${(b.path + (b.steps ? ` +${b.steps} step${b.steps === 1 ? '' : 's'}` : '')).padEnd(28)} ${b.name}`);
+        return;
+      }
+      if (sub === 'new') {
+        const at = str('at');
+        if (!at) throw usage(LIVE_USAGE);
+        if (!store || !ws.repoPath) throw usage('Live boards show a repo\'s dev server: run this inside a git repo');
+        const sizes = str('size')?.split(',').map((x) => x.trim().toLowerCase()).filter(Boolean);
+        const bad = sizes?.find((x) => !lb.isLiveSize(x));
+        if (bad) throw usage(`--size is one or more of ${Object.keys(lb.LIVE_SIZES).join(', ')} (not "${bad}")`);
+        const url = str('url');
+        if (str('start') && !url) throw usage('--start goes with --url: the address the command serves');
+        const r = await lb.newLiveBoard(store, ws.repoPath, { at, sizes: sizes as never, name: str('name'), app: url ? { url, ...(str('start') ? { start: str('start') } : {}) } : undefined, provenance: provenance() });
+        await noteRepo(r.id, ws.repoPath);
+        if (values.json) return console.log(JSON.stringify({ id: r.id, reused: r.reused, find: r.find, app: r.app, ...(r.find ? { instructions: lb.findPrompt(r.id, at, cliCommand()) } : {}) }));
+        if (r.reused) return console.log(`${r.id} is already a live board of ${at}. Open it with "arteffect dev".`);
+        console.log(`Made live board ${r.id} of ${r.app.url}${r.find ? ' (opens at / for now)' : at}. Open it with "arteffect dev".`);
+        if (r.find) console.log('\n' + lb.findPrompt(r.id, at, cliCommand()));
+        return;
+      }
+      if (sub === 'save') {
+        const id = rest[1], path = str('path');
+        if (!id || !path) throw usage(LIVE_USAGE);
+        const steps = (values.step as string[] | undefined)?.map((click) => ({ click }));
+        const r = await lb.saveLivePath(ws.storeFor(id), id, { path, steps, board: str('board'), provenance: provenance() });
+        if (values.json) return console.log(JSON.stringify({ version: r.snap.version, boards: r.boards }));
+        return console.log(`${id} opens at ${path}${steps?.length ? ` then clicks ${steps.map((x) => `"${x.click}"`).join(', ')}` : ''} (${r.boards.join(', ')}; version ${r.snap.version.slice(0, 12)}). Check it: arteffect live check ${id}`);
+      }
+      if (sub === 'check') {
+        const id = rest[1];
+        if (!id) throw usage(LIVE_USAGE);
+        const snap = await ws.read(id);
+        if (snap.manifest.type !== 'canvas') throw usage(`${id} is not a Board`);
+        const canvas = parseCanvas(textOf(snap.files[snap.manifest.entry]), snap.files);
+        const boards = canvas.pages.flatMap((pg) => pg.artboards).filter((b) => b.path);
+        const board = str('board') ? boards.find((b) => b.id === str('board')) : boards[0];
+        if (!canvas.app || !board?.path) throw usage(str('board') ? `${id} has no live artboard "${str('board')}"` : `${id} has no live artboards`);
+        const url = canvas.app.url.replace(/\/+$/, '') + board.path;
+        const up = await fetch(canvas.app.url, { signal: AbortSignal.timeout(4000) }).then(() => true, () => false);
+        if (!up) throw usage(`The app isn't answering at ${canvas.app.url}.${canvas.app.start ? ` Start it (${canvas.app.start}) in another terminal, or press Start on the board, then check again.` : ' Start its dev server, then check again.'}`);
+        const { screenshotLive } = await import('./export.js');
+        let said: { ok: boolean; failed?: number; text?: string } | undefined;
+        const png = await screenshotLive(url, { width: Math.round(board.width), height: Math.round(board.height), steps: board.steps, onSteps: (r) => { said = r; } });
+        const out = resolve(str('out') ?? join(ws.home.root, 'shots', id, `check-${board.id}.png`));
+        await mkdir(dirname(out), { recursive: true });
+        await writeFile(out, png);
+        const steps = board.steps ?? [];
+        if (values.json) return console.log(JSON.stringify({ url, steps: steps.map((x, i) => ({ click: x.click, ok: !said || said.ok || (said.failed ?? 0) > i })), ok: !said || said.ok, picture: out }));
+        console.log(`Opened ${url} at ${board.width}x${board.height}.`);
+        steps.forEach((x, i) => {
+          const ok = !said || said.ok || (said.failed ?? 0) > i;
+          const skipped = said && !said.ok && (said.failed ?? 0) < i;
+          console.log(`  ${skipped ? '–' : ok ? '✓' : '✗'} click "${x.click}"${skipped ? ' (not reached)' : ok ? '' : ': no visible button, link or tab with that text'}`);
+        });
+        console.log(`Picture: ${out}`);
+        if (said && !said.ok) process.exitCode = 1;
+        return;
+      }
+      throw usage(LIVE_USAGE);
     }
     case 'export': {
       need(1, 'export <id> [--board b | --page p] [--scale 2] [--out file.png|file.pdf]');

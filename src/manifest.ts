@@ -212,6 +212,11 @@ export const ArtboardSchema = z.object({
     .max(2000)
     .optional()
     .describe('A live board: the route of the page\'s running app (canvas "app.url") that this artboard shows, e.g. "/settings". Its own scripts run, hot reload updates it in place, and comments point at its elements.'),
+  steps: z
+    .array(z.object({ click: z.string().min(1).max(200).describe('What to click: a button\'s or link\'s visible text (e.g. "New invoice"), or a CSS selector') }))
+    .max(20)
+    .optional()
+    .describe('A live board only: clicks replayed, in order, each time its page loads, to reach what a URL alone can\'t (a tab, a dialog). Save them with "arteffect live save".'),
   x: z.number().finite().default(0),
   y: z.number().finite().default(0),
   width: z.number().finite().min(40).max(10000).default(1280),
@@ -302,6 +307,7 @@ export function parseCanvas(text: string, files: Record<string, unknown>): Canva
     for (const board of page.artboards) {
       if (boardIds.has(board.id)) throw new Error(`Duplicate artboard id "${board.id}" in canvas.json`);
       boardIds.add(board.id);
+      if (board.steps && !board.path) throw new Error(`Artboard "${board.id}" has steps but no path; steps are for live boards`);
       if (board.file && board.path) throw new Error(`Artboard "${board.id}" has both "file" and "path"; a board shows a file or a live route, not both`);
       if (board.path) {
         if (!canvas.app) throw new Error(`Artboard "${board.id}" is a live board (path "${board.path}") but canvas.json has no "app" with the dev server's url`);
