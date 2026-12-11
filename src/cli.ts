@@ -36,6 +36,7 @@ import { eventFilter, eventSources, formatEvent, tail } from './tail.js';
 import { EventReader, formatCursor, parseCursor, waitForEvent } from './events.js';
 import { markWorking } from './activity.js';
 import { formatNotes, saveNotes, type NoteOp } from './notes.js';
+import { formatImages, saveImages, type ImageOp } from './images.js';
 import { failFrame, focusFrame, formatPlan, frameReady, listPlans, postPlan, stopPlan, type Plan } from './plans.js';
 import { buildModel } from './build.js';
 import { exportCanvas, exportDeckPdf } from './export.js';
@@ -224,6 +225,13 @@ New artboards (when someone comments on empty canvas space asking for them):
   arteffect board note <id> --edit <note> ["text"] [--board b|none] [--at x,y] [--color c]
   arteffect board note <id> <note> --remove
                                      Change or remove a note. Notes never wake an agent; comments do
+  arteffect board images <id> [--page p] [--json]
+                                     List the pictures (screenshots, references) on a Board, with their file paths
+  arteffect board image <id> <file.png> [--page p] [--at x,y] [--width n] [--name "..."]
+                                     Put a picture on a Board (PNG, JPEG, GIF or WebP; copied into the exhibit's images/)
+  arteffect board image <id> --edit <image> [--at x,y] [--width n] [--name "..."]
+  arteffect board image <id> <image> --remove
+                                     Move, resize, rename or remove a picture
 
 Agent hooks (comments reach the agent on their own):
   arteffect hooks install [--agent claude-code|codex|cursor|opencode|agents-md|all] [--user] [--remove]
@@ -840,7 +848,38 @@ async function main(argv: string[]) {
     case 'board': {
       const [sub, id, a3, a4] = rest;
       const agent = provenance()?.agent ?? detectAgent() ?? 'agent';
-      if (!id || !['plan', 'focus', 'ready', 'fail', 'show', 'stop', 'note', 'notes'].includes(sub ?? '')) throw usage('Usage: arteffect board plan|focus|ready|fail|show|stop|note|notes <id> ...');
+      if (!id || !['plan', 'focus', 'ready', 'fail', 'show', 'stop', 'note', 'notes', 'image', 'images'].includes(sub ?? '')) throw usage('Usage: arteffect board plan|focus|ready|fail|show|stop|note|notes|image|images <id> ...');
+      if (sub === 'images') {
+        const snap = await ws.read(id, str('version'));
+        if (snap.manifest.type !== 'canvas') throw usage(`${id} is not a Board`);
+        const canvas = parseCanvas(textOf(snap.files[snap.manifest.entry]), snap.files);
+        const dir = ws.storeFor(id).folderOf(id);
+        if (values.json) return console.log(JSON.stringify({ dir, pages: canvas.pages.map((p) => ({ id: p.id, images: p.images ?? [] })) }));
+        return console.log(formatImages(canvas, str('page'), dir));
+      }
+      if (sub === 'image') {
+        // board image <id> <file> | board image <id> --edit <image> | board image <id> <image> --remove
+        const IMAGE_USAGE = 'Usage: arteffect board image <id> <file.png> [--page p] [--at x,y] [--width n] [--name "..."]\n       arteffect board image <id> --edit <image> [--at x,y] [--width n] [--name "..."]\n       arteffect board image <id> <image> --remove';
+        let op: ImageOp;
+        if (values.remove) {
+          if (!a3) throw usage(IMAGE_USAGE);
+          op = { op: 'remove', id: a3 };
+        } else {
+          const at = str('at');
+          const xy = at ? at.split(',').map(Number) : undefined;
+          if (xy && (xy.length !== 2 || !xy.every(Number.isFinite))) throw usage('--at is x,y in canvas units');
+          const w = str('width') !== undefined ? Number(str('width')) : undefined;
+          const edit = str('edit');
+          if (!edit && !a3) throw usage(IMAGE_USAGE);
+          const bytes = edit ? undefined : new Uint8Array(await readFile(resolve(a3!)));
+          op = { op: 'put', id: edit, bytes, name: str('name') ?? (edit ? undefined : basename(a3!)), x: xy?.[0], y: xy?.[1], width: w };
+        }
+        const r = await saveImages(ws, id, { page: str('page'), ops: [op], by: { kind: 'agent', name: agent }, provenance: provenance() ?? { agent } });
+        if (!r) return console.log(values.json ? JSON.stringify({ changed: false }) : 'Nothing changed.');
+        if (values.json) return console.log(JSON.stringify({ version: r.snap.version, page: r.page, added: r.added, changed: r.changed, removed: r.removed, images: r.images }));
+        const what = r.added.length ? `Added image ${r.added[0]} (${r.images.find((m) => m.id === r.added[0])?.file})` : r.removed.length ? `Removed image ${r.removed[0]}` : `Changed image ${r.changed[0]}`;
+        return console.log(`${what} on ${id} (version ${r.snap.version.slice(0, 12)}).`);
+      }
       if (sub === 'notes') {
         const snap = await ws.read(id, str('version'));
         if (snap.manifest.type !== 'canvas') throw usage(`${id} is not a Board`);

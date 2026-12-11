@@ -695,6 +695,41 @@ export const APP_HTML = /* html */ `<!doctype html>
   .snbar .snon b { color: var(--fg); font-weight: 600; }
   /* A note being dragged, or an old version: no island. */
   .snote.sn-lift .snbar { display: none; }
+  /* Pictures on a Board (screenshots, references): under the boards' labels and the notes. Their island stays screen size. */
+  .ilayer { position: absolute; left: 0; top: 0; z-index: 0; }
+  .cimg { position: absolute; box-sizing: border-box; border-radius: 3px; background: transparent; box-shadow: 0 0 0 0.5px rgb(0 0 0 / 8%), 0 1px 3px rgb(0 0 0 / 8%); cursor: default; transition: box-shadow 160ms var(--fade), opacity 180ms var(--fade); }
+  .cimg img { display: block; width: 100%; height: 100%; border-radius: inherit; -webkit-user-drag: none; user-select: none; -webkit-user-select: none; pointer-events: none; }
+  .cimg.ci-sel { box-shadow: 0 0 0 calc(1.5px * var(--inv, 1)) var(--accent), 0 0 0 calc(4px * var(--inv, 1)) color-mix(in srgb, var(--accent) 18%, transparent); }
+  .cimg.ci-sel, .cimg.ci-lift { z-index: 1; }
+  .cimg.ci-lift { box-shadow: 0 0 0 0.5px rgb(0 0 0 / 8%), 0 22px 40px -14px rgb(0 0 0 / 38%); }
+  .cimg.ci-saving img { opacity: .55; }
+  .cimg.ci-saving::after { content: ""; position: absolute; left: 0; bottom: 0; height: calc(3px * var(--inv, 1)); width: 40%; background: var(--accent); border-radius: 2px; animation: ci-load 1.1s var(--fade) infinite; }
+  @keyframes ci-load { from { left: 0; width: 10%; } 50% { width: 40%; } to { left: 90%; width: 10%; } }
+  .cimg.ci-enter { animation: sn-in 260ms var(--spring); }
+  .cimg.ci-broken { background: var(--tint); }
+  .cimg.ci-broken img { visibility: hidden; }
+  .cimg.ci-broken::before { content: "Picture missing"; position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: var(--muted); font-size: calc(12px * var(--inv, 1)); }
+  .cimg .ci-rs { position: absolute; right: calc(-5px * var(--inv, 1)); bottom: calc(-5px * var(--inv, 1)); width: calc(10px * var(--inv, 1)); height: calc(10px * var(--inv, 1)); border-radius: 50%; background: #fff; box-shadow: 0 0 0 calc(1.5px * var(--inv, 1)) var(--accent); cursor: nwse-resize; display: none; }
+  .cimg.ci-sel .ci-rs { display: block; }
+  .cimg .ci-box { position: absolute; border: calc(1.5px * var(--inv, 1)) solid var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); border-radius: calc(2px * var(--inv, 1)); pointer-events: none; }
+  .cv.tool-comment .cimg { cursor: crosshair; }
+  .cv.tool-play .cimg { pointer-events: none; }
+  .cv.focusing .ilayer { visibility: hidden; }
+  .cimg.ci-lift .cibar { display: none; }
+  .cibar { position: absolute; left: 50%; bottom: 100%; margin-bottom: calc(10px * var(--inv, 1)); transform: translateX(-50%) scale(var(--inv, 1)); transform-origin: 50% 100%; display: flex; align-items: center; gap: 2px; height: 36px; padding: 0 4px; border-radius: 12px; background: var(--isle-bg); box-shadow: var(--isle); white-space: nowrap; color: var(--soft); font: 500 13px/1 ui-sans-serif, system-ui, -apple-system, sans-serif; z-index: 2; cursor: default; }
+  .cibar .ciname { max-width: 220px; overflow: hidden; text-overflow: ellipsis; padding: 0 8px 0 6px; color: var(--fg); font-size: 12.5px; }
+  .cibar .ciname span { color: var(--muted); font-weight: 400; }
+  .cibar .sep { flex: none; width: 1px; height: 16px; margin: 0 4px; background: var(--hair2); }
+  .cibar .ib { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 8px; background: transparent; color: var(--soft); cursor: default; transition: background-color 180ms var(--fade), color 180ms var(--fade); }
+  .cibar .ib:hover { background: var(--tint); color: var(--fg); transition-duration: 70ms; }
+  .cibar .cidel:hover { color: var(--del-fg); }
+  /* Files dragged over the canvas: it says where they will go. */
+  .cv.idrop::after { content: "Drop to put it on the board"; position: absolute; left: 50%; top: 14px; transform: translateX(-50%); height: 32px; padding: 0 14px; display: flex; align-items: center; border-radius: 10px; background: var(--isle-bg); box-shadow: var(--isle); color: var(--fg); font-size: 12.5px; font-weight: 500; pointer-events: none; z-index: 6; }
+  .cv.idrop { box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--accent) 55%, transparent); }
+  /* A new comment on a picture shows what the agent will get. */
+  .cishot { margin: 2px 2px 8px; border-radius: 8px; overflow: hidden; background: var(--tint); }
+  .cishot img { display: block; max-width: 100%; max-height: 140px; margin: 0 auto; }
+  .cishot span { display: block; padding: 6px 8px; font-size: 11.5px; color: var(--muted); }
   /* Pins are UI, not board content: they sit outside .ab-body so its overflow clip can't cut them, and above every board. */
   .pins { position: absolute; inset: 0; z-index: 3; pointer-events: none; }
   .pins .pin { pointer-events: auto; }
@@ -4609,7 +4644,7 @@ function boardName(id) {
 }
 function threadMeta(t) {
   const last = t.messages[t.messages.length - 1];
-  const where = t.anchor && t.anchor.at ? (t.anchor.near ? 'Near ' + boardName(t.anchor.near) : 'On the canvas') : t.anchor && t.anchor.artboard ? boardName(t.anchor.artboard) : t.anchor && t.anchor.model ? modelPlace(t.anchor.model) : t.anchor && t.anchor.region ? regionPlace(t.anchor.region) : t.anchor && t.anchor.page && state.detail.manifest.type === 'slides' ? 'Slide ' + t.anchor.page : '';
+  const where = t.anchor && t.anchor.image ? 'On ' + imageLabel(t.anchor.image) : t.anchor && t.anchor.at ? (t.anchor.near ? 'Near ' + boardName(t.anchor.near) : 'On the canvas') : t.anchor && t.anchor.artboard ? boardName(t.anchor.artboard) : t.anchor && t.anchor.model ? modelPlace(t.anchor.model) : t.anchor && t.anchor.region ? regionPlace(t.anchor.region) : t.anchor && t.anchor.page && state.detail.manifest.type === 'slides' ? 'Slide ' + t.anchor.page : '';
   const replies = t.messages.length - 1;
   const who = replies ? replies + (replies === 1 ? ' reply' : ' replies') + ' · ' + ago(last.at) : ago(t.messages[0].at);
   return [where, who].filter(Boolean).map(esc).join(' · ');
@@ -4917,7 +4952,8 @@ async function say(id, text) {
       if (state.tab !== 'comments') go('comments');
     } else if (id === 'new') {
       const anchor = isCanvas() && cv.pop && cv.pop.anchor ? cv.pop.anchor : null;
-      const out = await post(base, Object.assign(anchor ? { body, anchor } : { body }, type ? { type } : {}));
+      const shot = anchor && cv.pop && cv.pop.snapshot;
+      const out = await post(base, Object.assign(anchor ? { body, anchor } : { body }, type ? { type } : {}, shot ? { snapshot: shot } : {}));
       state.openThread = out.thread.id;
       if (anchor) cv.pop = { thread: out.thread.id };
       const box = document.querySelector('[data-say="new"]');
@@ -4991,7 +5027,7 @@ function canvasHtml() {
 
 function mountCanvas() {
   const el = $('#cv');
-  if (cv.id !== state.current) { cv.id = state.current; cv.page = (prefs.lastPage || {})[state.current] || null; cv.fitted = {}; cv.sel = null; cv.live = null; cv.pop = null; cv.plans = {}; cv.ctl = {}; cv.inter = {}; cv.ctlMenu = null; cv.focus = null; cv.nsel = null; cv.nedit = null; cv.nhide = false; }
+  if (cv.id !== state.current) { cv.id = state.current; cv.page = (prefs.lastPage || {})[state.current] || null; cv.fitted = {}; cv.sel = null; cv.live = null; cv.pop = null; cv.plans = {}; cv.ctl = {}; cv.inter = {}; cv.ctlMenu = null; cv.focus = null; cv.nsel = null; cv.nedit = null; cv.nhide = false; cv.isel = null; }
   cv.page = pickPage(state.detail.canvas.pages, cv.page);
   cv.menu = null;
   el.addEventListener('wheel', onWheel, { passive: false });
@@ -5003,6 +5039,7 @@ function mountCanvas() {
   // Moving straight from empty space into a board's frame sends the canvas no more moves.
   el.addEventListener('pointerover', (e) => { if (e.target.tagName === 'IFRAME') paintSlot(null); });
   el.addEventListener('dblclick', onDouble);
+  wireImageDrop(el);
   $('#world').addEventListener('click', onToolsClick);
   paintCanvas();
   paintMenus();
@@ -5149,6 +5186,7 @@ function paintCanvas() {
     paintTools(node, b);
   }
   world.querySelectorAll('.ab').forEach((n) => { if (!keep.has(n.dataset.board)) n.remove(); });
+  paintImages();
   paintNotes();
   paintPins();
   paintPlans();
@@ -5511,6 +5549,310 @@ function noteUp(a) {
   }
   notesChanged();
 }
+
+// ---- pictures on a Board ---------------------------------------------------------------
+// Screenshots and references dropped or pasted onto the canvas. The picture is saved in the
+// exhibit (images/...) and listed on the page in canvas.json (pages[].images), so agents can
+// open it. A comment on a picture (a pin, or a box dragged in Comment mode) sends the agent a
+// crop of that area along with the picture's path. Pictures never wake an agent; comments do.
+const IMG_LAND_W = 640;
+const IMG_MAX_BYTES = 20 * 1024 * 1024;
+const IMG_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'];
+const IJ = {
+  open: sv('<path d="M13.5 5.5h5v5M18.5 5.5l-7 7M10 6.5H6.5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1V14"/>', 15),
+};
+function pageImages() {
+  if (!state.detail || !state.detail.canvas) return [];
+  const page = currentPage();
+  return page.images || (page.images = []);
+}
+function imageById(id) { return pageImages().find((m) => m.id === id) || null; }
+function imageUrl(m) {
+  if (m._local) return m._local;
+  return state.contentOrigin + '/a/' + encodeURIComponent(state.current) + '/' + (state.detail.shownVersion || state.detail.version) + '/' + m.file.split('/').map(encodeURIComponent).join('/');
+}
+function imageBarHtml(m) {
+  const px = m.size ? m.size[0] + ' × ' + m.size[1] : '';
+  return '<div class="cibar cv-ui" role="toolbar" aria-label="Picture">' +
+    '<span class="ciname" title="' + esc(m.file) + '">' + esc(m.name || 'Picture') + (px ? ' <span>' + px + '</span>' : '') + '</span><span class="sep" aria-hidden="true"></span>' +
+    '<button class="ib tip-up" data-iask aria-label="Ask an agent about this picture" data-tip="Ask an agent about this picture">' + NJ.ask + '</button>' +
+    '<button class="ib tip-up" data-iopen aria-label="Open full size" data-tip="Open full size">' + IJ.open + '</button>' +
+    '<button class="ib tip-up cidel" data-idel aria-label="Delete" data-tip="Delete   ⌫">' + NJ.trash + '</button></div>';
+}
+/** Draws the page's pictures under the boards, keyed by id, so a picture loads once. */
+function paintImages() {
+  const world = $('#world');
+  if (!world || !state.detail || !state.detail.canvas) return;
+  const images = pageImages();
+  let layer = $('#ilayer');
+  if (!layer) {
+    layer = document.createElement('div');
+    layer.id = 'ilayer';
+    layer.className = 'ilayer';
+    world.insertBefore(layer, world.firstChild);
+    layer.addEventListener('click', imageBarClick);
+  }
+  const seen = new Set();
+  const popA = cv.pop && (cv.pop.anchor || (cv.pop.thread && ((state.detail.comments || []).find((t) => t.id === cv.pop.thread) || {}).anchor));
+  for (const m of images) {
+    seen.add(m.id);
+    let el = layer.querySelector('[data-img="' + CSS.escape(m.id) + '"]');
+    if (!el) {
+      el = document.createElement('div');
+      el.className = 'cimg';
+      el.dataset.img = m.id;
+      el.innerHTML = '<img alt="" draggable="false" crossorigin="anonymous"><span class="ci-rs" data-irs></span>';
+      const img = el.querySelector('img');
+      img.onerror = () => el.classList.add('ci-broken');
+      img.onload = () => el.classList.remove('ci-broken');
+      layer.appendChild(el);
+      if (cv.ienter === m.id) { el.classList.add('ci-enter'); cv.ienter = null; }
+    }
+    const img = el.querySelector('img');
+    // A picture's file never changes under its name, so keep what's loaded; swap a local preview for the saved file once it's in.
+    const key = m._local ? 'local:' + m.id : m.file;
+    if (img.dataset.key !== key && !(img.dataset.key === 'local:' + m.id && el.classList.contains('ci-hold'))) { img.dataset.key = key; img.src = imageUrl(m); }
+    if (!(cv.act && (cv.act.kind === 'img' || cv.act.kind === 'ires') && cv.act.id === m.id && cv.act.moved)) {
+      el.style.left = m.x + 'px'; el.style.top = m.y + 'px'; el.style.width = m.width + 'px'; el.style.height = m.height + 'px';
+    }
+    el.title = m.name || '';
+    el.classList.toggle('ci-sel', cv.isel === m.id);
+    el.classList.toggle('ci-saving', !!m._saving);
+    // The area a comment points at, while its popover is open.
+    let box = el.querySelector('.ci-box');
+    const rg = popA && popA.image === m.id && popA.region && popA.region.w !== undefined ? popA.region : (cv.act && cv.act.kind === 'ibox' && cv.act.id === m.id ? cv.act.rg : null);
+    if (rg) {
+      if (!box) { box = document.createElement('div'); box.className = 'ci-box'; el.appendChild(box); }
+      box.style.left = (rg.x * 100) + '%'; box.style.top = (rg.y * 100) + '%'; box.style.width = ((rg.w || 0) * 100) + '%'; box.style.height = ((rg.h || 0) * 100) + '%';
+    } else if (box) box.remove();
+    const bar = el.querySelector('.cibar');
+    const wantBar = cv.isel === m.id && !m._saving && !(cv.act && cv.act.kind === 'img' && cv.act.moved) && !readOnly() && cv.tool === 'select';
+    const html = wantBar ? imageBarHtml(m) : '';
+    if (!wantBar && bar) bar.remove();
+    else if (wantBar && (!bar || bar.dataset.h !== html)) { if (bar) bar.remove(); el.insertAdjacentHTML('afterbegin', html); el.querySelector('.cibar').dataset.h = html; }
+  }
+  layer.querySelectorAll('.cimg').forEach((el) => { if (!seen.has(el.dataset.img)) el.remove(); });
+  if (cv.isel && !images.some((m) => m.id === cv.isel)) cv.isel = null;
+}
+async function saveImageOps(ops) {
+  const ex = state.current, page = currentPage().id;
+  try {
+    const out = await post('/api/exhibits/' + encodeURIComponent(ex) + '/images', { page, ops });
+    return out;
+  } catch (err) {
+    toast('Could not save the picture: ' + err.message);
+    return null;
+  } finally {
+    if (state.current === ex) refresh([]);
+  }
+}
+function newImageId() { return 'img-' + Math.random().toString(16).slice(2, 8); }
+function readAsDataUrl(blob) {
+  return new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = () => rej(r.error); r.readAsDataURL(blob); });
+}
+function naturalSize(url) {
+  return new Promise((res) => { const i = new Image(); i.onload = () => res([i.naturalWidth, i.naturalHeight]); i.onerror = () => res(null); i.src = url; });
+}
+/** Puts picture files on the board, the first centered on (wx, wy) and the rest in a row after it. */
+async function addImages(files, wx, wy, source) {
+  if (readOnly()) return toast('Old versions are read only');
+  const list = files.filter((f) => IMG_TYPES.includes(f.type));
+  if (!list.length) return toast(files.length ? 'Only PNG, JPEG, GIF and WebP pictures can go on a board' : 'Nothing to put on the board');
+  if (cv.tool !== 'select') setTool('select');
+  cv.sel = null; cv.nsel = null;
+  let x = wx;
+  for (const f of list) {
+    if (f.size > IMG_MAX_BYTES) { toast((f.name || 'That picture') + ' is over 20 MB'); continue; }
+    const local = URL.createObjectURL(f);
+    const size = await naturalSize(local);
+    if (!size) { toast('Could not read ' + (f.name || 'that picture')); continue; }
+    // Retina screenshots are twice their on-screen size: land them at about the size they were taken.
+    const scale = size[0] > 1600 && (window.devicePixelRatio || 1) > 1 ? 1 / 2 : 1;
+    // Land it no bigger than 640 wide or 720 tall, so a tall phone screenshot doesn't cover the board.
+    const fitK = Math.min(1, IMG_LAND_W / (size[0] * scale), 720 / (size[1] * scale));
+    const w = Math.round(size[0] * scale * fitK), h = Math.round(w * size[1] / size[0]);
+    const name = f.name && !/^image[.](png|jpe?g|gif|webp)$/i.test(f.name) ? f.name : 'Pasted ' + new Date().toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+    const m = { id: newImageId(), file: '', name, x: Math.round(x - (x === wx ? w / 2 : 0)), y: Math.round(wy - h / 2), width: w, height: h, size, _local: local, _saving: true };
+    pageImages().push(m);
+    cv.isel = m.id; cv.ienter = m.id;
+    x = m.x + w + 40;
+    paintImages();
+    const data = await readAsDataUrl(f);
+    const out = await saveImageOps([{ op: 'put', id: m.id, data, name, source, x: m.x, y: m.y, width: w }]);
+    if (!out) { const at = pageImages().indexOf(m); if (at >= 0) pageImages().splice(at, 1); paintImages(); }
+  }
+}
+function deleteImage(id) {
+  const m = imageById(id);
+  if (!m || readOnly()) return;
+  const url = imageUrl(m), keep = Object.assign({}, m);
+  const arr = pageImages();
+  arr.splice(arr.indexOf(m), 1);
+  if (cv.isel === id) cv.isel = null;
+  paintImages();
+  saveImageOps([{ op: 'remove', id }]);
+  toast('Picture deleted', { label: 'Undo', run: async () => {
+    // The old version still serves the file: put it back from there.
+    try {
+      const blob = await (await fetch(url)).blob();
+      const data = await readAsDataUrl(blob);
+      await saveImageOps([{ op: 'put', id: keep.id, data, name: keep.name, source: keep.source, x: keep.x, y: keep.y, width: keep.width }]);
+    } catch (err) { toast('Could not bring it back: ' + err.message); }
+  } });
+}
+function openImage(m) {
+  window.open(imageUrl(m), '_blank', 'noopener');
+}
+/** A PNG of an area of a picture (fractions), at most 1600px wide, for the agent to look at. */
+function cropImage(id, rg) {
+  const el = $('#ilayer [data-img="' + CSS.escape(id) + '"] img');
+  if (!el || !el.complete || !el.naturalWidth) return null;
+  const W = el.naturalWidth, H = el.naturalHeight;
+  const box = rg.w !== undefined ? rg : { x: Math.max(0, rg.x - 0.1), y: Math.max(0, rg.y - 0.1), w: 0.2, h: 0.2 };
+  const sx = Math.round(box.x * W), sy = Math.round(box.y * H);
+  const sw = Math.max(1, Math.min(W - sx, Math.round(box.w * W))), sh = Math.max(1, Math.min(H - sy, Math.round(box.h * H)));
+  const k = Math.min(1, 1600 / sw, 1600 / sh);
+  const c = document.createElement('canvas');
+  c.width = Math.max(1, Math.round(sw * k)); c.height = Math.max(1, Math.round(sh * k));
+  try {
+    c.getContext('2d').drawImage(el, sx, sy, sw, sh, 0, 0, c.width, c.height);
+    return c.toDataURL('image/png');
+  } catch { return null; }
+}
+/** Opens a new comment on a picture: a pin, a box, or the whole picture. */
+function commentOnImage(m, rg) {
+  if (readOnly()) return toast('Old versions are read only');
+  const region = Object.assign({}, rg, m.size ? { size: m.size } : {}, { file: m.file });
+  const at = { x: Math.round(m.x + rg.x * m.width), y: Math.round(m.y + rg.y * m.height) };
+  cv.isel = null;
+  cv.pop = { anchor: { page: cv.page, at, image: m.id, region }, snapshot: cropImage(m.id, rg) };
+  paintImages(); paintPins(); paintPop();
+}
+/** Where a comment on a picture sits now: it follows the picture when that moves. */
+function imageLabel(id) {
+  const m = state.detail && state.detail.canvas ? state.detail.canvas.pages.flatMap((p) => p.images || []).find((x) => x.id === id) : null;
+  return m && m.name ? m.name : 'a picture';
+}
+function imageAnchorAt(a) {
+  if (!a || !a.image || !a.region) return null;
+  const m = imageById(a.image);
+  return m ? { x: m.x + a.region.x * m.width, y: m.y + a.region.y * m.height } : null;
+}
+function imageBarClick(e) {
+  const el = e.target.closest('.cimg');
+  if (!el || !e.target.closest('.cibar')) return;
+  const m = imageById(el.dataset.img);
+  if (!m) return;
+  if (e.target.closest('[data-idel]')) return deleteImage(m.id);
+  if (e.target.closest('[data-iopen]')) return openImage(m);
+  if (e.target.closest('[data-iask]')) return commentOnImage(m, { x: 0, y: 0, w: 1, h: 1 });
+}
+/** A press on a picture: select and move it, resize it, or (Comment mode) pin or box an area. True when handled. */
+function imageDown(e) {
+  if (e.button !== 0 || cv.space || cv.focus) return false;
+  const el = e.target.closest('.cimg');
+  if (!el) {
+    if (cv.isel && !e.target.closest('.cibar')) { cv.isel = null; paintImages(); }
+    return false;
+  }
+  if (e.target.closest('.cibar')) return true;
+  const m = imageById(el.dataset.img);
+  if (!m || m._saving) return true;
+  const cvEl = $('#cv');
+  e.preventDefault();
+  if (cv.nedit) commitNote();
+  if (cv.nsel) { cv.nsel = null; paintNotes(); }
+  if (cv.sel || cv.live) { cv.sel = null; cv.live = null; paintCanvas(); }
+  if (cv.tool === 'comment') {
+    closePop();
+    const r = el.getBoundingClientRect();
+    const fx = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)), fy = Math.max(0, Math.min(1, (e.clientY - r.top) / r.height));
+    cv.act = { kind: 'ibox', id: m.id, fx, fy, r, sx: e.clientX, sy: e.clientY, rg: null, moved: false };
+    cvEl.setPointerCapture(e.pointerId);
+    return true;
+  }
+  closePop();
+  if (cv.isel !== m.id) { cv.isel = m.id; paintImages(); }
+  if (readOnly()) return true;
+  cv.act = e.target.closest('[data-irs]') ? { kind: 'ires', id: m.id, sx: e.clientX, w0: m.width, moved: false } : { kind: 'img', id: m.id, sx: e.clientX, sy: e.clientY, ax: m.x, ay: m.y, moved: false };
+  cvEl.setPointerCapture(e.pointerId);
+  return true;
+}
+function imageMove(e, a) {
+  const m = imageById(a.id);
+  const el = $('#ilayer [data-img="' + CSS.escape(a.id) + '"]');
+  if (!m || !el) return;
+  if (!a.moved && Math.abs(e.clientX - a.sx) + Math.abs(e.clientY - (a.sy == null ? e.clientY : a.sy)) < 4) return;
+  if (a.kind === 'ibox') {
+    a.moved = true;
+    const fx = Math.max(0, Math.min(1, (e.clientX - a.r.left) / a.r.width)), fy = Math.max(0, Math.min(1, (e.clientY - a.r.top) / a.r.height));
+    a.rg = { x: Math.min(a.fx, fx), y: Math.min(a.fy, fy), w: Math.abs(fx - a.fx), h: Math.abs(fy - a.fy) };
+    return paintImages();
+  }
+  if (!a.moved) {
+    a.moved = true;
+    if (a.kind === 'img') { el.classList.add('ci-lift'); const bar = el.querySelector('.cibar'); if (bar) bar.remove(); $('#cv').classList.add('dragging'); }
+  }
+  if (a.kind === 'ires') {
+    const ratio = m.height / m.width;
+    a.w = Math.round(Math.max(40, a.w0 + (e.clientX - a.sx) / cv.z));
+    el.style.width = a.w + 'px'; el.style.height = Math.round(a.w * ratio) + 'px';
+    return;
+  }
+  a.x = Math.round(a.ax + (e.clientX - a.sx) / cv.z); a.y = Math.round(a.ay + (e.clientY - a.sy) / cv.z);
+  el.style.left = a.x + 'px'; el.style.top = a.y + 'px';
+}
+function imageUp(a) {
+  const el = $('#ilayer [data-img="' + CSS.escape(a.id) + '"]');
+  if (el) el.classList.remove('ci-lift');
+  $('#cv').classList.remove('dragging');
+  const m = imageById(a.id);
+  if (!m) return;
+  if (a.kind === 'ibox') {
+    // A click is a pin; a drag is a box.
+    const rg = a.rg && (a.rg.w > 0.01 || a.rg.h > 0.01) ? a.rg : { x: a.fx, y: a.fy };
+    return commentOnImage(m, rg);
+  }
+  if (!a.moved) return paintImages();
+  if (a.kind === 'ires') {
+    const ratio = m.height / m.width;
+    m.width = a.w; m.height = Math.round(a.w * ratio);
+    paintImages(); paintPins();
+    return saveImageOps([{ op: 'put', id: m.id, width: m.width }]);
+  }
+  m.x = a.x; m.y = a.y;
+  paintImages(); paintPins();
+  saveImageOps([{ op: 'put', id: m.id, x: m.x, y: m.y }]);
+}
+/** Files dragged in from Finder or a browser, and pictures pasted from the clipboard. */
+function hasFiles(dt) { return !!dt && Array.from(dt.types || []).includes('Files'); }
+function wireImageDrop(el) {
+  el.addEventListener('dragover', (e) => {
+    if (!hasFiles(e.dataTransfer) || !isCanvas() || readOnly() || cv.tool === 'play') return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'copy';
+    el.classList.add('idrop');
+  });
+  el.addEventListener('dragleave', (e) => { if (!e.relatedTarget || !el.contains(e.relatedTarget)) el.classList.remove('idrop'); });
+  el.addEventListener('drop', (e) => {
+    el.classList.remove('idrop');
+    if (!hasFiles(e.dataTransfer) || !isCanvas() || cv.tool === 'play') return;
+    e.preventDefault();
+    const files = Array.from(e.dataTransfer.files || []);
+    const uri = (e.dataTransfer.getData('text/uri-list') || '').split(String.fromCharCode(10)).find((l) => /^https?:/.test(l.trim()));
+    const p = toWorld(e.clientX, e.clientY);
+    addImages(files, p.x, p.y, uri ? uri.trim() : undefined);
+  });
+}
+document.addEventListener('paste', (e) => {
+  if (!isCanvas() || !$('#cv') || editable(e.target) || state.tab === 'history' || state.edit) return;
+  const files = Array.from((e.clipboardData && e.clipboardData.files) || []).filter((f) => IMG_TYPES.includes(f.type));
+  if (!files.length) return;
+  e.preventDefault();
+  const r = $('#cv').getBoundingClientRect();
+  const p = toWorld(r.left + r.width / 2, r.top + r.height / 2);
+  addImages(files, p.x, p.y);
+});
 
 // ---- artboard controls -----------------------------------------------------------------
 // canvas.json lists controls per board (or per page). The viewer draws them in a small island
@@ -5914,6 +6256,8 @@ const PLAN_STALL_MS = 120000;
 /** A point in canvas units for a comment anchor: its spot on empty space, or its spot on its artboard. */
 function anchorPoint(a) {
   if (!a) return null;
+  const onImg = imageAnchorAt(a);
+  if (onImg) return onImg;
   if (a.at) return { x: a.at.x, y: a.at.y };
   const b = a.artboard && currentPage().artboards.find((x) => x.id === a.artboard);
   if (!b) return null;
@@ -6158,7 +6502,9 @@ function paintPins() {
     if (!node) continue;
     const pin = document.createElement('button');
     pin.className = 'pin ' + t.status + (t === ghost ? ' ghost' : '') + (cv.pop && cv.pop.thread === t.id ? ' on' : '');
-    if (a.at) { pin.style.left = a.at.x + 'px'; pin.style.top = a.at.y + 'px'; }
+    const onImg = imageAnchorAt(a);
+    if (onImg) { pin.style.left = onImg.x + 'px'; pin.style.top = onImg.y + 'px'; }
+    else if (a.at) { pin.style.left = a.at.x + 'px'; pin.style.top = a.at.y + 'px'; }
     else { const pt = pinAt(a); pin.style.left = (pt.x * 100) + '%'; pin.style.top = (pt.y * 100) + '%'; }
     const au = t.messages[0].author, ag = au.kind === 'agent' ? agentOf(au.name) : null;
     if (ag) pin.innerHTML = '<img src="' + LOGO(ag.kind) + '" alt="" style="width:13px;height:13px;vertical-align:-2px;filter:brightness(0) invert(1)">';
@@ -6174,6 +6520,7 @@ function paintPins() {
     if (node) {
       const pin = document.createElement('span');
       pin.className = 'pin on';
+      if (pa.image) paintImages();
       pin.style.left = pa.at ? pa.at.x + 'px' : (pa.x * 100) + '%';
       pin.style.top = pa.at ? pa.at.y + 'px' : (pa.y * 100) + '%';
       pin.textContent = '+';
@@ -6245,6 +6592,10 @@ function paintPop() {
     inner = '<div class="acts">' + resolveBtn + '<button class="ib" data-closepop aria-label="Close" title="Close (Esc)">' + I.close + '</button></div>' +
       (tagsHtml(t) ? '<div style="padding:4px 56px 0 4px">' + tagsHtml(t) + '</div>' : '') +
       '<div class="thread">' + msgsHtml(t, 0, seen) + proposalHtml(t) + '</div>' + planRow(t) + (readOnly() || t.status === 'resolved' ? '' : sayHtml(t.id, 'Reply')) + decideHtml(t);
+  } else if (cv.pop.anchor && cv.pop.anchor.image) {
+    // On a picture: say the agent will see the area, with a look at it.
+    const shot = cv.pop.snapshot;
+    inner = (shot ? '<div class="cishot"><img src="' + shot + '" alt=""><span>The agent gets this ' + (cv.pop.anchor.region && cv.pop.anchor.region.w === 1 ? 'picture' : 'area') + '</span></div>' : '') + sayHtml('new', 'What about this?');
   } else if (cv.pop.anchor && cv.pop.anchor.at) {
     // On empty space: say which artboard "this" means, and that new artboards are fair game.
     const near = cv.pop.anchor.near;
@@ -6324,7 +6675,7 @@ function fit() {
   cv.fitted[cv.page] = true;
   const r = el.getBoundingClientRect();
   // Frames an agent is drafting count too, so Fit shows where new artboards are coming.
-  const all = page.artboards.concat(...openPlans().map((pl) => pl.frames.filter((f) => f.status !== 'ready')));
+  const all = page.artboards.concat(...openPlans().map((pl) => pl.frames.filter((f) => f.status !== 'ready')), page.images || []);
   if (!all.length) { cv.z = 1; cv.tx = r.width / 2; cv.ty = r.height / 2; return applyTransform(); }
   const minX = Math.min(...all.map((b) => b.x)), minY = Math.min(...all.map((b) => b.y));
   const maxX = Math.max(...all.map((b) => b.x + b.width)), maxY = Math.max(...all.map((b) => b.y + b.height));
@@ -6354,6 +6705,7 @@ function canvasEscape() {
   if (cv.nedit) return commitNote();
   if (cv.tool === 'comment' || cv.tool === 'note') return setTool('select');
   if (cv.nsel) { cv.nsel = null; return paintNotes(); }
+  if (cv.isel) { cv.isel = null; return paintImages(); }
   if (cv.focus) return collapseBoard();
   if (cv.tool === 'play') return setTool('select');
   if (cv.live) { cv.live = null; return paintCanvas(); }
@@ -6434,6 +6786,7 @@ function onDown(e) {
   const el = $('#cv');
   if (e.target.closest('.cv-ui, .fb')) return;
   if (cv.tool !== 'play' && cv.tool !== 'comment' && noteDown(e)) return;
+  if (cv.tool !== 'play' && imageDown(e)) return;
   if (!e.target.closest('.snote.sn-editing')) el.focus({ preventScroll: true });
   const pin = e.target.closest('button.pin');
   if (pin) { openThread(pin.dataset.thread); return; }
@@ -6480,6 +6833,7 @@ function onDown(e) {
 function onMove(e) {
   const a = cv.act;
   if (a && (a.kind === 'note' || a.kind === 'nres')) return noteMove(e, a);
+  if (a && (a.kind === 'img' || a.kind === 'ires' || a.kind === 'ibox')) return imageMove(e, a);
   // The canvas only sees moves outside the boards' frames, so no board is under the pointer.
   if (!a) { if (cv.tool === 'comment') { clearHovers(null); paintSlot(e); } return; }
   if (a.kind === 'pan') {
@@ -6504,6 +6858,7 @@ async function onUp() {
   const el = $('#cv');
   if (el) el.classList.remove('panning', 'dragging');
   if (a && (a.kind === 'note' || a.kind === 'nres')) return noteUp(a);
+  if (a && (a.kind === 'img' || a.kind === 'ires' || a.kind === 'ibox')) return imageUp(a);
   if (cv.stale) { cv.stale = false; if (!(a && a.kind === 'drag' && a.moved)) refresh([]); }
   if (a && a.kind === 'pan' && a.click && !a.moved) return commentAt(a.sx, a.sy);
   if (!a || a.kind !== 'drag' || !a.moved) return;
@@ -6518,6 +6873,8 @@ function onDouble(e) {
   if (cv.tool !== 'select' || e.target.closest('.cv-ui, .fb, .pin, .ab-label')) return;
   const sn = e.target.closest('.snote');
   if (sn) { if (cv.nedit !== sn.dataset.note) editNote(sn.dataset.note); return; }
+  const ci = e.target.closest('.cimg');
+  if (ci) { const m = imageById(ci.dataset.img); if (m && !m._saving) openImage(m); return; }
   // A double-click on empty canvas leaves a note there.
   if (!e.target.closest('.ab') && !cv.focus) { const r = $('#cv').getBoundingClientRect(); return addNoteAt((e.clientX - r.left - cv.tx) / cv.z, (e.clientY - r.top - cv.ty) / cv.z); }
   const board = boardAt(e.target);
@@ -6696,6 +7053,7 @@ document.addEventListener('keydown', (e) => {
   if (k === 'p') setTool('play');
   if (k === 'n' && !readOnly()) setTool('note');
   if ((k === 'backspace' || k === 'delete') && cv.nsel && !readOnly()) { e.preventDefault(); return deleteNote(cv.nsel); }
+  if ((k === 'backspace' || k === 'delete') && cv.isel && !readOnly()) { e.preventDefault(); return deleteImage(cv.isel); }
   if (k === 'enter' && cv.nsel && !readOnly()) { e.preventDefault(); return editNote(cv.nsel); }
 });
 document.addEventListener('keyup', (e) => { if (e.key === ' ' && $('#cv')) { cv.space = false; $('#cv').classList.remove('space'); } });
