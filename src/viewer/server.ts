@@ -10,6 +10,7 @@ import { execFileSync } from 'node:child_process';
 import { addComment, checkType, decideThread, ProposalConflictError, requestRefresh, updateThread } from '../comments.js';
 import { parseCanvas, textOf, type LiveApp, type Manifest } from '../manifest.js';
 import { saveNotes, type NoteOp } from '../notes.js';
+import { MAX_IMAGE_BYTES, saveImages, type ImageOp } from '../images.js';
 import { ArteffectError } from '../errors.js';
 import { CAD_PAGE, vendorFile } from './cad.js';
 import { renderReact } from '../react.js';
@@ -1365,7 +1366,7 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
         return send(res, 200, APP_HTML, {
           'content-type': MIME.html,
           // Live boards frame the repo's running app through a proxy on a port of its own (see live.ts).
-          'content-security-policy': `default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; frame-src ${contentOrigin}${access.remote ? '' : ' http://localhost:* http://127.0.0.1:*'}; img-src 'self' data:`,
+          'content-security-policy': `default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; frame-src ${contentOrigin}${access.remote ? '' : ' http://localhost:* http://127.0.0.1:*'}; img-src 'self' data: blob: ${contentOrigin}`,
         });
       }
       if (p === '/api/events') {
@@ -1497,7 +1498,8 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
     let body: any;
     try {
       // A new comment may carry a PNG snapshot of the area it points at.
-      body = JSON.parse(await readBody(req, /^\/api\/exhibits\/[a-z0-9-]+\/comments$/.test(p) ? 8_000_000 : 1_000_000));
+      // A new picture on a Board carries the picture itself.
+      body = JSON.parse(await readBody(req, /^\/api\/exhibits\/[a-z0-9-]+\/comments$/.test(p) ? 8_000_000 : /^\/api\/exhibits\/[a-z0-9-]+\/images$/.test(p) ? Math.ceil(MAX_IMAGE_BYTES * 1.4) + 100_000 : 1_000_000));
     } catch {
       return json(res, 400, { error: 'Invalid JSON' });
     }
@@ -1976,6 +1978,33 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
       }
     }
 
+    // Pictures on a Board: dropped or pasted in the viewer (with the picture as a data URL), moved, resized, removed.
+    const imagesM = p.match(/^\/api\/exhibits\/([a-z0-9-]+)\/images$/);
+    if (imagesM) {
+      const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : undefined);
+      const ops: ImageOp[] = [];
+      for (const o of Array.isArray(body.ops) ? body.ops : []) {
+        if (!o || typeof o !== 'object') continue;
+        if (o.op === 'remove' && typeof o.id === 'string') ops.push({ op: 'remove', id: o.id });
+        if (o.op !== 'put') continue;
+        let bytes: Uint8Array | undefined;
+        if (typeof o.data === 'string') {
+          const m = o.data.match(/^data:image\/(?:png|jpeg|gif|webp);base64,([A-Za-z0-9+/=]+)$/);
+          if (!m) return json(res, 400, { error: 'Only PNG, JPEG, GIF and WebP pictures can go on a board' });
+          bytes = Buffer.from(m[1], 'base64');
+        }
+        ops.push({ op: 'put', id: typeof o.id === 'string' ? o.id : undefined, bytes, name: typeof o.name === 'string' ? o.name : undefined, source: typeof o.source === 'string' && /^https?:\/\//.test(o.source) ? o.source : undefined, x: num(o.x), y: num(o.y), width: num(o.width) });
+      }
+      if (!ops.length) return json(res, 400, { error: 'No image changes' });
+      try {
+        const r = await saveImages(workspace, imagesM[1], { page: typeof body.page === 'string' ? body.page : undefined, ops, by: { kind: 'person', name: person.name }, provenance: { agent: `person:${person.name}`, task: 'Images in the arteffect viewer' } });
+        return json(res, 200, r ? { version: r.snap.version, added: r.added, changed: r.changed, removed: r.removed, images: r.images } : { version: null });
+      } catch (e) {
+        if (e instanceof ArteffectError) return json(res, 400, { error: e.message });
+        throw e;
+      }
+    }
+
     // The Refresh button: asks an agent for fresh live data, the way a comment does.
     const refresh = p.match(/^\/api\/exhibits\/([a-z0-9-]+)\/refresh$/);
     if (refresh) {
@@ -2026,6 +2055,8 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
         // A pin or box on an image or PDF page. Its snapshot (a PNG of the area) is kept on
         // disk for agents; the path, never the picture, goes in the comment.
         region: cleanRegion(a.region),
+        // A pin or box on a picture on a Board page (its id); region says where on it.
+        image: typeof a.image === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(a.image) && typeof a.page === 'string' ? a.image : undefined,
       };
       let type;
       try { type = checkType(body.type); } catch (e) { return json(res, 400, { error: (e as Error).message }); }
