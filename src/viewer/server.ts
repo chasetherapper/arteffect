@@ -8,7 +8,7 @@ import { editDeckText, htmlDeckHtml, markdownDeckHtml } from './deck.js';
 import { userInfo } from 'node:os';
 import { execFileSync } from 'node:child_process';
 import { addComment, checkType, decideThread, ProposalConflictError, requestRefresh, updateThread } from '../comments.js';
-import { parseCanvas, textOf, type Manifest } from '../manifest.js';
+import { parseCanvas, textOf, type LiveApp, type Manifest } from '../manifest.js';
 import { saveNotes, type NoteOp } from '../notes.js';
 import { MAX_IMAGE_BYTES, saveImages, type ImageOp } from '../images.js';
 import { ArteffectError } from '../errors.js';
@@ -38,6 +38,8 @@ import type { CommentMessage, CommentThread, HistoryEntry } from '../store.js';
 import type { Workspace } from '../workspace.js';
 import { APP_HTML } from './app.js';
 import { INSPECT_JS } from './inspect.js';
+import { LiveApps } from '../live.js';
+import { readShot, saveShot, shotsOf, withShots } from '../shots.js';
 import { cleanRegion, saveSnapshot, snapshotBytes } from '../regions.js';
 import { AGENT_LOGOS } from './logos.js';
 import { editTable, tableRows } from './table.js';
@@ -47,7 +49,7 @@ import { defaultHomeStorePath, homeStorePath } from '../workspace.js';
 import { existsSync, statSync } from 'node:fs';
 import { writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { exportCanvas, exportDeckPdf } from '../export.js';
+import { exportCanvas, exportDeckPdf, findBrowser, screenshot } from '../export.js';
 import { EventReader } from '../events.js';
 import { isRequestKey, newRequestKey, NEW_KINDS, readRequest, removeRequest, requestPrompt, requestStatuses, saveRequest, type NewKind } from '../requests.js';
 import { cliArgv, cliCommand } from '../hooks.js';
@@ -716,7 +718,8 @@ function cleanElement(e: unknown): ElementAnchor | undefined {
   const o = e as Record<string, unknown>;
   const selector = str(o.selector, 500);
   if (!selector) return undefined;
-  return { selector, tag: str(o.tag, 120) ?? 'element', text: str(o.text, 300), html: str(o.html, 2000), file: str(o.file, 300) };
+  const url = str(o.url, 2000);
+  return { selector, tag: str(o.tag, 120) ?? 'element', text: str(o.text, 300), html: str(o.html, 2000), file: str(o.file, 300), ...(url && /^https?:\/\//.test(url) ? { url } : {}) };
 }
 
 /**
@@ -917,6 +920,13 @@ export { editTable, tableRows };
 /** Starts the local viewer: the app on one origin and exhibit content on another. */
 export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}): Promise<Viewer> {
   const host = opts.host ?? '127.0.0.1';
+  const liveApps = new LiveApps({ host, inspectJs: INSPECT_JS, inspectTag: INSPECT_TAG });
+  /** The canvas "app" of an exhibit's latest version, if it has live boards. */
+  const liveAppOf = async (id: string): Promise<LiveApp | undefined> => {
+    const snap = await workspace.read(id);
+    if (snap.manifest.type !== 'canvas') return undefined;
+    return parseCanvas(textOf(snap.files[snap.manifest.entry]), snap.files).app;
+  };
   const clients = new Set<ServerResponse>();
   /** Event streams from desktop workbenches (the sidebar, ?workbench=1), newest last: an
    * in-app wake opens in the newest (D38). */
@@ -1356,7 +1366,8 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
       if (p === '/') {
         return send(res, 200, APP_HTML, {
           'content-type': MIME.html,
-          'content-security-policy': `default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; frame-src ${contentOrigin}; img-src 'self' data: blob: ${contentOrigin}`,
+          // Live boards frame the repo's running app through a proxy on a port of its own (see live.ts).
+          'content-security-policy': `default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; frame-src ${contentOrigin}${access.remote ? '' : ' http://localhost:* http://127.0.0.1:*'}; img-src 'self' data: blob: ${contentOrigin}`,
         });
       }
       if (p === '/api/events') {
@@ -1424,6 +1435,20 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
         const table = snap.manifest.type === 'data' ? tableRows(snap.manifest.entry, content) : null;
         return json(res, 200, { path: snap.manifest.entry, version: snap.version, content, ...(table ? { table } : {}) });
       }
+      const shot = p.match(/^\/api\/exhibits\/([a-z0-9-]+)\/shots\/([A-Za-z0-9_-]+\.png)$/);
+      if (shot) {
+        const png = await readShot(workspace.home.root, shot[1], shot[2]);
+        if (!png) return send(res, 404, 'Not found');
+        return send(res, 200, png, { 'content-type': 'image/png', 'cache-control': 'private, max-age=86400', 'x-content-type-options': 'nosniff' });
+      }
+      const lv = p.match(/^\/api\/exhibits\/([a-z0-9-]+)\/live$/);
+      if (lv) {
+        if (access.remote) return json(res, 403, { error: 'Live boards show an app on the machine running arteffect, so they open only there' });
+        const app = await liveAppOf(lv[1]);
+        if (!app) return json(res, 404, { error: 'This exhibit has no live app' });
+        const hostname = (req.headers.host ?? 'localhost').replace(/:\d+$/, '');
+        return json(res, 200, { ...(await liveApps.state(app.url, hostname === '127.0.0.1' ? '127.0.0.1' : 'localhost')), start: app.start ?? null, repo: workspace.storeFor(lv[1]).repoRoot ?? null });
+      }
       const one = p.match(/^\/api\/exhibits\/([a-z0-9-]+)$/);
       if (one) {
         const id = one[1];
@@ -1446,7 +1471,8 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
           canvas,
           // Changes when anything but canvas.json changes, so moving a board doesn't reload the others.
           boardsKey: canvas ? boardsKey(snap.files, snap.manifest.entry) : undefined,
-          comments: await withProgress(workspace.home.root, asMe(await store.comments(id)), history, await commentAgentView(id, snap.store)),
+          // Live boards' before/after pictures, kept on this machine (see shots.ts).
+          comments: withShots(await withProgress(workspace.home.root, asMe(await store.comments(id)), history, await commentAgentView(id, snap.store)), await shotsOf(workspace.home.root, id), (n) => `/api/exhibits/${id}/shots/${n}`),
           liveData: await liveData(store, id, snap.manifest),
           // Open plans of new artboards, plus ones stopped or closed in the last minute (for Undo and the toast).
           plans: canvas ? (await listPlans(workspace, id, { all: true })).filter((pl) => pl.status === 'open' || Date.now() - Date.parse(pl.updatedAt) < 60_000) : [],
@@ -1629,6 +1655,20 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
         }
       }
       return json(res, 200, agentSettings());
+    }
+    // Start or stop a live board's app (its canvas "app.start"), only from this machine.
+    const lvs = p.match(/^\/api\/exhibits\/([a-z0-9-]+)\/live\/(start|stop)$/);
+    if (lvs) {
+      const g = gate(req);
+      if (!g.ok || g.remote || opts.forwarded) return json(res, 403, { error: 'Forbidden' });
+      const app = await liveAppOf(lvs[1]);
+      if (!app) return json(res, 404, { error: 'This exhibit has no live app' });
+      if (lvs[2] === 'stop') return json(res, 200, { stopped: liveApps.stop(app.url) });
+      const cwd = workspace.storeFor(lvs[1]).repoRoot;
+      if (!app.start) return json(res, 400, { error: 'canvas.json has no app.start command; start the app yourself' });
+      if (!cwd) return json(res, 400, { error: 'Only an exhibit in a git repo can start its app' });
+      liveApps.start(app.url, app.start, cwd);
+      return json(res, 200, { started: true });
     }
     const rc = p.match(/^\/api\/exhibits\/([a-z0-9-]+)\/reconnect$/);
     if (rc) {
@@ -2122,11 +2162,39 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
       for (const e of events) {
         log.advance(e);
         pending.add(e.exhibit);
+        if ((e.type === 'comment.posted' || e.type === 'comment.replied') && e.thread && e.message) queueShot(e.exhibit, e.thread, e.message, e.author?.kind === 'agent' ? 'after' : 'before');
         for (const c of clients) c.write(`event: log\ndata: ${JSON.stringify(e)}\n\n`);
       }
       if (events.length) schedule();
     });
   };
+  // Live boards: draw the board's page when a person comments (before) and when an agent
+  // replies (after), one at a time, a moment after a reply so its hot reload has landed.
+  let shooting: Promise<void> = Promise.resolve();
+  const shotBrowser = findBrowser();
+  function queueShot(exhibit: string, thread: string, message: string, kind: 'before' | 'after') {
+    if (!shotBrowser) return;
+    shooting = shooting.then(async () => {
+      try {
+        const snap = await workspace.read(exhibit);
+        if (snap.manifest.type !== 'canvas') return;
+        const canvas = parseCanvas(textOf(snap.files[snap.manifest.entry]), snap.files);
+        if (!canvas.app) return;
+        const t = (await workspace.storeFor(exhibit).comments(exhibit)).find((x) => x.id === thread);
+        const board = t?.anchor?.artboard && canvas.pages.flatMap((pg) => pg.artboards).find((b) => b.id === t.anchor!.artboard);
+        if (!board || !board.path) return;
+        const st = await liveApps.state(canvas.app.url, 'localhost');
+        if (st.status !== 'live') return;
+        if (kind === 'after') await new Promise((r) => setTimeout(r, 2500));
+        const png = await screenshot(canvas.app.url.replace(/\/+$/, '') + board.path, { width: Math.round(board.width), height: Math.round(board.height), browser: shotBrowser, settle: 2500 });
+        await saveShot(workspace.home.root, exhibit, thread, message, kind, png);
+        pending.add(exhibit);
+        schedule();
+      } catch {
+        // A picture is a nicety: a board that can't be drawn just has none.
+      }
+    });
+  }
   function watchStore(s: Store) {
     try {
       // A repo's exhibits/ folder may not exist until its first exhibit; the ref poll covers that.
@@ -2267,6 +2335,7 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
     share,
     async close() {
       await share?.set(false);
+      await liveApps.close();
       clearInterval(heartbeat);
       clearInterval(presencePoll);
       if (commentPoll) clearInterval(commentPoll);

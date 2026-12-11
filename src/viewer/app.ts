@@ -643,6 +643,27 @@ export const APP_HTML = /* html */ `<!doctype html>
   .cv.tool-comment .ab-label { cursor: default; }
   .ab.sel .ab-label, .ab.live .ab-label { color: var(--accent); font-weight: 600; }
   .ab-body { position: absolute; inset: 0; background: #fff; border-radius: 4px; box-shadow: 0 1px 3px rgb(0 0 0 / 8%); overflow: hidden; }
+  /* Live boards (a route of the running app): a status dot before the name, the route after it, a word only when it isn't fine. */
+  .lvb-dot { display: inline-block; width: 0.5em; height: 0.5em; border-radius: 50%; background: #1f9d55; margin-right: 0.5em; vertical-align: 0.08em; }
+  .lvb-dot.s-starting { background: #d29a1c; animation: lvb-blink 1.1s ease-in-out infinite; }
+  .lvb-dot.s-down, .lvb-dot.s-wait { background: var(--faint); }
+  .lvb-dot.s-err { background: #d23c4f; }
+  .lvb-word.err { color: #c0283c; }
+  .lvb-fix { display: inline-flex; align-items: center; height: 1.6em; margin-left: 0.6em; padding: 0 0.6em; border: 0; border-radius: 0.5em; background: var(--fg); color: var(--bg); font: inherit; font-size: 0.92em; font-weight: 600; vertical-align: 0.05em; cursor: pointer; pointer-events: auto; }
+  .lvb-route { color: var(--faint); margin-left: 0.6em; font-weight: 400; }
+  .lvb-word { color: var(--muted); margin-left: 0.6em; font-weight: 500; }
+  @keyframes lvb-blink { 50% { opacity: .35; } }
+  .ab.lvb-off iframe { filter: grayscale(1); opacity: .35; }
+  .lvb-ov { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; pointer-events: none; container-type: size; }
+  .ab.lvb-off .lvb-ov { display: flex; }
+  .lvb-card { pointer-events: auto; transform: scale(var(--inv, 1)); display: flex; flex-direction: column; align-items: center; gap: 6px; box-sizing: border-box; max-width: min(360px, calc(100cqw / var(--inv, 1) - 24px)); max-height: calc(100cqh / var(--inv, 1) - 24px); overflow: hidden; padding: 22px 26px 20px; border-radius: 16px; background: var(--panel); color: var(--fg); box-shadow: 0 0 0 0.5px var(--line), 0 8px 24px rgb(0 0 0 / 12%); text-align: center; font-size: 13px; }
+  .lvb-card b { font-size: 15px; font-weight: 600; }
+  .lvb-card span { color: var(--muted); }
+  .lvb-card code { font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; }
+  .lvb-card button { margin-top: 8px; height: 32px; padding: 0 14px; border: 0; border-radius: 9px; background: var(--fg); color: var(--bg); font: inherit; font-weight: 600; cursor: pointer; }
+  .lvb-card pre { margin: 8px 0 0; max-width: 100%; max-height: 120px; overflow: hidden; text-align: left; font: 11px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--muted); white-space: pre-wrap; word-break: break-all; }
+  .lvb-spin { width: 18px; height: 18px; border-radius: 50%; border: 2px solid var(--line); border-top-color: var(--accent); animation: lvb-spin .8s linear infinite; }
+  @keyframes lvb-spin { to { transform: rotate(360deg); } }
   .ab.sel .ab-body { outline: calc(2px * var(--inv, 1)) solid var(--accent); }
   .ab.live .ab-body { outline: calc(2px * var(--inv, 1)) dashed var(--accent); }
   .ab iframe { border: 0; width: 100%; height: 100%; display: block; }
@@ -5041,6 +5062,12 @@ function mountCanvas() {
   el.addEventListener('dblclick', onDouble);
   wireImageDrop(el);
   $('#world').addEventListener('click', onToolsClick);
+  $('#world').addEventListener('click', (e) => {
+    if (e.target.closest('[data-lvstart]')) { e.stopPropagation(); liveStart(); }
+    const fx = e.target.closest('[data-lvfix]');
+    if (fx) { e.stopPropagation(); liveAskFix(fx.dataset.lvfix); }
+  });
+  if (cv.id === state.current && lvb.ex !== state.current) { lvb.ex = null; lvb.st = null; lvb.seen = {}; lvb.err = {}; }
   paintCanvas();
   paintMenus();
   if (state.tab === 'comments') paintFeedback();
@@ -5156,21 +5183,37 @@ function paintCanvas() {
   for (const b of page.artboards) {
     keep.add(b.id);
     let node = world.querySelector('[data-board="' + CSS.escape(b.id) + '"]');
+    // A live board's frame needs a real origin (the proxy's) for the app's logins and storage.
+    const isLive = !!(b.path && liveApp());
+    if (node && node.dataset.lv !== String(isLive)) { node.remove(); node = null; }
     if (!node) {
       node = document.createElement('div');
       node.className = 'ab';
       node.dataset.board = b.id;
-      node.innerHTML = '<div class="ab-label"></div><div class="ab-tools cv-ui" role="toolbar" aria-label="Board controls"></div><div class="ab-body"><iframe sandbox="allow-scripts allow-popups allow-forms"></iframe><div class="ab-hit"></div></div><div class="hl"></div><div class="pins"></div>';
+      node.dataset.lv = String(isLive);
+      node.innerHTML = '<div class="ab-label"></div><div class="ab-tools cv-ui" role="toolbar" aria-label="Board controls"></div><div class="ab-body"><iframe sandbox="allow-scripts allow-popups allow-forms' + (isLive ? ' allow-same-origin allow-modals' : '') + '"></iframe><div class="ab-hit"></div>' + (isLive ? '<div class="lvb-ov cv-ui"></div>' : '') + '</div><div class="hl"></div><div class="pins"></div>';
       world.appendChild(node);
     }
-    const src = base + b.file.split('/').map(encodeURIComponent).join('/') + '?inspect=1' + (b.mode === 'static' ? '&static=1' : '');
+    const lst = isLive ? (lvb.ex === state.current && lvb.st ? (lvb.st.origin ? lvb.st.status : 'down') : 'wait') : null;
+    if (isLive && lvb.ex !== state.current) syncLive();
+    // A live board's frame loads once the app answers; after that it keeps its last page while the app is down.
+    const src = isLive ? (lvb.st && lvb.st.origin && (lst === 'live' || node.querySelector('iframe').dataset.src) ? lvb.st.origin + b.path : '') : base + b.file.split('/').map(encodeURIComponent).join('/') + '?inspect=1' + (b.mode === 'static' ? '&static=1' : '');
     const frame = node.querySelector('iframe');
     // Keep a board's page when only the layout changed (a move saves a new version, but the
     // board's files are the same), so moving one board doesn't reload every other one.
-    const same = frame.dataset.file === b.file && frame.dataset.key && frame.dataset.key === state.detail.boardsKey;
+    const same = !isLive && frame.dataset.file === b.file && frame.dataset.key && frame.dataset.key === state.detail.boardsKey;
     // The frame loads when its turn comes (see loadFrames), not here.
-    if (frame.dataset.src !== src && !same) { frame.dataset.src = src; perfMark(frame, 'queued'); }
-    frame.dataset.file = b.file;
+    if (isLive) {
+      // Hot reload changes the page itself: the frame loads once, and again only when the app comes back.
+      const back = lvb.seen[b.id] && lvb.seen[b.id] !== 'live' && lst === 'live';
+      if (src && (frame.dataset.src !== src || back)) { frame.dataset.src = src; frame.dataset.set = ''; perfMark(frame, 'queued'); }
+      lvb.seen[b.id] = lst;
+      node.classList.toggle('lvb-off', lst !== 'live');
+      const ov = node.querySelector('.lvb-ov');
+      const ovKey = lst + '|' + (lvb.st && lvb.st.log ? lvb.st.log.length : 0) + '|' + (lvb.st && lvb.st.error || '');
+      if (ov.dataset.k !== ovKey) { ov.dataset.k = ovKey; ov.innerHTML = lst === 'live' ? '' : liveOverlay(b, lst); }
+    } else if (frame.dataset.src !== src && !same) { frame.dataset.src = src; perfMark(frame, 'queued'); }
+    frame.dataset.file = b.file || '';
     frame.dataset.key = state.detail.boardsKey || '';
     frame.title = b.name;
     if (!(cv.act && cv.act.kind === 'drag' && cv.act.board === b.id)) { node.style.left = b.x + 'px'; node.style.top = b.y + 'px'; }
@@ -5182,7 +5225,13 @@ function paintCanvas() {
     node.classList.toggle('inert', !isInteractive(b));
     node.classList.toggle('focus', !!cv.focus && cv.focus.board === b.id);
     // Interactive boards say so by their name, at rest too.
-    node.querySelector('.ab-label').innerHTML = (!isInteractive(b) ? '' : '<span class="ab-lv" title="Interactive: press Interact or double-click to use it">' + CTL_ICON.click + '</span>') + esc(b.name);
+    const lerr = isLive && lst === 'live' && lvb.err[b.id];
+    node.querySelector('.ab-label').innerHTML = isLive
+      ? '<span class="lvb-dot s-' + (lerr ? 'err' : lst) + '" title="' + (lerr ? 'The app shows a build error' : ({ live: 'The app is running: this is the live page', starting: 'Starting the app', down: 'The app isn’t running', wait: 'Connecting' })[lst]) + '"></span>' + esc(b.name) +
+        // A word only when the app needs attention, before the route so a long route never hides it.
+        (lerr ? '<span class="lvb-word err">Build error</span>' + (readOnly() ? '' : '<button class="lvb-fix cv-ui" data-lvfix="' + esc(b.id) + '">' + esc(fixLabel()) + '</button>') : lst === 'starting' ? '<span class="lvb-word">Starting</span>' : lst === 'down' ? '<span class="lvb-word">Stopped</span>' : '') +
+        '<span class="lvb-route" title="' + esc(liveApp().url + b.path) + '">' + esc(b.path) + '</span>'
+      : (!isInteractive(b) ? '' : '<span class="ab-lv" title="Interactive: press Interact or double-click to use it">' + CTL_ICON.click + '</span>') + esc(b.name);
     paintTools(node, b);
   }
   world.querySelectorAll('.ab').forEach((n) => { if (!keep.has(n.dataset.board)) n.remove(); });
@@ -6142,6 +6191,62 @@ function onFocusClick(e) {
 const FRAME_SLOTS = 4;
 const ld = { busy: new Set(), raf: 0 };
 
+// ---- live boards ------------------------------------------------------------------------
+// A live board shows a route of the repo's running app (canvas "app" + artboard "path"),
+// through a proxy on its own port that adds the comment picker (see src/live.ts). The app's
+// own hot reload updates the board; the viewer only watches whether the app answers.
+const lvb = { ex: null, st: null, busy: false, timer: 0, seen: {}, err: {} };
+function liveApp() { return state.detail && state.detail.canvas && state.detail.canvas.app || null; }
+function liveOrigins() { return lvb.st && lvb.st.origin ? [lvb.st.origin] : []; }
+async function syncLive() {
+  const app = liveApp();
+  if (!app || !state.current) { lvb.ex = null; lvb.st = null; return; }
+  if (lvb.busy) return;
+  lvb.busy = true;
+  const ex = state.current;
+  try {
+    const st = await api('/api/exhibits/' + encodeURIComponent(ex) + '/live');
+    if (state.current !== ex) return;
+    const was = lvb.ex === ex && lvb.st ? lvb.st.status + '|' + lvb.st.origin + '|' + lvb.st.log.length : '';
+    lvb.ex = ex; lvb.st = st;
+    if (was !== st.status + '|' + st.origin + '|' + st.log.length && $('#cv')) paintCanvas();
+  } catch (e) {
+    if (state.current === ex) { lvb.ex = ex; lvb.st = { status: 'down', origin: '', log: [], error: e.message || String(e) }; }
+  } finally { lvb.busy = false; }
+}
+setInterval(() => { if (liveApp() && $('#cv')) syncLive(); }, 2000);
+/** Posts a comment on a live board with the app's build error, for the agent to fix. */
+async function liveAskFix(boardId) {
+  const text = lvb.err[boardId];
+  if (!text || readOnly()) return;
+  try {
+    const out = await post('/api/exhibits/' + encodeURIComponent(state.current) + '/comments', { body: 'The app shows a build error. Please fix it.' + String.fromCharCode(10, 10) + text, anchor: { page: cv.page, artboard: boardId, x: 0.5, y: 0.05 } });
+    state.openThread = out.thread.id;
+    cv.pop = { thread: out.thread.id };
+  } catch (e) { return toast('Could not save: ' + e.message); }
+  refresh([]);
+}
+function fixLabel() { const o = state.onEx && state.onEx.owner; return 'Ask ' + (o && o.name ? o.name : 'an agent') + ' to fix'; }
+async function liveStart() {
+  try { await post('/api/exhibits/' + encodeURIComponent(state.current) + '/live/start', {}); }
+  catch (e) { return toast(e.message || String(e)); }
+  if (lvb.st) lvb.st.status = 'starting';
+  paintCanvas();
+  syncLive();
+}
+function liveOverlay(b, st) {
+  const app = liveApp();
+  if (st === 'starting') {
+    const log = lvb.st && lvb.st.log ? lvb.st.log.slice(-8).join(String.fromCharCode(10)) : '';
+    return '<div class="lvb-card"><div class="lvb-spin"></div><b>Starting</b><span>Waiting for <code>' + esc(app.url.replace('http://', '')) + '</code></span>' + (log ? '<pre>' + esc(log) + '</pre>' : '') + '</div>';
+  }
+  if (st === 'wait') return '<div class="lvb-card"><div class="lvb-spin"></div><span>Connecting to <code>' + esc(app.url.replace('http://', '')) + '</code></span></div>';
+  const why = lvb.st && lvb.st.error ? esc(lvb.st.error) : '<code>' + esc(app.url.replace('http://', '')) + '</code> isn’t answering';
+  const log = lvb.st && lvb.st.log && lvb.st.log.length > 1 ? '<pre>' + esc(lvb.st.log.slice(-6).join(String.fromCharCode(10))) + '</pre>' : '';
+  return '<div class="lvb-card"><b>The app isn’t running</b><span>' + why + '</span>' +
+    (app.start && !readOnly() ? '<button data-lvstart>Start dev server</button><span style="font-size:12px">Runs <code>' + esc(app.start) + '</code> from the repo</span>' : '<span style="font-size:12px">Start it, and the board connects by itself</span>') + log + '</div>';
+}
+
 function scheduleFrames() {
   if (!ld.raf) ld.raf = requestAnimationFrame(() => { ld.raf = 0; loadFrames(); });
 }
@@ -7088,7 +7193,7 @@ function boardLinks() {
   if (!state.detail || !state.detail.canvas) return {};
   const out = {};
   for (const p of state.detail.canvas.pages) for (const b of p.artboards) {
-    out[b.file] = b.id;
+    if (b.file) out[b.file] = b.id;
     out['#board:' + b.id] = b.id;
   }
   return out;
@@ -7180,7 +7285,8 @@ function syncInspect() {
 window.addEventListener('message', (e) => {
   // Exhibit frames are sandboxed without allow-same-origin, so their origin is opaque
   // ("null"). Trust a message only when it comes from one of our own frame windows.
-  if (!e.data || e.data.arteffect !== 1 || (e.origin !== 'null' && e.origin !== state.contentOrigin)) return;
+  // Live boards (see live.ts) have the proxy's real origin.
+  if (!e.data || e.data.arteffect !== 1 || (e.origin !== 'null' && e.origin !== state.contentOrigin && !liveOrigins().includes(e.origin))) return;
   const frame = frames().find((f) => f.contentWindow === e.source);
   if (!frame) return;
   const m = e.data;
@@ -7204,6 +7310,13 @@ window.addEventListener('message', (e) => {
   if (m.type === 'deck-mode' && frame.id === 'frame' && isDeck() && (m.mode === 'slide' || m.mode === 'grid') && state.view.deck !== m.mode) {
     state.view.deck = m.mode;
     return repaintBar();
+  }
+  if (m.type === 'app-error' && frame.id !== 'frame') {
+    const ab = frame.closest('.ab');
+    if (!ab || ab.dataset.lv !== 'true') return;
+    const t = String(m.text || '').slice(0, 1500);
+    if ((lvb.err[ab.dataset.board] || '') !== t) { lvb.err[ab.dataset.board] = t; paintCanvas(); }
+    return;
   }
   if (m.type === 'interactive') {
     const ab = frame.id !== 'frame' && frame.closest('.ab');
@@ -7294,7 +7407,8 @@ window.addEventListener('message', (e) => {
   const node = frame.closest('.ab');
   const board = node && currentPage().artboards.find((b) => b.id === node.dataset.board);
   if (!board) return;
-  if (element) element.file = board.file;
+  if (element && board.path && liveApp()) element.url = liveApp().url.replace(/[/]+$/, '') + board.path;
+  else if (element) element.file = board.file;
   cv.pop = { anchor: { page: cv.page, artboard: board.id, x: fx, y: fy, element } };
   paintPins();
   paintPop();

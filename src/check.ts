@@ -101,10 +101,12 @@ export async function checkExhibit(ws: Workspace, id: string, opts: CheckOptions
     for (const p of pages) {
       for (const b of p.artboards) {
         if (opts.board && b.id !== opts.board) continue;
+        // A live board shows a running app, not a file of the exhibit: nothing here to check.
+        if (!b.file) continue;
         targets.push({ label: `${canvas.pages.length > 1 ? p.name + ' / ' : ''}${b.name} (${b.id})`, file: b.file, path: b.file, width: Math.round(b.width), height: Math.round(b.height), fixed: true, generated: false });
       }
     }
-    if (opts.board && !targets.length) throw new Error(`No artboard "${opts.board}" in this canvas`);
+    if (opts.board && !targets.length) throw new Error(canvas.pages.some((p) => p.artboards.some((b) => b.id === opts.board)) ? `Artboard "${opts.board}" is a live board (a route of the running app), which check doesn't render` : `No artboard "${opts.board}" in this canvas`);
     if (!targets.length) throw new Error('This canvas has no artboards to check');
     if (targets.length > MAX_BOARDS) targets.length = MAX_BOARDS;
   } else {
