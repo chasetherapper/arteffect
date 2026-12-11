@@ -3141,7 +3141,7 @@ function talkHtml() {
 function viewHtml() {
   if (state.tab === 'history' || state.edit) return '';
   const t = state.detail.manifest.type, v = state.view;
-  if (t === 'canvas') return '<button class="ib tip-up" data-nhide hidden aria-label="Hide notes" data-tip="Hide notes">' + NJ.eye + '</button><span class="sep" aria-hidden="true" hidden></span>' + ibtn(J.minus, 'Zoom out', '−', 'data-zc="out"', 'tip-up') +
+  if (t === 'canvas') return '<button class="ib tip-up" data-nhide style="display:none" aria-label="Hide notes" data-tip="Hide notes">' + NJ.eye + '</button><span class="sep" aria-hidden="true" style="display:none"></span>' + ibtn(J.minus, 'Zoom out', '−', 'data-zc="out"', 'tip-up') +
     '<div class="menuwrap"><button class="ib zr tip-up" data-menu="zoom" aria-haspopup="menu" aria-expanded="false" aria-label="Zoom" data-tip="Zoom"><span id="zoom"></span></button><div id="zoommenu"></div></div>' +
     ibtn(J.plus, 'Zoom in', '+', 'data-zc="in"', 'tip-up') + ibtn(J.fit, 'Fit', '⇧1', 'data-zc="fit"', 'tip-up tip-end');
   if (t === 'html' || (t === 'react' && v.md !== 'source')) return ibtn(J.reload, 'Reload', '', 'data-reload', 'tip-up tip-end');
@@ -3373,7 +3373,8 @@ function wireBar() {
   if (!bar) return;
   bar.querySelectorAll('[data-mode]').forEach((b) => (b.onclick = () => setMode(b.dataset.mode)));
   bar.querySelectorAll('[data-zc]').forEach((b) => (b.onclick = () => zoomCmd(b.dataset.zc)));
-  bar.querySelectorAll('[data-nhide]').forEach((b) => (b.onclick = () => { cv.nhide = !cv.nhide; if (cv.nhide) { commitNote(); cv.nsel = null; } b.dataset.tip = ''; paintNotes(); }));
+  bar.querySelectorAll('[data-nhide]').forEach((b) => (b.onclick = () => { cv.nhide = !cv.nhide; if (cv.nhide) { commitNote(); cv.nsel = null; } paintNotes(); }));
+  if (isCanvas() && state.detail.canvas) paintNoteEye(cv.nl && cv.nl.ex === state.current ? cv.nl.local.length : (currentPage().notes || []).length);
   bar.querySelectorAll('[data-menu]').forEach((b) => (b.onclick = () => { cv.menu = cv.menu === b.dataset.menu ? null : b.dataset.menu; paintMenus(); }));
   bar.querySelectorAll('[data-tool]').forEach((b) => (b.onclick = () => setTool(b.dataset.tool)));
   bar.querySelectorAll('[data-opt]').forEach((b) => (b.onclick = () => setView(b.dataset.opt, b.dataset.val)));
@@ -4416,14 +4417,21 @@ function paintNotes() {
     if (c && lab && !nc) { nc = document.createElement('span'); nc.className = 'ab-nc'; lab.appendChild(nc); }
     if (nc) { if (c) { nc.innerHTML = '<i></i>' + c; nc.title = c + (c === 1 ? ' note' : ' notes') + ' on this board'; } else nc.remove(); }
   });
+  paintNoteEye(notes.length);
+}
+/** The eye in the zoom island: shown when the page has notes (or they're hidden), and saying what a press does. */
+function paintNoteEye(count) {
   const eye = $('#isles [data-nhide]');
-  if (eye) {
-    eye.hidden = !notes.length && !cv.nhide;
-    const lbl = cv.nhide ? 'Show notes' : 'Hide notes';
-    if (eye.dataset.tip !== lbl) { eye.innerHTML = cv.nhide ? NJ.eyeOff : NJ.eye; eye.dataset.tip = lbl; eye.setAttribute('aria-label', lbl); eye.setAttribute('aria-pressed', String(!!cv.nhide)); }
-    const sep = eye.nextElementSibling;
-    if (sep && sep.classList.contains('sep')) sep.hidden = eye.hidden;
-  }
+  if (!eye) return;
+  const show = count > 0 || !!cv.nhide;
+  const lbl = cv.nhide ? 'Show notes' : 'Hide notes';
+  eye.style.display = show ? '' : 'none';
+  eye.innerHTML = cv.nhide ? NJ.eyeOff : NJ.eye;
+  eye.dataset.tip = lbl;
+  eye.setAttribute('aria-label', lbl);
+  eye.setAttribute('aria-pressed', String(!!cv.nhide));
+  const sep = eye.nextElementSibling;
+  if (sep && sep.classList.contains('sep')) sep.style.display = show ? '' : 'none';
 }
 /** Moves the notes stuck to a board along with it while the board is dragged. */
 function positionNotes(boardId) {
