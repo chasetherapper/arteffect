@@ -410,8 +410,14 @@ window.addEventListener('message', (e) => {
   else if (m.type === 'theme') setTheme(m.theme);
   // Settings > Exhibit list > Tabs on top: the sidebar's page is a bar over the panes instead.
   else if (m.type === 'layout') setTabsTop(m.tabs === true);
-  // Its menus and dialogs reach below the bar: the frame covers the window while one is open.
-  else if (m.type === 'barpop') document.body.classList.toggle('barpop', m.open === true && document.body.classList.contains('tabs-top'));
+  // Its menus and dialogs reach past its frame (below the bar; a sidebar's dialog, which centres
+  // over the panes): the frame covers the window while one is open.
+  else if (m.type === 'barpop') {
+    const on = m.open === true && !document.body.classList.contains('no-sidebar');
+    // The panes keep the sidebar's room while its frame is lifted out (measured before it is).
+    if (on && !document.body.classList.contains('barpop')) document.body.style.setProperty('--sidew', `${document.getElementById('sidecol')?.offsetWidth ?? 252}px`);
+    document.body.classList.toggle('barpop', on);
+  }
   // The frame's colour scheme must be its page's, or WebKit paints it opaque (seen while it covers the window).
   else if (m.type === 'scheme') sidebar.style.colorScheme = m.dark ? 'dark' : 'light';
   else if (m.type === 'drag') dragWindow(m.zoom === true);

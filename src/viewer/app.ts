@@ -1086,6 +1086,12 @@ export const APP_HTML = /* html */ `<!doctype html>
   body.tbar #wbar { position: fixed; left: 0; right: 0; top: 0; display: flex; align-items: center; height: 44px; padding: 0 8px 0 14px; background: var(--bar); box-shadow: 0 0.5px 0 var(--hair); user-select: none; -webkit-user-select: none; cursor: default; }
   body.tbar.wmac #wbar { padding-left: 84px; }
   body.tbar .toast { left: 50%; bottom: auto; top: 8px; transform: translateX(-50%); }
+  /* A sidebar dialog over the window (sidePop): the list keeps its width, the rest shows the
+     panes through the dialog's scrim, and the dialog centres over the panes. */
+  html:has(body.sidepop), body.sidepop { background: transparent; }
+  body.sidepop #side { position: fixed; left: 0; top: 0; bottom: 0; width: var(--sidew); box-sizing: border-box; background: var(--bg); box-shadow: 1px 0 0 var(--hair); }
+  body.sidepop #modal > .nx-bg, body.sidepop #modal > .modal-bg { padding-left: calc(var(--sidew) + 16px); }
+  body.sidewait #modal { visibility: hidden; }
   .wb-proj { all: unset; flex: none; display: inline-flex; align-items: center; gap: 7px; height: 30px; max-width: 220px; padding: 0 7px 0 5px; border-radius: 8px; color: var(--fg); font-weight: 600; letter-spacing: -0.006em; transition: background-color 180ms var(--fade); }
   .wb-proj:hover { background: var(--row-hover); transition-duration: 70ms; }
   .wb-proj:focus-visible { box-shadow: 0 0 0 1.5px var(--accent); }
@@ -8056,10 +8062,43 @@ function barOverflow() {
 function setBarPop(on) {
   if (bar.pop === on) return;
   bar.pop = on;
+  if (!BAR()) sidePop(on);
   toHost({ type: 'barpop', open: on });
 }
-/** Whether something of this page reaches below the bar: a menu or a dialog. */
-function barPopNow() { return BAR() && !!(plusMenu || bar.more || rowMenu || ($('#modal') && $('#modal').children.length)); }
+/** Whether something of this page reaches past its frame: in the bar a menu or a dialog, in
+ * the sidebar a dialog (its menus fit). */
+function barPopNow() {
+  if (!LIST) return false;
+  const modal = !!($('#modal') && $('#modal').children.length);
+  return BAR() ? !!(plusMenu || bar.more || rowMenu || modal) : modal;
+}
+/* The sidebar's dialogs (New exhibit…): the app stretches this frame over the window while one
+   is open, so it centres over the panes, not in the sidebar. The list stays pinned at its own
+   width, the rest of the page is see-through, and the dialog waits until the frame has grown
+   (side.wait) so it never shows squeezed. Closing keeps the list pinned until the frame shrinks. */
+const side = { w: 0, timer: 0 };
+function sidePop(on) {
+  const b = document.body.classList;
+  clearTimeout(side.timer);
+  if (on) {
+    if (!b.contains('sidepop')) { side.w = innerWidth; document.documentElement.style.setProperty('--sidew', side.w + 'px'); }
+    b.add('sidepop');
+    b.toggle('sidewait', innerWidth <= side.w);
+    // An app that doesn't stretch the frame: show the dialog where it is.
+    if (b.contains('sidewait')) side.timer = setTimeout(sideFlat, 400);
+  } else {
+    b.remove('sidewait');
+    if (innerWidth <= side.w) sideFlat();
+    else side.timer = setTimeout(sideFlat, 400);
+  }
+}
+function sideFlat() { clearTimeout(side.timer); document.body.classList.remove('sidepop', 'sidewait'); }
+if (LIST) addEventListener('resize', () => {
+  const b = document.body.classList;
+  if (!b.contains('sidepop')) return;
+  if (bar.pop && innerWidth > side.w) { clearTimeout(side.timer); b.remove('sidewait'); }
+  else if (!bar.pop && innerWidth <= side.w) sideFlat();
+});
 if (LIST) new MutationObserver(() => setBarPop(barPopNow())).observe(document.body, { childList: true, subtree: true });
 function closeBarMore() {
   if (!bar.more) return;

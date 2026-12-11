@@ -32,6 +32,11 @@
   /* The bar's room stays while it's lifted out, so the panes don't move or refit. */
   body.tabs-top.barpop #maincol { margin-top: 44px; }
   body.tabs-top #sideedge { display: none !important; }
+  /* The sidebar's dialogs (New exhibit…) centre over the panes: while one is open the frame
+     covers the window, see-through past the list, and the panes keep their room. */
+  body.barpop:not(.tabs-top) #sidecol { position: fixed; inset: 0; z-index: 90; }
+  body.barpop:not(.tabs-top) #sidebar { border-right-color: transparent; background: transparent; }
+  body.barpop:not(.tabs-top) #maincol { margin-left: var(--sidew, 252px); }
   /* macOS: no title bar; the window buttons sit in the sidebar's top row (44px), and any empty
      space in the sidebar drags the window (it asks; terminal.ts). With the sidebar hidden, a bar
      over the panes holds the buttons and a way back to the sidebar. It is 44px, as the sidebar's
