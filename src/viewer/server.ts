@@ -38,6 +38,7 @@ import type { Workspace } from '../workspace.js';
 import { APP_HTML } from './app.js';
 import { INSPECT_JS } from './inspect.js';
 import { LiveApps } from '../live.js';
+import { readShot, saveShot, shotsOf, withShots } from '../shots.js';
 import { cleanRegion, saveSnapshot, snapshotBytes } from '../regions.js';
 import { AGENT_LOGOS } from './logos.js';
 import { editTable, tableRows } from './table.js';
@@ -47,7 +48,7 @@ import { defaultHomeStorePath, homeStorePath } from '../workspace.js';
 import { existsSync, statSync } from 'node:fs';
 import { writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { exportCanvas, exportDeckPdf } from '../export.js';
+import { exportCanvas, exportDeckPdf, findBrowser, screenshot } from '../export.js';
 import { EventReader } from '../events.js';
 import { isRequestKey, newRequestKey, NEW_KINDS, readRequest, removeRequest, requestPrompt, requestStatuses, saveRequest, type NewKind } from '../requests.js';
 import { cliArgv, cliCommand } from '../hooks.js';
@@ -1433,6 +1434,12 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
         const table = snap.manifest.type === 'data' ? tableRows(snap.manifest.entry, content) : null;
         return json(res, 200, { path: snap.manifest.entry, version: snap.version, content, ...(table ? { table } : {}) });
       }
+      const shot = p.match(/^\/api\/exhibits\/([a-z0-9-]+)\/shots\/([A-Za-z0-9_-]+\.png)$/);
+      if (shot) {
+        const png = await readShot(workspace.home.root, shot[1], shot[2]);
+        if (!png) return send(res, 404, 'Not found');
+        return send(res, 200, png, { 'content-type': 'image/png', 'cache-control': 'private, max-age=86400', 'x-content-type-options': 'nosniff' });
+      }
       const lv = p.match(/^\/api\/exhibits\/([a-z0-9-]+)\/live$/);
       if (lv) {
         if (access.remote) return json(res, 403, { error: 'Live boards show an app on the machine running arteffect, so they open only there' });
@@ -1463,7 +1470,8 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
           canvas,
           // Changes when anything but canvas.json changes, so moving a board doesn't reload the others.
           boardsKey: canvas ? boardsKey(snap.files, snap.manifest.entry) : undefined,
-          comments: await withProgress(workspace.home.root, asMe(await store.comments(id)), history, await commentAgentView(id, snap.store)),
+          // Live boards' before/after pictures, kept on this machine (see shots.ts).
+          comments: withShots(await withProgress(workspace.home.root, asMe(await store.comments(id)), history, await commentAgentView(id, snap.store)), await shotsOf(workspace.home.root, id), (n) => `/api/exhibits/${id}/shots/${n}`),
           liveData: await liveData(store, id, snap.manifest),
           // Open plans of new artboards, plus ones stopped or closed in the last minute (for Undo and the toast).
           plans: canvas ? (await listPlans(workspace, id, { all: true })).filter((pl) => pl.status === 'open' || Date.now() - Date.parse(pl.updatedAt) < 60_000) : [],
@@ -2123,11 +2131,39 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
       for (const e of events) {
         log.advance(e);
         pending.add(e.exhibit);
+        if ((e.type === 'comment.posted' || e.type === 'comment.replied') && e.thread && e.message) queueShot(e.exhibit, e.thread, e.message, e.author?.kind === 'agent' ? 'after' : 'before');
         for (const c of clients) c.write(`event: log\ndata: ${JSON.stringify(e)}\n\n`);
       }
       if (events.length) schedule();
     });
   };
+  // Live boards: draw the board's page when a person comments (before) and when an agent
+  // replies (after), one at a time, a moment after a reply so its hot reload has landed.
+  let shooting: Promise<void> = Promise.resolve();
+  const shotBrowser = findBrowser();
+  function queueShot(exhibit: string, thread: string, message: string, kind: 'before' | 'after') {
+    if (!shotBrowser) return;
+    shooting = shooting.then(async () => {
+      try {
+        const snap = await workspace.read(exhibit);
+        if (snap.manifest.type !== 'canvas') return;
+        const canvas = parseCanvas(textOf(snap.files[snap.manifest.entry]), snap.files);
+        if (!canvas.app) return;
+        const t = (await workspace.storeFor(exhibit).comments(exhibit)).find((x) => x.id === thread);
+        const board = t?.anchor?.artboard && canvas.pages.flatMap((pg) => pg.artboards).find((b) => b.id === t.anchor!.artboard);
+        if (!board || !board.path) return;
+        const st = await liveApps.state(canvas.app.url, 'localhost');
+        if (st.status !== 'live') return;
+        if (kind === 'after') await new Promise((r) => setTimeout(r, 2500));
+        const png = await screenshot(canvas.app.url.replace(/\/+$/, '') + board.path, { width: Math.round(board.width), height: Math.round(board.height), browser: shotBrowser, settle: 2500 });
+        await saveShot(workspace.home.root, exhibit, thread, message, kind, png);
+        pending.add(exhibit);
+        schedule();
+      } catch {
+        // A picture is a nicety: a board that can't be drawn just has none.
+      }
+    });
+  }
   function watchStore(s: Store) {
     try {
       // A repo's exhibits/ folder may not exist until its first exhibit; the ref poll covers that.

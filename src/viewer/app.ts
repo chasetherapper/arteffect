@@ -647,6 +647,9 @@ export const APP_HTML = /* html */ `<!doctype html>
   .lvb-dot { display: inline-block; width: 0.5em; height: 0.5em; border-radius: 50%; background: #1f9d55; margin-right: 0.5em; vertical-align: 0.08em; }
   .lvb-dot.s-starting { background: #d29a1c; animation: lvb-blink 1.1s ease-in-out infinite; }
   .lvb-dot.s-down, .lvb-dot.s-wait { background: var(--faint); }
+  .lvb-dot.s-err { background: #d23c4f; }
+  .lvb-word.err { color: #c0283c; }
+  .lvb-fix { display: inline-flex; align-items: center; height: 1.6em; margin-left: 0.6em; padding: 0 0.6em; border: 0; border-radius: 0.5em; background: var(--fg); color: var(--bg); font: inherit; font-size: 0.92em; font-weight: 600; vertical-align: 0.05em; cursor: pointer; pointer-events: auto; }
   .lvb-route { color: var(--faint); margin-left: 0.6em; font-weight: 400; }
   .lvb-word { color: var(--muted); margin-left: 0.6em; font-weight: 500; }
   @keyframes lvb-blink { 50% { opacity: .35; } }
@@ -5022,8 +5025,12 @@ function mountCanvas() {
   el.addEventListener('pointerover', (e) => { if (e.target.tagName === 'IFRAME') paintSlot(null); });
   el.addEventListener('dblclick', onDouble);
   $('#world').addEventListener('click', onToolsClick);
-  $('#world').addEventListener('click', (e) => { if (e.target.closest('[data-lvstart]')) { e.stopPropagation(); liveStart(); } });
-  if (cv.id === state.current && lvb.ex !== state.current) { lvb.ex = null; lvb.st = null; lvb.seen = {}; }
+  $('#world').addEventListener('click', (e) => {
+    if (e.target.closest('[data-lvstart]')) { e.stopPropagation(); liveStart(); }
+    const fx = e.target.closest('[data-lvfix]');
+    if (fx) { e.stopPropagation(); liveAskFix(fx.dataset.lvfix); }
+  });
+  if (cv.id === state.current && lvb.ex !== state.current) { lvb.ex = null; lvb.st = null; lvb.seen = {}; lvb.err = {}; }
   paintCanvas();
   paintMenus();
   if (state.tab === 'comments') paintFeedback();
@@ -5181,8 +5188,12 @@ function paintCanvas() {
     node.classList.toggle('inert', !isInteractive(b));
     node.classList.toggle('focus', !!cv.focus && cv.focus.board === b.id);
     // Interactive boards say so by their name, at rest too.
+    const lerr = isLive && lst === 'live' && lvb.err[b.id];
     node.querySelector('.ab-label').innerHTML = isLive
-      ? '<span class="lvb-dot s-' + lst + '" title="' + ({ live: 'The app is running: this is the live page', starting: 'Starting the app', down: 'The app isn’t running', wait: 'Connecting' })[lst] + '"></span>' + esc(b.name) + '<span class="lvb-route" title="' + esc(liveApp().url + b.path) + '">' + esc(b.path) + '</span>' + (lst === 'starting' ? '<span class="lvb-word">Starting</span>' : lst === 'down' ? '<span class="lvb-word">Stopped</span>' : '')
+      ? '<span class="lvb-dot s-' + (lerr ? 'err' : lst) + '" title="' + (lerr ? 'The app shows a build error' : ({ live: 'The app is running: this is the live page', starting: 'Starting the app', down: 'The app isn’t running', wait: 'Connecting' })[lst]) + '"></span>' + esc(b.name) +
+        // A word only when the app needs attention, before the route so a long route never hides it.
+        (lerr ? '<span class="lvb-word err">Build error</span>' + (readOnly() ? '' : '<button class="lvb-fix cv-ui" data-lvfix="' + esc(b.id) + '">' + esc(fixLabel()) + '</button>') : lst === 'starting' ? '<span class="lvb-word">Starting</span>' : lst === 'down' ? '<span class="lvb-word">Stopped</span>' : '') +
+        '<span class="lvb-route" title="' + esc(liveApp().url + b.path) + '">' + esc(b.path) + '</span>'
       : (!isInteractive(b) ? '' : '<span class="ab-lv" title="Interactive: press Interact or double-click to use it">' + CTL_ICON.click + '</span>') + esc(b.name);
     paintTools(node, b);
   }
@@ -5842,7 +5853,7 @@ const ld = { busy: new Set(), raf: 0 };
 // A live board shows a route of the repo's running app (canvas "app" + artboard "path"),
 // through a proxy on its own port that adds the comment picker (see src/live.ts). The app's
 // own hot reload updates the board; the viewer only watches whether the app answers.
-const lvb = { ex: null, st: null, busy: false, timer: 0, seen: {} };
+const lvb = { ex: null, st: null, busy: false, timer: 0, seen: {}, err: {} };
 function liveApp() { return state.detail && state.detail.canvas && state.detail.canvas.app || null; }
 function liveOrigins() { return lvb.st && lvb.st.origin ? [lvb.st.origin] : []; }
 async function syncLive() {
@@ -5862,6 +5873,18 @@ async function syncLive() {
   } finally { lvb.busy = false; }
 }
 setInterval(() => { if (liveApp() && $('#cv')) syncLive(); }, 2000);
+/** Posts a comment on a live board with the app's build error, for the agent to fix. */
+async function liveAskFix(boardId) {
+  const text = lvb.err[boardId];
+  if (!text || readOnly()) return;
+  try {
+    const out = await post('/api/exhibits/' + encodeURIComponent(state.current) + '/comments', { body: 'The app shows a build error. Please fix it.' + String.fromCharCode(10, 10) + text, anchor: { page: cv.page, artboard: boardId, x: 0.5, y: 0.05 } });
+    state.openThread = out.thread.id;
+    cv.pop = { thread: out.thread.id };
+  } catch (e) { return toast('Could not save: ' + e.message); }
+  refresh([]);
+}
+function fixLabel() { const o = state.onEx && state.onEx.owner; return 'Ask ' + (o && o.name ? o.name : 'an agent') + ' to fix'; }
 async function liveStart() {
   try { await post('/api/exhibits/' + encodeURIComponent(state.current) + '/live/start', {}); }
   catch (e) { return toast(e.message || String(e)); }
@@ -6929,6 +6952,13 @@ window.addEventListener('message', (e) => {
   if (m.type === 'deck-mode' && frame.id === 'frame' && isDeck() && (m.mode === 'slide' || m.mode === 'grid') && state.view.deck !== m.mode) {
     state.view.deck = m.mode;
     return repaintBar();
+  }
+  if (m.type === 'app-error' && frame.id !== 'frame') {
+    const ab = frame.closest('.ab');
+    if (!ab || ab.dataset.lv !== 'true') return;
+    const t = String(m.text || '').slice(0, 1500);
+    if ((lvb.err[ab.dataset.board] || '') !== t) { lvb.err[ab.dataset.board] = t; paintCanvas(); }
+    return;
   }
   if (m.type === 'interactive') {
     const ab = frame.id !== 'frame' && frame.closest('.ab');

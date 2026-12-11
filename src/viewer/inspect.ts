@@ -346,4 +346,27 @@ export const INSPECT_JS = String.raw`(() => {
   setTimeout(recheck, 1500);
 
   post({ type: 'ready', dark: !!(window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches), interactive: said });
+
+  // A running app's own build error overlay (live boards): Vite's, or webpack dev server's.
+  // The viewer shows "Build error" on the board's label and offers to ask an agent to fix it.
+  let appError = '';
+  const errorText = () => {
+    try {
+      const vite = document.querySelector('vite-error-overlay');
+      if (vite) {
+        const root = vite.shadowRoot || vite;
+        const msg = root.querySelector('.message-body, .message');
+        const file = root.querySelector('.file');
+        return clip((msg ? msg.textContent : root.textContent) + (file && file.textContent ? ' (' + file.textContent.trim() + ')' : ''), 1500) || 'Build error';
+      }
+      const wp = document.getElementById('webpack-dev-server-client-overlay');
+      if (wp) {
+        let t = '';
+        try { t = wp.contentDocument ? wp.contentDocument.body.innerText : wp.innerText; } catch (e) {}
+        return clip(t, 1500) || 'Build error';
+      }
+    } catch (e) {}
+    return '';
+  };
+  setInterval(() => { const now = errorText(); if (now !== appError) { appError = now; post({ type: 'app-error', text: now }); } }, 1000);
 })();`;
