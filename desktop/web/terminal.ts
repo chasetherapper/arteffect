@@ -225,7 +225,7 @@ const runKey = (e: KeyLike) => {
   const a = binding(e);
   if (a) run(a);
 };
-const exhibitHooks = { focus: hooks.focus, title: hooks.title, key: runKey, close: (p: ExhibitPane) => closePane(p, false) };
+const exhibitHooks = { focus: hooks.focus, title: hooks.title, key: runKey, close: (p: ExhibitPane) => closePane(p, false), ready: () => layout() };
 
 // The view on screen; main() fills it before anything else uses it. Both are null while
 // nothing is on screen: the empty state (no shells, no exhibit panes, D88).
@@ -695,9 +695,13 @@ function showEmpty() {
 
 /** Lay each pane on screen over its slot; the rest (warm, or hidden exhibits) stay where
  * they were, invisible, still drawn. */
+/** The pane that stays on screen over a new exhibit pane's place while it boots (present()). */
+let standIn: { for: ExhibitPane; by: Leaf } | null = null;
+
 function layout() {
   const base = panesEl.getBoundingClientRect();
   const on = new Set<Element>();
+  const hold = standIn && standIn.for.ready ? (standIn = null) : standIn;
   for (const [slot, p] of slots) {
     if (p.el.parentElement !== layerEl) layerEl.append(p.el);
     const r = slot.getBoundingClientRect();
@@ -708,6 +712,18 @@ function layout() {
     st.height = `${r.height}px`;
     p.el.classList.remove('off');
     on.add(p.el);
+    // Until it's ready the new pane is there but unseen; the one it replaces covers its place.
+    const held = hold?.for === p && hold.by.el.isConnected && ![...slots.values()].includes(hold.by);
+    p.el.classList.toggle('booting', !!held);
+    if (held) {
+      const by = hold.by.el.style;
+      by.left = st.left;
+      by.top = st.top;
+      by.width = st.width;
+      by.height = st.height;
+      hold.by.el.classList.remove('off');
+      on.add(hold.by.el);
+    }
   }
   for (const el of layerEl.children) if (!on.has(el)) el.classList.add('off');
 }
@@ -859,7 +875,13 @@ function materialize(t: Node<SavedLeaf>): { root: Node<Leaf>; open: () => Promis
  * once it's laid out. The caller has already committed the view it replaces. */
 function present(root: Node<Leaf>, active: Leaf, split: number | null, hidden: boolean, open?: () => unknown) {
   const keep = new Set(leaves(root));
-  for (const p of onScreen()) if (!keep.has(p)) park(p);
+  // One thing shown alone for another: a new exhibit pane boots behind what was there,
+  // which stays on screen until it's ready (no blank or "Choose an exhibit" flash).
+  const was = onScreen();
+  const solo = was.length === 1 && keep.size === 1 && !L.zoomed ? was[0] : null;
+  standIn = null;
+  if (solo && !keep.has(solo) && active.kind === 'exhibit' && !active.ready) standIn = { for: active, by: solo };
+  for (const p of was) if (!keep.has(p)) park(p);
   L.root = root;
   L.active = active;
   L.zoomed = false;
