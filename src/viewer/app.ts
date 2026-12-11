@@ -971,6 +971,8 @@ export const APP_HTML = /* html */ `<!doctype html>
   .wtab.wghost .wx { display: none; }
   .wb-more { all: unset; flex: none; display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 8px; margin-left: 2px; border-radius: 7px; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
   .wb-more[hidden] { display: none; }
+  /* The tab on screen is under it (⌘9, say): it looks selected, as that tab would. */
+  .wb-more.cur { background: var(--panel); color: var(--fg); box-shadow: var(--lift); }
   .wb-more:hover, .wb-more[aria-expanded="true"] { background: var(--row-hover); color: var(--fg); }
   .wb-more .pd { width: 6px; height: 6px; border-radius: 50%; background: var(--warn); }
   #wbar .ib { flex: none; width: 28px; height: 28px; color: var(--muted); }
@@ -6841,6 +6843,7 @@ function barOverflow() {
   const more = $('#wbMore');
   more.hidden = true;
   tabs.classList.remove('clip');
+  more.classList.remove('cur');
   // Measure every tab afresh: the bar may have grown since some went under "more".
   for (const el of tabs.children) el.style.display = '';
   const lim = () => tabs.getBoundingClientRect().right + 1;
@@ -6852,8 +6855,10 @@ function barOverflow() {
   for (const el of hs) el.style.display = 'none';
   bar.hidden = hs.map((el) => el.dataset.bkey);
   const needs = hs.some((el) => el.classList.contains('needs'));
+  const onUnder = hs.some((el) => el.getAttribute('aria-current') === 'true' || el.classList.contains('cur'));
+  more.classList.toggle('cur', onUnder);
   more.innerHTML = (needs ? '<span class="pd" aria-hidden="true"></span>' : '') + hs.length + ' more' + I.hchev;
-  more.title = hs.length + ' more' + (needs ? ', one needs you' : '');
+  more.title = hs.length + ' more' + (needs ? ', one needs you' : '') + (onUnder ? ', including the one on screen' : '');
 }
 function setBarPop(on) {
   if (bar.pop === on) return;
