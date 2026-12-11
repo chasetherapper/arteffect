@@ -72,6 +72,8 @@
   .pane { position: absolute; display: flex; min-width: 0; min-height: 0; pointer-events: auto; box-sizing: border-box; }
   /* Warm: still laid out and drawn (so it comes back as it was), but not seen or clicked. */
   .pane.off { visibility: hidden; pointer-events: none; z-index: -1; }
+  /* A new exhibit pane while its viewer boots: loading, unseen, under the pane it replaces. */
+  .pane.booting { opacity: 0; pointer-events: none; }
   /* Its agent needs you (a permission or a question, D46): an amber edge until you're in it. */
   .pane.needs::before { content: ''; position: absolute; inset: 0; box-shadow: inset 0 0 0 2px var(--warn); pointer-events: none; z-index: 1; }
   .pane.drop-target::before { content: ''; position: absolute; inset: 0; box-shadow: inset 0 0 0 2px var(--accent); pointer-events: none; z-index: 2; }

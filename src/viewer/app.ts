@@ -1619,7 +1619,9 @@ if (!prefs.order || typeof prefs.order !== 'object' || Array.isArray(prefs.order
 if (!Array.isArray(prefs.more)) prefs.more = [];
 if (typeof prefs.scope === 'string' && prefs.scope) state.repoFilter = prefs.scope;
 // A pane's one exhibit isn't a tab, so an embedded viewer leaves the saved tabs as they are.
-if (EMBED || LIST) prefs.open = [];
+// A pane opened on an exhibit shows it from the start: an empty list would show the
+// "Choose an exhibit" bar while it boots.
+if (EMBED || LIST) prefs.open = EMBED && readHash().id ? [readHash().id] : [];
 /** Remembers the board page in view as this exhibit's last page (prefs.lastPage), so it reopens there. */
 function rememberPage(page) {
   if (!state.current || !page || (prefs.lastPage && prefs.lastPage[state.current] === page)) return;
@@ -8462,6 +8464,8 @@ ${ONBOARDING_JS}
   const last = horizontal() && prefs.open.find((id) => state.exhibits.some((a) => a.id === id));
   await select(h.id || (EMBED ? null : last || (state.exhibits[0] && state.exhibits[0].id)) || null, h.version, h.tab);
   if (EMBED && !h.id && horizontal() && state.exhibits.length) togglePicker(true);
+  // The workbench keeps the pane this one replaces on screen until now.
+  if (EMBED) toHost({ type: 'ready' });
   connect();
   checkHealth();
   setInterval(checkHealth, 10 * 60_000);
