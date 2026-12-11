@@ -56,7 +56,6 @@ export const NTP_CSS = /* css */ `
   .nt-sec { margin-top: 60px; }
   .nt-sh { display: flex; align-items: center; gap: 8px; height: 30px; margin: 0 2px 10px; }
   .nt-sh h3 { margin: 0; font-size: 13px; font-weight: 600; letter-spacing: -0.003em; color: var(--fg); }
-  .nt-sh .c { color: var(--faint); font-size: 12.5px; font-variant-numeric: tabular-nums; }
   .nt-seg { margin-left: auto; display: flex; gap: 1px; padding: 2px; border-radius: 8px; background: var(--row-hover); }
   .nt-seg button { all: unset; height: 24px; padding: 0 10px; border-radius: 6px; font-size: 12px; color: var(--muted); transition: background-color 180ms var(--fade), color 180ms var(--fade); }
   .nt-seg button:hover { color: var(--fg); }
@@ -72,9 +71,7 @@ export const NTP_CSS = /* css */ `
   .nt-th::before { content: ""; position: absolute; inset: 0; z-index: 1; border-radius: inherit; box-shadow: inset 0 0 0 1px var(--line); }
   .nt-cn { display: flex; align-items: center; gap: 7px; padding: 9px 4px 1px; font-weight: 500; letter-spacing: -0.003em; color: var(--fg); pointer-events: none; }
   .nt-cn .n { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .nt-cn .ti { flex: none; display: flex; color: var(--faint); }
-  .nt-cn .ti svg { width: 14px; height: 14px; }
-  .nt-cm { display: flex; align-items: center; gap: 6px; padding: 2px 4px 3px 25px; color: var(--faint); font-size: 12px; white-space: nowrap; pointer-events: none; }
+  .nt-cm { display: flex; align-items: center; gap: 6px; padding: 2px 4px 3px; color: var(--faint); font-size: 12px; white-space: nowrap; pointer-events: none; }
   .nt-cm .n { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .nt-cm .intab { margin-left: auto; display: inline-flex; align-items: center; gap: 5px; color: var(--muted); }
   .nt-cm .intab i { width: 5px; height: 5px; border-radius: 50%; background: var(--live); }
@@ -261,7 +258,7 @@ function ntpPaint(focus) {
   if (!at) {
     const keys = state.repos.map((r) => r.path);
     if (state.exhibits.some((a) => !a.host && !barKeyOfEx(a))) keys.push(LOOSE);
-    lower = '<div class="nt-sec"><div class="nt-sh"><h3>Projects</h3><span class="c">' + keys.length + '</span></div><div class="nt-pgrid">' + keys.map((k) => {
+    lower = '<div class="nt-sec"><div class="nt-sh"><h3>Projects</h3></div><div class="nt-pgrid">' + keys.map((k) => {
       const n = ntExhibits(k).length;
       const sh = state.terms.filter((t) => barKeyOfTerm(t) === (k === LOOSE ? '' : k));
       const needs = sh.some((t) => t.status && t.status.state === 'waiting');
@@ -294,13 +291,13 @@ function ntpPaint(focus) {
 }
 const ntPlaceholder = () => nxKind(NX.draft || {}) === 'live' ? 'Which page? A route like /settings/billing, or say it' : 'Describe an exhibit, like “three directions for the pricing page”';
 function ntCards(title, list, withProj, total, seg) {
-  return '<div class="nt-sec"><div class="nt-sh"><h3>' + title + '</h3><span class="c">' + (total || list.length) + '</span>' + (seg || '') + '</div><div class="nt-grid">' + list.map((a) => {
+  return '<div class="nt-sec"><div class="nt-sh"><h3>' + title + '</h3>' + (seg || '') + '</div><div class="nt-grid">' + list.map((a) => {
     const inTab = ntTabOf(a.id);
     const by = a.agent || (a.createdBy && a.createdBy.agent) || '';
     return '<div class="nt-card">' + '<a href="#" data-ntopen="' + esc(a.id) + '" aria-label="Open ' + esc(a.name) + '"></a>' + ntThumb(a) +
       '<div class="nt-cacts"><button type="button" class="nt-cb" data-ntopen="' + esc(a.id) + '" title="' + (inTab ? 'Go to its tab' : 'Open it in this tab') + '">' + NT_I.open + (inTab ? 'Go to tab' : 'Open') + '</button>' +
         (ntp.from && ntp.from !== 'e' + a.id && !inTab ? '<button type="button" class="nt-cb" data-ntbeside="' + esc(a.id) + '" title="Open it beside the tab you came from">' + NT_I.beside + 'Beside</button>' : '') + '</div>' +
-      '<div class="nt-cn"><span class="ti">' + (TYPE_ICON[a.type] || '') + '</span><span class="n">' + esc(a.name) + '</span></div>' +
+      '<div class="nt-cn"><span class="n">' + esc(a.name) + '</span></div>' +
       '<div class="nt-cm">' + (withProj ? '<span class="n">' + esc(ntName(barKeyOfEx(a) || LOOSE)) + '</span><span aria-hidden="true">·</span>' : '') +
       (typeof by === 'string' && by && LOGO(by) ? '<img src="' + LOGO(by) + '" alt="" width="12" height="12" style="border-radius:3px">' : '') +
       '<span>' + (a.updatedAt ? esc(ago(a.updatedAt)) : '') + '</span>' + (inTab ? '<span class="intab" title="Open in a tab"><i></i>Open</span>' : '') + '</div></div>';
