@@ -3088,8 +3088,29 @@ function applyTheme() {
   const t = prefs.theme === 'light' || prefs.theme === 'dark' ? prefs.theme : null;
   if (t) document.documentElement.dataset.theme = t;
   else delete document.documentElement.dataset.theme;
+  tellScheme();
+}
+/** In the Mac app's workbench: Settings and the switcher give the frame their colour scheme
+ * (WebKit paints a frame opaque when its scheme differs from its page's), and the sidebar tells
+ * the window the theme, which its own bars and terminals follow. Again on every change. */
+function tellScheme() {
+  // The sidebar's frame too: as the tabs-on-top bar it covers the window while a menu is open.
+  if (SETTINGS || SWITCHER || LIST) toHost({ type: 'scheme', dark: getComputedStyle(document.documentElement).colorScheme.includes('dark') });
+  if (LIST) toHost({ type: 'theme', theme: prefs.theme === 'light' || prefs.theme === 'dark' ? prefs.theme : 'system' });
 }
 applyTheme();
+// The workbench's frames are separate pages on one origin: a theme picked in Settings reaches
+// the sidebar and every exhibit pane through storage, not only the frame it was picked in.
+window.addEventListener('storage', (e) => {
+  if (e.key !== 'arteffect.prefs') return;
+  let t;
+  try { t = JSON.parse(e.newValue || '{}').theme; } catch { return; }
+  const next = t === 'light' || t === 'dark' ? t : undefined;
+  if (next === prefs.theme) return;
+  prefs.theme = next;
+  applyTheme();
+});
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if (SETTINGS || SWITCHER) tellScheme(); });
 
 const setRow = (title, meta, ctl, attrs) => '<div class="set-row"' + (attrs || '') + '><span class="set-t"><span>' + title + '</span>' + (meta ? '<span class="set-m">' + meta + '</span>' : '') + '</span>' + (ctl || '') + '</div>';
 const setGroup = (h, inner) => '<div class="set-g">' + (h ? '<h4>' + h + '</h4>' : '') + '<div class="set-card">' + inner + '</div></div>';
@@ -3312,7 +3333,7 @@ function setPageTerminal() {
       setRow('Size', 'Ctrl+= and Ctrl+- change it for the window', inp('fontSize', t.fontSize, 'type="number" min="8" max="40" step="1" style="width:70px"', 'Size')) +
       setRow('Line spacing', 'Row height, as a multiple of the font’s', inp('lineHeight', t.lineHeight, 'type="number" min="1" max="2" step="0.01" style="width:70px"', 'Line spacing'))) +
     setGroup('Look',
-      setRow('Colors', '', setSeg('tsettheme', [['system', SET_ICON.system + 'System'], ['light', SET_ICON.light + 'Light'], ['dark', SET_ICON.dark + 'Dark']], t.theme, 'Terminal colors')) +
+      setRow('Colors', '', setSeg('tsettheme', [['system', SET_ICON.system + 'Match app'], ['light', SET_ICON.light + 'Light'], ['dark', SET_ICON.dark + 'Dark']], t.theme, 'Terminal colors')) +
       setRow('Cursor', '', setSeg('tsetcursor', [['block', 'Block'], ['bar', 'Bar'], ['underline', 'Underline']], t.cursorStyle, 'Cursor')) +
       setRow('Blinking cursor', '', setSwitch('data-tset="cursorBlink"', t.cursorBlink, 'Blinking cursor'))) +
     (/Linux/.test(navigator.platform) ? setGroup('Selection', setRow('Copy on select', 'Selected text pastes with a middle click', setSwitch('data-tset="copyOnSelect"', t.copyOnSelect, 'Copy on select'))) : '') +
@@ -6898,7 +6919,6 @@ if (LIST) {
     let t = null;
     try { t = JSON.parse(e.newValue || '{}').tabs; } catch {}
     if ((t === 'horizontal' || t === 'vertical') && t !== prefs.tabs) { prefs.tabs = t; applyBar(); renderList(); }
-    setTimeout(() => toHost({ type: 'scheme', dark: getComputedStyle(document.documentElement).colorScheme.includes('dark') }), 0);
   });
   document.addEventListener('mousedown', (e) => { if (bar.more && !e.target.closest('.wb-menu, #wbMore')) closeBarMore(); }, true);
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && bar.more) { e.stopPropagation(); closeBarMore(); $('#wbMore').focus(); } }, true);
@@ -7194,7 +7214,7 @@ ${ONBOARDING_JS}
   applyLayout();
   // Settings and the switcher are frames over the app's window: it gives the frame this page's
   // colour scheme, or WebKit paints the frame opaque and hides the window behind it.
-  if (SETTINGS || SWITCHER || LIST) toHost({ type: 'scheme', dark: getComputedStyle(document.documentElement).colorScheme.includes('dark') });
+  tellScheme();
   applyBar();
   if (SWITCHER) {
     await loadList();

@@ -48,7 +48,14 @@ const systemDark = matchMedia('(prefers-color-scheme: dark)');
 export function setPrefs(p: Prefs) {
   prefs = p;
 }
-export const isDark = () => prefs.theme === 'dark' || (prefs.theme === 'system' && systemDark.matches);
+/** The app's theme (the viewer's Settings > General > Theme, as its sidebar says it): the
+ * window's chrome follows it, and so do terminals whose colours are System. */
+let appTheme: Prefs['theme'] = 'system';
+export function setAppTheme(t: Prefs['theme']) {
+  appTheme = t;
+}
+export const appDark = () => appTheme === 'dark' || (appTheme === 'system' && systemDark.matches);
+export const isDark = () => prefs.theme === 'dark' || (prefs.theme === 'system' && appDark());
 export const fontFamily = () => (prefs.fontFamily ? `${prefs.fontFamily}, ${FONT_FAMILY}` : FONT_FAMILY);
 
 const theme = () =>
@@ -109,6 +116,8 @@ export class Pane {
   private note: { el: HTMLDivElement; timer: number } | null = null;
   renderer = 'dom';
   readonly el: HTMLDivElement;
+  /** The terminal's box: painted in its colours, so its margin matches when they differ from the window's. */
+  private readonly xhost: HTMLDivElement;
   readonly term: Terminal;
   private readonly fit = new FitAddon();
   private readonly search = new SearchAddon({ highlightLimit: 2000 });
@@ -135,6 +144,8 @@ export class Pane {
     this.el.className = 'pane';
     const host = document.createElement('div');
     host.className = 'xterm-host';
+    this.xhost = host;
+    host.style.background = theme().background;
     this.el.append(host);
     this.term = new Terminal({
       allowProposedApi: true,
@@ -657,6 +668,7 @@ export class Pane {
     o.cursorStyle = prefs.cursorStyle;
     o.cursorBlink = prefs.cursorBlink && !this.down;
     o.theme = theme();
+    this.xhost.style.background = o.theme.background ?? '';
     this.refit();
   }
 
