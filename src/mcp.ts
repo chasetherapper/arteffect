@@ -20,7 +20,7 @@ import { SUPPORTED_PROTOCOL_VERSIONS } from '@modelcontextprotocol/server';
 import type { FeedbackEvent } from './channel.js';
 
 export const SERVER_NAME = 'arteffect';
-export const SERVER_VERSION = '0.1.0';
+export const SERVER_VERSION = '0.2.0';
 
 /** What every agent is told on connect. skills/arteffect/SKILL.md teaches the same loop over the CLI (test/skill.test.ts keeps them in step). */
 export const INSTRUCTIONS = `arteffect keeps exhibits: pages, dashboards, documents, diagrams and data files that you make for the user, saved locally with full version history and viewable in the arteffect viewer.

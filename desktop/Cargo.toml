@@ -1,6 +1,6 @@
 [package]
 name = "arteffect-desktop"
-version = "0.1.0"
+version = "0.2.0"
 description = "Desktop app for reviewing arteffect exhibits and talking to agents through comments"
 license = "MIT"
 edition = "2021"
