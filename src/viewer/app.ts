@@ -5873,6 +5873,15 @@ function clearOfBoards(m) {
     m.x = Math.round(opts[0].x); m.y = Math.round(opts[0].y);
   }
 }
+/** Pans (keeping the zoom) so a picture that landed out of view can be seen. */
+function revealImage(m) {
+  const el = $('#cv');
+  if (!el) return;
+  const r = el.getBoundingClientRect();
+  const x0 = cv.tx + m.x * cv.z, y0 = cv.ty + m.y * cv.z, x1 = x0 + m.width * cv.z, y1 = y0 + m.height * cv.z;
+  if (x0 >= 24 && y0 >= 64 && x1 <= r.width - 24 && y1 <= r.height - 72) return;
+  animateView({ z: cv.z, tx: r.width / 2 - (m.x + m.width / 2) * cv.z, ty: r.height / 2 - (m.y + m.height / 2) * cv.z });
+}
 /** Puts picture files on the board, the first centered on (wx, wy) and the rest in a row after it. */
 async function addImages(files, wx, wy, source, avoid) {
   if (readOnly()) return toast('Old versions are read only');
@@ -5893,7 +5902,7 @@ async function addImages(files, wx, wy, source, avoid) {
     const w = Math.round(size[0] * scale * fitK), h = Math.round(w * size[1] / size[0]);
     const name = f.name && !/^image[.](png|jpe?g|gif|webp)$/i.test(f.name) ? f.name : 'Pasted ' + new Date().toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
     const m = { id: newImageId(), file: '', name, x: Math.round(x - (x === wx ? w / 2 : 0)), y: Math.round(wy - h / 2), width: w, height: h, size, _local: local, _saving: true };
-    if (avoid) clearOfBoards(m);
+    if (avoid) { clearOfBoards(m); revealImage(m); }
     pageImages().push(m);
     cv.isel = m.id; cv.ienter = m.id;
     x = m.x + w + 40;
