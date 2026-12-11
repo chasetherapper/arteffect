@@ -2408,6 +2408,7 @@ if (LIST) {
     if (e.source !== window.parent || !m || m.arteffectHost !== 1) return;
     if (m.type === 'scope' && typeof m.key === 'string') { setScope(m.key); return; }
     if (m.type === 'newexhibit') { closePlus(); nxOpen(); return; }
+    if (m.type === 'bartab' && BAR()) { barKey(m); return; }
     if (m.type === 'newagent' && Number.isInteger(m.index)) { startAgentAt(m.index); return; }
     if (m.type === 'terminals') {
       state.terms = Array.isArray(m.items) ? m.items : [];
@@ -6905,6 +6906,21 @@ function barMove(key, to) {
   prefs.barOrder = keys.concat(prefs.barOrder.filter((k) => !keys.includes(k))).slice(0, 400);
   savePrefs();
   paintBar();
+}
+/** ⌘1–⌘8 show the bar's first eight tabs and ⌘9 its last; ⌃Tab / ⌃⇧Tab the next or the
+ * previous one. In the bar's order, tabs under "more" included. */
+function barKey(m) {
+  const xs = bar.entries || [];
+  if (!xs.length) return;
+  if (Number.isInteger(m.index)) {
+    const x = m.index === 8 ? xs[xs.length - 1] : xs[m.index];
+    if (x) barShow(x.key);
+    return;
+  }
+  if (!Number.isInteger(m.delta)) return;
+  const on = xs.findIndex((x) => (x.v ? x.v.current : state.alone === x.key));
+  const i = on < 0 ? (m.delta > 0 ? 0 : xs.length - 1) : (on + m.delta + xs.length) % xs.length;
+  barShow(xs[i].key);
 }
 /** Ask the app to show a tab: a shell, an exhibit or a split view. */
 function barShow(key) {
