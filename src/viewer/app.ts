@@ -970,6 +970,9 @@ export const APP_HTML = /* html */ `<!doctype html>
   .wtab.wghost { position: fixed; left: 0; top: 0; z-index: 80; background: var(--panel); color: var(--fg); box-shadow: var(--drag); pointer-events: none; }
   .wtab.wghost .wx { display: none; }
   .wb-more { all: unset; flex: none; display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 8px; margin-left: 2px; border-radius: 7px; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+  .wb-more[hidden] { display: none; }
+  /* The tab on screen is under it (⌘9, say): it looks selected, as that tab would. */
+  .wb-more.cur { background: var(--panel); color: var(--fg); box-shadow: var(--lift); }
   .wb-more:hover, .wb-more[aria-expanded="true"] { background: var(--row-hover); color: var(--fg); }
   .wb-more .pd { width: 6px; height: 6px; border-radius: 50%; background: var(--warn); }
   #wbar .ib { flex: none; width: 28px; height: 28px; color: var(--muted); }
@@ -2407,6 +2410,7 @@ if (LIST) {
     if (e.source !== window.parent || !m || m.arteffectHost !== 1) return;
     if (m.type === 'scope' && typeof m.key === 'string') { setScope(m.key); return; }
     if (m.type === 'newexhibit') { closePlus(); nxOpen(); return; }
+    if (m.type === 'bartab' && BAR()) { barKey(m); return; }
     if (m.type === 'newagent' && Number.isInteger(m.index)) { startAgentAt(m.index); return; }
     if (m.type === 'terminals') {
       state.terms = Array.isArray(m.items) ? m.items : [];
@@ -6839,6 +6843,7 @@ function barOverflow() {
   const more = $('#wbMore');
   more.hidden = true;
   tabs.classList.remove('clip');
+  more.classList.remove('cur');
   // Measure every tab afresh: the bar may have grown since some went under "more".
   for (const el of tabs.children) el.style.display = '';
   const lim = () => tabs.getBoundingClientRect().right + 1;
@@ -6850,8 +6855,10 @@ function barOverflow() {
   for (const el of hs) el.style.display = 'none';
   bar.hidden = hs.map((el) => el.dataset.bkey);
   const needs = hs.some((el) => el.classList.contains('needs'));
+  const onUnder = hs.some((el) => el.getAttribute('aria-current') === 'true' || el.classList.contains('cur'));
+  more.classList.toggle('cur', onUnder);
   more.innerHTML = (needs ? '<span class="pd" aria-hidden="true"></span>' : '') + hs.length + ' more' + I.hchev;
-  more.title = hs.length + ' more' + (needs ? ', one needs you' : '');
+  more.title = hs.length + ' more' + (needs ? ', one needs you' : '') + (onUnder ? ', including the one on screen' : '');
 }
 function setBarPop(on) {
   if (bar.pop === on) return;
@@ -6904,6 +6911,21 @@ function barMove(key, to) {
   prefs.barOrder = keys.concat(prefs.barOrder.filter((k) => !keys.includes(k))).slice(0, 400);
   savePrefs();
   paintBar();
+}
+/** ⌘1–⌘8 show the bar's first eight tabs and ⌘9 its last; ⌃Tab / ⌃⇧Tab the next or the
+ * previous one. In the bar's order, tabs under "more" included. */
+function barKey(m) {
+  const xs = bar.entries || [];
+  if (!xs.length) return;
+  if (Number.isInteger(m.index)) {
+    const x = m.index === 8 ? xs[xs.length - 1] : xs[m.index];
+    if (x) barShow(x.key);
+    return;
+  }
+  if (!Number.isInteger(m.delta)) return;
+  const on = xs.findIndex((x) => (x.v ? x.v.current : state.alone === x.key));
+  const i = on < 0 ? (m.delta > 0 ? 0 : xs.length - 1) : (on + m.delta + xs.length) % xs.length;
+  barShow(xs[i].key);
 }
 /** Ask the app to show a tab: a shell, an exhibit or a split view. */
 function barShow(key) {
