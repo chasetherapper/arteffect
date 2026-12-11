@@ -136,6 +136,7 @@ existed read the same as before.
 | `anchor` | Where it is pinned: `page`, `artboard`, `x`/`y` (fractions), `element` (`selector`, `tag`, `text`, `html`, `file`), `model` (3D point), `refresh` |
 | `messages` | `[{"id", "author": {"kind": "person" \| "agent", "name"}, "body", "at"}]` |
 | `addressedIn` | The version that addressed it |
+| `resolved` | While resolved: `{"by": author, "at"}`, who resolved it and when |
 | `createdAt`, `updatedAt` | ISO times |
 
 Rules for typed threads:

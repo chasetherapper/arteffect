@@ -82,4 +82,4 @@ If GitHub's macOS runners won't pick the job up, build the same draft on a Mac i
 
 ## Dev build
 
-`scripts/install-dev-app.sh` builds this checkout as **arteffect-dev** (bundle id `dev.arteffect.desktop.dev`, from `tauri.dev.conf.json`) and installs it to `~/Applications/arteffect-dev.app`. It runs side by side with the released app.
+`scripts/install-dev-app.sh` builds this checkout as **arteffect-dev** (bundle id `dev.arteffect.desktop.dev`, from `tauri.dev.conf.json`) and installs it to `~/Applications/arteffect-dev.app`. It runs side by side with the released app. Like a release, the bundle carries the session daemon (`Contents/MacOS/arteffect-session`) so terminals work; the Linux servers for SSH hosts are only bundled when `$ARTEFFECT_PREBUILT_SERVERS` names a folder holding them.

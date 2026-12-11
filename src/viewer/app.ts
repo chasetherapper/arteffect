@@ -23,7 +23,7 @@ export const APP_HTML = /* html */ `<!doctype html>
     --tab-hover: rgb(255 255 255 / 55%); --row-hover: rgb(0 0 0 / 4.5%); --press: rgb(0 0 0 / 6%); --sep: rgb(0 0 0 / 10%); --hair: rgb(0 0 0 / 8%);
     --lift: 0 0 0 0.5px rgb(0 0 0 / 10%), 0 1px 1px rgb(0 0 0 / 4%), 0 2px 6px -1px rgb(0 0 0 / 8%);
     --drag: 0 0 0 0.5px rgb(0 0 0 / 10%), 0 8px 20px -6px rgb(0 0 0 / 25%);
-    --tip: #1f1f1e; --tip-fg: #ffffff;
+    --tip: #1f1f1e; --tip-fg: #ffffff; --note-mix: 100%;
     /* floating toolbars */
     --isle-bg: #ffffff; --isle: 0 0 0 0.5px rgb(0 0 0 / 8%), 0 1px 2px rgb(0 0 0 / 4%), 0 6px 20px rgb(0 0 0 / 6%);
     --tint: rgb(0 0 0 / 4.5%); --tint2: rgb(0 0 0 / 8.5%); --track: rgb(0 0 0 / 5%); --hair2: rgb(0 0 0 / 9%);
@@ -42,7 +42,7 @@ export const APP_HTML = /* html */ `<!doctype html>
       --tab-hover: rgb(255 255 255 / 5%); --row-hover: rgb(255 255 255 / 5%); --press: rgb(255 255 255 / 9%); --sep: rgb(255 255 255 / 9%); --hair: rgb(255 255 255 / 7%);
       --lift: 0 0 0 0.5px rgb(255 255 255 / 10%), 0 1px 2px rgb(0 0 0 / 50%), 0 4px 10px -4px rgb(0 0 0 / 60%);
       --drag: 0 0 0 0.5px rgb(255 255 255 / 12%), 0 10px 24px -6px rgb(0 0 0 / 70%);
-      --tip: #ececea; --tip-fg: #141413;
+      --tip: #ececea; --tip-fg: #141413; --note-mix: 86%;
       --isle-bg: #232322; --isle: 0 0 0 0.5px rgb(255 255 255 / 9%), 0 8px 24px rgb(0 0 0 / 50%);
       --tint: rgb(255 255 255 / 6%); --tint2: rgb(255 255 255 / 11%); --track: rgb(255 255 255 / 6%); --hair2: rgb(255 255 255 / 9%);
       --thumb: #3b3b39; --thumb-ring: 0 0 0 0.5px rgb(255 255 255 / 10%), 0 1px 2px rgb(0 0 0 / 50%);
@@ -60,7 +60,7 @@ export const APP_HTML = /* html */ `<!doctype html>
       --tab-hover: rgb(255 255 255 / 5%); --row-hover: rgb(255 255 255 / 5%); --press: rgb(255 255 255 / 9%); --sep: rgb(255 255 255 / 9%); --hair: rgb(255 255 255 / 7%);
       --lift: 0 0 0 0.5px rgb(255 255 255 / 10%), 0 1px 2px rgb(0 0 0 / 50%), 0 4px 10px -4px rgb(0 0 0 / 60%);
       --drag: 0 0 0 0.5px rgb(255 255 255 / 12%), 0 10px 24px -6px rgb(0 0 0 / 70%);
-      --tip: #ececea; --tip-fg: #141413;
+      --tip: #ececea; --tip-fg: #141413; --note-mix: 86%;
       --isle-bg: #232322; --isle: 0 0 0 0.5px rgb(255 255 255 / 9%), 0 8px 24px rgb(0 0 0 / 50%);
       --tint: rgb(255 255 255 / 6%); --tint2: rgb(255 255 255 / 11%); --track: rgb(255 255 255 / 6%); --hair2: rgb(255 255 255 / 9%);
       --thumb: #3b3b39; --thumb-ring: 0 0 0 0.5px rgb(255 255 255 / 10%), 0 1px 2px rgb(0 0 0 / 50%);
@@ -271,11 +271,6 @@ export const APP_HTML = /* html */ `<!doctype html>
   .fb h2 { margin: 0; font-size: 14px; font-weight: 600; }
   .fb header .seg { margin-left: auto; }
   .fb ul { list-style: none; margin: 0; padding: 0 8px 8px; overflow: auto; flex: 1; }
-  .fb li > .row { all: unset; box-sizing: border-box; display: flex; gap: 10px; width: 100%; padding: 10px 8px; border-radius: 8px; cursor: pointer; }
-  .fb li > .row:hover, .fb li.on > .row { background: var(--hover); }
-  .fb .txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-  .fb .txt span:first-child { white-space: pre-wrap; word-break: break-word; }
-  .fb .open-thread { padding: 4px 8px 10px 40px; display: flex; flex-direction: column; gap: 8px; }
   .fb .nothing { color: var(--muted); padding: 24px 8px; text-align: center; }
   .fb .compose { padding: 10px 12px 12px; border-top: 1px solid var(--bg); }
   /* Typed comments: a quiet tag per type, a type filter, a proposed edit, and Approve / Reject. */
@@ -643,10 +638,119 @@ export const APP_HTML = /* html */ `<!doctype html>
   .cv.tool-comment .ab-label { cursor: default; }
   .ab.sel .ab-label, .ab.live .ab-label { color: var(--accent); font-weight: 600; }
   .ab-body { position: absolute; inset: 0; background: #fff; border-radius: 4px; box-shadow: 0 1px 3px rgb(0 0 0 / 8%); overflow: hidden; }
+  /* Live boards (a route of the running app): a status dot before the name, the route after it, a word only when it isn't fine. */
+  .lvb-dot { display: inline-block; width: 0.5em; height: 0.5em; border-radius: 50%; background: #1f9d55; margin-right: 0.5em; vertical-align: 0.08em; }
+  .lvb-dot.s-starting { background: #d29a1c; animation: lvb-blink 1.1s ease-in-out infinite; }
+  .lvb-dot.s-down, .lvb-dot.s-wait { background: var(--faint); }
+  .lvb-dot.s-err { background: #d23c4f; }
+  .lvb-word.err { color: #c0283c; }
+  .lvb-fix { display: inline-flex; align-items: center; height: 1.6em; margin-left: 0.6em; padding: 0 0.6em; border: 0; border-radius: 0.5em; background: var(--fg); color: var(--bg); font: inherit; font-size: 0.92em; font-weight: 600; vertical-align: 0.05em; cursor: pointer; pointer-events: auto; }
+  .lvb-route { color: var(--faint); margin-left: 0.6em; font-weight: 400; }
+  .lvb-word { color: var(--muted); margin-left: 0.6em; font-weight: 500; }
+  @keyframes lvb-blink { 50% { opacity: .35; } }
+  .ab.lvb-off iframe { filter: grayscale(1); opacity: .35; }
+  .lvb-ov { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; pointer-events: none; container-type: size; }
+  .ab.lvb-off .lvb-ov { display: flex; }
+  .lvb-card { pointer-events: auto; transform: scale(var(--inv, 1)); display: flex; flex-direction: column; align-items: center; gap: 6px; box-sizing: border-box; max-width: min(360px, calc(100cqw / var(--inv, 1) - 24px)); max-height: calc(100cqh / var(--inv, 1) - 24px); overflow: hidden; padding: 22px 26px 20px; border-radius: 16px; background: var(--panel); color: var(--fg); box-shadow: 0 0 0 0.5px var(--line), 0 8px 24px rgb(0 0 0 / 12%); text-align: center; font-size: 13px; }
+  .lvb-card b { font-size: 15px; font-weight: 600; }
+  .lvb-card span { color: var(--muted); }
+  .lvb-card code { font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; }
+  .lvb-card button { margin-top: 8px; height: 32px; padding: 0 14px; border: 0; border-radius: 9px; background: var(--fg); color: var(--bg); font: inherit; font-weight: 600; cursor: pointer; }
+  .lvb-card pre { margin: 8px 0 0; max-width: 100%; max-height: 120px; overflow: hidden; text-align: left; font: 11px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--muted); white-space: pre-wrap; word-break: break-all; }
+  .lvb-spin { width: 18px; height: 18px; border-radius: 50%; border: 2px solid var(--line); border-top-color: var(--accent); animation: lvb-spin .8s linear infinite; }
+  @keyframes lvb-spin { to { transform: rotate(360deg); } }
   .ab.sel .ab-body { outline: calc(2px * var(--inv, 1)) solid var(--accent); }
   .ab.live .ab-body { outline: calc(2px * var(--inv, 1)) dashed var(--accent); }
   .ab iframe { border: 0; width: 100%; height: 100%; display: block; }
   .ab-hit { position: absolute; inset: 0; }
+  /* Sticky notes: over the boards, under pins and board controls. Text scales with the canvas; their island stays screen size. */
+  .nlayer { position: absolute; left: 0; top: 0; z-index: 1; }
+  .nlayer.hide { display: none; }
+  .snote { --nbg: #fbe7a1; --nink: #3b3214; position: absolute; box-sizing: border-box; min-height: 150px; padding: 14px 16px 34px; border-radius: 6px; background: color-mix(in srgb, var(--nbg) var(--note-mix, 100%), #000); color: var(--nink); box-shadow: 0 0 0 0.5px rgb(0 0 0 / 6%), 0 1px 1px rgb(0 0 0 / 5%), 0 8px 18px -8px rgb(0 0 0 / 24%); font: 450 15px/1.42 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; letter-spacing: -0.003em; cursor: default; transition: box-shadow 180ms var(--fade), transform 220ms var(--move), opacity 180ms var(--fade); }
+  .snote[data-c="peach"] { --nbg: #f9d4bd; --nink: #43261a; }
+  .snote[data-c="rose"] { --nbg: #f6cfdb; --nink: #42202b; }
+  .snote[data-c="sage"] { --nbg: #d2e7cf; --nink: #1f3320; }
+  .snote[data-c="sky"] { --nbg: #cfe0f5; --nink: #1b2c42; }
+  .snote[data-c="lilac"] { --nbg: #e0d7f5; --nink: #2b2244; }
+  .snote .sn-tx { outline: none; white-space: pre-wrap; overflow-wrap: anywhere; min-height: 1.42em; }
+  .snote.sn-editing { cursor: text; }
+  .snote.sn-editing .sn-tx { -webkit-user-select: text; user-select: text; }
+  .snote.sn-editing .sn-tx:empty::before { content: "Write a note"; color: color-mix(in srgb, var(--nink) 42%, transparent); }
+  .snote .sn-by { position: absolute; left: 16px; right: 12px; bottom: 10px; display: flex; align-items: center; gap: 6px; font-size: 11.5px; font-weight: 500; color: color-mix(in srgb, var(--nink) 58%, transparent); white-space: nowrap; overflow: hidden; }
+  .snote .sn-by span:last-child { overflow: hidden; text-overflow: ellipsis; }
+  .snote .sn-by .av { width: 15px; height: 15px; font-size: 8.5px; box-shadow: none; }
+  .snote .sn-by .av.av-person { background: color-mix(in srgb, var(--nink) 14%, transparent); color: var(--nink); }
+  .snote .sn-by .av.av-agent { background: transparent; border-radius: 4px; }
+  .snote .sn-by .av img, .snote .sn-by .av svg { width: 13px; height: 13px; }
+  .snote.sn-sel { box-shadow: 0 0 0 calc(1.5px * var(--inv, 1)) var(--accent), 0 0 0 calc(4px * var(--inv, 1)) color-mix(in srgb, var(--accent) 18%, transparent), 0 8px 18px -8px rgb(0 0 0 / 24%); }
+  .snote.sn-lift { transform: rotate(-1.2deg) scale(1.02); box-shadow: 0 0 0 0.5px rgb(0 0 0 / 6%), 0 22px 40px -14px rgb(0 0 0 / 38%); transition-duration: 160ms; }
+  .snote.sn-enter { animation: sn-in 260ms var(--spring); }
+  @keyframes sn-in { from { transform: scale(.86); opacity: 0; } to { transform: none; opacity: 1; } }
+  .snote .sn-rs { position: absolute; right: calc(-5px * var(--inv, 1)); bottom: calc(-5px * var(--inv, 1)); width: calc(10px * var(--inv, 1)); height: calc(10px * var(--inv, 1)); border-radius: 50%; background: #fff; box-shadow: 0 0 0 calc(1.5px * var(--inv, 1)) var(--accent); cursor: nwse-resize; display: none; }
+  .snote.sn-sel:not(.editing) .sn-rs { display: block; }
+  .cv.tool-play .snote { opacity: .35; pointer-events: none; }
+  .cv.tool-comment .snote { pointer-events: none; }
+  .cv.tool-note { cursor: crosshair; }
+  .cv.tool-note .ab-label { cursor: crosshair; }
+  .cv.dragging .snote { pointer-events: none; }
+  .cv.focusing .nlayer { visibility: hidden; }
+  .ab.ndrop .ab-body { box-shadow: 0 0 0 calc(2px * var(--inv, 1)) var(--accent), 0 1px 3px rgb(0 0 0 / 8%); }
+  .ab-nc { display: inline-flex; align-items: center; gap: 0.3em; margin-left: 0.55em; color: var(--faint); font-weight: 400; font-variant-numeric: tabular-nums; }
+  .ab-nc i { width: 0.7em; height: 0.7em; border-radius: 0.18em; background: #f1d77a; }
+  /* The selected note's island: colors, where it lives, ask, delete. */
+  .snbar { position: absolute; left: 50%; bottom: 100%; margin-bottom: calc(10px * var(--inv, 1)); transform: translateX(-50%) scale(var(--inv, 1)); transform-origin: 50% 100%; display: flex; align-items: center; gap: 2px; height: 36px; padding: 0 4px; border-radius: 12px; background: var(--isle-bg); box-shadow: var(--isle); white-space: nowrap; color: var(--soft); font: 500 13px/1 ui-sans-serif, system-ui, -apple-system, sans-serif; letter-spacing: normal; z-index: 2; cursor: default; }
+  .snbar .sndot { width: 26px; height: 26px; padding: 0; border: 0; border-radius: 8px; background: transparent; display: inline-flex; align-items: center; justify-content: center; cursor: default; position: relative; }
+  .snbar .sndot i { width: 16px; height: 16px; border-radius: 50%; box-shadow: inset 0 0 0 0.5px rgb(0 0 0 / 14%); transition: transform 160ms var(--spring); }
+  .snbar .sndot:hover i { transform: scale(1.12); }
+  .snbar .sndot[aria-pressed="true"] i { box-shadow: inset 0 0 0 0.5px rgb(0 0 0 / 14%), 0 0 0 2px var(--isle-bg), 0 0 0 3.5px var(--fg); }
+  .snbar .sep { flex: none; width: 1px; height: 16px; margin: 0 4px; background: var(--hair2); }
+  .snbar .ib { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 8px; background: transparent; color: var(--soft); cursor: default; transition: background-color 180ms var(--fade), color 180ms var(--fade); }
+  .snbar .ib:hover { background: var(--tint); color: var(--fg); transition-duration: 70ms; }
+  .snbar .sndel:hover { color: var(--del-fg); }
+  .snbar .snon { position: relative; display: inline-flex; align-items: center; gap: 5px; padding: 0 6px 0 4px; color: var(--muted); font-size: 12px; font-weight: 400; }
+  .snbar .snon b { color: var(--fg); font-weight: 600; }
+  /* A note being dragged, or an old version: no island. */
+  .snote.sn-lift .snbar { display: none; }
+  /* Pictures on a Board (screenshots, references): under the boards' labels and the notes. Their island stays screen size. */
+  .ilayer { position: absolute; left: 0; top: 0; z-index: 0; }
+  .cimg { position: absolute; box-sizing: border-box; border-radius: 3px; background: transparent; box-shadow: 0 0 0 0.5px rgb(0 0 0 / 8%), 0 1px 3px rgb(0 0 0 / 8%); cursor: default; transition: box-shadow 160ms var(--fade), opacity 180ms var(--fade); }
+  .cimg img { display: block; width: 100%; height: 100%; border-radius: inherit; -webkit-user-drag: none; user-select: none; -webkit-user-select: none; pointer-events: none; }
+  .cimg.ci-sel { box-shadow: 0 0 0 calc(1.5px * var(--inv, 1)) var(--accent), 0 0 0 calc(4px * var(--inv, 1)) color-mix(in srgb, var(--accent) 18%, transparent); }
+  .cimg.ci-sel, .cimg.ci-lift { z-index: 1; }
+  .cimg.ci-lift { box-shadow: 0 0 0 0.5px rgb(0 0 0 / 8%), 0 22px 40px -14px rgb(0 0 0 / 38%); }
+  /* Saving: the picture waits under frosted vellum with the drafting glow (the Loom) drifting over it, then clears. */
+  .cimg img { transition: opacity 520ms var(--fade), filter 620ms var(--fade); }
+  .cimg.ci-saving img { opacity: .5; filter: blur(calc(10px * var(--inv, 1))) saturate(.7); }
+  .ci-glow { position: absolute; inset: 0; overflow: hidden; border-radius: inherit; pointer-events: none; opacity: 0; transition: opacity 520ms var(--fade); background: color-mix(in srgb, var(--panel) 40%, transparent); }
+  .ci-glow::before { content: ''; position: absolute; inset: 0; z-index: 2; border-radius: inherit; background: radial-gradient(120% 90% at 50% 0%, rgb(255 255 255 / 42%), transparent 60%); box-shadow: inset 0 0 0 calc(1px * var(--inv, 1)) rgb(255 255 255 / 55%); }
+  .cimg.ci-saving .ci-glow { opacity: 1; transition-duration: 160ms; }
+  .cimg.ci-saving { overflow: hidden; }
+  .ci-glow .loom { opacity: 1; filter: blur(30px) saturate(1.5); }
+  .cimg.ci-enter { animation: sn-in 260ms var(--spring); }
+  .cimg.ci-broken { background: var(--tint); }
+  .cimg.ci-broken img { visibility: hidden; }
+  .cimg.ci-broken::before { content: "Picture missing"; position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: var(--muted); font-size: calc(12px * var(--inv, 1)); }
+  .cimg .ci-rs { position: absolute; right: calc(-5px * var(--inv, 1)); bottom: calc(-5px * var(--inv, 1)); width: calc(10px * var(--inv, 1)); height: calc(10px * var(--inv, 1)); border-radius: 50%; background: #fff; box-shadow: 0 0 0 calc(1.5px * var(--inv, 1)) var(--accent); cursor: nwse-resize; display: none; }
+  .cimg.ci-sel .ci-rs { display: block; }
+  .cimg .ci-box { position: absolute; border: calc(1.5px * var(--inv, 1)) solid var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); border-radius: calc(2px * var(--inv, 1)); pointer-events: none; }
+  .cv.tool-comment .cimg { cursor: crosshair; }
+  .cv.tool-play .cimg { pointer-events: none; }
+  .cv.focusing .ilayer { visibility: hidden; }
+  .cimg.ci-lift .cibar { display: none; }
+  .cibar { position: absolute; left: 50%; bottom: 100%; margin-bottom: calc(10px * var(--inv, 1)); transform: translateX(-50%) scale(var(--inv, 1)); transform-origin: 50% 100%; display: flex; align-items: center; gap: 2px; height: 36px; padding: 0 4px; border-radius: 12px; background: var(--isle-bg); box-shadow: var(--isle); white-space: nowrap; color: var(--soft); font: 500 13px/1 ui-sans-serif, system-ui, -apple-system, sans-serif; z-index: 2; cursor: default; }
+  .cibar .ciname { max-width: 220px; overflow: hidden; text-overflow: ellipsis; padding: 0 8px 0 6px; color: var(--fg); font-size: 12.5px; }
+  .cibar .ciname span { color: var(--muted); font-weight: 400; }
+  .cibar .sep { flex: none; width: 1px; height: 16px; margin: 0 4px; background: var(--hair2); }
+  .cibar .ib { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 8px; background: transparent; color: var(--soft); cursor: default; transition: background-color 180ms var(--fade), color 180ms var(--fade); }
+  .cibar .ib:hover { background: var(--tint); color: var(--fg); transition-duration: 70ms; }
+  .cibar .cidel:hover { color: var(--del-fg); }
+  /* Files dragged over the canvas: it says where they will go. */
+  .cv.idrop::after { content: "Drop to put it on the board"; position: absolute; left: 50%; top: 14px; transform: translateX(-50%); height: 32px; padding: 0 14px; display: flex; align-items: center; border-radius: 10px; background: var(--isle-bg); box-shadow: var(--isle); color: var(--fg); font-size: 12.5px; font-weight: 500; pointer-events: none; z-index: 6; }
+  .cv.idrop { box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--accent) 55%, transparent); }
+  /* A new comment on a picture shows what the agent will get. */
+  .cishot { margin: 2px 2px 8px; border-radius: 8px; overflow: hidden; background: var(--tint); }
+  .cishot img { display: block; max-width: 100%; max-height: 140px; margin: 0 auto; }
+  .cishot span { display: block; padding: 6px 8px; font-size: 11.5px; color: var(--muted); }
   /* Pins are UI, not board content: they sit outside .ab-body so its overflow clip can't cut them, and above every board. */
   .pins { position: absolute; inset: 0; z-index: 3; pointer-events: none; }
   .pins .pin { pointer-events: auto; }
@@ -658,8 +762,6 @@ export const APP_HTML = /* html */ `<!doctype html>
   /* A static artboard is a picture of a screen, and a board with nothing to press doesn't need
      clicks: neither takes them, even in Interact. */
   .cv.tool-play .ab.static .ab-hit, .cv.tool-play .ab.inert .ab-hit { display: block; cursor: default; }
-  /* One board in use while the dock is on View: the dock's Interact shows as partly on. */
-  .dock .m.part, .dock .m.part:hover { color: var(--accent); background: var(--accent-soft); }
   .cv.panning iframe, .cv.dragging iframe { pointer-events: none; }
   .pin { position: absolute; width: 28px; height: 28px; margin: -28px 0 0 0; padding: 0; border: 2px solid #fff; border-radius: 50% 50% 50% 0; background: var(--accent); color: #fff; font-size: 12px; font-weight: 600; line-height: 24px; text-align: center; transform: scale(var(--inv, 1)); transform-origin: 0 100%; box-shadow: 0 2px 6px rgb(0 0 0 / 18%); z-index: 2; }
   .pin.addressed { background: var(--live); }
@@ -750,7 +852,7 @@ export const APP_HTML = /* html */ `<!doctype html>
   :root[data-theme="dark"] .pf-body::before { background: radial-gradient(120% 90% at 50% 0%, rgb(255 255 255 / 6%), transparent 60%), radial-gradient(100% 80% at 50% 100%, rgb(0 0 0 / 22%), transparent 65%); box-shadow: inset 0 0 0 calc(1px * var(--inv, 1)) rgb(255 255 255 / 8%); }
   :root[data-theme="dark"] .slot-body { background: color-mix(in srgb, var(--panel) 48%, transparent); box-shadow: inset 0 0 0 calc(1px * var(--inv, 1)) rgb(255 255 255 / 12%), 0 0 0 calc(0.5px * var(--inv, 1)) color-mix(in srgb, var(--accent) 26%, transparent), 0 calc(10px * var(--inv, 1)) calc(32px * var(--inv, 1)) rgb(0 0 0 / 32%); }
   @media (prefers-reduced-motion: reduce) {
-    .loom-orb, .acur .bob, .pf.enter, .acur.enter, .ab.landed .ab-body, .ab.landed iframe, .pf-fail, .ab-ring { animation: none !important; }
+    .loom-orb, .cimg img, .ci-glow, .acur .bob, .pf.enter, .acur.enter, .ab.landed .ab-body, .ab.landed iframe, .pf-fail, .ab-ring { animation: none !important; }
     .pf, .acur, .slot { transition: opacity 160ms var(--fade) !important; }
   }
   .float { position: absolute; top: 16px; display: flex; align-items: center; gap: 2px; padding: 4px; background: var(--panel); border-radius: 12px; box-shadow: var(--float); z-index: 5; }
@@ -776,12 +878,6 @@ export const APP_HTML = /* html */ `<!doctype html>
   .cv-pop.enter { animation: pop-in 160ms var(--move); }
   @keyframes pop-in { from { opacity: 0; transform: scale(0.97) translateY(2px); } }
   @media (prefers-reduced-motion: reduce) { .cv-pop { animation: none; } }
-  .cv-pop .acts { position: absolute; top: 6px; right: 6px; z-index: 1; display: flex; gap: 0; background: var(--panel); border-radius: 8px; }
-  /* The buttons dim, not the island: its solid backing keeps scrolled thread text from showing through. */
-  .cv-pop .acts .ib { opacity: 0.55; transition: opacity 140ms var(--fade), background-color 180ms var(--fade), color 180ms var(--fade); }
-  .cv-pop:hover .acts .ib, .cv-pop:focus-within .acts .ib { opacity: 1; }
-  .cv-pop .acts .ib { width: 26px; height: 26px; border-radius: 6px; }
-  .cv-pop .acts .ib svg { width: 14px; height: 14px; }
   .cv-pop .thread { display: flex; flex-direction: column; gap: 12px; padding: 6px 12px 8px 4px; margin-right: -8px; max-height: min(400px, calc(100vh - 240px)); overflow-y: auto; overscroll-behavior: contain; }
   /* The thread runs to the popover's right edge so a scrollbar sits in the corner, not over text.
      Text keeps the same 12px inset as the left: paintPop trims the right padding by however wide the
@@ -799,13 +895,77 @@ export const APP_HTML = /* html */ `<!doctype html>
   .cv-pop .thread.cvth-up { -webkit-mask-image: linear-gradient(180deg, transparent, #000 28px); mask-image: linear-gradient(180deg, transparent, #000 28px); }
   .cv-pop .thread.cvth-down { -webkit-mask-image: linear-gradient(0deg, transparent, #000 28px); mask-image: linear-gradient(0deg, transparent, #000 28px); }
   .cv-pop .thread.cvth-up.cvth-down { -webkit-mask-image: linear-gradient(180deg, transparent, #000 28px, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(180deg, transparent, #000 28px, #000 calc(100% - 28px), transparent); }
-  .cv-pop .thread .msg:first-child .mh { padding-right: 52px; }
   .cv-pop .say { margin-top: 2px; }
   /* Switching pins moves the open popover instead of closing and reopening it. */
   .cv-pop.glide { transition: left 320ms var(--move), top 320ms var(--move); }
   .cv-pop.glide .thread, .cv-pop.glide > .pg { animation: msg-in 260ms var(--move); }
   @media (prefers-reduced-motion: reduce) { .cv-pop.glide { transition: none; } }
   .cv-pop > .say:only-child { margin: 0; }
+  /* ---- thread cards: one design on the page (popover) and in the comments list.
+     Top to bottom: a quiet head (in the list: where; everywhere: one status word, then Resolve or
+     Reopen as an icon), the ask as the headline, replies as ordinary messages, how it ended, Reply. */
+  .cv-pop.tcp { width: 340px; padding: 6px 8px 8px; gap: 0; }
+  .tc-h { display: flex; align-items: center; gap: 8px; min-height: 28px; padding: 0 0 0 4px; font-size: 12px; color: var(--muted); }
+  .tc-h .tc-wh { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+  .tc-h .tc-wh i { font-style: normal; font-weight: 400; color: var(--faint); margin-left: 6px; }
+  .tc-pin { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; border-radius: 50% 50% 50% 2px; background: var(--accent); color: #fff; font-size: 10px; font-weight: 600; }
+  .tc-pin img { width: 10px; height: 10px; filter: brightness(0) invert(1); }
+  .tc-pin.addressed { background: var(--live); }
+  .tc-pin.ask { background: #d29922; }
+  .tc-pin.resolved { background: var(--tint2); color: var(--muted); }
+  .tc-pin.resolved img { filter: none; opacity: .6; }
+  .tc-sw { flex: none; font-size: 11.5px; font-weight: 500; color: var(--faint); }
+  .tc-sw.work { color: var(--accent); }
+  .tc-sw.ask { color: var(--warn); }
+  .tc-sw.done { color: var(--live); }
+  .tc-tools { margin-left: auto; flex: none; display: inline-flex; gap: 2px; }
+  .tc-tools .ib { width: 26px; height: 26px; border-radius: 7px; color: var(--muted); }
+  .tc-tools .ib svg { width: 14px; height: 14px; }
+  .tc-tools .ib.tc-ok:not(:disabled):hover { background: color-mix(in srgb, var(--live) 14%, transparent); color: var(--live); }
+  .tc-tools .ib:disabled { opacity: .4; }
+  .tc-tags { padding: 2px 0 4px 4px; }
+  /* Messages: the first one is the ask, the largest and darkest text on the card; replies read as
+     ordinary messages with their avatar in the same column. Names are quiet, not bold. */
+  .tc-th { display: flex; flex-direction: column; gap: 12px; }
+  .tc-th .msg .mh b { font-weight: 500; color: var(--muted); font-size: 12px; }
+  .tc-th .msg .mt { font-size: 13.5px; line-height: 1.45; }
+  .tc-th .msg.lead .mt { font-size: 14px; letter-spacing: -0.003em; }
+  .tc-end { display: flex; align-items: center; gap: 6px; padding: 10px 0 0 32px; font-size: 12px; font-weight: 500; color: var(--live); }
+  .tc-end svg { flex: none; width: 13px; height: 13px; }
+  .tc-end time { color: var(--faint); font-weight: 400; margin-left: 4px; }
+  /* Reply: the full width of the card, with a round send icon that is quiet until there's text. */
+  .tcp .say, .tc .say { margin-top: 10px; align-items: center; padding: 4px 4px 4px 12px; border-radius: 12px; }
+  .say .send { opacity: 1; transform: none; pointer-events: none; width: 26px; height: 26px; background: var(--tint2); color: var(--faint); transition: background-color 140ms var(--fade), color 140ms var(--fade), transform 220ms var(--move); }
+  .say .send.ready { background: var(--accent); color: #fff; pointer-events: auto; }
+  .tc-cmp { position: relative; margin-top: 8px; border-radius: 8px; overflow: hidden; box-shadow: 0 0 0 0.5px var(--hair2); background: var(--ghost); cursor: ew-resize; user-select: none; -webkit-user-select: none; touch-action: none; }
+  .tc-cmp img { display: block; width: 100%; height: auto; pointer-events: none; }
+  .tc-cmp .tc-after { position: absolute; inset: 0; clip-path: inset(0 0 0 var(--cut, 50%)); }
+  .tc-cmp .tc-after img { width: 100%; height: 100%; object-fit: cover; object-position: 0 0; }
+  .tc-cmp .tc-bar { position: absolute; top: 0; bottom: 0; left: var(--cut, 50%); width: 2px; margin-left: -1px; background: var(--accent); pointer-events: none; }
+  .tc-cmp .tc-bar::after { content: ""; position: absolute; top: 50%; left: 50%; width: 14px; height: 14px; margin: -7px 0 0 -7px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 1.5px var(--accent), 0 1px 4px rgb(0 0 0 / 20%); }
+  .tc-cmpl { display: flex; justify-content: space-between; margin-top: 4px; font-size: 11px; font-weight: 500; color: var(--faint); }
+  .tc-shot { display: block; max-width: 100%; margin-top: 8px; border-radius: 8px; box-shadow: 0 0 0 0.5px var(--hair2); }
+  /* The comments list: the same cards. A card open on the page is ringed; Resolve waits for a pointer. */
+  .fb ul.tcl { padding: 2px 8px 8px; }
+  .tcl > li { margin-bottom: 4px; }
+  .tc { position: relative; padding: 8px 10px 10px 8px; border-radius: 12px; cursor: default; transition: background-color 140ms var(--fade), box-shadow 140ms var(--fade); }
+  .tc:hover { background: var(--hover); }
+  .tc.on { background: var(--panel); box-shadow: 0 0 0 1.5px var(--accent), 0 6px 18px -10px rgb(0 0 0 / 30%); }
+  .tc .tc-th { padding-top: 6px; }
+  .tc .tc-tools { opacity: 0; transition: opacity 120ms var(--fade); }
+  .tc:hover .tc-tools, .tc.on .tc-tools, .tc .tc-tools:focus-within { opacity: 1; }
+  @media (hover: none) { .tc .tc-tools { opacity: 1; } }
+  .tc .pg { padding: 8px 0 0; }
+  .tc .prop, .tc .decide, .tc .dq { margin-top: 8px; }
+  /* A resolved card at rest folds to the ask, the last reply and how it ended. */
+  .tc.res:not(.on) .msg.lead .mt { color: var(--soft); -webkit-line-clamp: 2; display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; }
+  .tc.res:not(.on) .msg:not(.lead):not(.last), .tc.res:not(.on) .tc-cmp, .tc.res:not(.on) .tc-cmpl, .tc.res:not(.on) .prop, .tc.res:not(.on) .more { display: none; }
+  /* Pins on a page (not a Board): drawn over the frame where the frame says each element is. */
+  .ppins { position: absolute; inset: 0; pointer-events: none; z-index: 5; overflow: hidden; }
+  .ppins .pin { pointer-events: auto; transform: none; cursor: pointer; }
+  .ppins .pin.on { transform: scale(1.15); }
+  .ppins .pmark { position: absolute; box-sizing: border-box; border: 1.5px solid var(--accent); border-radius: 4px; background: color-mix(in srgb, var(--accent) 5%, transparent); pointer-events: none; }
+  .pin.ask { background: #d29922; }
   .banner { position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 5; box-shadow: var(--float); background: var(--panel); }
   .toast { position: fixed; left: 20px; bottom: 24px; padding: 8px 14px; border-radius: 999px; background: var(--fg); color: var(--panel); font-size: 12px; box-shadow: 0 4px 16px rgb(0 0 0 / 18%); z-index: 20; opacity: 0; transition: opacity 160ms; pointer-events: none; }
   .toast.on { opacity: 1; }
@@ -916,6 +1076,76 @@ export const APP_HTML = /* html */ `<!doctype html>
   .sfind input::placeholder { color: var(--faint); }
   .sfind input::-webkit-search-cancel-button { display: none; }
   body.sidelist .sact.nx-newb { display: none; }
+  /* The workbench's tabs on top (Settings > Exhibit list > Tabs on top): this page is a 44px
+     bar over the panes instead of the sidebar. Shells, split views and the exhibits opened
+     there are tabs; the project button opens the switcher. While a menu or dialog is open the
+     app stretches this frame over the window (barpop), so the page is see-through below the bar. */
+  #wbar { display: none; }
+  body.tbar, html:has(body.tbar) { background: transparent; }
+  body.tbar #side { display: none; }
+  body.tbar #wbar { position: fixed; left: 0; right: 0; top: 0; display: flex; align-items: center; height: 44px; padding: 0 8px 0 14px; background: var(--bar); box-shadow: 0 0.5px 0 var(--hair); user-select: none; -webkit-user-select: none; cursor: default; }
+  body.tbar.wmac #wbar { padding-left: 84px; }
+  body.tbar .toast { left: 50%; bottom: auto; top: 8px; transform: translateX(-50%); }
+  .wb-proj { all: unset; flex: none; display: inline-flex; align-items: center; gap: 7px; height: 30px; max-width: 220px; padding: 0 7px 0 5px; border-radius: 8px; color: var(--fg); font-weight: 600; letter-spacing: -0.006em; transition: background-color 180ms var(--fade); }
+  .wb-proj:hover { background: var(--row-hover); transition-duration: 70ms; }
+  .wb-proj:focus-visible { box-shadow: 0 0 0 1.5px var(--accent); }
+  .wb-proj .av { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; border-radius: 50%; background: var(--row-hover); color: var(--soft); font-size: 10.5px; font-weight: 600; text-transform: uppercase; }
+  .wb-proj .av svg { width: 12px; height: 12px; }
+  .wb-proj .wn { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .wb-proj .pd { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--warn); }
+  .wb-proj .ud { flex: none; display: flex; color: var(--faint); }
+  .wb-sep { flex: none; width: 1px; height: 16px; margin: 0 8px 0 6px; background: var(--sep); }
+  .wb-tabs { position: relative; display: flex; align-items: center; gap: 3px; min-width: 0; flex: 0 1 auto; overflow: hidden; }
+  .wb-tabs.clip { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 24px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 24px), transparent); }
+  .wtab { position: relative; display: flex; align-items: center; gap: 7px; flex: 0 1 auto; max-width: 200px; min-width: 116px; height: 30px; padding: 0 30px 0 9px; box-sizing: border-box; border-radius: 8px; color: var(--soft); text-decoration: none; white-space: nowrap; letter-spacing: -0.003em; -webkit-user-drag: none; transition: background-color 180ms var(--fade), color 180ms var(--fade), box-shadow 180ms var(--fade); }
+  .wtab:hover { background: var(--tab-hover); transition-duration: 70ms; }
+  .wtab[aria-current="true"], .wtab.sv.cur { background: var(--panel); color: var(--fg); box-shadow: var(--lift); }
+  .wtab:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--bar), 0 0 0 3.5px var(--accent); }
+  .wtab::before { content: ""; position: absolute; left: -2px; top: 8px; width: 1px; height: 14px; background: var(--sep); transition: opacity 180ms var(--fade); }
+  .wtab:first-child::before, .wtab[aria-current="true"]::before, .wtab[aria-current="true"] + .wtab::before, .wtab.cur::before, .wtab.cur + .wtab::before, .wtab:hover::before, .wtab:hover + .wtab::before { opacity: 0; }
+  .wtab > .ti, .wchip > .ti { flex: none; display: flex; color: var(--faint); }
+  .wtab > .ti svg, .wchip > .ti svg { width: 16px; height: 16px; }
+  .wtab:hover > .ti, .wtab[aria-current="true"] > .ti { color: var(--soft); }
+  .wtab .ti .sd, .wchip .ti .sd { box-shadow: 0 0 0 2px var(--bar); }
+  .wtab[aria-current="true"] .ti .sd, .wtab.cur .ti .sd { box-shadow: 0 0 0 2px var(--panel); }
+  .wtab .name, .wchip .name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .wtab .sr, .wchip .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .wtab .wx, .wchip .wx { all: unset; position: absolute; right: 5px; top: 5px; display: inline-flex; align-items: center; justify-content: center; min-width: 20px; height: 20px; box-sizing: border-box; border-radius: 5px; color: var(--muted); opacity: 0; transform: scale(.8); transition: opacity 140ms var(--fade), transform 200ms var(--move), background-color 120ms var(--fade); }
+  .wtab:hover .wx, .wtab .wx:focus-visible, .wchip:hover .wx { opacity: 1; transform: none; }
+  .wtab[aria-current="true"] .wx { opacity: .5; transform: none; }
+  .wtab[aria-current="true"]:hover .wx { opacity: 1; }
+  .wtab .wx:hover, .wchip .wx:hover { background: var(--press); color: var(--fg); }
+  .wtab .wx.sure { opacity: 1; transform: none; padding: 0 6px; background: var(--warn-soft); color: var(--warn); font-size: 11.5px; font-weight: 500; }
+  .wtab.needs { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--warn) 65%, transparent); }
+  .wtab.needs[aria-current="true"], .wtab.sv.cur.needs { box-shadow: var(--lift), inset 0 0 0 1.5px color-mix(in srgb, var(--warn) 75%, transparent); }
+  /* A split view: one tab, its panes side by side inside it, the focused one brighter. */
+  .wtab.sv { gap: 5px; padding: 0 3px; max-width: 380px; min-width: 200px; flex-shrink: .5; }
+  .wchip { position: relative; display: flex; align-items: center; gap: 7px; flex: 0 1 auto; min-width: 0; height: 24px; padding: 0 24px 0 7px; box-sizing: border-box; border-radius: 6px; color: var(--soft); text-decoration: none; -webkit-user-drag: none; }
+  .wchip + .wchip::before { content: ""; position: absolute; left: -3px; top: 5px; width: 1px; height: 14px; background: var(--sep); }
+  .wchip:hover { background: var(--row-hover); }
+  .wtab.sv.cur .wchip[aria-current="true"] { background: var(--row-hover); color: var(--fg); }
+  .wchip .wx { right: 2px; top: 2px; }
+  .wtab.lifting, .wchip.lifting { opacity: .4; }
+  .wtab.jointo { background: var(--accent-soft); color: var(--fg); box-shadow: inset 0 0 0 1.5px var(--accent); }
+  .wb-line { position: absolute; top: 7px; width: 2px; height: 30px; border-radius: 1px; background: var(--accent); pointer-events: none; opacity: 0; }
+  .wb-line.on { opacity: 1; }
+  .wtab.wghost { position: fixed; left: 0; top: 0; z-index: 80; background: var(--panel); color: var(--fg); box-shadow: var(--drag); pointer-events: none; }
+  .wtab.wghost .wx { display: none; }
+  .wb-more { all: unset; flex: none; display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 8px; margin-left: 2px; border-radius: 7px; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+  .wb-more[hidden] { display: none; }
+  /* The tab on screen is under it (⌘9, say): it looks selected, as that tab would. */
+  .wb-more.cur { background: var(--panel); color: var(--fg); box-shadow: var(--lift); }
+  .wb-more:hover, .wb-more[aria-expanded="true"] { background: var(--row-hover); color: var(--fg); }
+  .wb-more .pd { width: 6px; height: 6px; border-radius: 50%; background: var(--warn); }
+  #wbar .ib { flex: none; width: 28px; height: 28px; color: var(--muted); }
+  #wbar .wb-plus { margin-left: 4px; }
+  #wbar .grow { flex: 1 1 0; min-width: 8px; align-self: stretch; }
+  .wb-menu { position: fixed; z-index: 40; min-width: 220px; max-width: 320px; padding: 5px; border-radius: 12px; }
+  .wb-menu button { height: 32px; gap: 9px; border-radius: 8px; font-size: 13px; color: var(--fg); }
+  .wb-menu button > .name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
+  .menu.wb-menu button > span.ti { flex: none; width: 16px; height: 16px; display: flex; color: var(--soft); }
+  .menu.wb-menu button > span.ti:not(.ag) svg { width: 16px; height: 16px; }
+  .menu.wb-menu button > .name { flex: 1 1 auto; }
   /* The + menu: a new terminal or exhibit, or a session of each agent that can be started. */
   body.sidelist .wtop { position: relative; }
   .pmenu { top: 38px; right: 0; width: 232px; max-width: calc(100vw - 12px); box-sizing: border-box; padding: 5px; border-radius: 12px; z-index: 30; }
@@ -1239,6 +1469,7 @@ ${NEW_CSS}
   <button class="ib" data-find aria-label="Search exhibits" data-tip="Search"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></svg></button>
   <button class="ib tip-end" data-settings aria-label="Settings" data-tip="Settings"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg></button>
 </header>
+<div id="wbar" role="toolbar" aria-label="Shells and exhibits"><button class="wb-proj" id="wbProj" aria-haspopup="dialog"><span class="av" id="wbProjIcon"></span><span class="wn" id="wbProjName"></span><span class="pd" id="wbProjDot" hidden></span><span class="ud"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 9l4-4 4 4M8 15l4 4 4-4"/></svg></span></button><span class="wb-sep" aria-hidden="true"></span><div class="wb-tabs" id="wbTabs" role="tablist"></div><button class="wb-more" id="wbMore" aria-haspopup="menu" aria-expanded="false" hidden></button><button class="ib wb-plus" id="wbPlus" aria-label="New" aria-haspopup="menu" aria-expanded="false" title="New terminal, exhibit or agent"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button><span class="grow"></span><button class="ib" data-settings aria-label="Settings" title="Settings"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg></button><button class="ib" id="wbSide" aria-label="Show exhibits in a sidebar" title="Exhibit list: Sidebar"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4.5" width="18" height="15" rx="3"/><path d="M9.5 4.5v15"/></svg></button></div>
 <nav id="side" aria-label="Exhibits">
   <div class="brand" data-tauri-drag-region><span class="conn" id="conn" hidden></span></div>
   <div class="wtop"><button class="ib" data-wnew aria-label="New" aria-haspopup="menu" aria-expanded="false" data-tip="New"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button><button class="ib tip-end" data-wside aria-label="Hide the sidebar" data-tip="Hide sidebar"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4.5" width="18" height="15" rx="3"/><path d="M9.5 4.5v15"/></svg></button></div>
@@ -1310,6 +1541,7 @@ const J = {
   present: sv('<path d="M8.5 6.5v11l9-5.5z" fill="currentColor" stroke="none"/>', 15),
   commentSm: sv('<path d="M5 5.5h14a1 1 0 0 1 1 1V15a1 1 0 0 1-1 1H10l-4.5 3.5V16H5a1 1 0 0 1-1-1V6.5a1 1 0 0 1 1-1z"/>', 15),
   pencil: sv('<path d="M5 19l1-4L16 5l3 3L9 18z"/><path d="M14 7l3 3"/>', 18),
+  note: sv('<path d="M5.5 4.5h13a1 1 0 0 1 1 1V14l-5.5 5.5h-8.5a1 1 0 0 1-1-1v-13a1 1 0 0 1 1-1z"/><path d="M19.5 14h-4.5a1 1 0 0 0-1 1v4.5"/>', 18),
   hand: sv('<path d="M8.5 12.5V6a1.5 1.5 0 0 1 3 0v5"/><path d="M11.5 10.5V4.8a1.5 1.5 0 0 1 3 0v5.7"/><path d="M14.5 10.5V6.3a1.5 1.5 0 0 1 3 0v7.2a6.5 6.5 0 0 1-6.5 6.5h-.6a5 5 0 0 1-4.2-2.3l-2.4-3.8a1.4 1.4 0 0 1 2.2-1.7l2 2"/>', 18),
   click: sv('<path d="M9.5 9.5l10 3.8-4.4 1.5-1.5 4.4z"/><path d="M5.6 3.6l.7 2.5M3.6 5.6l2.5.7M10.6 4l-1.1 2.2M4 10.6l2.2-1.1"/>', 18),
   orbit: sv('<circle cx="12" cy="12" r="2.5"/><path d="M3.5 12c0-2.5 3.8-4.5 8.5-4.5s8.5 2 8.5 4.5-3.8 4.5-8.5 4.5"/><path d="M15 14.5l-3 2 3 2"/>', 18),
@@ -1377,7 +1609,8 @@ const SWITCHER = APP && QS.get('embed') === 'switcher';
 /** Framed by the desktop app's workbench, which can open agent sessions in its panes. */
 const WORKBENCH = (EMBED || LIST || SETTINGS || SWITCHER) && window.parent !== window;
 /** Per-viewer preferences, kept in this browser (or the app's webview). */
-const prefs = { tabs: APP ? 'horizontal' : 'vertical', open: [] };
+// The workbench (any of its frames) starts with its sidebar; the app's old viewer window with tabs on top.
+const prefs = { tabs: APP && !(EMBED || LIST || SETTINGS || SWITCHER) ? 'horizontal' : 'vertical', open: [] };
 try { Object.assign(prefs, JSON.parse(localStorage.getItem('arteffect.prefs') || '{}')); } catch {}
 if (!Array.isArray(prefs.open)) prefs.open = [];
 if (!Array.isArray(prefs.collapsed)) prefs.collapsed = [];
@@ -1880,6 +2113,7 @@ function renderList() {
   paintMe();
   paintList();
   numberList();
+  if (LIST) paintBar();
 }
 /** Puts ⌘1–⌘9 badges on the sidebar rows in the order they show (groups, search and collapsing included). */
 function numberList() {
@@ -2288,6 +2522,7 @@ if (LIST) {
   // does; a double click zooms it. The app does it: this page is a frame of its window.
   document.addEventListener('mousedown', (e) => {
     if (e.button !== 0 || e.target.closest('a, button, input, textarea, select, label, [role="button"], [role="menu"], .menu, .gh, li, #meBtn, [draggable="true"]')) return;
+    if (BAR() && !e.target.closest('#wbar')) return;
     e.preventDefault();
     toHost({ type: 'drag', zoom: e.detail === 2 });
   });
@@ -2338,6 +2573,7 @@ if (LIST) {
     if (e.source !== window.parent || !m || m.arteffectHost !== 1) return;
     if (m.type === 'scope' && typeof m.key === 'string') { setScope(m.key); return; }
     if (m.type === 'newexhibit') { closePlus(); nxOpen(); return; }
+    if (m.type === 'bartab' && BAR()) { barKey(m); return; }
     if (m.type === 'newagent' && Number.isInteger(m.index)) { startAgentAt(m.index); return; }
     if (m.type === 'terminals') {
       state.terms = Array.isArray(m.items) ? m.items : [];
@@ -3019,8 +3255,29 @@ function applyTheme() {
   const t = prefs.theme === 'light' || prefs.theme === 'dark' ? prefs.theme : null;
   if (t) document.documentElement.dataset.theme = t;
   else delete document.documentElement.dataset.theme;
+  tellScheme();
+}
+/** In the Mac app's workbench: Settings and the switcher give the frame their colour scheme
+ * (WebKit paints a frame opaque when its scheme differs from its page's), and the sidebar tells
+ * the window the theme, which its own bars and terminals follow. Again on every change. */
+function tellScheme() {
+  // The sidebar's frame too: as the tabs-on-top bar it covers the window while a menu is open.
+  if (SETTINGS || SWITCHER || LIST) toHost({ type: 'scheme', dark: getComputedStyle(document.documentElement).colorScheme.includes('dark') });
+  if (LIST) toHost({ type: 'theme', theme: prefs.theme === 'light' || prefs.theme === 'dark' ? prefs.theme : 'system' });
 }
 applyTheme();
+// The workbench's frames are separate pages on one origin: a theme picked in Settings reaches
+// the sidebar and every exhibit pane through storage, not only the frame it was picked in.
+window.addEventListener('storage', (e) => {
+  if (e.key !== 'arteffect.prefs') return;
+  let t;
+  try { t = JSON.parse(e.newValue || '{}').theme; } catch { return; }
+  const next = t === 'light' || t === 'dark' ? t : undefined;
+  if (next === prefs.theme) return;
+  prefs.theme = next;
+  applyTheme();
+});
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if (SETTINGS || SWITCHER) tellScheme(); });
 
 const setRow = (title, meta, ctl, attrs) => '<div class="set-row"' + (attrs || '') + '><span class="set-t"><span>' + title + '</span>' + (meta ? '<span class="set-m">' + meta + '</span>' : '') + '</span>' + (ctl || '') + '</div>';
 const setGroup = (h, inner) => '<div class="set-g">' + (h ? '<h4>' + h + '</h4>' : '') + '<div class="set-card">' + inner + '</div></div>';
@@ -3243,7 +3500,7 @@ function setPageTerminal() {
       setRow('Size', 'Ctrl+= and Ctrl+- change it for the window', inp('fontSize', t.fontSize, 'type="number" min="8" max="40" step="1" style="width:70px"', 'Size')) +
       setRow('Line spacing', 'Row height, as a multiple of the font’s', inp('lineHeight', t.lineHeight, 'type="number" min="1" max="2" step="0.01" style="width:70px"', 'Line spacing'))) +
     setGroup('Look',
-      setRow('Colors', '', setSeg('tsettheme', [['system', SET_ICON.system + 'System'], ['light', SET_ICON.light + 'Light'], ['dark', SET_ICON.dark + 'Dark']], t.theme, 'Terminal colors')) +
+      setRow('Colors', '', setSeg('tsettheme', [['system', SET_ICON.system + 'Match app'], ['light', SET_ICON.light + 'Light'], ['dark', SET_ICON.dark + 'Dark']], t.theme, 'Terminal colors')) +
       setRow('Cursor', '', setSeg('tsetcursor', [['block', 'Block'], ['bar', 'Bar'], ['underline', 'Underline']], t.cursorStyle, 'Cursor')) +
       setRow('Blinking cursor', '', setSwitch('data-tset="cursorBlink"', t.cursorBlink, 'Blinking cursor'))) +
     (/Linux/.test(navigator.platform) ? setGroup('Selection', setRow('Copy on select', 'Selected text pastes with a middle click', setSwitch('data-tset="copyOnSelect"', t.copyOnSelect, 'Copy on select'))) : '') +
@@ -3698,7 +3955,7 @@ function readOnly() { return !!state.version && state.version !== state.detail.v
 
 async function select(id, version, tab) {
   const from = state.current;
-  if (id !== state.current) { if (state.presenting) { state.presenting = false; document.body.classList.remove('presenting'); } state.deckAt = 0; state.openThread = null; cv.pop = null; state.edit = null; state.pdf = null; state.onEx = null; if (cv.menu === 'agents') cv.menu = null; }
+  if (id !== state.current) { if (state.presenting) { state.presenting = false; document.body.classList.remove('presenting'); } state.deckAt = 0; state.openThread = null; cv.pop = null; pp.thread = null; pp.at = null; pp.els = {}; state.edit = null; state.pdf = null; state.onEx = null; if (cv.menu === 'agents') cv.menu = null; }
   if (id && id.startsWith('new:')) { const r = nxReqFor(id); if (r && r.exhibit) { id = r.exhibit.id; history.replaceState(null, '', '#/' + id); } }
   state.current = id;
   if (EMBED) { prefs.open = id ? [id] : []; if (id && $('#finder')) closeSettings(); }
@@ -3942,7 +4199,7 @@ function talkHtml() {
 function viewHtml() {
   if (state.tab === 'history' || state.edit) return '';
   const t = state.detail.manifest.type, v = state.view;
-  if (t === 'canvas') return ibtn(J.minus, 'Zoom out', '−', 'data-zc="out"', 'tip-up') +
+  if (t === 'canvas') return '<button class="ib tip-up" data-nhide style="display:none" aria-label="Hide notes" data-tip="Hide notes">' + NJ.eye + '</button><span class="sep" aria-hidden="true" style="display:none"></span>' + ibtn(J.minus, 'Zoom out', '−', 'data-zc="out"', 'tip-up') +
     '<div class="menuwrap"><button class="ib zr tip-up" data-menu="zoom" aria-haspopup="menu" aria-expanded="false" aria-label="Zoom" data-tip="Zoom"><span id="zoom"></span></button><div id="zoommenu"></div></div>' +
     ibtn(J.plus, 'Zoom in', '+', 'data-zc="in"', 'tip-up') + ibtn(J.fit, 'Fit', '⇧1', 'data-zc="fit"', 'tip-up tip-end');
   if (t === 'html' || (t === 'react' && v.md !== 'source')) return ibtn(J.reload, 'Reload', '', 'data-reload', 'tip-up tip-end');
@@ -3956,14 +4213,15 @@ function viewHtml() {
 // 4, bottom center: the dock. The pointer modes this type has, in a fixed order.
 function modes() {
   const t = state.detail.manifest.type;
-  if (t === 'canvas') return [['select', J.pointer, 'Select and move', 'V'], ['play', J.click, 'Interact: click through like a prototype', 'P'], ['comment', J.comment, 'Comment', 'C']];
+  if (t === 'canvas') return [['select', J.pointer, 'Select and move', 'V'], ['play', J.click, 'Interact: click through like a prototype', 'P'], ['note', J.note, 'Sticky note', 'N'], ['comment', J.comment, 'Comment', 'C']];
   const model = t === 'cad' && !codeShown();
   const p = isPicture() ? [J.hand, 'Pan'] : model ? [J.orbit, 'Orbit'] : [J.pointer, 'Pointer'];
   const out = [['pointer', p[0], p[1], 'V'], ['comment', J.comment, model ? 'Comment on a face or edge' : codeShown() ? 'Comment on a line' : 'Comment', 'C']];
   if (caps().handEdit) out.push(['edit', J.pencil, state.detail.manifest.type === 'data' && state.view.data !== 'raw' ? 'Edit table' : deckText() ? 'Edit text' : 'Edit source', 'E']);
   return out;
 }
-function activeMode() { return isCanvas() ? cv.tool : state.picking ? 'comment' : 'pointer'; }
+/** A board put in use from its own Interact button moves the dock to Interact too: the dock always shows the one mode you're in. */
+function activeMode() { return isCanvas() ? (cv.tool === 'select' && cv.live ? 'play' : cv.tool) : state.picking ? 'comment' : 'pointer'; }
 function dockHtml() {
   if (state.tab === 'history') return '';
   if (state.edit) return editDockHtml();
@@ -3993,8 +4251,6 @@ function paintDock() {
   th.style.transform = 'translateX(' + Math.max(i, 0) * 38 + 'px)';
   th.style.opacity = i < 0 ? '0' : '';
   th.classList.toggle('c', a === 'comment');
-  const play = dock.querySelector('[data-mode="play"]');
-  if (play) play.classList.toggle('part', isCanvas() && cv.tool !== 'play' && !!cv.live);
 }
 function setMode(m) {
   if (isCanvas()) return setTool(m);
@@ -4175,6 +4431,8 @@ function wireBar() {
   if (!bar) return;
   bar.querySelectorAll('[data-mode]').forEach((b) => (b.onclick = () => setMode(b.dataset.mode)));
   bar.querySelectorAll('[data-zc]').forEach((b) => (b.onclick = () => zoomCmd(b.dataset.zc)));
+  bar.querySelectorAll('[data-nhide]').forEach((b) => (b.onclick = () => { cv.nhide = !cv.nhide; if (cv.nhide) { commitNote(); cv.nsel = null; } paintNotes(); }));
+  if (isCanvas() && state.detail.canvas) paintNoteEye(cv.nl && cv.nl.ex === state.current ? cv.nl.local.length : (currentPage().notes || []).length);
   bar.querySelectorAll('[data-menu]').forEach((b) => (b.onclick = () => { cv.menu = cv.menu === b.dataset.menu ? null : b.dataset.menu; paintMenus(); }));
   bar.querySelectorAll('[data-tool]').forEach((b) => (b.onclick = () => setTool(b.dataset.tool)));
   bar.querySelectorAll('[data-opt]').forEach((b) => (b.onclick = () => setView(b.dataset.opt, b.dataset.val)));
@@ -4385,7 +4643,6 @@ function threads(which) {
   const all = state.detail.comments || [];
   return which === 'done' ? all.filter((t) => t.status === 'resolved') : all.filter((t) => t.status !== 'resolved');
 }
-function initial(t) { return esc((authorName(t.messages[0].author) || '?').charAt(0).toUpperCase()); }
 /** Comment types: a plain comment (the default, and every older thread) shows no tag. */
 const CTYPES = [['comment', 'Comment'], ['question', 'Question'], ['fix', 'Fix'], ['proposal', 'Proposal'], ['approve', 'Approval'], ['data-change', 'Data change']];
 /** The thread's type when it is known and versioned ("proposal@1"); anything else is a plain comment, never a guess. */
@@ -4463,13 +4720,65 @@ function boardName(id) {
   for (const p of (state.detail.canvas || { pages: [] }).pages) for (const b of p.artboards) if (b.id === id) return b.name;
   return id;
 }
-function threadMeta(t) {
+/** Where a thread stands, in one word, when it needs saying: the agent asks you something,
+ * is working on it, or says it's done and it's yours to check. Resolved threads say nothing. */
+const TC_WORD = { ask: 'Needs you', work: 'Working', done: 'Ready to check' };
+function threadState(t) {
+  if (t.status === 'resolved') return '';
+  const p = t.progress, sh = p && progressShell(p);
+  if (askingYou(t) || (sh && sh.asks && p.state !== 'waiting')) return 'ask';
+  if ((isCanvas() && planFor(t.id)) || (p && ['picked', 'working', 'replying'].includes(p.state))) return 'work';
+  if (t.status === 'addressed') return 'done';
+  // An agent's last word on an open thread is a question back to you.
   const last = t.messages[t.messages.length - 1];
-  const where = t.anchor && t.anchor.at ? (t.anchor.near ? 'Near ' + boardName(t.anchor.near) : 'On the canvas') : t.anchor && t.anchor.artboard ? boardName(t.anchor.artboard) : t.anchor && t.anchor.model ? modelPlace(t.anchor.model) : t.anchor && t.anchor.region ? regionPlace(t.anchor.region) : t.anchor && t.anchor.page && state.detail.manifest.type === 'slides' ? 'Slide ' + t.anchor.page : '';
-  const replies = t.messages.length - 1;
-  const who = replies ? replies + (replies === 1 ? ' reply' : ' replies') + ' · ' + ago(last.at) : ago(t.messages[0].at);
-  return [where, who].filter(Boolean).map(esc).join(' · ');
+  return t.messages.length > 1 && last.author.kind === 'agent' && !(p && p.state === 'waiting') ? 'ask' : '';
 }
+/** Where a thread is, for the list (on the page the outline already says it): the element, then the board or page. */
+function threadWhere(t) {
+  const a = t.anchor || {};
+  const el = a.element ? (a.element.text ? a.element.text.replace(/\\s+/g, ' ').trim().slice(0, 48) : a.element.tag) : '';
+  const board = a.image ? 'On ' + imageLabel(a.image) : a.at ? (a.near ? 'Near ' + boardName(a.near) : 'On the canvas') : a.artboard ? boardName(a.artboard) : a.model ? modelPlace(a.model) : a.region ? regionPlace(a.region) : a.page && isDeck() ? 'Slide ' + a.page : '';
+  return el ? { main: el, sub: board } : { main: board, sub: '' };
+}
+/** The pin a thread has on the page, small: the author's initial or the agent's mark, in the thread's color. */
+function miniPin(t) {
+  const au = t.messages[0].author, ag = au.kind === 'agent' ? agentOf(au.name) : null;
+  const st = threadState(t);
+  return '<span class="tc-pin ' + (st === 'ask' ? 'ask' : t.status) + '" aria-hidden="true">' + (ag ? '<img src="' + LOGO(ag.kind) + '" alt="">' : esc(authorName(au).charAt(0).toUpperCase())) + '</span>';
+}
+/** Resolve as a check mark, top right; a resolved thread gets Reopen there instead. Quiet while the agent works. */
+function stateButton(t) {
+  if (readOnly()) return '';
+  return t.status === 'resolved'
+    ? '<button class="ib" data-status="open" data-t="' + t.id + '" aria-label="Reopen" title="Reopen">' + I.undo + '</button>'
+    : '<button class="ib tc-ok" data-status="resolved" data-t="' + t.id + '" aria-label="Resolve" title="Resolve"' + (threadState(t) === 'work' ? ' disabled' : '') + '>' + I.check + '</button>';
+}
+function cardHead(t, onPage) {
+  const st = threadState(t);
+  return '<div class="tc-h">' + (onPage ? '' : miniPin(t) + '<span class="tc-wh">' + esc(threadWhere(t).main || ctypeLabel(t)) + (threadWhere(t).sub ? '<i>' + esc(threadWhere(t).sub) + '</i>' : '') + '</span>') +
+    (st ? '<span class="tc-sw ' + st + '">' + TC_WORD[st] + '</span>' : '') +
+    '<span class="tc-tools">' + stateButton(t) + (onPage ? '<button class="ib" data-closepop aria-label="Close" title="Close (Esc)">' + I.close + '</button>' : '') + '</span></div>';
+}
+/** Type, severity and decision tags; "Needs you" is already the status word. */
+function cardTags(t) {
+  const h = tagsHtml(t).replace('<span class="tag ask">Needs you</span>', '');
+  return h === '<span class="tags"></span>' || !h ? '' : '<div class="tc-tags">' + h + '</div>';
+}
+/** How a resolved thread ended, in a calm green line. */
+function cardEnd(t) {
+  if (t.status !== 'resolved') return '';
+  const r = t.resolved;
+  const who = r && r.by ? (r.by.kind === 'agent' ? agentLabel(r.by.name) : r.by.name === state.me ? 'you' : r.by.name) : '';
+  const at = (r && r.at) || t.updatedAt;
+  return '<div class="tc-end">' + I.check + 'Resolved' + (who ? ' by ' + esc(who) : '') + (at ? '<time datetime="' + esc(at) + '" title="' + esc(new Date(at).toLocaleString()) + '">' + ago(at) + '</time>' : '') + '</div>';
+}
+/** One thread as a card. On the page it drops the where line (the outline already says it) and adds Close. */
+function cardHtml(t, o) {
+  const reply = !readOnly() && t.status !== 'resolved' && o.reply;
+  return cardHead(t, o.onPage) + cardTags(t) + '<div class="tc-th thread">' + msgsHtml(t, 0, o.seen) + proposalHtml(t) + '</div>' + planRow(t) + cardEnd(t) +
+    (reply ? sayHtml(t.id, threadState(t) === 'ask' ? 'Answer ' + (agentLabel(lastAgent(t)) || 'the agent') : 'Reply, or ask for another change') : '') + (o.decide === false ? '' : decideHtml(t));
+}
+function lastAgent(t) { for (let i = t.messages.length - 1; i >= 0; i--) if (t.messages[i].author.kind === 'agent') return t.messages[i].author.name; return ''; }
 /** Where an agent is with this comment: waiting, picked up, working (a live heartbeat), or changed. */
 function progressHtml(t) {
   const p = t.progress;
@@ -4535,15 +4844,41 @@ const unfolded = new Set();
 /** Any long comment folds, a person's or an agent's, and always with Show more. */
 function isLong(m) { return m.body.length > 280 || m.body.split('\\n').length > 6; }
 function msgsHtml(t, from, arriveFrom) {
+  const last = t.messages.length - 1;
   return t.messages.slice(from).map((m, j) => {
     const i = from + j, prev = t.messages[i - 1];
     const cont = prev && prev.author.kind === m.author.kind && prev.author.name === m.author.name;
     const key = t.id + ':' + i, long = isLong(m), open = unfolded.has(key);
-    return '<div class="msg by-' + m.author.kind + (cont ? ' cont' : '') + (arriveFrom != null && i >= arriveFrom ? ' arrive' : '') + '">' + avatarHtml(m.author) +
+    return '<div class="msg by-' + m.author.kind + (i === 0 ? ' lead' : '') + (i === last && i > 0 ? ' last' : '') + (cont ? ' cont' : '') + (arriveFrom != null && i >= arriveFrom ? ' arrive' : '') + '">' + avatarHtml(m.author) +
       '<div class="mb"><div class="mh"><b>' + esc(authorName(m.author)) + '</b><time datetime="' + esc(m.at) + '" title="' + esc(new Date(m.at).toLocaleString()) + '">' + ago(m.at) + '</time></div>' +
       '<div class="mt' + (long && !open ? ' fold' : '') + '">' + withMentions(esc(m.body)) + '</div>' +
-      (long ? '<button class="more" data-more="' + esc(key) + '" aria-expanded="' + open + '">' + (open ? 'Show less' : 'Show more') + '</button>' : '') + '</div></div>';
+      (long ? '<button class="more" data-more="' + esc(key) + '" aria-expanded="' + open + '">' + (open ? 'Show less' : 'Show more') + '</button>' : '') + shotsHtml(t, i) + '</div></div>';
   }).join('');
+}
+/** Pictures a message carries (shots: {before, after}, served by the viewer). A reply with an
+ * after shows it against the last before in the thread, as a compare you drag; Before and
+ * After sit under the picture so the small crop stays clear. */
+const shotUrl = (u) => typeof u === 'string' && /^\\/api\\/exhibits\\/[a-z0-9-]+\\/shots\\/[\\w.-]+$/.test(u) ? u : '';
+function shotsHtml(t, i) {
+  const sh = t.messages[i].shots;
+  if (!sh) return '';
+  const after = shotUrl(sh.after);
+  if (!after) return '';
+  let before = '';
+  for (let k = i; k >= 0 && !before; k--) before = shotUrl(t.messages[k].shots && t.messages[k].shots.before);
+  if (!before) return '<img class="tc-shot" src="' + esc(after) + '" alt="After">';
+  return '<div class="tc-cmp" data-cmp><img src="' + esc(before) + '" alt="Before"><div class="tc-after"><img src="' + esc(after) + '" alt="After"></div><div class="tc-bar"></div></div><div class="tc-cmpl"><span>Before</span><span>After</span></div>';
+}
+/** Drag across a compare to move the line between before and after. */
+function wireCompare(root) {
+  root.querySelectorAll('[data-cmp]').forEach((c) => (c.onpointerdown = (e) => {
+    e.preventDefault();
+    const cut = (ev) => { const r = c.getBoundingClientRect(); c.style.setProperty('--cut', Math.max(0, Math.min(100, ((ev.clientX - r.left) / r.width) * 100)) + '%'); };
+    cut(e);
+    try { c.setPointerCapture(e.pointerId); } catch {}
+    c.onpointermove = cut;
+    c.onpointerup = c.onpointercancel = () => { c.onpointermove = null; };
+  }));
 }
 const MENTION_RE = /(^|[^\\w@])@(claude[ -]?code|claude|codex|cursor|open[ -]?code)(?![\\w-])/gi;
 /** Marks @mentions of agents in escaped comment text. */
@@ -4562,7 +4897,7 @@ function sayHtml(id, placeholder) {
   return '<div class="say"><label class="sr" for="say-' + id + '">' + placeholder + '</label><textarea id="say-' + id + '" rows="1" data-say="' + id + '" placeholder="' + placeholder + '" autocomplete="off"></textarea>' + picker + '<button class="send" data-send="' + id + '" aria-label="Send" title="Send (Enter)" disabled>' + I.up + '</button></div>';
 }
 function fbHtml() {
-  return '<aside class="fb" id="fb" aria-label="Comments"><header><h2>Comments</h2><div class="seg sm" role="group"><button data-show="open" aria-pressed="' + (state.fbShow === 'open') + '">Open<span class="n"></span></button><button data-show="done" aria-pressed="' + (state.fbShow === 'done') + '">Done<span class="n"></span></button></div>' +
+  return '<aside class="fb" id="fb" aria-label="Comments"><header><h2>Comments</h2><div class="seg sm" role="group"><button data-show="open" aria-pressed="' + (state.fbShow === 'open') + '">Open<span class="n"></span></button><button data-show="done" aria-pressed="' + (state.fbShow === 'done') + '">Resolved<span class="n"></span></button></div>' +
     '<button class="ib" data-closefb aria-label="Close comments" title="Close" style="width:28px;height:28px">' + I.close + '</button>' +
     '</header><div class="fbf" id="fbf" role="group" aria-label="Filter by type" hidden></div><ul id="fblist"></ul>' + (isCanvas() || readOnly() ? '' : '<div class="compose">' + sayHtml('new', 'Comment for the agent') + '</div>') + '</aside>';
 }
@@ -4573,24 +4908,33 @@ function paintFeedback() {
   markSeen();
   paintFilter();
   const ts = threads(state.fbShow).filter((t) => state.fbType === 'all' || (state.fbType === 'ask' ? askingYou(t) : ctype(t) === state.fbType));
-  // Done threads open right in the list on every type; open canvas threads open in the popover by their pin.
-  const inline = !isCanvas() || state.fbShow === 'done';
+  // Newest first, with anything waiting on you on top.
+  ts.sort((x, y) => (threadState(y) === 'ask') - (threadState(x) === 'ask') || (x.createdAt < y.createdAt ? 1 : x.createdAt > y.createdAt ? -1 : 0));
+  // The list is the list: a thread opens on the page by its element. One that has no place on the
+  // page (or whose place can't be found) opens right here, with its Reply box.
+  const top = list.scrollTop;
+  const draft = list.querySelector('[data-say]:focus');
+  const keep = draft ? { id: draft.dataset.say, v: draft.value } : null;
+  list.classList.add('tcl');
   list.innerHTML = ts.length ? ts.map((t) => {
     const on = state.openThread === t.id;
-    const extra = inline && on
-      ? '<div class="open-thread">' + proposalHtml(t) + msgsHtml(t, 1) + progressRow(t) + (readOnly() || t.status === 'resolved' ? '' : sayHtml(t.id, 'Reply')) +
-        (askingYou(t) && !readOnly() ? decideHtml(t, '<button class="btn" data-status="resolved" data-t="' + t.id + '">Resolve</button>') + '</div>' :
-        '<div style="display:flex;gap:6px">' + (t.status === 'resolved' ? '<button class="btn" data-status="open" data-t="' + t.id + '">Reopen</button>' : '<button class="btn" data-status="resolved" data-t="' + t.id + '">Resolve</button>') + '</div></div>')
-      : '';
-    return '<li class="' + (on ? 'on' : '') + '"><button class="row" data-thread="' + t.id + '"' + (inline ? ' aria-expanded="' + on + '"' : '') + '>' + (byAgent(t) ? avatarHtml(t.messages[0].author) : '<span class="av ' + t.status + '">' + initial(t) + '</span>') + '<span class="txt"><span>' + withMentions(esc(t.messages[0].body)) + '</span>' + tagsHtml(t) + '<span class="meta">' + (byAgent(t) ? esc(authorName(t.messages[0].author)) + ' · ' : '') + threadMeta(t) + '</span>' + progressHtml(t) + '</span></button>' + extra + '</li>';
+    const here = on && !openOnPage(t.id);
+    return '<li><div class="tc' + (t.status === 'resolved' ? ' res' : '') + (on ? ' on' : '') + '" data-card="' + t.id + '">' + cardHtml(t, { onPage: false, reply: here, decide: here }) + '</div></li>';
   }).join('') : '<li class="nothing">' + (state.fbType !== 'all' ? 'None of this type' : state.fbShow === 'open' ? 'Nothing open' : 'Nothing resolved yet') + '</li>';
-  list.querySelectorAll('[data-thread]').forEach((b) => (b.onclick = () => openThread(b.dataset.thread)));
+  list.scrollTop = top;
+  list.querySelectorAll('[data-card]').forEach((c) => (c.onclick = (e) => {
+    if (e.target.closest('button, a, textarea, input, select, [data-cmp], .say, .prop')) return;
+    openThread(c.dataset.card);
+  }));
+  if (keep) { const box = list.querySelector('[data-say="' + keep.id + '"]'); if (box) { box.value = keep.v; box.focus({ preventScroll: true }); } }
   const fb = $('#fb');
   fb.querySelectorAll('[data-show]').forEach((b) => (b.onclick = () => { state.fbShow = b.dataset.show; fb.querySelectorAll('[data-show]').forEach((x) => x.setAttribute('aria-pressed', String(x === b))); paintFeedback(); if (isCanvas()) paintPins(); }));
   fb.querySelectorAll('[data-closefb]').forEach((b) => (b.onclick = () => go('preview')));
   wireSay(fb);
   wireDecide(fb);
   wireMore(fb, paintFeedback);
+  wireCompare(fb);
+  if (keep) { const box = list.querySelector('[data-say="' + keep.id + '"]'); if (box && box.oninput) box.oninput(); }
   fb.querySelectorAll('[data-status]').forEach((b) => (b.onclick = async () => {
     const id = b.dataset.t, reopen = b.dataset.status === 'open';
     await setStatus(id, b.dataset.status);
@@ -4623,25 +4967,33 @@ function paintFilter() {
   bar.innerHTML = chips.map((c) => '<button type="button" data-ftype="' + c[0] + '" aria-pressed="' + (state.fbType === c[0]) + '">' + esc(c[1]) + '<span class="n">' + c[2] + '</span></button>').join('');
   bar.querySelectorAll('[data-ftype]').forEach((b) => (b.onclick = () => { state.fbType = b.dataset.ftype; paintFeedback(); }));
 }
+/** Whether a thread is open beside its pin on the page right now (so the list doesn't show a second Reply box). */
+function openOnPage(id) {
+  if (isCanvas()) return !!(cv.pop && cv.pop.thread === id && popTarget());
+  return pp.thread === id && !pp.miss;
+}
+/** Opens a thread where it lives: on the page beside its pin, else in the list. Opening it again closes it. */
 function openThread(id) {
   const t = state.detail.comments.find((x) => x.id === id);
   if (!t) return;
+  const again = state.openThread === id;
   if (!isCanvas()) {
-    state.openThread = state.openThread === id ? null : id;
-    if (state.openThread && isDeck() && t.anchor && /^[0-9]+$/.test(t.anchor.page || '')) toFrame({ type: 'deck', page: Number(t.anchor.page) });
+    state.openThread = again ? null : id;
+    closePagePop(true);
+    if (state.openThread) {
+      if (isDeck() && t.anchor && /^[0-9]+$/.test(t.anchor.page || '')) toFrame({ type: 'deck', page: Number(t.anchor.page) });
+      // A comment on an image or PDF page zooms the picture to the spot it points at.
+      if (t.anchor && t.anchor.region) focusRegion(t.anchor.region);
+      if (placeable(t)) openPagePop(t);
+    }
     paintFeedback();
-    // A comment on an image or PDF page zooms the picture to the spot it points at.
-    if (state.openThread && t.anchor && t.anchor.region) focusRegion(t.anchor.region);
+    paintPageThreads();
     return;
   }
-  if (state.fbShow === 'done') {
-    // Expand in the list; its pin shows faintly on the page while it is open.
-    state.openThread = state.openThread === id ? null : id;
-    if (cv.pop) closePop();
-    if (state.openThread && t.anchor && t.anchor.page && t.anchor.page !== cv.page) { cv.page = t.anchor.page; paintCanvas(); paintMenus(); }
+  if (again) {
+    state.openThread = null;
+    closePop();
     paintFeedback();
-    paintPins();
-    if (state.openThread) revealPin(t);
     return;
   }
   state.openThread = id;
@@ -4650,6 +5002,7 @@ function openThread(id) {
   paintFeedback();
   paintPins();
   paintPop();
+  if (popTarget()) revealPin(t);
 }
 function wireSay(root) {
   root.querySelectorAll('[data-ty]').forEach((sel) => (sel.onchange = () => {
@@ -4674,12 +5027,13 @@ function wireSay(root) {
       if (mentionKey(inp, e)) return;
       if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
         e.preventDefault();
-        const t = cv.pop && cv.pop.thread && inp.closest('#pop') ? state.detail.comments.find((x) => x.id === cv.pop.thread) : null;
+        const open = isCanvas() ? cv.pop && cv.pop.thread : pp.thread;
+        const t = open && inp.closest('#pop, #ppop') ? state.detail.comments.find((x) => x.id === open) : null;
         if (t && !readOnly()) setStatus(t.id, t.status === 'resolved' ? 'open' : 'resolved');
         return;
       }
       if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); say(inp.dataset.say, inp.value); }
-      if (e.key === 'Escape') { inp.blur(); if (isCanvas()) closePop(); }
+      if (e.key === 'Escape') { inp.blur(); if (isCanvas()) closePop(); else if (inp.closest('#ppop') && inp.dataset.say !== 'pick') closeAnyPop(); }
     };
     btn.onclick = () => say(inp.dataset.say, inp.value);
   });
@@ -4770,10 +5124,13 @@ async function say(id, text) {
       state.openThread = out.thread.id;
       closePick();
       setPicking(false);
-      if (state.tab !== 'comments') go('comments');
+      // The new thread opens on the page, beside what it is about; the list doesn't take over.
+      if (placeable(out.thread)) { (state.detail.comments = state.detail.comments || []).push(out.thread); openPagePop(out.thread); }
+      else if (state.tab !== 'comments') go('comments');
     } else if (id === 'new') {
       const anchor = isCanvas() && cv.pop && cv.pop.anchor ? cv.pop.anchor : null;
-      const out = await post(base, Object.assign(anchor ? { body, anchor } : { body }, type ? { type } : {}));
+      const shot = anchor && cv.pop && cv.pop.snapshot;
+      const out = await post(base, Object.assign(anchor ? { body, anchor } : { body }, type ? { type } : {}, shot ? { snapshot: shot } : {}));
       state.openThread = out.thread.id;
       if (anchor) cv.pop = { thread: out.thread.id };
       const box = document.querySelector('[data-say="new"]');
@@ -4793,6 +5150,7 @@ async function setStatus(id, status) {
   try { await post('/api/exhibits/' + encodeURIComponent(state.current) + '/comments/' + id, { status }); } catch (e) { return toast('Could not save: ' + e.message); }
   if (t) t.status = status;
   if (status === 'resolved' && cv.pop && cv.pop.thread === id) closePop();
+  if (status === 'resolved' && pp.thread === id) closePagePop();
   if (status === 'resolved') {
     const exhibit = state.current;
     toast('Resolved', { label: 'Undo', run: async () => {
@@ -4847,7 +5205,7 @@ function canvasHtml() {
 
 function mountCanvas() {
   const el = $('#cv');
-  if (cv.id !== state.current) { cv.id = state.current; cv.page = (prefs.lastPage || {})[state.current] || null; cv.fitted = {}; cv.sel = null; cv.live = null; cv.pop = null; cv.plans = {}; cv.ctl = {}; cv.inter = {}; cv.ctlMenu = null; cv.focus = null; }
+  if (cv.id !== state.current) { cv.id = state.current; cv.page = (prefs.lastPage || {})[state.current] || null; cv.fitted = {}; cv.sel = null; cv.live = null; cv.pop = null; cv.plans = {}; cv.ctl = {}; cv.inter = {}; cv.ctlMenu = null; cv.focus = null; cv.nsel = null; cv.nedit = null; cv.nhide = false; cv.isel = null; }
   cv.page = pickPage(state.detail.canvas.pages, cv.page);
   cv.menu = null;
   el.addEventListener('wheel', onWheel, { passive: false });
@@ -4859,7 +5217,14 @@ function mountCanvas() {
   // Moving straight from empty space into a board's frame sends the canvas no more moves.
   el.addEventListener('pointerover', (e) => { if (e.target.tagName === 'IFRAME') paintSlot(null); });
   el.addEventListener('dblclick', onDouble);
+  wireImageDrop(el);
   $('#world').addEventListener('click', onToolsClick);
+  $('#world').addEventListener('click', (e) => {
+    if (e.target.closest('[data-lvstart]')) { e.stopPropagation(); liveStart(); }
+    const fx = e.target.closest('[data-lvfix]');
+    if (fx) { e.stopPropagation(); liveAskFix(fx.dataset.lvfix); }
+  });
+  if (cv.id === state.current && lvb.ex !== state.current) { lvb.ex = null; lvb.st = null; lvb.seen = {}; lvb.err = {}; }
   paintCanvas();
   paintMenus();
   if (state.tab === 'comments') paintFeedback();
@@ -4975,21 +5340,37 @@ function paintCanvas() {
   for (const b of page.artboards) {
     keep.add(b.id);
     let node = world.querySelector('[data-board="' + CSS.escape(b.id) + '"]');
+    // A live board's frame needs a real origin (the proxy's) for the app's logins and storage.
+    const isLive = !!(b.path && liveApp());
+    if (node && node.dataset.lv !== String(isLive)) { node.remove(); node = null; }
     if (!node) {
       node = document.createElement('div');
       node.className = 'ab';
       node.dataset.board = b.id;
-      node.innerHTML = '<div class="ab-label"></div><div class="ab-tools cv-ui" role="toolbar" aria-label="Board controls"></div><div class="ab-body"><iframe sandbox="allow-scripts allow-popups allow-forms"></iframe><div class="ab-hit"></div></div><div class="hl"></div><div class="pins"></div>';
+      node.dataset.lv = String(isLive);
+      node.innerHTML = '<div class="ab-label"></div><div class="ab-tools cv-ui" role="toolbar" aria-label="Board controls"></div><div class="ab-body"><iframe sandbox="allow-scripts allow-popups allow-forms' + (isLive ? ' allow-same-origin allow-modals' : '') + '"></iframe><div class="ab-hit"></div>' + (isLive ? '<div class="lvb-ov cv-ui"></div>' : '') + '</div><div class="hl"></div><div class="pins"></div>';
       world.appendChild(node);
     }
-    const src = base + b.file.split('/').map(encodeURIComponent).join('/') + '?inspect=1' + (b.mode === 'static' ? '&static=1' : '');
+    const lst = isLive ? (lvb.ex === state.current && lvb.st ? (lvb.st.origin ? lvb.st.status : 'down') : 'wait') : null;
+    if (isLive && lvb.ex !== state.current) syncLive();
+    // A live board's frame loads once the app answers; after that it keeps its last page while the app is down.
+    const src = isLive ? (lvb.st && lvb.st.origin && (lst === 'live' || node.querySelector('iframe').dataset.src) ? lvb.st.origin + b.path : '') : base + b.file.split('/').map(encodeURIComponent).join('/') + '?inspect=1' + (b.mode === 'static' ? '&static=1' : '');
     const frame = node.querySelector('iframe');
     // Keep a board's page when only the layout changed (a move saves a new version, but the
     // board's files are the same), so moving one board doesn't reload every other one.
-    const same = frame.dataset.file === b.file && frame.dataset.key && frame.dataset.key === state.detail.boardsKey;
+    const same = !isLive && frame.dataset.file === b.file && frame.dataset.key && frame.dataset.key === state.detail.boardsKey;
     // The frame loads when its turn comes (see loadFrames), not here.
-    if (frame.dataset.src !== src && !same) { frame.dataset.src = src; perfMark(frame, 'queued'); }
-    frame.dataset.file = b.file;
+    if (isLive) {
+      // Hot reload changes the page itself: the frame loads once, and again only when the app comes back.
+      const back = lvb.seen[b.id] && lvb.seen[b.id] !== 'live' && lst === 'live';
+      if (src && (frame.dataset.src !== src || back)) { frame.dataset.src = src; frame.dataset.set = ''; perfMark(frame, 'queued'); }
+      lvb.seen[b.id] = lst;
+      node.classList.toggle('lvb-off', lst !== 'live');
+      const ov = node.querySelector('.lvb-ov');
+      const ovKey = lst + '|' + (lvb.st && lvb.st.log ? lvb.st.log.length : 0) + '|' + (lvb.st && lvb.st.error || '');
+      if (ov.dataset.k !== ovKey) { ov.dataset.k = ovKey; ov.innerHTML = lst === 'live' ? '' : liveOverlay(b, lst); }
+    } else if (frame.dataset.src !== src && !same) { frame.dataset.src = src; perfMark(frame, 'queued'); }
+    frame.dataset.file = b.file || '';
     frame.dataset.key = state.detail.boardsKey || '';
     frame.title = b.name;
     if (!(cv.act && cv.act.kind === 'drag' && cv.act.board === b.id)) { node.style.left = b.x + 'px'; node.style.top = b.y + 'px'; }
@@ -5001,16 +5382,708 @@ function paintCanvas() {
     node.classList.toggle('inert', !isInteractive(b));
     node.classList.toggle('focus', !!cv.focus && cv.focus.board === b.id);
     // Interactive boards say so by their name, at rest too.
-    node.querySelector('.ab-label').innerHTML = (!isInteractive(b) ? '' : '<span class="ab-lv" title="Interactive: press Interact or double-click to use it">' + CTL_ICON.click + '</span>') + esc(b.name);
+    const lerr = isLive && lst === 'live' && lvb.err[b.id];
+    node.querySelector('.ab-label').innerHTML = isLive
+      ? '<span class="lvb-dot s-' + (lerr ? 'err' : lst) + '" title="' + (lerr ? 'The app shows a build error' : ({ live: 'The app is running: this is the live page', starting: 'Starting the app', down: 'The app isn’t running', wait: 'Connecting' })[lst]) + '"></span>' + esc(b.name) +
+        // A word only when the app needs attention, before the route so a long route never hides it.
+        (lerr ? '<span class="lvb-word err">Build error</span>' + (readOnly() ? '' : '<button class="lvb-fix cv-ui" data-lvfix="' + esc(b.id) + '">' + esc(fixLabel()) + '</button>') : lst === 'starting' ? '<span class="lvb-word">Starting</span>' : lst === 'down' ? '<span class="lvb-word">Stopped</span>' : '') +
+        '<span class="lvb-route" title="' + esc(liveApp().url + b.path) + '">' + esc(b.path) + '</span>'
+      : (!isInteractive(b) ? '' : '<span class="ab-lv" title="Interactive: press Interact or double-click to use it">' + CTL_ICON.click + '</span>') + esc(b.name);
     paintTools(node, b);
   }
   world.querySelectorAll('.ab').forEach((n) => { if (!keep.has(n.dataset.board)) n.remove(); });
+  paintImages();
+  paintNotes();
   paintPins();
   paintPlans();
   paintFocus();
   paintDock();
   applyTransform();
 }
+
+// ---- sticky notes ------------------------------------------------------------------------
+// Notes live in canvas.json on the page (pages[].notes). The viewer keeps a working copy of the
+// page's notes, changes it in place, and saves the difference as one batch a moment after the
+// last change, so typing and dragging make one version, not dozens. A note stuck to a board
+// ("on") keeps x/y from that board's top left and moves with it. Notes never wake an agent.
+const NOTE_COLORS = [['butter', '#fbe7a1', 'Butter'], ['peach', '#f9d4bd', 'Peach'], ['rose', '#f6cfdb', 'Rose'], ['sage', '#d2e7cf', 'Sage'], ['sky', '#cfe0f5', 'Sky'], ['lilac', '#e0d7f5', 'Lilac']];
+const NOTE_W = 200;
+const NJ = {
+  trash: sv('<path d="M5 7h14M10 7V5.5h4V7M7 7l.8 11.2a1 1 0 0 0 1 .8h6.4a1 1 0 0 0 1-.8L17 7"/>', 15),
+  ask: sv('<path d="M5 5.5h14a1 1 0 0 1 1 1V15a1 1 0 0 1-1 1H10l-4.5 3.5V16H5a1 1 0 0 1-1-1V6.5a1 1 0 0 1 1-1z"/>', 15),
+  attach: sv('<path d="M14.5 6.5l-6 6a2.1 2.1 0 0 0 3 3l6.5-6.5a3.5 3.5 0 0 0-5-5L6.5 10.5a5 5 0 0 0 7 7l5-5"/>', 12),
+  eye: sv('<path d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6z"/><circle cx="12" cy="12" r="2.5"/>'),
+  eyeOff: sv('<path d="M2.5 12s3.5-6 9.5-6c1.6 0 3 .4 4.2 1M21.5 12s-3.5 6-9.5 6c-1.6 0-3-.4-4.2-1M4 20L20 4"/>'),
+};
+const clone = (x) => JSON.parse(JSON.stringify(x));
+/** The page's notes as the viewer shows them: the working copy, synced from the server when nothing is pending. */
+function pageNotes() {
+  if (!state.detail || !state.detail.canvas) return [];
+  const page = currentPage();
+  const server = page.notes || [];
+  const nl = cv.nl;
+  if (!nl || nl.ex !== state.current || nl.page !== page.id) {
+    if (nl && nl.dirty) flushNotes();
+    cv.nl = { ex: state.current, page: page.id, base: clone(server), local: clone(server), dirty: false, flight: false, undo: [] };
+    cv.nsel = null; cv.nedit = null;
+  } else if (!nl.dirty && !nl.flight && !cv.nedit && !(cv.act && cv.act.kind === 'note') && JSON.stringify(server) !== JSON.stringify(nl.base)) {
+    nl.base = clone(server); nl.local = clone(server);
+    if (cv.nsel && !nl.local.some((n) => n.id === cv.nsel)) cv.nsel = null;
+  }
+  return cv.nl.local;
+}
+function noteById(id) { return pageNotes().find((n) => n.id === id) || null; }
+function noteBoard(n) { return n.on ? currentPage().artboards.find((b) => b.id === n.on) || null : null; }
+/** Where a note is on the canvas, in canvas units. */
+function noteAbs(n) { const b = noteBoard(n); return b ? { x: b.x + n.x, y: b.y + n.y } : { x: n.x, y: n.y }; }
+function boardUnder(x, y) { return currentPage().artboards.find((b) => x >= b.x && x <= b.x + b.width && y >= b.y && y <= b.y + b.height) || null; }
+/** Sticks a note to the board under its middle, or frees it, keeping it where it is. */
+function restick(n) {
+  const a = noteAbs(n), w = n.width || NOTE_W;
+  const b = boardUnder(a.x + w / 2, a.y + 60);
+  if (b) { n.on = b.id; n.x = Math.round(a.x - b.x); n.y = Math.round(a.y - b.y); }
+  else { delete n.on; n.x = Math.round(a.x); n.y = Math.round(a.y); }
+}
+function noteSnapshot() { const nl = cv.nl; if (!nl) return; nl.undo.push(clone(nl.local)); if (nl.undo.length > 50) nl.undo.shift(); }
+function notesChanged() {
+  const nl = cv.nl;
+  if (!nl) return;
+  nl.dirty = true;
+  clearTimeout(cv.ntimer);
+  cv.ntimer = setTimeout(flushNotes, 900);
+  paintNotes();
+}
+/** The changes between what the server has and the working copy, as note ops. */
+function noteOps(base, local) {
+  const ops = [];
+  const keys = ['text', 'color', 'x', 'y', 'width'];
+  for (const n of local) {
+    const b = base.find((x) => x.id === n.id);
+    if (!n.text || !n.text.trim()) { if (b) ops.push({ op: 'remove', id: n.id }); continue; }
+    const op = { op: 'put', id: n.id };
+    let any = !b;
+    for (const k of keys) if (n[k] !== undefined && (!b || b[k] !== n[k])) { op[k] = n[k]; any = true; }
+    if (!b || (b.on || null) !== (n.on || null)) { op.on = n.on || null; any = true; if (b) { op.x = n.x; op.y = n.y; } }
+    if (!b) { op.x = n.x; op.y = n.y; }
+    if (any) ops.push(op);
+  }
+  for (const b of base) if (!local.some((n) => n.id === b.id)) ops.push({ op: 'remove', id: b.id });
+  return ops;
+}
+async function flushNotes() {
+  clearTimeout(cv.ntimer);
+  const nl = cv.nl;
+  if (!nl || !nl.dirty || nl.flight) return;
+  // A note being typed saves when it's done.
+  if (cv.nedit && nl.ex === state.current) { cv.ntimer = setTimeout(flushNotes, 900); return; }
+  const ops = noteOps(nl.base, nl.local);
+  nl.dirty = false;
+  if (!ops.length) return;
+  nl.flight = true;
+  const sent = clone(nl.local);
+  try {
+    await post('/api/exhibits/' + encodeURIComponent(nl.ex) + '/notes', { page: nl.page, ops });
+    nl.base = sent.filter((n) => n.text && n.text.trim());
+  } catch (err) {
+    toast('Could not save notes: ' + err.message);
+    // Go back to what the server has.
+    nl.base = []; nl.local = []; nl.dirty = false; cv.nl = null;
+  } finally {
+    nl.flight = false;
+  }
+  if (nl.dirty) cv.ntimer = setTimeout(flushNotes, 400);
+  else refresh([]);
+}
+function newNoteId() { return 'n-' + Math.random().toString(16).slice(2, 8); }
+function addNoteAt(wx, wy) {
+  if (readOnly()) return toast('Old versions are read only');
+  // Back to Select first: a tool change ends typing in a note.
+  if (cv.tool === 'note') setTool('select');
+  pageNotes();
+  noteSnapshot();
+  const n = { id: newNoteId(), text: '', color: cv.ncolor || 'butter', x: Math.round(wx - 20), y: Math.round(wy - 20), width: NOTE_W, by: { kind: 'person', name: 'You' }, at: new Date().toISOString(), fresh: true };
+  restick(n);
+  cv.nl.local.push(n);
+  cv.nsel = n.id; cv.nedit = n.id; cv.ndraft = '';
+  cv.nenter = n.id;
+  paintNotes();
+}
+function deleteNote(id) {
+  const nl = cv.nl;
+  if (!nl || readOnly()) return;
+  noteSnapshot();
+  nl.local = nl.local.filter((n) => n.id !== id);
+  if (cv.nsel === id) cv.nsel = null;
+  if (cv.nedit === id) cv.nedit = null;
+  notesChanged();
+  toast('Note deleted', { label: 'Undo', run: undoNotes });
+}
+function undoNotes() {
+  const nl = cv.nl;
+  if (!nl || !nl.undo.length) return false;
+  nl.local = nl.undo.pop();
+  cv.nedit = null;
+  if (cv.nsel && !nl.local.some((n) => n.id === cv.nsel)) cv.nsel = null;
+  notesChanged();
+  return true;
+}
+/** Ends typing in a note: keeps the text, or drops a note left empty. */
+function commitNote() {
+  const id = cv.nedit;
+  if (!id) return;
+  cv.nedit = null;
+  const n = noteById(id);
+  const el = $('#nlayer [data-note="' + CSS.escape(id) + '"] .sn-tx');
+  const text = (el ? el.innerText : cv.ndraft || '').replace(/[ ]+$/gm, '').trim();
+  cv.ndraft = null;
+  if (!n) return paintNotes();
+  if (!text) { cv.nl.local = cv.nl.local.filter((x) => x.id !== id); if (cv.nsel === id) cv.nsel = null; if (n.fresh) { cv.nl.undo.pop(); return paintNotes(); } return notesChanged(); }
+  if (text !== n.text) { if (!n.fresh) noteSnapshot(); n.text = text; n.at = new Date().toISOString(); delete n.fresh; notesChanged(); }
+  else paintNotes();
+}
+function editNote(id) {
+  if (readOnly()) return;
+  const n = noteById(id);
+  if (!n) return;
+  cv.nsel = id; cv.nedit = id; cv.ndraft = n.text;
+  paintNotes();
+}
+function noteBarHtml(n) {
+  const b = noteBoard(n);
+  return '<div class="snbar cv-ui" role="toolbar" aria-label="Note">' +
+    NOTE_COLORS.map((c) => '<button class="sndot tip-up" data-ncolor="' + c[0] + '" aria-pressed="' + ((n.color || 'butter') === c[0]) + '" aria-label="' + c[2] + '" data-tip="' + c[2] + '"><i style="background:' + c[1] + '"></i></button>').join('') +
+    '<span class="sep" aria-hidden="true"></span>' +
+    (b ? '<span class="snon tip-up" data-tip="Moves with the board. Drag it off to free it.">' + NJ.attach + 'On <b>' + esc(b.name) + '</b></span><span class="sep" aria-hidden="true"></span>' : '') +
+    '<button class="ib tip-up" data-nask aria-label="Ask an agent about this note" data-tip="Ask an agent about this note">' + NJ.ask + '</button>' +
+    '<button class="ib tip-up sndel" data-ndel aria-label="Delete" data-tip="Delete   ⌫">' + NJ.trash + '</button></div>';
+}
+/** Draws the page's notes over the boards, keyed by id, leaving a note being typed alone. */
+function paintNotes() {
+  const world = $('#world');
+  if (!world || !state.detail || !state.detail.canvas) return;
+  const notes = pageNotes();
+  let layer = $('#nlayer');
+  if (!layer) {
+    layer = document.createElement('div');
+    layer.id = 'nlayer';
+    layer.className = 'nlayer';
+    world.appendChild(layer);
+    layer.addEventListener('input', (e) => { const t = e.target.closest('.sn-tx'); if (t) cv.ndraft = t.innerText; });
+    layer.addEventListener('keydown', noteKey);
+    layer.addEventListener('click', noteBarClick);
+  }
+  layer.classList.toggle('hide', !!cv.nhide);
+  const seen = new Set();
+  for (const n of notes) {
+    seen.add(n.id);
+    let el = layer.querySelector('[data-note="' + CSS.escape(n.id) + '"]');
+    const editing = cv.nedit === n.id;
+    if (!el) {
+      el = document.createElement('div');
+      el.className = 'snote';
+      el.dataset.note = n.id;
+      el.innerHTML = '<div class="sn-tx"></div><div class="sn-by"></div><span class="sn-rs" data-nrs></span>';
+      layer.appendChild(el);
+      if (cv.nenter === n.id) { el.classList.add('sn-enter'); cv.nenter = null; }
+    }
+    const a = noteAbs(n);
+    if (!(cv.act && cv.act.kind === 'note' && cv.act.id === n.id && cv.act.moved)) { el.style.left = a.x + 'px'; el.style.top = a.y + 'px'; }
+    el.style.width = (n.width || NOTE_W) + 'px';
+    el.dataset.c = n.color || 'butter';
+    el.classList.toggle('sn-sel', cv.nsel === n.id);
+    el.classList.toggle('sn-editing', editing);
+    const tx = el.querySelector('.sn-tx');
+    if (editing) {
+      if (tx.getAttribute('contenteditable') == null) {
+        tx.setAttribute('contenteditable', 'plaintext-only');
+        if (tx.contentEditable !== 'plaintext-only') tx.setAttribute('contenteditable', 'true');
+        tx.textContent = cv.ndraft != null ? cv.ndraft : n.text;
+      }
+      if (document.activeElement !== tx) {
+        const go = () => { if (!tx.isConnected || cv.nedit !== n.id) return; tx.focus({ preventScroll: true }); const r = document.createRange(); r.selectNodeContents(tx); r.collapse(false); const s = getSelection(); s.removeAllRanges(); s.addRange(r); };
+        go(); setTimeout(go, 0);
+      }
+    } else {
+      if (tx.getAttribute('contenteditable') != null) tx.removeAttribute('contenteditable');
+      if (tx.textContent !== n.text) tx.textContent = n.text;
+    }
+    const au = n.by || { kind: 'person', name: '?' };
+    const who = n.fresh || !n.by ? 'You' : authorName(au);
+    const by = avatarHtml(n.fresh ? { kind: 'person', name: 'You' } : au) + '<span>' + esc(who) + (n.at ? ' · ' + ago(n.at) : '') + '</span>';
+    const byEl = el.querySelector('.sn-by');
+    if (byEl.dataset.h !== by) { byEl.dataset.h = by; byEl.innerHTML = by; }
+    // The note's island: above the selected note, at screen size.
+    const bar = el.querySelector('.snbar');
+    const wantBar = cv.nsel === n.id && !(cv.act && cv.act.kind === 'note' && cv.act.moved) && !readOnly();
+    const html = wantBar ? noteBarHtml(n) : '';
+    if (!wantBar && bar) bar.remove();
+    else if (wantBar && (!bar || bar.dataset.h !== html)) { if (bar) bar.remove(); el.insertAdjacentHTML('afterbegin', html); el.querySelector('.snbar').dataset.h = html; }
+  }
+  layer.querySelectorAll('.snote').forEach((el) => { if (!seen.has(el.dataset.note)) el.remove(); });
+  // How many notes each board has, by its name.
+  world.querySelectorAll('.ab').forEach((node) => {
+    const c = notes.filter((n) => n.on === node.dataset.board).length;
+    const lab = node.querySelector('.ab-label');
+    let nc = lab && lab.querySelector('.ab-nc');
+    if (c && lab && !nc) { nc = document.createElement('span'); nc.className = 'ab-nc'; lab.appendChild(nc); }
+    if (nc) { if (c) { nc.innerHTML = '<i></i>' + c; nc.title = c + (c === 1 ? ' note' : ' notes') + ' on this board'; } else nc.remove(); }
+  });
+  paintNoteEye(notes.length);
+}
+/** The eye in the zoom island: shown when the page has notes (or they're hidden), and saying what a press does. */
+function paintNoteEye(count) {
+  const eye = $('#isles [data-nhide]');
+  if (!eye) return;
+  const show = count > 0 || !!cv.nhide;
+  const lbl = cv.nhide ? 'Show notes' : 'Hide notes';
+  eye.style.display = show ? '' : 'none';
+  eye.innerHTML = cv.nhide ? NJ.eyeOff : NJ.eye;
+  eye.dataset.tip = lbl;
+  eye.setAttribute('aria-label', lbl);
+  eye.setAttribute('aria-pressed', String(!!cv.nhide));
+  const sep = eye.nextElementSibling;
+  if (sep && sep.classList.contains('sep')) sep.style.display = show ? '' : 'none';
+}
+/** Moves the notes stuck to a board along with it while the board is dragged. */
+function positionNotes(boardId) {
+  const layer = $('#nlayer');
+  if (!layer || !cv.nl) return;
+  for (const n of cv.nl.local) {
+    if (n.on !== boardId) continue;
+    const el = layer.querySelector('[data-note="' + CSS.escape(n.id) + '"]');
+    if (el) { const a = noteAbs(n); el.style.left = a.x + 'px'; el.style.top = a.y + 'px'; }
+  }
+}
+function noteKey(e) {
+  if (!e.target.closest('.sn-tx')) return;
+  if (e.key === 'Escape' || (e.key === 'Enter' && (e.metaKey || e.ctrlKey))) {
+    e.preventDefault(); e.stopPropagation();
+    commitNote();
+    $('#cv').focus({ preventScroll: true });
+    return;
+  }
+  // Typing belongs to the note, not to the canvas's tool keys.
+  if (!(e.metaKey || e.ctrlKey) || e.key.toLowerCase() === 'z' || e.key.toLowerCase() === 'a') e.stopPropagation();
+}
+function noteBarClick(e) {
+  const note = e.target.closest('.snote');
+  if (!note || !e.target.closest('.snbar')) return;
+  const n = noteById(note.dataset.note);
+  if (!n) return;
+  const c = e.target.closest('[data-ncolor]');
+  if (c) {
+    if (cv.nedit) { cv.ndraft = (note.querySelector('.sn-tx') || {}).innerText; }
+    noteSnapshot(); n.color = c.dataset.ncolor; cv.ncolor = n.color; return notesChanged();
+  }
+  if (e.target.closest('[data-ndel]')) return deleteNote(n.id);
+  if (e.target.closest('[data-nask]')) return askAboutNote(n);
+}
+/** Turns a note into a question for the agent: a comment pinned where the note is, quoting it. */
+function askAboutNote(n) {
+  commitNote();
+  const a = noteAbs(n);
+  const b = noteBoard(n);
+  cv.nsel = null; paintNotes();
+  if (b) cv.pop = { anchor: { page: cv.page, artboard: b.id, x: Math.max(0, Math.min(1, (a.x - b.x) / b.width)), y: Math.max(0, Math.min(1, (a.y - b.y) / b.height)) } };
+  else cv.pop = { anchor: { page: cv.page, at: { x: Math.round(a.x), y: Math.round(a.y) } } };
+  paintPins(); paintPop();
+  const ta = $('#pop [data-say]');
+  if (ta) { ta.value = 'About the note "' + n.text.slice(0, 160) + '": '; ta.dispatchEvent(new Event('input', { bubbles: true })); ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); }
+}
+/** A press on the canvas that belongs to notes: the Note tool, or a note. True when handled. */
+function noteDown(e) {
+  if (e.button !== 0 || cv.space || cv.focus) return false;
+  const el = e.target.closest('.snote');
+  const cvEl = $('#cv');
+  if (cv.tool === 'note' && !el) {
+    const r = cvEl.getBoundingClientRect();
+    if (cv.nedit) commitNote();
+    closePop();
+    e.preventDefault();
+    addNoteAt((e.clientX - r.left - cv.tx) / cv.z, (e.clientY - r.top - cv.ty) / cv.z);
+    return true;
+  }
+  if (!el) {
+    if (cv.nedit || cv.nsel) { commitNote(); cv.nsel = null; paintNotes(); }
+    return false;
+  }
+  const id = el.dataset.note;
+  if (cv.nedit === id) return true;
+  if (cv.nedit) commitNote();
+  closePop();
+  if (cv.sel || cv.live) { cv.sel = null; cv.live = null; paintCanvas(); }
+  const n = noteById(id);
+  if (!n) return true;
+  if (readOnly()) { cv.nsel = id; paintNotes(); return true; }
+  e.preventDefault();
+  const a = noteAbs(n);
+  cv.act = e.target.closest('[data-nrs]') ? { kind: 'nres', id, sx: e.clientX, w0: n.width || NOTE_W, moved: false } : { kind: 'note', id, sx: e.clientX, sy: e.clientY, ax: a.x, ay: a.y, moved: false };
+  if (cv.nsel !== id) { cv.nsel = id; paintNotes(); }
+  cvEl.setPointerCapture(e.pointerId);
+  return true;
+}
+function noteMove(e, a) {
+  const n = noteById(a.id);
+  const el = $('#nlayer [data-note="' + CSS.escape(a.id) + '"]');
+  if (!n || !el) return;
+  const dx = (e.clientX - a.sx) / cv.z, dy = (e.clientY - (a.sy || 0)) / cv.z;
+  if (!a.moved && Math.abs(e.clientX - a.sx) + Math.abs(e.clientY - (a.sy == null ? e.clientY : a.sy)) < 4) return;
+  if (!a.moved) {
+    a.moved = true; noteSnapshot();
+    if (a.kind === 'note') { el.classList.add('sn-lift'); const bar = el.querySelector('.snbar'); if (bar) bar.remove(); $('#cv').classList.add('dragging'); }
+  }
+  if (a.kind === 'nres') { n.width = Math.round(Math.max(140, Math.min(600, a.w0 + dx))); el.style.width = n.width + 'px'; return; }
+  const x = a.ax + dx, y = a.ay + dy;
+  el.style.left = x + 'px'; el.style.top = y + 'px';
+  a.x = x; a.y = y;
+  const b = boardUnder(x + (n.width || NOTE_W) / 2, y + 60);
+  $('#world').querySelectorAll('.ab').forEach((node) => node.classList.toggle('ndrop', !!b && node.dataset.board === b.id));
+}
+function noteUp(a) {
+  $('#world').querySelectorAll('.ab.ndrop').forEach((node) => node.classList.remove('ndrop'));
+  const el = $('#nlayer [data-note="' + CSS.escape(a.id) + '"]');
+  if (el) el.classList.remove('sn-lift');
+  $('#cv').classList.remove('dragging');
+  const n = noteById(a.id);
+  if (!n || !a.moved) return;
+  if (a.kind === 'note') {
+    const was = n.on || null;
+    delete n.on; n.x = Math.round(a.x); n.y = Math.round(a.y);
+    restick(n);
+    const now = n.on || null;
+    if (now !== was) toast(now ? 'Stuck to ' + noteBoard(n).name + '. It moves with the board now.' : 'Unstuck. The note is free on the canvas.');
+  }
+  notesChanged();
+}
+
+// ---- pictures on a Board ---------------------------------------------------------------
+// Screenshots and references dropped or pasted onto the canvas. The picture is saved in the
+// exhibit (images/...) and listed on the page in canvas.json (pages[].images), so agents can
+// open it. A comment on a picture (a pin, or a box dragged in Comment mode) sends the agent a
+// crop of that area along with the picture's path. Pictures never wake an agent; comments do.
+const IMG_LAND_W = 640;
+const IMG_MAX_BYTES = 20 * 1024 * 1024;
+const IMG_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'];
+const IJ = {
+  open: sv('<path d="M13.5 5.5h5v5M18.5 5.5l-7 7M10 6.5H6.5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1V14"/>', 15),
+};
+function pageImages() {
+  if (!state.detail || !state.detail.canvas) return [];
+  const page = currentPage();
+  return page.images || (page.images = []);
+}
+function imageById(id) { return pageImages().find((m) => m.id === id) || null; }
+function imageUrl(m) {
+  if (m._local) return m._local;
+  return state.contentOrigin + '/a/' + encodeURIComponent(state.current) + '/' + (state.detail.shownVersion || state.detail.version) + '/' + m.file.split('/').map(encodeURIComponent).join('/');
+}
+function imageBarHtml(m) {
+  const px = m.size ? m.size[0] + ' × ' + m.size[1] : '';
+  return '<div class="cibar cv-ui" role="toolbar" aria-label="Picture">' +
+    '<span class="ciname" title="' + esc(m.file) + '">' + esc(m.name || 'Picture') + (px ? ' <span>' + px + '</span>' : '') + '</span><span class="sep" aria-hidden="true"></span>' +
+    '<button class="ib tip-up" data-iask aria-label="Ask an agent about this picture" data-tip="Ask an agent about this picture">' + NJ.ask + '</button>' +
+    '<button class="ib tip-up" data-iopen aria-label="Open full size" data-tip="Open full size">' + IJ.open + '</button>' +
+    '<button class="ib tip-up cidel" data-idel aria-label="Delete" data-tip="Delete   ⌫">' + NJ.trash + '</button></div>';
+}
+/** Draws the page's pictures under the boards, keyed by id, so a picture loads once. */
+function paintImages() {
+  const world = $('#world');
+  if (!world || !state.detail || !state.detail.canvas) return;
+  const images = pageImages();
+  let layer = $('#ilayer');
+  if (!layer) {
+    layer = document.createElement('div');
+    layer.id = 'ilayer';
+    layer.className = 'ilayer';
+    world.insertBefore(layer, world.firstChild);
+    layer.addEventListener('click', imageBarClick);
+  }
+  const seen = new Set();
+  const popA = cv.pop && (cv.pop.anchor || (cv.pop.thread && ((state.detail.comments || []).find((t) => t.id === cv.pop.thread) || {}).anchor));
+  for (const m of images) {
+    seen.add(m.id);
+    let el = layer.querySelector('[data-img="' + CSS.escape(m.id) + '"]');
+    if (!el) {
+      el = document.createElement('div');
+      el.className = 'cimg';
+      el.dataset.img = m.id;
+      el.innerHTML = '<img alt="" draggable="false" crossorigin="anonymous"><div class="ci-glow" aria-hidden="true">' + LOOM + '</div><span class="ci-rs" data-irs></span>';
+      const img = el.querySelector('img');
+      img.onerror = () => el.classList.add('ci-broken');
+      img.onload = () => el.classList.remove('ci-broken');
+      layer.appendChild(el);
+      if (cv.ienter === m.id) { el.classList.add('ci-enter'); cv.ienter = null; }
+    }
+    const img = el.querySelector('img');
+    // A picture's file never changes under its name, so keep what's loaded; swap a local preview for the saved file once it's in.
+    const key = m._local ? 'local:' + m.id : m.file;
+    if (img.dataset.key !== key && !(img.dataset.key === 'local:' + m.id && el.classList.contains('ci-hold'))) { img.dataset.key = key; img.src = imageUrl(m); }
+    if (!(cv.act && (cv.act.kind === 'img' || cv.act.kind === 'ires') && cv.act.id === m.id && cv.act.moved)) {
+      el.style.left = m.x + 'px'; el.style.top = m.y + 'px'; el.style.width = m.width + 'px'; el.style.height = m.height + 'px';
+    }
+    el.title = m.name || '';
+    el.classList.toggle('ci-sel', cv.isel === m.id);
+    el.classList.toggle('ci-saving', !!m._saving);
+    // The area a comment points at, while its popover is open.
+    let box = el.querySelector('.ci-box');
+    const rg = popA && popA.image === m.id && popA.region && popA.region.w !== undefined ? popA.region : (cv.act && cv.act.kind === 'ibox' && cv.act.id === m.id ? cv.act.rg : null);
+    if (rg) {
+      if (!box) { box = document.createElement('div'); box.className = 'ci-box'; el.appendChild(box); }
+      box.style.left = (rg.x * 100) + '%'; box.style.top = (rg.y * 100) + '%'; box.style.width = ((rg.w || 0) * 100) + '%'; box.style.height = ((rg.h || 0) * 100) + '%';
+    } else if (box) box.remove();
+    const bar = el.querySelector('.cibar');
+    const wantBar = cv.isel === m.id && !m._saving && !(cv.act && cv.act.kind === 'img' && cv.act.moved) && !readOnly() && cv.tool === 'select';
+    const html = wantBar ? imageBarHtml(m) : '';
+    if (!wantBar && bar) bar.remove();
+    else if (wantBar && (!bar || bar.dataset.h !== html)) { if (bar) bar.remove(); el.insertAdjacentHTML('afterbegin', html); el.querySelector('.cibar').dataset.h = html; }
+  }
+  layer.querySelectorAll('.cimg').forEach((el) => { if (!seen.has(el.dataset.img)) el.remove(); });
+  if (cv.isel && !images.some((m) => m.id === cv.isel)) cv.isel = null;
+}
+async function saveImageOps(ops) {
+  const ex = state.current, page = currentPage().id;
+  try {
+    const out = await post('/api/exhibits/' + encodeURIComponent(ex) + '/images', { page, ops });
+    return out;
+  } catch (err) {
+    toast('Could not save the picture: ' + err.message);
+    return null;
+  } finally {
+    if (state.current === ex) refresh([]);
+  }
+}
+function newImageId() { return 'img-' + Math.random().toString(16).slice(2, 8); }
+function readAsDataUrl(blob) {
+  return new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = () => rej(r.error); r.readAsDataURL(blob); });
+}
+function naturalSize(url) {
+  return new Promise((res) => { const i = new Image(); i.onload = () => res([i.naturalWidth, i.naturalHeight]); i.onerror = () => res(null); i.src = url; });
+}
+/** Moves a picture that would land on an artboard to the nearest side of it that is clear. */
+function clearOfBoards(m) {
+  const boards = currentPage().artboards;
+  const hits = () => boards.filter((b) => m.x < b.x + b.width && m.x + m.width > b.x && m.y < b.y + b.height && m.y + m.height > b.y);
+  for (let i = 0; i < 8 && hits().length; i++) {
+    const b = hits()[0], gap = 40;
+    const opts = [
+      { x: b.x - m.width - gap, y: m.y }, { x: b.x + b.width + gap, y: m.y },
+      { x: m.x, y: b.y - m.height - gap }, { x: m.x, y: b.y + b.height + gap },
+    ];
+    opts.sort((p, q) => Math.hypot(p.x - m.x, p.y - m.y) - Math.hypot(q.x - m.x, q.y - m.y));
+    m.x = Math.round(opts[0].x); m.y = Math.round(opts[0].y);
+  }
+}
+/** Pans (keeping the zoom) so a picture that landed out of view can be seen. */
+function revealImage(m) {
+  const el = $('#cv');
+  if (!el) return;
+  const r = el.getBoundingClientRect();
+  const x0 = cv.tx + m.x * cv.z, y0 = cv.ty + m.y * cv.z, x1 = x0 + m.width * cv.z, y1 = y0 + m.height * cv.z;
+  if (x0 >= 24 && y0 >= 64 && x1 <= r.width - 24 && y1 <= r.height - 72) return;
+  animateView({ z: cv.z, tx: r.width / 2 - (m.x + m.width / 2) * cv.z, ty: r.height / 2 - (m.y + m.height / 2) * cv.z });
+}
+/** Puts picture files on the board, the first centered on (wx, wy) and the rest in a row after it. */
+async function addImages(files, wx, wy, source, avoid) {
+  if (readOnly()) return toast('Old versions are read only');
+  const list = files.filter((f) => IMG_TYPES.includes(f.type));
+  if (!list.length) return toast(files.length ? 'Only PNG, JPEG, GIF and WebP pictures can go on a board' : 'Nothing to put on the board');
+  if (cv.tool !== 'select') setTool('select');
+  cv.sel = null; cv.nsel = null;
+  let x = wx;
+  for (const f of list) {
+    if (f.size > IMG_MAX_BYTES) { toast((f.name || 'That picture') + ' is over 20 MB'); continue; }
+    const local = URL.createObjectURL(f);
+    const size = await naturalSize(local);
+    if (!size) { toast('Could not read ' + (f.name || 'that picture')); continue; }
+    // Retina screenshots are twice their on-screen size: land them at about the size they were taken.
+    const scale = size[0] > 1600 && (window.devicePixelRatio || 1) > 1 ? 1 / 2 : 1;
+    // Land it no bigger than 640 wide or 720 tall, so a tall phone screenshot doesn't cover the board.
+    const fitK = Math.min(1, IMG_LAND_W / (size[0] * scale), 720 / (size[1] * scale));
+    const w = Math.round(size[0] * scale * fitK), h = Math.round(w * size[1] / size[0]);
+    const name = f.name && !/^image[.](png|jpe?g|gif|webp)$/i.test(f.name) ? f.name : 'Pasted ' + new Date().toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+    const m = { id: newImageId(), file: '', name, x: Math.round(x - (x === wx ? w / 2 : 0)), y: Math.round(wy - h / 2), width: w, height: h, size, _local: local, _saving: true };
+    if (avoid) { clearOfBoards(m); revealImage(m); }
+    pageImages().push(m);
+    cv.isel = m.id; cv.ienter = m.id;
+    x = m.x + w + 40;
+    paintImages();
+    const data = await readAsDataUrl(f);
+    const out = await saveImageOps([{ op: 'put', id: m.id, data, name, source, x: m.x, y: m.y, width: w }]);
+    if (!out) { const at = pageImages().indexOf(m); if (at >= 0) pageImages().splice(at, 1); paintImages(); }
+  }
+}
+function deleteImage(id) {
+  const m = imageById(id);
+  if (!m || readOnly()) return;
+  const url = imageUrl(m), keep = Object.assign({}, m);
+  const arr = pageImages();
+  arr.splice(arr.indexOf(m), 1);
+  if (cv.isel === id) cv.isel = null;
+  paintImages();
+  saveImageOps([{ op: 'remove', id }]);
+  toast('Picture deleted', { label: 'Undo', run: async () => {
+    // The old version still serves the file: put it back from there.
+    try {
+      const blob = await (await fetch(url)).blob();
+      const data = await readAsDataUrl(blob);
+      await saveImageOps([{ op: 'put', id: keep.id, data, name: keep.name, source: keep.source, x: keep.x, y: keep.y, width: keep.width }]);
+    } catch (err) { toast('Could not bring it back: ' + err.message); }
+  } });
+}
+function openImage(m) {
+  window.open(imageUrl(m), '_blank', 'noopener');
+}
+/** A PNG of an area of a picture (fractions), at most 1600px wide, for the agent to look at. */
+function cropImage(id, rg) {
+  const el = $('#ilayer [data-img="' + CSS.escape(id) + '"] img');
+  if (!el || !el.complete || !el.naturalWidth) return null;
+  const W = el.naturalWidth, H = el.naturalHeight;
+  const box = rg.w !== undefined ? rg : { x: Math.max(0, rg.x - 0.1), y: Math.max(0, rg.y - 0.1), w: 0.2, h: 0.2 };
+  const sx = Math.round(box.x * W), sy = Math.round(box.y * H);
+  const sw = Math.max(1, Math.min(W - sx, Math.round(box.w * W))), sh = Math.max(1, Math.min(H - sy, Math.round(box.h * H)));
+  const k = Math.min(1, 1600 / sw, 1600 / sh);
+  const c = document.createElement('canvas');
+  c.width = Math.max(1, Math.round(sw * k)); c.height = Math.max(1, Math.round(sh * k));
+  try {
+    c.getContext('2d').drawImage(el, sx, sy, sw, sh, 0, 0, c.width, c.height);
+    return c.toDataURL('image/png');
+  } catch { return null; }
+}
+/** Opens a new comment on a picture: a pin, a box, or the whole picture. */
+function commentOnImage(m, rg) {
+  if (readOnly()) return toast('Old versions are read only');
+  const region = Object.assign({}, rg, m.size ? { size: m.size } : {}, { file: m.file });
+  const at = { x: Math.round(m.x + rg.x * m.width), y: Math.round(m.y + rg.y * m.height) };
+  cv.isel = null;
+  cv.pop = { anchor: { page: cv.page, at, image: m.id, region }, snapshot: cropImage(m.id, rg) };
+  paintImages(); paintPins(); paintPop();
+}
+/** Where a comment on a picture sits now: it follows the picture when that moves. */
+function imageLabel(id) {
+  const m = state.detail && state.detail.canvas ? state.detail.canvas.pages.flatMap((p) => p.images || []).find((x) => x.id === id) : null;
+  return m && m.name ? m.name : 'a picture';
+}
+function imageAnchorAt(a) {
+  if (!a || !a.image || !a.region) return null;
+  const m = imageById(a.image);
+  return m ? { x: m.x + a.region.x * m.width, y: m.y + a.region.y * m.height } : null;
+}
+function imageBarClick(e) {
+  const el = e.target.closest('.cimg');
+  if (!el || !e.target.closest('.cibar')) return;
+  const m = imageById(el.dataset.img);
+  if (!m) return;
+  if (e.target.closest('[data-idel]')) return deleteImage(m.id);
+  if (e.target.closest('[data-iopen]')) return openImage(m);
+  if (e.target.closest('[data-iask]')) return commentOnImage(m, { x: 0, y: 0, w: 1, h: 1 });
+}
+/** A press on a picture: select and move it, resize it, or (Comment mode) pin or box an area. True when handled. */
+function imageDown(e) {
+  if (e.button !== 0 || cv.space || cv.focus) return false;
+  const el = e.target.closest('.cimg');
+  if (!el) {
+    if (cv.isel && !e.target.closest('.cibar')) { cv.isel = null; paintImages(); }
+    return false;
+  }
+  if (e.target.closest('.cibar')) return true;
+  const m = imageById(el.dataset.img);
+  if (!m || m._saving) return true;
+  const cvEl = $('#cv');
+  e.preventDefault();
+  if (cv.nedit) commitNote();
+  if (cv.nsel) { cv.nsel = null; paintNotes(); }
+  if (cv.sel || cv.live) { cv.sel = null; cv.live = null; paintCanvas(); }
+  if (cv.tool === 'comment') {
+    closePop();
+    const r = el.getBoundingClientRect();
+    const fx = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)), fy = Math.max(0, Math.min(1, (e.clientY - r.top) / r.height));
+    cv.act = { kind: 'ibox', id: m.id, fx, fy, r, sx: e.clientX, sy: e.clientY, rg: null, moved: false };
+    cvEl.setPointerCapture(e.pointerId);
+    return true;
+  }
+  closePop();
+  if (cv.isel !== m.id) { cv.isel = m.id; paintImages(); }
+  if (readOnly()) return true;
+  cv.act = e.target.closest('[data-irs]') ? { kind: 'ires', id: m.id, sx: e.clientX, w0: m.width, moved: false } : { kind: 'img', id: m.id, sx: e.clientX, sy: e.clientY, ax: m.x, ay: m.y, moved: false };
+  cvEl.setPointerCapture(e.pointerId);
+  return true;
+}
+function imageMove(e, a) {
+  const m = imageById(a.id);
+  const el = $('#ilayer [data-img="' + CSS.escape(a.id) + '"]');
+  if (!m || !el) return;
+  if (!a.moved && Math.abs(e.clientX - a.sx) + Math.abs(e.clientY - (a.sy == null ? e.clientY : a.sy)) < 4) return;
+  if (a.kind === 'ibox') {
+    a.moved = true;
+    const fx = Math.max(0, Math.min(1, (e.clientX - a.r.left) / a.r.width)), fy = Math.max(0, Math.min(1, (e.clientY - a.r.top) / a.r.height));
+    a.rg = { x: Math.min(a.fx, fx), y: Math.min(a.fy, fy), w: Math.abs(fx - a.fx), h: Math.abs(fy - a.fy) };
+    return paintImages();
+  }
+  if (!a.moved) {
+    a.moved = true;
+    if (a.kind === 'img') { el.classList.add('ci-lift'); const bar = el.querySelector('.cibar'); if (bar) bar.remove(); $('#cv').classList.add('dragging'); }
+  }
+  if (a.kind === 'ires') {
+    const ratio = m.height / m.width;
+    a.w = Math.round(Math.max(40, a.w0 + (e.clientX - a.sx) / cv.z));
+    el.style.width = a.w + 'px'; el.style.height = Math.round(a.w * ratio) + 'px';
+    return;
+  }
+  a.x = Math.round(a.ax + (e.clientX - a.sx) / cv.z); a.y = Math.round(a.ay + (e.clientY - a.sy) / cv.z);
+  el.style.left = a.x + 'px'; el.style.top = a.y + 'px';
+}
+function imageUp(a) {
+  const el = $('#ilayer [data-img="' + CSS.escape(a.id) + '"]');
+  if (el) el.classList.remove('ci-lift');
+  $('#cv').classList.remove('dragging');
+  const m = imageById(a.id);
+  if (!m) return;
+  if (a.kind === 'ibox') {
+    // A click is a pin; a drag is a box.
+    const rg = a.rg && (a.rg.w > 0.01 || a.rg.h > 0.01) ? a.rg : { x: a.fx, y: a.fy };
+    return commentOnImage(m, rg);
+  }
+  if (!a.moved) return paintImages();
+  if (a.kind === 'ires') {
+    const ratio = m.height / m.width;
+    m.width = a.w; m.height = Math.round(a.w * ratio);
+    paintImages(); paintPins();
+    return saveImageOps([{ op: 'put', id: m.id, width: m.width }]);
+  }
+  m.x = a.x; m.y = a.y;
+  paintImages(); paintPins();
+  saveImageOps([{ op: 'put', id: m.id, x: m.x, y: m.y }]);
+}
+/** Files dragged in from Finder or a browser, and pictures pasted from the clipboard. */
+function hasFiles(dt) { return !!dt && Array.from(dt.types || []).includes('Files'); }
+function wireImageDrop(el) {
+  el.addEventListener('dragover', (e) => {
+    if (!hasFiles(e.dataTransfer) || !isCanvas() || readOnly() || cv.tool === 'play') return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'copy';
+    el.classList.add('idrop');
+  });
+  el.addEventListener('dragleave', (e) => { if (!e.relatedTarget || !el.contains(e.relatedTarget)) el.classList.remove('idrop'); });
+  el.addEventListener('drop', (e) => {
+    el.classList.remove('idrop');
+    if (!hasFiles(e.dataTransfer) || !isCanvas() || cv.tool === 'play') return;
+    e.preventDefault();
+    const files = Array.from(e.dataTransfer.files || []);
+    const uri = (e.dataTransfer.getData('text/uri-list') || '').split(String.fromCharCode(10)).find((l) => /^https?:/.test(l.trim()));
+    const p = toWorld(e.clientX, e.clientY);
+    addImages(files, p.x, p.y, uri ? uri.trim() : undefined);
+  });
+}
+document.addEventListener('paste', (e) => {
+  if (!isCanvas() || !$('#cv') || editable(e.target) || state.tab === 'history' || state.edit) return;
+  const files = Array.from((e.clipboardData && e.clipboardData.files) || []).filter((f) => IMG_TYPES.includes(f.type));
+  if (!files.length) return;
+  e.preventDefault();
+  const r = $('#cv').getBoundingClientRect();
+  const p = toWorld(r.left + r.width / 2, r.top + r.height / 2);
+  // A paste lands near the middle of the view, beside any artboard there rather than behind it.
+  addImages(files, p.x, p.y, undefined, true);
+});
 
 // ---- artboard controls -----------------------------------------------------------------
 // canvas.json lists controls per board (or per page). The viewer draws them in a small island
@@ -5186,7 +6259,10 @@ function pressControl(boardId, id, v, all) {
   if (id === 'interact') {
     // With the dock's Interact on, every interactive board is in use: stopping one stops them all.
     if (cv.tool === 'play') return setTool('select');
-    cv.live = cv.live === boardId ? null : boardId; cv.sel = boardId; return paintCanvas();
+    cv.live = cv.live === boardId ? null : boardId; cv.sel = boardId;
+    // From Comment, using a board means leaving Comment: the dock moves to Interact with it.
+    if (cv.live && cv.tool === 'comment') return setTool('select', true);
+    return paintCanvas();
   }
   if (id === 'expand') return expandBoard(boardId);
   const s = ctlState(boardId);
@@ -5296,6 +6372,62 @@ function onFocusClick(e) {
 // first, and only once they are on screen or close to it; one that has loaded stays loaded.
 const FRAME_SLOTS = 4;
 const ld = { busy: new Set(), raf: 0 };
+
+// ---- live boards ------------------------------------------------------------------------
+// A live board shows a route of the repo's running app (canvas "app" + artboard "path"),
+// through a proxy on its own port that adds the comment picker (see src/live.ts). The app's
+// own hot reload updates the board; the viewer only watches whether the app answers.
+const lvb = { ex: null, st: null, busy: false, timer: 0, seen: {}, err: {} };
+function liveApp() { return state.detail && state.detail.canvas && state.detail.canvas.app || null; }
+function liveOrigins() { return lvb.st && lvb.st.origin ? [lvb.st.origin] : []; }
+async function syncLive() {
+  const app = liveApp();
+  if (!app || !state.current) { lvb.ex = null; lvb.st = null; return; }
+  if (lvb.busy) return;
+  lvb.busy = true;
+  const ex = state.current;
+  try {
+    const st = await api('/api/exhibits/' + encodeURIComponent(ex) + '/live');
+    if (state.current !== ex) return;
+    const was = lvb.ex === ex && lvb.st ? lvb.st.status + '|' + lvb.st.origin + '|' + lvb.st.log.length : '';
+    lvb.ex = ex; lvb.st = st;
+    if (was !== st.status + '|' + st.origin + '|' + st.log.length && $('#cv')) paintCanvas();
+  } catch (e) {
+    if (state.current === ex) { lvb.ex = ex; lvb.st = { status: 'down', origin: '', log: [], error: e.message || String(e) }; }
+  } finally { lvb.busy = false; }
+}
+setInterval(() => { if (liveApp() && $('#cv')) syncLive(); }, 2000);
+/** Posts a comment on a live board with the app's build error, for the agent to fix. */
+async function liveAskFix(boardId) {
+  const text = lvb.err[boardId];
+  if (!text || readOnly()) return;
+  try {
+    const out = await post('/api/exhibits/' + encodeURIComponent(state.current) + '/comments', { body: 'The app shows a build error. Please fix it.' + String.fromCharCode(10, 10) + text, anchor: { page: cv.page, artboard: boardId, x: 0.5, y: 0.05 } });
+    state.openThread = out.thread.id;
+    cv.pop = { thread: out.thread.id };
+  } catch (e) { return toast('Could not save: ' + e.message); }
+  refresh([]);
+}
+function fixLabel() { const o = state.onEx && state.onEx.owner; return 'Ask ' + (o && o.name ? o.name : 'an agent') + ' to fix'; }
+async function liveStart() {
+  try { await post('/api/exhibits/' + encodeURIComponent(state.current) + '/live/start', {}); }
+  catch (e) { return toast(e.message || String(e)); }
+  if (lvb.st) lvb.st.status = 'starting';
+  paintCanvas();
+  syncLive();
+}
+function liveOverlay(b, st) {
+  const app = liveApp();
+  if (st === 'starting') {
+    const log = lvb.st && lvb.st.log ? lvb.st.log.slice(-8).join(String.fromCharCode(10)) : '';
+    return '<div class="lvb-card"><div class="lvb-spin"></div><b>Starting</b><span>Waiting for <code>' + esc(app.url.replace('http://', '')) + '</code></span>' + (log ? '<pre>' + esc(log) + '</pre>' : '') + '</div>';
+  }
+  if (st === 'wait') return '<div class="lvb-card"><div class="lvb-spin"></div><span>Connecting to <code>' + esc(app.url.replace('http://', '')) + '</code></span></div>';
+  const why = lvb.st && lvb.st.error ? esc(lvb.st.error) : '<code>' + esc(app.url.replace('http://', '')) + '</code> isn’t answering';
+  const log = lvb.st && lvb.st.log && lvb.st.log.length > 1 ? '<pre>' + esc(lvb.st.log.slice(-6).join(String.fromCharCode(10))) + '</pre>' : '';
+  return '<div class="lvb-card"><b>The app isn’t running</b><span>' + why + '</span>' +
+    (app.start && !readOnly() ? '<button data-lvstart>Start dev server</button><span style="font-size:12px">Runs <code>' + esc(app.start) + '</code> from the repo</span>' : '<span style="font-size:12px">Start it, and the board connects by itself</span>') + log + '</div>';
+}
 
 function scheduleFrames() {
   if (!ld.raf) ld.raf = requestAnimationFrame(() => { ld.raf = 0; loadFrames(); });
@@ -5411,6 +6543,8 @@ const PLAN_STALL_MS = 120000;
 /** A point in canvas units for a comment anchor: its spot on empty space, or its spot on its artboard. */
 function anchorPoint(a) {
   if (!a) return null;
+  const onImg = imageAnchorAt(a);
+  if (onImg) return onImg;
   if (a.at) return { x: a.at.x, y: a.at.y };
   const b = a.artboard && currentPage().artboards.find((x) => x.id === a.artboard);
   if (!b) return null;
@@ -5645,7 +6779,8 @@ function paintPins() {
   world.querySelectorAll('.pins, .wpins').forEach((p) => (p.innerHTML = ''));
   const wpins = world.querySelector('.wpins');
   const shown = threads('open');
-  const ghost = state.tab === 'comments' && state.fbShow === 'done' && state.openThread ? threads('done').find((t) => t.id === state.openThread) : null;
+  // A resolved thread shows its pin only while it is open.
+  const ghost = cv.pop && cv.pop.thread ? threads('done').find((t) => t.id === cv.pop.thread) : null;
   if (ghost) shown.push(ghost);
   for (const t of shown) {
     const a = t.anchor || {};
@@ -5654,8 +6789,10 @@ function paintPins() {
     const node = a.at ? wpins : world.querySelector('[data-board="' + CSS.escape(a.artboard) + '"] .pins');
     if (!node) continue;
     const pin = document.createElement('button');
-    pin.className = 'pin ' + t.status + (t === ghost ? ' ghost' : '') + (cv.pop && cv.pop.thread === t.id ? ' on' : '');
-    if (a.at) { pin.style.left = a.at.x + 'px'; pin.style.top = a.at.y + 'px'; }
+    pin.className = 'pin ' + t.status + (threadState(t) === 'ask' ? ' ask' : '') + (cv.pop && cv.pop.thread === t.id ? ' on' : '');
+    const onImg = imageAnchorAt(a);
+    if (onImg) { pin.style.left = onImg.x + 'px'; pin.style.top = onImg.y + 'px'; }
+    else if (a.at) { pin.style.left = a.at.x + 'px'; pin.style.top = a.at.y + 'px'; }
     else { const pt = pinAt(a); pin.style.left = (pt.x * 100) + '%'; pin.style.top = (pt.y * 100) + '%'; }
     const au = t.messages[0].author, ag = au.kind === 'agent' ? agentOf(au.name) : null;
     if (ag) pin.innerHTML = '<img src="' + LOGO(ag.kind) + '" alt="" style="width:13px;height:13px;vertical-align:-2px;filter:brightness(0) invert(1)">';
@@ -5671,6 +6808,7 @@ function paintPins() {
     if (node) {
       const pin = document.createElement('span');
       pin.className = 'pin on';
+      if (pa.image) paintImages();
       pin.style.left = pa.at ? pa.at.x + 'px' : (pa.x * 100) + '%';
       pin.style.top = pa.at ? pa.at.y + 'px' : (pa.y * 100) + '%';
       pin.textContent = '+';
@@ -5706,12 +6844,15 @@ function popTarget() {
   return { t, at: { x: cv.tx + w.x * cv.z, y: cv.ty + w.y * cv.z } };
 }
 function placePop(node, at) {
-  const r = $('#cv').getBoundingClientRect();
+  // On a Board the popover lives in the canvas; on any other exhibit, over the page.
+  const box = isCanvas() ? $('#cv') : $('#body');
+  if (!box) return;
+  const r = box.getBoundingClientRect();
   // Sit right of the pin; flip to its left when that would run under the comments panel or off the canvas.
-  const fb = $('#cv > .fb');
+  const fb = box.querySelector(':scope > .fb:not(.out)');
   const right = fb ? fb.getBoundingClientRect().left - r.left - 8 : r.width - 8;
   const w = node.offsetWidth;
-  let x = at.x + 22;
+  let x = at.x + 36;
   if (x + w > right) x = at.x - w - 10;
   const left = Math.max(8, Math.min(right - w, x));
   node.style.left = left + 'px';
@@ -5727,48 +6868,50 @@ function paintPop() {
   const target = popTarget();
   if (!target) { host.innerHTML = ''; return; }
   const t = target.t;
-  const key = t ? t.id : 'new';
+  mountPop(host, t ? t.id : 'new', t, (seen) => {
+    if (t) return cardHtml(t, { onPage: true, reply: true, seen });
+    if (cv.pop.anchor && cv.pop.anchor.image) {
+      // On a picture: say the agent will see the area, with a look at it.
+      const shot = cv.pop.snapshot;
+      return (shot ? '<div class="cishot"><img src="' + shot + '" alt=""><span>The agent gets this ' + (cv.pop.anchor.region && cv.pop.anchor.region.w === 1 ? 'picture' : 'area') + '</span></div>' : '') + sayHtml('new', 'What about this?');
+    }
+    if (cv.pop.anchor && cv.pop.anchor.at) {
+      // On empty space: say which artboard "this" means, and that new artboards are fair game.
+      const near = cv.pop.anchor.near;
+      return (near ? '<span class="nchip" title="Near ' + esc(boardName(near)) + '">' + esc(boardName(near)) + '</span>' : '') + sayHtml('new', 'Ask for new artboards, or anything else');
+    }
+    return sayHtml('new', 'Add a comment');
+  }, target.at, paintPop);
+}
+/** Draws a popover (a thread, or a new comment's box) into host at a pin, keeping the draft, focus and scroll across live repaints. */
+function mountPop(host, key, t, build, at, repaint) {
   const old = host.querySelector('[data-say]');
   const draft = old && old.dataset.say === key ? old.value : '';
   const hadFocus = old && document.activeElement === old;
   const prevKey = host.dataset.key, prevNode = host.firstChild;
   // Messages that came in since the last paint of this thread rise in.
   const seen = t && prevKey === key ? Number(host.dataset.count || t.messages.length) : null;
-  let inner;
-  if (t) {
-    const resolveBtn = readOnly() ? '' : t.status === 'resolved'
-      ? '<button class="ib" data-status="open" data-t="' + t.id + '" aria-label="Reopen" title="Reopen">' + I.undo + '</button>'
-      : '<button class="ib" data-status="resolved" data-t="' + t.id + '" aria-label="Resolve" title="Resolve">' + I.check + '</button>';
-    inner = '<div class="acts">' + resolveBtn + '<button class="ib" data-closepop aria-label="Close" title="Close (Esc)">' + I.close + '</button></div>' +
-      (tagsHtml(t) ? '<div style="padding:4px 56px 0 4px">' + tagsHtml(t) + '</div>' : '') +
-      '<div class="thread">' + msgsHtml(t, 0, seen) + proposalHtml(t) + '</div>' + planRow(t) + (readOnly() || t.status === 'resolved' ? '' : sayHtml(t.id, 'Reply')) + decideHtml(t);
-  } else if (cv.pop.anchor && cv.pop.anchor.at) {
-    // On empty space: say which artboard "this" means, and that new artboards are fair game.
-    const near = cv.pop.anchor.near;
-    inner = (near ? '<span class="nchip" title="Near ' + esc(boardName(near)) + '">' + esc(boardName(near)) + '</span>' : '') + sayHtml('new', 'Ask for new artboards, or leave a note');
-  } else {
-    inner = sayHtml('new', 'Add a comment');
-  }
+  const inner = build(seen);
   // Animate only when a different thread opens, not on every live repaint of the same one.
   const fresh = prevKey !== key || !prevNode;
   // Another thread was open: glide from where that popover sat.
-  const glide = fresh && prevNode && prevKey && prevKey !== 'new' && key !== 'new';
+  const glide = fresh && prevNode && prevKey && prevKey !== 'new' && prevKey !== 'pick' && key !== 'new';
   host.dataset.key = key;
   if (t) host.dataset.count = String(t.messages.length);
   const prevTh = !fresh && host.querySelector('.thread');
   const scroll = prevTh ? prevTh.scrollTop : 0;
   const pinned = prevTh ? prevTh.scrollHeight - prevTh.scrollTop - prevTh.clientHeight < 4 : true;
   const from = glide ? { left: prevNode.style.left, top: prevNode.style.top } : null;
-  host.innerHTML = '<div class="cv-pop cv-ui' + (fresh && !glide ? ' enter' : '') + '" role="dialog" aria-label="Comment">' + inner + '</div>';
+  host.innerHTML = '<div class="cv-pop cv-ui' + (t ? ' tcp' : '') + (fresh && !glide ? ' enter' : '') + '" role="dialog" aria-label="Comment">' + inner + '</div>';
   const node = host.firstChild;
   if (glide) {
     node.style.left = from.left; node.style.top = from.top;
     void node.offsetWidth;
     node.classList.add('glide');
-    clearTimeout(paintPop.glideTimer);
-    paintPop.glideTimer = setTimeout(() => node.classList.remove('glide'), 360);
+    clearTimeout(mountPop.glideTimer);
+    mountPop.glideTimer = setTimeout(() => node.classList.remove('glide'), 360);
   }
-  placePop(node, target.at);
+  placePop(node, at);
   const th = host.querySelector('.thread');
   // A thread opens on its newest message, right above Reply. Live repaints keep the reader's place
   // and follow new messages when they were at the bottom.
@@ -5782,14 +6925,22 @@ function paintPop() {
     th.onscroll = edges;
     edges();
   }
-  wireMore(host, paintPop);
+  wireMore(host, repaint);
+  wireCompare(host);
   wireSay(host);
   host.querySelectorAll('[data-status]').forEach((b) => (b.onclick = () => setStatus(b.dataset.t, b.dataset.status)));
-  host.querySelectorAll('[data-closepop]').forEach((b) => (b.onclick = () => closePop()));
+  host.querySelectorAll('[data-closepop]').forEach((b) => (b.onclick = () => closeAnyPop()));
   host.querySelectorAll('[data-resumeplan]').forEach((b) => (b.onclick = () => planAct('/plans/' + encodeURIComponent(b.dataset.resumeplan) + '/resume')));
   host.querySelectorAll('[data-stopplan]').forEach((b) => (b.onclick = () => planAct('/plans/' + encodeURIComponent(b.dataset.stopplan) + '/stop')));
   const inp = host.querySelector('[data-say]');
   if (inp) { inp.value = draft; inp.oninput(); if (!t || hadFocus) inp.focus({ preventScroll: true }); }
+}
+/** Closes the open thread or new-comment box, wherever it is, and lets the list forget it. */
+function closeAnyPop() {
+  if (isCanvas()) { closePop(); if (state.openThread) { state.openThread = null; paintFeedback(); } return; }
+  state.openThread = null;
+  closePagePop();
+  paintFeedback();
 }
 function closePop() {
   cv.pop = null;
@@ -5821,7 +6972,7 @@ function fit() {
   cv.fitted[cv.page] = true;
   const r = el.getBoundingClientRect();
   // Frames an agent is drafting count too, so Fit shows where new artboards are coming.
-  const all = page.artboards.concat(...openPlans().map((pl) => pl.frames.filter((f) => f.status !== 'ready')));
+  const all = page.artboards.concat(...openPlans().map((pl) => pl.frames.filter((f) => f.status !== 'ready')), page.images || []);
   if (!all.length) { cv.z = 1; cv.tx = r.width / 2; cv.ty = r.height / 2; return applyTransform(); }
   const minX = Math.min(...all.map((b) => b.x)), minY = Math.min(...all.map((b) => b.y));
   const maxX = Math.max(...all.map((b) => b.x + b.width)), maxY = Math.max(...all.map((b) => b.y + b.height));
@@ -5848,17 +6999,22 @@ function canvasEscape() {
   if (cv.menu) { cv.menu = null; return paintMenus(); }
   if (cv.pop) return closePop();
   if (cv.ctlMenu) { cv.ctlMenu = null; return paintCanvas(); }
-  if (cv.tool === 'comment') return setTool('select');
+  if (cv.nedit) return commitNote();
+  if (cv.tool === 'comment' || cv.tool === 'note') return setTool('select');
+  if (cv.nsel) { cv.nsel = null; return paintNotes(); }
+  if (cv.isel) { cv.isel = null; return paintImages(); }
   if (cv.focus) return collapseBoard();
   if (cv.tool === 'play') return setTool('select');
   if (cv.live) { cv.live = null; return paintCanvas(); }
   cv.sel = null;
   return paintCanvas();
 }
-function setTool(t) {
+function setTool(t, keepLive) {
+  if (cv.nedit) commitNote();
+  if (t !== 'select') cv.nsel = null;
   cv.tool = t;
   // An expanded board stays in use; anywhere else a tool change ends Interact.
-  if (!cv.focus) cv.live = null;
+  if (!cv.focus && !keepLive) cv.live = null;
   const el = $('#cv');
   if (!el) return;
   el.className = 'cv tool-' + t + (cv.space ? ' space' : '');
@@ -5926,7 +7082,9 @@ function boardAt(target) {
 function onDown(e) {
   const el = $('#cv');
   if (e.target.closest('.cv-ui, .fb')) return;
-  el.focus({ preventScroll: true });
+  if (cv.tool !== 'play' && cv.tool !== 'comment' && noteDown(e)) return;
+  if (cv.tool !== 'play' && imageDown(e)) return;
+  if (!e.target.closest('.snote.sn-editing')) el.focus({ preventScroll: true });
   const pin = e.target.closest('button.pin');
   if (pin) { openThread(pin.dataset.thread); return; }
   if (e.target.closest('.pf.failed button, .acur .pill')) return;
@@ -5971,6 +7129,8 @@ function onDown(e) {
 
 function onMove(e) {
   const a = cv.act;
+  if (a && (a.kind === 'note' || a.kind === 'nres')) return noteMove(e, a);
+  if (a && (a.kind === 'img' || a.kind === 'ires' || a.kind === 'ibox')) return imageMove(e, a);
   // The canvas only sees moves outside the boards' frames, so no board is under the pointer.
   if (!a) { if (cv.tool === 'comment') { clearHovers(null); paintSlot(e); } return; }
   if (a.kind === 'pan') {
@@ -5986,6 +7146,7 @@ function onMove(e) {
   const node = $('#world').querySelector('[data-board="' + CSS.escape(a.board) + '"]');
   node.style.left = b.x + 'px';
   node.style.top = b.y + 'px';
+  positionNotes(b.id);
 }
 
 async function onUp() {
@@ -5993,6 +7154,8 @@ async function onUp() {
   cv.act = null;
   const el = $('#cv');
   if (el) el.classList.remove('panning', 'dragging');
+  if (a && (a.kind === 'note' || a.kind === 'nres')) return noteUp(a);
+  if (a && (a.kind === 'img' || a.kind === 'ires' || a.kind === 'ibox')) return imageUp(a);
   if (cv.stale) { cv.stale = false; if (!(a && a.kind === 'drag' && a.moved)) refresh([]); }
   if (a && a.kind === 'pan' && a.click && !a.moved) return commentAt(a.sx, a.sy);
   if (!a || a.kind !== 'drag' || !a.moved) return;
@@ -6005,6 +7168,12 @@ async function onUp() {
 
 function onDouble(e) {
   if (cv.tool !== 'select' || e.target.closest('.cv-ui, .fb, .pin, .ab-label')) return;
+  const sn = e.target.closest('.snote');
+  if (sn) { if (cv.nedit !== sn.dataset.note) editNote(sn.dataset.note); return; }
+  const ci = e.target.closest('.cimg');
+  if (ci) { const m = imageById(ci.dataset.img); if (m && !m._saving) openImage(m); return; }
+  // A double-click on empty canvas leaves a note there.
+  if (!e.target.closest('.ab') && !cv.focus) { const r = $('#cv').getBoundingClientRect(); return addNoteAt((e.clientX - r.left - cv.tx) / cv.z, (e.clientY - r.top - cv.ty) / cv.z); }
   const board = boardAt(e.target);
   if (!isInteractive(board)) return;
   cv.live = board.id;
@@ -6050,6 +7219,7 @@ async function refresh(ids) {
   if (sameVersion && (state.tab !== 'comments' || $('#fb'))) {
     paintFeedback();
     repaintBar();
+    paintPageThreads();
     return;
   }
   render();
@@ -6104,7 +7274,7 @@ function fitView(actual) {
 }
 // WebKit (the macOS app) treats Backspace outside a text field as "go back", which would
 // step through previously opened tabs.
-const editable = (t) => t && t.closest && !!t.closest('input, textarea, select, [contenteditable=""], [contenteditable="true"]');
+const editable = (t) => t && t.closest && !!t.closest('input, textarea, select, [contenteditable=""], [contenteditable="true"], [contenteditable="plaintext-only"]');
 // Embedded: the app's own layout keys (new tab, split, move between panes, close; its
 // keymap is desktop/web/term/keys.ts) go to the app instead, so they work from any pane.
 if (EMBED || LIST) {
@@ -6174,10 +7344,15 @@ document.addEventListener('keydown', (e) => {
   if (k === '=' || k === '+') return zoomCmd('in');
   if (k === '-') return zoomCmd('out');
   if (k === 'escape') return canvasEscape();
+  if ((e.metaKey || e.ctrlKey) && !e.shiftKey && k === 'z' && cv.nl && cv.nl.undo.length && !readOnly()) { e.preventDefault(); undoNotes(); return; }
   if (e.metaKey || e.ctrlKey || e.altKey) return;
   if (k === 'v') setTool('select');
   if (k === 'c') setTool('comment');
   if (k === 'p') setTool('play');
+  if (k === 'n' && !readOnly()) setTool('note');
+  if ((k === 'backspace' || k === 'delete') && cv.nsel && !readOnly()) { e.preventDefault(); return deleteNote(cv.nsel); }
+  if ((k === 'backspace' || k === 'delete') && cv.isel && !readOnly()) { e.preventDefault(); return deleteImage(cv.isel); }
+  if (k === 'enter' && cv.nsel && !readOnly()) { e.preventDefault(); return editNote(cv.nsel); }
 });
 document.addEventListener('keyup', (e) => { if (e.key === ' ' && $('#cv')) { cv.space = false; $('#cv').classList.remove('space'); } });
 document.addEventListener('pointerdown', (e) => {
@@ -6211,7 +7386,7 @@ function boardLinks() {
   if (!state.detail || !state.detail.canvas) return {};
   const out = {};
   for (const p of state.detail.canvas.pages) for (const b of p.artboards) {
-    out[b.file] = b.id;
+    if (b.file) out[b.file] = b.id;
     out['#board:' + b.id] = b.id;
   }
   return out;
@@ -6251,21 +7426,117 @@ function regionPlace(rg) {
 function hasRegions() {
   return !!state.detail && ['image', 'pdf'].includes(state.detail.manifest.type);
 }
+// ---- threads on a page (any exhibit but a Board) ---------------------------------
+// A thread opens beside its pin on the page, like on a Board. Pages draw element pins here, over
+// the frame, where the frame says each element is ("tracked"); pictures, PDFs and 3D models draw
+// their own pins and say where the open one is ("pinat"). pp.at is that spot in #body pixels.
+const pp = { thread: null, at: null, els: {}, miss: false, timer: 0 };
+const elSel = (t) => { const a = t.anchor || {}; return a.element && a.element.selector && !a.model && !a.region && !a.artboard ? a.element.selector : ''; };
+const ownPins = () => !!state.detail && (hasRegions() || state.detail.manifest.type === 'cad');
+/** Whether a thread has a pin on this page to open beside. */
+function placeable(t) {
+  const a = t.anchor || {};
+  if (ownPins()) return !!(a.region || a.model);
+  return !!elSel(t) && !isDeck();
+}
+function pageThreads() {
+  return ((state.detail && state.detail.comments) || []).filter((t) => (t.status !== 'resolved' || t.id === pp.thread) && elSel(t));
+}
+/** A point in the frame (fractions of it) in #body pixels. */
+function framePt(fx, fy) {
+  const body = $('#body'), f = $('#frame');
+  if (!body || !f) return null;
+  const b = body.getBoundingClientRect(), r = f.getBoundingClientRect();
+  return { x: r.left - b.left + fx * r.width, y: r.top - b.top + fy * r.height, inside: fx >= 0 && fx <= 1 && fy >= 0 && fy <= 1 };
+}
+function openPagePop(t) {
+  pp.thread = t.id; pp.at = null; pp.miss = false;
+  clearTimeout(pp.timer);
+  // A pin the page can't find (the element is gone) leaves the thread open in the list instead.
+  pp.timer = setTimeout(() => { if (pp.thread === t.id && !pp.at) { pp.miss = true; paintFeedback(); } }, 1600);
+  if (state.tab === 'comments') paintFeedback();
+  trackEls(elSel(t));
+  sendPins();
+}
+function closePagePop(quiet) {
+  const had = pp.thread;
+  pp.thread = null; pp.at = null; pp.miss = false;
+  clearTimeout(pp.timer);
+  const host = $('#ppop');
+  if (host && host.dataset.key && host.dataset.key !== 'pick') { host.innerHTML = ''; delete host.dataset.key; delete host.dataset.count; }
+  if (had && !quiet) { sendPins(); paintPagePins(); }
+}
+/** Asks the page where the commented elements are; it answers now and again whenever it scrolls. */
+function trackEls(reveal) {
+  const f = $('#frame');
+  if (!f || !f.contentWindow || !state.detail || isCanvas() || ownPins() || isDeck()) return;
+  const sels = [...new Set(pageThreads().map(elSel))];
+  f.contentWindow.postMessage(Object.assign({ arteffect: 1, type: 'track', selectors: sels }, reveal ? { reveal } : {}), '*');
+}
+function paintPageThreads() { trackEls(); paintPagePins(); paintPagePop(); }
+function pinFace(t) {
+  const au = t.messages[0].author, ag = au.kind === 'agent' ? agentOf(au.name) : null;
+  return ag ? '<img src="' + LOGO(ag.kind) + '" alt="" style="width:13px;height:13px;vertical-align:-2px;filter:brightness(0) invert(1)">' : esc(authorName(au).charAt(0).toUpperCase());
+}
+/** Element pins over the page, and the open thread's element outlined. */
+function paintPagePins() {
+  const body = $('#body'), f = $('#frame');
+  let layer = $('#ppins');
+  if (!body || !f || isCanvas() || ownPins() || isDeck() || state.edit) { if (layer) layer.remove(); return; }
+  if (!layer || layer.parentNode !== body) { if (layer) layer.remove(); layer = document.createElement('div'); layer.id = 'ppins'; layer.className = 'ppins'; body.appendChild(layer); }
+  const b = body.getBoundingClientRect(), r = f.getBoundingClientRect();
+  Object.assign(layer.style, { left: r.left - b.left + 'px', top: r.top - b.top + 'px', width: r.width + 'px', height: r.height + 'px', right: 'auto', bottom: 'auto' });
+  let h = '';
+  pp.at = null;
+  for (const t of pageThreads()) {
+    const e = pp.els[elSel(t)];
+    if (!e) continue;
+    const x = (e.x + Math.min(e.w / 2, 18 / r.width)) * r.width, y = (e.y + Math.min(e.h / 2, 18 / r.height)) * r.height;
+    const on = pp.thread === t.id;
+    if (on) {
+      h += '<div class="pmark" style="left:' + (e.x * r.width - 2) + 'px;top:' + (e.y * r.height - 2) + 'px;width:' + (e.w * r.width + 4) + 'px;height:' + (e.h * r.height + 4) + 'px"></div>';
+      pp.at = { x: r.left - b.left + x, y: r.top - b.top + y, inside: y >= 0 && y <= r.height && x >= 0 && x <= r.width };
+    }
+    h += '<button class="pin ' + t.status + (threadState(t) === 'ask' ? ' ask' : '') + (on ? ' on' : '') + '" data-ppin="' + t.id + '" style="left:' + x + 'px;top:' + y + 'px" title="' + esc(t.messages[0].body.slice(0, 120)) + '" aria-label="' + esc(ctypeLabel(t) + ' from ' + authorName(t.messages[0].author)) + '">' + pinFace(t) + '</button>';
+  }
+  layer.innerHTML = h;
+  layer.querySelectorAll('[data-ppin]').forEach((p) => (p.onclick = () => openThread(p.dataset.ppin)));
+  if (pp.thread) placePagePop();
+}
+/** The open thread beside its pin; hidden (not dropped, so a draft survives) while its pin is out of view. */
+function paintPagePop() {
+  const host = $('#ppop');
+  if (!host || isCanvas() || state.pick) return;
+  const t = pp.thread && (state.detail.comments || []).find((x) => x.id === pp.thread);
+  if (!t) { if (host.dataset.key && host.dataset.key !== 'pick') { host.innerHTML = ''; delete host.dataset.key; } return; }
+  if (!pp.at) { if (host.firstChild && host.dataset.key === t.id) host.firstChild.style.visibility = 'hidden'; return; }
+  if (pp.miss) { pp.miss = false; paintFeedback(); }
+  mountPop(host, t.id, t, (seen) => cardHtml(t, { onPage: true, reply: true, seen }), pp.at, paintPagePop);
+  host.firstChild.style.visibility = pp.at.inside === false ? 'hidden' : '';
+}
+function placePagePop() {
+  const host = $('#ppop'), node = host && host.firstChild;
+  if (!node || host.dataset.key !== pp.thread) return paintPagePop();
+  if (!pp.at) { node.style.visibility = 'hidden'; return; }
+  node.style.visibility = pp.at.inside === false ? 'hidden' : '';
+  placePop(node, pp.at);
+}
 /** Shows comments pinned to a 3D model, an image or a PDF page as pins in its frame. */
 function sendPins() {
+  trackEls();
   const f = $('#frame');
   if (f && f.contentWindow && state.detail && isDeck()) f.contentWindow.postMessage({ arteffect: 1, type: 'deck', counts: deckCounts() }, '*');
   if (!f || !f.contentWindow || !state.detail) return;
   if (hasRegions()) {
     const pins = (state.detail.comments || [])
       .filter((t) => t.anchor && t.anchor.region && (state.fbShow === 'all' || t.status !== 'resolved' || state.openThread === t.id))
-      .map((t) => ({ id: t.id, region: t.anchor.region, label: (authorName(t.messages[0].author) || '?').charAt(0).toUpperCase(), title: regionPlace(t.anchor.region) + ': ' + t.messages[0].body.slice(0, 80), on: state.openThread === t.id, done: t.status !== 'open' }));
+      .map((t) => ({ id: t.id, region: t.anchor.region, label: (authorName(t.messages[0].author) || '?').charAt(0).toUpperCase(), title: regionPlace(t.anchor.region) + ': ' + t.messages[0].body.slice(0, 80), on: state.openThread === t.id || pp.thread === t.id, done: t.status !== 'open' }));
     return f.contentWindow.postMessage({ arteffect: 1, type: 'pins', pins }, '*');
   }
   if (state.detail.manifest.type !== 'cad') return;
   const pins = (state.detail.comments || [])
     .filter((t) => t.anchor && t.anchor.model && (state.fbShow === 'all' || t.status !== 'resolved'))
-    .map((t) => ({ id: t.id, point: t.anchor.model.point, label: (authorName(t.messages[0].author) || '?').charAt(0).toUpperCase(), title: modelPlace(t.anchor.model) + ': ' + t.messages[0].body.slice(0, 80), on: state.openThread === t.id, done: t.status !== 'open' }));
+    .map((t) => ({ id: t.id, point: t.anchor.model.point, label: (authorName(t.messages[0].author) || '?').charAt(0).toUpperCase(), title: modelPlace(t.anchor.model) + ': ' + t.messages[0].body.slice(0, 80), on: state.openThread === t.id || pp.thread === t.id, done: t.status !== 'open' }));
   f.contentWindow.postMessage({ arteffect: 1, type: 'pins', pins }, '*');
 }
 /** Draws comment mode's hover outline over a board, a little outside the element. */
@@ -6303,7 +7574,8 @@ function syncInspect() {
 window.addEventListener('message', (e) => {
   // Exhibit frames are sandboxed without allow-same-origin, so their origin is opaque
   // ("null"). Trust a message only when it comes from one of our own frame windows.
-  if (!e.data || e.data.arteffect !== 1 || (e.origin !== 'null' && e.origin !== state.contentOrigin)) return;
+  // Live boards (see live.ts) have the proxy's real origin.
+  if (!e.data || e.data.arteffect !== 1 || (e.origin !== 'null' && e.origin !== state.contentOrigin && !liveOrigins().includes(e.origin))) return;
   const frame = frames().find((f) => f.contentWindow === e.source);
   if (!frame) return;
   const m = e.data;
@@ -6327,6 +7599,13 @@ window.addEventListener('message', (e) => {
   if (m.type === 'deck-mode' && frame.id === 'frame' && isDeck() && (m.mode === 'slide' || m.mode === 'grid') && state.view.deck !== m.mode) {
     state.view.deck = m.mode;
     return repaintBar();
+  }
+  if (m.type === 'app-error' && frame.id !== 'frame') {
+    const ab = frame.closest('.ab');
+    if (!ab || ab.dataset.lv !== 'true') return;
+    const t = String(m.text || '').slice(0, 1500);
+    if ((lvb.err[ab.dataset.board] || '') !== t) { lvb.err[ab.dataset.board] = t; paintCanvas(); }
+    return;
   }
   if (m.type === 'interactive') {
     const ab = frame.id !== 'frame' && frame.closest('.ab');
@@ -6362,11 +7641,20 @@ window.addEventListener('message', (e) => {
     if (cv.pop && cv.pop.thread) paintPop();
     return;
   }
-  if (m.type === 'thread' && frame.id === 'frame') {
-    const id = String(m.id || '');
-    state.openThread = id;
-    if (state.tab !== 'comments') return go('comments');
-    return paintFeedback();
+  // A pin on a picture, PDF or 3D model: its thread opens beside it (pressing it again closes it).
+  if (m.type === 'thread' && frame.id === 'frame') return openThread(String(m.id || ''));
+  if (m.type === 'pinat' && frame.id === 'frame') {
+    const at = m.at && isFinite(m.at.x) && isFinite(m.at.y) ? framePt(Number(m.at.x), Number(m.at.y)) : null;
+    pp.at = pp.thread ? at : null;
+    return placePagePop();
+  }
+  if (m.type === 'tracked' && frame.id === 'frame' && m.at && typeof m.at === 'object') {
+    pp.els = {};
+    for (const [sel, e] of Object.entries(m.at)) {
+      const n = (k) => Number(e && e[k]);
+      if (['x', 'y', 'w', 'h'].every((k) => isFinite(n(k)))) pp.els[sel] = { x: n('x'), y: n('y'), w: n('w'), h: n('h') };
+    }
+    return paintPagePins();
   }
   if (m.type === 'control-state' && frame.id !== 'frame' && typeof m.id === 'string') {
     const ab = frame.closest('.ab');
@@ -6417,7 +7705,8 @@ window.addEventListener('message', (e) => {
   const node = frame.closest('.ab');
   const board = node && currentPage().artboards.find((b) => b.id === node.dataset.board);
   if (!board) return;
-  if (element) element.file = board.file;
+  if (element && board.path && liveApp()) element.url = liveApp().url.replace(/[/]+$/, '') + board.path;
+  else if (element) element.file = board.file;
   cv.pop = { anchor: { page: cv.page, artboard: board.id, x: fx, y: fy, element } };
   paintPins();
   paintPop();
@@ -6609,7 +7898,7 @@ async function openPlus(anchor = $('[data-wnew]'), at = null) {
       (plusAgents === null ? '<div class="anote">Looking…</div>' : ags.length ? ags.map((a, i) => '<button role="menuitem" data-pagent="' + esc(a.agent) + '"><span class="pi"><span class="av av-agent av-sm">' + agentMark(a.agent) + '</span></span><span>' + esc(a.name) + '</span>' + (i < 9 ? plusKey('agent' + (i + 1)) : '') + '</button>').join('') : '<div class="anote">No agent is installed that can be started here.</div>') + remote();
   };
   paint();
-  if (at) {
+  if (at || (BAR() && anchor === $('#wbPlus'))) {
     // Under the project's +, its right edge on the button's; above it when there's no room below.
     m.classList.add('at');
     document.body.appendChild(m);
@@ -6652,8 +7941,318 @@ async function openPlus(anchor = $('[data-wnew]'), at = null) {
   try { plusAgents = (await api('/api/workbench/agents')).agents || []; } catch { plusAgents = plusAgents || []; }
   if (plusMenu === m) { const f = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.pnew : null; paint(); const again = f && m.querySelector('[data-pnew="' + f + '"]'); if (again) again.focus({ preventScroll: true }); }
 }
-if (LIST) document.addEventListener('mousedown', (e) => { if (plusMenu && !e.target.closest('.pmenu, [data-wnew], [data-gnew]')) closePlus(); }, true);
+if (LIST) document.addEventListener('mousedown', (e) => { if (plusMenu && !e.target.closest('.pmenu, [data-wnew], [data-gnew], #wbPlus')) closePlus(); }, true);
 if (LIST) document.addEventListener('scroll', (e) => { if (plusMenu && plusMenu.classList.contains('at') && !plusMenu.contains(e.target)) closePlus(); }, true);
+// ---- The workbench's tabs on top -----------------------------------------------------
+// Settings > Exhibit list > Tabs on top, in the workbench: this frame becomes a 44px bar over
+// the panes (the app moves it, on 'layout'). The bar holds what the sidebar would, for the
+// project in view: split views (one tab, their panes inside it), shells, and the exhibits
+// opened here (prefs.barOpen; the switcher and the + still reach every exhibit). Clicking,
+// dragging one onto another (a split view) and popping one out ask the app, as the sidebar does.
+const BAR = () => LIST && prefs.tabs === 'horizontal';
+const bar = { said: null, pop: false, more: null, drag: null, sure: null };
+if (!Array.isArray(prefs.barOpen)) prefs.barOpen = [];
+if (!Array.isArray(prefs.barOrder)) prefs.barOrder = [];
+function applyBar() {
+  if (!LIST) return;
+  document.body.classList.toggle('tbar', BAR());
+  document.body.classList.toggle('wmac', /Mac/.test(navigator.userAgent));
+  if (bar.said !== BAR()) { bar.said = BAR(); toHost({ type: 'layout', tabs: BAR() }); }
+  if (BAR()) paintBar();
+  else closeBarMore();
+}
+/** A shell's or exhibit's project key, as the sidebar groups them. */
+function barKeyOfTerm(t) { return t && t.host ? machineKey(t.host, t.repo) : (t && t.repo) || ''; }
+function barKeyOfEx(a) { if (a && a.host) return remoteKey(a); const r = a && repoOf(a); return r && state.repos.some((x) => x.path === r) ? r : ''; }
+function barInScope(key) { const f = state.repoFilter; return !f || key === (f === LOOSE ? '' : f); }
+/** The bar's tabs, in order: { key, html } with key 's<id>', 't<pane>' or 'e<id>'. */
+function barEntries() {
+  const inSplit = new Set(state.splits.flatMap((v) => v.members.map(memberKey)).filter(Boolean));
+  const out = [];
+  for (const v of state.splits) {
+    const m = v.members[0];
+    if (!m || !barInScope(m.term != null ? barKeyOfTerm(termBy(m.term)) : barKeyOfEx(exBy(m.exhibit)))) continue;
+    out.push({ key: splitRowKey(v), v });
+  }
+  for (const t of state.terms) if (!inSplit.has('t' + t.pane) && barInScope(barKeyOfTerm(t))) out.push({ key: 't' + t.pane, t });
+  for (const id of prefs.barOpen) { const a = exBy(id); if (a && !inSplit.has('e' + id) && barInScope(barKeyOfEx(a))) out.push({ key: 'e' + id, a }); }
+  const at = (k) => { const i = prefs.barOrder.indexOf(k); return i < 0 ? 1e6 : i; };
+  return out.map((x, i) => Object.assign(x, { i })).sort((x, y) => at(x.key) - at(y.key) || x.i - y.i);
+}
+const BAR_X = '<svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" aria-hidden="true"><path d="M2 2l6 6M8 2 2 8"/></svg>';
+function barTab(x) {
+  if (x.v) {
+    const v = x.v;
+    const needs = v.members.some((m) => m.term != null && termBy(m.term) && termStatus(termBy(m.term)) && termStatus(termBy(m.term)).cls === 'needs');
+    const chip = (m, i) => {
+      const k = memberKey(m);
+      const t = m.term != null ? termBy(m.term) : null;
+      const a = m.exhibit ? exBy(m.exhibit) : null;
+      const name = m.term != null ? (t ? t.title || 'shell' : 'shell') : a ? a.name : m.exhibit || 'Choose an exhibit';
+      const icon = m.term != null ? termIcon(t) : '<span class="ti">' + (a ? TYPE_ICON[a.type] || '' : '') + '</span>';
+      const st = t ? termStatus(t) : null;
+      return '<a href="#" class="wchip" data-split="' + Number(v.id) + '" data-at="' + i + '"' + (k ? ' data-key="' + esc(k) + '"' : '') + ' draggable="false" aria-current="' + !!(v.current && m.active) + '" title="' + esc(t && t.agent ? termTip(t) : name) + '">' + icon +
+        '<span class="name">' + esc(name) + (st ? '<span class="sr">, ' + esc(st.text) + '</span>' : '') + '</span>' +
+        (k ? '<button class="wx" data-unsplit="' + esc(k) + '" aria-label="Show ' + esc(name) + ' on its own" title="Show on its own">' + BAR_X + '</button>' : '') + '</a>';
+    };
+    return '<div class="wtab sv' + (v.current ? ' cur' : '') + (needs ? ' needs' : '') + '" role="tab" aria-selected="' + !!v.current + '" data-bkey="' + esc(x.key) + '">' + v.members.map(chip).join('') + '</div>';
+  }
+  if (x.t) {
+    const t = x.t;
+    const s = termStatus(t);
+    const sure = bar.sure === x.key;
+    return '<a href="#" class="wtab' + (s && s.cls === 'needs' ? ' needs' : '') + '" role="tab" data-bkey="' + x.key + '" data-term="' + Number(t.pane) + '" data-key="' + x.key + '" draggable="false" aria-current="' + (state.alone === x.key) + '" title="' + esc(termTip(t)) + '">' + termIcon(t) +
+      '<span class="name">' + esc(t.title || 'shell') + (s ? '<span class="sr">, ' + esc(s.text) + '</span>' : '') + '</span>' +
+      '<button class="wx' + (sure ? ' sure' : '') + '" data-wend="' + Number(t.pane) + '" aria-label="End ' + esc(t.title || 'shell') + '" title="' + (sure ? 'Click again to end it' : 'End shell') + '">' + (sure ? 'End' : BAR_X) + '</button></a>';
+  }
+  const a = x.a;
+  return '<a href="#" class="wtab" role="tab" data-bkey="' + x.key + '" data-id="' + esc(a.id) + '" data-key="' + x.key + '" draggable="false" aria-current="' + (state.alone === x.key) + '" title="' + esc(a.name) + '"><span class="ti">' + (TYPE_ICON[a.type] || '') + '</span>' +
+    '<span class="name">' + esc(a.name) + '</span><button class="wx" data-wclose="' + esc(a.id) + '" aria-label="Close ' + esc(a.name) + '" title="Close">' + BAR_X + '</button></a>';
+}
+function paintBar() {
+  if (!BAR() || (bar.drag && bar.drag.on)) return;
+  // An exhibit on screen on its own is a tab until its × closes it.
+  if (state.alone && state.alone[0] === 'e' && !prefs.barOpen.includes(state.alone.slice(1))) { prefs.barOpen.push(state.alone.slice(1)); savePrefs(); }
+  const f = state.repoFilter;
+  const repo = f && f !== LOOSE ? state.repos.find((r) => r.path === f) : null;
+  const mk = f && parseMachineKey(f);
+  const name = repo ? repo.name : mk ? machineLabel(mk) : f === LOOSE ? 'Loose' : f ? f.split('/').filter(Boolean).pop() : 'All projects';
+  $('#wbProjIcon').innerHTML = f ? esc((name || '?').trim().charAt(0) || '?') : I.stack;
+  $('#wbProjName').textContent = name;
+  $('#wbProj').title = 'Switch project (' + MOD + 'K)';
+  // A shell outside the project in view that needs you: a dot on the project button.
+  const elsewhere = state.terms.some((t) => !barInScope(barKeyOfTerm(t)) && t.status && t.status.state === 'waiting');
+  $('#wbProjDot').hidden = !elsewhere;
+  if (elsewhere) $('#wbProj').title += ' · a shell in another project needs you';
+  const xs = barEntries();
+  bar.entries = xs;
+  const tabs = $('#wbTabs');
+  tabs.innerHTML = xs.map(barTab).join('');
+  barOverflow();
+}
+/** Tabs past the bar's end go under "N more". */
+function barOverflow() {
+  const tabs = $('#wbTabs');
+  const more = $('#wbMore');
+  more.hidden = true;
+  tabs.classList.remove('clip');
+  more.classList.remove('cur');
+  // Measure every tab afresh: the bar may have grown since some went under "more".
+  for (const el of tabs.children) el.style.display = '';
+  const lim = () => tabs.getBoundingClientRect().right + 1;
+  const hidden = () => [...tabs.children].filter((el) => el.getBoundingClientRect().right > lim());
+  if (!hidden().length) { bar.hidden = []; return; }
+  more.hidden = false;
+  // Tabs that don't fit whole leave the bar (no half tab peeking under "more").
+  const hs = hidden();
+  for (const el of hs) el.style.display = 'none';
+  bar.hidden = hs.map((el) => el.dataset.bkey);
+  const needs = hs.some((el) => el.classList.contains('needs'));
+  const onUnder = hs.some((el) => el.getAttribute('aria-current') === 'true' || el.classList.contains('cur'));
+  more.classList.toggle('cur', onUnder);
+  more.innerHTML = (needs ? '<span class="pd" aria-hidden="true"></span>' : '') + hs.length + ' more' + I.hchev;
+  more.title = hs.length + ' more' + (needs ? ', one needs you' : '') + (onUnder ? ', including the one on screen' : '');
+}
+function setBarPop(on) {
+  if (bar.pop === on) return;
+  bar.pop = on;
+  toHost({ type: 'barpop', open: on });
+}
+/** Whether something of this page reaches below the bar: a menu or a dialog. */
+function barPopNow() { return BAR() && !!(plusMenu || bar.more || rowMenu || ($('#modal') && $('#modal').children.length)); }
+if (LIST) new MutationObserver(() => setBarPop(barPopNow())).observe(document.body, { childList: true, subtree: true });
+function closeBarMore() {
+  if (!bar.more) return;
+  bar.more.remove();
+  bar.more = null;
+  $('#wbMore').setAttribute('aria-expanded', 'false');
+}
+function openBarMore() {
+  closeBarMore();
+  const m = document.createElement('div');
+  m.className = 'menu wb-menu';
+  m.setAttribute('role', 'menu');
+  const by = new Map((bar.entries || []).map((x) => [x.key, x]));
+  m.innerHTML = (bar.hidden || []).map((k) => {
+    const x = by.get(k);
+    if (!x) return '';
+    const name = x.v ? x.v.members.map((mm) => (mm.term != null ? (termBy(mm.term) || {}).title || 'shell' : (exBy(mm.exhibit) || {}).name || 'exhibit')).join(' + ') : x.t ? x.t.title || 'shell' : x.a.name;
+    const icon = x.v ? (x.v.members[0].term != null ? termIcon(termBy(x.v.members[0].term)) : '<span class="ti">' + (TYPE_ICON[(exBy(x.v.members[0].exhibit) || {}).type] || '') + '</span>') : x.t ? termIcon(x.t) : '<span class="ti">' + (TYPE_ICON[x.a.type] || '') + '</span>';
+    return '<button role="menuitem" data-bgo="' + esc(k) + '">' + icon + '<span class="name">' + esc(name) + '</span></button>';
+  }).join('');
+  document.body.appendChild(m);
+  const r = $('#wbMore').getBoundingClientRect();
+  m.style.left = Math.max(6, Math.min(r.left, innerWidth - m.offsetWidth - 6)) + 'px';
+  m.style.top = r.bottom + 4 + 'px';
+  bar.more = m;
+  $('#wbMore').setAttribute('aria-expanded', 'true');
+  m.onclick = (e) => {
+    const b = e.target.closest('[data-bgo]');
+    if (!b) return;
+    closeBarMore();
+    // Picked from under "more": it moves to the front, where it can be seen.
+    barMove(b.dataset.bgo, 0);
+    barShow(b.dataset.bgo);
+  };
+  const first = m.querySelector('button');
+  if (first) first.focus({ preventScroll: true });
+}
+/** Put tab key at position "to" among the tabs (prefs.barOrder keeps every key it has seen). */
+function barMove(key, to) {
+  const keys = (bar.entries || []).map((x) => x.key).filter((k) => k !== key);
+  keys.splice(Math.max(0, Math.min(to, keys.length)), 0, key);
+  prefs.barOrder = keys.concat(prefs.barOrder.filter((k) => !keys.includes(k))).slice(0, 400);
+  savePrefs();
+  paintBar();
+}
+/** ⌘1–⌘8 show the bar's first eight tabs and ⌘9 its last; ⌃Tab / ⌃⇧Tab the next or the
+ * previous one. In the bar's order, tabs under "more" included. */
+function barKey(m) {
+  const xs = bar.entries || [];
+  if (!xs.length) return;
+  if (Number.isInteger(m.index)) {
+    const x = m.index === 8 ? xs[xs.length - 1] : xs[m.index];
+    if (x) barShow(x.key);
+    return;
+  }
+  if (!Number.isInteger(m.delta)) return;
+  const on = xs.findIndex((x) => (x.v ? x.v.current : state.alone === x.key));
+  const i = on < 0 ? (m.delta > 0 ? 0 : xs.length - 1) : (on + m.delta + xs.length) % xs.length;
+  barShow(xs[i].key);
+}
+/** Ask the app to show a tab: a shell, an exhibit or a split view. */
+function barShow(key) {
+  const x = (bar.entries || []).find((e) => e.key === key);
+  if (!x) return;
+  if (x.v) toHost({ type: 'view', split: Number(x.v.id) });
+  else if (x.t) toHost({ type: 'terminal', pane: Number(x.t.pane) });
+  else toHost({ type: 'open', id: x.a.id });
+}
+if (LIST) {
+  $('#wbProj').onclick = () => toHost({ type: 'switcher' });
+  $('#wbSide').onclick = () => { prefs.tabs = 'vertical'; savePrefs(); applyBar(); };
+  $('#wbPlus').onclick = () => (plusMenu ? closePlus() : openPlus($('#wbPlus')));
+  $('#wbMore').onclick = () => (bar.more ? closeBarMore() : openBarMore());
+  // Settings (another frame of this origin) changes the layout through localStorage.
+  window.addEventListener('storage', (e) => {
+    if (e.key !== 'arteffect.prefs') return;
+    let t = null;
+    try { t = JSON.parse(e.newValue || '{}').tabs; } catch {}
+    if ((t === 'horizontal' || t === 'vertical') && t !== prefs.tabs) { prefs.tabs = t; applyBar(); renderList(); }
+  });
+  document.addEventListener('mousedown', (e) => { if (bar.more && !e.target.closest('.wb-menu, #wbMore')) closeBarMore(); }, true);
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && bar.more) { e.stopPropagation(); closeBarMore(); $('#wbMore').focus(); } }, true);
+  // The frame grows to the window's height while a menu is open (barpop): only a change of
+  // width moves the tabs, and only that closes "more".
+  let barW = innerWidth;
+  addEventListener('resize', () => { if (!BAR() || innerWidth === barW) return; barW = innerWidth; closeBarMore(); barOverflow(); });
+  const tabs = $('#wbTabs');
+  tabs.addEventListener('click', (e) => {
+    const t = e.target;
+    const un = t.closest('[data-unsplit]');
+    if (un) { e.preventDefault(); e.stopPropagation(); toHost({ type: 'unsplit', key: un.dataset.unsplit }); return; }
+    const end = t.closest('[data-wend]');
+    if (end) {
+      e.preventDefault(); e.stopPropagation();
+      const pane = Number(end.dataset.wend);
+      const tt = termBy(pane);
+      // A shell with an agent in it asks once more: its × reads End for a moment.
+      if (tt && tt.agent && bar.sure !== 't' + pane) { bar.sure = 't' + pane; paintBar(); setTimeout(() => { if (bar.sure === 't' + pane) { bar.sure = null; paintBar(); } }, 3000); return; }
+      bar.sure = null;
+      toHost({ type: 'endshell', pane });
+      return;
+    }
+    const cl = t.closest('[data-wclose]');
+    if (cl) {
+      e.preventDefault(); e.stopPropagation();
+      const id = cl.dataset.wclose;
+      const xs = bar.entries || [];
+      const i = xs.findIndex((x) => x.key === 'e' + id);
+      prefs.barOpen = prefs.barOpen.filter((x) => x !== id);
+      savePrefs();
+      // Closing the tab on screen shows its neighbour, as a browser does.
+      if (state.alone === 'e' + id) { const next = xs[i + 1] || xs[i - 1]; if (next) barShow(next.key); }
+      paintBar();
+      return;
+    }
+    const a = t.closest('a.wchip, a.wtab');
+    if (!a) return;
+    e.preventDefault();
+    if (a.dataset.split) toHost({ type: 'view', split: Number(a.dataset.split), at: Number(a.dataset.at) });
+    else if (a.dataset.term) toHost({ type: 'terminal', pane: Number(a.dataset.term) });
+    else if (a.dataset.id) toHost({ type: 'open', id: a.dataset.id });
+  });
+  // Drag a tab onto another's middle to show them side by side; between two tabs to move it.
+  // A split view's pane dragged off its tab shows on its own.
+  tabs.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0 || e.target.closest('.wx')) return;
+    const chip = e.target.closest('.wchip');
+    const tab = e.target.closest('.wtab');
+    if (!tab) return;
+    bar.drag = { tab, chip, key: chip ? chip.dataset.key : tab.dataset.bkey, x0: e.clientX, y0: e.clientY, on: false };
+  });
+  document.addEventListener('pointermove', (e) => {
+    const d = bar.drag;
+    if (!d) return;
+    if (!d.on) {
+      if (Math.hypot(e.clientX - d.x0, e.clientY - d.y0) < 5) return;
+      if (!d.key) { bar.drag = null; return; }
+      d.on = true;
+      const src = d.chip || d.tab;
+      const r = src.getBoundingClientRect();
+      d.dx = e.clientX - r.left; d.dy = e.clientY - r.top;
+      d.ghost = document.createElement('div');
+      d.ghost.className = 'wtab wghost';
+      d.ghost.innerHTML = src.innerHTML;
+      d.ghost.style.width = r.width + 'px';
+      document.body.appendChild(d.ghost);
+      src.classList.add('lifting');
+      d.line = document.createElement('div');
+      d.line.className = 'wb-line';
+      tabs.appendChild(d.line);
+    }
+    d.ghost.style.transform = 'translate(' + (e.clientX - d.dx) + 'px,' + (e.clientY - d.dy) + 'px)';
+    const tr = tabs.getBoundingClientRect();
+    const list = [...tabs.querySelectorAll(':scope > .wtab')];
+    let over = null, slot = null;
+    if (e.clientY < 44 + 16) {
+      for (let i = 0; i < list.length; i++) {
+        const el = list[i], r = el.getBoundingClientRect();
+        if (e.clientX < r.left - 2 || e.clientX > r.right + 2) continue;
+        const edge = Math.min(22, r.width * 0.25);
+        if (e.clientX > r.left + edge && e.clientX < r.right - edge) { if (el !== d.tab && !el.classList.contains('sv') && !(d.tab.classList.contains('sv') && !d.chip)) over = el; }
+        else slot = e.clientX < r.left + r.width / 2 ? i : i + 1;
+        break;
+      }
+      if (!over && slot === null && list.length && e.clientX > list[list.length - 1].getBoundingClientRect().right) slot = list.length;
+      const own = list.indexOf(d.tab);
+      if (!d.chip && slot !== null && (slot === own || slot === own + 1)) slot = null;
+    }
+    if (d.over !== over) { if (d.over) d.over.classList.remove('jointo'); d.over = over; if (over) over.classList.add('jointo'); }
+    d.slot = slot;
+    if (slot !== null) d.line.style.left = (list[slot] ? list[slot].getBoundingClientRect().left - 2.5 : list[list.length - 1].getBoundingClientRect().right + 0.5) - tr.left + 'px';
+    d.line.classList.toggle('on', slot !== null);
+  });
+  const barDrop = () => {
+    const d = bar.drag;
+    bar.drag = null;
+    if (!d || !d.on) return;
+    d.ghost.remove();
+    d.line.remove();
+    (d.chip || d.tab).classList.remove('lifting');
+    if (d.over) {
+      const b = d.over.dataset.key;
+      if (b) toHost({ type: 'split', a: d.key, b });
+    } else if (d.slot !== null) {
+      if (d.chip) { toHost({ type: 'unsplit', key: d.key }); barMove(d.key, d.slot); }
+      else { const own = (bar.entries || []).findIndex((x) => x.key === d.key); barMove(d.key, d.slot > own ? d.slot - 1 : d.slot); }
+      return;
+    } else if (d.chip) toHost({ type: 'unsplit', key: d.key });
+    paintBar();
+  };
+  document.addEventListener('pointerup', barDrop);
+  document.addEventListener('pointercancel', barDrop);
+}
 // The workbench's project switcher (?embed=switcher): every project (a repo with shells or
 // exhibits, and Loose) on the left, the shells and exhibits of the one picked on the right,
 // one search over both. Enter on a project scopes the sidebar to it; on an item, shows it.
@@ -6834,7 +8433,8 @@ ${ONBOARDING_JS}
   applyLayout();
   // Settings and the switcher are frames over the app's window: it gives the frame this page's
   // colour scheme, or WebKit paints the frame opaque and hides the window behind it.
-  if (SETTINGS || SWITCHER) toHost({ type: 'scheme', dark: getComputedStyle(document.documentElement).colorScheme.includes('dark') });
+  tellScheme();
+  applyBar();
   if (SWITCHER) {
     await loadList();
     openSwitcher();

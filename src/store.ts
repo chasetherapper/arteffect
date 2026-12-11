@@ -73,6 +73,8 @@ export interface ElementAnchor {
   html?: string;
   /** The exhibit file it is in. */
   file?: string;
+  /** On a live board: the page of the running app it is on. */
+  url?: string;
 }
 
 export type Vec3 = [number, number, number];
@@ -185,6 +187,8 @@ export interface CommentThread {
     model?: ModelAnchor;
     /** A pin or box on an image or a PDF page. */
     region?: RegionAnchor;
+    /** A picture on a Board page (its id in canvas.json); region says where on it. */
+    image?: string;
     refresh?: RefreshAnchor;
     /** A point on a canvas page's empty space, in canvas units (no artboard). */
     at?: { x: number; y: number };
@@ -194,6 +198,8 @@ export interface CommentThread {
   messages: CommentMessage[];
   /** Version that addressed it, when an agent marks it addressed. */
   addressedIn?: string;
+  /** Who resolved it and when, while it stays resolved. */
+  resolved?: { by: CommentMessage['author']; at: string };
   createdAt: string;
   updatedAt: string;
 }
@@ -506,6 +512,11 @@ export class Store {
     if (this.layout !== 'repo') return folder;
     for (const [id, f] of this.folders()) if (f === folder) return id;
     return undefined;
+  }
+
+  /** The exhibit's folder on disk, when it has one, so agents can open its files. */
+  folderOf(id: string): string | undefined {
+    return this.has(id) ? this.dir(id) : undefined;
   }
 
   private dir(id: string): string {

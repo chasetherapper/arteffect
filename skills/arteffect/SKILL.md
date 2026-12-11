@@ -175,6 +175,37 @@ the Interact button. Don't set `"interactive"` by default: set `true` only when 
 handled from script with nothing button-like on screen (a canvas game), or `false` when a
 board's links are incidental.
 
+## Sticky notes on Boards
+
+People and agents leave sticky notes on a Board's canvas. They are in `canvas.json` on the
+page (`"notes": [{id, text, color, on, x, y, width, by, at}]`); `on` sticks a note to an
+artboard, and then `x`/`y` are from that board's top left. Read the notes before you change a
+board: they are context about it. Notes are not requests, and nobody is woken by one; answer
+comments, not notes. To leave one, or change or remove your own:
+
+```sh
+arteffect board notes <id>
+arteffect board note <id> "I kept the promo field collapsed." --board checkout --color sky
+arteffect board note <id> --edit <note> "New text"
+arteffect board note <id> <note> --remove
+```
+
+## Pictures on Boards
+
+People drop and paste screenshots and reference images onto a Board to collect inspiration.
+Each is a file in the exhibit (`images/...`) listed in `canvas.json` on the page
+(`"images": [{id, file, name, x, y, width, height, size, source, by, at}]`). Open the files to
+look at them before you design from a board that has them. A comment on a picture names it and
+gives the area pointed at, with a snapshot PNG of that area: open the snapshot (and the whole
+picture if you need more). You can put pictures on a board too, such as screenshots you took:
+
+```sh
+arteffect board images <id>
+arteffect board image <id> ./screenshot.png --at -700,0 --width 480 --name "Current pricing page"
+arteffect board image <id> --edit <image> --at 0,700
+arteffect board image <id> <image> --remove
+```
+
 ## Limits
 
 | What | Limit |
@@ -206,3 +237,5 @@ board's links are incidental.
 | Reply | `arteffect feedback reply <id> <thread> "..." --status addressed --agent <you>` |
 | Comment | `arteffect comment add <id> "..." --type question\|fix\|proposal` |
 | New artboards | `arteffect board plan <id> --thread <t> --near <b> --count n`, then `board ready` per frame |
+| Sticky notes | `arteffect board notes <id>`, `arteffect board note <id> "..." [--board b]` |
+| Pictures | `arteffect board images <id>`, `arteffect board image <id> <file.png> [--at x,y]` |

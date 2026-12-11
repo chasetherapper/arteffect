@@ -86,9 +86,10 @@ export async function exportCanvas(snap: ExhibitSnapshot, opts: ExportOptions = 
   const scale = Math.max(0.25, Math.min(opts.scale ?? 2, MAX_SIDE / width, MAX_SIDE / height));
   const items = boards.map((b) => {
     const left = b.x - minX + pad, top = b.y - minY + pad + label;
-    const src = b.file.split('/').map(encodeURIComponent).join('/');
+ // A live board is drawn from the running app itself.
+    const src = b.path ? esc(canvas.app!.url.replace(/\/$/, '') + b.path) : '/' + b.file!.split('/').map(encodeURIComponent).join('/');
     return (single ? '' : `<div class="l" style="left:${left}px;top:${top - 24}px;max-width:${b.width}px">${esc(b.name)}</div>`) +
-      `<iframe sandbox="allow-scripts" src="/${src}" style="left:${left}px;top:${top}px;width:${b.width}px;height:${b.height}px"></iframe>`;
+      `<iframe sandbox="allow-scripts${b.path ? ' allow-same-origin' : ''}" src="${src}" style="left:${left}px;top:${top}px;width:${b.width}px;height:${b.height}px"></iframe>`;
   }).join('');
   const html = `<!doctype html><meta charset="utf-8"><style>
 html,body{margin:0;width:${width}px;height:${height}px;overflow:hidden;background:${single ? '#fff' : '#f3f2ef'}}
@@ -197,6 +198,98 @@ export async function screenshot(url: string, opts: ScreenshotOptions): Promise<
     if (!png || png.length < 8) throw new Error('The browser did not write an image');
     return png;
   } finally {
+    await rm(dir, { recursive: true, force: true }).catch(() => {});
+  }
+}
+
+export interface LiveShotOptions {
+  width: number;
+  height: number;
+  scale?: number;
+  browser?: string;
+  /** Real milliseconds to wait after the page loads before drawing (default 2500). */
+  wait?: number;
+  /** Real milliseconds after which the whole attempt gives up (default 20000). */
+  deadline?: number;
+}
+
+/**
+ * Draws a running app's page. Unlike screenshot(), this uses real time, not a virtual-time
+ * budget: an app that keeps a connection open (server-sent events, a long poll) never lets
+ * virtual time settle, so the browser would wait forever. It drives the browser over the
+ * DevTools pipe: load, wait, draw, with a hard deadline.
+ */
+export async function screenshotLive(url: string, opts: LiveShotOptions): Promise<Buffer> {
+  const browser = opts.browser ?? findBrowser();
+  if (!browser) throw new Error('Drawing images needs Chrome, Chromium, Edge or Brave installed (or set ARTEFFECT_BROWSER to a Chrome-family browser)');
+  const dir = await mkdtemp(join(tmpdir(), 'arteffect-shot-'));
+  const child = spawn(browser, [
+    '--headless=new', '--disable-gpu', '--hide-scrollbars', '--mute-audio', '--no-first-run', '--no-default-browser-check',
+    '--disable-extensions', '--disable-background-networking', '--disable-sync',
+    // The emulated viewport sets the picture size; a tiny real window can stall drawing.
+    `--user-data-dir=${join(dir, 'profile')}`, `--window-size=${Math.max(opts.width, 800)},${Math.max(opts.height, 600)}`,
+    '--remote-debugging-pipe',
+    ...(platform() === 'linux' && process.getuid?.() === 0 ? ['--no-sandbox'] : []),
+    'about:blank',
+  ], { stdio: ['ignore', 'ignore', 'pipe', 'pipe', 'pipe'] });
+  const toBrowser = child.stdio[3] as NodeJS.WritableStream;
+  const fromBrowser = child.stdio[4] as NodeJS.ReadableStream;
+  let err = '';
+  child.stderr?.on('data', (d) => { err = (err + d).slice(-2000); });
+  let nextId = 1;
+  const waiting = new Map<number, { ok: (v: any) => void; fail: (e: Error) => void }>();
+  const listeners: ((m: any) => void)[] = [];
+  let buf = '';
+  fromBrowser.on('data', (d: Buffer) => {
+    buf += d.toString('utf8');
+    let at: number;
+    while ((at = buf.indexOf('\0')) >= 0) {
+      const raw = buf.slice(0, at);
+      buf = buf.slice(at + 1);
+      let m: any;
+      try { m = JSON.parse(raw); } catch { continue; }
+      if (typeof m.id === 'number' && waiting.has(m.id)) {
+        const w = waiting.get(m.id)!;
+        waiting.delete(m.id);
+        if (m.error) w.fail(new Error(m.error.message ?? 'DevTools error'));
+        else w.ok(m.result);
+      } else for (const l of listeners) l(m);
+    }
+  });
+  const send = (method: string, params: object = {}, sessionId?: string) => new Promise<any>((ok, fail) => {
+    const id = nextId++;
+    waiting.set(id, { ok, fail });
+    toBrowser.write(JSON.stringify({ id, method, params, ...(sessionId ? { sessionId } : {}) }) + '\0');
+  });
+  const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+  let timer: NodeJS.Timeout | undefined;
+  const deadline = new Promise<never>((_, fail) => {
+    timer = setTimeout(() => fail(new Error(`The browser took longer than ${Math.round((opts.deadline ?? 20_000) / 1000)}s to draw ${url}`)), opts.deadline ?? 20_000);
+  });
+  const exited = new Promise<never>((_, fail) => {
+    child.on('error', fail);
+    child.on('exit', (code) => fail(new Error(`The browser quit (exit ${code}): ${err.trim().split('\n').slice(-3).join(' ')}`)));
+  });
+  try {
+    return await Promise.race([deadline, exited, (async () => {
+      const { targetId } = await send('Target.createTarget', { url: 'about:blank' });
+      const { sessionId } = await send('Target.attachToTarget', { targetId, flatten: true });
+      await send('Emulation.setDeviceMetricsOverride', { width: opts.width, height: opts.height, deviceScaleFactor: opts.scale ?? 1, mobile: false }, sessionId);
+      await send('Page.enable', {}, sessionId);
+      const loaded = new Promise<void>((ok) => listeners.push((m) => { if (m.sessionId === sessionId && m.method === 'Page.loadEventFired') ok(); }));
+      const nav = await send('Page.navigate', { url }, sessionId);
+      if (nav?.errorText) throw new Error(`The browser could not open ${url}: ${nav.errorText}`);
+      // Some apps never fire load (a stuck image); draw what's there after the wait anyway.
+      await Promise.race([loaded, sleep(10_000)]);
+      await sleep(opts.wait ?? 2500);
+      const { data } = await send('Page.captureScreenshot', { format: 'png' }, sessionId);
+      const png = Buffer.from(String(data ?? ''), 'base64');
+      if (png.length < 8) throw new Error('The browser did not draw an image');
+      return png;
+    })()]);
+  } finally {
+    clearTimeout(timer);
+    child.kill('SIGKILL');
     await rm(dir, { recursive: true, force: true }).catch(() => {});
   }
 }

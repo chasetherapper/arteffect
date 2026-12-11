@@ -17,7 +17,7 @@
 import { invoke } from '@tauri-apps/api/core';
 import { getCurrentWebview } from '@tauri-apps/api/webview';
 import { getCurrentWindow } from '@tauri-apps/api/window';
-import { Pane, isRemote, DEFAULT_FONT_SIZE, DEFAULT_PREFS, fontFamily, isDark, setPrefs, type Prefs } from './term/pane.js';
+import { Pane, isRemote, DEFAULT_FONT_SIZE, DEFAULT_PREFS, appDark, fontFamily, setAppTheme, setPrefs, type Prefs } from './term/pane.js';
 import { binding, boundKeys, defaultKeys, setKeys, type Action } from './term/keys.js';
 import { clampRatio, leaf, leaves, mapLeaves, neighbor, parse, remove, splitAt, type Dir, type Node, type Rect, type Saved as SavedLeaf } from './term/layout.js';
 import { dedupe, firstWins, keyOf, pair, parseKey, prune, type SplitView } from './term/views.js';
@@ -167,7 +167,12 @@ interface TermSettings extends Prefs {
 let settings: TermSettings = { ...DEFAULT_PREFS, fontSize: DEFAULT_FONT_SIZE, keys: {}, ...loadJson(SETTINGS_KEY) };
 setPrefs(settings);
 setKeys(settings.keys);
-document.documentElement.dataset.theme = isDark() ? 'dark' : 'light';
+/** The viewer's theme (Settings > General), as its sidebar last said; kept for the next launch's
+ * first paint. The window's chrome follows it, as the viewer frames in it do. */
+const THEME_KEY = 'arteffect.terminal.appTheme';
+const asTheme = (t: unknown): Prefs['theme'] => (t === 'light' || t === 'dark' ? t : 'system');
+setAppTheme(asTheme(localStorage.getItem(THEME_KEY)));
+document.documentElement.dataset.theme = appDark() ? 'dark' : 'light';
 /** The size on screen: the settings' size until Ctrl+= or Ctrl+- (kept for the window). */
 let fontSize = loadNumber(FONT_KEY) ?? settings.fontSize;
 /** Every live shell in the daemon, in the order it lists them (the sidebar's order). */
@@ -402,6 +407,13 @@ window.addEventListener('message', (e) => {
   else if (m.type === 'hostfix' && typeof m.alias === 'string') askArteffect(m.alias, m.mode === 'update' ? 'update' : 'install');
   else if (m.type === 'switcher') openSwitcher();
   else if (m.type === 'togglesidebar') toggleSidebar();
+  else if (m.type === 'theme') setTheme(m.theme);
+  // Settings > Exhibit list > Tabs on top: the sidebar's page is a bar over the panes instead.
+  else if (m.type === 'layout') setTabsTop(m.tabs === true);
+  // Its menus and dialogs reach below the bar: the frame covers the window while one is open.
+  else if (m.type === 'barpop') document.body.classList.toggle('barpop', m.open === true && document.body.classList.contains('tabs-top'));
+  // The frame's colour scheme must be its page's, or WebKit paints it opaque (seen while it covers the window).
+  else if (m.type === 'scheme') sidebar.style.colorScheme = m.dark ? 'dark' : 'light';
   else if (m.type === 'drag') dragWindow(m.zoom === true);
   else if (m.type === 'splitop' && typeof m.op === 'string') void splitOp(Number(m.split), m.op, Number.isInteger(m.at) ? m.at : undefined);
   else if (m.type === 'key') runKey({ key: String(m.key), code: String(m.code), ctrlKey: !!m.ctrlKey, shiftKey: !!m.shiftKey, altKey: !!m.altKey, metaKey: !!m.metaKey });
@@ -440,12 +452,36 @@ function applySettings(t: Partial<TermSettings>) {
 }
 
 function restyle() {
-  document.documentElement.dataset.theme = isDark() ? 'dark' : 'light';
+  document.documentElement.dataset.theme = appDark() ? 'dark' : 'light';
   for (const p of allTerms()) p.configure(fontSize);
 }
-matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
-  if (settings.theme === 'system') restyle();
-});
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', restyle);
+
+/** The viewer's theme changed (Settings > General > Theme, said by the sidebar). */
+function setTheme(t: unknown) {
+  const next = asTheme(t);
+  try {
+    localStorage.setItem(THEME_KEY, next);
+  } catch {}
+  setAppTheme(next);
+  restyle();
+}
+
+/** Ask the tabs-on-top bar to act; false when the sidebar isn't a bar. */
+function tellBar(m: Record<string, unknown>) {
+  if (!document.body.classList.contains('tabs-top') || !sidebarOrigin || !sidebar.contentWindow) return false;
+  sidebar.contentWindow.postMessage({ arteffectHost: 1, ...m }, sidebarOrigin);
+  return true;
+}
+
+/** The sidebar's page as a bar over the panes (tabs on top) or beside them. The panes refit
+ * themselves to their new size (their slots are watched). */
+function setTabsTop(on: boolean) {
+  if (document.body.classList.contains('tabs-top') === on) return;
+  document.body.classList.toggle('tabs-top', on);
+  if (!on) document.body.classList.remove('barpop');
+  window.dispatchEvent(new Event('resize'));
+}
 
 function toggleSidebar(on = document.body.classList.contains('no-sidebar')) {
   document.body.classList.toggle('no-sidebar', !on);
@@ -1244,9 +1280,13 @@ function run(a: Action) {
       if (next !== null) showTerminal(next);
       return;
     }
+    // With tabs on top, these move through the bar's tabs as they show there (shells, split
+    // views and exhibits of the project in view), not through every shell the daemon has.
     case 'tab':
+      if (tellBar({ type: 'bartab', delta: a.delta })) return;
       return cycleTerminal(a.delta);
     case 'tabAt':
+      if (tellBar({ type: 'bartab', index: a.index })) return;
       return cycleTerminal(null, a.index);
     case 'focus':
       if (!L.zoomed) neighbor(rects(), L.active, a.way)?.focus();

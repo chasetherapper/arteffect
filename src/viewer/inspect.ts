@@ -167,8 +167,45 @@ export const INSPECT_JS = String.raw`(() => {
     if (missing.length && tries > 0) setTimeout(() => locate(missing, tries - 1), 600);
   }
 
+  // On a page (not a Board), the viewer draws comment pins over this frame: it keeps asking
+  // where the commented elements are, in fractions of this window, as the page scrolls.
+  let tracked = [], tracking = 0, tries = 0;
+  function trackNow() {
+    tracking = 0;
+    const at = {};
+    let missing = 0;
+    for (const sel of tracked) {
+      let el = null;
+      try { el = document.querySelector(sel); } catch {}
+      const r = el && el.getBoundingClientRect();
+      if (!r || (!r.width && !r.height)) { missing++; continue; }
+      const w = innerWidth || 1, h = innerHeight || 1;
+      at[sel] = { x: r.left / w, y: r.top / h, w: r.width / w, h: r.height / h };
+    }
+    post({ type: 'tracked', at });
+    // Pages that build themselves with script get a few seconds to do it.
+    if (missing && tries-- > 0) setTimeout(track, 600);
+  }
+  function track() { if (tracked.length && !tracking) tracking = requestAnimationFrame(trackNow); }
+  window.addEventListener('scroll', track, true);
+  window.addEventListener('resize', track);
+  window.addEventListener('load', track);
+
   window.addEventListener('message', (e) => {
     if (e.source !== window.parent || !e.data || e.data.arteffect !== 1) return;
+    if (e.data.type === 'track' && Array.isArray(e.data.selectors)) {
+      tracked = e.data.selectors.filter((x) => typeof x === 'string').slice(0, 200);
+      tries = 5;
+      // Opening a thread from the list brings its element into view.
+      if (typeof e.data.reveal === 'string') {
+        let el = null;
+        try { el = document.querySelector(e.data.reveal); } catch {}
+        const r = el && el.getBoundingClientRect();
+        if (r && (r.bottom < 0 || r.top > innerHeight || r.right < 0 || r.left > innerWidth)) el.scrollIntoView({ block: 'center', inline: 'nearest' });
+      }
+      if (!tracked.length) post({ type: 'tracked', at: {} });
+      return track();
+    }
     if (e.data.type === 'locate' && Array.isArray(e.data.selectors)) {
       const sels = e.data.selectors.filter((x) => typeof x === 'string').slice(0, 200);
       if (document.readyState === 'complete') locate(sels, 5);
@@ -346,4 +383,27 @@ export const INSPECT_JS = String.raw`(() => {
   setTimeout(recheck, 1500);
 
   post({ type: 'ready', dark: !!(window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches), interactive: said });
+
+  // A running app's own build error overlay (live boards): Vite's, or webpack dev server's.
+  // The viewer shows "Build error" on the board's label and offers to ask an agent to fix it.
+  let appError = '';
+  const errorText = () => {
+    try {
+      const vite = document.querySelector('vite-error-overlay');
+      if (vite) {
+        const root = vite.shadowRoot || vite;
+        const msg = root.querySelector('.message-body, .message');
+        const file = root.querySelector('.file');
+        return clip((msg ? msg.textContent : root.textContent) + (file && file.textContent ? ' (' + file.textContent.trim() + ')' : ''), 1500) || 'Build error';
+      }
+      const wp = document.getElementById('webpack-dev-server-client-overlay');
+      if (wp) {
+        let t = '';
+        try { t = wp.contentDocument ? wp.contentDocument.body.innerText : wp.innerText; } catch (e) {}
+        return clip(t, 1500) || 'Build error';
+      }
+    } catch (e) {}
+    return '';
+  };
+  setInterval(() => { const now = errorText(); if (now !== appError) { appError = now; post({ type: 'app-error', text: now }); } }, 1000);
 })();`;

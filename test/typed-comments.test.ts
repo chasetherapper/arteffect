@@ -52,6 +52,18 @@ describe('typed comments', () => {
     expect(text).toContain('Claude Code: Use the exact figure');
   });
 
+  it('records who resolved a thread, and forgets it when the thread reopens', async () => {
+    const t = await addComment(ws, id, { body: 'Tighten the lede', author: chase });
+    const done = await updateThread(ws, id, t.id, { author: chase, status: 'resolved' });
+    expect(done.resolved).toMatchObject({ by: chase });
+    expect(typeof done.resolved?.at).toBe('string');
+    const again = await updateThread(ws, id, t.id, { author: chase, status: 'open' });
+    expect(again).not.toHaveProperty('resolved');
+    const q = await addComment(ws, id, { body: 'Is 4% right?', author: claude, type: 'question' });
+    const { thread } = await decideThread(ws, id, q.id, { outcome: 'approve', author: chase });
+    expect(thread.resolved).toMatchObject({ by: chase });
+  });
+
   it('approving a proposal applies its edit as a new version and hands the outcome to the agent', async () => {
     const t = await addComment(ws, id, { body: 'Use the exact figure', author: claude, proposal: fix });
     // The agent's own comment is not feedback for it.

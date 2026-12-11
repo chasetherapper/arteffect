@@ -2,7 +2,9 @@ import { McpServer, ResourceTemplate, type CallToolResult } from '@modelcontextp
 import { failFrame, focusFrame, formatPlan, frameReady, listPlans, postPlan } from './plans.js';
 import { z } from 'zod';
 import { agentDisplayName } from './agent-names.js';
-import { DataSourceSchema, ExhibitTypeSchema, ProvenanceSchema, describeFiles } from './manifest.js';
+import { DataSourceSchema, ExhibitTypeSchema, NOTE_COLORS, ProvenanceSchema, describeFiles, parseCanvas, textOf } from './manifest.js';
+import { formatNotes, saveNotes, type NoteOp } from './notes.js';
+import { formatImages, saveImages, type ImageOp } from './images.js';
 import { KINDS, KIND_INFO, kindOf } from './kinds.js';
 import { GUIDES, KIND_ENTRIES, catalogOverview, formatEntry, formatSearch, lookupEntry, searchCatalog } from './catalog.js';
 import { VersionConflictError, type ExhibitSnapshot, type HandEditNotice } from './store.js';
@@ -15,11 +17,13 @@ import { markWorking } from './activity.js';
 import { checkExhibit, formatReport } from './check.js';
 import { reactProblems } from './react.js';
 import { regionText } from './regions.js';
+import { readFile } from 'node:fs/promises';
+import { basename, resolve as resolvePath } from 'node:path';
 import { SUPPORTED_PROTOCOL_VERSIONS } from '@modelcontextprotocol/server';
 import type { FeedbackEvent } from './channel.js';
 
 export const SERVER_NAME = 'arteffect';
-export const SERVER_VERSION = '0.1.0';
+export const SERVER_VERSION = '0.2.0';
 
 /** What every agent is told on connect. skills/arteffect/SKILL.md teaches the same loop over the CLI (test/skill.test.ts keeps them in step). */
 export const INSTRUCTIONS = `arteffect keeps exhibits: pages, dashboards, documents, diagrams and data files that you make for the user, saved locally with full version history and viewable in the arteffect viewer.
@@ -73,14 +77,17 @@ async function buildProblems(snap: ExhibitSnapshot): Promise<string | undefined>
 }
 
 export function formatThread(t: FeedbackItem): string {
-  const where = [t.anchor?.page && `page ${t.anchor.page}`, t.anchor?.artboard && `artboard ${t.anchor.artboard}`].filter(Boolean).join(', ');
+  const where = [t.anchor?.page && `page ${t.anchor.page}`, t.anchor?.artboard && `artboard ${t.anchor.artboard}`, t.anchor?.image && `image ${t.anchor.image}`].filter(Boolean).join(', ');
   const el = t.anchor?.element;
   const target = el
-    ? `\n    On ${el.tag}${el.text ? ` "${el.text}"` : ''}${el.file ? ` in ${el.file}` : ''}\n    Selector: ${el.selector}${el.html ? `\n    HTML: ${el.html}` : ''}`
+    ? `\n    On ${el.tag}${el.text ? ` "${el.text}"` : ''}${el.url ? ` on the running app at ${el.url} (a live board: change the app's source, its hot reload updates the board)` : el.file ? ` in ${el.file}` : ''}\n    Selector: ${el.selector}${el.html ? `\n    HTML: ${el.html}` : ''}`
     : '';
   const sp = t.anchor?.at;
+  const onImage = t.anchor?.image
+    ? `\n    On picture ${t.anchor.image}, a screenshot or reference image on the board${t.anchor.region?.file ? ` (${t.anchor.region.file} in the exhibit)` : ''}. Open the snapshot (and the whole picture if you need more) to see it.`
+    : '';
   const space = sp
-    ? `\n    On empty canvas space at (${sp.x}, ${sp.y})${t.anchor?.near ? `, near artboard ${t.anchor.near} ("this" means that artboard)` : ''}.` +
+    ? (onImage || `\n    On empty canvas space at (${sp.x}, ${sp.y})${t.anchor?.near ? `, near artboard ${t.anchor.near} ("this" means that artboard)` : ''}.`) +
       `\n    To make new artboards here, plan them first so the person sees placeholders at their final size:` +
       `\n      arteffect board plan ${t.exhibit.id} --thread ${t.id}${t.anchor?.page ? ` --page ${t.anchor.page}` : ''} --near ${t.anchor?.near ?? '<artboard>'} --count <n> [--size WxH] [--name "Variation {n}"]` +
       `\n    then land each one as soon as it is done: arteffect board ready ${t.exhibit.id} <frame> --file boards/<frame>.html` +
@@ -106,7 +113,7 @@ export function formatThread(t: FeedbackItem): string {
   const decided = d ? `\n    ${d.outcome === 'approved' ? 'Approved' : 'Rejected'} by ${d.by.name}${d.version ? `, applied as ${short(d.version)}` : ''}` : '';
   const by = t.messages[0]?.author.kind === 'agent' ? ' · started by an agent' : '';
   const last = t.messages.length ? ` · last message ${t.messages[t.messages.length - 1].id}` : '';
-  return `${t.exhibit.id} · thread ${t.id} · ${t.status}${kind}${sev}${by}${where ? ` · ${where}` : ''} · on ${short(t.version)}${last}${about}${target}${space}${on3d}${onRegion}${edit}${decided}\n${thread}`;
+  return `${t.exhibit.id} · thread ${t.id} · ${t.status}${kind}${sev}${by}${where ? ` · ${where}` : ''} · on ${short(t.version)}${last}${about}${target}${space}${sp ? '' : onImage}${on3d}${onRegion}${edit}${decided}\n${thread}`;
 }
 
 export const FEEDBACK_URI = 'arteffect://feedback';
@@ -465,9 +472,9 @@ export function createServer(opts: ServerOptions = {}): McpServer {
     {
       title: 'Plan and land new artboards',
       description:
-        'When someone comments on empty canvas space asking for new artboards, plan them first: action "plan" posts placeholder frames (an id, name, place and size each, or near + count to have them laid out in free space below an artboard), which the person sees at their final size with your cursor on them. Then, as each one is done, action "ready" saves its HTML and adds it to the canvas at the planned place (one version per frame; land each as soon as it is done, don\'t batch). "focus" moves your cursor to the frame you are on, with a few words in note. "fail" marks a frame that could not be made, with one sentence in reason. "show" lists the plans. Plan again on the same thread to change sizes, places or the number of frames. If a person stops the plan, these calls fail with plan_stopped: stop and end your turn. Reply to the thread with status "addressed" when you are done.',
+        'When someone comments on empty canvas space asking for new artboards, plan them first: action "plan" posts placeholder frames (an id, name, place and size each, or near + count to have them laid out in free space below an artboard), which the person sees at their final size with your cursor on them. Then, as each one is done, action "ready" saves its HTML and adds it to the canvas at the planned place (one version per frame; land each as soon as it is done, don\'t batch). "focus" moves your cursor to the frame you are on, with a few words in note. "fail" marks a frame that could not be made, with one sentence in reason. "show" lists the plans. Plan again on the same thread to change sizes, places or the number of frames. If a person stops the plan, these calls fail with plan_stopped: stop and end your turn. Reply to the thread with status "addressed" when you are done. Sticky notes: "notes" lists them; "note" adds one (text, optional on an artboard, at, color, width) or changes one (note id) or removes it (note id and remove). Notes are context on the canvas and never wake anyone; read them before changing a board. Pictures (screenshots and references people collect on a board): "images" lists them with their file paths, so you can open and look at them; "image" puts one on the board (file: a PNG, JPEG, GIF or WebP path; optional at, width, name), or moves, resizes or renames one (imageId), or removes it (imageId and remove). A comment on a picture gives the picture and a snapshot of the area pointed at.',
       inputSchema: z.object({
-        action: z.enum(['plan', 'focus', 'ready', 'fail', 'show']),
+        action: z.enum(['plan', 'focus', 'ready', 'fail', 'show', 'note', 'notes', 'image', 'images']),
         id: z.string().describe('Exhibit id (a canvas)'),
         thread: z.string().optional().describe('plan: the comment thread that asked for the artboards'),
         page: z.string().optional().describe('plan: canvas page id (default: the thread\'s page, else the first)'),
@@ -477,15 +484,22 @@ export function createServer(opts: ServerOptions = {}): McpServer {
           .describe('plan: the frames. Ids become artboard ids. Leave out x and y to have them laid out (needs near)'),
         near: z.string().optional().describe('plan: lay frames out in a row in the free space below this artboard'),
         count: z.number().int().min(1).max(50).optional().describe('plan with near: how many frames'),
-        width: z.number().optional().describe('plan with near: frame width (default: the near artboard\'s)'),
+        width: z.number().optional().describe('plan with near: frame width (default: the near artboard\'s). note, image: shown width'),
         height: z.number().optional().describe('plan with near: frame height'),
-        name: z.string().optional().describe('plan with near: frame names, "{n}" for 1, 2, 3 (e.g. "Variation {n}")'),
+        name: z.string().optional().describe('plan with near: frame names, "{n}" for 1, 2, 3 (e.g. "Variation {n}"). image: what the picture is (default: its file name)'),
         summary: z.string().optional().describe('plan: the ask restated as a layout, in a sentence'),
         frame: z.string().optional().describe('focus, ready, fail: the frame id'),
-        file: z.string().optional().describe('ready: the board\'s file in the exhibit, e.g. "boards/v1.html"'),
+        file: z.string().optional().describe('ready: the board\'s file in the exhibit, e.g. "boards/v1.html". image: path of the picture to put on the board'),
         content: z.string().optional().describe('ready: the board\'s HTML (omit if the file is already saved)'),
         note: z.string().optional().describe('focus: a few words on what you are doing, shown in your cursor'),
         reason: z.string().optional().describe('fail: one sentence a person can act on'),
+        text: z.string().optional().describe('note: the note\'s text (plain, up to 2,000 characters)'),
+        noteId: z.string().optional().describe('note: the note to change or remove (leave out to add one)'),
+        remove: z.boolean().optional().describe('note: remove noteId'),
+        on: z.string().optional().describe('note: stick it to this artboard ("" frees it); then at is from that board\'s top left'),
+        at: z.object({ x: z.number(), y: z.number() }).optional().describe('note: where, in canvas units (or from the board with on)'),
+        color: z.enum(NOTE_COLORS).optional().describe('note: default butter'),
+        imageId: z.string().optional().describe('image: the picture to move, resize, rename or remove (leave out to add one, with file)'),
         agent: z.string().optional().describe('Your agent name'),
         repo: repoArg,
       }),
@@ -494,6 +508,37 @@ export function createServer(opts: ServerOptions = {}): McpServer {
       run(async () => {
         const ws = await workspace(args.repo);
         const agent = args.agent ?? server.server.getClientVersion()?.name ?? 'agent';
+        if (args.action === 'notes') {
+          const snap = await ws.read(args.id);
+          const canvas = parseCanvas(textOf(snap.files[snap.manifest.entry]), snap.files);
+          return { content: [text(formatNotes(canvas, args.page))], structuredContent: { pages: canvas.pages.map((p) => ({ id: p.id, notes: p.notes ?? [] })) } };
+        }
+        if (args.action === 'images') {
+          const snap = await ws.read(args.id);
+          const canvas = parseCanvas(textOf(snap.files[snap.manifest.entry]), snap.files);
+          const dir = ws.storeFor(args.id).folderOf(args.id);
+          return { content: [text(formatImages(canvas, args.page, dir))], structuredContent: { dir, pages: canvas.pages.map((p) => ({ id: p.id, images: p.images ?? [] })) } };
+        }
+        if (args.action === 'image') {
+          let op: ImageOp;
+          if (args.remove) op = { op: 'remove', id: args.imageId ?? '' };
+          else {
+            const bytes = args.imageId ? undefined : args.file ? new Uint8Array(await readFile(resolvePath(args.file))) : undefined;
+            if (!args.imageId && !bytes) throw new ArteffectError('invalid_arguments', 'exhibit_board "image" needs file (to add), or imageId');
+            op = { op: 'put', id: args.imageId, bytes, name: args.name ?? (args.file && !args.imageId ? basename(args.file) : undefined), x: args.at?.x, y: args.at?.y, width: args.width };
+          }
+          if (op.op === 'remove' && !op.id) throw new ArteffectError('invalid_arguments', 'exhibit_board "image" with remove needs imageId');
+          const r = await saveImages(ws, args.id, { page: args.page, ops: [op], by: { kind: 'agent', name: agent }, provenance: { agent } });
+          return { content: [text(r ? `Saved images on ${args.id} (version ${r.snap.version.slice(0, 12)}): added ${r.added.join(', ') || 'none'}, changed ${r.changed.join(', ') || 'none'}, removed ${r.removed.join(', ') || 'none'}.` : 'Nothing changed.')], structuredContent: r ? { version: r.snap.version, added: r.added, changed: r.changed, removed: r.removed, images: r.images } : { changed: false } };
+        }
+        if (args.action === 'note') {
+          const op: NoteOp = args.remove
+            ? { op: 'remove', id: args.noteId ?? '' }
+            : { op: 'put', id: args.noteId, text: args.text, color: args.color, on: args.on === '' ? null : args.on, x: args.at?.x, y: args.at?.y, width: args.width };
+          if (op.op === 'remove' ? !op.id : !op.id && !op.text) throw new ArteffectError('invalid_arguments', 'exhibit_board "note" needs text (to add), or noteId');
+          const r = await saveNotes(ws, args.id, { page: args.page, ops: [op], by: { kind: 'agent', name: agent }, provenance: { agent } });
+          return { content: [text(r ? `Saved notes on ${args.id} (version ${r.snap.version.slice(0, 12)}): added ${r.added.join(', ') || 'none'}, changed ${r.changed.join(', ') || 'none'}, removed ${r.removed.join(', ') || 'none'}.` : 'Nothing changed.')], structuredContent: r ? { version: r.snap.version, added: r.added, changed: r.changed, removed: r.removed } : { changed: false } };
+        }
         const need = (v: string | undefined, what: string) => {
           if (!v) throw new ArteffectError('invalid_arguments', `exhibit_board "${args.action}" needs ${what}`);
           return v;
