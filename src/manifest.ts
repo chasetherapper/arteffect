@@ -243,12 +243,32 @@ export const NoteSchema = z.object({
 });
 export type Note = z.infer<typeof NoteSchema>;
 
+/**
+ * A picture on a Board page: a screenshot or reference image someone dropped or pasted, or an
+ * agent placed. The file lives in the exhibit (images/...), so the board stays portable.
+ */
+export const CanvasImageSchema = z.object({
+  id: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/),
+  file: z.string().min(1).max(300).describe('The image file inside the exhibit, e.g. "images/hero-3f9a2c.png"'),
+  name: z.string().max(200).optional().describe('What it is, e.g. the dropped file\'s name'),
+  x: z.number().finite(),
+  y: z.number().finite(),
+  width: z.number().finite().min(16).max(20000).describe('Shown width in canvas units'),
+  height: z.number().finite().min(16).max(20000).describe('Shown height in canvas units (keeps the picture\'s aspect)'),
+  size: z.tuple([z.number().int().positive(), z.number().int().positive()]).optional().describe('The picture\'s own size in pixels'),
+  source: z.string().max(2000).optional().describe('Where it came from, e.g. the page it was dragged from'),
+  by: z.object({ kind: z.enum(['person', 'agent']), name: z.string().min(1).max(200) }).optional(),
+  at: z.string().max(40).optional().describe('When it was added (ISO time)'),
+});
+export type CanvasImage = z.infer<typeof CanvasImageSchema>;
+
 export const CanvasPageSchema = z.object({
   id: BoardId,
   name: z.string().min(1).max(200),
   artboards: z.array(ArtboardSchema).max(500).default([]),
   controls: ControlsSchema.optional().describe('Controls for every artboard on this page that doesn\'t list its own.'),
   notes: z.array(NoteSchema).max(500).optional().describe('Sticky notes on this page, drawn over the canvas.'),
+  images: z.array(CanvasImageSchema).max(500).optional().describe('Pictures on this page (screenshots, references), drawn on the canvas under the notes.'),
 });
 
 /** Only a dev server on this machine can be shown on a live board. */
@@ -294,6 +314,11 @@ export function parseCanvas(text: string, files: Record<string, unknown>): Canva
     for (const n of page.notes ?? []) {
       if (noteIds.has(n.id)) throw new Error(`Duplicate note id "${n.id}" on page "${page.id}"`);
       noteIds.add(n.id);
+    }
+    const imageIds = new Set<string>();
+    for (const im of page.images ?? []) {
+      if (imageIds.has(im.id)) throw new Error(`Duplicate image id "${im.id}" on page "${page.id}"`);
+      imageIds.add(im.id);
     }
   }
   return canvas;
