@@ -252,8 +252,9 @@ let sidebarTimer = 0;
 let sidebarSaid = '';
 /** Tell the sidebar the shells, the split views and what's on screen. */
 function tellSidebar() {
-  clearTimeout(sidebarTimer);
+  if (sidebarTimer) return;
   sidebarTimer = window.setTimeout(() => {
+    sidebarTimer = 0;
     if (!sidebarOrigin || !sidebar.contentWindow) return;
     commit();
     const items = live.map((l) => {
@@ -276,7 +277,7 @@ function tellSidebar() {
     sidebarSaid = said;
     sidebar.contentWindow.postMessage(msg, sidebarOrigin);
     if (!switcherFrame.hidden) switcherFrame.contentWindow?.postMessage(msg, sidebarOrigin);
-  }, 30);
+  }, 0);
 }
 
 // Terminal settings, from whichever viewer saved them or the sidebar as it loads (D37).
@@ -735,6 +736,7 @@ function layout() {
     }
   }
   for (const el of layerEl.children) if (!on.has(el)) el.classList.add('off');
+  ExhibitPane.syncAllVisibility();
 }
 
 function build(n: Node<Leaf>): HTMLElement {

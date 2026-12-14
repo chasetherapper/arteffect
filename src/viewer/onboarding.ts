@@ -189,7 +189,7 @@ const OB_ARROW = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" st
 
 async function maybeOnboard() {
   let s;
-  try { s = await api('/api/setup'); } catch { return; }
+  try { s = await api(QS.get('onboarding') === '1' ? '/api/setup' : '/api/setup?initial=1'); } catch { return; }
   if (!s.onboarded || QS.get('onboarding') === '1') openOnboarding(0, s, false);
 }
 

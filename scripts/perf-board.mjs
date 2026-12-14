@@ -95,7 +95,7 @@ async function main() {
   });
   // Playwright isn't a dependency; use the one installed on the machine.
   const { chromium, webkit } = createRequire(import.meta.url)('playwright');
-  const browser = await (values.browser === 'webkit' ? webkit : chromium).launch();
+  const browser = await (values.browser === 'webkit' ? webkit.launch() : chromium.launch({ executablePath: process.env.CHROMIUM_EXECUTABLE }));
   const results = [];
   try {
     for (let run = 0; run < RUNS; run++) {
@@ -135,7 +135,20 @@ async function main() {
         const r = document.getElementById('cv').getBoundingClientRect();
         return [...document.querySelectorAll('#world .ab')].filter((n) => { const b = n.getBoundingClientRect(); return b.right > r.left && b.left < r.right && b.bottom > r.top && b.top < r.bottom; }).map((n) => window.__loads[n.dataset.board]);
       });
-      results.push({ first: loads[0], all: loads[loads.length - 1], screen: Math.max(...onScreen), loaded: loads.length, mounted, requests });
+      // A burst of trackpad input at a fixed zoom. Include synchronous layout but
+      // exclude display refresh time, which varies with the monitor.
+      const pan = await page.evaluate(() => {
+        const canvas = document.getElementById('cv'), world = document.getElementById('world');
+        const before = world.getBoundingClientRect().left;
+        const start = performance.now();
+        for (let i = 0; i < 60; i++) {
+          canvas.dispatchEvent(new WheelEvent('wheel', { deltaX: 2, cancelable: true }));
+          world.getBoundingClientRect();
+        }
+        if (Math.abs(world.getBoundingClientRect().left - before + 120) > 1) throw new Error('Pan did not move the canvas by 120px');
+        return performance.now() - start;
+      });
+      results.push({ first: loads[0], all: loads[loads.length - 1], screen: Math.max(...onScreen), loaded: loads.length, mounted, requests, pan });
       await ctx.close();
     }
   } finally {
@@ -145,7 +158,7 @@ async function main() {
     else console.error('kept', dir);
   }
   const med = (k) => results.map((r) => r[k]).sort((a, b) => a - b)[Math.floor(results.length / 2)];
-  console.log(JSON.stringify({ browser: values.browser, store: values.store, boards: BOARDS, zoom: values.zoom ?? 'fit', runs: results.length, firstBoardMs: Math.round(med('first')), onScreenLoadedMs: Math.round(med('screen')), allBoardsMs: Math.round(med('all')), boardsLoaded: med('loaded'), framesMounted: med('mounted'), contentRequests: med('requests') }));
+  console.log(JSON.stringify({ browser: values.browser, store: values.store, boards: BOARDS, zoom: values.zoom ?? 'fit', runs: results.length, firstBoardMs: Math.round(med('first')), onScreenLoadedMs: Math.round(med('screen')), allBoardsMs: Math.round(med('all')), boardsLoaded: med('loaded'), framesMounted: med('mounted'), contentRequests: med('requests'), pan60Ms: Math.round(med('pan')) }));
 }
 
 main().catch((e) => { console.error(e); process.exit(1); });
