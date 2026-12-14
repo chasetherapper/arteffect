@@ -179,7 +179,8 @@ function ntName(key) {
   const mk = parseMachineKey(key);
   return mk ? machineLabel(mk) : key.split('/').filter(Boolean).pop();
 }
-const ntAv = (key) => '<span class="nt-av" aria-hidden="true">' + (key ? esc(ntName(key).trim().charAt(0) || '?') : I.stack) + '</span>';
+const ntAv = (key) => key ? '<span class="nt-av pm" style="--ph:' + projectHue(ntName(key)) + '" aria-hidden="true">' + esc(ntName(key).trim().charAt(0) || '?') + '</span>'
+  : '<span class="nt-av" aria-hidden="true">' + ALL_PROJECTS_MARK + '</span>';
 /** The exhibits of a project ('' for every project), newest first. */
 function ntExhibits(key) {
   return state.exhibits.filter((a) => !a.host && (!key || barKeyOfEx(a) === (key === LOOSE ? '' : key)))
