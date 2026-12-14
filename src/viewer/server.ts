@@ -63,6 +63,7 @@ import { TailnetShare, tailnetAccess, type ShareDeps, type Tailnet } from '../ta
 import { paneOf, publicPanes, readPanes, remoteReportFile, savePanes, type WorkbenchPane } from '../workbench.js';
 import { paneTouches } from '../pane-env.js';
 import { readRemoteRefs, RemoteViewers, splitPanes } from '../remote-viewer.js';
+import { Thumbs } from '../thumbs.js';
 
 const INSPECT_VERSION = createHash('sha256').update(INSPECT_JS).digest('hex').slice(0, 12);
 const INSPECT_TAG = `<script src="/__arteffect/inspect.js?v=${INSPECT_VERSION}"></script>`;
@@ -677,6 +678,9 @@ const MARKDOWN_STYLE = `
   blockquote { margin: 0; padding: 0 1em; color: var(--muted); border-left: 4px solid var(--line); }
   img { max-width: 100%; } a { color: #4493f8; }`;
 
+/** A deck's first slide alone at 1920x1080, with no deck controls: what a card's preview shows. */
+const DECK_THUMB_STYLE = '<style>#af-ui,#af-spacer{display:none!important}.af-slide{transform:none!important;border-radius:0!important;box-shadow:none!important}html.af-deck,html.af-deck body{background:#fff!important}</style>';
+
 const SOURCE_STYLE = `
   :root { color-scheme: light dark; --fg:#1f2328; --bg:#ffffff; --muted:#59636e; --line:#d1d9e0; --head:#f6f8fa; }
   @media (prefers-color-scheme: dark) { :root { --fg:#e6edf3; --bg:#0d1117; --muted:#9198a1; --line:#3d444d; --head:#151b23; } }
@@ -1249,6 +1253,8 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
       if (isEntry && snap.manifest.type === 'slides') {
         if (view === 'source') return send(res, 200, html(page(snap.manifest.name, `<pre>${escapeHtml(source)}</pre>`, SOURCE_STYLE)), { ...headers, 'content-type': MIME.html });
         const deck = isHtmlDeck(snap.manifest.entry) ? htmlDeckHtml(source) : markdownDeckHtml(snap.manifest.name, source, 'theme.css' in snap.files);
+        // ?thumb=1: the first slide alone, edge to edge, for a card's preview (see thumbs.ts).
+        if (url.searchParams.has('thumb')) return send(res, 200, deck + DECK_THUMB_STYLE, { ...headers, 'content-type': MIME.html });
         return send(res, 200, html(deck), { ...headers, 'content-type': MIME.html });
       }
       // A React component: its source, or the page it bundles into (React inline, no network).
@@ -1365,6 +1371,7 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
 
   // ---- app origin ---------------------------------------------------------
   let localContentOrigin = '';
+  const thumbs = new Thumbs(workspace.home.root, (id, version) => workspace.storeFor(id).read(id, version), () => localContentOrigin);
   let appOrigins: string[] = [];
   /** The content origin a page loaded by this request should frame exhibits from. */
   const contentOriginFor = (req: IncomingMessage): string => {
@@ -1475,6 +1482,14 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
         // A data exhibit that reads as a table is edited cell by cell; anything else as text.
         const table = snap.manifest.type === 'data' ? tableRows(snap.manifest.entry, content) : null;
         return json(res, 200, { path: snap.manifest.entry, version: snap.version, content, ...(table ? { table } : {}) });
+      }
+      // A card's preview of one version (New tab page). 404 when it can't be drawn: the card keeps its drawn placeholder.
+      const th = p.match(/^\/api\/exhibits\/([a-z0-9-]+)\/thumb$/);
+      if (th) {
+        const v = url.searchParams.get('v') ?? '';
+        const t = await thumbs.get(th[1], v);
+        if (!t) return send(res, 404, 'Not found', { 'cache-control': 'no-store' });
+        return send(res, 200, t.body, { 'content-type': t.type, 'cache-control': v === 'latest' ? 'no-cache' : 'private, max-age=604800, immutable', 'x-content-type-options': 'nosniff' });
       }
       const shot = p.match(/^\/api\/exhibits\/([a-z0-9-]+)\/shots\/([A-Za-z0-9_-]+\.png)$/);
       if (shot) {
