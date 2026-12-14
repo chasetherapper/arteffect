@@ -45,6 +45,8 @@ export interface ExhibitSummary {
   repo?: string;
 }
 
+type ListedVersion = Pick<ExhibitSummary, 'version' | 'updatedAt'>;
+
 export interface ExhibitSnapshot {
   manifest: Manifest;
   files: Record<string, FileContent>;
@@ -357,6 +359,7 @@ export class Store {
   private queue: Promise<unknown> = Promise.resolve();
   private branchCommentsChecked = new Map<string, number>();
   private folderCache = new Map<string, { mtime: number; id?: string }>();
+  private listedVersions?: { head: string; versions: Map<string, ListedVersion> };
   /**
    * Snapshots by exhibit and full version. A version never changes, so a board whose
    * artboards ask for the same version dozens of times reads it from git once.
@@ -541,31 +544,82 @@ export class Store {
     return entries.filter((e) => e.isDirectory() && this.has(e.name)).map((e) => e.name).sort();
   }
 
-  /** Whether the history ref exists yet. */
-  private async hasRef(): Promise<boolean> {
-    try {
-      await this.git(['rev-parse', '--verify', '--quiet', `${this.ref}^{commit}`]);
-      return true;
-    } catch {
-      return false;
-    }
+  /** The history commit, or an empty string before the first save. */
+  private async historyHead(): Promise<string> {
+    return (await this.git(['rev-parse', '--verify', '--quiet', `${this.ref}^{commit}`]).catch(() => '')).trim();
   }
 
   // ---- reads -------------------------------------------------------------
 
-  async list(): Promise<ExhibitSummary[]> {
-    const out: ExhibitSummary[] = [];
-    const hasRef = this.layout !== 'repo' || (await this.hasRef());
-    for (const id of await this.ids()) {
-      let manifest: Manifest;
+  /** Resolve folder names once per listing. Files on a checked-out branch can change without a save. */
+  private async manifests(only?: string) {
+    const folders = this.layout === 'repo' ? this.folders() : undefined;
+    if (only && (!ID_PATTERN.test(only) || (folders && !folders.has(only)))) return [];
+    const ids = only ? [only] : folders ? [...folders.keys()].sort() : await this.ids();
+    const items: { id: string; file: string; manifest: Manifest }[] = [];
+    for (const id of ids) {
+      const file = join(this.exhibitsDir, folders?.get(id) ?? id, MANIFEST_FILE);
       try {
-        manifest = withFormat(JSON.parse(await readFile(join(this.dir(id), MANIFEST_FILE), 'utf8')));
+        const manifest = withFormat(JSON.parse(await readFile(file, 'utf8')));
+        items.push({ id, file, manifest });
       } catch {
         continue;
       }
-      const [version = '', updatedAt = ''] = hasRef
-        ? (await this.git(['log', '-1', `--format=%H${FIELD}%aI`, this.ref, '--', this.rel(id)])).trim().split(FIELD)
+    }
+    return items;
+  }
+
+  /** Find the last save of each exhibit in one history walk. Comment-only saves don't count. */
+  private async versionsForList(ids: string[]): Promise<Map<string, ListedVersion>> {
+    const versions = new Map<string, ListedVersion>();
+    if (!ids.length) return versions;
+    const head = await this.historyHead();
+    if (!head) return versions;
+    const cached = this.listedVersions;
+    if (cached?.head === head && ids.every((id) => cached.versions.has(id))) return cached.versions;
+
+    const pending = new Set(ids);
+    let ref = head;
+    // Bound each response, and use a path-specific log when only one exhibit is left.
+    while (ref && pending.size > 1) {
+      // A leading slash marks a commit header: git paths are relative and NUL-delimited.
+      const log = await this.git(['log', '--first-parent', '-n1024', '--root', '--no-renames', '--name-only', '-z', '--format=/%H %aI %P', ref]);
+      let save: ListedVersion | undefined;
+      let merge = false;
+      for (const entry of log.split('\0')) {
+        if (entry.startsWith('/')) {
+          const [version, updatedAt, parent, secondParent] = entry.slice(1).split(' ');
+          if (secondParent) {
+            // Shared history can take a different parent for each exhibit. Let git choose below.
+            ref = version;
+            merge = true;
+            break;
+          }
+          save = { version, updatedAt };
+          ref = parent;
+        } else {
+          const id = /^\n?exhibits\/([^/]+)\//.exec(entry)?.[1];
+          if (save && id && pending.delete(id)) versions.set(id, save);
+        }
+      }
+      if (merge || !save) break;
+    }
+    for (const id of pending) {
+      const [version = '', updatedAt = ''] = ref
+        ? (await this.git(['log', '-1', `--format=%H${FIELD}%aI`, ref, '--', this.rel(id)])).trim().split(FIELD)
         : [];
+      versions.set(id, { version, updatedAt });
+    }
+    this.listedVersions = { head, versions };
+    return versions;
+  }
+
+  async list(): Promise<ExhibitSummary[]> {
+    const items = await this.manifests();
+    const versions = await this.versionsForList(items.map((e) => e.id));
+    const out: ExhibitSummary[] = [];
+    for (const { id, file, manifest } of items) {
+      const { version = '', updatedAt = '' } = versions.get(id) ?? {};
       out.push({
         id,
         name: manifest.name ?? id,
@@ -574,7 +628,7 @@ export class Store {
         kind: kindOf(manifest.type),
         tags: manifest.tags ?? [],
         version,
-        updatedAt: updatedAt || (await this.mtime(id)),
+        updatedAt: updatedAt || (await this.mtime(file)),
         store: this.kind,
         ...(this.repoRoot ? { repo: this.repoRoot } : {}),
       });
@@ -582,9 +636,9 @@ export class Store {
     return out;
   }
 
-  private async mtime(id: string): Promise<string> {
+  private async mtime(file: string): Promise<string> {
     try {
-      return (await stat(join(this.dir(id), MANIFEST_FILE))).mtime.toISOString();
+      return (await stat(file)).mtime.toISOString();
     } catch {
       return '';
     }
@@ -666,7 +720,7 @@ export class Store {
 
   async history(id: string, limit = 50): Promise<HistoryEntry[]> {
     this.mustHave(id);
-    if (!(await this.hasRef())) return [];
+    if (!(await this.historyHead())) return [];
     const trailer = (key: string) => `%(trailers:key=Arteffect-${key},valueonly,separator=%x20)`;
     const format = ['%H', '%aI', '%s', trailer('Agent'), trailer('Model'), trailer('Task'), trailer('Branch')].join(FIELD) + RECORD;
     // --full-history keeps saves made in another clone and folded in by syncShared().
@@ -697,7 +751,7 @@ export class Store {
   async fileUpdates(id: string, paths: string[]): Promise<Record<string, { version: string; date: string; agent?: string }>> {
     this.mustHave(id);
     const out: Record<string, { version: string; date: string; agent?: string }> = {};
-    if (!paths.length || !(await this.hasRef())) return out;
+    if (!paths.length || !(await this.historyHead())) return out;
     for (const path of paths) {
       const raw = (await this.git(['log', '--full-history', '--no-merges', '-1', `--format=%H${FIELD}%aI${FIELD}%(trailers:key=Arteffect-Agent,valueonly,separator=%x20)`, this.ref, '--', `${this.rel(id)}/${checkFilePath(path)}`])).trim();
       if (!raw) continue;
@@ -858,6 +912,24 @@ export class Store {
     return this.readComments(id);
   }
 
+  /** The inbox needs exhibit names and threads, without a version lookup for every exhibit. */
+  async listComments(only?: string) {
+    const items = await this.manifests(only).catch(() => []);
+    if (!items.length) return [];
+    await this.importBranchComments(only);
+    // Missing blobs are normal: many exhibits have never had a comment. If the batch
+    // fails, fall back to reading each independently as for a home store.
+    const blobs = this.layout === 'repo'
+      ? await this.blobs(items.map(({ id }) => `${this.ref}:${this.commentsRel(id)}`)).catch(() => undefined)
+      : undefined;
+    const out: { id: string; name: string; threads: CommentThread[] }[] = [];
+    for (const [i, { id, manifest }] of items.entries()) {
+      const threads = blobs ? parseThreads(blobs[i]?.toString('utf8')) : await this.readComments(id);
+      out.push({ id, name: manifest.name ?? id, threads });
+    }
+    return out;
+  }
+
   /** exhibits/.comments/<id>.json: an exhibit's threads as they travel with the branch. */
   branchCommentsFile(id: string): string {
     return join(this.exhibitsDir, BRANCH_COMMENTS_DIR, `${id}.json`);
@@ -980,7 +1052,7 @@ export class Store {
         this.layout === 'repo'
           ? await this.git(['show', `${this.ref}:${this.commentsRel(id)}`])
           : await readFile(join(this.root, this.commentsRel(id)), 'utf8');
-      return JSON.parse(raw).threads ?? [];
+      return parseThreads(raw);
     } catch {
       return [];
     }
@@ -1072,7 +1144,7 @@ export class Store {
 
   private async integrate(remote: string): Promise<boolean> {
     const theirs = (await this.git(['rev-parse', remote])).trim();
-    const ours = (await this.hasRef()) ? (await this.git(['rev-parse', this.ref])).trim() : '';
+    const ours = await this.historyHead();
     if (!ours) {
       await this.git(['update-ref', this.ref, theirs, '']);
       return true;
@@ -1134,7 +1206,7 @@ export class Store {
   }
 
   private async latestVersion(id: string): Promise<string> {
-    const v = (await this.hasRef()) ? (await this.git(['log', '-1', '--format=%H', this.ref, '--', this.rel(id)])).trim() : '';
+    const v = (await this.historyHead()) ? (await this.git(['log', '-1', '--format=%H', this.ref, '--', this.rel(id)])).trim() : '';
     if (!v) throw new NotFoundError(`Exhibit ${id} has no history`, 'exhibit', id);
     return v;
   }
@@ -1159,7 +1231,7 @@ export class Store {
    */
   private async commitExternalEdits(id: string) {
     if (this.layout === 'repo') {
-      const known = (await this.hasRef()) && (await this.git(['rev-parse', '--verify', '--quiet', `${this.ref}:${this.rel(id)}`]).catch(() => '')).trim();
+      const known = (await this.git(['rev-parse', '--verify', '--quiet', `${this.ref}:${this.rel(id)}`]).catch(() => '')).trim();
       if (!known) {
         await this.commitToRef(id, `Add ${id} (made outside arteffect)`, { agent: 'external' });
         return;
@@ -1168,13 +1240,10 @@ export class Store {
       if (!here || here === known) return;
       // A checkout, pull or teammate's version can bring back files some earlier save had.
       const versions = (await this.git(['log', '--full-history', '--no-merges', '-n50', '--format=%H', this.ref, '--', this.rel(id)])).split('\n').filter(Boolean);
-      let match: string | undefined;
-      for (const v of versions) {
-        if ((await this.git(['rev-parse', '--verify', '--quiet', `${v}:${this.rel(id)}`]).catch(() => '')).trim() === here) {
-          match = v;
-          break;
-        }
-      }
+      // Look up all tree ids together, in newest-first order, without reading the file contents.
+      const input = versions.map((v) => `${v}:${this.rel(id)}\n`).join('');
+      const trees = await this.git(['cat-file', '--batch-check=%(objectname)'], { input });
+      const match = versions[trees.split('\n').indexOf(here)];
       await this.commitToRef(id, match ? `Files match ${match.slice(0, 12)} again (checkout or pull)` : 'Edit outside arteffect', { agent: 'external' });
       return;
     }
@@ -1248,7 +1317,7 @@ export class Store {
    * Returns false if nothing changed.
    */
   private async commitToRef(id: string, summary: string, provenance: Provenance | undefined, opts: { exhibit?: boolean; comments?: string } = {}): Promise<boolean> {
-    const parent = (await this.hasRef()) ? (await this.git(['rev-parse', this.ref])).trim() : '';
+    const parent = await this.historyHead();
     const index = await this.tempIndex();
     const env = { GIT_INDEX_FILE: index };
     try {
@@ -1331,6 +1400,16 @@ async function listFiles(dir: string): Promise<string[]> {
   };
   await walk(dir, '');
   return out.sort();
+}
+
+function parseThreads(raw?: string): CommentThread[] {
+  if (!raw) return [];
+  try {
+    const threads = JSON.parse(raw)?.threads;
+    return Array.isArray(threads) ? threads : [];
+  } catch {
+    return [];
+  }
 }
 
 function validThread(t: unknown): t is CommentThread {

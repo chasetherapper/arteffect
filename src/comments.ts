@@ -310,11 +310,18 @@ export interface FeedbackItem extends CommentThread {
 /** Comment threads across exhibits, filtered by status (default: open). */
 export async function listFeedback(ws: Workspace, opts: { id?: string; status?: CommentStatus | 'all' } = {}): Promise<FeedbackItem[]> {
   const status = opts.status ?? 'open';
-  const exhibits = opts.id ? [await ws.storeFor(opts.id).list().then((l) => l.find((e) => e.id === opts.id)!)] : await ws.list();
+  const stores = opts.id ? [ws.storeFor(opts.id)] : ws.stores();
+  const groups = await Promise.all(stores.map(async (store) => ({ kind: store.kind, items: await store.listComments(opts.id) })));
   const out: FeedbackItem[] = [];
-  for (const e of exhibits) {
-    for (const t of await ws.storeFor(e.id).comments(e.id)) {
-      if (status === 'all' || t.status === status) out.push({ ...t, exhibit: { id: e.id, name: e.name, store: e.store } });
+  const seen = new Set<string>();
+  for (const { kind, items } of groups) {
+    for (const { id, name, threads } of items) {
+      // As in storeFor(), the first store wins if two clones have the same exhibit.
+      if (seen.has(id)) continue;
+      seen.add(id);
+      for (const t of threads) {
+        if (status === 'all' || t.status === status) out.push({ ...t, exhibit: { id, name, store: kind } });
+      }
     }
   }
   return out.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
