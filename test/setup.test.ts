@@ -1,10 +1,16 @@
 import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { codexMcpToml, connectAgent, detectAgents, doctor, isConnected, scanRoot } from '../src/setup.js';
 import { readConfig, updateConfig } from '../src/config.js';
 import { homeStorePath } from '../src/workspace.js';
+
+// detectAgents also checks system install locations when PATH is empty.
+vi.mock(import('node:fs'), async (original) => {
+  const fs = await original();
+  return { ...fs, existsSync: (path) => !/^\/(Applications|opt\/homebrew\/bin|usr\/local\/bin)\//.test(String(path)) && fs.existsSync(path) };
+});
 
 const CLI = [process.execPath, resolve('dist/cli.js')];
 let home: string;

@@ -1,11 +1,22 @@
+import { realpathSync } from 'node:fs';
+import { availableParallelism, tmpdir } from 'node:os';
 import { configDefaults, defineConfig } from 'vitest/config';
 
 export default defineConfig({
   test: {
     // Agent worktrees (.claude/worktrees/) hold whole copies of the repo, tests included.
     exclude: [...configDefaults.exclude, '.claude/**'],
-    // Tests run in cloud sessions and GitHub Actions, where comments would otherwise also be
-    // written to exhibits/.comments/. Tests that cover that turn it on themselves.
-    env: { ARTEFFECT_COMMENTS_ON_BRANCH: '0' },
+    // Many integration tests launch real git processes. On busy Macs, running
+    // one worker per core makes even a single history check take over 5s.
+    ...(process.platform === 'darwin' && {
+      maxWorkers: Math.min(4, availableParallelism()),
+      testTimeout: 15_000,
+    }),
+    env: {
+      // Tests which cover branch comments explicitly turn them back on.
+      ARTEFFECT_COMMENTS_ON_BRANCH: '0',
+      // Use the canonical path that git reports (/private/var on macOS).
+      TMPDIR: realpathSync(tmpdir()),
+    },
   },
 });

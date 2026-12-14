@@ -1,8 +1,9 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Workspace } from '../src/workspace.js';
+import { AGENT_FLAGS } from '../src/agent-defaults.js';
 import { addComment, listFeedback } from '../src/comments.js';
 import { claimFeedback, deliveries, exhibitRepos, noteRepo } from '../src/delivery.js';
 import { updateConfig } from '../src/config.js';
@@ -85,7 +86,9 @@ describe('arteffect watch', () => {
     expect(await plan()).toEqual([]);
   });
 
-  it('wakes OpenCode with the model and effort picked in Settings', async () => {
+  it('wakes OpenCode 1 with the model and effort picked in Settings', async ({ onTestFinished }) => {
+    const version = vi.spyOn(AGENT_FLAGS.opencode, 'major').mockReturnValue(1);
+    onTestFinished(() => { version.mockRestore(); });
     await addComment(ws, id, { body: 'first', author: chase });
     await claimFeedback(ws, { agent: 'opencode', session: 'ses_abc123' });
     await addComment(ws, id, { body: 'second', author: chase });
