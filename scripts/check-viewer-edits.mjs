@@ -27,6 +27,8 @@ try {
   viewer = await startViewer(ws, { port: 0, live: false });
   browser = await chromium.launch({ executablePath: process.env.CHROMIUM_EXECUTABLE });
   const page = await browser.newPage();
+  let dialogs = 0;
+  page.on('dialog', (dialog) => { dialogs++; dialog.dismiss(); });
   page.setDefaultTimeout(10000);
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
@@ -103,9 +105,12 @@ try {
   await save.click();
   await page.locator('#toast').filter({ hasText: 'Could not save' }).waitFor();
   assert(await save.isEnabled());
-  page.once('dialog', (dialog) => dialog.dismiss());
+  // Leaving with unsaved changes asks in the app (no native dialog) and stays put.
   await pick('bravo');
   await page.waitForURL('**/#/alpha');
+  await page.locator('#toast').filter({ hasText: 'Unsaved changes' }).waitFor();
+  await page.locator('[data-edcancel]', { hasText: 'Discard changes?' }).waitFor();
+  await src.fill('# Revised');
   await page.route(url('alpha'), (r) => r.fulfill({ status: 500, json: { error: 'Temporary failure' } }), { times: 1 });
   const refreshed = page.waitForResponse(url('alpha'));
   await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
@@ -138,7 +143,8 @@ try {
   await page.locator('[data-edtheirs]').click();
   assert.equal(await src.inputValue(), 'agent changes');
   await src.fill('discard this');
-  page.once('dialog', (dialog) => dialog.accept());
+  await pick('table');
+  await page.waitForURL('**/#/alpha');
   await pick('table');
   await loaded('Table');
   assert.equal((await ws.read('alpha')).files['index.md'], 'agent changes');
@@ -156,6 +162,7 @@ try {
   await page.locator('[data-mode="edit"]').waitFor();
   assert.equal((await ws.read('deck')).files['slides.md'], '# Updated slide\n');
   assert.deepEqual(errors, []);
+  assert.equal(dialogs, 0, 'the viewer opened a native dialog');
   console.log('Viewer navigation, comments, draft protection, retry, conflict, table and slide saves passed.');
 } finally {
   await browser?.close();

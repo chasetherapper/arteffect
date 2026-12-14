@@ -4373,7 +4373,14 @@ function leaveEditor(repaint = true) {
   const e = state.edit;
   if (!e) return true;
   if (e.saving) { toast('Wait for the save to finish.'); return false; }
-  if (editDirty(e) && !window.confirm('Discard unsaved changes to “' + state.detail.manifest.name + '”?')) return false;
+  // No native confirm(): the Mac app's WKWebView answers it with false and shows nothing.
+  // Like the dock's Cancel, the first try arms "Discard changes?" and a second one discards.
+  if (editDirty(e) && !e.discard) {
+    e.discard = true;
+    repaintBar();
+    toast('Unsaved changes. Save them, or do that again to discard them.');
+    return false;
+  }
   stopEdit(repaint);
   return true;
 }
