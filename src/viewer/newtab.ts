@@ -101,6 +101,9 @@ export const NTP_CSS = /* css */ `
   .nt-tdata { position: absolute; inset: 12% 10%; display: grid; grid-template-rows: repeat(5, 1fr); gap: 5%; }
   .nt-tdata i { border-radius: 2px; background: var(--line); }
   .nt-tdata i:first-child { background: color-mix(in srgb, var(--nt-c) 55%, transparent); }
+  .nt-shot { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: top center; background: var(--panel); opacity: 0; transition: opacity 220ms var(--fade); }
+  .nt-shot.on { opacity: 1; transition: none; }
+  .nt-shot.in { opacity: 1; }
   /* Projects, with All projects */
   .nt-pgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px; }
   .nt-pc { all: unset; position: relative; display: flex; flex-direction: column; gap: 12px; padding: 14px 14px 12px; border-radius: 13px; box-shadow: inset 0 0 0 1px var(--line); transition: background-color 180ms var(--fade), box-shadow 180ms var(--fade); }
@@ -159,7 +162,17 @@ function ntLook(a) {
   return 'page';
 }
 const NT_LOOKS = { board: 'Boards', page: 'Pages', deck: 'Decks', picture: 'Pictures', '3d': '3D', data: 'Data' };
+/** Previews already shown once, so a repaint draws them at once instead of fading them in again. */
+const ntSeen = new Set();
+/** The exhibit's real preview over its drawn placeholder: it fades in once it loads, and a card whose preview can't be drawn keeps the placeholder. */
+function ntShot(a) {
+  const src = '/api/exhibits/' + encodeURIComponent(a.id) + '/thumb?v=' + (a.version ? encodeURIComponent(a.version) : 'latest&t=' + encodeURIComponent(a.updatedAt || ''));
+  return '<img class="nt-shot' + (ntSeen.has(src) ? ' on' : '') + '" src="' + esc(src) + '" alt="" loading="lazy" decoding="async">';
+}
 function ntThumb(a) {
+  return ntDrawn(a).replace(/<\/div>$/, ntShot(a) + '</div>');
+}
+function ntDrawn(a) {
   const l = ntLook(a);
   const st = ' style="--nt-c:' + ntColor(a.id) + '"';
   if (l === 'board') return '<div class="nt-th"' + st + '><div class="nt-tb">' + [[8, 18, 26, 50], [38, 18, 26, 50], [68, 18, 24, 32], [68, 56, 24, 30]].map((r) => '<i style="left:' + r[0] + '%;top:' + r[1] + '%;width:' + r[2] + '%;height:' + r[3] + '%"></i>').join('') + '</div></div>';
@@ -356,6 +369,17 @@ if (LIST) {
   root.setAttribute('aria-label', 'New tab');
   document.body.appendChild(root);
   nxWire(root);
+  // Previews: load and error don't bubble, so listen on the way down.
+  root.addEventListener('load', (e) => {
+    const im = e.target;
+    if (!im.classList || !im.classList.contains('nt-shot')) return;
+    ntSeen.add(im.getAttribute('src'));
+    if (!im.classList.contains('on')) im.classList.add('in');
+  }, true);
+  root.addEventListener('error', (e) => {
+    const im = e.target;
+    if (im.classList && im.classList.contains('nt-shot')) im.remove();
+  }, true);
   root.addEventListener('click', (e) => {
     const b = e.target.closest('[data-ntat],[data-ntact],[data-ntagent],[data-ntopen],[data-ntbeside],[data-ntfilter],[data-ntidea],[data-ntroute],[data-ntsize]');
     if (!b) return;
