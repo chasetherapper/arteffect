@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { readFile, writeFile } from 'node:fs/promises';
-import { existsSync } from 'node:fs';
+import { existsSync, realpathSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
 import { Workspace, commentsGoOnBranch } from '../src/workspace.js';
@@ -135,7 +135,7 @@ describe('comments that travel with the branch (exhibits/.comments/)', () => {
     await addComment(m, id, { author: person, body: 'Note' });
     expect(existsSync(join(mac.dir, 'exhibits', '.comments', `${id}.json`))).toBe(false);
     const files = await m.repo!.exportBranchComments();
-    expect(files).toEqual([join(mac.dir, 'exhibits', '.comments', `${id}.json`)]);
+    expect(files).toEqual([join(realpathSync(mac.dir), 'exhibits', '.comments', `${id}.json`)]);
     expect(JSON.parse(await readFile(files[0], 'utf8')).threads[0].messages[0].body).toBe('Note');
   });
 });

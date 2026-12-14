@@ -207,7 +207,8 @@ export function summarizeAgents(input: SummaryInput): ExhibitAgents {
   const live = cands.filter(ok);
   if (live.length) {
     const c = newest(live);
-    return { agents: [], last: { agent: keyOf(c.raw), name: nameOf(c.raw), state: 'last', folder: canonical(c.cwd!), at: c.at, session: c.session, ...withProfile(keyOf(c.raw), c.profile), canReconnect: true, canStartFresh: !!input.freshFolder && !!fresh[keyOf(c.raw)] } };
+    // Resume with the same path spelling that passed the session-store lookup.
+    return { agents: [], last: { agent: keyOf(c.raw), name: nameOf(c.raw), state: 'last', folder: c.cwd!, at: c.at, session: c.session, ...withProfile(keyOf(c.raw), c.profile), canReconnect: true, canStartFresh: !!input.freshFolder && !!fresh[keyOf(c.raw)] } };
   }
   const c = newest(cands);
   const key = keyOf(c.raw);
@@ -342,8 +343,13 @@ const claudeHome = () => process.env.CLAUDE_CONFIG_DIR || join(homedir(), '.clau
  * Claude Code keeps a folder's sessions in <profile>/projects/<the path with every other
  * character as ->. Without a profile: the one this process runs under.
  */
+function claudeProjects(cwd: string, profile: string) {
+  return [...new Set([cwd, canonical(cwd)])].map((path) => ({
+    cwd: path, profile, dir: join(profile, 'projects', path.replace(/[^A-Za-z0-9]/g, '-')),
+  }));
+}
 export function claudeProjectDirs(cwd: string, profile = claudeHome()): string[] {
-  return [...new Set([cwd, canonical(cwd)])].map((p) => join(profile, 'projects', p.replace(/[^A-Za-z0-9]/g, '-')));
+  return claudeProjects(cwd, profile).map((p) => p.dir);
 }
 export function claudeSessionExists(cwd: string, session: string, profile?: string): boolean {
   return SAFE_ID.test(session) && claudeProjectDirs(cwd, profile).some((d) => existsSync(join(d, `${session}.jsonl`)));
@@ -361,7 +367,7 @@ export function claudeSessionsMentioning(folder: string, needle: string, opts: {
   if (hit && Date.now() - hit.at < (opts.ttlMs ?? 30_000)) return hit.found;
   const found: FoundSession[] = [];
   // Every Claude Code profile on this computer: a session found in one resumes on that one.
-  for (const [profile, dir] of (opts.profiles ?? claudeProfileDirs()).flatMap((pr) => claudeProjectDirs(folder, pr).map((d) => [pr, d] as const))) {
+  for (const { profile, dir, cwd } of (opts.profiles ?? claudeProfileDirs()).flatMap((pr) => claudeProjects(folder, pr))) {
     let files: { name: string; mtime: number; size: number }[];
     try {
       files = readdirSync(dir).filter((n) => n.endsWith('.jsonl')).map((name) => {
@@ -377,7 +383,7 @@ export function claudeSessionsMentioning(folder: string, needle: string, opts: {
       const session = f.name.slice(0, -'.jsonl'.length);
       if (!SAFE_ID.test(session) || found.some((x) => x.session === session)) continue;
       try {
-        if (readFileSync(join(dir, f.name), 'utf8').includes(needle)) found.push({ agent: 'claude-code', session, cwd: canonical(folder), profile, at: new Date(f.mtime).toISOString() });
+        if (readFileSync(join(dir, f.name), 'utf8').includes(needle)) found.push({ agent: 'claude-code', session, cwd, profile, at: new Date(f.mtime).toISOString() });
       } catch {
         // Unreadable: skip.
       }

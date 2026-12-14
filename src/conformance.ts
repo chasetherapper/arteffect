@@ -1,6 +1,7 @@
 import { existsSync, statSync } from 'node:fs';
 import { readdir, readFile } from 'node:fs/promises';
-import { basename, dirname, join, relative, resolve } from 'node:path';
+import { basename, join, relative, resolve } from 'node:path';
+import { canonical } from './repos.js';
 import { gitIn } from './git.js';
 import { CAD_FORMATS, FORMAT_INFO, formatFromPath } from './kinds.js';
 import { ID_PATTERN, MANIFEST_FILE, ManifestSchema, parseCanvas, SPEC_VERSION } from './manifest.js';
@@ -488,10 +489,12 @@ export async function checkConformance(dir: string): Promise<ConformanceReport> 
   }
 
   // A git repo's top folder, or its exhibits/ folder.
-  const top = await repoTop(root);
-  const repoRoot = top && top === root && isDir(join(root, REPO_FOLDER)) ? root : top && top === dirname(root) && basename(root) === REPO_FOLDER ? top : undefined;
+  // Git reports the physical path even when the caller used a symlink.
+  const physical = canonical(root);
+  const top = await repoTop(physical);
+  const repoRoot = top && (physical === join(top, REPO_FOLDER) || (physical === top && isDir(join(top, REPO_FOLDER)))) ? top : undefined;
   if (repoRoot) {
-    const rel = relative(root, join(repoRoot, REPO_FOLDER));
+    const rel = relative(physical, join(repoRoot, REPO_FOLDER));
     const ids = await checkExhibitsFolder(join(repoRoot, REPO_FOLDER), rel ? `${rel}/` : '', false, issues);
     const h: History = { git: (args) => gitIn(repoRoot, args), ref: HISTORY_REF, label: HISTORY_REF, extraTop: [] };
     if (!(await refExists(h))) return done({ layout: 'repo', exhibits: ids.length, threads: 0, saves: 0 });
