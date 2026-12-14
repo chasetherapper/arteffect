@@ -92,6 +92,8 @@ window.addEventListener('message', (e) => {
     p.title = typeof m.name === 'string' ? m.name : p.exhibit ?? '';
     p.hooks.title(p);
   } else if (m.type === 'ready') {
+    // It may have been parked before the viewer finished loading.
+    p.syncVisibility(true);
     // Its first view is drawn (whatever it shows): give it a frame to paint, then show it.
     requestAnimationFrame(() => requestAnimationFrame(() => p.markReady()));
   } else if (m.type === 'close') {
@@ -117,6 +119,7 @@ export class ExhibitPane {
   readonly frame: HTMLIFrameElement;
   private readonly msg: HTMLDivElement;
   private base: string | null = null;
+  private visible = true;
   /** The SSH host whose viewer this pane shows (an `<id>@<alias>` exhibit), or null. */
   remote: string | null = null;
   /** That viewer's origin (its forward here), once up. */
@@ -161,6 +164,19 @@ export class ExhibitPane {
   private src(id: string | null) {
     const r = remoteOf(id);
     return this.base + (id ? `#/${encodeURIComponent(r ? r.id : id)}` : '');
+  }
+
+  /** CSS visibility doesn't fire document.visibilitychange in a warm iframe. */
+  syncVisibility(loaded = false) {
+    const visible = !this.el.classList.contains('off');
+    if (loaded) this.visible = true;
+    if (this.visible === visible || !this.base || !this.frame.contentWindow) return;
+    this.visible = visible;
+    this.frame.contentWindow.postMessage({ arteffectHost: 1, type: 'pane-visible', visible }, new URL(this.base).origin);
+  }
+
+  static syncAllVisibility() {
+    for (const p of all) p.syncVisibility();
   }
 
   /** Its frame showed something (or it's waited long enough). */

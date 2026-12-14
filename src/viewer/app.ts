@@ -567,8 +567,8 @@ export const APP_HTML = /* html */ `<!doctype html>
   @keyframes ab-arrive { 0% { box-shadow: 0 0 0 calc(3px * var(--inv, 1)) var(--accent); } 100% { box-shadow: 0 1px 3px rgb(0 0 0 / 8%); } }
   .pv-pop { position: absolute; z-index: 6; }
   .cv-world { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
-  /* Fine dots on the canvas: fixed 16px on screen, moving with pan (--tx/--ty), not scaled by zoom. */
-  .cv::before { content: ''; position: absolute; inset: 0; pointer-events: none; background-image: radial-gradient(circle, color-mix(in srgb, var(--fg) 13%, transparent) 0.75px, transparent 1.25px); background-size: 16px 16px; background-position: var(--tx, 0) var(--ty, 0); }
+  /* Move only the dot background when panning. Inherited variables would restyle the entire canvas. */
+  .cv { background-image: radial-gradient(circle, color-mix(in srgb, var(--fg) 13%, transparent) 0.75px, transparent 1.25px); background-size: 16px 16px; }
   .ab { position: absolute; }
   .ab-label { position: absolute; left: 0; bottom: 100%; padding: 0 0 calc(5px * var(--inv, 1) * var(--lk, 1)); font-size: calc(12px * var(--inv, 1) * var(--lk, 1)); line-height: calc(22px * var(--inv, 1) * var(--lk, 1)); color: var(--muted); white-space: nowrap; cursor: grab; transform-origin: 0 100%; max-width: calc(100% - (var(--tw, 0px) * var(--tk, 1) + 8px) * var(--inv, 1)); overflow: hidden; text-overflow: ellipsis; }
   /* An interactive board's mark, before its name. */
@@ -1654,6 +1654,7 @@ const SETTINGS = APP && QS.get('embed') === 'settings';
 const SWITCHER = APP && QS.get('embed') === 'switcher';
 /** Framed by the desktop app's workbench, which can open agent sessions in its panes. */
 const WORKBENCH = (EMBED || LIST || SETTINGS || SWITCHER) && window.parent !== window;
+let paneVisible = true;
 /** Per-viewer preferences, kept in this browser (or the app's webview). */
 // The workbench (any of its frames) starts with its sidebar; the app's old viewer window with tabs on top.
 const prefs = { tabs: APP && !(EMBED || LIST || SETTINGS || SWITCHER) ? 'horizontal' : 'vertical', open: [] };
@@ -2103,9 +2104,15 @@ function remoteKey(a) {
   return machineKey(String(a.host), r && lib && (lib.repos || []).some((x) => x.path === r) ? r : null);
 }
 function repoName(path) { const r = state.repos.find((x) => x.path === path); return r ? r.name : ''; }
+// A library refresh supplies new summary objects, so it also refreshes the search text.
+const searchText = new WeakMap();
+function searchable(a) {
+  if (!searchText.has(a)) searchText.set(a, [a.id, a.name, a.description, a.type, TYPE[a.type], KIND[kindOf(a)], a.store, repoName(repoOf(a)), ...(a.tags || [])].join(' ').toLowerCase());
+  return searchText.get(a);
+}
 function visible() {
   const q = state.q.toLowerCase();
-  return state.exhibits.filter((a) => !q || [a.id, a.name, a.description, a.type, TYPE[a.type], KIND[kindOf(a)], a.store, repoName(repoOf(a)), ...(a.tags || [])].join(' ').toLowerCase().includes(q));
+  return q ? state.exhibits.filter((a) => searchable(a).includes(q)) : state.exhibits;
 }
 /**
  * The library, grouped by repo: one group per repo (most recent activity first), then
@@ -2157,19 +2164,39 @@ function groupHtml(g) {
     '<div class="gb"' + (open ? '' : ' inert') + '><ul data-g="' + esc(g.key) + '"' + rest + '>' + (g.note || '') + (rows.length ? shownRows.map((r) => (r.a ? row(r.a) : r.html)).join('') + more : '<li class="side-empty">' + (g.machine ? 'No shells here yet' : 'No exhibits yet') + '</li>') + '</ul></div></li>';
 }
 function renderList() {
+  // All viewer modes share this script. Only the vertical layout shows #side.
+  if (horizontal() || SETTINGS || SWITCHER) return;
   // A drag holds the rows still; it repaints when it lands. So does an open row menu.
   if (rowDrag && rowDrag.on) { rowDrag.stale = true; return; }
   if (rowMenu) { menuStale = true; return; }
+  if (BAR()) return paintBar();
   paintScope();
   paintMe();
   paintList();
   numberList();
-  if (LIST) paintBar();
+}
+/** Switching exhibits normally changes just two rows. Rebuild when a group
+ * needs to expand or return to its "Show more" limit. */
+function selectListRow(id) {
+  if (horizontal()) return;
+  const list = $('#list');
+  const was = list.querySelector('a[aria-current="true"]');
+  const next = id && list.querySelector('a[data-id="' + CSS.escape(id) + '"]');
+  const group = was && was.closest('ul[data-g]');
+  const recaps = group && group !== list && group.dataset.g !== PINNED && !state.q && !state.repoFilter &&
+    !prefs.more.includes(group.dataset.g) && group.children.length >= MORE_AT && !group.dataset.rest;
+  if (rowMenu || rowDrag || recaps || (id && !next)) renderList();
+  else {
+    if (was) was.setAttribute('aria-current', 'false');
+    if (next) next.setAttribute('aria-current', 'true');
+  }
 }
 /** Puts ⌘1–⌘9 badges on the sidebar rows in the order they show (groups, search and collapsing included). */
 function numberList() {
   const rows = sideRows();
-  rows.forEach((a, i) => { const old = a.querySelector('.num'); if (old) old.remove(); a.insertAdjacentHTML('afterbegin', numBadge(i, rows.length)); });
+  $('#list').querySelectorAll('.num').forEach((n) => n.remove());
+  rows.slice(0, 8).forEach((a, i) => a.insertAdjacentHTML('afterbegin', numBadge(i, rows.length)));
+  if (rows.length > 8) rows.at(-1).insertAdjacentHTML('afterbegin', numBadge(rows.length - 1, rows.length));
 }
 function sideRows() {
   return Array.from(document.querySelectorAll('#list a[href^="#/"]')).filter((a) => !a.closest('.grp.shut'));
@@ -3234,10 +3261,7 @@ function togglePicker(on) {
     const s = q.value.toLowerCase().trim();
     const words = s.split(/ +/).filter(Boolean);
     box.classList.toggle('q', !!s);
-    let items = state.exhibits.filter((a) => {
-      const hay = [a.id, a.name, a.description, a.type, TYPE[a.type], KIND[kindOf(a)], a.store, repoName(repoOf(a)), ...(a.tags || [])].join(' ').toLowerCase();
-      return words.every((w) => hay.includes(w));
-    });
+    let items = words.length ? state.exhibits.filter((a) => words.every((w) => searchable(a).includes(w))) : state.exhibits;
     // Best name matches first: exact, then prefix, then every word in the name.
     const rank = (a) => { const n = a.name.toLowerCase(); return n === s ? 0 : n.startsWith(s) ? 1 : words.every((w) => n.includes(w)) ? 2 : 3; };
     if (s) items.sort((x, y) => rank(x) - rank(y));
@@ -3258,12 +3282,16 @@ function togglePicker(on) {
   };
   const move = (by, wrap = true) => {
     if (!finder.items.length) return;
+    const prev = $('#fo' + finder.sel);
     const n = finder.items.length, to = finder.sel + by;
     finder.sel = wrap ? (to + n) % n : Math.max(0, Math.min(n - 1, to));
-    list.querySelectorAll('.fi').forEach((b, i) => { b.classList.toggle('on', i === finder.sel); b.parentNode.setAttribute('aria-selected', String(i === finder.sel)); });
+    const next = $('#fo' + finder.sel);
+    prev.setAttribute('aria-selected', 'false');
+    prev.firstElementChild.classList.remove('on');
+    next.setAttribute('aria-selected', 'true');
+    next.firstElementChild.classList.add('on');
     pick(Math.abs(by) > 1 && wrap);
-    const on = list.querySelector('.fi.on');
-    if (!on) return;
+    const on = next.firstElementChild;
     // Keep the selected row in view, with its heading when it is the first under one.
     const top = on.offsetTop - (on.parentNode.previousElementSibling ? 0 : 30), bottom = on.offsetTop + on.offsetHeight + 6;
     if (top < list.scrollTop + 6) list.scrollTop = Math.max(0, top - 6);
@@ -4103,6 +4131,7 @@ function wireAgentDefaults(bg, key, ag) {
 function closeSettings() { $('#modal').innerHTML = ''; if (SETTINGS) toHost({ type: 'closesettings' }); if (SWITCHER) toHost({ type: 'closeswitcher' }); }
 function relayout() {
   applyLayout();
+  if (!horizontal()) renderList();
   if (horizontal() && state.current && !prefs.open.includes(state.current)) { prefs.open.push(state.current); savePrefs(); }
   if (state.detail) render(); else renderEmpty();
   paintTabs();
@@ -4137,9 +4166,9 @@ async function select(id, version, tab) {
   state.version = version || null;
   state.tab = tab || 'preview';
   writeHash();
-  renderList();
+  selectListRow(id);
   // A newly opened exhibit's row scrolls into the sidebar's view (search can open one far down the list).
-  if (id && id !== from) { const r = document.querySelector('#list a[aria-current="true"]'); if (r) r.scrollIntoView({ block: 'nearest' }); }
+  if (!horizontal() && id && id !== from) { const r = document.querySelector('#list a[aria-current="true"]'); if (r) r.scrollIntoView({ block: 'nearest' }); }
   if (!id) { state.detail = null; toHost({ type: 'exhibit', id: null, name: null }); return renderEmpty(); }
   if (nxPaint()) return;
   // Never leave the previous exhibit's controls active under a new id.
@@ -4482,10 +4511,7 @@ async function startEdit() {
     if (state.view.deck === 'grid') state.view.deck = 'slide';
   }
   // A data exhibit that reads as a table is edited cell by cell (unless Raw is shown).
-  if (src.table && state.view.data !== 'raw') {
-    const rows = tableEditRows(src.table);
-    Object.assign(state.edit, { head: src.table.head, rows, orig: JSON.stringify(rows) });
-  }
+  if (src.table && state.view.data !== 'raw') initTableEdit(state.edit, src.table);
   if (state.view.md === 'source') state.view.md = 'rendered';
   state.tab = 'preview';
   render();
@@ -4557,60 +4583,89 @@ async function saveEdit(force) {
   loadList().catch(() => {});
   return select(state.current);
 }
-/** Rows of a table being edited: each remembers which row of the file it came from. */
-function tableEditRows(t) { return t.rows.map((cells, i) => ({ from: i, cells: t.head.map((_, c) => cells[c] == null ? '' : String(cells[c])) })); }
-function editDirty(e) { return e.slides ? Object.values(e.edits).some((x) => x.text !== x.old) : e.rows ? JSON.stringify(e.rows) !== e.orig : e.text !== e.orig; }
+// Original row numbers are stable even after a deletion. Count changed cells
+// against those originals so typing never has to serialize the entire table.
+function initTableEdit(e, table) {
+  e.head = table.head;
+  e.orig = table.rows.map((cells) => e.head.map((_, c) => cells[c] == null ? '' : String(cells[c])));
+  e.rows = e.orig.map((cells, from) => ({ from, cells: cells.slice() }));
+  e.changedCells = 0;
+  e.removedOriginal = false;
+}
+function editDirty(e) {
+  if (e.slides) return Object.values(e.edits).some((x) => x.text !== x.old);
+  if (e.rows) return e.removedOriginal || e.rows.length !== e.orig.length || e.changedCells > 0;
+  return e.text !== e.orig;
+}
+function gridRowHtml(r, i) {
+  return '<tr><th scope="row" class="rn">' + (i + 1) + '</th>' + r.cells.map((v, c) =>
+    '<td><input data-r="' + i + '" data-c="' + c + '" value="' + esc(v) + '" aria-label="' + esc(state.edit.head[c]) + ', row ' + (i + 1) + '" spellcheck="false"></td>').join('') +
+    '<td class="rx"><button class="ib" data-delrow="' + i + '" aria-label="Remove row ' + (i + 1) + '" data-tip="Remove row">' + I.close + '</button></td></tr>';
+}
 function gridHtml() {
   const e = state.edit;
   const th = e.head.map((h) => '<th scope="col">' + esc(h) + '</th>').join('');
-  const body = e.rows.map((r, i) => '<tr><th scope="row" class="rn">' + (i + 1) + '</th>' + r.cells.map((v, c) =>
-    '<td><input data-r="' + i + '" data-c="' + c + '" value="' + esc(v) + '" aria-label="' + esc(e.head[c]) + ', row ' + (i + 1) + '" spellcheck="false"></td>').join('') +
-    '<td class="rx"><button class="ib" data-delrow="' + i + '" aria-label="Remove row ' + (i + 1) + '" data-tip="Remove row">' + I.close + '</button></td></tr>').join('');
-  return '<table><thead><tr><th class="rn"></th>' + th + '<th class="rx"></th></tr></thead><tbody>' + body + '</tbody></table>' +
+  return '<table><thead><tr><th class="rn"></th>' + th + '<th class="rx"></th></tr></thead><tbody>' + e.rows.map(gridRowHtml).join('') + '</tbody></table>' +
     '<button class="tb addrow" data-addrow>' + J.plus + '<span>Add row</span></button>';
-}
-function paintGrid(focus) {
-  const g = $('#grid');
-  if (!g) return;
-  const top = g.scrollTop;
-  g.innerHTML = gridHtml();
-  g.scrollTop = top;
-  wireGrid();
-  if (focus) { const i = g.querySelector('input[data-r="' + focus[0] + '"][data-c="' + focus[1] + '"]'); if (i) i.focus(); }
 }
 function wireGrid() {
   const g = $('#grid');
   const e = state.edit;
   if (!g || !e || !e.rows) return;
-  g.querySelectorAll('input[data-r]').forEach((inp) => {
-    inp.oninput = () => {
-      const was = editDirty(e);
-      e.rows[Number(inp.dataset.r)].cells[Number(inp.dataset.c)] = inp.value;
-      e.discard = false;
-      if (was !== editDirty(e)) repaintBar();
-    };
-    inp.onkeydown = (ev) => {
-      if (ev.key !== 'Enter' || ev.metaKey || ev.ctrlKey) return;
-      ev.preventDefault();
-      const r = Number(inp.dataset.r) + (ev.shiftKey ? -1 : 1), c = Number(inp.dataset.c);
-      const next = g.querySelector('input[data-r="' + r + '"][data-c="' + c + '"]');
-      if (next) next.focus();
-    };
-  });
-  g.querySelectorAll('[data-delrow]').forEach((b) => (b.onclick = () => {
-    const was = editDirty(e);
-    e.rows.splice(Number(b.dataset.delrow), 1);
+  const changed = (was) => {
+    const discard = e.discard;
     e.discard = false;
-    paintGrid();
-    if (was !== editDirty(e)) repaintBar();
-  }));
-  g.querySelectorAll('[data-addrow]').forEach((b) => (b.onclick = () => {
+    if (discard || was !== editDirty(e)) repaintBar();
+  };
+  g.oninput = (ev) => {
+    const inp = ev.target;
+    if (!inp.matches('input[data-r]')) return;
     const was = editDirty(e);
-    e.rows.push({ cells: e.head.map(() => '') });
-    e.discard = false;
-    paintGrid([e.rows.length - 1, 0]);
-    if (was !== editDirty(e)) repaintBar();
-  }));
+    const row = e.rows[Number(inp.dataset.r)], c = Number(inp.dataset.c);
+    if (row.from != null) {
+      const original = e.orig[row.from][c];
+      e.changedCells += Number(inp.value !== original) - Number(row.cells[c] !== original);
+    }
+    row.cells[c] = inp.value;
+    changed(was);
+  };
+  g.onkeydown = (ev) => {
+    const inp = ev.target;
+    if (!inp.matches('input[data-r]') || ev.key !== 'Enter' || ev.metaKey || ev.ctrlKey) return;
+    ev.preventDefault();
+    const r = Number(inp.dataset.r) + (ev.shiftKey ? -1 : 1), c = Number(inp.dataset.c);
+    const next = g.querySelector('input[data-r="' + r + '"][data-c="' + c + '"]');
+    if (next) next.focus();
+  };
+  g.onclick = (ev) => {
+    const b = ev.target.closest('[data-delrow], [data-addrow]');
+    if (!b) return;
+    const was = editDirty(e), body = g.querySelector('tbody');
+    if (b.hasAttribute('data-addrow')) {
+      const row = { cells: e.head.map(() => '') };
+      e.rows.push(row);
+      body.insertAdjacentHTML('beforeend', gridRowHtml(row, e.rows.length - 1));
+      body.lastElementChild.querySelector('input')?.focus();
+    } else {
+      const i = Number(b.dataset.delrow);
+      const [removed] = e.rows.splice(i, 1);
+      if (removed.from != null) e.removedOriginal = true;
+      body.deleteRow(i);
+      // Only the following rows' displayed positions changed.
+      for (let j = i; j < body.rows.length; j++) {
+        const tr = body.rows[j];
+        tr.firstElementChild.textContent = j + 1;
+        tr.querySelectorAll('input').forEach((inp, c) => {
+          inp.dataset.r = j;
+          inp.setAttribute('aria-label', e.head[c] + ', row ' + (j + 1));
+        });
+        const del = tr.querySelector('[data-delrow]');
+        del.dataset.delrow = j;
+        del.setAttribute('aria-label', 'Remove row ' + (j + 1));
+      }
+    }
+    changed(was);
+  };
 }
 function wireEditor() {
   if (state.edit && state.edit.rows) return wireGrid();
@@ -4674,7 +4729,7 @@ function wireBar() {
   bar.querySelectorAll('[data-edtheirs]').forEach((b) => (b.onclick = () => {
     const e = state.edit;
     if (e.slides) { stopEdit(false); return select(state.current); }
-    if (e.rows && e.conflict.table) { e.head = e.conflict.table.head; e.rows = tableEditRows(e.conflict.table); e.orig = JSON.stringify(e.rows); }
+    if (e.rows && e.conflict.table) initTableEdit(e, e.conflict.table);
     else { e.rows = null; e.text = e.orig = e.conflict.content; }
     e.base = e.conflict.latest; e.conflict = null; render();
   }));
@@ -5573,11 +5628,12 @@ function paintCanvas() {
   const world = $('#world');
   const page = currentPage();
   rememberPage(page.id);
-  const keep = new Set();
+  const previous = world._boards || new Map();
+  const boards = world._boards = new Map();
+  const measure = [];
   const base = state.contentOrigin + '/a/' + encodeURIComponent(state.current) + '/' + (state.detail.shownVersion || state.detail.version) + '/';
   for (const b of page.artboards) {
-    keep.add(b.id);
-    let node = world.querySelector('[data-board="' + CSS.escape(b.id) + '"]');
+    let node = previous.get(b.id);
     // A live board's frame needs a real origin (the proxy's) for the app's logins and storage.
     const isLive = !!(b.path && liveApp());
     if (node && node.dataset.lv !== String(isLive)) { node.remove(); node = null; }
@@ -5589,6 +5645,7 @@ function paintCanvas() {
       node.innerHTML = '<div class="ab-label"></div><div class="ab-tools cv-ui" role="toolbar" aria-label="Board controls"></div><div class="ab-body"><iframe sandbox="allow-scripts allow-popups allow-forms' + (isLive ? ' allow-same-origin allow-modals' : '') + '"></iframe><div class="ab-hit"></div>' + (isLive ? '<div class="lvb-ov cv-ui"></div>' : '') + '</div><div class="hl"></div><div class="pins"></div>';
       world.appendChild(node);
     }
+    boards.set(b.id, node);
     const lst = isLive ? (lvb.ex === state.current && lvb.st ? (lvb.st.origin ? lvb.st.status : 'down') : 'wait') : null;
     if (isLive && lvb.ex !== state.current) syncLive();
     // A live board's frame loads once the app answers; after that it keeps its last page while the app is down.
@@ -5621,15 +5678,19 @@ function paintCanvas() {
     node.classList.toggle('focus', !!cv.focus && cv.focus.board === b.id);
     // Interactive boards say so by their name, at rest too.
     const lerr = isLive && lst === 'live' && lvb.err[b.id];
-    node.querySelector('.ab-label').innerHTML = isLive
+    const label = isLive
       ? '<span class="lvb-dot s-' + (lerr ? 'err' : lst) + '" title="' + (lerr ? 'The app shows a build error' : ({ live: 'The app is running: this is the live page', starting: 'Starting the app', down: 'The app isn’t running', wait: 'Connecting' })[lst]) + '"></span>' + esc(b.name) +
         // A word only when the app needs attention, before the route so a long route never hides it.
         (lerr ? '<span class="lvb-word err">Build error</span>' + (readOnly() ? '' : '<button class="lvb-fix cv-ui" data-lvfix="' + esc(b.id) + '">' + esc(fixLabel()) + '</button>') : lst === 'live' && lvb.stepErr[b.id] ? '<span class="lvb-word err" title="' + esc(lvb.stepErr[b.id]) + '">Can’t reach the page</span>' : lst === 'starting' ? '<span class="lvb-word">Starting</span>' : lst === 'down' ? '<span class="lvb-word">Stopped</span>' : '') +
         '<span class="lvb-route" title="' + esc(liveApp().url + b.path) + '">' + esc(b.path) + (b.steps && b.steps.length ? ' + ' + b.steps.length + (b.steps.length === 1 ? ' step' : ' steps') : '') + '</span>'
       : (!isInteractive(b) ? '' : '<span class="ab-lv" title="Interactive: press Interact or double-click to use it">' + CTL_ICON.click + '</span>') + esc(b.name);
-    paintTools(node, b);
+    if (node._label !== label) { node.querySelector('.ab-label').innerHTML = label; node._label = label; }
+    if (prepareTools(node, b)) measure.push(node);
   }
-  world.querySelectorAll('.ab').forEach((n) => { if (!keep.has(n.dataset.board)) n.remove(); });
+  for (const [id, node] of previous) if (!boards.has(id)) node.remove();
+  // Insert every toolbar first so their width reads share one layout pass.
+  for (const node of measure) measureTools(node);
+  world._toolZoom = null;
   paintImages();
   paintNotes();
   paintPins();
@@ -6436,26 +6497,26 @@ function toolsHtml(b, fit) {
     (open ? '<div class="abm" role="menu">' + rows + '</div>' : '') + '</span>';
   return html;
 }
-function paintTools(node, b) {
-  const tools = node.querySelector('.ab-tools');
+function prepareTools(node, b) {
   const full = toolsHtml(b);
-  if (tools.dataset.html !== full) {
-    // Measure every piece once, all shown, so zooming only does arithmetic.
-    tools.dataset.html = full;
-    tools.innerHTML = full;
-    node.classList.remove('tight');
-    const more = tools.querySelector('.abmore');
-    more.classList.add('has');
-    const ow = (x) => (x ? x.offsetWidth : 0);
-    const items = [...tools.querySelectorAll('.abi[data-i]')];
-    node._tw = {
-      items: items.map((x) => ow(x.firstElementChild) + 1 + (x.previousElementSibling && x.previousElementSibling.classList.contains('sep') ? 7 : 0)),
-      view: [...tools.querySelectorAll('.abi:not([data-i]):not(.sep)')].reduce((t, x) => t + ow(x.firstElementChild) + 1, 0),
-      more: ow(more) + 1,
-    };
-    node._fit = null;
-  }
-  fitTools(node, b);
+  if (node._tools === full) return false;
+  node._tools = full;
+  const tools = node.querySelector('.ab-tools');
+  tools.innerHTML = full;
+  node.classList.remove('tight');
+  tools.querySelector('.abmore').classList.add('has');
+  node._fit = null;
+  return true;
+}
+function measureTools(node) {
+  const tools = node.querySelector('.ab-tools');
+  const ow = (x) => (x ? x.offsetWidth : 0);
+  const items = [...tools.querySelectorAll('.abi[data-i]')];
+  node._tw = {
+    items: items.map((x) => ow(x.firstElementChild) + 1 + (x.previousElementSibling && x.previousElementSibling.classList.contains('sep') ? 7 : 0)),
+    view: [...tools.querySelectorAll('.abi:not([data-i]):not(.sep)')].reduce((t, x) => t + ow(x.firstElementChild) + 1, 0),
+    more: ow(tools.querySelector('.abmore')) + 1,
+  };
 }
 /** The island's size on screen: a little smaller below 100% zoom, about 12% larger at 100% and growing above it
  *  (up to 1.4x), so it stays in proportion with the board without ever getting huge. */
@@ -6634,7 +6695,7 @@ async function syncLive() {
     if (state.current === ex) { lvb.ex = ex; lvb.st = { status: 'down', origin: '', log: [], error: e.message || String(e) }; }
   } finally { lvb.busy = false; }
 }
-setInterval(() => { if (liveApp() && $('#cv')) syncLive(); }, 2000);
+setInterval(() => { if (paneVisible && liveApp() && $('#cv')) syncLive(); }, 2000);
 /** Posts a comment on a live board with the app's build error, for the agent to fix. */
 async function liveAskFix(boardId) {
   const text = lvb.err[boardId];
@@ -6682,7 +6743,7 @@ function nearView() {
 
 function loadFrames() {
   const world = $('#world');
-  if (!world || !$('#cv') || !state.detail || !state.detail.canvas) return;
+  if (!paneVisible || !world || !$('#cv') || !state.detail || !state.detail.canvas) return;
   // Wait for the first Fit, so "on screen" means what the person will see.
   if (!cv.fitted[cv.page]) return;
   for (const f of ld.busy) if (!f.isConnected) ld.busy.delete(f);
@@ -6690,10 +6751,10 @@ function loadFrames() {
   const v = nearView();
   const want = [];
   for (const b of currentPage().artboards) {
-    const node = world.querySelector('[data-board="' + CSS.escape(b.id) + '"]');
+    if (b.x + b.width < v.x0 || b.x > v.x1 || b.y + b.height < v.y0 || b.y > v.y1) continue;
+    const node = world._boards.get(b.id);
     const f = node && node.querySelector('iframe');
     if (!f || !f.dataset.src || f.dataset.set === f.dataset.src || ld.busy.has(f)) continue;
-    if (b.x + b.width < v.x0 || b.x > v.x1 || b.y + b.height < v.y0 || b.y > v.y1) continue;
     want.push({ f, d: Math.hypot(b.x + b.width / 2 - v.cx, b.y + b.height / 2 - v.cy) });
   }
   want.sort((a, b) => a.d - b.d);
@@ -7009,7 +7070,7 @@ async function planAct(path, body) {
 function stopPlanNow(pl) { return planAct('/plans/' + encodeURIComponent(pl.id) + '/stop'); }
 function frameAct(frame, act) { return planAct('/frames/' + encodeURIComponent(frame) + '/' + act); }
 // A plan that goes quiet shows it: repaint now and then so "No word for N min" stays true.
-setInterval(() => { if (isCanvas() && $('#world') && openPlans().length) paintPlans(); }, 15000);
+setInterval(() => { if (paneVisible && isCanvas() && $('#world') && openPlans().length) paintPlans(); }, 15000);
 
 function paintPins() {
   const world = $('#world');
@@ -7197,11 +7258,17 @@ function applyTransform() {
   if (!el || !world) return;
   world.style.transform = 'translate(' + cv.tx + 'px,' + cv.ty + 'px) scale(' + cv.z + ')';
   scheduleFrames();
-  el.style.setProperty('--inv', 1 / cv.z);
-  el.style.setProperty('--tx', cv.tx + 'px'); el.style.setProperty('--ty', cv.ty + 'px');
-  for (const node of world.querySelectorAll('.ab')) { const b = currentPage().artboards.find((x) => x.id === node.dataset.board); if (b) fitTools(node, b); }
-  const zoom = $('#zoom');
-  if (zoom) zoom.textContent = Math.round(cv.z * 100) + '%';
+  el.style.backgroundPosition = cv.tx + 'px ' + cv.ty + 'px';
+  if (world._toolZoom !== cv.z) {
+    world._toolZoom = cv.z;
+    el.style.setProperty('--inv', 1 / cv.z);
+    for (const b of currentPage().artboards) {
+      const node = world._boards.get(b.id);
+      if (node) fitTools(node, b);
+    }
+  }
+  const zoom = $('#zoom'), percent = Math.round(cv.z * 100) + '%';
+  if (zoom && zoom.textContent !== percent) zoom.textContent = percent;
   const pop = $('#pop .cv-pop');
   const target = pop && popTarget();
   if (target) placePop(pop, target.at);
@@ -7278,9 +7345,10 @@ function onWheel(e) {
     if (sc) { cv.ty = Math.max(sc.min, Math.min(sc.max, cv.ty - e.deltaY)); applyTransform(); }
     return;
   }
-  const r = $('#cv').getBoundingClientRect();
-  if (e.ctrlKey || e.metaKey) zoomAt(Math.exp(-e.deltaY * 0.01), e.clientX - r.left, e.clientY - r.top);
-  else { cv.tx -= e.deltaX; cv.ty -= e.deltaY; applyTransform(); }
+  if (e.ctrlKey || e.metaKey) {
+    const r = $('#cv').getBoundingClientRect();
+    zoomAt(Math.exp(-e.deltaY * 0.01), e.clientX - r.left, e.clientY - r.top);
+  } else { cv.tx -= e.deltaX; cv.ty -= e.deltaY; applyTransform(); }
 }
 
 /** Follows a prototype link: shows the target board (switching page if needed) and frames it. */
@@ -7425,11 +7493,11 @@ function onDouble(e) {
 
 // ---- live updates ---------------------------------------------------------------
 let refreshSeq = 0;
-async function refresh(ids) {
+async function refresh(ids, catchUp = false) {
   const here = visit;
   const before = new Set(state.exhibits.map((a) => a.id));
   try { await loadList(); } catch { return; }
-  if (NX.reqs.some((r) => !r.done)) nxLoad();
+  if (catchUp || NX.reqs.some((r) => !r.done)) nxLoad();
   if (LIST || here !== visit) return;
   // An update may arrive while the initial request for this exhibit is still in flight.
   if (opening) await opening.catch(() => {});
@@ -7478,27 +7546,35 @@ async function refresh(ids) {
   render();
 }
 
-function connect() {
+let stream = null, serverBoot = null;
+function connect(resuming = false) {
+  if (!paneVisible || stream) return;
   const conn = $('#conn');
   // The workbench's sidebar is where in-app wakes arrive (D38).
-  const es = new EventSource('/api/events' + (LIST ? '?workbench=1' : ''));
+  const es = stream = new EventSource('/api/events' + (LIST ? '?workbench=1' : ''));
   if (LIST) es.addEventListener('launch', (e) => { const d = JSON.parse(e.data); toHost({ type: 'launch', cwd: d.cwd, command: d.command, title: d.title, background: !!d.background }); });
-  let dropped = false;
+  let dropped = resuming, firstPresence = true;
   es.onopen = () => {
     conn.className = 'conn on';
     conn.title = 'Live: updates appear as agents make them';
-    if (dropped) refresh([]);
+    firstPresence = true;
+    if (dropped) refresh([], true);
     dropped = false;
   };
   es.onerror = () => { dropped = true; conn.className = 'conn'; conn.title = 'Reconnecting to the viewer'; };
-  let boot = null;
   es.addEventListener('hello', (e) => {
     const id = JSON.parse(e.data).boot;
     // The viewer restarted, possibly with a newer build: reload to get its page code.
-    if (boot && boot !== id) return location.reload();
-    boot = id;
+    if (serverBoot && serverBoot !== id) return location.reload();
+    serverBoot = id;
   });
-  es.addEventListener('presence', (e) => { state.agents = JSON.parse(e.data).agents || []; paintAgent(); loadExAgents(); });
+  // Every connection starts with a presence snapshot. select/refresh already
+  // requests this exhibit's agents, so only fetch again on subsequent changes.
+  es.addEventListener('presence', (e) => {
+    state.agents = JSON.parse(e.data).agents || [];
+    if (!firstPresence && state.detail) loadExAgents();
+    firstPresence = false;
+  });
   es.addEventListener('changed', (e) => refresh(JSON.parse(e.data).ids));
   es.addEventListener('requests', () => nxLoad());
   // The workbench's shells and their agents' states (the status bridge, D47); the sidebar has them from the app.
@@ -7513,9 +7589,27 @@ function connect() {
       if (isCanvas() && cv.pop) paintPop();
     }
   });
-  // Catch up when the tab comes back into view, in case an event was missed.
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh([]); });
 }
+document.addEventListener('visibilitychange', () => { if (stream && !document.hidden) refresh([]); });
+
+// Keep warm panes and their drafts in memory, but release their HTTP connections.
+// Otherwise a few offscreen event streams can block the next pane from loading.
+if (EMBED && WORKBENCH) window.addEventListener('message', (e) => {
+  const m = e.data;
+  if (e.source !== window.parent || !m || m.arteffectHost !== 1 || m.type !== 'pane-visible' || typeof m.visible !== 'boolean' || m.visible === paneVisible) return;
+  paneVisible = m.visible;
+  if (!paneVisible) {
+    if (ntp.on) ntStopShots();
+    clearTimeout(NX.timer);
+    if (stream) stream.close();
+    stream = null;
+    state.terms = [];
+  } else {
+    if (ntp.on) ntWatchShots($('#ntp'));
+    connect(true);
+    if ($('#cv')) { scheduleFrames(); if (liveApp()) syncLive(); }
+  }
+});
 
 // ---- keys -----------------------------------------------------------------------
 /** ⇧1 fits and ⇧0 shows 100% on every type that zooms. */
@@ -7863,7 +7957,7 @@ window.addEventListener('message', (e) => {
   }
   if (m.type === 'interactive') {
     const ab = frame.id !== 'frame' && frame.closest('.ab');
-    if (ab && cv.inter[ab.dataset.board] !== !!m.value) { cv.inter[ab.dataset.board] = !!m.value; paintCanvas(); }
+    if (ab && !!cv.inter[ab.dataset.board] !== !!m.value) { cv.inter[ab.dataset.board] = !!m.value; paintCanvas(); }
     return;
   }
   if (m.type === 'ready') {
@@ -7877,7 +7971,7 @@ window.addEventListener('message', (e) => {
       const stale = Object.keys(s.disabled).length > 0;
       s.disabled = {};
       const id = ab.dataset.board, took = !!m.interactive;
-      if (s.dark !== !!m.dark || stale || cv.inter[id] !== took) { s.dark = !!m.dark; cv.inter[id] = took; paintCanvas(); }
+      if (s.dark !== !!m.dark || stale || !!cv.inter[id] !== took) { s.dark = !!m.dark; cv.inter[id] = took; paintCanvas(); }
       restoreControls(ab.dataset.board);
       // A live board saved past its route: replay its clicks to get back to that page.
       const lb = ab.dataset.lv === 'true' && currentPage().artboards.find((x) => x.id === id);
@@ -8433,7 +8527,7 @@ function barShow(key) {
 }
 if (LIST) {
   $('#wbProj').onclick = () => toHost({ type: 'switcher' });
-  $('#wbSide').onclick = () => { prefs.tabs = 'vertical'; savePrefs(); applyBar(); };
+  $('#wbSide').onclick = () => { prefs.tabs = 'vertical'; savePrefs(); applyBar(); renderList(); };
   // The + opens the New tab page (src/viewer/newtab.ts), or goes back to the one already open.
   $('#wbPlus').onclick = () => ntpShow();
   $('#wbPlus').title = 'New tab';
@@ -8633,17 +8727,24 @@ function swPaint() {
   const projects = words.length ? all.filter((p) => has(p) || swItemsOf(p, words).length) : [ofAll].concat(all);
   sw.projects = projects;
   sw.pi = Math.min(sw.pi, Math.max(0, projects.length - 1));
-  const cur = projects[sw.pi];
-  sw.items = !cur ? [] : cur.all ? all.flatMap((p) => swItemsOf(p, words, true)) : swItemsOf(cur, words);
-  sw.ii = Math.min(sw.ii, Math.max(0, sw.items.length - 1));
-  if (!sw.items.length) sw.right = false;
-  box.classList.toggle('right', sw.right);
   const count = (p) => { const n = p.terms.length + p.exhibits.length; return n + (n === 1 ? ' item' : ' items'); };
   const prow = (p, i) => {
     return '<button class="swp' + (i === sw.pi ? ' on' : '') + '" data-p="' + i + '" tabindex="-1">' + projectMark(p.name, p.all, p.repo && p.repo.path) +
       '<span class="swt"><span class="n"><span>' + esc(p.name) + '</span></span></span>' +
       '<span class="swk">' + (swCurrent(p.key) ? 'Shown' : esc(count(p))) + '</span></button>';
   };
+  $('#swl').innerHTML = projects.length ? projects.map(prow).join('') : '<div class="swe">No project matches.</div>';
+  sw.all = all;
+  sw.words = words;
+  swPaintItems();
+  swHighlight();
+}
+function swPaintItems() {
+  const { all, projects, words } = sw;
+  const cur = projects[sw.pi];
+  sw.items = !cur ? [] : cur.all ? all.flatMap((p) => swItemsOf(p, words, true)) : swItemsOf(cur, words);
+  sw.ii = Math.min(sw.ii, Math.max(0, sw.items.length - 1));
+  if (!sw.items.length) sw.right = false;
   const irow = (x, i) => {
     const here = x.t ? state.alone === 't' + x.t.pane : state.alone === 'e' + x.a.id;
     let icon, name, sub;
@@ -8659,14 +8760,36 @@ function swPaint() {
       '<span class="swt"><span class="n"><span>' + esc(name) + '</span>' + (x.t && x.t.host ? '<i>@' + esc(x.t.host) + '</i>' : '') + '</span>' + (sub ? '<span class="m">' + esc(sub) + '</span>' : '') + '</span>' +
       (here ? '<span class="swk">Current</span>' : '') + '</button>';
   };
-  $('#swl').innerHTML = projects.length ? projects.map(prow).join('') : '<div class="swe">No project matches.</div>';
   $('#swr').innerHTML = !cur ? '' : '<div class="swh"><span>' + esc(cur.name) + '</span><span>' + sw.items.length + (sw.items.length === 1 ? ' item' : ' items') + '</span></div>' +
     (sw.items.length ? sw.items.map(irow).join('') : '<div class="swe">' + (words.length ? 'Nothing here matches.' : 'No shells or exhibits yet.') + '</div>');
   const nt = $('#swnew');
   nt.hidden = !cur;
   if (cur) nt.querySelector('span').textContent = cur.host ? (cur.path ? 'New terminal in ' + cur.name : 'New terminal on ' + cur.host) : cur.all || !cur.path ? 'New terminal' : 'New terminal in ' + cur.name;
-  const on = box.querySelector(sw.right ? '.swi.on' : '.swp.on');
+}
+/** Hover and keyboard navigation keep the rows under the pointer in place. */
+function swHighlight(scroll = true) {
+  $('#sw').classList.toggle('right', sw.right);
+  if (!scroll) return;
+  const on = sw.right ? $('#swr').children[sw.ii + 1] : sw.projects.length && $('#swl').children[sw.pi];
   if (on) on.scrollIntoView({ block: 'nearest' });
+}
+function swMove(right, i, scroll = true) {
+  sw.right = right;
+  if (right && i !== sw.ii) {
+    // The count heading is the first child.
+    const rows = $('#swr').children;
+    rows[sw.ii + 1].classList.remove('on');
+    rows[i + 1].classList.add('on');
+    sw.ii = i;
+  } else if (!right && i !== sw.pi) {
+    const rows = $('#swl').children;
+    rows[sw.pi].classList.remove('on');
+    rows[i].classList.add('on');
+    sw.pi = i;
+    sw.ii = 0;
+    swPaintItems();
+  }
+  swHighlight(scroll);
 }
 /** Show a project in the sidebar (and close). */
 function swScope(p) { toHost({ type: 'scope', key: p.all ? '' : p.key }); }
@@ -8698,11 +8821,10 @@ function openSwitcher() {
       e.preventDefault();
       if (!n) return;
       const d = e.key === 'ArrowDown' ? 1 : n - 1;
-      if (sw.right) sw.ii = (sw.ii + d) % n; else { sw.pi = (sw.pi + d) % n; sw.ii = 0; }
-      swPaint();
+      swMove(sw.right, ((sw.right ? sw.ii : sw.pi) + d) % n);
     }
-    else if ((e.key === 'ArrowRight' && q.selectionStart === q.value.length) || (e.key === 'Tab' && !e.shiftKey && !sw.right)) { if (sw.items.length) { e.preventDefault(); sw.right = true; swPaint(); } }
-    else if ((e.key === 'ArrowLeft' && q.selectionStart === 0) || (e.key === 'Tab' && e.shiftKey) || (e.key === 'Tab' && sw.right)) { e.preventDefault(); sw.right = false; swPaint(); }
+    else if ((e.key === 'ArrowRight' && q.selectionStart === q.value.length) || (e.key === 'Tab' && !e.shiftKey && !sw.right)) { if (sw.items.length) { e.preventDefault(); swMove(true, sw.ii); } }
+    else if ((e.key === 'ArrowLeft' && q.selectionStart === 0) || (e.key === 'Tab' && e.shiftKey) || (e.key === 'Tab' && sw.right)) { e.preventDefault(); swMove(false, sw.pi); }
     else if (e.key === 'Enter') {
       e.preventDefault();
       if (sw.right && sw.items[sw.ii]) swOpen(sw.items[sw.ii]);
@@ -8712,12 +8834,12 @@ function openSwitcher() {
   $('#swl').onmousemove = (e) => {
     const b = e.target.closest('.swp');
     if (!b || (Number(b.dataset.p) === sw.pi && !sw.right)) return;
-    sw.pi = Number(b.dataset.p); sw.ii = 0; sw.right = false; swPaint();
+    swMove(false, Number(b.dataset.p), false);
   };
   $('#swr').onmousemove = (e) => {
     const b = e.target.closest('.swi');
     if (!b || (Number(b.dataset.i) === sw.ii && sw.right)) return;
-    sw.ii = Number(b.dataset.i); sw.right = true; swPaint();
+    swMove(true, Number(b.dataset.i), false);
   };
   $('#swl').onclick = (e) => { const b = e.target.closest('.swp'); if (b && sw.projects[Number(b.dataset.p)]) swScope(sw.projects[Number(b.dataset.p)]); };
   $('#swr').onclick = (e) => { const b = e.target.closest('.swi'); if (b && sw.items[Number(b.dataset.i)]) swOpen(sw.items[Number(b.dataset.i)]); };
@@ -8759,16 +8881,14 @@ ${NTP_JS}
     checkHealth().then(setNav).catch(() => {});
     return;
   }
-  if (!EMBED && !LIST) await maybeOnboard();
-  await loadList();
-  await nxLoad();
+  const libraryReady = loadList();
+  await Promise.all([libraryReady, nxLoad(libraryReady), !EMBED && !LIST && maybeOnboard()]);
   if (LIST) {
     toHost({ type: 'ready' });
     // The app's terminals draw with settings.json's terminal settings (D37).
     api('/api/settings').then((st) => { appSettings = st; toHost({ type: 'termSettings', terminal: st.terminal }); }).catch(() => {});
     return connect();
   }
-  try { state.agents = (await api('/api/presence')).agents; } catch {}
   const h = readHash();
   // With tabs along the top, come back to the last open tab. A new pane shows the New tab page.
   const last = horizontal() && prefs.open.find((id) => state.exhibits.some((a) => a.id === id));
@@ -8777,7 +8897,7 @@ ${NTP_JS}
   if (EMBED) toHost({ type: 'ready' });
   connect();
   checkHealth();
-  setInterval(checkHealth, 10 * 60_000);
+  setInterval(() => { if (paneVisible) checkHealth(); }, 10 * 60_000);
 })();
 </script>
 </body>
