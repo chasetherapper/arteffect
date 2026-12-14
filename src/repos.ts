@@ -3,6 +3,7 @@ import { mkdir, rename, writeFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { expandHome, readConfig } from './config.js';
 import { notedRepos } from './delivery.js';
+import { readProjects } from './projects.js';
 import { MANIFEST_FILE } from './manifest.js';
 import { REPO_FOLDER } from './store.js';
 
@@ -95,7 +96,10 @@ export async function libraryRepos(home: string): Promise<LibraryRepo[]> {
   // A repo an agent made an exhibit from is shown even if all its exhibits are in the home
   // store, so they can be found there (and moved into it).
   const noted = (await notedRepos()).filter((r) => existsSync(join(r, '.git')));
-  const all = [...new Set([...scanned, ...noted].map(canonical))];
+  // Settings › Projects: repos added by hand are in even with no exhibits; removed ones are out.
+  const projects = readProjects();
+  const added = Object.entries(projects).filter(([p, v]) => v.added && existsSync(join(p, '.git'))).map(([p]) => p);
+  const all = [...new Set([...scanned, ...noted, ...added].map(canonical))].filter((p) => !projects[p]?.removed);
   const repos = all.map((path) => ({ path, name: basename(path) }));
   try {
     await mkdir(home, { recursive: true });

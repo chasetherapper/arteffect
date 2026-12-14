@@ -16,6 +16,17 @@ export const PROJECT_ICONS = [
   'anchor', 'sailboat', 'plane', 'house', 'building-2', 'store', 'briefcase', 'book-open', 'notebook-pen', 'pen-tool',
   'palette', 'camera', 'clapperboard', 'music', 'headphones', 'gamepad-2', 'puzzle', 'flask-conical', 'atom', 'cpu',
   'terminal', 'code', 'database', 'server', 'shield', 'key', 'bell', 'message-circle', 'coffee', 'gem',
+  'git-branch', 'bug', 'lock', 'calendar', 'clock', 'mail', 'phone', 'video', 'mic', 'image',
+  'file-code', 'layout-grid', 'sliders', 'wrench', 'hammer', 'package', 'truck', 'credit-card', 'wallet', 'pie-chart',
+  'bar-chart', 'trending-up', 'target', 'flag', 'award', 'cat', 'dog', 'bird', 'fish', 'rabbit',
+  'turtle', 'paw-print', 'apple', 'cherry', 'carrot', 'pizza', 'cake-slice', 'wine', 'beer', 'utensils',
+  'bike', 'car', 'bus', 'train-front', 'ship', 'tent', 'mountain-snow', 'waves', 'flower', 'tree-pine',
+  'clover', 'feather', 'shell', 'rainbow', 'umbrella', 'sunrise', 'crown', 'trophy', 'medal', 'lightbulb',
+  'wand-sparkles', 'brain', 'glasses', 'graduation-cap', 'library', 'brush', 'scissors', 'ruler', 'magnet', 'microscope',
+  'telescope', 'dna', 'pill', 'stethoscope', 'heart-pulse', 'dumbbell', 'smile', 'ghost', 'skull', 'bot',
+  'infinity', 'hexagon', 'shapes', 'blocks', 'gift', 'shopping-cart', 'coins', 'piggy-bank', 'chart-line', 'chart-pie',
+  'hourglass', 'inbox', 'send', 'smartphone', 'laptop', 'monitor', 'wifi', 'radio', 'tv', 'guitar',
+  'kanban', 'list-todo', 'file-text', 'fingerprint', 'eye', 'users', 'earth', 'map', 'languages', 'newspaper',
 ];
 
 export interface ProjectSettings {
@@ -29,6 +40,12 @@ export interface ProjectSettings {
   dev?: { url: string; start?: string };
   /** Overrides the machine's "keep comments on the branch" for this repo. */
   commentsOnBranch?: boolean;
+  /** The name the app shows, instead of the folder's. */
+  name?: string;
+  /** Added by hand (Add project): in the library even with no exhibits yet. */
+  added?: boolean;
+  /** Removed from the library. Its exhibits stay in the repo. */
+  removed?: boolean;
 }
 
 const LOCAL_URL = /^http:\/\/(localhost|127\.0\.0\.1|\[::1\]):\d{2,5}\/?$/;
@@ -56,6 +73,9 @@ function clean(v: unknown): ProjectSettings | undefined {
     if (typeof d.start === 'string' && d.start.trim()) out.dev.start = d.start.trim();
   }
   if (typeof r.commentsOnBranch === 'boolean') out.commentsOnBranch = r.commentsOnBranch;
+  if (typeof r.name === 'string' && r.name.trim()) out.name = r.name.trim().slice(0, 60);
+  if (r.added === true) out.added = true;
+  if (r.removed === true) out.removed = true;
   return Object.keys(out).length ? out : undefined;
 }
 
@@ -87,14 +107,15 @@ export function updateProject(path: string, patch: Record<string, unknown>): Pro
   for (const [k, v] of Object.entries(patch)) {
     if (v === null || v === undefined) { delete cur[k]; continue; }
     if (k === 'hue' && !(typeof v === 'number' && PROJECT_HUES.includes(v))) throw new Error(`hue is one of ${PROJECT_HUES.join(', ')}`);
-    if (k === 'icon' && !(typeof v === 'string' && PROJECT_ICONS.includes(v))) throw new Error('icon is one of the 50 project icons');
-    if ((k === 'hidden' || k === 'commentsOnBranch') && typeof v !== 'boolean') throw new Error(`${k} is true or false`);
+    if (k === 'icon' && !(typeof v === 'string' && PROJECT_ICONS.includes(v))) throw new Error('icon is one of the project icons');
+    if ((k === 'hidden' || k === 'commentsOnBranch' || k === 'added' || k === 'removed') && typeof v !== 'boolean') throw new Error(`${k} is true or false`);
+    if (k === 'name' && typeof v !== 'string') throw new Error('name is text');
     if (k === 'dev') {
       const d = v as Record<string, unknown>;
       const url = typeof d?.url === 'string' ? d.url.trim() : '';
       if (!LOCAL_URL.test(url)) throw new Error(`${url || 'The address'} isn't a dev server on this machine (http://localhost:<port>)`);
     }
-    if (!['hue', 'icon', 'hidden', 'dev', 'commentsOnBranch'].includes(k)) throw new Error(`Unknown project setting: ${k}`);
+    if (!['hue', 'icon', 'hidden', 'dev', 'commentsOnBranch', 'name', 'added', 'removed'].includes(k)) throw new Error(`Unknown project setting: ${k}`);
     cur[k] = v;
   }
   const next = clean(cur);

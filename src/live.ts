@@ -96,6 +96,14 @@ export class LiveApps {
     return port;
   }
 
+  /** Whether the app answers (or arteffect is starting it), without starting a proxy for it. */
+  async status(url: string): Promise<LiveStatus> {
+    const key = norm(url);
+    if (await answers(key)) return 'live';
+    const p = this.procs.get(key);
+    return p && !p.exited ? 'starting' : 'down';
+  }
+
   /** Whether the app answers, what arteffect started, and the proxy's origin for `hostname`. */
   async state(url: string, hostname: string): Promise<LiveState> {
     const key = norm(url);

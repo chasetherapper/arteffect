@@ -5,6 +5,7 @@ import { ORDER_JS } from './order.js';
 import { NEW_CSS, NEW_JS } from './create.js';
 import { NTP_CSS, NTP_JS } from './newtab.js';
 import { PROJECT_ICON_SVG } from './project-icons.js';
+import { PROJECT_HUES, PROJECT_ICONS } from '../projects.js';
 
 export const APP_HTML = /* html */ `<!doctype html>
 <html lang="en">
@@ -1075,7 +1076,7 @@ export const APP_HTML = /* html */ `<!doctype html>
   .scope .av { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 50%; background: var(--row-hover); color: var(--soft); font-size: 11.5px; font-weight: 600; text-transform: uppercase; }
   .scope .av svg { width: 13px; height: 13px; }
   /* Project discs: each project gets its own colour (--ph, a hue), tinted for the theme. */
-  :is(.av, .nt-av, .set-pm).pm[style] { background: oklch(var(--pm-bg) var(--ph)); color: oklch(var(--pm-fg) var(--ph)); }
+  :is(.av, .nt-av, .set-pm, .pjk-d, .swctx-d).pm[style] { background: oklch(var(--pm-bg) var(--ph)); color: oklch(var(--pm-fg) var(--ph)); }
   :is(.av, .nt-av).pm svg { width: 54%; height: 54%; }
   .pm-all { display: grid; grid-template-columns: 1fr 1fr; gap: 1.5px; width: 46%; aspect-ratio: 1; }
   .pm-all i { border-radius: 2px; background: oklch(var(--pm-fg) var(--ph)); opacity: .85; }
@@ -1201,6 +1202,21 @@ export const APP_HTML = /* html */ `<!doctype html>
   .swt .n i { font-style: normal; color: var(--muted); font-size: 12.5px; }
   .swt .m { color: var(--muted); font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .swk { flex: none; color: var(--muted); font-size: 12.5px; text-align: right; }
+  /* A project's disc changes its look; ⋯ takes the count's place on hover. */
+  .swd { flex: none; display: inline-flex; border-radius: 50%; cursor: pointer; }
+  .swd:hover .av.pm { box-shadow: 0 0 0 2px var(--panel), 0 0 0 3.5px oklch(var(--pm-fg) var(--ph) / .5); }
+  .swm { flex: none; display: none; width: 24px; height: 24px; margin: -3px -4px -3px 0; border-radius: 6px; align-items: center; justify-content: center; color: var(--muted); cursor: pointer; }
+  .swm svg { width: 16px; height: 16px; }
+  .swm:hover { background: var(--row-hover); color: var(--fg); }
+  .swp:hover .swm, .swp.menu .swm { display: inline-flex; }
+  .swp:hover .swk.more, .swp.menu .swk.more { display: none; }
+  .swctx { position: fixed; z-index: 1000; min-width: 200px; padding: 5px; border-radius: 10px; background: var(--panel); box-shadow: var(--pop); }
+  .swctx button { display: flex; align-items: center; gap: 10px; width: 100%; padding: 6px 10px; border: 0; border-radius: 6px; background: none; color: var(--fg); font: inherit; font-size: 13.5px; text-align: left; cursor: pointer; }
+  .swctx button:hover { background: var(--row-hover); }
+  .swctx button > svg { width: 16px; height: 16px; color: var(--muted); }
+  .swctx-d { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; border-radius: 50%; font-size: 9px; font-weight: 600; text-transform: uppercase; }
+  .swctx-d svg { width: 11px; height: 11px; }
+  .swctx-sep { height: 1px; margin: 4px 6px; background: var(--sep); }
   .swi .ti, .swi .ti.ag { flex: none; display: flex; width: 20px; height: 20px; border-radius: 4px; align-items: center; justify-content: center; color: var(--soft); box-shadow: inset 0 0 0 1px rgb(127 127 127 / 0.18); position: relative; }
   .swi .ti svg { width: 13px; height: 13px; }
   .swe { padding: 28px 12px; text-align: center; color: var(--faint); font-size: 14px; }
@@ -1345,36 +1361,73 @@ export const APP_HTML = /* html */ `<!doctype html>
   .set-t > span:first-child { display: flex; align-items: center; gap: 7px; }
   .set-m { color: var(--muted); font-size: 13px; line-height: 1.4; }
   .set-path { font: 12.5px ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--soft); overflow-wrap: anywhere; }
-  /* Settings › Projects */
-  .set-pm { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; border-radius: 50%; font-size: 13px; font-weight: 600; text-transform: uppercase; }
+  /* Settings › Projects: the projects on the left, the picked one on the right. */
+  .set-pm { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 50%; font-size: 11px; font-weight: 600; text-transform: uppercase; }
   .set-pm svg { width: 54%; height: 54%; }
-  .set-pm.big { width: 48px; height: 48px; font-size: 19px; }
-  button.set-prow { width: 100%; margin: 0; border-left: 0; border-right: 0; border-bottom: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
-  .set-card > button.set-prow:first-child { border-top: 0; border-radius: 12px 12px 0 0; }
-  .set-card > button.set-prow:last-child { border-radius: 0 0 12px 12px; }
-  .set-card > button.set-prow:only-child { border-radius: 12px; }
-  button.set-prow:hover { background: var(--row-hover); }
-  .set-prow > .set-m { flex: none; }
-  .set-chev { flex: none; display: inline-flex; color: var(--faint); margin-left: -6px; }
-  .set-pjhead { margin: -6px 0 12px; }
-  .set-back { all: unset; display: inline-flex; align-items: center; gap: 4px; padding: 4px 8px 4px 4px; margin-left: -4px; border-radius: 7px; color: var(--muted); font-size: 13px; cursor: pointer; }
-  .set-back:hover { background: var(--row-hover); color: var(--fg); }
-  .set-back svg { width: 15px; height: 15px; }
+  .set-pm.big { width: 52px; height: 52px; font-size: 20px; }
+  .set-pm.sm { width: 20px; height: 20px; font-size: 9.5px; }
+  .set-pm.add { background: var(--row-hover); color: var(--muted); }
+  .set-pm.add svg { width: 12px; height: 12px; }
+  .set-main.pj-on { padding: 0; overflow: hidden; }
+  .set-main.pj-on .set-pages, .set-main.pj-on section[data-setsec="projects"] { position: relative; height: 100%; }
+  .set-main.pj-on section[data-setsec="projects"] > h3, .set-main.pj-on section[data-setsec="projects"] > .set-sub { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .set-pj { display: flex; height: 100%; }
+  .set-pjl { flex: 0 0 240px; display: flex; flex-direction: column; gap: 2px; padding: 16px 10px; overflow: auto; border-right: 0.5px solid var(--sep); }
+  .set-pjd { flex: 1; min-width: 0; overflow: auto; padding: 30px 36px 36px; }
+  .set-pjr { display: flex; align-items: center; gap: 10px; width: 100%; padding: 7px 10px; border: 0; border-radius: 8px; background: none; color: var(--fg); font: inherit; font-size: 13.5px; text-align: left; cursor: pointer; }
+  .set-pjr:hover { background: var(--row-hover); }
+  .set-pjr.on { background: var(--sel); }
+  .set-pjr .n { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .set-pjr .h { flex: none; color: var(--faint); font-size: 12px; }
+  .set-pjr.add { color: var(--muted); margin-top: 4px; }
   .set-pjtop { display: flex; align-items: center; gap: 14px; margin: 0 0 22px; }
+  .set-pjtop > .set-t { gap: 3px; }
   .set-pjn { font-size: 17px; font-weight: 600; }
-  .set-row.set-look { flex-direction: column; flex-wrap: nowrap; align-items: stretch; gap: 14px; padding: 14px 16px; }
-  .set-hues { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-  .set-hue { flex: none; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 50%; background: oklch(.68 .15 var(--ph)); box-shadow: inset 0 0 0 0.5px rgb(0 0 0 / 12%); cursor: pointer; }
-  .set-hue.on { box-shadow: 0 0 0 2px var(--set-card, var(--panel)), 0 0 0 3.5px oklch(.68 .15 var(--ph)); }
-  .set-shuf { margin-left: 4px; }
-  .set-shuf svg { width: 16px; height: 16px; }
-  .set-ics { flex: none; width: 100%; display: grid; grid-template-columns: repeat(auto-fill, minmax(36px, 1fr)); grid-auto-rows: 36px; align-content: start; gap: 2px; }
-  .set-ic1 { display: flex; align-items: center; justify-content: center; height: 36px; padding: 0; border: 0; border-radius: 8px; background: none; color: var(--soft); font-size: 14px; font-weight: 600; cursor: pointer; }
-  .set-ic1 svg { width: 18px; height: 18px; stroke-width: 1.8; }
-  .set-ic1:hover { background: var(--row-hover); color: var(--fg); }
-  .set-ic1.on { background: oklch(var(--pm-bg) var(--ph)); color: oklch(var(--pm-fg) var(--ph)); }
-  .set-lookft { display: flex; justify-content: flex-end; }
-  .set-pjin { flex: 0 1 240px; }
+  .set-pjdw { position: relative; flex: none; display: inline-flex; padding: 0; border: 0; border-radius: 50%; background: none; cursor: pointer; }
+  .set-pjdw:focus-visible { outline: none; }
+  .set-pjdw:focus-visible .set-pm { box-shadow: 0 0 0 2px var(--panel), 0 0 0 3.5px var(--accent); }
+  .set-pjed { position: absolute; right: -3px; bottom: -3px; width: 20px; height: 20px; display: grid; place-items: center; border-radius: 50%; background: var(--panel); color: var(--muted); box-shadow: 0 0 0 0.5px var(--hair), 0 1px 2px rgb(0 0 0 / 12%); transition: color .12s; }
+  .set-pjed svg { width: 11px; height: 11px; }
+  .set-pjdw:hover .set-pjed { color: var(--fg); }
+  .set-pinp.set-pjin { flex: 0 0 200px; }
+  .set-pjd .set-row { flex-wrap: nowrap; }
+  .set-pjd .set-row > .set-t { flex: 1 1 auto; min-width: 0; }
+  .set-live { display: inline-block; width: 7px; height: 7px; margin-right: 6px; border-radius: 50%; background: var(--live); vertical-align: 1px; }
+  .set-bad { color: var(--del-fg); }
+  .set-sheetbg { position: absolute; inset: 0; z-index: 5; display: flex; align-items: flex-start; justify-content: center; padding-top: 56px; background: rgb(0 0 0 / 22%); border-radius: 0 16px 16px 0; }
+  .set-sheet { width: 420px; padding: 20px; border-radius: 14px; background: var(--panel); box-shadow: var(--pop); }
+  .set-sheet h4 { margin: 0 0 16px; font-size: 16px; font-weight: 600; }
+  .set-fl { display: block; margin: 0 0 6px; color: var(--muted); font-size: 12.5px; font-weight: 500; }
+  .set-fin { display: flex; align-items: center; gap: 8px; height: 34px; margin: 0 0 14px; padding: 0 10px; border-radius: 8px; background: var(--hover); box-shadow: 0 0 0 0.5px var(--hair); }
+  .set-fin > svg { flex: none; width: 15px; height: 15px; color: var(--muted); }
+  .set-fin input { flex: 1; min-width: 0; border: 0; background: none; color: var(--fg); font: inherit; font-size: 13.5px; outline: none; }
+  .set-lnk { flex: none; border: 0; background: none; color: var(--muted); font: inherit; font-size: 13px; cursor: pointer; }
+  .set-lnk:hover { color: var(--fg); }
+  .set-sheetacts { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+  /* The project look picker (Settings › Projects, the switcher, Add project) */
+  .pjk { position: fixed; z-index: 1000; width: 372px; padding: 16px; border-radius: 14px; background: var(--panel); box-shadow: var(--pop); color: var(--fg); font-size: 14px; }
+  .pjk:focus { outline: none; }
+  .pjk-hd { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; }
+  .pjk-d { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; border-radius: 50%; font-size: 18px; font-weight: 600; text-transform: uppercase; }
+  .pjk-d svg { width: 54%; height: 54%; }
+  .pjk-t { font-size: 15px; font-weight: 600; }
+  .pjk-lab { margin: 0 0 8px; color: var(--muted); font-size: 12.5px; font-weight: 500; }
+  .pjk-sws { display: grid; grid-template-columns: repeat(12, 1fr) auto; gap: 5px; align-items: center; margin-bottom: 18px; }
+  .pjk-sw { justify-self: center; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 50%; background: oklch(.68 .15 var(--ph)); box-shadow: inset 0 0 0 0.5px rgb(0 0 0 / 12%); cursor: pointer; }
+  .pjk-sw.on { box-shadow: 0 0 0 2px var(--panel), 0 0 0 3.5px oklch(.68 .15 var(--ph)); }
+  .pjk-shuf { display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 7px; background: none; color: var(--muted); cursor: pointer; }
+  .pjk-shuf:hover { background: var(--row-hover); color: var(--fg); }
+  .pjk-shuf svg { width: 16px; height: 16px; }
+  .pjk-ics { display: grid; grid-template-columns: repeat(9, 1fr); grid-auto-rows: 36px; gap: 2px; height: 228px; align-content: start; overflow: auto; scrollbar-width: thin; margin: 0 -4px; padding: 0 4px; }
+  .pjk-ic { display: flex; align-items: center; justify-content: center; padding: 0; border: 0; border-radius: 8px; background: none; color: var(--soft); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+  .pjk-ic svg { width: 18px; height: 18px; stroke-width: 1.8; }
+  .pjk-ic:hover { background: var(--row-hover); color: var(--fg); }
+  .pjk-ic.on { background: oklch(var(--pm-bg) var(--ph)); color: oklch(var(--pm-fg) var(--ph)); }
+  .pjk-ft { display: flex; align-items: center; justify-content: space-between; margin-top: 14px; padding-top: 12px; border-top: 0.5px solid var(--sep); }
+  .pjk-lnk { padding: 0; border: 0; background: none; color: var(--muted); font: inherit; font-size: 13px; cursor: pointer; }
+  .pjk-lnk:hover { color: var(--fg); }
+  .pjk-done { padding: 6px 14px; border: 0; border-radius: 8px; background: var(--fg); color: var(--panel); font: inherit; font-size: 13.5px; font-weight: 500; cursor: pointer; }
+  .set-sheet .pjk-ics { height: 196px; }
   .set-st { display: block; margin-top: 2px; font-size: 12.5px; color: var(--soft); }
   .set-ic { display: inline-flex; }
   .set-ok { color: var(--live); }
@@ -2535,7 +2588,12 @@ async function rescan(b) {
   closeScope(true);
   renderList();
 }
-$('#scopeBtn').onclick = () => (LIST ? toHost({ type: 'switcher' }) : scopeMenu ? closeScope() : openScope());
+$('#scopeBtn').onclick = (e) => {
+  if (!LIST) return scopeMenu ? closeScope() : openScope();
+  // The disc of a project of this computer opens the switcher on its icon and color.
+  const f = state.repoFilter, mine = f && f !== LOOSE && !parseMachineKey(f) && repoAt(f);
+  toHost(e.target.closest('#scopeIcon') && mine ? { type: 'switcher', look: true } : { type: 'switcher' });
+};
 /** Keeps a tooltip inside the window and any clipping panel: nudges it sideways before it shows. */
 let tipRuler = null;
 function fitTip(e) {
@@ -3504,60 +3562,75 @@ function setProfiles() {
     (pf.rules.length ? setGroup('', setRow('A session on another profile', 'In a folder with a profile set', setSeg('pfmode', [['warn', 'Warn only'], ['hold', 'Warn and hold comments']], pf.mode, 'A session on another profile'))) : '');
 }
 
-// Settings › Projects: the repos in the library, and one project's own settings.
-const PJ_HUES = [15, 45, 75, 105, 135, 165, 195, 225, 255, 285, 315, 345];
+// Settings › Projects: the projects on the left, the picked one's settings on the right
+// (exhibits/project-look, board "Settings › Projects").
 const PJ_AGENTS = [['claude-code', 'Claude Code'], ['codex', 'Codex']];
 const pjAt = (path) => ((set.pj && set.pj.projects) || []).find((p) => p.path === path) || null;
 function setPageProjects() {
   const pj = set.pj;
   if (!pj) return '<p class="set-m">Could not load your projects.</p>';
-  const p = set.proj && pjAt(set.proj);
-  if (p) return setProject(p);
-  const roots = ((set.setup && set.setup.roots) || []).filter((r) => r.selected);
-  const rows = pj.projects.map((q) => '<button type="button" class="set-row set-prow" data-setproj="' + esc(q.path) + '">' + projectDisc(q.name, q, 'set-pm') +
-    '<span class="set-t"><span>' + esc(q.name) + '</span><span class="set-m"><span class="set-path">' + esc(q.display) + '</span></span></span>' +
-    '<span class="set-m">' + (q.hidden ? 'Hidden · ' : '') + plural(q.exhibits, 'exhibit') + '</span><span class="set-chev" aria-hidden="true">' + I.next + '</span></button>').join('');
-  return setGroup('', rows || setRow('No projects yet', 'Add the folder that holds your repos below. Repos with exhibits show up here.')) +
-    setGroup('Find projects in', setLibrary(roots));
+  if (!pjAt(set.proj)) set.proj = pj.projects.length ? pj.projects[0].path : null;
+  const p = pjAt(set.proj);
+  const list = pj.projects.map((q) => '<button type="button" class="set-pjr' + (p && q.path === p.path ? ' on' : '') + '" data-setproj="' + esc(q.path) + '"' + (p && q.path === p.path ? ' aria-current="true"' : '') + '>' +
+    projectDisc(q.name, q, 'set-pm') + '<span class="n">' + esc(q.name) + '</span>' + (q.hidden ? '<span class="h">Hidden</span>' : '') + '</button>').join('') +
+    '<button type="button" class="set-pjr add" data-pjadd><span class="set-pm add" aria-hidden="true">' + J.plus + '</span><span class="n">Add project…</span></button>';
+  return '<div class="set-pj"><div class="set-pjl" role="list">' + list + '</div><div class="set-pjd">' +
+    (p ? setProject(p) : '<p class="set-m">No projects yet. Add one, or add the folder that holds your repos in Exhibits.</p>') + '</div></div>' +
+    (set.pjAdd ? setProjectAdd() : '');
 }
 function setProject(p) {
-  const hue = p.hue != null ? p.hue : projectHue(p.name);
-  const sw = PJ_HUES.map((h) => '<button type="button" class="set-hue' + (h === hue ? ' on' : '') + '" data-pjhue="' + h + '" style="--ph:' + h + '" aria-label="Color ' + (PJ_HUES.indexOf(h) + 1) + '" aria-pressed="' + (h === hue) + '"></button>').join('') +
-    '<button type="button" class="ib set-shuf" data-pjshuffle aria-label="Shuffle color and icon" data-tip="Shuffle">' + projectIcon('dices') + '</button>';
-  const icons = '<button type="button" class="set-ic1' + (p.icon ? '' : ' on') + '" data-pjicon="" style="--ph:' + hue + '" aria-label="Letter" aria-pressed="' + !p.icon + '">' + esc((p.name || '?').charAt(0).toUpperCase()) + '</button>' +
-    set.pj.icons.map((n) => '<button type="button" class="set-ic1' + (p.icon === n ? ' on' : '') + '" data-pjicon="' + n + '" style="--ph:' + hue + '" aria-label="' + esc(n.replace(/-\\d$/, '').replace(/-/g, ' ')) + '" aria-pressed="' + (p.icon === n) + '">' + projectIcon(n) + '</button>').join('');
   const choices = (set.pf && set.pf.choices) || {};
   const pname = (dir) => { const c = Object.values(choices).flat().find((x) => x.dir === dir); const n = c ? c.name : (dir || '').split('/').pop(); return n === 'default' ? 'Default' : n.charAt(0).toUpperCase() + n.slice(1); };
   const prof = PJ_AGENTS.map(([k, n]) => {
     const cur = p.profiles[k] || {};
     const mine = cur.dir && !cur.from ? cur.dir : '';
-    const first = cur.from ? 'From ' + cur.from + ' (' + pname(cur.dir) + ')' : 'Not set';
+    const first = cur.from ? 'From ' + cur.from.split('/').pop() + ' (' + pname(cur.dir) + ')' : 'Not set';
     const opts = '<option value=""' + (mine ? '' : ' selected') + '>' + esc(first) + '</option>' + (choices[k] || []).map((c) => '<option value="' + esc(c.dir) + '"' + (c.dir === mine ? ' selected' : '') + '>' + esc(pname(c.dir)) + '</option>').join('');
-    return setRow(n, k === 'claude-code' ? 'Wakes, Reconnect and new sessions here start on it' : '', '<select class="sel" data-pjprof="' + k + '" aria-label="' + esc(n + ' profile') + '">' + opts + '</select>');
+    return setRow(n, '', '<select class="sel" data-pjprof="' + k + '" aria-label="' + esc(n + ' profile') + '"' + (cur.from ? ' title="' + esc('From the rule for ' + cur.from) + '"' : '') + '>' + opts + '</select>');
   }).join('');
-  const dev = p.dev;
-  const devMeta = !dev ? 'None found in package.json. Type the address your app runs on.' : dev.from === 'project' ? 'Live boards here open this' : 'Found in the ' + esc(dev.from) + '. Change it if your app runs elsewhere.';
+  const dev = p.dev || (set.pjDev === p.path ? { url: '', start: '', status: null } : null);
+  const status = !dev ? '' : dev.status === 'live' ? '<span class="set-live"></span>Running' : dev.status === 'starting' ? 'Starting…' : 'Stopped · starts when a live board opens';
+  const live = dev
+    ? setRow('Dev server', status, '<input class="set-pinp set-pjin" data-pjdev="url" value="' + esc(dev.url) + '" placeholder="http://localhost:3000" spellcheck="false" autocomplete="off" aria-label="Dev server address">') +
+      setRow('Start command', 'Runs in the project folder', '<input class="set-pinp set-pjin" data-pjdev="start" value="' + esc(dev.start) + '" placeholder="npm run dev" spellcheck="false" autocomplete="off" aria-label="Start command">')
+    : setRow('No dev server configured', 'No script found in package.json. Add one to use live boards.', setBtn('data-pjdevadd', 'Add…'));
   const auto = set.pj.commentsOnBranch != null ? set.pj.commentsOnBranch : set.pj.commentsOnBranchAuto;
   const cob = p.commentsOnBranch == null ? 'same' : p.commentsOnBranch ? 'on' : 'off';
-  return '<div class="set-pjhead"><button type="button" class="set-back" data-setproj="">' + I.back + '<span>Projects</span></button></div>' +
-    '<div class="set-pjtop">' + projectDisc(p.name, p, 'set-pm big') + '<span class="set-t"><span class="set-pjn">' + esc(p.name) + '</span><span class="set-path">' + esc(p.display) + '</span></span></div>' +
-    setGroup('Look', '<div class="set-row set-look"><div class="set-hues">' + sw + '</div><div class="set-ics">' + icons + '</div>' +
-      ((p.hue != null || p.icon) ? '<div class="set-lookft">' + setBtn('data-pjreset', 'Use random') + '</div>' : '') + '</div>') +
+  const removing = set.pjRemove === p.path;
+  return '<div class="set-pjtop"><button type="button" class="set-pjdw" data-pjlook aria-label="Change icon and color" data-tip="Change icon and color">' + projectDisc(p.name, p, 'set-pm big') + '<span class="set-pjed" aria-hidden="true">' + projectIcon('pencil') + '</span></button>' +
+      '<span class="set-t"><span class="set-pjn">' + esc(p.name) + '</span><span class="set-path">' + esc(p.display) + '</span></span>' + setBtn('data-pjreveal', 'Show in Finder') + '</div>' +
     setGroup('Agent profiles', prof) +
-    setGroup('Live boards',
-      setRow('Dev server', devMeta, '<input class="set-pinp set-pjin" data-pjdev="url" value="' + esc(dev ? dev.url : '') + '" placeholder="http://localhost:3000" spellcheck="false" autocomplete="off" aria-label="Dev server address">') +
-      setRow('Start command', 'Run from the project folder when a live board opens and the app isn’t up', '<input class="set-pinp set-pjin" data-pjdev="start" value="' + esc(dev ? dev.start : '') + '" placeholder="npm run dev" spellcheck="false" autocomplete="off" aria-label="Start command">')) +
-    setGroup('Comments', setRow('Keep comments on the branch', 'Also writes them to exhibits/.comments/ so cloud agents see them', '<select class="sel" data-pjcob aria-label="Keep comments on the branch">' +
-      [['same', 'Like other repos (' + (auto ? 'on' : 'off') + ')'], ['on', 'On'], ['off', 'Off']].map(([v, l]) => '<option value="' + v + '"' + (v === cob ? ' selected' : '') + '>' + l + '</option>').join('') + '</select>')) +
-    setGroup('In the app', setRow('Show in the project switcher', p.hidden ? 'Hidden. Its exhibits are still in the library.' : '', setSwitch('data-pjshow', !p.hidden, 'Show in the project switcher')));
+    setGroup('Live boards', live) +
+    setGroup('Exhibits', setRow('Keep comments on the branch', 'Writes comments to exhibits/.comments/ for cloud agents', '<select class="sel" data-pjcob aria-label="Keep comments on the branch">' +
+      [['same', 'Automatic (' + (auto ? 'on' : 'off') + ')'], ['on', 'On'], ['off', 'Off']].map(([v, l]) => '<option value="' + v + '"' + (v === cob ? ' selected' : '') + '>' + l + '</option>').join('') + '</select>')) +
+    setGroup('Visibility',
+      setRow('Show in switcher', 'Hidden projects keep their exhibits', setSwitch('data-pjshow', !p.hidden, 'Show in switcher')) +
+      (removing
+        ? setRow('<span class="set-bad">Remove ' + esc(p.name) + '?</span>', 'Removes it from this list. Its exhibits stay in the repo.', '<span class="set-ts-btns">' + setBtn('data-pjremoveno', 'Cancel') + setBtn('data-pjremoveok', 'Remove', true) + '</span>')
+        : setRow('<span class="set-bad">Remove project</span>', 'Removes from this list. Exhibits stay in the repo.', setBtn('data-pjremove', 'Remove…'))));
+}
+/** Add project: pick a folder; the name comes from it and the look is already the random one. */
+function setProjectAdd() {
+  const a = set.pjAdd;
+  const look = { hue: a.hue != null ? a.hue : (a.name ? projectHue(a.name) : 225), icon: a.icon };
+  return '<div class="set-sheetbg" data-pjaddbg><div class="set-sheet" role="dialog" aria-modal="true" aria-label="Add project"><h4>Add project</h4>' +
+    '<label class="set-fl">Folder</label><div class="set-fin">' + SET_ICON.exhibits + '<input data-pjaddpath value="' + esc(a.path) + '" placeholder="~/Code/my-app" spellcheck="false" autocomplete="off" aria-label="Folder">' + (set.setup && set.setup.canPick ? '<button type="button" class="set-lnk" data-pjaddpick>Choose…</button>' : '') + '</div>' +
+    '<label class="set-fl">Name</label><div class="set-fin">' + projectDisc(a.name || '?', look, 'set-pm sm') + '<input data-pjaddname value="' + esc(a.name) + '" placeholder="Name" spellcheck="false" autocomplete="off" aria-label="Name"></div>' +
+    '<div class="set-pjkin" data-pjaddpk>' + pjkBody({ name: a.name || '?', hue: look.hue, icon: a.icon }, false) + '</div>' +
+    '<div class="set-sheetacts">' + setBtn('data-pjaddno', 'Cancel') + setBtn('data-pjaddok' + (a.busy ? ' disabled' : ''), a.busy ? 'Adding…' : 'Add project', true) + '</div></div></div>';
+}
+function setPjRefresh(r) {
+  if (r) set.pj = r;
+  for (const q of (set.pj && set.pj.projects) || []) {
+    const s = state.repos.find((x) => x.path === q.path);
+    if (s) { s.hue = q.hue; s.icon = q.icon; s.hidden = q.hidden; s.name = q.name; }
+  }
+  if (typeof paintScope === 'function') paintScope();
+  setPaint('projects');
 }
 async function setSaveProject(patch) {
   const path = set.proj;
-  try { set.pj = await post('/api/projects', Object.assign({ path: path }, patch)); } catch (err) { toast('Could not save: ' + err.message); }
-  const q = pjAt(path);
-  const r = state.repos.find((x) => x.path === path);
-  if (q && r) { r.hue = q.hue; r.icon = q.icon; r.hidden = q.hidden; paintScope(); }
-  setPaint('projects');
+  try { setPjRefresh(await post('/api/projects', Object.assign({ path: path }, patch))); } catch (err) { toast('Could not save: ' + err.message); setPaint('projects'); }
 }
 async function setProjectProfile(agent, dir) {
   const p = pjAt(set.proj);
@@ -3566,14 +3639,102 @@ async function setProjectProfile(agent, dir) {
   setPaint('projects'); setPaint('agents');
 }
 
+// ---- The project look picker: Settings › Projects (the disc), the switcher (a project's disc,
+// or ⋯ › Icon and color…) and Add project. Colours and shuffle, then the letter or an icon.
+// Each pick saves at once; Esc puts back what was there; Done or a click outside keeps it.
+const PJ_HUES = ${JSON.stringify(PROJECT_HUES)};
+const PJ_ICONS = ${JSON.stringify(PROJECT_ICONS)};
+function pjkBody(p, full) {
+  const hue = p.hue != null ? p.hue : projectHue(p.name);
+  return (full ? '<div class="pjk-hd">' + projectDisc(p.name, { hue: hue, icon: p.icon }, 'pjk-d') + '<span class="pjk-t">' + esc(p.name) + '</span></div>' : '') +
+    '<div class="pjk-lab">Color</div><div class="pjk-sws">' +
+    PJ_HUES.map((h) => '<button type="button" class="pjk-sw' + (h === hue ? ' on' : '') + '" data-pkhue="' + h + '" style="--ph:' + h + '" aria-label="Color ' + (PJ_HUES.indexOf(h) + 1) + '" aria-pressed="' + (h === hue) + '"></button>').join('') +
+    '<button type="button" class="pjk-shuf" data-pkshuffle aria-label="Shuffle color and icon" title="Shuffle color and icon">' + projectIcon('dices') + '</button></div>' +
+    '<div class="pjk-lab">Icon</div><div class="pjk-ics">' +
+    '<button type="button" class="pjk-ic' + (p.icon ? '' : ' on') + '" data-pkicon="" style="--ph:' + hue + '" title="Letter" aria-pressed="' + !p.icon + '">' + esc((p.name || '?').trim().charAt(0).toUpperCase() || '?') + '</button>' +
+    PJ_ICONS.map((n) => '<button type="button" class="pjk-ic' + (p.icon === n ? ' on' : '') + '" data-pkicon="' + n + '" style="--ph:' + hue + '" title="' + esc(n.replace(/-\\d$/, '').replace(/-/g, ' ')) + '" aria-pressed="' + (p.icon === n) + '">' + projectIcon(n) + '</button>').join('') + '</div>' +
+    (full ? '<div class="pjk-ft"><button type="button" class="pjk-lnk" data-pkreset>Use random</button><button type="button" class="pjk-done" data-pkdone>Done</button></div>' : '');
+}
+/** What a click in a picker asks for: { hue }, { icon }, both (shuffle), 'reset' or 'done'; null for anything else. */
+function pjkPick(e) {
+  const b = e.target.closest('button');
+  if (!b) return null;
+  const d = b.dataset;
+  if (d.pkhue) return { hue: Number(d.pkhue) };
+  if ('pkicon' in d) return { icon: d.pkicon || null };
+  if ('pkshuffle' in d) return { hue: PJ_HUES[Math.floor(Math.random() * PJ_HUES.length)], icon: Math.random() < 0.25 ? null : PJ_ICONS[Math.floor(Math.random() * PJ_ICONS.length)] };
+  if ('pkreset' in d) return 'reset';
+  if ('pkdone' in d) return 'done';
+  return null;
+}
+let pjk = null;
+function closeProjectPicker() {
+  if (!pjk) return;
+  const k = pjk;
+  pjk = null;
+  k.el.remove();
+  document.removeEventListener('mousedown', k.out, true);
+  if (k.onClose) k.onClose();
+}
+/**
+ * Opens the picker beside the anchor for a project ({ path, name, hue, icon } as saved). onSaved
+ * gets the server's Settings › Projects state after each change.
+ */
+function openProjectPicker(anchor, proj, opts) {
+  closeProjectPicker();
+  const o = opts || {};
+  const start = { hue: proj.hue != null ? proj.hue : null, icon: proj.icon || null };
+  const cur = { name: proj.name, hue: start.hue, icon: start.icon };
+  const el = document.createElement('div');
+  el.className = 'pjk';
+  el.tabIndex = -1;
+  el.setAttribute('role', 'dialog');
+  el.setAttribute('aria-label', 'Icon and color for ' + proj.name);
+  const paint = () => { const s = el.querySelector('.pjk-ics'); const top = s ? s.scrollTop : 0; el.innerHTML = pjkBody(cur, true); el.querySelector('.pjk-ics').scrollTop = top; };
+  let saving = Promise.resolve();
+  const save = (patch) => {
+    Object.assign(cur, patch);
+    paint();
+    saving = saving.then(() => post('/api/projects', Object.assign({ path: proj.path }, patch))).then((r) => { if (o.onSaved) o.onSaved(r); }, (err) => toast('Could not save: ' + err.message));
+  };
+  el.onclick = (e) => {
+    const k = pjkPick(e);
+    if (!k) return;
+    if (k === 'done') return closeProjectPicker();
+    if (k === 'reset') return save({ hue: null, icon: null });
+    save(k);
+  };
+  el.onkeydown = (e) => {
+    if (e.key !== 'Escape') return;
+    e.preventDefault(); e.stopPropagation();
+    if (cur.hue !== start.hue || cur.icon !== start.icon) save({ hue: start.hue, icon: start.icon });
+    closeProjectPicker();
+  };
+  paint();
+  // In #modal: the switcher's and Settings' frames show nothing else of the page.
+  $('#modal').appendChild(el);
+  // Beside the anchor (o.side 'right'), else under it; kept inside the window.
+  const r = anchor.getBoundingClientRect(), w = el.offsetWidth, h = el.offsetHeight;
+  let x = o.side === 'right' ? r.right + 10 : r.left, y = o.side === 'right' ? r.top - 12 : r.bottom + 8;
+  x = Math.max(8, Math.min(x, innerWidth - w - 8));
+  y = Math.max(8, Math.min(y, innerHeight - h - 8));
+  el.style.left = x + 'px'; el.style.top = y + 'px';
+  const out = (e) => { if (!el.contains(e.target)) { e.stopPropagation(); closeProjectPicker(); } };
+  document.addEventListener('mousedown', out, true);
+  pjk = { el, out, onClose: o.onClose };
+  el.focus({ preventScroll: true });
+}
+
 function setPageExhibits() {
   const cfg = set.cfg, s = set.setup;
   if (!cfg) return '<p class="set-m">Could not load these settings.</p>';
+  const roots = ((s && s.roots) || []).filter((r) => r.selected);
   const cob = cfg.commentsOnBranch === null ? 'auto' : cfg.commentsOnBranch ? 'on' : 'off';
   return setGroup('Saving',
     setRow('New exhibits go to', 'When an agent doesn’t say. Outside a repo they always go home.', setSeg('setstore', [['repo', 'The repo'], ['home', 'Home']], cfg.defaultStore, 'New exhibits go to')) +
     (set.edit === 'home' ? setPathForm('home', 'Folder for exhibits outside a repo', cfg.home) :
       setRow('Home folder', '<span class="set-path">' + esc(cfg.home) + '</span> · for work outside a repo', s && s.homeFromEnv ? '<span class="set-m">Set by ARTEFFECT_HOME</span>' : setBtn('data-sethome', 'Change…')))) +
+    setGroup('Library', setLibrary(roots)) +
     setGroup('Comments',
       setRow('Keep comments on the branch', 'Also writes them to exhibits/.comments/ so cloud agents see them', '<select class="sel" data-setcob aria-label="Keep comments on the branch">' +
         [['auto', 'Automatic (' + (cfg.commentsOnBranchAuto ? 'on' : 'off') + ' here)'], ['on', 'On'], ['off', 'Off']].map(([v, l]) => '<option value="' + v + '"' + (v === cob ? ' selected' : '') + '>' + l + '</option>').join('') + '</select>'));
@@ -3694,7 +3855,7 @@ function setPathForm(which, label, value) {
 }
 const setRoots = () => ((set.setup && set.setup.roots) || []).filter((r) => r.selected).map((r) => r.path);
 async function setSaveRoots(roots, done) {
-  set.busy = 'roots'; set.edit = null; setPaint('projects');
+  set.busy = 'roots'; set.edit = null; setPaint('exhibits');
   try {
     const r = await post('/api/setup/roots', { roots: roots });
     set.setup = r.setup;
@@ -3703,7 +3864,7 @@ async function setSaveRoots(roots, done) {
     toast(done);
     set.pj = await api('/api/projects').catch(() => set.pj);
   } catch (err) { toast('Could not save: ' + err.message); }
-  set.busy = null; setPaint('projects');
+  set.busy = null; setPaint('exhibits'); setPaint('projects');
 }
 async function setAddRoot(path) {
   if (setRoots().includes(path)) return toast(path + ' is already in your library');
@@ -3721,7 +3882,7 @@ async function setSaveHome(path) {
 }
 /** Opens the system's folder picker; with none, shows a path field in its place. */
 async function setPick(which) {
-  const pg = which === 'home' ? 'exhibits' : 'projects';
+  const pg = 'exhibits';
   if (!(set.setup && set.setup.canPick)) { set.edit = which; setPaint(pg); const i = document.querySelector('#modalbg [data-setform] input'); if (i) i.focus(); return; }
   let r;
   try { r = await post('/api/setup/pick', which === 'home' ? { prompt: 'Choose where to keep exhibits that aren’t in a repo', start: set.cfg.home } : { prompt: 'Choose a folder that holds your code', start: '~' }); }
@@ -3741,7 +3902,7 @@ async function openSettings(page) {
     api('/api/agent-settings').catch(() => null), api('/api/app-config').catch(() => null), api('/api/setup').catch(() => null), api('/api/tailscale').catch(() => null),
     api('/api/profiles').catch(() => null), api('/api/projects').catch(() => null),
   ]);
-  appSettings = as; set.ag = ag; set.cfg = cfg; set.setup = setup; set.ts = ts; set.pf = pf; set.pj = pj; set.proj = null; set.pfAdd = false; set.q = ''; set.edit = null;
+  appSettings = as; set.ag = ag; set.cfg = cfg; set.setup = setup; set.ts = ts; set.pf = pf; set.pj = pj; set.proj = null; set.pjAdd = null; set.pjRemove = null; set.pjDev = null; set.pfAdd = false; set.q = ''; set.edit = null;
   $('#modal').innerHTML = '<div class="modal-bg" id="modalbg"><div class="set-dlg" role="dialog" aria-modal="true" aria-labelledby="set-h">' +
     '<nav class="set-nav"><h2 id="set-h">Settings</h2><label class="set-find">' + SET_ICON.search + '<input type="search" data-setq placeholder="Search settings" aria-label="Search settings" autocomplete="off" spellcheck="false"></label>' +
     '<div class="set-items" role="tablist" aria-orientation="vertical"></div><span class="set-ver">' + (cfg ? 'arteffect ' + esc(cfg.version) : '') + '</span></nav>' +
@@ -3779,8 +3940,13 @@ async function openSettings(page) {
     if (!path) return;
     if (f.dataset.setform === 'home') setSaveHome(path); else setAddRoot(path);
   });
+  bg.querySelector('.set-pages').addEventListener('input', setInput);
   bg.querySelector('.set-pages').addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && e.target.closest('[data-setform]')) { e.stopPropagation(); set.edit = null; setPaint('exhibits'); setPaint('projects'); }
+    if (set.pjAdd && e.target.closest('[data-pjaddbg]')) {
+      if (e.key === 'Escape') { e.stopPropagation(); set.pjAdd = null; setPaint('projects'); return; }
+      if (e.key === 'Enter' && e.target.tagName === 'INPUT') { e.preventDefault(); const ok = document.querySelector('#modalbg [data-pjaddok]'); if (ok) ok.click(); return; }
+    }
+    if (e.key === 'Escape' && e.target.closest('[data-setform]')) { e.stopPropagation(); set.edit = null; setPaint('exhibits'); }
   });
   bg.querySelector('[data-setpage="' + set.page + '"]').focus();
   // Tailscale can finish connecting, or the person can fix it elsewhere, while this is open.
@@ -3802,7 +3968,9 @@ function setPaint(k) {
   const [, name, sub] = SET_PAGES.find(([x]) => x === k);
   let sec = host.querySelector('[data-setsec="' + k + '"]');
   if (!sec) { sec = document.createElement('section'); sec.dataset.setsec = k; sec.setAttribute('role', 'tabpanel'); host.appendChild(sec); }
+  const pjd = sec.querySelector('.set-pjd'), keep = pjd && pjd.dataset.p === set.proj ? pjd.scrollTop : 0;
   sec.innerHTML = '<h3>' + name + '</h3><p class="set-sub">' + sub + '</p>' + SET_BODY[k]();
+  const pjd2 = sec.querySelector('.set-pjd'); if (pjd2) { pjd2.dataset.p = set.proj || ''; pjd2.scrollTop = keep; }
   if (k === 'agents' && set.ag && set.ag.defaults) for (const key of Object.keys(set.ag.defaults)) wireAgentDefaults(sec, key, set.ag);
   if (set.q) setShow();
 }
@@ -3832,6 +4000,8 @@ function setShow() {
   });
   if (!q) bg.querySelectorAll('.set-g[hidden]').forEach((g) => (g.hidden = false));
   bg.querySelector('.set-main').classList.toggle('searching', !!q);
+  // Projects fills the pane: its list down the left, as a column of its own.
+  bg.querySelector('.set-main').classList.toggle('pj-on', !q && set.page === 'projects');
   bg.querySelector('.set-none').hidden = !q || any;
   bg.querySelectorAll('.set-ni').forEach((b) => {
     const k = b.dataset.setpage;
@@ -3846,14 +4016,53 @@ async function setClick(e) {
   if (!b) return;
   const d = b.dataset;
   // Settings › Projects
-  if ('setproj' in d) { set.proj = d.setproj || null; setPaint('projects'); const m = document.querySelector('#modalbg .set-main'); if (m) m.scrollTop = 0; return; }
-  if (d.pjhue) return setSaveProject({ hue: Number(d.pjhue) });
-  if ('pjicon' in d) return setSaveProject({ icon: d.pjicon || null });
-  if ('pjshuffle' in d) {
-    const ic = set.pj.icons;
-    return setSaveProject({ hue: PJ_HUES[Math.floor(Math.random() * PJ_HUES.length)], icon: Math.random() < 0.25 ? null : ic[Math.floor(Math.random() * ic.length)] });
+  if ('setproj' in d) { set.proj = d.setproj || null; set.pjRemove = null; set.pjDev = null; setPaint('projects'); return; }
+  if ('pjlook' in d) {
+    const p = pjAt(set.proj);
+    if (p) openProjectPicker(b, p, { onSaved: (r) => setPjRefresh(r) });
+    return;
   }
-  if ('pjreset' in d) return setSaveProject({ hue: null, icon: null });
+  if ('pjreveal' in d) { post('/api/projects/reveal', { path: set.proj }).catch((err) => toast('Could not open it: ' + err.message)); return; }
+  if ('pjdevadd' in d) { set.pjDev = set.proj; setPaint('projects'); const i = document.querySelector('#modalbg [data-pjdev="url"]'); if (i) i.focus(); return; }
+  if ('pjremove' in d) { set.pjRemove = set.proj; setPaint('projects'); return; }
+  if ('pjremoveno' in d) { set.pjRemove = null; setPaint('projects'); return; }
+  if ('pjremoveok' in d) {
+    const path = set.proj;
+    try { set.pjRemove = null; set.proj = null; setPjRefresh(await post('/api/projects/remove', { path: path })); toast('Removed. Its exhibits are still in the repo.'); } catch (err) { toast('Could not remove: ' + err.message); }
+    return;
+  }
+  if ('pjadd' in d) { set.pjAdd = { path: '', name: '', hue: null, icon: null }; setPaint('projects'); const i = document.querySelector('#modalbg [data-pjaddpath]'); if (i) i.focus(); return; }
+  if ('pjaddno' in d) { set.pjAdd = null; setPaint('projects'); return; }
+  if ('pjaddpick' in d) {
+    try {
+      const r = await post('/api/setup/pick', { prompt: 'Choose the project’s folder', start: '~' });
+      if (r.path) { set.pjAdd.path = r.path; set.pjAdd.name = r.path.split('/').filter(Boolean).pop() || ''; setPaint('projects'); }
+    } catch (err) { toast('Could not open the folder picker: ' + err.message); }
+    return;
+  }
+  if ('pjaddok' in d) {
+    const a = set.pjAdd;
+    if (!a.path.trim()) { toast('Choose the project’s folder'); return; }
+    const folderName = a.path.split('/').filter(Boolean).pop() || '';
+    const body = { path: a.path.trim() };
+    if (a.name.trim() && a.name.trim() !== folderName) body.name = a.name.trim();
+    // The look the sheet showed is the name's random one unless it was changed: only a change is kept.
+    if (a.hue != null && a.hue !== projectHue(a.name || folderName)) body.hue = a.hue;
+    if (a.icon) body.icon = a.icon;
+    a.busy = true; setPaint('projects');
+    try {
+      const r = await post('/api/projects/add', body);
+      set.pjAdd = null; set.proj = r.path;
+      state.repos = (await api('/api/exhibits').catch(() => ({ repos: state.repos }))).repos || state.repos;
+      setPjRefresh(r);
+    } catch (err) { a.busy = false; setPaint('projects'); toast('Could not add it: ' + err.message); }
+    return;
+  }
+  if (b.closest('[data-pjaddpk]')) {
+    const k = pjkPick(e);
+    if (k && typeof k === 'object') { Object.assign(set.pjAdd, k); setPaint('projects'); }
+    return;
+  }
   if ('pfadd' in d || 'pfaddok' in d || 'pfaddno' in d) {
     let folder = null;
     if ('pfaddok' in d) {
@@ -3958,14 +4167,32 @@ async function setShare(on) {
   if (set.ts.state === 'on') toast('Shared on your tailnet');
 }
 
+// Add project: typing the folder names the project after it (until a name is typed); the disc follows.
+function setInput(e) {
+  const t = e.target, a = set.pjAdd;
+  if (!a || !('pjaddpath' in t.dataset || 'pjaddname' in t.dataset)) return;
+  const base = (v) => v.split('/').filter(Boolean).pop() || '';
+  if ('pjaddpath' in t.dataset) {
+    const auto = !a.name || a.name === base(a.path);
+    a.path = t.value;
+    if (auto) { a.name = base(a.path); const n = document.querySelector('#modalbg [data-pjaddname]'); if (n) n.value = a.name; }
+  } else a.name = t.value;
+  const sheet = t.closest('.set-sheet');
+  const look = { hue: a.hue != null ? a.hue : (a.name ? projectHue(a.name) : 225), icon: a.icon };
+  const d = sheet.querySelector('.set-fin .set-pm');
+  if (d) d.outerHTML = projectDisc(a.name || '?', look, 'set-pm sm');
+  sheet.querySelector('[data-pjaddpk]').innerHTML = pjkBody({ name: a.name || '?', hue: look.hue, icon: a.icon }, false);
+}
 async function setChange(e) {
   const t = e.target;
   const d = t.dataset;
+  if ('pjaddpath' in d || 'pjaddname' in d) return;
   if (d.pjprof) return setProjectProfile(d.pjprof, t.value);
   if ('pjcob' in d) return setSaveProject({ commentsOnBranch: t.value === 'same' ? null : t.value === 'on' });
   if ('pjshow' in d) return setSaveProject({ hidden: !t.checked });
   if (d.pjdev) {
     const sec = t.closest('section');
+    set.pjDev = null;
     const url = sec.querySelector('[data-pjdev="url"]').value.trim();
     const start = sec.querySelector('[data-pjdev="start"]').value.trim();
     return setSaveProject({ dev: url ? { url: url, start: start } : null });
@@ -4100,7 +4327,7 @@ function wireAgentDefaults(bg, key, ag) {
   paint();
   api('/api/agent-models/' + encodeURIComponent(key)).then((r) => { models = (r && r.models) || []; version = r && typeof r.version === 'number' ? r.version : null; }, () => { models = []; }).then(() => { if (mBox.isConnected) paint(); });
 }
-function closeSettings() { $('#modal').innerHTML = ''; if (SETTINGS) toHost({ type: 'closesettings' }); if (SWITCHER) toHost({ type: 'closeswitcher' }); }
+function closeSettings() { closeProjectPicker(); $('#modal').innerHTML = ''; if (SETTINGS) toHost({ type: 'closesettings' }); if (SWITCHER) toHost({ type: 'closeswitcher' }); }
 function relayout() {
   applyLayout();
   if (horizontal() && state.current && !prefs.open.includes(state.current)) { prefs.open.push(state.current); savePrefs(); }
@@ -8566,7 +8793,7 @@ if (LIST) {
 // The workbench's project switcher (?embed=switcher): every project (a repo with shells or
 // exhibits, and Loose) on the left, the shells and exhibits of the one picked on the right,
 // one search over both. Enter on a project scopes the sidebar to it; on an item, shows it.
-const sw = { pi: 0, ii: 0, right: false, projects: [], items: [] };
+const sw = { pi: 0, ii: 0, right: false, projects: [], items: [], menu: null };
 function swProjects() {
   const known = new Set(state.repos.map((r) => r.path));
   const map = new Map();
@@ -8640,9 +8867,14 @@ function swPaint() {
   box.classList.toggle('right', sw.right);
   const count = (p) => { const n = p.terms.length + p.exhibits.length; return n + (n === 1 ? ' item' : ' items'); };
   const prow = (p, i) => {
-    return '<button class="swp' + (i === sw.pi ? ' on' : '') + '" data-p="' + i + '" tabindex="-1">' + projectMark(p.name, p.all, p.repo && p.repo.path) +
+    // A project of this computer: its disc changes its icon and color, and ⋯ has that and more.
+    const mine = !!(p.repo && !p.host);
+    const mark = projectMark(p.name, p.all, p.repo && p.repo.path);
+    return '<button class="swp' + (i === sw.pi ? ' on' : '') + (sw.menu === i ? ' menu' : '') + '" data-p="' + i + '" tabindex="-1">' +
+      (mine ? '<span class="swd" data-look title="Change icon and color">' + mark + '</span>' : mark) +
       '<span class="swt"><span class="n"><span>' + esc(p.name) + '</span></span></span>' +
-      '<span class="swk">' + (swCurrent(p.key) ? 'Shown' : esc(count(p))) + '</span></button>';
+      '<span class="swk' + (mine ? ' more' : '') + '">' + (swCurrent(p.key) ? 'Shown' : esc(count(p))) + '</span>' +
+      (mine ? '<span class="swm" data-more role="button" aria-label="More for ' + esc(p.name) + '">' + projectIcon('ellipsis') + '</span>' : '') + '</button>';
   };
   const irow = (x, i) => {
     const here = x.t ? state.alone === 't' + x.t.pane : state.alone === 'e' + x.a.id;
@@ -8667,6 +8899,50 @@ function swPaint() {
   if (cur) nt.querySelector('span').textContent = cur.host ? (cur.path ? 'New terminal in ' + cur.name : 'New terminal on ' + cur.host) : cur.all || !cur.path ? 'New terminal' : 'New terminal in ' + cur.name;
   const on = box.querySelector(sw.right ? '.swi.on' : '.swp.on');
   if (on) on.scrollIntoView({ block: 'nearest' });
+}
+/** A project's icon and color, from its disc in the switcher (or ⋯ › Icon and color…). */
+function swLook(row, p) {
+  swMenuClose();
+  openProjectPicker(row, { path: p.repo.path, name: p.name, hue: p.repo.hue, icon: p.repo.icon }, {
+    side: 'right',
+    onSaved: (r) => { for (const q of r.projects) { const x = state.repos.find((y) => y.path === q.path); if (x) { x.hue = q.hue; x.icon = q.icon; } } swPaint(); },
+    onClose: () => { const q = $('#swq'); if (q) q.focus(); },
+  });
+}
+function swMenuClose() {
+  const m = document.getElementById('swctx');
+  if (m) m.remove();
+  if (sw.menu != null) { sw.menu = null; swPaint(); }
+}
+/** ⋯ on a project in the switcher: Icon and color…, Show in Finder, New terminal here. */
+function swMenu(row, p, i) {
+  swMenuClose();
+  sw.menu = i;
+  swPaint();
+  const at = document.querySelector('#swl .swp[data-p="' + i + '"] [data-more]') || row;
+  const m = document.createElement('div');
+  m.id = 'swctx';
+  m.className = 'swctx';
+  m.setAttribute('role', 'menu');
+  m.innerHTML = '<button type="button" role="menuitem" data-a="look">' + projectDisc(p.name, p.repo, 'swctx-d') + 'Icon and color…</button>' +
+    '<button type="button" role="menuitem" data-a="reveal">' + SET_ICON.exhibits + 'Show in Finder</button><div class="swctx-sep"></div>' +
+    '<button type="button" role="menuitem" data-a="term">' + J.plus + 'New terminal here</button>';
+  $('#modal').appendChild(m);
+  const r = at.getBoundingClientRect();
+  m.style.left = Math.max(8, Math.min(r.right - m.offsetWidth, innerWidth - m.offsetWidth - 8)) + 'px';
+  m.style.top = Math.min(r.bottom + 4, innerHeight - m.offsetHeight - 8) + 'px';
+  m.onclick = (e) => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    const a = b.dataset.a;
+    m.remove();
+    if (a === 'look') { const rowNow = document.querySelector('#swl .swp[data-p="' + i + '"]') || row; sw.menu = null; return swLook(rowNow, p); }
+    swMenuClose();
+    if (a === 'reveal') post('/api/projects/reveal', { path: p.repo.path }).catch((err) => toast('Could not open it: ' + err.message));
+    if (a === 'term') toHost({ type: 'newterm', cwd: p.repo.path });
+  };
+  const out = (e) => { if (!m.contains(e.target) && !e.target.closest('[data-more]')) { document.removeEventListener('mousedown', out, true); swMenuClose(); } };
+  document.addEventListener('mousedown', out, true);
 }
 /** Show a project in the sidebar (and close). */
 function swScope(p) { toHost({ type: 'scope', key: p.all ? '' : p.key }); }
@@ -8719,7 +8995,14 @@ function openSwitcher() {
     if (!b || (Number(b.dataset.i) === sw.ii && sw.right)) return;
     sw.ii = Number(b.dataset.i); sw.right = true; swPaint();
   };
-  $('#swl').onclick = (e) => { const b = e.target.closest('.swp'); if (b && sw.projects[Number(b.dataset.p)]) swScope(sw.projects[Number(b.dataset.p)]); };
+  $('#swl').onclick = (e) => {
+    const b = e.target.closest('.swp');
+    const p = b && sw.projects[Number(b.dataset.p)];
+    if (!p) return;
+    if (e.target.closest('[data-look]')) return swLook(b, p);
+    if (e.target.closest('[data-more]')) return swMenu(b, p, Number(b.dataset.p));
+    swScope(p);
+  };
   $('#swr').onclick = (e) => { const b = e.target.closest('.swi'); if (b && sw.items[Number(b.dataset.i)]) swOpen(sw.items[Number(b.dataset.i)]); };
   $('#swnew').onclick = () => { const p = sw.projects[sw.pi]; toHost(p && p.host ? { type: 'newterm', cwd: p.path || null, host: p.host } : { type: 'newterm', cwd: p && !p.all && p.path ? p.path : null }); };
   swPaint();
@@ -8751,6 +9034,12 @@ ${NTP_JS}
     await loadList();
     openSwitcher();
     toHost({ type: 'ready' });
+    // Opened from the disc on the sidebar's project button: straight to that project's look.
+    if (QS.get('look') === '1') {
+      const i = sw.projects.findIndex((p) => !p.all && swCurrent(p.key) && p.repo && !p.host);
+      const row = i >= 0 && document.querySelector('#swl .swp[data-p="' + i + '"]');
+      if (row) swLook(row, sw.projects[i]);
+    }
     return;
   }
   if (SETTINGS) {

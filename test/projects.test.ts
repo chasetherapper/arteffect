@@ -29,7 +29,7 @@ describe('project settings', () => {
 
   it('refuses values the picker never offers', () => {
     expect(() => updateProject(repo, { hue: 200 })).toThrow(/hue/);
-    expect(() => updateProject(repo, { icon: 'skull' })).toThrow(/icon/);
+    expect(() => updateProject(repo, { icon: 'unicorn' })).toThrow(/icon/);
     expect(() => updateProject(repo, { dev: { url: 'https://example.com' } })).toThrow(/dev server on this machine/);
     expect(() => updateProject(repo, { color: 'red' })).toThrow(/Unknown/);
     expect(readProjects()).toEqual({});
@@ -44,7 +44,7 @@ describe('project settings', () => {
 
   it('has a drawing for every icon a project can pick', () => {
     for (const n of PROJECT_ICONS) expect(PROJECT_ICON_SVG[n], n).toBeTruthy();
-    expect(PROJECT_ICONS).toHaveLength(50);
+    expect(PROJECT_ICONS).toHaveLength(160);
   });
 
   it("lets a repo's own setting decide whether comments go on the branch", () => {
