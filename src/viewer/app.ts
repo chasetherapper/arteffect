@@ -30,6 +30,7 @@ export const APP_HTML = /* html */ `<!doctype html>
     --tint: rgb(0 0 0 / 4.5%); --tint2: rgb(0 0 0 / 8.5%); --track: rgb(0 0 0 / 5%); --hair2: rgb(0 0 0 / 9%);
     --thumb: #ffffff; --thumb-ring: 0 0 0 0.5px rgb(0 0 0 / 10%), 0 1px 2px rgb(0 0 0 / 8%);
     --ink: #1f1f1e; --on-ink: #ffffff; --on-accent: #ffffff; --old: #9a3412; --old-bg: #fff1e6;
+    --pm-bg: .925 .045; --pm-fg: .47 .12;
     --move: cubic-bezier(.32, .72, 0, 1); --fade: cubic-bezier(.2, 0, 0, 1); --spring: cubic-bezier(.34, 1.36, .64, 1);
   }
   @media (prefers-color-scheme: dark) {
@@ -47,7 +48,7 @@ export const APP_HTML = /* html */ `<!doctype html>
       --isle-bg: #232322; --isle: 0 0 0 0.5px rgb(255 255 255 / 9%), 0 8px 24px rgb(0 0 0 / 50%);
       --tint: rgb(255 255 255 / 6%); --tint2: rgb(255 255 255 / 11%); --track: rgb(255 255 255 / 6%); --hair2: rgb(255 255 255 / 9%);
       --thumb: #3b3b39; --thumb-ring: 0 0 0 0.5px rgb(255 255 255 / 10%), 0 1px 2px rgb(0 0 0 / 50%);
-      --ink: #ececea; --on-ink: #141413; --on-accent: #141413; --old: #fdba74; --old-bg: #3a2414;
+      --ink: #ececea; --on-ink: #141413; --on-accent: #141413; --old: #fdba74; --old-bg: #3a2414; --pm-bg: .36 .065; --pm-fg: .87 .085;
     }
   }
   /* Settings > Theme > Dark: the same tokens, without the system asking for them */
@@ -65,7 +66,7 @@ export const APP_HTML = /* html */ `<!doctype html>
       --isle-bg: #232322; --isle: 0 0 0 0.5px rgb(255 255 255 / 9%), 0 8px 24px rgb(0 0 0 / 50%);
       --tint: rgb(255 255 255 / 6%); --tint2: rgb(255 255 255 / 11%); --track: rgb(255 255 255 / 6%); --hair2: rgb(255 255 255 / 9%);
       --thumb: #3b3b39; --thumb-ring: 0 0 0 0.5px rgb(255 255 255 / 10%), 0 1px 2px rgb(0 0 0 / 50%);
-      --ink: #ececea; --on-ink: #141413; --on-accent: #141413; --old: #fdba74; --old-bg: #3a2414;
+      --ink: #ececea; --on-ink: #141413; --on-accent: #141413; --old: #fdba74; --old-bg: #3a2414; --pm-bg: .36 .065; --pm-fg: .87 .085;
   }
   * { box-sizing: border-box; }
   html, body { height: 100%; margin: 0; }
@@ -1071,6 +1072,10 @@ export const APP_HTML = /* html */ `<!doctype html>
   body.sidelist .scope .t { font-weight: 600; font-size: 15px; }
   .scope .av { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 50%; background: var(--row-hover); color: var(--soft); font-size: 11.5px; font-weight: 600; text-transform: uppercase; }
   .scope .av svg { width: 13px; height: 13px; }
+  /* Project discs: each project gets its own colour (--ph, a hue), tinted for the theme. */
+  :is(.av, .nt-av).pm[style] { background: oklch(var(--pm-bg) var(--ph)); color: oklch(var(--pm-fg) var(--ph)); }
+  .pm-all { display: grid; grid-template-columns: 1fr 1fr; gap: 1.5px; width: 46%; aspect-ratio: 1; }
+  .pm-all i { border-radius: 2px; background: oklch(var(--pm-fg) var(--ph)); opacity: .85; }
   body.sidelist .sfind { flex: none; display: flex; align-items: center; gap: 9px; height: 34px; margin: 0 0 12px; padding: 0 12px; border-radius: 9px; background: var(--row-hover); color: var(--faint); cursor: text; }
   body.sidelist .sfind:focus-within { box-shadow: 0 0 0 1.5px var(--accent); }
   .sfind input { flex: 1; min-width: 0; height: 100%; border: 0; padding: 0; background: none; outline: none; color: var(--fg); font: inherit; }
@@ -2392,8 +2397,20 @@ function inScope(a) {
   const known = !!r && state.repos.some((x) => x.path === r);
   return f === LOOSE ? !known : known && r === f;
 }
-/** A project's mark in the workbench: its initial on a disc, as tty7 marks a workspace. */
-const projectMark = (name, all) => '<span class="av" aria-hidden="true">' + (all ? I.stack : esc((name || '?').trim().charAt(0) || '?')) + '</span>';
+/** Hues a project's disc can take (OKLCH degrees), evenly 30 degrees apart. */
+const PROJECT_HUES = [15, 45, 75, 105, 135, 165, 195, 225, 255, 285, 315, 345];
+/** A project's hue: picked from its name by a stable hash, so it looks random but never changes. */
+function projectHue(name) {
+  let h = 2166136261;
+  for (const c of String(name || '').trim().toLowerCase()) h = Math.imul(h ^ c.codePointAt(0), 16777619);
+  h = Math.imul(h ^ (h >>> 16), 0x85ebca6b); h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35); h ^= h >>> 16;
+  return PROJECT_HUES[(h >>> 0) % PROJECT_HUES.length];
+}
+/** The mark for All projects: four project-coloured tiles, a little mosaic of everything. */
+const ALL_PROJECTS_MARK = '<span class="pm-all">' + [250, 160, 55, 340].map((h) => '<i style="--ph:' + h + '"></i>').join('') + '</span>';
+/** A project's mark in the workbench: its initial on a disc in its own colour, as tty7 marks a workspace. */
+const projectMark = (name, all) => all ? '<span class="av" aria-hidden="true">' + ALL_PROJECTS_MARK + '</span>'
+  : '<span class="av pm" style="--ph:' + projectHue(name) + '" aria-hidden="true">' + esc((name || '?').trim().charAt(0) || '?') + '</span>';
 function paintScope() {
   const box = $('#sscope');
   box.hidden = !LIST && !state.repos.length;
