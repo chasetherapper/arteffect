@@ -838,30 +838,17 @@ mod tests {
         exe(&nvm.join("npm"), &format!("#!/bin/sh\nif [ \"$1\" = prefix ]; then echo {}; exit; fi\np=; while [ $# -gt 0 ]; do [ \"$1\" = --prefix ] && p=$2; shift; done\nmkdir -p \"$p/bin\" && printf '#!/bin/sh\\necho 0.1.0\\n' > \"$p/bin/arteffect\" && chmod +x \"$p/bin/arteffect\" && echo added 1 package\n", home.join(".nvm/versions/node/v22.1.0").display()));
         std::fs::create_dir_all(home.join(".nvm/versions/node/v22.1.0/lib/node_modules")).unwrap();
         let h = home.display().to_string();
-        // A Node no search finds, but the person's shell has on PATH once its rc file ran: a copy
-        // of this box's shell named fish (bash, reading ~/.bashrc when interactive), running as a pane's shell.
+        // A Node only the pane's interactive shell finds after reading ~/.bashrc.
+        // Run Bash in place. A copied system binary can be killed on macOS or
+        // still be open for writing in another test's child process on Linux.
         let custom = home.join(".custom");
         exe(&custom.join("bin/node"), "#!/bin/sh\nif [ \"$1\" = -e ]; then printf 22.9.0; fi\n");
         exe(&custom.join("bin/npm"), &format!("#!/bin/sh\n[ \"$1\" = prefix ] && echo {}\n", custom.display()));
         std::fs::create_dir_all(custom.join("lib/node_modules")).unwrap();
-        let shell_bin = home.join("shellbin/fish");
-        std::fs::create_dir_all(shell_bin.parent().unwrap()).unwrap();
         let real_sh = ["/bin/bash", "/usr/bin/bash"].into_iter().find(|p| std::path::Path::new(p).exists());
         let shell = real_sh.map(|b| {
-            std::fs::copy(b, &shell_bin).unwrap();
             std::fs::write(home.join(".bashrc"), format!("PATH={}:$PATH\n", custom.join("bin").display())).unwrap();
-            // A file just written can be "busy" for a moment while another test thread forks
-            // (it inherits the write handle until its exec): try again briefly.
-            let mut tries = 0;
-            loop {
-                match std::process::Command::new(&shell_bin).args(["-c", "sleep 30; :"]).env_clear().env("HOME", &home).spawn() {
-                    Err(e) if e.kind() == std::io::ErrorKind::ExecutableFileBusy && tries < 50 => {
-                        tries += 1;
-                        std::thread::sleep(std::time::Duration::from_millis(20));
-                    }
-                    r => break r.unwrap(),
-                }
-            }
+            std::process::Command::new(b).args(["-c", "sleep 30; :"]).env_clear().env("HOME", &home).spawn().unwrap()
         });
         let pid = shell.as_ref().map(|c| c.id().to_string()).unwrap_or_default();
         let out = format!("{}/probe.tsv", vdir(&h));
@@ -878,7 +865,7 @@ mod tests {
             let _ = c.kill();
             let _ = c.wait();
             let j = p.nodes.iter().position(|n| n.node.starts_with(&custom.display().to_string())).expect("the shell's Node");
-            assert_eq!(p.nodes[j].reasons, ["what your fish runs"], "{p:?}");
+            assert_eq!(p.nodes[j].reasons, ["what your bash runs"], "{p:?}");
             assert_eq!(p.pick, Some(j), "{p:?}");
         }
         p.nodes.swap(0, i);

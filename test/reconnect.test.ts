@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { mkdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -13,6 +13,12 @@ import { availableTerminal, claudeProjectDirs, claudeSessionsMentioning, freshPr
 import { isWatched, planWakes, readWatchConfig, setExhibitWatch, setWakeVisible, watchActive } from '../src/watch.js';
 import { startViewer } from '../src/viewer/server.js';
 import { tempHome } from './helpers.js';
+
+// Only the apps created in the test home should affect terminal discovery.
+vi.mock(import('node:fs'), async (original) => {
+  const fs = await original();
+  return { ...fs, existsSync: (path) => !String(path).startsWith('/Applications/') && fs.existsSync(path) };
+});
 
 const chase = { kind: 'person' as const, name: 'chase' };
 const T = (min: number) => new Date(Date.UTC(2026, 10, 20, 12, min)).toISOString();
@@ -229,7 +235,8 @@ describe('in the app (D38)', () => {
       seen.length = 0;
       expect((await reconnect({ agent: 'claude-code', session: 'abc', folder }, '', { platform: 'darwin', launcher, inApp: true })).inApp).toBeUndefined();
       expect(seen[0][0]).toBe('osascript');
-      expect(terminalArgv('ls', 'linux', 'default', '/bin/sh', { onPath: (b) => b === 'xdg-terminal-exec', env: {} } as never)).toEqual(terminalArgv('ls', 'linux', undefined, '/bin/sh', { onPath: (b) => b === 'xdg-terminal-exec', env: {} } as never));
+      const sys = { onPath: (bin: string) => bin === 'xdg-terminal-exec', env: {} };
+      expect(terminalArgv('ls', 'linux', 'default', '/bin/sh', sys)).toEqual(terminalArgv('ls', 'linux', undefined, '/bin/sh', sys));
     } finally {
       await home.cleanup();
     }

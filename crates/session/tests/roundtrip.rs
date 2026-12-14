@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use tty7_core::client::{DaemonMsg, PaneClient, PaneSession, ShellSpec, WinSize};
+use tty7_core::core::cli_agent::{AgentStatus, CLIAgent};
 
 const BIN: &str = env!("CARGO_BIN_EXE_arteffect-session");
 
@@ -32,6 +33,27 @@ fn read_until(s: &mut PaneSession, needle: &str, seen: &mut Vec<DaemonMsg>) -> S
             Err(e) => panic!("recv failed: {e}"),
         }
     }
+}
+
+// The hooks below stand in for a running agent. On terminal output the daemon
+// probes the foreground process and can (correctly) clear its state on seeing
+// /bin/sh. Silence both command echo and the prompt before the first report.
+fn quiet_shell(s: &mut PaneSession) {
+    s.input(b"stty -echo; PS1=; echo ready-$((6*7))\n").unwrap();
+    read_until(s, "ready-42", &mut Vec::new());
+}
+
+// Signal completion outside the pty so reading the daemon's snapshot doesn't
+// race an output-triggered probe. Hooks run sequentially in the scratch dir.
+fn run_hook(s: &mut PaneSession, dir: &Path, command: &str) {
+    let done = dir.join("hook-done");
+    s.input(format!("{command} && : > hook-done\n").as_bytes()).unwrap();
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while !done.exists() {
+        assert!(Instant::now() < deadline, "hook did not finish: {command}");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    std::fs::remove_file(done).unwrap();
 }
 
 struct Daemon(PathBuf);
@@ -97,28 +119,24 @@ fn one_pane_round_trips() {
     // same shell, and the pty has the new size (the daemon alone would keep 100x30).
     let mut s = arteffect_session::attach(&client, pane, size(90, 20)).unwrap();
     read_until(&mut s, "hello-42", &mut seen);
-    s.input(b"echo again-$MARK; stty size\n").unwrap();
+    s.input(b"echo again-$MARK\n").unwrap();
     read_until(&mut s, "again-kept-42", &mut seen);
+    s.input(b"stty size\n").unwrap();
     read_until(&mut s, "20 90", &mut seen);
 
-    // Agent status hooks run in the pane (D45). Each prints a marker afterwards so we
-    // know it finished. First the cases that must report nothing: the pane has no
-    // agent state after them (the daemon only ever drops a state on its own, never
-    // invents one, so absence is a stable check).
+    // Agent status hooks run in the pane (D45).
+    quiet_shell(&mut s);
     let home = dir.join("home");
     std::fs::create_dir_all(home.join(".codex")).unwrap();
-    let mut n = 0;
-    let mut run_hook = |s: &mut PaneSession, env: &str| {
-        n += 1;
-        let line = format!("echo '{{\"session_id\":\"s1\"}}' | HOME={} {env} {BIN} hook codex prompt-submit; echo hook-$(({n}*10))\n", home.display());
-        s.input(line.as_bytes()).unwrap();
-        read_until(s, &format!("hook-{}", n * 10), &mut Vec::new());
+    let codex = |s: &mut PaneSession, env: &str| {
+        let line = format!("echo '{{\"session_id\":\"s1\"}}' | HOME={} {env} {BIN} hook codex prompt-submit", home.display());
+        run_hook(s, &dir, &line);
     };
     let state = || arteffect_session::agent_states().unwrap().into_iter().find(|p| p.pane_id == pane);
     // A TTY7_CONFIG_DIR that isn't ours (a tty7 pane's): nothing reaches any daemon.
     let other = dir.join("not-ours");
     std::fs::create_dir_all(&other).unwrap();
-    run_hook(&mut s, &format!("TTY7_CONFIG_DIR={}", other.display()));
+    codex(&mut s, &format!("TTY7_CONFIG_DIR={}", other.display()));
     assert!(state().is_none(), "a hook outside our panes reported");
     // tty7's own hooks for the agent are installed: they already report to us from our
     // panes (D44), so ours stand down instead of reporting twice.
@@ -127,14 +145,14 @@ fn one_pane_round_trips() {
         r#"{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"\"/usr/lib/tty7/tty7-app\" agent-hook codex stop"}]}]}}"#,
     )
     .unwrap();
-    run_hook(&mut s, "");
+    codex(&mut s, "");
     assert!(state().is_none(), "ours reported alongside tty7's hooks");
     // Otherwise the report reaches this daemon.
     std::fs::remove_file(home.join(".codex/hooks.json")).unwrap();
-    run_hook(&mut s, "");
+    codex(&mut s, "");
     let mine = state().expect("the hook's report reached the daemon");
-    assert!(format!("{:?}", mine.agent).contains("Codex"), "{:?}", mine.agent);
-    assert_eq!(format!("{:?}", mine.state.status), "Working");
+    assert_eq!(mine.agent, Some(CLIAgent::Codex));
+    assert_eq!(mine.state.status, AgentStatus::Working);
 
     // OpenCode's status comes from arteffect's plugin, which runs the same hook with
     // tty7's OpenCode events (D52), in a pane of its own. Its tty7 counterpart is a
@@ -143,18 +161,16 @@ fn one_pane_round_trips() {
         .spawn(Some(dir.clone()), size(80, 24), Some(ShellSpec { program: "/bin/sh".into(), args: vec![], args_are_tty7_defaults: false }), Some("arteffect-test".into()), None)
         .unwrap();
     let opane = o.pane_id();
+    quiet_shell(&mut o);
     let xdg = dir.join("xdg");
     std::fs::create_dir_all(xdg.join("opencode/plugins")).unwrap();
-    let mut m = 0;
-    let mut opencode = |s: &mut PaneSession, env: &str, event: &str, payload: &str| {
-        m += 1;
+    let opencode = |s: &mut PaneSession, env: &str, event: &str, payload: &str| {
         let line = format!(
-            "echo '{payload}' | HOME={} XDG_CONFIG_HOME={} {env} {BIN} hook opencode {event}; echo oc-$(({m}*10))\n",
+            "echo '{payload}' | HOME={} XDG_CONFIG_HOME={} {env} {BIN} hook opencode {event}",
             home.display(),
             xdg.display()
         );
-        s.input(line.as_bytes()).unwrap();
-        read_until(s, &format!("oc-{}", m * 10), &mut Vec::new());
+        run_hook(s, &dir, &line);
     };
     let ostate = || arteffect_session::agent_states().unwrap().into_iter().find(|p| p.pane_id == opane);
     let busy = r#"{"session_id":"ses_1"}"#;
@@ -170,14 +186,14 @@ fn one_pane_round_trips() {
     opencode(&mut o, "", "session-start", busy);
     opencode(&mut o, "", "prompt-submit", busy);
     let st = ostate().expect("OpenCode's report reached the daemon");
-    assert!(format!("{:?}", st.agent).contains("OpenCode"), "{:?}", st.agent);
-    assert_eq!(format!("{:?}", st.state.status), "Working");
+    assert_eq!(st.agent, Some(CLIAgent::OpenCode));
+    assert_eq!(st.state.status, AgentStatus::Working);
     opencode(&mut o, "", "permission-request", r#"{"session_id":"ses_1","message":"OpenCode needs your permission: Run tests"}"#);
-    let st = ostate().unwrap();
-    assert_eq!(format!("{:?}", st.state.status), "Waiting");
+    let st = ostate().expect("OpenCode's permission request reached the daemon");
+    assert_eq!(st.state.status, AgentStatus::Waiting);
     assert_eq!(st.state.message.as_deref(), Some("OpenCode needs your permission: Run tests"));
     opencode(&mut o, "", "stop", busy);
-    assert_eq!(format!("{:?}", ostate().unwrap().state.status), "Done");
+    assert_eq!(ostate().expect("OpenCode's stop reached the daemon").state.status, AgentStatus::Done);
     o.kill().unwrap();
 
     // Kill: the pane goes away.
