@@ -9,9 +9,24 @@ concurrency:
   cancel-in-progress: true
 jobs:
   preview:
+    # These PRs have a read-only token and cannot publish a preview.
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      - uses: ./
+      # A paths trigger would leave a stale preview when the last exhibit
+      # change is reverted. Let the action update any existing comment.
+      - name: Check for exhibit changes before building
+        id: exhibits
+        if: github.event.pull_request.comments == 0
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          if git diff --quiet --no-renames "$BASE...$HEAD_SHA" -- exhibits/ action.yml .github/workflows/pr-preview.yml 'src/pr-preview*.ts'; then
+            echo 'unchanged=true' >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.exhibits.outputs.unchanged != 'true'
+        uses: ./

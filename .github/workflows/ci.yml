@@ -3,32 +3,75 @@ on:
   push:
     branches: [main]
   pull_request:
+permissions:
+  contents: read
 # A new push to a PR cancels that PR's older CI run; runs on main are never cancelled.
 concurrency:
   group: ci-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   changes:
-    # The desktop (Rust) tests are most of our Actions minutes, macOS bills at 10x, and
-    # few changes touch the Rust side. Only run them when the cargo workspace (desktop/,
-    # crates/, the vendored third_party/, the root manifest or lock) or this workflow changed.
     runs-on: ubuntu-latest
     permissions:
       contents: read
       pull-requests: read
     outputs:
+      test: ${{ steps.filter.outputs.test }}
+      package: ${{ steps.filter.outputs.package }}
+      terminal: ${{ steps.filter.outputs.terminal }}
       desktop: ${{ steps.filter.outputs.desktop }}
       website: ${{ steps.filter.outputs.website }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: dorny/paths-filter@v3
+      # PRs use GitHub's changed-files API. Only pushes need a local git diff.
+      - if: github.event_name == 'push'
+        uses: actions/checkout@v7
+      - uses: dorny/paths-filter@v4
         id: filter
         with:
+          predicate-quantifier: some-with-excludes
           filters: |
+            dependencies: &dependencies
+              - 'package*.json'
+              - 'npm-shrinkwrap.json'
+              - '.npmrc'
+              - '.github/workflows/ci.yml'
+            package: &package
+              - *dependencies
+              - 'src/**'
+              - 'tsconfig*.json'
+              - 'scripts/{build-info,vendor,smoke-pack}.mjs'
+              - 'schema/**'
+              - 'docs/**'
+              - 'skills/**'
+              - 'README.md'
+              - 'LICENSE'
+              - '.npmignore'
+              - '.gitignore'
+            terminal: &terminal
+              - *dependencies
+              - 'desktop/web/**'
+              - 'desktop/dist/terminal/{terminal.js,terminal.js.LEGAL.txt,xterm.css}'
+              - 'scripts/build-terminal.mjs'
+            test:
+              - *package
+              - *terminal
+              - 'test/**'
+              - 'vitest.config.*'
+              - 'scripts/**'
+              - 'examples/**'
+              - 'action.yml'
+              - '.github/workflows/pr-preview.yml'
             desktop:
               - 'desktop/**'
+              # The Node job rebuilds and verifies the terminal bundle. Keep
+              # Tauri inputs such as HTML, icons and capabilities in Rust CI.
+              - '!desktop/web/**'
+              - '!desktop/dist/terminal/{terminal.js,terminal.js.LEGAL.txt,xterm.css}'
+              - '!desktop/README.md'
               - 'crates/**'
               - 'third_party/**'
+              - '.cargo/**'
+              - 'rust-toolchain*'
               - 'Cargo.toml'
               - 'Cargo.lock'
               - '.github/workflows/ci.yml'
@@ -37,36 +80,49 @@ jobs:
               - 'docs/**'
               - '.github/workflows/ci.yml'
   test:
+    needs: changes
+    if: needs.changes.outputs.test == 'true'
     runs-on: ubuntu-latest
     strategy:
       matrix:
         node: [22, 24]
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: ${{ matrix.node }}
           cache: npm
-      - run: npm ci
-      - run: npm run typecheck
+      # prepare runs tsc (including type checking) and builds dist for CLI tests.
+      - run: npm ci --prefer-offline --no-fund
+      - name: Check the committed terminal bundle
+        if: matrix.node == 22 && needs.changes.outputs.terminal == 'true'
+        run: |
+          node scripts/build-terminal.mjs
+          if [ -n "$(git status --porcelain -- desktop/dist/terminal)" ]; then
+            git status --short -- desktop/dist/terminal
+            echo "::error::Run node scripts/build-terminal.mjs and commit the generated files."
+            exit 1
+          fi
       - run: npm test
   package:
     # Packs the npm tarball and installs it into an empty folder: setup, create, the viewer's
     # vendored assets and `npx ./arteffect-*.tgz doctor` must all work without a checkout.
+    needs: changes
+    if: needs.changes.outputs.package == 'true'
     runs-on: ${{ matrix.os }}
     strategy:
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        # Avoid the congested ARM64 queue for npm. Desktop still tests on Apple silicon.
+        os: [ubuntu-latest, macos-26-intel]
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
-      - run: npm ci
-      - run: npm pack
-      - run: ls -l arteffect-*.tgz
-      - run: node scripts/smoke-pack.mjs arteffect-*.tgz
+      # smoke:pack calls npm pack, which runs prepare. Build just once, at pack time.
+      - run: npm ci --ignore-scripts --prefer-offline --no-fund --no-audit
+      - run: npm run smoke:pack
   website:
     # Builds the static site (website/) when it or the docs it renders change.
     needs: changes
@@ -76,18 +132,22 @@ jobs:
       run:
         working-directory: website
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
           cache-dependency-path: website/package-lock.json
-      - run: npm ci
+      - run: npm ci --prefer-offline --no-fund
       - run: npm run build
   desktop:
     needs: changes
     if: needs.changes.outputs.desktop == 'true'
     runs-on: ${{ matrix.os }}
+    env:
+      # Keep debug assertions, skip bulky debug symbols in CI builds and caches.
+      CARGO_PROFILE_TEST_DEBUG: '0'
+      CARGO_INCREMENTAL: '0'
     strategy:
       matrix:
         os: [ubuntu-latest, macos-latest]
@@ -97,9 +157,11 @@ jobs:
     # beyond the Tauri ones: rusqlite is bundled, russh's aws-lc-sys wants cmake and a C
     # compiler (both preinstalled on the runners), and the krb5-linked `gssapi` feature is off.
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev libayatana-appindicator3-dev
+        run: |
+          sudo apt-get -o Acquire::Retries=3 update
+          sudo apt-get -o Acquire::Retries=3 install -y --no-install-recommends libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev libayatana-appindicator3-dev
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:

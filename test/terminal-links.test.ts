@@ -1,6 +1,10 @@
-import { describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 import { caseSensitive, pathCandidates } from '../desktop/web/term/links.js';
 import { binding } from '../desktop/web/term/keys.js';
+
+// keys.ts chooses its default shortcuts on import. Exercise Linux keys on any host.
+vi.hoisted(() => vi.stubGlobal('navigator', { platform: 'Linux' }));
+afterAll(() => { vi.unstubAllGlobals(); });
 
 const words = (line: string) => pathCandidates(line).map((c) => c.text);
 

@@ -45,19 +45,15 @@ impl RemoteOps for LocalOps {
         Ok(self.home.display().to_string())
     }
     fn run(&self, cmd: &str) -> Result<ExecOutput, String> {
-        // The installer's restart signals every `*/arteffect-session-c*` daemon of this user. On
-        // a real host that is the point; here it would reach a server installed on this machine
-        // for real (this box as an SSH host, setup B). Only the scratch home's, then.
-        let scoped;
-        let cmd = if cmd.contains("kill -TERM") {
-            const ANY: &str = r#"case "$e" in */arteffect-session-c[0-9]*)"#;
+        // The installer scans all of the user's daemons, both to adopt a compatible
+        // server and to restart it. Each fake host must see only its own installation,
+        // even when another test or a real server is running on this machine.
+        const ANY: &str = r#"case "$e" in */arteffect-session-c[0-9]*)"#;
+        if cmd.contains("kill -TERM") {
             assert!(cmd.contains(ANY), "the restart's process match changed; rescope it here: {cmd}");
-            scoped = cmd.replace(ANY, r#"case "$e" in "$HOME"/*/arteffect-session-c[0-9]*)"#);
-            scoped.as_str()
-        } else {
-            cmd
-        };
-        let out = self.sh(cmd).stdin(Stdio::null()).output().map_err(|e| e.to_string())?;
+        }
+        let scoped = cmd.replace(ANY, r#"case "$e" in "$HOME"/*/arteffect-session-c[0-9]*)"#);
+        let out = self.sh(&scoped).stdin(Stdio::null()).output().map_err(|e| e.to_string())?;
         Ok(ExecOutput {
             status: out.status.code().map(|c| c as u32),
             stdout: String::from_utf8_lossy(&out.stdout).into_owned(),
