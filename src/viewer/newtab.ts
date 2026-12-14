@@ -129,7 +129,6 @@ export const NTP_CSS = /* css */ `
   .nt-live .sz button { all: unset; height: 24px; padding: 0 8px; border-radius: 7px; color: var(--muted); }
   .nt-live .sz button[aria-pressed="true"] { background: var(--panel); color: var(--fg); box-shadow: var(--lift); }
   .nt-live .app { flex-basis: 100%; color: var(--faint); }
-  .nt-live .app code { font: 11.5px ui-monospace, "SF Mono", Menlo, monospace; color: var(--muted); }
   /* The New tab's own tab in the bar */
   .wtab.wnt > .ti { color: var(--faint); }
   .wtab.wnt[aria-current="true"] > .ti { color: var(--accent); }
@@ -314,7 +313,7 @@ async function ntLiveLoad() {
   catch { ntp.live = { ok: false }; }
   if (ntp.on && ntp.liveFor === folder) ntpPaint();
 }
-/** The row the composer grows with Kind: Live board: routes, sizes, and the app it starts. */
+/** The row the composer grows with Kind: Live board: routes and sizes. */
 function ntLiveRow() {
   const L = ntp.live;
   if (!L || !L.ok) return '';
@@ -322,7 +321,8 @@ function ntLiveRow() {
   const app = L.app;
   return '<div class="nt-live">' + routes.map((r) => '<button type="button" class="rt" data-ntroute="' + esc(r.path) + '" title="' + esc(r.title || r.path) + '">' + esc(r.path) + '</button>').join('') +
     '<span class="sz" role="group" aria-label="Sizes">' + [['desktop', 'Desktop'], ['tablet', 'Tablet'], ['narrow', 'Narrow']].map((s) => '<button type="button" data-ntsize="' + s[0] + '" aria-pressed="' + ntp.liveSizes.includes(s[0]) + '">' + s[1] + '</button>').join('') + '</span>' +
-    (app ? '<span class="app"><code>' + esc(app.start || '') + '</code>' + (app.url ? ' · <code>' + esc(app.url.replace(/^https?:\/\//, '')) + '</code>' : '') + (app.from ? ' (from ' + esc(app.from) + ')' : '') + '</span>' : '<span class="app">No dev server found in this project. The agent will ask how to start it.</span>') + '</div>';
+    // The dev server's start command stays out of sight: arteffect runs it itself. Only say so when there is none.
+    (app ? '' : '<span class="app">No dev server found in this project. The agent will ask how to start it.</span>') + '</div>';
 }
 /** Return with Kind: Live board. A route opens the board in this tab; words start the agent beside it. */
 async function ntLiveCreate() {
