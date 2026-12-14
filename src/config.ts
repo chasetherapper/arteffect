@@ -49,6 +49,8 @@ export interface Config {
   experiments?: Record<string, boolean>;
   /** Who takes comments ("comment-agent", the default, or "any") and which agent the comment agent runs. See comment-agent.ts. */
   comments?: { taker?: 'comment-agent' | 'any'; agent?: string };
+  /** Per project (repo path): its colour and icon, switcher visibility, dev server and comments-on-branch. See projects.ts. */
+  projects?: Record<string, unknown>;
 }
 
 /** `$ARTEFFECT_CONFIG`, else `$XDG_CONFIG_HOME/arteffect/config.json` (~/.config by default). */
