@@ -175,7 +175,39 @@ const ntSeen = new Set();
 /** The exhibit's real preview over its drawn placeholder: it fades in once it loads, and a card whose preview can't be drawn keeps the placeholder. */
 function ntShot(a) {
   const src = '/api/exhibits/' + encodeURIComponent(a.id) + '/thumb?v=' + (a.version ? encodeURIComponent(a.version) : 'latest&t=' + encodeURIComponent(a.updatedAt || ''));
-  return '<img class="nt-shot' + (ntSeen.has(src) ? ' on' : '') + '" src="' + esc(src) + '" alt="" loading="lazy" decoding="async">';
+  return '<img class="nt-shot' + (ntSeen.has(src) ? ' on' : '') + '" data-src="' + esc(src) + '" alt="" fetchpriority="low" decoding="async">';
+}
+// A cold thumbnail waits for a browser render. Match the two render slots
+// and leave connections free for navigation, even in a large grid.
+let ntObserver = null;
+const ntWaiting = new Set(), ntLoading = new Set();
+function ntStopShots() {
+  if (ntObserver) ntObserver.disconnect();
+  ntObserver = null;
+  ntWaiting.clear();
+  for (const im of ntLoading) im.removeAttribute('src');
+  ntLoading.clear();
+}
+function ntPumpShots() {
+  while (ntObserver && ntLoading.size < 2 && ntWaiting.size) {
+    const im = ntWaiting.values().next().value;
+    ntWaiting.delete(im);
+    ntObserver.unobserve(im);
+    ntLoading.add(im);
+    im.src = im.dataset.src;
+  }
+}
+function ntWatchShots(root) {
+  if (!paneVisible) return;
+  ntObserver = new IntersectionObserver((entries, observer) => {
+    if (ntObserver !== observer) return;
+    for (const e of entries) {
+      if (e.isIntersecting) ntWaiting.add(e.target);
+      else ntWaiting.delete(e.target);
+    }
+    ntPumpShots();
+  }, { root, rootMargin: '160px 0px' });
+  for (const im of root.querySelectorAll('.nt-shot:not([src])')) ntObserver.observe(im);
 }
 function ntThumb(a) {
   return ntDrawn(a).replace(/<\/div>$/, ntShot(a) + '</div>');
@@ -245,6 +277,7 @@ function ntpShow() {
 function ntpHide() {
   if (!ntp.on) return;
   ntp.on = false;
+  ntStopShots();
   document.body.classList.remove('ntpon');
   if ($('#ntp')) $('#ntp').innerHTML = '';
   if (!LIST) return;
@@ -295,14 +328,17 @@ function ntpPaint(focus) {
     '</div>';
   let lower = '';
   if (!at) {
-    const keys = state.repos.map((r) => r.path);
-    if (state.exhibits.some((a) => !a.host && !barKeyOfEx(a))) keys.push(LOOSE);
-    lower = '<div class="nt-sec"><div class="nt-sh"><h3>Projects</h3></div><div class="nt-pgrid">' + keys.map((k) => {
-      const n = ntExhibits(k).length;
+    const counts = new Map(state.repos.map((r) => [r.path, 0]));
+    for (const a of state.exhibits) {
+      if (a.host) continue;
+      const path = repoOf(a);
+      const key = counts.has(path) ? path : LOOSE;
+      counts.set(key, (counts.get(key) || 0) + 1);
+    }
+    lower = '<div class="nt-sec"><div class="nt-sh"><h3>Projects</h3></div><div class="nt-pgrid">' + [...counts].map(([k, n]) => {
       const sh = state.terms.filter((t) => barKeyOfTerm(t) === (k === LOOSE ? '' : k));
       const needs = sh.some((t) => t.status && t.status.state === 'waiting');
       const working = sh.some((t) => t.status && t.status.state === 'working');
-      const repo = state.repos.find((r) => r.path === k);
       return '<button type="button" class="nt-pc" data-ntat="' + esc(k) + '"><span class="t">' + ntAv(k) + '<span><div class="nm">' + esc(ntName(k)) + '</div></span><span class="go">' + NT_I.right + '</span></span>' +
         '<span class="st">' + (needs ? '<span class="sd needs"></span><span class="w">Needs you</span>' : working ? '<span class="sd working"></span><span>Working</span>' : '<span>' + (n ? n + ' exhibit' + (n === 1 ? '' : 's') : 'No exhibits yet') + '</span>') + '</span></button>';
     }).join('') + '</div></div>';
@@ -321,6 +357,7 @@ function ntpPaint(focus) {
     }
   }
   const scroll = root.scrollTop;
+  ntStopShots();
   root.innerHTML = (EMBED ? '<button type="button" class="nt-close" data-ntclose aria-label="Close this pane" title="Close this pane">' + I.x + '</button>' : '') +
     '<div class="nt-col' + (ntp.swap ? ' nt-swap' : '') + '">' + crumb + '<h1>' + head + '</h1>' +
     '<div id="nxroot" data-rows="2" data-ph="' + esc(ntPlaceholder()) + '"></div>' + acts + lower + '</div>';
@@ -328,6 +365,7 @@ function ntpPaint(focus) {
   ntp.swap = false;
   if (focus) $('#nxroot').dataset.autofocus = '1';
   nxPaintComposer();
+  ntWatchShots(root);
 }
 const ntPlaceholder = () => nxKind(NX.draft || {}) === 'live' ? 'Which page? A route like /settings/billing, or say it' : 'Describe an exhibit, like “three directions for the pricing page”';
 function ntCards(title, list, withProj, total, seg) {
@@ -404,10 +442,11 @@ if (LIST || EMBED) {
     if (!im.classList || !im.classList.contains('nt-shot')) return;
     ntSeen.add(im.getAttribute('src'));
     if (!im.classList.contains('on')) im.classList.add('in');
+    if (ntLoading.delete(im)) ntPumpShots();
   }, true);
   root.addEventListener('error', (e) => {
     const im = e.target;
-    if (im.classList && im.classList.contains('nt-shot')) im.remove();
+    if (ntLoading.delete(im)) { im.remove(); ntPumpShots(); }
   }, true);
   root.addEventListener('click', (e) => {
     if (e.target.closest('[data-ntclose]')) { e.preventDefault(); toHost({ type: 'close' }); return; }

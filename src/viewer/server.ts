@@ -53,7 +53,7 @@ import { writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { exportCanvas, exportDeckPdf, findBrowser, screenshotLive } from '../export.js';
 import { EventReader } from '../events.js';
-import { isRequestKey, newRequestKey, NEW_KINDS, readRequest, removeRequest, requestPrompt, requestStatuses, saveRequest, type NewKind } from '../requests.js';
+import { isRequestKey, newRequestKey, NEW_KINDS, readRequest, readRequests, removeRequest, requestPrompt, requestStatuses, saveRequest, type NewKind } from '../requests.js';
 import { cliArgv, cliCommand } from '../hooks.js';
 import { commentAgentOn, commentSettings, liveRunners, looseFolder, setCommentHost, setCommentSettings, type CommentRunner } from '../comment-agent.js';
 import { commentFolderFor, commentQueue } from '../comment-queue.js';
@@ -1125,18 +1125,20 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
     return p ? { freshProfile: p } : {};
   }
 
-  /**
-   * "What do you want to create?": the kinds to call out, the folders it can go in (each repo, or
-   * Loose in the home folder) and the agents that can be started there, with the profile a folder
-   * rule picks for each folder. Plus every open request and where it has got to.
-   */
-  async function newExhibitState() {
-    const lib = await library();
-    const fresh = reconnectConfig().fresh;
-    const folders = [...lib.repos.map((r) => ({ path: r.path, name: r.name, display: r.display })), { path: '', name: 'Loose', display: '' }];
+  function creationFolders() {
+    const folders = workspace.repoStores().flatMap(({ repoRoot }) => repoRoot ? [{ path: repoRoot, name: basename(repoRoot), display: tildify(repoRoot) }] : []);
+    folders.push({ path: '', name: 'Loose', display: '' });
     // Forwarded (D89): the repos of the app's shells here too, exhibits or not, so a repo@host's
     // New exhibit can make the first one there.
     if (opts.forwarded) for (const r of shellRepos) if (!folders.some((f) => f.path === r)) folders.splice(folders.length - 1, 0, { path: r, name: basename(r), display: tildePath(r) });
+    return folders;
+  }
+
+  /** Composer choices need only the open folders. Look up exhibit versions
+   * for progress tracking only while there are requests to match. */
+  async function newExhibitState() {
+    const folders = creationFolders();
+    const fresh = reconnectConfig().fresh;
     const seen = new Set<string>();
     const agents = detectAgents()
       .filter((a) => a.installed && isConnected(a) && fresh[a.kind] && !seen.has(a.kind) && seen.add(a.kind))
@@ -1146,14 +1148,15 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
         profiles: Object.fromEntries(folders.map((f) => [f.path, profileLabel(a.kind, expectedProfile(a.kind, f.path || homedir())) ?? null])),
       }));
     const kinds = [...NEW_KINDS, ...((KINDS as readonly string[]).includes('deck') ? (['deck'] as const) : [])];
-    return { kinds, folders, agents, requests: requestStatuses(workspace.home.root, lib.exhibits, livePresence(workspace.home.root)) };
+    const home = workspace.home.root;
+    const requests = readRequests(home).length ? requestStatuses(home, await workspace.list(), livePresence(home)) : [];
+    return { kinds, folders, agents, requests };
   }
 
   /** A library repo's store, by its folder as the New tab page names it (opened if it has no exhibits yet). */
   async function liveStore(folder: unknown) {
     if (typeof folder !== 'string' || !folder) throw Object.assign(new Error('Live boards live in a repo: pick one'), { status: 400 });
-    const st = await newExhibitState();
-    if (!st.folders.some((f) => f.path === folder)) throw Object.assign(new Error('That folder isn’t in your library'), { status: 400 });
+    if (!creationFolders().some((f) => f.path === folder)) throw Object.assign(new Error('That folder isn’t in your library'), { status: 400 });
     const want = canonical(folder);
     const store = workspace.repoStores().find((s) => s.repoRoot && canonical(s.repoRoot) === want) ?? (await workspace.addRepos([folder]))[0];
     if (!store?.repoRoot) throw Object.assign(new Error('That folder isn’t a git repo'), { status: 400 });
@@ -1518,7 +1521,11 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
       const am = p.match(/^\/api\/agent-models\/([a-z-]+)$/);
       if (am) return json(res, 200, DEFAULTS_AGENTS.includes(am[1]) ? { models: await agentModels(am[1]), version: am[1] === 'opencode' ? (openCodeMajor() ?? null) : null } : { models: [], version: null });
       // The folder picker opens on this computer, so not for a page opened over the tailnet.
-      if (p === '/api/setup') return json(res, 200, { ...setupState(), canPick: canPickFolder() && !access.remote });
+      if (p === '/api/setup') {
+        // Returning viewers only need the flag. Scanning suggested code roots is for setup.
+        if (url.searchParams.has('initial') && readConfig().onboarded) return json(res, 200, { onboarded: true });
+        return json(res, 200, { ...setupState(), canPick: canPickFolder() && !access.remote });
+      }
       if (p === '/api/app-config') return json(res, 200, appConfig());
       if (p === '/api/tailscale') return json(res, 200, { ...(share ? share.status() : { state: 'off', installed: false, wanted: false, unavailable: true }), remote: access.remote });
       const logo = p.match(/^\/__arteffect\/logos\/([a-z-]+)\.svg$/);

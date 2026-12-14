@@ -193,8 +193,13 @@ function nxHl(p) {
 function nxTitle(r) { return (r.exhibit && r.exhibit.name) || r.title || 'Untitled'; }
 
 // ---- requests: load, poll while any is working, and fold them into the sidebar ----------------
-async function nxLoad() {
-  try { NX.opts = await api('/api/new'); } catch { return; }
+async function nxLoad(libraryReady) {
+  try {
+    const opts = await api('/api/new');
+    // At startup the two requests overlap. Match progress only after the library arrives.
+    if (libraryReady) await libraryReady;
+    NX.opts = opts;
+  } catch { return; }
   nxTake(NX.opts.requests || []);
 }
 function nxTake(reqs) {
@@ -204,7 +209,7 @@ function nxTake(reqs) {
   const changed = sig !== NX.sig;
   NX.sig = sig;
   clearTimeout(NX.timer);
-  if (reqs.some((r) => !r.done && !r.stalled)) NX.timer = setTimeout(nxLoad, 2000);
+  if (paneVisible && reqs.some((r) => !r.done && !r.stalled)) NX.timer = setTimeout(nxLoad, 2000);
   if (!changed) return;
   // Something new landed: the library needs it (refresh() picks up new exhibits too).
   if (reqs.some((r) => r.exhibit && !state.exhibits.some((a) => a.id === r.exhibit.id))) loadList().then(nxAfter); else { renderList(); nxAfter(); }
