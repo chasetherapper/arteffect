@@ -171,7 +171,13 @@ export const INSPECT_JS = String.raw`(() => {
 
   // On a page (not a Board), the viewer draws comment pins over this frame: it keeps asking
   // where the commented elements are, in fractions of this window, as the page scrolls.
-  let tracked = [], tracking = 0, tries = 0;
+  let tracked = [], tracking = 0, tries = 0, lastTracked = '', watching = 0;
+  // While a thread is open beside its element, keep checking where it is: WebKit can deliver a
+  // frame's scroll events (and animation frames) late, which left the pin and card trailing.
+  function watch(on) {
+    clearInterval(watching);
+    watching = on ? setInterval(trackNow, 40) : 0;
+  }
   function trackNow() {
     tracking = 0;
     const at = {};
@@ -184,7 +190,8 @@ export const INSPECT_JS = String.raw`(() => {
       const w = innerWidth || 1, h = innerHeight || 1;
       at[sel] = { x: r.left / w, y: r.top / h, w: r.width / w, h: r.height / h };
     }
-    post({ type: 'tracked', at });
+    const key = JSON.stringify(at);
+    if (key !== lastTracked) { lastTracked = key; post({ type: 'tracked', at }); }
     // Pages that build themselves with script get a few seconds to do it.
     if (missing && tries-- > 0) setTimeout(track, 600);
   }
@@ -200,6 +207,8 @@ export const INSPECT_JS = String.raw`(() => {
     if (e.data.type === 'track' && Array.isArray(e.data.selectors)) {
       tracked = e.data.selectors.filter((x) => typeof x === 'string').slice(0, 200);
       tries = 5;
+      lastTracked = '';
+      watch(!!e.data.watch && tracked.length > 0);
       // Opening a thread from the list brings its element into view.
       if (typeof e.data.reveal === 'string') {
         let el = null;

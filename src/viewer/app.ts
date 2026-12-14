@@ -6886,14 +6886,18 @@ function placePop(node, at) {
   const el = at.box;
   let x = el ? el.r + 12 : at.x + 36, y = at.y - 34;
   if (x + w > right) x = el ? el.l - w - 12 : at.x - w - 10;
-  if (el && x < 8) { x = Math.max(8, el.l); y = el.b + 10; }
+  const below = el && x < 8;
+  if (below) { x = Math.max(8, el.l); y = el.b + 10; }
   const left = Math.max(8, Math.min(right - w, x));
   node.style.left = left + 'px';
   // Keep the Reply box clear of the tool dock along the bottom edge.
   const dock = $('#isles .dock');
   const dr = dock && dock.getBoundingClientRect();
   const under = dr && dr.height && dr.right > r.left + left && dr.left < r.left + left + w ? dr.top - r.top - 8 : r.height - 8;
-  node.style.top = Math.max(8, Math.min(under - node.offsetHeight, y)) + 'px';
+  const h = node.offsetHeight;
+  // No room under a wide element: go above it (and its pin) rather than slide up over it.
+  if (below && y + h > under && el.t - h - 40 >= 8) y = el.t - h - 40;
+  node.style.top = Math.max(8, Math.min(under - h, y)) + 'px';
 }
 function paintPop() {
   const host = $('#pop');
@@ -7498,13 +7502,14 @@ function closePagePop(quiet) {
   const host = $('#ppop');
   if (host && host.dataset.key && host.dataset.key !== 'pick') { host.innerHTML = ''; delete host.dataset.key; delete host.dataset.count; }
   if (had && !quiet) { sendPins(); paintPagePins(); }
+  else if (had) trackEls();
 }
 /** Asks the page where the commented elements are; it answers now and again whenever it scrolls. */
 function trackEls(reveal) {
   const f = $('#frame');
   if (!f || !f.contentWindow || !state.detail || isCanvas() || ownPins() || isDeck()) return;
   const sels = [...new Set(pageThreads().map(elSel))];
-  f.contentWindow.postMessage(Object.assign({ arteffect: 1, type: 'track', selectors: sels }, reveal ? { reveal } : {}), '*');
+  f.contentWindow.postMessage(Object.assign({ arteffect: 1, type: 'track', selectors: sels, watch: !!pp.thread }, reveal ? { reveal } : {}), '*');
 }
 function paintPageThreads() { trackEls(); paintPagePins(); paintPagePop(); }
 function pinFace(t) {
@@ -7529,7 +7534,7 @@ function paintPagePins() {
     if (on) {
       h += '<div class="pmark" style="left:' + (e.x * r.width - 2) + 'px;top:' + (e.y * r.height - 2) + 'px;width:' + (e.w * r.width + 4) + 'px;height:' + (e.h * r.height + 4) + 'px"></div>';
       const ox = r.left - b.left, oy = r.top - b.top;
-      pp.at = { x: ox + x, y: oy + y, inside: y >= 0 && y <= r.height && x >= 0 && x <= r.width, box: { l: ox + e.x * r.width, r: ox + (e.x + e.w) * r.width, b: oy + (e.y + e.h) * r.height } };
+      pp.at = { x: ox + x, y: oy + y, inside: y >= 0 && y <= r.height && x >= 0 && x <= r.width, box: { l: ox + e.x * r.width, r: ox + (e.x + e.w) * r.width, t: oy + e.y * r.height, b: oy + (e.y + e.h) * r.height } };
     }
     h += '<button class="pin ' + t.status + (threadState(t) === 'ask' ? ' ask' : '') + (on ? ' on' : '') + '" data-ppin="' + t.id + '" style="left:' + x + 'px;top:' + y + 'px" title="' + esc(t.messages[0].body.slice(0, 120)) + '" aria-label="' + esc(ctypeLabel(t) + ' from ' + authorName(t.messages[0].author)) + '">' + pinFace(t) + '</button>';
   }
