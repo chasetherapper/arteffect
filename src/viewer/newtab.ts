@@ -19,6 +19,14 @@ export const NTP_CSS = /* css */ `
   #ntp { display: none; }
   body.tbar.ntpon #ntp { position: fixed; left: 0; right: 0; top: 44px; bottom: 0; z-index: 5; display: block; overflow: auto; background: var(--bg); box-shadow: inset 0 0.5px 0 var(--hair); scrollbar-width: thin; }
   body.tbar.ntpon .toast { z-index: 60; }
+  /* In the sidebar layout an exhibit pane with nothing in it is a New tab page too: it fills the
+     pane, over the pane's own top bar (no "Choose an exhibit" tab). */
+  body.embed.ntpon #ntp { position: fixed; inset: 0; z-index: 5; display: block; overflow: auto; background: var(--bg); scrollbar-width: thin; }
+  body.embed.ntpon #top { visibility: hidden; }
+  body.embed.ntpon .toast { z-index: 60; }
+  .nt-close { all: unset; position: absolute; top: 10px; right: 10px; display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 7px; color: var(--faint); transition: background-color 180ms var(--fade), color 180ms var(--fade); }
+  .nt-close:hover { background: var(--row-hover); color: var(--fg); transition-duration: 70ms; }
+  .nt-close:focus-visible { box-shadow: 0 0 0 1.5px var(--accent); }
   #ntp .nt-col { width: min(880px, calc(100% - 64px)); margin: 0 auto; padding: 68px 0 72px; }
   #ntp .nt-swap { animation: nt-in 300ms var(--move); }
   @keyframes nt-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
@@ -204,7 +212,7 @@ function ntFolder() {
   if (k && !parseMachineKey(k)) return k;
   return state.repos.length ? state.repos[0].path : '';
 }
-const ntTabOf = (id) => state.alone === 'e' + id || state.splits.some((v) => v.members.some((m) => m.exhibit === id)) || prefs.barOpen.includes(id);
+const ntTabOf = (id) => !EMBED && (state.alone === 'e' + id || state.splits.some((v) => v.members.some((m) => m.exhibit === id)) || prefs.barOpen.includes(id));
 
 // ---- show, hide, close ----
 function ntpShow() {
@@ -238,8 +246,26 @@ function ntpHide() {
   ntp.on = false;
   document.body.classList.remove('ntpon');
   if ($('#ntp')) $('#ntp').innerHTML = '';
+  if (!LIST) return;
   paintBar();
   setBarPop(barPopNow());
+}
+/** An exhibit pane with nothing in it (the sidebar layout, ?embed=1): the New tab page fills the
+ * pane instead of a "Choose an exhibit" tab. Picking an exhibit shows it in this pane; the rest
+ * asks the app, as the bar's New tab does. Painted again as the list changes. */
+function ntpPane() {
+  if (ntp.on) { const q = $('#nxq'); return ntpPaint(!!q && document.activeElement === q); }
+  ntp.open = ntp.on = true;
+  ntp.at = state.repoFilter || '';
+  ntp.filter = 'all';
+  ntp.swap = true;
+  ntp.from = null;
+  document.body.classList.add('ntpon');
+  if (!NX.draft || NX.remote) NX.draft = nxNewDraft('');
+  NX.draft.folder = ntFolder();
+  NX.remote = null;
+  ntpPaint(true);
+  ntLiveLoad();
 }
 /** The New tab goes: closed, or it became what was picked on it. */
 function ntpClose() {
@@ -294,7 +320,8 @@ function ntpPaint(focus) {
     }
   }
   const scroll = root.scrollTop;
-  root.innerHTML = '<div class="nt-col' + (ntp.swap ? ' nt-swap' : '') + '">' + crumb + '<h1>' + head + '</h1>' +
+  root.innerHTML = (EMBED ? '<button type="button" class="nt-close" data-ntclose aria-label="Close this pane" title="Close this pane">' + I.x + '</button>' : '') +
+    '<div class="nt-col' + (ntp.swap ? ' nt-swap' : '') + '">' + crumb + '<h1>' + head + '</h1>' +
     '<div id="nxroot" data-rows="2" data-ph="' + esc(ntPlaceholder()) + '"></div>' + acts + lower + '</div>';
   if (!ntp.swap) root.scrollTop = scroll;
   ntp.swap = false;
@@ -307,7 +334,7 @@ function ntCards(title, list, withProj, total, seg) {
     const inTab = ntTabOf(a.id);
     const by = a.agent || (a.createdBy && a.createdBy.agent) || '';
     return '<div class="nt-card">' + '<a href="#" data-ntopen="' + esc(a.id) + '" aria-label="Open ' + esc(a.name) + '"></a>' + ntThumb(a) +
-      '<div class="nt-cacts"><button type="button" class="nt-cb" data-ntopen="' + esc(a.id) + '" title="' + (inTab ? 'Go to its tab' : 'Open it in this tab') + '">' + NT_I.open + (inTab ? 'Go to tab' : 'Open') + '</button>' +
+      '<div class="nt-cacts"><button type="button" class="nt-cb" data-ntopen="' + esc(a.id) + '" title="' + (inTab ? 'Go to its tab' : EMBED ? 'Show it in this pane' : 'Open it in this tab') + '">' + NT_I.open + (inTab ? 'Go to tab' : 'Open') + '</button>' +
         (ntp.from && ntp.from !== 'e' + a.id && !inTab ? '<button type="button" class="nt-cb" data-ntbeside="' + esc(a.id) + '" title="Open it beside the tab you came from">' + NT_I.beside + 'Beside</button>' : '') + '</div>' +
       '<div class="nt-cn"><span class="n">' + esc(a.name) + '</span></div>' +
       '<div class="nt-cm">' + (withProj ? '<span class="n">' + esc(ntName(barKeyOfEx(a) || LOOSE)) + '</span><span aria-hidden="true">·</span>' : '') +
@@ -351,7 +378,8 @@ async function ntLiveCreate() {
   NX.draft = null;
   ntpClose();
   await loadList();
-  toHost({ type: 'open', id: out.id });
+  if (EMBED) location.hash = '#/' + encodeURIComponent(out.id);
+  else toHost({ type: 'open', id: out.id });
   if (out.finding && out.ok && out.inApp) {
     // The agent finds the page: its session opens beside the board.
     launchInApp(out);
@@ -362,7 +390,7 @@ async function ntLiveCreate() {
 }
 
 // ---- wiring ----
-if (LIST) {
+if (LIST || EMBED) {
   const root = document.createElement('div');
   root.id = 'ntp';
   root.setAttribute('role', 'region');
@@ -381,6 +409,7 @@ if (LIST) {
     if (im.classList && im.classList.contains('nt-shot')) im.remove();
   }, true);
   root.addEventListener('click', (e) => {
+    if (e.target.closest('[data-ntclose]')) { e.preventDefault(); toHost({ type: 'close' }); return; }
     const b = e.target.closest('[data-ntat],[data-ntact],[data-ntagent],[data-ntopen],[data-ntbeside],[data-ntfilter],[data-ntidea],[data-ntroute],[data-ntsize]');
     if (!b) return;
     e.preventDefault();
@@ -406,6 +435,13 @@ if (LIST) {
       return;
     }
     const where = ntFolder();
+    if (EMBED) {
+      // The pane keeps its New tab: a shell or an agent opens in a pane of its own, an exhibit here.
+      if (ds.ntact === 'term') return toHost({ type: 'newterm', cwd: where || null });
+      if (ds.ntagent) return startPlusAgent(ds.ntagent, where ? { path: where, name: ntName(where) } : null);
+      if (ds.ntopen) location.hash = '#/' + encodeURIComponent(ds.ntopen);
+      return;
+    }
     if (ds.ntact === 'term') { ntpClose(); toHost({ type: 'newterm', cwd: where || null }); return; }
     if (ds.ntagent) { ntpClose(); startPlusAgent(ds.ntagent, where ? { path: where, name: ntName(where) } : null); return; }
     if (ds.ntbeside) {
@@ -417,6 +453,8 @@ if (LIST) {
     }
     if (ds.ntopen) { ntpClose(); toHost({ type: 'open', id: ds.ntopen }); return; }
   });
+}
+if (LIST) {
   // Something else came on screen (the app showed a shell, ⌘1…): the New tab steps aside.
   const ntWatch = () => {
     if (!ntp.on) return;
@@ -424,11 +462,13 @@ if (LIST) {
     if (now !== ntp.saw) ntpHide();
   };
   addEventListener('message', (e) => { if (e.source === window.parent && e.data && e.data.type === 'terminals') setTimeout(ntWatch, 0); });
+}
+if (LIST || EMBED) {
   document.addEventListener('keydown', (e) => {
     if (!ntp.on || e.key !== 'Escape' || e.defaultPrevented) return;
     if (NX.draft && (NX.draft.dd || NX.draft.at)) return;
-    // Esc on an untouched New tab goes back to where you were.
-    if (!NX.draft || !NX.draft.prompt.trim()) { e.preventDefault(); ntpClose(); }
+    // Esc on an untouched New tab goes back to where you were (in a pane: the pane closes).
+    if (!NX.draft || !NX.draft.prompt.trim()) { e.preventDefault(); if (EMBED) toHost({ type: 'close' }); else ntpClose(); }
   });
 }
 `;

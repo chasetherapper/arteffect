@@ -296,6 +296,9 @@ window.addEventListener('message', (e) => {
     if (m.background === true && !host) void spawnHidden(cwd, m.command);
     else newTerminal(cwd, m.command, host);
   }
+  // An empty exhibit pane's New tab page: Terminal opens a shell (the sidebar and the switcher
+  // ask for theirs in their own listeners below).
+  else if (m.type === 'newterm' && e.source !== sidebar.contentWindow && e.source !== switcherFrame.contentWindow) newTerminal(typeof m.cwd === 'string' && m.cwd ? m.cwd : undefined);
   // An exhibit's agents menu (D34, D41): Show session and End shell for an agent in one of our panes.
   else if (m.type === 'showpane' && Number.isInteger(m.pane) && live.some((l) => l.pane === m.pane)) void showTerminal(m.pane);
   else if (m.type === 'endpane' && Number.isInteger(m.pane) && live.some((l) => l.pane === m.pane)) void endShell(m.pane);
