@@ -1,6 +1,6 @@
-import { afterAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { caseSensitive, pathCandidates } from '../desktop/web/term/links.js';
-import { binding } from '../desktop/web/term/keys.js';
+import { ACTIONS, binding, boundKeys, parseChord, setKeys } from '../desktop/web/term/keys.js';
 
 // keys.ts chooses its default shortcuts on import. Exercise Linux keys on any host.
 vi.hoisted(() => vi.stubGlobal('navigator', { platform: 'Linux' }));
@@ -55,8 +55,8 @@ describe('find keys', () => {
 });
 
 describe('configurable keys', () => {
-  it('gives no two actions the same keys, on either platform (D48 added one)', async () => {
-    const { ACTIONS, parseChord } = await import('../desktop/web/term/keys.js');
+  afterEach(() => { setKeys(); });
+  it('gives no two actions the same keys, on either platform (D48 added one)', () => {
     for (const k of ['keys', 'mac'] as const) {
       const seen = new Map<string, string>();
       for (const a of ACTIONS) for (const c of a[k].split(',').filter((x) => x.trim())) {
@@ -68,8 +68,7 @@ describe('configurable keys', () => {
     }
   });
 
-  it('parse key names into what a key press looks like', async () => {
-    const { parseChord } = await import('../desktop/web/term/keys.js');
+  it('parse key names into what a key press looks like', () => {
     expect(parseChord('Ctrl+Shift+T')).toBe('ctrl+shift+KeyT');
     expect(parseChord('shift+ctrl+t')).toBe('ctrl+shift+KeyT');
     expect(parseChord('cmd+alt+left')).toBe('alt+meta+ArrowLeft');
@@ -80,20 +79,37 @@ describe('configurable keys', () => {
     expect(parseChord('ctrl+')).toBeNull();
   });
 
-  it('override and unbind actions, and report what they could not read', async () => {
-    const { binding, setKeys } = await import('../desktop/web/term/keys.js');
+  it('override and unbind actions, and report what they could not read', () => {
     const k = (code: string, mods: Partial<Record<'ctrlKey' | 'shiftKey' | 'altKey' | 'metaKey', boolean>> = {}) =>
       binding({ code, ctrlKey: false, shiftKey: false, altKey: false, metaKey: false, ...mods });
-    try {
-      expect(setKeys({ newTab: 'ctrl+alt+n, ctrl+shift+y', find: '', copy: 'hyper+c' })).toEqual(['copy: hyper+c']);
-      expect(k('KeyN', { ctrlKey: true, altKey: true })).toEqual({ do: 'newTab' });
-      expect(k('KeyY', { ctrlKey: true, shiftKey: true })).toEqual({ do: 'newTab' });
-      expect(k('KeyT', { ctrlKey: true, shiftKey: true })).toBeNull();
-      expect(k('KeyF', { ctrlKey: true, shiftKey: true })).toBeNull();
-      expect(k('KeyW', { ctrlKey: true, shiftKey: true })).toEqual({ do: 'closePane' });
-    } finally {
-      setKeys();
-    }
+    expect(setKeys({ newTab: 'ctrl+alt+n, ctrl+shift+y', find: '', copy: 'hyper+c' })).toEqual(['copy: hyper+c']);
+    expect(k('KeyN', { ctrlKey: true, altKey: true })).toEqual({ do: 'newTab' });
+    expect(k('KeyY', { ctrlKey: true, shiftKey: true })).toEqual({ do: 'newTab' });
+    expect(k('KeyT', { ctrlKey: true, shiftKey: true })).toBeNull();
+    expect(k('KeyF', { ctrlKey: true, shiftKey: true })).toBeNull();
+    expect(k('KeyW', { ctrlKey: true, shiftKey: true })).toEqual({ do: 'closePane' });
+    setKeys();
     expect(k('KeyT', { ctrlKey: true, shiftKey: true })).toEqual({ do: 'newTab' });
+  });
+
+  it.each([
+    ['keys', 'ctrl+shift+n', 'KeyN'],
+    ['mac', 'ctrl+shift+e', 'KeyE'],
+  ] as const)('honors an override that takes a default shortcut (%s)', (layout, shortcut, code) => {
+    const press = () => binding({ code, ctrlKey: true, shiftKey: true, altKey: false, metaKey: false });
+    setKeys({}, layout);
+    expect(press()).toEqual({ do: 'newExhibit' });
+    expect(setKeys({ newTab: shortcut }, layout)).toEqual([]);
+    expect(press()).toEqual({ do: 'newTab' });
+    expect(boundKeys()).toMatchObject({ newTab: shortcut, newExhibit: '' });
+    setKeys({}, layout);
+    expect(press()).toEqual({ do: 'newExhibit' });
+    expect(boundKeys().newExhibit).toBe(shortcut);
+  });
+
+  it('reports conflicting overrides and shows the next working key in the menu', () => {
+    expect(setKeys({ newTab: 'ctrl+y', newExhibit: 'control+y, ctrl+u' })).toEqual(['newExhibit: control+y']);
+    expect(boundKeys()).toMatchObject({ newTab: 'ctrl+y', newExhibit: 'ctrl+u' });
+    expect(binding({ code: 'KeyY', ctrlKey: true, shiftKey: false, altKey: false, metaKey: false })).toEqual({ do: 'newTab' });
   });
 });
