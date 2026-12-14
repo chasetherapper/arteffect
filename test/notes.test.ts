@@ -10,17 +10,7 @@ const files = (notes?: unknown[]) => ({ 'canvas.json': canvasJson(notes), 'board
 const person = { kind: 'person' as const, name: 'chase' };
 const agent = { kind: 'agent' as const, name: 'claude-code' };
 
-describe('sticky notes', () => {
-  let home: Awaited<ReturnType<typeof tempHome>>;
-  let ws: Workspace;
-  let id: string;
-  beforeEach(async () => {
-    home = await tempHome();
-    ws = await Workspace.open();
-    id = (await ws.create({ name: 'Pricing', type: 'canvas', files: files() })).manifest.id;
-  });
-  afterEach(() => home.cleanup());
-
+describe('sticky note data', () => {
   it('keeps notes through canvas.json parsing and rejects duplicates and bad colors', () => {
     const c = parseCanvas(canvasJson([{ id: 'n-1', text: 'Hi', color: 'sky', on: 'pricing', x: 10, y: 20 }]), files());
     expect(c.pages[0].notes).toEqual([{ id: 'n-1', text: 'Hi', color: 'sky', on: 'pricing', x: 10, y: 20 }]);
@@ -30,30 +20,7 @@ describe('sticky notes', () => {
     expect(parseCanvas(canvasJson(), files()).pages[0]).not.toHaveProperty('notes');
   });
 
-  it('adds, edits, sticks, frees and removes notes as one version each save', async () => {
-    const a = await saveNotes(ws, id, { ops: [{ op: 'put', id: 'n-a', text: 'Too many plans', on: 'pricing', x: 300, y: 40, color: 'rose' }, { op: 'put', text: 'Ship it', x: -300, y: 0 }], by: person });
-    expect(a!.added).toHaveLength(2);
-    let notes = JSON.parse(a!.snap.files['canvas.json'] as string).pages[0].notes;
-    expect(notes[0]).toMatchObject({ id: 'n-a', text: 'Too many plans', color: 'rose', on: 'pricing', x: 300, y: 40, by: person });
-    expect(notes[1]).toMatchObject({ text: 'Ship it', x: -300, y: 0, by: person });
-    expect(notes[1]).not.toHaveProperty('color'); // butter is the default, left out
-
-    const b = await saveNotes(ws, id, { ops: [{ op: 'put', id: 'n-a', on: null, x: 700, y: 40 }, { op: 'put', id: notes[1].id, text: 'Ship it today', color: 'sage' }], by: agent });
-    expect(b!.changed).toEqual(['n-a', notes[1].id]);
-    notes = JSON.parse(b!.snap.files['canvas.json'] as string).pages[0].notes;
-    expect(notes[0]).not.toHaveProperty('on');
-    expect(notes[0]).toMatchObject({ x: 700, by: person });
-    expect(notes[1]).toMatchObject({ text: 'Ship it today', color: 'sage' });
-
-    const c = await saveNotes(ws, id, { ops: [{ op: 'remove', id: 'n-a' }, { op: 'remove', id: 'gone' }], by: person });
-    expect(c!.removed).toEqual(['n-a']);
-    expect(await saveNotes(ws, id, { ops: [{ op: 'remove', id: 'n-a' }], by: person })).toBeNull();
-
-    const history = await ws.storeFor(id).history(id);
-    expect(history.slice(0, 3).map((v) => v.summary)).toEqual(['Remove a note', 'Edit 2 notes', 'Add 2 notes']);
-  });
-
-  it('drops empty notes and refuses bad input', async () => {
+  it('drops empty notes and refuses bad input', () => {
     const canvas = parseCanvas(canvasJson([{ id: 'n-1', text: 'Hi', x: 0, y: 0 }]), files());
     const r = applyNoteOps(canvas, 'main', [{ op: 'put', text: '   ', x: 0, y: 0 }, { op: 'put', id: 'n-1', text: '' }], person);
     expect(r.added).toEqual([]);
@@ -76,6 +43,41 @@ describe('sticky notes', () => {
     const canvas = parseCanvas(canvasJson([{ id: 'n-1', text: 'Line one\nline two', on: 'pricing', x: 0, y: 0, by: agent }]), files());
     expect(formatNotes(canvas)).toBe('Page Main (main): 1 note\n  n-1  Claude Code, on pricing\n    Line one\n    line two');
     expect(formatNotes(parseCanvas(canvasJson(), files()))).toBe('No notes.');
+  });
+});
+
+describe('sticky notes', () => {
+  let home: Awaited<ReturnType<typeof tempHome>>;
+  let ws: Workspace;
+  let id: string;
+  beforeEach(async () => {
+    home = await tempHome();
+    ws = await Workspace.open();
+    id = (await ws.create({ name: 'Pricing', type: 'canvas', files: files() })).manifest.id;
+  });
+  afterEach(() => home.cleanup());
+
+  it('adds, edits, sticks, frees and removes notes as one version each save', async () => {
+    const a = await saveNotes(ws, id, { ops: [{ op: 'put', id: 'n-a', text: 'Too many plans', on: 'pricing', x: 300, y: 40, color: 'rose' }, { op: 'put', text: 'Ship it', x: -300, y: 0 }], by: person });
+    expect(a!.added).toHaveLength(2);
+    let notes = JSON.parse(a!.snap.files['canvas.json'] as string).pages[0].notes;
+    expect(notes[0]).toMatchObject({ id: 'n-a', text: 'Too many plans', color: 'rose', on: 'pricing', x: 300, y: 40, by: person });
+    expect(notes[1]).toMatchObject({ text: 'Ship it', x: -300, y: 0, by: person });
+    expect(notes[1]).not.toHaveProperty('color'); // butter is the default, left out
+
+    const b = await saveNotes(ws, id, { ops: [{ op: 'put', id: 'n-a', on: null, x: 700, y: 40 }, { op: 'put', id: notes[1].id, text: 'Ship it today', color: 'sage' }], by: agent });
+    expect(b!.changed).toEqual(['n-a', notes[1].id]);
+    notes = JSON.parse(b!.snap.files['canvas.json'] as string).pages[0].notes;
+    expect(notes[0]).not.toHaveProperty('on');
+    expect(notes[0]).toMatchObject({ x: 700, by: person });
+    expect(notes[1]).toMatchObject({ text: 'Ship it today', color: 'sage' });
+
+    const c = await saveNotes(ws, id, { ops: [{ op: 'remove', id: 'n-a' }, { op: 'remove', id: 'gone' }], by: person });
+    expect(c!.removed).toEqual(['n-a']);
+    expect(await saveNotes(ws, id, { ops: [{ op: 'remove', id: 'n-a' }], by: person })).toBeNull();
+
+    const history = await ws.storeFor(id).history(id);
+    expect(history.slice(0, 3).map((v) => v.summary)).toEqual(['Remove a note', 'Edit 2 notes', 'Add 2 notes']);
   });
 
   it('refuses notes on anything but a Board', async () => {

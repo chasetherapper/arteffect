@@ -12,6 +12,19 @@ const files = () => ({
 });
 const person = { kind: 'person' as const, name: 'chase' };
 
+describe('frame layout', () => {
+  it('lays frames out in a row below the artboard, clear of anything there', () => {
+    const near = { x: 0, y: 0, width: 480, height: 360 };
+    expect(layoutFrames(near, 3, { width: 480, height: 360 }, [near])).toEqual([
+      { x: 0, y: 424, width: 480, height: 360 },
+      { x: 544, y: 424, width: 480, height: 360 },
+      { x: 1088, y: 424, width: 480, height: 360 },
+    ]);
+    const blocked = layoutFrames(near, 1, { width: 480, height: 360 }, [near, { x: 0, y: 424, width: 480, height: 360 }]);
+    expect(blocked[0].y).toBeGreaterThan(424);
+  });
+});
+
 describe('plans of new artboards', () => {
   let home: Awaited<ReturnType<typeof tempHome>>;
   let ws: Workspace;
@@ -24,17 +37,6 @@ describe('plans of new artboards', () => {
     thread = (await addComment(ws, id, { body: 'Build 3 variations of this', author: person, anchor: { page: 'main', at: { x: 240, y: 430 }, near: 'pricing' } })).id;
   });
   afterEach(() => home.cleanup());
-
-  it('lays frames out in a row below the artboard, clear of anything there', () => {
-    const near = { x: 0, y: 0, width: 480, height: 360 };
-    expect(layoutFrames(near, 3, { width: 480, height: 360 }, [near])).toEqual([
-      { x: 0, y: 424, width: 480, height: 360 },
-      { x: 544, y: 424, width: 480, height: 360 },
-      { x: 1088, y: 424, width: 480, height: 360 },
-    ]);
-    const blocked = layoutFrames(near, 1, { width: 480, height: 360 }, [near, { x: 0, y: 424, width: 480, height: 360 }]);
-    expect(blocked[0].y).toBeGreaterThan(424);
-  });
 
   it('tells the agent where an empty-space comment is and how to plan', async () => {
     const [t] = (await ws.home.comments(id));

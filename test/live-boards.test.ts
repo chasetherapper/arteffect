@@ -4,13 +4,30 @@ import { join } from 'node:path';
 import { Workspace } from '../src/workspace.js';
 import { parseCanvas } from '../src/manifest.js';
 import { detectApp, findPrompt, isRoute, liveBoards, newLiveBoard, routeName, routesOf, saveLivePath, wordsName } from '../src/live-boards.js';
-import { REPLAY_STEPS_JS } from '../src/live-steps.js';
 import { tempHome, tempRepo } from './helpers.js';
 
 const put = async (root: string, path: string, text = '') => {
   await mkdir(join(root, path, '..'), { recursive: true });
   await writeFile(join(root, path), text);
 };
+
+describe('live board routes and steps', () => {
+  it('refuses steps on a board that isn\'t live', () => {
+    const page = (b: object) => JSON.stringify({ app: { url: 'http://localhost:3000' }, pages: [{ id: 'p', name: 'P', artboards: [{ id: 'a', name: 'A', x: 0, y: 0, width: 100, height: 100, ...b }] }] });
+    expect(() => parseCanvas(page({ file: 'a.html', steps: [{ click: 'Go' }] }), { 'a.html': '' })).toThrow('steps are for live boards');
+    expect(() => parseCanvas(page({ path: '/', steps: [{ click: '' }] }), {})).toThrow();
+    expect(parseCanvas(page({ path: '/', steps: [{ click: 'Go' }] }), {}).pages[0].artboards[0].steps).toEqual([{ click: 'Go' }]);
+  });
+
+  it('names boards and tells routes from words', () => {
+    expect(isRoute('/settings')).toBe(true);
+    expect(isRoute('settings page')).toBe(false);
+    expect(isRoute('/ the settings')).toBe(false);
+    expect(routeName('/')).toBe('Home');
+    expect(routeName('/user-settings/billing?tab=1')).toBe('User settings › Billing');
+    expect(wordsName('the billing page, with the plan dialog open.')).toBe('Billing page, with the plan dialog');
+  });
+});
 
 describe('live boards without an agent', () => {
   let home: Awaited<ReturnType<typeof tempHome>>;
@@ -81,25 +98,5 @@ describe('live boards without an agent', () => {
     expect(parseCanvas(plain.snap.files['canvas.json'] as string, {}).pages[0].artboards[0].steps).toBeUndefined();
     await expect(saveLivePath(store, r.id, { path: 'invoices' })).rejects.toThrow('starts with "/"');
     await expect(saveLivePath(store, r.id, { path: '/x', board: 'nope' })).rejects.toThrow('no live artboard "nope"');
-  });
-
-  it('refuses steps on a board that isn\'t live', () => {
-    const page = (b: object) => JSON.stringify({ app: { url: 'http://localhost:3000' }, pages: [{ id: 'p', name: 'P', artboards: [{ id: 'a', name: 'A', x: 0, y: 0, width: 100, height: 100, ...b }] }] });
-    expect(() => parseCanvas(page({ file: 'a.html', steps: [{ click: 'Go' }] }), { 'a.html': '' })).toThrow('steps are for live boards');
-    expect(() => parseCanvas(page({ path: '/', steps: [{ click: '' }] }), {})).toThrow();
-    expect(parseCanvas(page({ path: '/', steps: [{ click: 'Go' }] }), {}).pages[0].artboards[0].steps).toEqual([{ click: 'Go' }]);
-  });
-
-  it('names boards and tells routes from words', () => {
-    expect(isRoute('/settings')).toBe(true);
-    expect(isRoute('settings page')).toBe(false);
-    expect(isRoute('/ the settings')).toBe(false);
-    expect(routeName('/')).toBe('Home');
-    expect(routeName('/user-settings/billing?tab=1')).toBe('User settings › Billing');
-    expect(wordsName('the billing page, with the plan dialog open.')).toBe('Billing page, with the plan dialog');
-  });
-
-  it('ships the replay as a function the browser can run', () => {
-    expect(() => new Function(`return (${REPLAY_STEPS_JS})`)()).not.toThrow();
   });
 });

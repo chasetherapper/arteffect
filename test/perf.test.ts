@@ -31,7 +31,7 @@ describe('load timings', () => {
     const out = formatPerf(readPerf(home.dir));
     expect(out).toContain('heavy / main  webkit');
     expect(out).toContain('2/2 artboards loaded; fetch 40ms, first 300ms, all 2100ms, server 4 files in 30ms (slowest 12ms)');
-    expect(out.indexOf('b: loaded in 2080ms')).toBeLessThan(out.indexOf('a: loaded in 290ms'));
+    expect(out).toMatch(/b: loaded in 2080ms[\s\S]*a: loaded in 290ms/);
     // A log past a megabyte keeps its newest records.
     mkdirSync(join(home.dir, 'perf'), { recursive: true });
     writeFileSync(perfLogPath(home.dir), (JSON.stringify({ ...r, exhibit: 'old', timings: [], pad: 'x'.repeat(4000) }) + '\n').repeat(300));

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { decodePng } from '../src/png.js';
 import { readShot, saveShot, shotsOf, withShots } from '../src/shots.js';
 import { createServer, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -40,8 +41,12 @@ describe('screenshotLive', () => {
     try {
       const port = (server.address() as AddressInfo).port;
       const png = await screenshotLive(`http://127.0.0.1:${port}/`, { width: 200, height: 100, wait: 800, deadline: 15_000 });
-      expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([200, 100]);
-      expect(png.subarray(1, 4).toString()).toBe('PNG');
+      expect(streams.length).toBeGreaterThan(0);
+      const shot = decodePng(png);
+      expect([shot.width, shot.height]).toEqual([200, 100]);
+      // The page starts white and turns red after 300 ms.
+      const center = (50 * shot.width + 100) * 4;
+      expect([...shot.data.slice(center, center + 4)]).toEqual([255, 0, 0, 255]);
       await expect(screenshotLive(`http://127.0.0.1:${port}/`, { width: 200, height: 100, wait: 5000, deadline: 500 })).rejects.toThrow(/longer than/);
     } finally {
       for (const s of streams) s.destroy();

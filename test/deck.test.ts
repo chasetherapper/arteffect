@@ -64,7 +64,7 @@ describe('decks', () => {
     it('keeps an HTML deck as written and adds the runtime before </body>', async () => {
       const d = await ws.create({ name: 'Deck', files: { 'slides.html': '<!doctype html><html><body><section>A</section><section>B</section></body></html>' } });
       const html = await (await fetch(`${viewer.contentOrigin}/a/${d.manifest.id}/latest/`)).text();
-      expect(html.indexOf('__arteffectDeck')).toBeLessThan(html.indexOf('</body>'));
+      expect(html).toMatch(/__arteffectDeck[\s\S]*<\/body>/);
       expect(html).toContain('<section>A</section>');
     });
 

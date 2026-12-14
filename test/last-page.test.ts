@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { LAST_PAGE_JS, notePage, pickPage } from '../src/viewer/last-page.js';
-import { APP_HTML } from '../src/viewer/app.js';
+import { notePage, pickPage } from '../src/viewer/last-page.js';
+import { findBrowser, screenshotLive, type StepsResult } from '../src/export.js';
+import { Workspace } from '../src/workspace.js';
+import { startViewer } from '../src/viewer/server.js';
+import { tempHome } from './helpers.js';
 
 const pages = (...ids: string[]) => ids.map((id) => ({ id }));
 
@@ -38,13 +41,31 @@ describe('last page per exhibit', () => {
     expect(Object.keys(notePage(saved, 'd', 'p', 3))).toEqual(['c', 'a', 'd']);
   });
 
-  it('ships the same helpers in the page script, wired into the board', () => {
-    const script = APP_HTML.slice(APP_HTML.lastIndexOf('<script>') + 8, APP_HTML.lastIndexOf('</script>'));
-    expect(script).toContain(LAST_PAGE_JS);
-    const scope = new Function(LAST_PAGE_JS + '\nreturn { pickPage, notePage };')() as { pickPage: typeof pickPage; notePage: typeof notePage };
-    expect(scope.pickPage(pages('p1', 'p2'), 'p2')).toBe('p2');
-    expect(scope.notePage({}, 'a', 'p1')).toEqual({ a: 'p1' });
-    expect(script).toContain('rememberPage(page.id)');
-    expect(() => new Function(script)).not.toThrow();
-  });
+  it.skipIf(!findBrowser())('restores the selected page after visiting another board', async (ctx) => {
+    const home = await tempHome();
+    ctx.onTestFinished(() => home.cleanup());
+    const ws = await Workspace.open();
+    const board = (id: string, ids: string[]) => {
+      const pages = ids.map((page) => ({
+        id: page, name: page,
+        artboards: [{ id: page, name: page, file: 'a.html', x: 0, y: 0, width: 400, height: 300 }],
+      }));
+      return ws.create({ id, name: id, type: 'canvas', files: { 'canvas.json': JSON.stringify({ pages }), 'a.html': '<p>Board</p>' } });
+    };
+    await board('one', ['first', 'second']);
+    await board('two', ['other']);
+    const viewer = await startViewer(ws, { port: 0 });
+    ctx.onTestFinished(() => viewer.close());
+    const clicks = [
+      '[data-menu="pages"]', '[data-page="second"]', '[data-board="second"]',
+      '#list a[data-id="two"]', '[data-board="other"]',
+      '#list a[data-id="one"]', '[data-board="second"]',
+    ];
+    let result: StepsResult | undefined;
+    await screenshotLive(viewer.url + '/#/one', {
+      width: 1280, height: 800, wait: 0, deadline: 25_000,
+      steps: clicks.map((click) => ({ click })), onSteps: (r) => { result = r; },
+    });
+    expect(result).toEqual({ ok: true });
+  }, 30_000);
 });

@@ -47,23 +47,22 @@ describe('feedback push', () => {
     expect(client.getInstructions()).toContain('<channel source="arteffect">');
     await client.subscribeResource({ uri: FEEDBACK_URI });
 
-    const t = await addComment(ws, c.manifest.id, { body: 'Make the button bigger', author: chase, anchor: { element: { selector: 'body > button', tag: 'button', text: 'Buy' } } });
+    await addComment(ws, c.manifest.id, { body: 'Make the button bigger', author: chase, anchor: { element: { selector: 'body > button', tag: 'button', text: 'Buy' } } });
     const w = watchFeedback(async () => ws, (e) => void notifyFeedback(server, e), { intervalMs: 60_000 });
     await w.check();
-    await addComment(ws, c.manifest.id, { body: 'And blue', author: chase });
+    const fresh = await addComment(ws, c.manifest.id, { body: 'And blue', author: chase });
     await w.check();
     await new Promise((r) => setTimeout(r, 50));
     const channel = got.filter((n) => n.method === 'notifications/claude/channel');
     expect(channel).toHaveLength(1);
     expect(channel[0].params.content).toContain('And blue');
-    expect(channel[0].params.meta).toEqual({ exhibit: c.manifest.id, thread: expect.any(String) });
+    expect(channel[0].params.meta).toEqual({ exhibit: c.manifest.id, thread: fresh.id });
     expect(got.some((n) => n.method === 'notifications/resources/updated' && n.params.uri === FEEDBACK_URI)).toBe(true);
     // The push never marks comments delivered, so hooks and `feedback check` still get them.
     const { peekFeedback } = await import('../src/delivery.js');
     expect((await peekFeedback(ws)).count).toBe(2);
     const r = await client.readResource({ uri: FEEDBACK_URI });
     expect((r.contents[0] as any).text).toContain('Selector: body > button');
-    expect(t.id).toBeTruthy();
     w.stop();
     await client.close();
   });

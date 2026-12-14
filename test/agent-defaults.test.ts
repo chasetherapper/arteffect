@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { agentModels, CLAUDE_MODELS, openCodeMajor, parseCodexModels, parseModelIds, parseOpenCodeModels, readAgentDefaults, setAgentDefaults, withAgentDefaults } from '../src/agent-defaults.js';
+import { agentModels, openCodeMajor, parseCodexModels, parseOpenCodeModels, readAgentDefaults, setAgentDefaults, withAgentDefaults } from '../src/agent-defaults.js';
 import { readConfig } from '../src/config.js';
 import { tempHome } from './helpers.js';
 
@@ -62,7 +62,8 @@ describe('agent defaults', () => {
     ] });
     expect(parseCodexModels(cat)).toEqual([{ id: 'gpt-6.2-sol', name: 'GPT-6.2-Sol', provider: 'openai', efforts: ['low', 'high'] }]);
     expect(await agentModels('codex', async (c, a) => (expect([c, ...a]).toEqual(['codex', 'debug', 'models']), cat), 5)).toHaveLength(1);
-    expect(await agentModels('claude-code')).toBe(CLAUDE_MODELS);
+    const claude = await agentModels('claude-code');
+    expect(claude.map((m) => m.id)).toEqual(expect.arrayContaining(['opus', 'sonnet', 'haiku']));
   });
 
   it("reads models and efforts from `opencode models --verbose`", async () => {
@@ -86,7 +87,9 @@ describe('agent defaults', () => {
       return 'anthropic/claude-opus-5-5\nopenai/gpt-6\n';
     }, 10 ** 13);
     expect(tried).toEqual(['models --verbose --pure', 'models --verbose', 'models']);
-    expect(models).toEqual(parseModelIds('anthropic/claude-opus-5-5\nopenai/gpt-6'));
-    expect(models[0]).toEqual({ id: 'anthropic/claude-opus-5-5', name: 'claude-opus-5-5', provider: 'anthropic', efforts: [] });
+    expect(models).toEqual([
+      { id: 'anthropic/claude-opus-5-5', name: 'claude-opus-5-5', provider: 'anthropic', efforts: [] },
+      { id: 'openai/gpt-6', name: 'gpt-6', provider: 'openai', efforts: [] },
+    ]);
   });
 });
