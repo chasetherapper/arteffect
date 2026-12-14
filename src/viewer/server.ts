@@ -22,15 +22,16 @@ import { packSelf, selfWithNpm } from '../self-package.js';
 import { setExperiment, listExperiments } from '../experiments.js';
 import { agentModels, DEFAULTS_AGENTS, openCodeMajor, readAgentDefaults, setAgentDefaults } from '../agent-defaults.js';
 import { claudeSessionsMentioning, freshPrompt, isScratchFolder, installedTerminals, reconnect, RECONNECT_FRESH, reconnectConfig, reconnectPrompt, sessionResumable, setTerminal, shellLine, specLine, launchSpec, summarizeAgents, terminalId, terminalName, type LaunchSpec } from '../reconnect.js';
-import { expectedProfile, mismatchMode, PROFILE_ENV, profileChoices, profileEnv, profileLabel, profileMismatch, readProfileRules, setProfileRule, tildePath } from '../profiles.js';
+import { expectedProfile, mismatchMode, PROFILE_ENV, ruleFor, profileChoices, profileEnv, profileLabel, profileMismatch, readProfileRules, setProfileRule, tildePath } from '../profiles.js';
 import { reachesAgent } from '../comments.js';
 import { isWatched, readWatchConfig, setExhibitWatch, setWakeVisible, startWatcher, watchStatus } from '../watch.js';
 import { isFresh, readActivity } from '../activity.js';
 import { deliveries, exhibitRepos, isHeld, notedRepos, noteRepo } from '../delivery.js';
-import { detectApp, findPrompt, isLiveSize, liveBoards, newLiveBoard, routesOf, routeName, type LiveSize } from '../live-boards.js';
+import { detectApp, findPrompt, projectApp, isLiveSize, liveBoards, newLiveBoard, routesOf, routeName, type LiveSize } from '../live-boards.js';
 import { agentOfArgs, forCommentAgent, isStopped, mentionsIn, MENTIONABLE, OWNER_HISTORY, ownerOf, readOwners, placeOf, procTable, readStopped, resumeSession, setOwner, stopSession, focusSession } from '../routing.js';
 import { agentDisplayName, agentKey } from '../agent-names.js';
 import { canonical, libraryRepos, repoHasExhibits } from '../repos.js';
+import { PROJECT_HUES, PROJECT_ICONS, projectKey, projectSettings, updateProject } from '../projects.js';
 import { findRepoRoot, gitIn } from '../git.js';
 import { appendPerf, cleanRecord, ContentTimings } from '../perf.js';
 import type { Store } from '../store.js';
@@ -1170,6 +1171,46 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
   }
 
   /** Settings > Agents > Profiles: the folder rules, and every profile folder per agent to pick from. */
+  /** A project's look for the library list: only what was chosen. */
+  function projectLook(root: string) {
+    const p = projectSettings(root);
+    return { ...(p.hue !== undefined ? { hue: p.hue } : {}), ...(p.icon ? { icon: p.icon } : {}), ...(p.hidden ? { hidden: true } : {}) };
+  }
+
+  /**
+   * Settings › Projects: every repo in the library with its settings, the profile each agent
+   * starts on there (and the parent folder's rule it comes from, if not its own), and the dev
+   * server live boards use (set here, or found in package.json).
+   */
+  async function projectsState() {
+    const lib = await library();
+    const rules = readProfileRules();
+    const projects = await Promise.all(lib.repos.map(async (r) => {
+      const key = projectKey(r.path);
+      const own = projectSettings(r.path);
+      const profiles: Record<string, { dir: string | null; from: string | null }> = {};
+      for (const k of Object.keys(PROFILE_ENV)) {
+        const rule = ruleFor(k, r.path, rules);
+        const mine = !!rule && projectKey(rule.folder) === key;
+        profiles[k] = { dir: rule ? tildePath(rule.agents[k]) : null, from: rule && !mine ? tildePath(rule.folder) : null };
+      }
+      const found = own.dev ? null : await detectApp(r.path).catch(() => null);
+      return {
+        path: r.path,
+        name: r.name,
+        display: r.display,
+        exhibits: lib.exhibits.filter((a) => (a.repo ?? (a as { madeIn?: string }).madeIn) === r.path).length,
+        hue: own.hue ?? null,
+        icon: own.icon ?? null,
+        hidden: !!own.hidden,
+        commentsOnBranch: own.commentsOnBranch ?? null,
+        dev: own.dev ? { url: own.dev.url, start: own.dev.start ?? '', from: 'project' } : found ? { url: found.url, start: found.start, from: found.from } : null,
+        profiles,
+      };
+    }));
+    return { projects, hues: PROJECT_HUES, icons: PROJECT_ICONS, commentsOnBranch: typeof readConfig().commentsOnBranch === 'boolean' ? readConfig().commentsOnBranch : null, commentsOnBranchAuto: process.env.CLAUDE_CODE_REMOTE === 'true' || process.env.GITHUB_ACTIONS === 'true' || process.env.CODESPACES === 'true' };
+  }
+
   function profileSettings() {
     const choices = profileChoices();
     const rules = readProfileRules();
@@ -1341,6 +1382,8 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
         display: tildify(s.repoRoot!),
         branch: (await gitIn(s.repoRoot!, ['symbolic-ref', '--short', '-q', 'HEAD']).catch(() => '')).trim() || null,
         legacy: s.layout !== 'repo',
+        // Settings › Projects: its colour and icon (unset ones the viewer picks), and whether the switcher shows it.
+        ...projectLook(s.repoRoot!),
       })),
     );
     return { repos, exhibits: out };
@@ -1437,7 +1480,7 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
         try {
           const { store, root } = await liveStore(url.searchParams.get('folder'));
           const [boards, routes] = await Promise.all([liveBoards(store), routesOf(root)]);
-          const app = boards[0] ? { ...boards[0].app, from: 'board' } : await detectApp(root);
+          const app = projectSettings(root).dev ? await projectApp(root) : boards[0] ? { ...boards[0].app, from: 'board' } : await detectApp(root);
           return json(res, 200, {
             app: app ? { url: app.url, start: app.start ?? null, from: app.from } : null,
             routes: routes.map((r) => ({ path: r, title: routeName(r) })),
@@ -1466,6 +1509,7 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
       if (p === '/api/settings') return json(res, 200, await readSettings(workspace.home.root));
       if (p === '/api/agent-settings') return json(res, 200, agentSettings());
       if (p === '/api/profiles') return json(res, 200, profileSettings());
+      if (p === '/api/projects') return json(res, 200, await projectsState());
       const am = p.match(/^\/api\/agent-models\/([a-z-]+)$/);
       if (am) return json(res, 200, DEFAULTS_AGENTS.includes(am[1]) ? { models: await agentModels(am[1]), version: am[1] === 'opencode' ? (openCodeMajor() ?? null) : null } : { models: [], version: null });
       // The folder picker opens on this computer, so not for a page opened over the tailnet.
@@ -1694,6 +1738,22 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
       return json(res, 200, { requests: (await newExhibitState()).requests });
     }
     if (p === '/api/settings') return json(res, 200, await updateSettings(workspace.home.root, body));
+    // Settings › Projects: one project's look, switcher visibility, dev server or comments-on-branch.
+    if (p === '/api/projects') {
+      const g = gate(req);
+      if (!g.ok || g.remote) return json(res, 403, { error: 'Change projects on the computer running arteffect' });
+      const path = typeof body.path === 'string' ? body.path : '';
+      const lib = await library();
+      if (!lib.repos.some((r) => r.path === path)) return json(res, 404, { error: 'No such project' });
+      const { path: _p, ...patch } = body;
+      try {
+        updateProject(path, patch);
+      } catch (e) {
+        return json(res, 400, { error: (e as Error).message });
+      }
+      schedule();
+      return json(res, 200, await projectsState());
+    }
     if (p === '/api/profiles') {
       if ('mode' in body) {
         if (body.mode !== 'hold' && body.mode !== 'warn') return json(res, 400, { error: 'mode is hold or warn' });

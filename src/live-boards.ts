@@ -13,6 +13,7 @@ import { join } from 'node:path';
 import { LIVE_APP_URL, parseCanvas, textOf, type Artboard, type Canvas, type LiveApp } from './manifest.js';
 import type { Provenance } from './manifest.js';
 import type { ExhibitSnapshot, Store } from './store.js';
+import { projectSettings } from './projects.js';
 
 export const LIVE_SIZES = {
   desktop: { name: 'Desktop', width: 1440, height: 900 },
@@ -41,6 +42,13 @@ const DEFAULT_PORTS: [string, number][] = [
   ['next', 3000], ['nuxt', 3000], ['react-scripts', 3000], ['@remix-run/dev', 5173], ['astro', 4321], ['@sveltejs/kit', 5173],
   ['vite', 5173], ['@angular/cli', 4200], ['gatsby', 8000], ['@11ty/eleventy', 8080], ['parcel', 1234], ['webpack-dev-server', 8080],
 ];
+
+/** The dev server new live boards in `root` show: the one set in Settings › Projects, else the one package.json names. */
+export async function projectApp(root: string): Promise<DetectedApp | null> {
+  const dev = projectSettings(root).dev;
+  if (dev) return { url: dev.url, start: dev.start ?? '', from: 'project settings' };
+  return detectApp(root);
+}
 
 /** The repo's dev server: the dev (or start) script of package.json, the package manager its lockfile names, and its port. */
 export async function detectApp(root: string): Promise<DetectedApp | null> {
@@ -184,7 +192,7 @@ export async function newLiveBoard(store: Store, root: string, input: NewLiveBoa
     const same = existing.find((b) => b.path === at && !b.steps);
     if (same) return { id: same.id, reused: true, find: false, app: same.app };
   }
-  const app = input.app ?? (existing[0] ? existing[0].app : await detectApp(root));
+  const app = input.app ?? (projectSettings(root).dev ? await projectApp(root) : existing[0] ? existing[0].app : await detectApp(root));
   if (!app) throw new Error('No dev server found: package.json has no dev or start script. Give the app\'s url and start command.');
   if (!LIVE_APP_URL.test(app.url)) throw new Error(`${app.url} isn't a dev server on this machine (http://localhost:<port>)`);
   const sizes = input.sizes?.length ? [...new Set(input.sizes)] : (['desktop'] as LiveSize[]);

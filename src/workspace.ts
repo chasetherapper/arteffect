@@ -4,6 +4,7 @@ import { join, resolve } from 'node:path';
 import { expandHome, readConfig } from './config.js';
 import { findRepoRoot, gitIn } from './git.js';
 import type { Provenance } from './manifest.js';
+import { projectSettings } from './projects.js';
 import { canonical } from './repos.js';
 import { notePaneTouch, setAgentSaveListener } from './pane-env.js';
 import { HISTORY_REF, NotFoundError, REPO_FOLDER, Store, type ExhibitSnapshot, type ExhibitSummary, type CreateInput, type StoreKind } from './store.js';
@@ -38,7 +39,7 @@ export async function openRepoStore(repoRoot: string): Promise<Store> {
     return Store.open(join(repoRoot, STORE_DIR), 'repo');
   }
   const store = await Store.openRepo(repoRoot);
-  store.commentsOnBranch = commentsGoOnBranch();
+  store.commentsOnBranch = commentsGoOnBranch(process.env, repoRoot);
   // Bring in history teammates shared (arteffect history share), if any was fetched.
   await store.syncShared().catch(() => undefined);
   // And comments that came with the branch (exhibits/.comments/, e.g. from a cloud agent).
@@ -49,12 +50,14 @@ export async function openRepoStore(repoRoot: string): Promise<Store> {
 /**
  * Whether comments in a repo also go to exhibits/.comments/ so they travel with the branch.
  * On where the history ref (refs/exhibits/history) can't be pushed: cloud agent sessions,
- * GitHub Actions and Codespaces. `ARTEFFECT_COMMENTS_ON_BRANCH=1|0` or the config's
- * `commentsOnBranch` overrides it.
+ * GitHub Actions and Codespaces. `ARTEFFECT_COMMENTS_ON_BRANCH=1|0`, the repo's own setting
+ * (Settings › Projects) or the config's `commentsOnBranch` overrides it, in that order.
  */
-export function commentsGoOnBranch(env: NodeJS.ProcessEnv = process.env): boolean {
+export function commentsGoOnBranch(env: NodeJS.ProcessEnv = process.env, repoRoot?: string): boolean {
   const v = env.ARTEFFECT_COMMENTS_ON_BRANCH?.trim().toLowerCase();
   if (v) return !['0', 'false', 'no', 'off'].includes(v);
+  const own = repoRoot ? projectSettings(repoRoot).commentsOnBranch : undefined;
+  if (typeof own === 'boolean') return own;
   const c = readConfig().commentsOnBranch;
   if (typeof c === 'boolean') return c;
   return env.CLAUDE_CODE_REMOTE === 'true' || env.GITHUB_ACTIONS === 'true' || env.CODESPACES === 'true';

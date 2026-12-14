@@ -199,7 +199,7 @@ function ntName(key) {
   const mk = parseMachineKey(key);
   return mk ? machineLabel(mk) : key.split('/').filter(Boolean).pop();
 }
-const ntAv = (key) => key ? '<span class="nt-av pm" style="--ph:' + projectHue(ntName(key)) + '" aria-hidden="true">' + esc(ntName(key).trim().charAt(0) || '?') + '</span>'
+const ntAv = (key) => key ? projectDisc(ntName(key), repoAt(key), 'nt-av')
   : '<span class="nt-av" aria-hidden="true">' + ALL_PROJECTS_MARK + '</span>';
 /** The exhibits of a project ('' for every project), newest first. */
 function ntExhibits(key) {
