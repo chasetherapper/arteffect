@@ -347,10 +347,12 @@ function closeSettings() {
 /** The project switcher (the sidebar's project button, or ⌘K there): the viewer over the whole
  * window, like Settings, with the projects on the left and the shells and exhibits of the
  * one picked on the right. It shows them, or scopes the sidebar to a project. */
-function openSwitcher() {
+function openSwitcher(look = false) {
   if (!viewerUrl) return;
   const u = new URL(viewerUrl);
   u.searchParams.set('embed', 'switcher');
+  // From the disc on the sidebar's project button: open on that project's icon and color.
+  if (look) u.searchParams.set('look', '1');
   loadOver(switcherFrame, u.toString());
 }
 
@@ -409,7 +411,7 @@ window.addEventListener('message', (e) => {
   else if (m.type === 'hostconnect' && typeof m.alias === 'string') void watchHost(m.alias);
   else if (m.type === 'hostforget' && typeof m.alias === 'string') void forgetHost(m.alias);
   else if (m.type === 'hostfix' && typeof m.alias === 'string') askArteffect(m.alias, m.mode === 'update' ? 'update' : 'install');
-  else if (m.type === 'switcher') openSwitcher();
+  else if (m.type === 'switcher') openSwitcher(m.look === true);
   else if (m.type === 'togglesidebar') toggleSidebar();
   else if (m.type === 'theme') setTheme(m.theme);
   // Settings > Exhibit list > Tabs on top: the sidebar's page is a bar over the panes instead.

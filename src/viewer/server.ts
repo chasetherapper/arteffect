@@ -6,7 +6,7 @@ import type { AddressInfo } from 'node:net';
 import { marked } from 'marked';
 import { editDeckText, htmlDeckHtml, markdownDeckHtml } from './deck.js';
 import { userInfo } from 'node:os';
-import { execFileSync } from 'node:child_process';
+import { execFile, execFileSync } from 'node:child_process';
 import { addComment, checkType, decideThread, ProposalConflictError, requestRefresh, updateThread } from '../comments.js';
 import { parseCanvas, textOf, type LiveApp, type Manifest } from '../manifest.js';
 import { saveNotes, type NoteOp } from '../notes.js';
@@ -1198,6 +1198,8 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
         profiles[k] = { dir: rule ? tildePath(rule.agents[k]) : null, from: rule && !mine ? tildePath(rule.folder) : null };
       }
       const found = own.dev ? null : await detectApp(r.path).catch(() => null);
+      const devUrl = own.dev?.url ?? found?.url;
+      const running = devUrl ? await liveApps.status(devUrl).catch(() => null) : null;
       return {
         path: r.path,
         name: r.name,
@@ -1207,7 +1209,7 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
         icon: own.icon ?? null,
         hidden: !!own.hidden,
         commentsOnBranch: own.commentsOnBranch ?? null,
-        dev: own.dev ? { url: own.dev.url, start: own.dev.start ?? '', from: 'project' } : found ? { url: found.url, start: found.start, from: found.from } : null,
+        dev: own.dev ? { url: own.dev.url, start: own.dev.start ?? '', from: 'project', status: running } : found ? { url: found.url, start: found.start, from: found.from, status: running } : null,
         profiles,
       };
     }));
@@ -1367,8 +1369,11 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
    * exhibits made from one of those repos, which one (`madeIn`), so the app can group them.
    */
   async function library() {
-    const [exhibits, noted] = await Promise.all([workspace.list(), exhibitRepos()]);
-    const stores = workspace.repoStores().filter((s) => s.repoRoot);
+    const [all, noted] = await Promise.all([workspace.list(), exhibitRepos()]);
+    // A project removed in Settings › Projects is left out, with its exhibits (they stay in the repo).
+    const gone = (root: string | undefined) => !!root && !!projectSettings(root).removed;
+    const stores = workspace.repoStores().filter((s) => s.repoRoot && !gone(s.repoRoot));
+    const exhibits = all.filter((a) => !gone(a.repo));
     const known = new Map(stores.map((s) => [canonical(s.repoRoot!), s.repoRoot!]));
     // The app's shell whose agent last saved it or took its comments (D46): its row shows that agent's state.
     const touched = paneTouches(workspace.home.root);
@@ -1381,7 +1386,7 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
     const repos = await Promise.all(
       stores.map(async (s) => ({
         path: s.repoRoot!,
-        name: basename(s.repoRoot!),
+        name: projectSettings(s.repoRoot!).name ?? basename(s.repoRoot!),
         display: tildify(s.repoRoot!),
         branch: (await gitIn(s.repoRoot!, ['symbolic-ref', '--short', '-q', 'HEAD']).catch(() => '')).trim() || null,
         legacy: s.layout !== 'repo',
@@ -1401,12 +1406,12 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
   let shellRepos: string[] = [];
   const shellReposWithExhibits = () => shellRepos.filter((r) => repoHasExhibits(r));
   async function addShellRepos() {
-    const added = await workspace.addRepos([...shellReposWithExhibits(), ...(await notedRepos()).filter((r) => repoHasExhibits(r))]);
+    const added = await workspace.addRepos([...shellReposWithExhibits(), ...(await notedRepos()).filter((r) => repoHasExhibits(r))].filter((r) => !projectSettings(r).removed));
     for (const s of added) watchStore(s);
     if (added.length) schedule();
   }
   async function refreshRepos(): Promise<{ added: number; removed: number }> {
-    const found = [...(await libraryRepos(workspace.home.root)).map((r) => r.path), ...shellReposWithExhibits()];
+    const found = [...(await libraryRepos(workspace.home.root)).map((r) => r.path), ...shellReposWithExhibits().filter((r) => !projectSettings(r).removed)];
     const removed = workspace.dropRepos(found);
     for (const s of removed) unwatchStore(s);
     const added = await workspace.addRepos(found);
@@ -1745,6 +1750,45 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
       return json(res, 200, { requests: (await newExhibitState()).requests });
     }
     if (p === '/api/settings') return json(res, 200, await updateSettings(workspace.home.root, body));
+    // Settings › Projects › Add project: a repo by hand, with its name and look, in the library even with no exhibits yet.
+    if (p === '/api/projects/add') {
+      const g = gate(req);
+      if (!g.ok || g.remote) return json(res, 403, { error: 'Add projects on the computer running arteffect' });
+      const given = typeof body.path === 'string' ? body.path.trim() : '';
+      if (!given) return json(res, 400, { error: 'Pick the project’s folder' });
+      const top = await findRepoRoot(expandHome(given)).catch(() => null);
+      if (!top) return json(res, 400, { error: `${given} isn’t in a git repo` });
+      const { path: _p, ...look } = body;
+      try {
+        updateProject(top, { ...look, added: true, removed: null });
+      } catch (e) {
+        return json(res, 400, { error: (e as Error).message });
+      }
+      await refreshRepos();
+      schedule();
+      return json(res, 200, { ...(await projectsState()), path: canonical(top) });
+    }
+    // Remove project: out of the library (its exhibits stay in the repo) until it's added again.
+    if (p === '/api/projects/remove') {
+      const g = gate(req);
+      if (!g.ok || g.remote) return json(res, 403, { error: 'Remove projects on the computer running arteffect' });
+      const path = typeof body.path === 'string' ? body.path : '';
+      if (!(await library()).repos.some((r) => r.path === path)) return json(res, 404, { error: 'No such project' });
+      updateProject(path, { removed: true, added: null });
+      await refreshRepos();
+      schedule();
+      return json(res, 200, await projectsState());
+    }
+    // Show in Finder (or the file manager elsewhere).
+    if (p === '/api/projects/reveal') {
+      const g = gate(req);
+      if (!g.ok || g.remote) return json(res, 403, { error: 'Only on the computer running arteffect' });
+      const path = typeof body.path === 'string' ? body.path : '';
+      if (!(await library()).repos.some((r) => r.path === path)) return json(res, 404, { error: 'No such project' });
+      const [cmd, args] = process.platform === 'darwin' ? ['open', [path]] : process.platform === 'win32' ? ['explorer', [path]] : ['xdg-open', [path]];
+      execFile(cmd, args as string[], { timeout: 10_000 }, () => undefined);
+      return json(res, 200, { ok: true });
+    }
     // Settings › Projects: one project's look, switcher visibility, dev server or comments-on-branch.
     if (p === '/api/projects') {
       const g = gate(req);
