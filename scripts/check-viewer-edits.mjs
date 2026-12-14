@@ -108,9 +108,12 @@ try {
   // Leaving with unsaved changes asks in the app (no native dialog) and stays put.
   await pick('bravo');
   await page.waitForURL('**/#/alpha');
-  await page.locator('#toast').filter({ hasText: 'Unsaved changes' }).waitFor();
+  await page.locator('.dock .lbl.warn', { hasText: 'try again to discard' }).waitFor();
   await page.locator('[data-edcancel]', { hasText: 'Discard changes?' }).waitFor();
+  // Typing disarms it, and the dock says so.
   await src.fill('# Revised');
+  await page.locator('[data-edcancel]', { hasText: /^Cancel$/ }).waitFor();
+  assert.equal(await page.locator('.dock .lbl.warn').count(), 0);
   await page.route(url('alpha'), (r) => r.fulfill({ status: 500, json: { error: 'Temporary failure' } }), { times: 1 });
   const refreshed = page.waitForResponse(url('alpha'));
   await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
