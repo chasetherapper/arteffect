@@ -3968,7 +3968,7 @@ async function select(id, version, tab) {
   if (id !== state.current) { if (state.presenting) { state.presenting = false; document.body.classList.remove('presenting'); } state.deckAt = 0; state.openThread = null; cv.pop = null; pp.thread = null; pp.at = null; pp.els = {}; state.edit = null; state.pdf = null; state.onEx = null; if (cv.menu === 'agents') cv.menu = null; }
   if (id && id.startsWith('new:')) { const r = nxReqFor(id); if (r && r.exhibit) { id = r.exhibit.id; history.replaceState(null, '', '#/' + id); } }
   state.current = id;
-  if (EMBED) { prefs.open = id ? [id] : []; if (id && $('#finder')) closeSettings(); }
+  if (EMBED) { prefs.open = id ? [id] : []; if (id && $('#finder')) closeSettings(); if (id && ntp.on) ntpClose(); }
   else if (id && !id.startsWith('new:') && !prefs.open.includes(id)) {
     const at = prefs.open.indexOf(from);
     prefs.open.splice(at < 0 ? prefs.open.length : at + 1, 0, id);
@@ -4014,6 +4014,8 @@ function renderEmpty() {
   paintTabs();
   writeHash();
   if (nxEmpty()) return;
+  // A workbench pane with nothing in it: the New tab page, not a "Choose an exhibit" tab.
+  if (EMBED && state.exhibits.length) { $('#main').innerHTML = ''; return ntpPane(); }
   $('#main').innerHTML = '<div class="card">' + (state.exhibits.length
     ? (EMBED ? '<div class="empty"><h2>Pick an exhibit</h2><p>Choose what this pane shows.</p><button class="ob-btn2" type="button" data-emptypick>Choose an exhibit</button></div>' : '<div class="empty"><h2>Pick an exhibit</h2><p>Choose one from the list to see it, its history and its comments.</p></div>')
     : '<div class="empty"><h2>No exhibits yet</h2><p>Ask a connected agent to make something, like "make an exhibit that explains this repo". It shows up here as soon as it exists.</p><button class="ob-btn2" type="button" data-emptysetup>Connect agents</button></div>') + '</div>';
@@ -8525,10 +8527,9 @@ ${NTP_JS}
   }
   try { state.agents = (await api('/api/presence')).agents; } catch {}
   const h = readHash();
-  // With tabs along the top, come back to the last open tab. A new pane asks what to show.
+  // With tabs along the top, come back to the last open tab. A new pane shows the New tab page.
   const last = horizontal() && prefs.open.find((id) => state.exhibits.some((a) => a.id === id));
   await select(h.id || (EMBED ? null : last || (state.exhibits[0] && state.exhibits[0].id)) || null, h.version, h.tab);
-  if (EMBED && !h.id && horizontal() && state.exhibits.length) togglePicker(true);
   // The workbench keeps the pane this one replaces on screen until now.
   if (EMBED) toHost({ type: 'ready' });
   connect();
