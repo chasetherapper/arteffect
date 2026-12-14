@@ -1,0 +1,164 @@
+#!/usr/bin/env node
+/**
+ * Run after npm run build with Playwright and Chromium installed, as for perf-board.mjs.
+ * A disposable viewer with real saves. Hold individual HTTP responses to force races.
+ */
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { Workspace } from '../dist/workspace.js';
+import { startViewer } from '../dist/viewer/server.js';
+
+const { chromium } = createRequire(import.meta.url)('playwright');
+const home = await mkdtemp(join(tmpdir(), 'arteffect-edits-'));
+let viewer, browser;
+try {
+  process.env.ARTEFFECT_HOME = home;
+  process.env.ARTEFFECT_CONFIG = join(home, 'config.json');
+  await writeFile(process.env.ARTEFFECT_CONFIG, JSON.stringify({ onboarded: true, scanRoots: [] }));
+  const ws = await Workspace.open();
+  for (const name of ['Alpha', 'Bravo', 'Charlie']) {
+    await ws.create({ id: name.toLowerCase(), name, files: { 'index.md': '# ' + name } });
+  }
+  await ws.create({ id: 'table', name: 'Table', files: { 'data.csv': 'col\nfirst\n' } });
+  await ws.create({ id: 'deck', name: 'Deck', type: 'slides', files: { 'slides.md': '# First slide\n' } });
+  viewer = await startViewer(ws, { port: 0, live: false });
+  browser = await chromium.launch({ executablePath: process.env.CHROMIUM_EXECUTABLE });
+  const page = await browser.newPage();
+  page.setDefaultTimeout(10000);
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  const pick = (id) => page.locator('#list a[data-id="' + id + '"]').click();
+  const loaded = (name) => page.locator('#frame[title="' + name + '"]').waitFor();
+  const edit = () => page.locator('[data-mode="edit"]').click();
+  const save = page.locator('[data-edsave]');
+  const src = page.locator('#src');
+  const url = (path) => viewer.url + '/api/exhibits/' + path;
+  const hold = async (path) => {
+    const ready = Promise.withResolvers(), release = Promise.withResolvers();
+    await page.route(url(path), async (route) => {
+      const response = await route.fetch();
+      ready.resolve();
+      await release.promise;
+      await route.fulfill({ response });
+    }, { times: 1 });
+    return {
+      async wait() {
+        const timer = setTimeout(() => ready.reject(new Error('Timed out waiting for ' + path)), 10000);
+        try { await ready.promise; } finally { clearTimeout(timer); }
+      },
+      async finish() {
+        const response = page.waitForResponse(url(path));
+        release.resolve();
+        await (await response).finished();
+        await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+      },
+    };
+  };
+  await page.goto(viewer.url + '/#/alpha');
+  await loaded('Alpha');
+
+  // A slow preview or source must never appear under a different exhibit's name.
+  const preview = await hold('bravo');
+  await pick('bravo');
+  await preview.wait();
+  await pick('charlie');
+  await loaded('Charlie');
+  await preview.finish();
+  assert.equal(await page.locator('#frame').getAttribute('title'), 'Charlie');
+  const source = await hold('charlie/source');
+  await edit();
+  await source.wait();
+  await pick('alpha');
+  await loaded('Alpha');
+  await source.finish();
+  assert.equal(await src.count(), 0);
+  assert.equal(await page.locator('#frame').getAttribute('title'), 'Alpha');
+
+  // One Enter press followed by a second during the request should only post once.
+  const comments = page.locator('[data-tab="comments"]');
+  const box = page.locator('#say-new');
+  await comments.click();
+  await box.fill('First comment');
+  const sending = await hold('alpha/comments');
+  await box.press('Enter');
+  await sending.wait();
+  await box.press('Enter');
+  await pick('bravo');
+  await loaded('Bravo');
+  await comments.click();
+  await box.fill('Still writing on Bravo');
+  await sending.finish();
+  assert.equal((await ws.home.comments('alpha')).length, 1);
+  assert.equal(await box.inputValue(), 'Still writing on Bravo');
+  await pick('alpha');
+  await loaded('Alpha');
+
+  // An interrupted save, a cancelled navigation and a failed live refresh all keep the draft.
+  await edit();
+  await src.fill('# Revised');
+  await page.route(url('alpha/source'), (r) => r.abort(), { times: 1 });
+  await save.click();
+  await page.locator('#toast').filter({ hasText: 'Could not save' }).waitFor();
+  assert(await save.isEnabled());
+  page.once('dialog', (dialog) => dialog.dismiss());
+  await pick('bravo');
+  await page.waitForURL('**/#/alpha');
+  await page.route(url('alpha'), (r) => r.fulfill({ status: 500, json: { error: 'Temporary failure' } }), { times: 1 });
+  const refreshed = page.waitForResponse(url('alpha'));
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await (await refreshed).finished();
+  assert.equal(await src.inputValue(), '# Revised');
+
+  // While saving there is only one writable version. Repeated shortcuts cannot resubmit.
+  let saves = 0;
+  page.on('request', (request) => {
+    if (request.url() === url('alpha/source') && request.method() === 'POST') saves++;
+  });
+  const saving = await hold('alpha/source');
+  await save.click();
+  await saving.wait();
+  assert(await src.evaluate((el) => el.inert));
+  await page.keyboard.press('Control+s');
+  await page.keyboard.press('Meta+s');
+  await pick('bravo');
+  await page.waitForURL('**/#/alpha');
+  await saving.finish();
+  await loaded('Alpha');
+  assert.equal(saves, 1);
+  assert.equal((await ws.read('alpha')).files['index.md'], '# Revised');
+
+  // The conflict prompt still offers the agent's edit, and discarding explicitly still works.
+  await edit();
+  await src.fill('my changes');
+  await ws.home.patch('alpha', { writes: [{ path: 'index.md', content: 'agent changes' }] });
+  await save.click();
+  await page.locator('[data-edtheirs]').click();
+  assert.equal(await src.inputValue(), 'agent changes');
+  await src.fill('discard this');
+  page.once('dialog', (dialog) => dialog.accept());
+  await pick('table');
+  await loaded('Table');
+  assert.equal((await ws.read('alpha')).files['index.md'], 'agent changes');
+
+  await edit();
+  await page.locator('#grid input[data-r="0"]').fill('second');
+  await save.click();
+  await loaded('Table');
+  assert.equal((await ws.read('table')).files['data.csv'], 'col\nsecond\n');
+  await pick('deck');
+  await loaded('Deck');
+  await edit();
+  await page.frameLocator('#frame').locator('h1[data-af-edit]').fill('Updated slide');
+  await save.click();
+  await page.locator('[data-mode="edit"]').waitFor();
+  assert.equal((await ws.read('deck')).files['slides.md'], '# Updated slide\n');
+  assert.deepEqual(errors, []);
+  console.log('Viewer navigation, comments, draft protection, retry, conflict, table and slide saves passed.');
+} finally {
+  await browser?.close();
+  await viewer?.close();
+  await rm(home, { recursive: true, force: true });
+}

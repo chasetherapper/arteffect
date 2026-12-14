@@ -373,6 +373,7 @@ export const APP_HTML = /* html */ `<!doctype html>
   /* Send shows up only once there is something to send. */
   .say .send { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border: 0; border-radius: 50%; background: var(--fg); color: var(--panel); opacity: 0; transform: scale(0.6); pointer-events: none; transition: opacity 140ms var(--fade), transform 220ms var(--move); }
   .say .send.ready { opacity: 1; transform: none; pointer-events: auto; }
+  .say .send.ready:disabled { opacity: .45; pointer-events: none; }
   .say .send.ready:active { transform: scale(0.9); }
   .say .send:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--panel), 0 0 0 3.5px var(--accent); }
 
@@ -1684,7 +1685,7 @@ function shortDate(iso) {
 async function api(path) {
   const r = await fetch(path);
   const body = await r.json();
-  if (!r.ok) throw new Error(body.error || r.statusText);
+  if (!r.ok) throw Object.assign(new Error(body.error || r.statusText), { status: r.status });
   return body;
 }
 async function post(path, body) {
@@ -2045,8 +2046,11 @@ async function toggleWatch() {
 }
 
 // ---- list ---------------------------------------------------------------------
+let listSeq = 0;
 async function loadList() {
+  const seq = ++listSeq;
   const data = await api('/api/exhibits');
+  if (seq !== listSeq) return;
   // Remote exhibits (M5, D74-D78): each watched SSH host's own, as <id>@<alias>, in the
   // workbench's sidebar and switcher only (the app shows them through that host's viewer).
   state.remote = LIST || SWITCHER ? (data.remote || []) : [];
@@ -2844,6 +2848,7 @@ function exhibitMenu(e, a) {
   });
 }
 async function moveExhibit(id, where) {
+  if (state.current === id && !leaveEditor()) return;
   try {
     await post('/api/exhibits/' + encodeURIComponent(id) + '/move', where);
     toast(where.to === 'home' ? 'Moved to Loose' : 'Moved into ' + repoName(where.repo) + '/exhibits. Commit it with your code.');
@@ -2852,6 +2857,7 @@ async function moveExhibit(id, where) {
   } catch (err) { toast('Could not move it: ' + err.message); }
 }
 async function deleteExhibit(id, name) {
+  if (state.current === id && !leaveEditor()) return;
   try {
     await post('/api/exhibits/' + encodeURIComponent(id) + '/delete', {});
     toast('Deleted ' + name + '. Its history is kept.');
@@ -3126,6 +3132,7 @@ document.addEventListener('keyup', (e) => { if (e.key === 'Meta' || e.key === 'C
 function closeTab(id) {
   const i = prefs.open.indexOf(id);
   if (i < 0) return;
+  if (id === state.current && !leaveEditor()) return;
   prefs.open.splice(i, 1);
   savePrefs();
   // The tab fades, then its neighbours close the gap; the active surface follows.
@@ -3134,7 +3141,7 @@ function closeTab(id) {
     el.classList.add('closing');
     trackInd(400);
     if (id !== state.current) return setTimeout(() => { if (el.isConnected) paintTabs(); }, 380);
-    return setTimeout(() => openNext(i), 160);
+    return setTimeout(() => { if (id === state.current) openNext(i); else paintTabs(); }, 160);
   }
   if (id !== state.current) return paintTabs();
   openNext(i);
@@ -3980,9 +3987,19 @@ function detailUrl() { return '/api/exhibits/' + encodeURIComponent(state.curren
 function isCanvas() { return !!state.detail && state.detail.manifest.type === 'canvas'; }
 function readOnly() { return !!state.version && state.version !== state.detail.version; }
 
+// A visit can change even when the id ends up the same (Back, or a different version).
+let visit = 0;
+let opening = null;
 async function select(id, version, tab) {
+  if (!leaveEditor(false)) {
+    writeHash();
+    toHost({ type: 'exhibit', id: state.current, name: state.detail.manifest.name });
+    return;
+  }
+  const here = ++visit;
+  opening = null;
   const from = state.current;
-  if (id !== state.current) { if (state.presenting) { state.presenting = false; document.body.classList.remove('presenting'); } state.deckAt = 0; state.openThread = null; cv.pop = null; pp.thread = null; pp.at = null; pp.els = {}; state.edit = null; state.pdf = null; state.onEx = null; if (cv.menu === 'agents') cv.menu = null; }
+  if (id !== state.current) { if (state.presenting) { state.presenting = false; document.body.classList.remove('presenting'); } state.deckAt = 0; state.openThread = null; cv.pop = null; pp.thread = null; pp.at = null; pp.els = {}; state.pick = null; state.pdf = null; state.onEx = null; if (cv.menu === 'agents') cv.menu = null; }
   if (id && id.startsWith('new:')) { const r = nxReqFor(id); if (r && r.exhibit) { id = r.exhibit.id; history.replaceState(null, '', '#/' + id); } }
   state.current = id;
   if (EMBED) { prefs.open = id ? [id] : []; if (id && $('#finder')) closeSettings(); if (id && ntp.on) ntpClose(); }
@@ -3993,22 +4010,34 @@ async function select(id, version, tab) {
   }
   state.version = version || null;
   state.tab = tab || 'preview';
+  writeHash();
   renderList();
   // A newly opened exhibit's row scrolls into the sidebar's view (search can open one far down the list).
   if (id && id !== from) { const r = document.querySelector('#list a[aria-current="true"]'); if (r) r.scrollIntoView({ block: 'nearest' }); }
   if (!id) { state.detail = null; toHost({ type: 'exhibit', id: null, name: null }); return renderEmpty(); }
   if (nxPaint()) return;
+  // Never leave the previous exhibit's controls active under a new id.
+  state.detail = null;
+  $('#main').innerHTML = '<div class="card"><div class="empty" role="status">Loading…</div></div>';
+  paintTabs();
   try {
     const t = performance.now();
-    state.detail = await api(detailUrl());
+    opening = api(detailUrl());
+    const detail = await opening;
+    if (here !== visit) return;
+    state.detail = detail;
     toHost({ type: 'exhibit', id, name: state.detail.manifest.name });
     state.fetched = { id, ms: performance.now() - t };
   } catch (e) {
+    if (here !== visit) return;
     state.detail = null;
     toHost({ type: 'exhibit', id, name: null, missing: true });
     paintTabs();
-    $('#main').innerHTML = '<div class="card"><div class="empty"><h2>Not found</h2><p>' + esc(e.message) + '</p></div></div>';
+    $('#main').innerHTML = '<div class="card"><div class="empty"><h2>' + (e.status === 404 ? 'Not found' : 'Could not open exhibit') + '</h2><p>' + esc(e.message) + '</p><button class="btn" data-retryopen>Try again</button></div></div>';
+    $('[data-retryopen]').onclick = () => select(id, version, tab);
     return;
+  } finally {
+    if (here === visit) opening = null;
   }
   state.diffFor = state.version || state.detail.version;
   // A finished exhibit asked for from here, opened for the first time: reveal it, and its dot goes.
@@ -4176,9 +4205,11 @@ function liveHtml() {
       : '<button class="tb rf" data-refresh aria-label="Ask an agent to refresh the data">' + J.reload + '<span>Refresh</span></button>');
 }
 async function requestRefresh(b) {
+  const here = visit;
   if (b) b.disabled = true;
   try {
     const out = await post('/api/exhibits/' + encodeURIComponent(state.current) + '/refresh', {});
+    if (here !== visit) return;
     toast(out.existing ? 'A refresh is already waiting for an agent' : 'Asked an agent to refresh the data');
     if (!state.detail.comments.some((t) => t.id === out.thread.id)) state.detail.comments.push(out.thread);
     repaintBar();
@@ -4221,7 +4252,7 @@ function talkHtml() {
   const n = openCount(), fresh = newCount();
   const cnt = fresh ? '<span class="n new">' + fresh + ' new</span>' : '<span class="n"' + (n ? '' : ' hidden') + '>' + n + '</span>';
   const pres = isDeck() && state.tab !== 'history' && !state.edit ? '<button class="tb present" data-present aria-label="Present" data-tip="Full screen">' + J.present + '<span>Present</span></button>' + SEP : '';
-  return pres + agentsChipHtml() + '<button class="tb cbtn tip-end" data-tab="comments" aria-label="Comments, ' + n + ' open" data-tip="Comments">' + J.commentSm + cnt + '</button>' + SEP +
+  return pres + agentsChipHtml() + '<button class="tb cbtn tip-end" data-tab="comments"' + (state.edit ? ' disabled' : '') + ' aria-label="Comments, ' + n + ' open" data-tip="Comments">' + J.commentSm + cnt + '</button>' + SEP +
     '<div class="menuwrap"><button class="ib tip-end" data-menu="more" aria-haspopup="menu" aria-expanded="false" aria-label="More" data-tip="More">' + J.more + '</button><div id="moremenu"></div></div>';
 }
 // 5, bottom right: how close, on what background. Documents scroll instead.
@@ -4263,10 +4294,11 @@ function dockHtml() {
 function editDockHtml() {
   const e = state.edit;
   const dirty = editDirty(e);
+  if (e.saving) return '<div class="dock bar" role="status"><span class="lbl">Saving…</span></div>';
   if (e.conflict) return '<div class="dock bar" role="toolbar" aria-label="Editing"><span class="lbl warn">Someone saved a newer version while you were editing.</span><button class="tb" data-edtheirs>Take theirs</button><button class="pb" data-edkeep>Save mine over it</button></div>';
-  return '<div class="dock bar" role="toolbar" aria-label="Editing"><span class="lbl">' + (e.saving ? 'Saving…' : dirty ? 'Unsaved changes' : 'No changes yet') + '</span>' +
+  return '<div class="dock bar" role="toolbar" aria-label="Editing"><span class="lbl">' + (dirty ? 'Unsaved changes' : 'No changes yet') + '</span>' +
     '<button class="tb" data-edcancel>' + (dirty ? (e.discard ? 'Discard changes?' : 'Cancel') : 'Done') + '</button>' +
-    '<button class="pb" data-edsave' + (dirty && !e.saving ? '' : ' disabled') + '>Save<span class="k">' + MOD + 'S</span></button></div>';
+    '<button class="pb" data-edsave' + (dirty ? '' : ' disabled') + '>Save<span class="k">' + MOD + 'S</span></button></div>';
 }
 /** Moves the dock's thumb to the active mode in place, so it glides. */
 function paintDock() {
@@ -4310,9 +4342,12 @@ function newCount() {
   return (state.detail.comments || []).filter((t) => t.status !== 'resolved' && (s[t.id] || '') < (t.updatedAt || '') && t.messages.length && t.messages[t.messages.length - 1].author.kind === 'agent').length;
 }
 async function startEdit() {
-  if (readOnly() || !caps().handEdit) return;
+  if (state.edit || readOnly() || !caps().handEdit) return;
+  const here = visit;
   let src;
-  try { src = await api('/api/exhibits/' + encodeURIComponent(state.current) + '/source'); } catch (err) { return toast('Could not open the source: ' + err.message); }
+  try { src = await api('/api/exhibits/' + encodeURIComponent(state.current) + '/source'); }
+  catch (err) { if (here === visit) toast('Could not open the source: ' + err.message); return; }
+  if (here !== visit || state.edit || state.tab === 'history') return;
   setPicking(false);
   state.edit = { text: src.content, orig: src.content, base: src.version, conflict: null, saving: false, discard: false };
   // A Markdown deck is edited on its slides: typed changes are written back into slides.md.
@@ -4329,34 +4364,65 @@ async function startEdit() {
   state.tab = 'preview';
   render();
 }
-function stopEdit() {
+function stopEdit(repaint = true) {
+  clearTimeout(draftTimer);
   state.edit = null;
-  render();
+  if (repaint) render();
 }
+function leaveEditor(repaint = true) {
+  const e = state.edit;
+  if (!e) return true;
+  if (e.saving) { toast('Wait for the save to finish.'); return false; }
+  if (editDirty(e) && !window.confirm('Discard unsaved changes to “' + state.detail.manifest.name + '”?')) return false;
+  stopEdit(repaint);
+  return true;
+}
+window.addEventListener('beforeunload', (event) => {
+  if (!state.edit || !editDirty(state.edit)) return;
+  event.preventDefault();
+  event.returnValue = true;
+});
 let draftTimer = null;
 function sendDraft() {
   clearTimeout(draftTimer);
-  draftTimer = setTimeout(() => toFrame({ arteffect: 1, type: 'draft', text: state.edit ? state.edit.text : '' }), 250);
+  const edit = state.edit;
+  draftTimer = setTimeout(() => { if (edit && edit === state.edit) toFrame({ arteffect: 1, type: 'draft', text: edit.text }); }, 250);
 }
 async function saveEdit(force) {
   const e = state.edit;
   if (!e || e.saving || (!editDirty(e) && !force)) return;
-  e.saving = true;
-  repaintBar();
   const baseVersion = force ? e.conflict.latest : e.base;
-  const r = e.slides
-    ? await fetch('/api/exhibits/' + encodeURIComponent(state.current) + '/slide-text', { method: 'POST', headers: { 'content-type': 'application/json', 'x-arteffect': '1' }, body: JSON.stringify({ edits: Object.values(e.edits).filter((x) => x.text !== x.old), baseVersion }) })
-    : e.rows
-    ? await fetch('/api/exhibits/' + encodeURIComponent(state.current) + '/table', { method: 'POST', headers: { 'content-type': 'application/json', 'x-arteffect': '1' }, body: JSON.stringify({ rows: e.rows, baseVersion }) })
-    : await fetch('/api/exhibits/' + encodeURIComponent(state.current) + '/source', { method: 'POST', headers: { 'content-type': 'application/json', 'x-arteffect': '1' }, body: JSON.stringify({ content: e.text, baseVersion }) });
-  const out = await r.json().catch(() => ({}));
-  e.saving = false;
-  if (r.status === 409) { e.conflict = { latest: out.latest, content: out.content, table: out.table || null }; return repaintBar(); }
-  if (!r.ok) { repaintBar(); return toast('Could not save: ' + (out.error || r.statusText)); }
-  state.edit = null;
+  const path = e.slides ? 'slide-text' : e.rows ? 'table' : 'source';
+  const changes = e.slides ? { edits: Object.values(e.edits).filter((x) => x.text !== x.old) } : e.rows ? { rows: e.rows } : { content: e.text };
+  e.saving = true;
+  // The request contains a snapshot. Don't let later keystrokes vanish when it completes.
+  const surface = $('#grid') || $('#src') || $('#frame');
+  surface.inert = true;
+  repaintBar();
+  try {
+    const r = await fetch('/api/exhibits/' + encodeURIComponent(state.current) + '/' + path, {
+      method: 'POST', headers: { 'content-type': 'application/json', 'x-arteffect': '1' },
+      body: JSON.stringify({ ...changes, baseVersion }),
+    });
+    const out = await r.json().catch(() => ({}));
+    if (state.edit !== e) return;
+    if (r.status === 409 && out.latest) {
+      e.conflict = { latest: out.latest, content: out.content, table: out.table || null };
+      return;
+    }
+    if (!r.ok || !out.version) throw new Error(out.error || (r.ok ? 'Missing saved version' : r.statusText));
+    stopEdit(false);
+  } catch (err) {
+    if (state.edit === e) toast('Could not save: ' + err.message);
+    return;
+  } finally {
+    e.saving = false;
+    surface.inert = false;
+    if (state.edit === e) repaintBar();
+  }
   toast('Saved as a new version');
-  await refresh([]);
-  render();
+  loadList().catch(() => {});
+  return select(state.current);
 }
 /** Rows of a table being edited: each remembers which row of the file it came from. */
 function tableEditRows(t) { return t.rows.map((cells, i) => ({ from: i, cells: t.head.map((_, c) => cells[c] == null ? '' : String(cells[c])) })); }
@@ -4474,7 +4540,7 @@ function wireBar() {
   bar.querySelectorAll('[data-edkeep]').forEach((b) => (b.onclick = () => saveEdit(true)));
   bar.querySelectorAll('[data-edtheirs]').forEach((b) => (b.onclick = () => {
     const e = state.edit;
-    if (e.slides) { state.edit = null; refresh([]).then(render); return; }
+    if (e.slides) { stopEdit(false); return select(state.current); }
     if (e.rows && e.conflict.table) { e.head = e.conflict.table.head; e.rows = tableEditRows(e.conflict.table); e.orig = JSON.stringify(e.rows); }
     else { e.rows = null; e.text = e.orig = e.conflict.content; }
     e.base = e.conflict.latest; e.conflict = null; render();
@@ -4636,10 +4702,7 @@ function swapComments(open) {
   return true;
 }
 async function viewVersion(v) {
-  state.version = v && v !== state.detail.version ? v : null;
-  state.tab = 'preview';
-  state.detail = await api(detailUrl());
-  render();
+  return select(state.current, v && v !== state.detail.version ? v : null);
 }
 
 async function renderHistory() {
@@ -5045,7 +5108,7 @@ function wireSay(root) {
   root.querySelectorAll('[data-say]').forEach((inp) => {
     const btn = root.querySelector('[data-send="' + inp.dataset.say + '"]');
     inp.oninput = () => {
-      const ok = !!inp.value.trim(); btn.classList.toggle('ready', ok); btn.disabled = !ok;
+      const ok = !!inp.value.trim(); btn.classList.toggle('ready', ok); btn.disabled = !ok || !!inp.dataset.sending;
       // Grow with the text up to six lines, then scroll.
       inp.style.height = 'auto';
       inp.style.height = Math.min(inp.scrollHeight, 128) + 'px';
@@ -5061,10 +5124,10 @@ function wireSay(root) {
         if (t && !readOnly()) setStatus(t.id, t.status === 'resolved' ? 'open' : 'resolved');
         return;
       }
-      if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); say(inp.dataset.say, inp.value); }
+      if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); say(inp); }
       if (e.key === 'Escape') { inp.blur(); if (isCanvas()) closePop(); else if (inp.closest('#ppop') && inp.dataset.say !== 'pick') closeAnyPop(); }
     };
-    btn.onclick = () => say(inp.dataset.say, inp.value);
+    btn.onclick = () => say(inp);
   });
 }
 // ---- @mentions in the comment box: type @ and pick an agent; the comment then goes only to it.
@@ -5141,15 +5204,20 @@ function mentionKey(inp, e) {
   if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeMention(inp); return true; }
   return false;
 }
-async function say(id, text) {
-  const body = (text || '').trim();
-  if (!body) return;
-  const pickType = document.querySelector('[data-ty="' + id + '"]');
+async function say(inp) {
+  const here = visit, id = inp.dataset.say, text = inp.value, body = text.trim();
+  if (!body || inp.dataset.sending) return;
+  const composer = inp.closest('.say');
+  const pickType = composer.querySelector('[data-ty]');
   const type = pickType && pickType.value !== 'comment' ? pickType.value : undefined;
   const base = '/api/exhibits/' + encodeURIComponent(state.current) + '/comments';
+  inp.dataset.sending = '1';
+  composer.querySelector('[data-send]').disabled = true;
   try {
     if (id === 'pick') {
-      const out = await post(base, Object.assign({ body, anchor: state.pick.anchor }, type ? { type } : {}, state.pick.snapshot ? { snapshot: state.pick.snapshot } : {}));
+      const pick = state.pick;
+      const out = await post(base, Object.assign({ body, anchor: pick.anchor }, type ? { type } : {}, pick.snapshot ? { snapshot: pick.snapshot } : {}));
+      if (here !== visit || state.pick !== pick || inp.value !== text) return;
       state.openThread = out.thread.id;
       closePick();
       setPicking(false);
@@ -5160,23 +5228,31 @@ async function say(id, text) {
       const anchor = isCanvas() && cv.pop && cv.pop.anchor ? cv.pop.anchor : null;
       const shot = anchor && cv.pop && cv.pop.snapshot;
       const out = await post(base, Object.assign(anchor ? { body, anchor } : { body }, type ? { type } : {}, shot ? { snapshot: shot } : {}));
+      if (here !== visit || (anchor && cv.pop?.anchor !== anchor) || inp.value !== text) return;
       state.openThread = out.thread.id;
       if (anchor) cv.pop = { thread: out.thread.id };
-      const box = document.querySelector('[data-say="new"]');
-      if (box && !anchor) { box.value = ''; box.oninput && box.oninput(); }
-      if (pickType && !anchor) { pickType.value = 'comment'; pickType.classList.remove('set'); }
+      else if (inp.isConnected) {
+        inp.value = '';
+        if (pickType) { pickType.value = 'comment'; pickType.onchange(); }
+      }
     } else {
       await post(base + '/' + id, { body });
-      const box = document.querySelector('[data-say="' + id + '"]');
-      if (box) { box.value = ''; box.oninput && box.oninput(); }
+      if (here === visit && inp.value === text) inp.value = '';
     }
-  } catch (e) { toast('Could not save: ' + e.message); }
-  refresh([]);
+  } catch (e) {
+    toast('Could not save: ' + e.message);
+  } finally {
+    delete inp.dataset.sending;
+    if (inp.isConnected) inp.oninput();
+    if (here === visit) refresh([]);
+  }
 }
 async function setStatus(id, status) {
+  const here = visit;
   const t = (state.detail.comments || []).find((x) => x.id === id);
   const was = t ? t.status : 'open';
   try { await post('/api/exhibits/' + encodeURIComponent(state.current) + '/comments/' + id, { status }); } catch (e) { return toast('Could not save: ' + e.message); }
+  if (here !== visit) return;
   if (t) t.status = status;
   if (status === 'resolved' && cv.pop && cv.pop.thread === id) closePop();
   if (status === 'resolved' && pp.thread === id) closePagePop();
@@ -7215,18 +7291,29 @@ function onDouble(e) {
 }
 
 // ---- live updates ---------------------------------------------------------------
+let refreshSeq = 0;
 async function refresh(ids) {
+  const here = visit;
   const before = new Set(state.exhibits.map((a) => a.id));
-  await loadList();
+  try { await loadList(); } catch { return; }
   if (NX.reqs.some((r) => !r.done)) nxLoad();
-  if (LIST) return;
+  if (LIST || here !== visit) return;
+  // An update may arrive while the initial request for this exhibit is still in flight.
+  if (opening) await opening.catch(() => {});
+  if (here !== visit) return;
   if (nxPaint()) return;
   const added = state.exhibits.find((a) => !before.has(a.id));
   if (!state.current && added) return select(added.id);
   if (!state.current) return renderEmpty();
   if (ids.length && !ids.includes(state.current)) return;
+  const seq = ++refreshSeq;
   let detail;
-  try { detail = await api(detailUrl()); } catch { return select(null); }
+  try { detail = await api(detailUrl()); } catch (err) {
+    // A transient refresh failure must not close a working editor or clear its draft.
+    if (here === visit && seq === refreshSeq && err.status === 404 && !state.edit) return select(null);
+    return;
+  }
+  if (here !== visit || seq !== refreshSeq) return;
   loadExAgents();
   const sig = (d) => d.version + '|' + (d.comments || []).map((t) => t.id + t.updatedAt + (t.progress ? t.progress.state + (t.progress.at || '') + (t.progress.note || '') + (t.progress.pane ?? '') + (t.progress.commentAgent ? JSON.stringify(t.progress.commentAgent) : '') : '')).join(',') +
     '|' + (d.plans || []).map((pl) => pl.id + pl.status + pl.updatedAt).join(',');
