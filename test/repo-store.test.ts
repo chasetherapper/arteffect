@@ -1,12 +1,13 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { mkdir, mkdtemp, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Store } from '../src/store.js';
 import { Workspace } from '../src/workspace.js';
-import { addComment } from '../src/comments.js';
+import { addComment, listFeedback } from '../src/comments.js';
+import * as git from '../src/git.js';
 import { migrateRepo, share, shareStatus, unshare } from '../src/repo-history.js';
 import { findExhibitRepos } from '../src/repos.js';
 import { tempHome, tempRepo } from './helpers.js';
@@ -22,6 +23,7 @@ describe('repo store (exhibits/ folder + refs/exhibits/history)', () => {
     repo = await tempRepo();
   });
   afterEach(async () => {
+    vi.restoreAllMocks();
     await home.cleanup();
     await repo.cleanup();
   });
@@ -94,6 +96,53 @@ describe('repo store (exhibits/ folder + refs/exhibits/history)', () => {
     expect((await ws.read(a.manifest.id)).version).toBe((await ws.repo!.history(a.manifest.id))[0].version);
   });
 
+  it('walks history once per tip, while reading names and unversioned exhibits from disk', async () => {
+    const ws = await Workspace.open({ repoPath: repo.dir });
+    const store = ws.repo!;
+    const a = await ws.create({ id: 'a', name: 'First', files: md('# First') });
+    const b = await ws.create({ id: 'b', name: 'Second', files: md('# Second') });
+    await addComment(ws, 'a', { author: { kind: 'person', name: 'Sam' }, body: 'Hi' });
+    const log = vi.spyOn(git, 'gitIn');
+    expect(await store.list()).toMatchObject([
+      { id: 'a', version: a.version, updatedAt: gitOut(repo.dir, 'show', '-s', '--format=%aI', a.version) },
+      { id: 'b', version: b.version, updatedAt: gitOut(repo.dir, 'show', '-s', '--format=%aI', b.version) },
+    ]);
+    const path = join(store.exhibitsDir, 'first', 'exhibit.json');
+    await writeFile(path, JSON.stringify({ ...a.manifest, name: 'Renamed' }));
+    expect((await store.list())[0]).toMatchObject({ name: 'Renamed', version: a.version });
+    expect(log.mock.calls.filter(([, args]) => args[0] === 'log')).toHaveLength(1);
+
+    const dir = join(store.exhibitsDir, 'new');
+    await mkdir(dir);
+    const file = join(dir, 'exhibit.json');
+    await writeFile(file, JSON.stringify({ id: 'c', name: 'Untracked', entry: 'index.md' }));
+    expect((await store.list())[2]).toMatchObject({ id: 'c', version: '', updatedAt: (await stat(file)).mtime.toISOString() });
+    const writer = await Store.openRepo(repo.dir);
+    const changed = await writer.patch('b', { writes: [{ path: 'index.md', content: '# New' }] });
+    expect((await store.list())[1].version).toBe(changed.version);
+  });
+
+  it('reads feedback in one batch per repo, with missing comment files and a home exhibit', async () => {
+    const ws = await Workspace.open({ repoPath: repo.dir });
+    const author = { kind: 'person' as const, name: 'Sam' };
+    await ws.create({ id: 'a', name: 'No comments', files: md('# A') });
+    await ws.create({ id: 'b', name: 'Repo', files: md('# B') });
+    await ws.create({ id: 'c', name: 'Home', files: md('# C'), store: 'home' });
+    const c = await addComment(ws, 'c', { author, body: 'One' });
+    const b = await addComment(ws, 'b', { author, body: 'Two' });
+    const calls = vi.spyOn(git, 'gitIn');
+    const batches = vi.spyOn(git, 'gitInBytes');
+    expect(await listFeedback(ws)).toEqual([
+      { ...c, exhibit: { id: 'c', name: 'Home', store: 'home' } },
+      { ...b, exhibit: { id: 'b', name: 'Repo', store: 'repo' } },
+    ]);
+    expect(calls).not.toHaveBeenCalled();
+    expect(batches).toHaveBeenCalledTimes(1);
+    expect((await listFeedback(ws, { id: 'b' })).map((t) => t.id)).toEqual([b.id]);
+    expect(batches.mock.calls[1][2]?.input).toBe('refs/exhibits/history:comments/b.json\n');
+    await expect(listFeedback(ws, { id: 'missing' })).rejects.toThrow(/No exhibit/);
+  });
+
   it('migrates a pre-standard .arteffect/ store, keeping versions and comments', async () => {
     const legacy = await Store.open(join(repo.dir, '.arteffect'), 'repo');
     const a = await legacy.create({ name: 'Old plan', type: 'markdown', files: md('# v1') });
@@ -153,6 +202,8 @@ describe('repo store (exhibits/ folder + refs/exhibits/history)', () => {
       run(repo.dir, 'fetch', '--quiet');
       const again = await Workspace.open({ repoPath: repo.dir });
       expect((await again.repo!.comments(a.manifest.id)).map((t) => t.messages[0].body).sort()).toEqual(['from me', 'from teammate']);
+      const listed = await again.repo!.list();
+      expect(listed.find((e) => e.id === b.manifest.id)?.version).toBe(b.version);
       // Their save shows in History, but the files here (not pulled yet) stay the latest version.
       expect((await again.repo!.history(b.manifest.id)).map((h) => h.summary)).toEqual(['Update Spec', 'Create Spec']);
       expect((await again.read(b.manifest.id)).files['index.md']).toBe('# Spec');

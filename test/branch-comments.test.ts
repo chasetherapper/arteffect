@@ -4,7 +4,7 @@ import { existsSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
 import { Workspace, commentsGoOnBranch } from '../src/workspace.js';
-import { addComment, updateThread } from '../src/comments.js';
+import { addComment, listFeedback, updateThread } from '../src/comments.js';
 import { tempHome, tempRepo } from './helpers.js';
 
 const git = (cwd: string, ...args: string[]) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { cwd, encoding: 'utf8' }).trim();
@@ -115,6 +115,7 @@ describe('comments that travel with the branch (exhibits/.comments/)', () => {
     await addComment(c, id, { author: agent, body: 'Arrived later' });
     push();
     pull();
+    expect((await listFeedback(m)).map((t) => t.messages[0].body)).toEqual(['Arrived later']);
     expect((await m.storeFor(id).comments(id)).map((x) => x.messages[0].body)).toEqual(['Arrived later']);
   });
 
