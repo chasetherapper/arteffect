@@ -25,8 +25,10 @@ export const APP_HTML = /* html */ `<!doctype html>
     /* nav: one raised surface means selected, a tint means hover */
     --tab-hover: rgb(255 255 255 / 55%); --row-hover: rgb(0 0 0 / 4.5%); --press: rgb(0 0 0 / 6%); --sep: rgb(0 0 0 / 10%); --hair: rgb(0 0 0 / 8%);
     --lift: 0 0 0 0.5px rgb(0 0 0 / 10%), 0 1px 1px rgb(0 0 0 / 4%), 0 2px 6px -1px rgb(0 0 0 / 8%);
-    /* The selected tab in a top bar: a crisp hairline and a contact shadow, nothing that blurs past its edge. */
-    --tab-on: 0 0 0 0.5px rgb(0 0 0 / 9%), 0 0.5px 1px rgb(0 0 0 / 7%); --tab-hov: rgb(0 0 0 / 4.5%);
+    /* The selected tab in a top bar: a whole-pixel hairline drawn inside the tab and a short contact
+       shadow. Not a 0.5px outer ring: WebKit snaps the tab's fractional edges over it, so it showed
+       on one side and at the corners only. */
+    --tab-on: inset 0 0 0 1px rgb(0 0 0 / 7%), 0 1px 2px rgb(0 0 0 / 8%); --tab-hov: rgb(0 0 0 / 4.5%);
     --drag: 0 0 0 0.5px rgb(0 0 0 / 10%), 0 8px 20px -6px rgb(0 0 0 / 25%);
     --tip: #1f1f1e; --tip-fg: #ffffff; --note-mix: 100%;
     /* floating toolbars */
@@ -47,7 +49,7 @@ export const APP_HTML = /* html */ `<!doctype html>
       --ring: 0 0 0 1px rgb(255 255 255 / 7%); --float: 0 0 0 1px rgb(255 255 255 / 8%), 0 2px 8px rgb(0 0 0 / 40%); --pop: 0 0 0 1px rgb(255 255 255 / 8%), 0 8px 24px rgb(0 0 0 / 50%);
       --tab-hover: rgb(255 255 255 / 5%); --row-hover: rgb(255 255 255 / 5%); --press: rgb(255 255 255 / 9%); --sep: rgb(255 255 255 / 9%); --hair: rgb(255 255 255 / 7%);
       --lift: 0 0 0 0.5px rgb(255 255 255 / 10%), 0 1px 2px rgb(0 0 0 / 50%), 0 4px 10px -4px rgb(0 0 0 / 60%);
-      --tab-on: inset 0 0 0 0.5px rgb(255 255 255 / 8%), 0 1px 1px rgb(0 0 0 / 40%); --tab-hov: rgb(255 255 255 / 4.5%);
+      --tab-on: inset 0 0 0 1px rgb(255 255 255 / 7%), 0 1px 2px rgb(0 0 0 / 50%); --tab-hov: rgb(255 255 255 / 4.5%);
       --drag: 0 0 0 0.5px rgb(255 255 255 / 12%), 0 10px 24px -6px rgb(0 0 0 / 70%);
       --tip: #ececea; --tip-fg: #141413; --note-mix: 86%;
       --isle-bg: #232322; --isle: 0 0 0 0.5px rgb(255 255 255 / 9%), 0 8px 24px rgb(0 0 0 / 50%);
@@ -66,7 +68,7 @@ export const APP_HTML = /* html */ `<!doctype html>
       --ring: 0 0 0 1px rgb(255 255 255 / 7%); --float: 0 0 0 1px rgb(255 255 255 / 8%), 0 2px 8px rgb(0 0 0 / 40%); --pop: 0 0 0 1px rgb(255 255 255 / 8%), 0 8px 24px rgb(0 0 0 / 50%);
       --tab-hover: rgb(255 255 255 / 5%); --row-hover: rgb(255 255 255 / 5%); --press: rgb(255 255 255 / 9%); --sep: rgb(255 255 255 / 9%); --hair: rgb(255 255 255 / 7%);
       --lift: 0 0 0 0.5px rgb(255 255 255 / 10%), 0 1px 2px rgb(0 0 0 / 50%), 0 4px 10px -4px rgb(0 0 0 / 60%);
-      --tab-on: inset 0 0 0 0.5px rgb(255 255 255 / 8%), 0 1px 1px rgb(0 0 0 / 40%); --tab-hov: rgb(255 255 255 / 4.5%);
+      --tab-on: inset 0 0 0 1px rgb(255 255 255 / 7%), 0 1px 2px rgb(0 0 0 / 50%); --tab-hov: rgb(255 255 255 / 4.5%);
       --drag: 0 0 0 0.5px rgb(255 255 255 / 12%), 0 10px 24px -6px rgb(0 0 0 / 70%);
       --tip: #ececea; --tip-fg: #141413; --note-mix: 86%;
       --isle-bg: #232322; --isle: 0 0 0 0.5px rgb(255 255 255 / 9%), 0 8px 24px rgb(0 0 0 / 50%);
@@ -1721,6 +1723,10 @@ const SWITCHER = APP && QS.get('embed') === 'switcher';
 /** Framed by the desktop app's workbench, which can open agent sessions in its panes. */
 const WORKBENCH = (EMBED || LIST || SETTINGS || SWITCHER) && window.parent !== window;
 let paneVisible = true;
+/** Agents put a status mark before their terminal title (Claude Code's ✳ when idle, a braille
+ * spinner while working). The tab already shows the agent's logo and status, so drop the mark. */
+function stripTitleMark(title) { return String(title).replace(/^[\\u2800-\\u28ff\\u2722-\\u273d\\u2217\\u00b7*·•\\s]+/u, ''); }
+function cleanTermTitle(t) { return t && typeof t.title === 'string' ? Object.assign({}, t, { title: stripTitleMark(t.title) }) : t; }
 /** Per-viewer preferences, kept in this browser (or the app's webview). */
 // The workbench (any of its frames) starts with its sidebar; the app's old viewer window with tabs on top.
 const prefs = { tabs: APP && !(EMBED || LIST || SETTINGS || SWITCHER) ? 'horizontal' : 'vertical', open: [] };
@@ -2746,7 +2752,7 @@ if (LIST) {
     if (m.type === 'bartab' && BAR()) { barKey(m); return; }
     if (m.type === 'newagent' && Number.isInteger(m.index)) { startAgentAt(m.index); return; }
     if (m.type === 'terminals') {
-      state.terms = Array.isArray(m.items) ? m.items : [];
+      state.terms = Array.isArray(m.items) ? m.items.map(cleanTermTitle) : [];
       // SSH hosts (M5): the watched machines with their link, and ~/.ssh/config's for the + menu.
       state.machines = Array.isArray(m.machines) ? m.machines.filter((x) => x && typeof x.alias === 'string') : [];
       state.sshHosts = Array.isArray(m.sshHosts) ? m.sshHosts.filter((x) => x && typeof x.alias === 'string') : [];
@@ -7829,7 +7835,7 @@ function connect(resuming = false) {
   // The workbench's shells and their agents' states (the status bridge, D47); the sidebar has them from the app.
   if (!LIST) es.addEventListener('workbench', (e) => {
     const panes = (JSON.parse(e.data).panes || []).filter((p) => p && Number.isInteger(p.pane));
-    state.terms = panes.map((p) => ({ pane: p.pane, title: p.title || '', agent: p.agent ? { name: p.agent } : null, status: p.status || null }));
+    state.terms = panes.map((p) => ({ pane: p.pane, title: stripTitleMark(p.title || ''), agent: p.agent ? { name: p.agent } : null, status: p.status || null }));
     renderList();
     if (cv.menu === 'agents') paintMenus();
     // A comment's agent line names its shell and says when it asks something there.
@@ -9170,7 +9176,7 @@ if (SWITCHER) {
   window.addEventListener('message', (e) => {
     const m = e.data;
     if (e.source !== window.parent || !m || m.arteffectHost !== 1 || m.type !== 'terminals') return;
-    state.terms = Array.isArray(m.items) ? m.items : [];
+    state.terms = Array.isArray(m.items) ? m.items.map(cleanTermTitle) : [];
     state.splits = Array.isArray(m.splits) ? m.splits : [];
     state.alone = typeof m.alone === 'string' ? m.alone : null;
     swPaint();
