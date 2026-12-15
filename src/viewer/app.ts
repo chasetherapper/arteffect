@@ -1442,6 +1442,7 @@ export const APP_HTML = /* html */ `<!doctype html>
   .set-sheet .pjk-ics { height: 196px; }
   .set-st { display: block; margin-top: 2px; font-size: 12.5px; color: var(--soft); }
   .set-ic { display: inline-flex; }
+  .set-ic:empty { width: 14px; }
   .set-ok { color: var(--live); }
   .set-bad { color: var(--set-warn); }
   .set-acts { display: flex; gap: 8px; }
@@ -3859,11 +3860,13 @@ async function saveTerm(patch) {
 
 function setPageHealth() {
   const issues = health.issues || [];
+  const recheck = '<div class="set-acts">' + setBtn('data-setrecheck' + (health.checking ? ' disabled' : ''), I.reload + '<span>' + (health.checking ? 'Checking…' : 'Check again') + '</span>') + '</div>';
+  // Until a result is in, say so: an empty list isn't "All good".
+  if (!health.checked) return setGroup('Checking…', SET_CHECKS.map(([t, m]) => setRow('<span class="set-ic"></span>' + t, m)).join('')) + recheck;
   const bad = issues.map((i) => setRow('<span class="set-ic set-bad">' + SET_ICON.warn + '</span>' + esc(i.title), esc(i.detail || ''),
     i.fixable ? setBtn('data-setfix="' + esc(i.id) + '"' + (set.busy === i.id ? ' disabled' : ''), set.busy === i.id ? 'Fixing…' : 'Fix', true) : setBtn('data-setcopy="' + esc(i.command) + '"', 'Copy fix'))).join('');
   const ok = issues.length ? '' : SET_CHECKS.map(([t, m]) => setRow('<span class="set-ic set-ok">' + SET_ICON.ok + '</span>' + t, m)).join('');
-  return setGroup(issues.length ? issues.length + ' problem' + (issues.length === 1 ? '' : 's') : 'All good', bad + ok) +
-    '<div class="set-acts">' + setBtn('data-setrecheck', I.reload + '<span>Check again</span>') + '</div>';
+  return setGroup(issues.length ? issues.length + ' problem' + (issues.length === 1 ? '' : 's') : 'All good', bad + ok) + recheck;
 }
 
 function setPageLabs() {
@@ -3952,6 +3955,8 @@ async function openSettings(page) {
   SET_PAGES.forEach(([k]) => setPaint(k));
   setNav();
   setShow();
+  // A result from startup or the 10-minute timer can be stale: check again on every open.
+  checkHealth().catch(() => {});
   bg.onclick = (e) => { if (e.target === bg || e.target.closest('[data-closemodal]')) closeSettings(); };
   bg.querySelector('[data-setq]').oninput = (e) => { set.q = e.target.value.trim().toLowerCase(); setShow(); };
   bg.querySelector('.set-items').onclick = (e) => {
@@ -4180,15 +4185,13 @@ async function setClick(e) {
     set.busy = d.setfix; setPaint('health'); setPaint('agents');
     try {
       const r = await post('/api/health/fix', { id: d.setfix });
-      health.issues = r.issues || [];
+      health.issues = r.issues || []; health.checked = true;
       if (!(r.ok && r.fixed)) toast(r.error || 'Still not right after the fix. Try the command in a terminal.');
     } catch (err) { toast('Could not run the fix: ' + err.message); }
     if (d.setfix.endsWith(':status')) set.setup = await api('/api/setup').catch(() => set.setup);
     set.busy = null; paintHealth(); setPaint('health'); setPaint('agents'); setNav();
   } else if ('setrecheck' in d) {
-    b.disabled = true;
     await checkHealth();
-    setPaint('health'); setNav();
   } else if ('settsretry' in d) {
     await setShare(true);
   } else if ('setexpoff' in d) {
@@ -4275,7 +4278,7 @@ async function setChange(e) {
         if (c && !c.ok) problem = c.problem;
       }
       toast(problem ? label + ': ' + problem : want ? 'Connected ' + label + (a.kind === 'codex' ? '. Run /hooks in Codex once to trust the hooks' : '. Restart its open sessions to load arteffect') : 'Disconnected ' + label);
-      checkHealth().then(setNav).catch(() => {});
+      checkHealth().catch(() => {});
     } catch (err) { toast('Could not ' + (want ? 'connect ' : 'disconnect ') + label + ': ' + err.message); }
     set.busy = null; setPaint('agents');
   } else if ('setts' in d) {
@@ -8324,16 +8327,25 @@ window.addEventListener('message', (e) => {
 // The server checks each agent's install (tools, hooks, plugin, the arteffect build they
 // run, stuck comments). Each problem gets one quiet row with a Fix button: it shows what
 // will change and the command, runs the fix, then checks again. All well shows nothing.
-const health = { issues: [], open: null, more: false, busy: null, done: null, error: null };
+// checked: a result has come back at least once; checking: a check is on its way.
+const health = { issues: [], checked: false, checking: false, open: null, more: false, busy: null, done: null, error: null };
 const healthHidden = (() => { try { return new Set(JSON.parse(sessionStorage.getItem('arteffect.healthHidden') || '[]')); } catch { return new Set(); } })();
 function hideHealth(id) {
   healthHidden.add(id);
   try { sessionStorage.setItem('arteffect.healthHidden', JSON.stringify([...healthHidden])); } catch {}
   paintHealth();
 }
+// Every result repaints all that shows it: the card, and Settings' Health page and its dot.
+let healthSeq = 0;
 async function checkHealth() {
-  try { health.issues = (await api('/api/health')).issues || []; } catch { return; }
-  paintHealth();
+  const seq = ++healthSeq;
+  health.checking = true; setPaint('health');
+  let r = null;
+  try { r = await api('/api/health'); } catch {}
+  if (seq !== healthSeq) return; // a newer check is on its way; its answer wins
+  if (r) { health.issues = r.issues || []; health.checked = true; }
+  health.checking = false;
+  paintHealth(); setPaint('health'); setNav();
 }
 function paintHealth() {
   const el = $('#health');
@@ -8372,7 +8384,7 @@ async function runHealthFix(id) {
   health.busy = id; health.error = null; paintHealth();
   try {
     const r = await post('/api/health/fix', { id });
-    health.issues = r.issues || [];
+    health.issues = r.issues || []; health.checked = true;
     if (r.ok && r.fixed) {
       health.open = null;
       health.done = 'Fixed.' + (r.after ? ' ' + r.after : '');
@@ -9188,7 +9200,6 @@ ${NTP_JS}
   if (SETTINGS) {
     toHost({ type: 'ready' });
     await openSettings(QS.get('page') || undefined);
-    checkHealth().then(setNav).catch(() => {});
     return;
   }
   const libraryReady = loadList();
