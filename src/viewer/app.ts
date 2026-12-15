@@ -25,6 +25,8 @@ export const APP_HTML = /* html */ `<!doctype html>
     /* nav: one raised surface means selected, a tint means hover */
     --tab-hover: rgb(255 255 255 / 55%); --row-hover: rgb(0 0 0 / 4.5%); --press: rgb(0 0 0 / 6%); --sep: rgb(0 0 0 / 10%); --hair: rgb(0 0 0 / 8%);
     --lift: 0 0 0 0.5px rgb(0 0 0 / 10%), 0 1px 1px rgb(0 0 0 / 4%), 0 2px 6px -1px rgb(0 0 0 / 8%);
+    /* The selected tab in a top bar: a crisp hairline and a contact shadow, nothing that blurs past its edge. */
+    --tab-on: 0 0 0 0.5px rgb(0 0 0 / 9%), 0 0.5px 1px rgb(0 0 0 / 7%); --tab-hov: rgb(0 0 0 / 4.5%);
     --drag: 0 0 0 0.5px rgb(0 0 0 / 10%), 0 8px 20px -6px rgb(0 0 0 / 25%);
     --tip: #1f1f1e; --tip-fg: #ffffff; --note-mix: 100%;
     /* floating toolbars */
@@ -45,6 +47,7 @@ export const APP_HTML = /* html */ `<!doctype html>
       --ring: 0 0 0 1px rgb(255 255 255 / 7%); --float: 0 0 0 1px rgb(255 255 255 / 8%), 0 2px 8px rgb(0 0 0 / 40%); --pop: 0 0 0 1px rgb(255 255 255 / 8%), 0 8px 24px rgb(0 0 0 / 50%);
       --tab-hover: rgb(255 255 255 / 5%); --row-hover: rgb(255 255 255 / 5%); --press: rgb(255 255 255 / 9%); --sep: rgb(255 255 255 / 9%); --hair: rgb(255 255 255 / 7%);
       --lift: 0 0 0 0.5px rgb(255 255 255 / 10%), 0 1px 2px rgb(0 0 0 / 50%), 0 4px 10px -4px rgb(0 0 0 / 60%);
+      --tab-on: inset 0 0 0 0.5px rgb(255 255 255 / 8%), 0 1px 1px rgb(0 0 0 / 40%); --tab-hov: rgb(255 255 255 / 4.5%);
       --drag: 0 0 0 0.5px rgb(255 255 255 / 12%), 0 10px 24px -6px rgb(0 0 0 / 70%);
       --tip: #ececea; --tip-fg: #141413; --note-mix: 86%;
       --isle-bg: #232322; --isle: 0 0 0 0.5px rgb(255 255 255 / 9%), 0 8px 24px rgb(0 0 0 / 50%);
@@ -63,6 +66,7 @@ export const APP_HTML = /* html */ `<!doctype html>
       --ring: 0 0 0 1px rgb(255 255 255 / 7%); --float: 0 0 0 1px rgb(255 255 255 / 8%), 0 2px 8px rgb(0 0 0 / 40%); --pop: 0 0 0 1px rgb(255 255 255 / 8%), 0 8px 24px rgb(0 0 0 / 50%);
       --tab-hover: rgb(255 255 255 / 5%); --row-hover: rgb(255 255 255 / 5%); --press: rgb(255 255 255 / 9%); --sep: rgb(255 255 255 / 9%); --hair: rgb(255 255 255 / 7%);
       --lift: 0 0 0 0.5px rgb(255 255 255 / 10%), 0 1px 2px rgb(0 0 0 / 50%), 0 4px 10px -4px rgb(0 0 0 / 60%);
+      --tab-on: inset 0 0 0 0.5px rgb(255 255 255 / 8%), 0 1px 1px rgb(0 0 0 / 40%); --tab-hov: rgb(255 255 255 / 4.5%);
       --drag: 0 0 0 0.5px rgb(255 255 255 / 12%), 0 10px 24px -6px rgb(0 0 0 / 70%);
       --tip: #ececea; --tip-fg: #141413; --note-mix: 86%;
       --isle-bg: #232322; --isle: 0 0 0 0.5px rgb(255 255 255 / 9%), 0 8px 24px rgb(0 0 0 / 50%);
@@ -1114,8 +1118,8 @@ export const APP_HTML = /* html */ `<!doctype html>
   .wb-tabs { position: relative; display: flex; align-items: center; gap: 3px; min-width: 0; flex: 0 1 auto; overflow: hidden; }
   .wb-tabs.clip { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 24px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 24px), transparent); }
   .wtab { position: relative; display: flex; align-items: center; gap: 7px; flex: 0 1 auto; max-width: 200px; min-width: 116px; height: 30px; padding: 0 30px 0 9px; box-sizing: border-box; border-radius: 8px; color: var(--soft); text-decoration: none; white-space: nowrap; letter-spacing: -0.003em; -webkit-user-drag: none; transition: background-color 180ms var(--fade), color 180ms var(--fade), box-shadow 180ms var(--fade); }
-  .wtab:hover { background: var(--tab-hover); transition-duration: 70ms; }
-  .wtab[aria-current="true"], .wtab.sv.cur { background: var(--panel); color: var(--fg); box-shadow: var(--lift); }
+  .wtab:hover { background: var(--tab-hov); transition-duration: 70ms; }
+  .wtab[aria-current="true"], .wtab.sv.cur { background: var(--panel); color: var(--fg); box-shadow: var(--tab-on); }
   .wtab:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--bar), 0 0 0 3.5px var(--accent); }
   .wtab::before { content: ""; position: absolute; left: -2px; top: 8px; width: 1px; height: 14px; background: var(--sep); transition: opacity 180ms var(--fade); }
   .wtab:first-child::before, .wtab[aria-current="true"]::before, .wtab[aria-current="true"] + .wtab::before, .wtab.cur::before, .wtab.cur + .wtab::before, .wtab:hover::before, .wtab:hover + .wtab::before { opacity: 0; }
@@ -1133,7 +1137,7 @@ export const APP_HTML = /* html */ `<!doctype html>
   .wtab .wx:hover, .wchip .wx:hover { background: var(--press); color: var(--fg); }
   .wtab .wx.sure { opacity: 1; transform: none; padding: 0 6px; background: var(--warn-soft); color: var(--warn); font-size: 11.5px; font-weight: 500; }
   .wtab.needs { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--warn) 65%, transparent); }
-  .wtab.needs[aria-current="true"], .wtab.sv.cur.needs { box-shadow: var(--lift), inset 0 0 0 1.5px color-mix(in srgb, var(--warn) 75%, transparent); }
+  .wtab.needs[aria-current="true"], .wtab.sv.cur.needs { box-shadow: var(--tab-on), inset 0 0 0 1.5px color-mix(in srgb, var(--warn) 75%, transparent); }
   /* A split view: one tab, its panes side by side inside it, the focused one brighter. */
   .wtab.sv { gap: 5px; padding: 0 3px; max-width: 380px; min-width: 200px; flex-shrink: .5; }
   .wchip { position: relative; display: flex; align-items: center; gap: 7px; flex: 0 1 auto; min-width: 0; height: 24px; padding: 0 24px 0 7px; box-sizing: border-box; border-radius: 6px; color: var(--soft); text-decoration: none; -webkit-user-drag: none; }
@@ -1150,7 +1154,7 @@ export const APP_HTML = /* html */ `<!doctype html>
   .wb-more { all: unset; flex: none; display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 8px; margin-left: 2px; border-radius: 7px; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
   .wb-more[hidden] { display: none; }
   /* The tab on screen is under it (⌘9, say): it looks selected, as that tab would. */
-  .wb-more.cur { background: var(--panel); color: var(--fg); box-shadow: var(--lift); }
+  .wb-more.cur { background: var(--panel); color: var(--fg); box-shadow: var(--tab-on); }
   .wb-more:hover, .wb-more[aria-expanded="true"] { background: var(--row-hover); color: var(--fg); }
   .wb-more .pd { width: 6px; height: 6px; border-radius: 50%; background: var(--warn); }
   #wbar .ib { flex: none; width: 28px; height: 28px; color: var(--muted); }
@@ -1237,12 +1241,12 @@ export const APP_HTML = /* html */ `<!doctype html>
   body.h .card > .head { display: none; }
   /* One surface slides between tabs; the tabs themselves only change color. */
   .xstrip { position: relative; display: flex; min-width: 0; }
-  .xind { position: absolute; left: 0; top: 0; width: 0; height: 30px; border-radius: 8px; background: var(--panel); box-shadow: var(--lift); opacity: 0; pointer-events: none; transition: transform 320ms var(--move), width 320ms var(--move), opacity 200ms var(--fade); }
+  .xind { position: absolute; left: 0; top: 0; width: 0; height: 30px; border-radius: 8px; background: var(--panel); box-shadow: var(--tab-on); opacity: 0; pointer-events: none; transition: transform 320ms var(--move), width 320ms var(--move), opacity 200ms var(--fade); }
   .xind.still { transition: none; }
   .xtabs { display: flex; align-items: center; gap: 3px; min-width: 0; overflow: hidden; }
   /* Tabs fit their names up to 196px. Not a flex-basis: the bar sizes itself from its tabs, so a long name can't leave a gap before +. */
   .xtab { position: relative; display: flex; align-items: center; gap: 7px; flex: 0 1 auto; max-width: 196px; min-width: 72px; height: 30px; padding: 0 32px 0 10px; border-radius: 8px; color: var(--soft); text-decoration: none; letter-spacing: -0.003em; -webkit-user-drag: none; transition: background-color 180ms var(--fade), color 180ms var(--fade), transform 320ms var(--move); }
-  .xtab:hover { background: var(--tab-hover); transition-duration: 70ms, 70ms, 320ms; }
+  .xtab:hover { background: var(--tab-hov); transition-duration: 70ms, 70ms, 320ms; }
   .xtab[aria-current="true"] { color: var(--fg); }
   .xtab[aria-current="true"]:hover { background: transparent; }
   .xtab:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--bar), 0 0 0 3.5px var(--accent); }
