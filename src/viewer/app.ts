@@ -4686,7 +4686,9 @@ function editDockHtml() {
   const dirty = editDirty(e);
   if (e.saving) return '<div class="dock bar" role="status"><span class="lbl">Saving…</span></div>';
   if (e.conflict) return '<div class="dock bar" role="toolbar" aria-label="Editing"><span class="lbl warn">Someone saved a newer version while you were editing.</span><button class="tb" data-edtheirs>Take theirs</button><button class="pb" data-edkeep>Save mine over it</button></div>';
-  return '<div class="dock bar" role="toolbar" aria-label="Editing"><span class="lbl">' + (dirty ? 'Unsaved changes' : 'No changes yet') + '</span>' +
+  // Trying to leave with unsaved changes says so here, where the next step is (no toast over the dock).
+  const lbl = dirty && e.discard === 'leave' ? '<span class="lbl warn" role="status">Unsaved changes. Save, or try again to discard.</span>' : '<span class="lbl">' + (dirty ? 'Unsaved changes' : 'No changes yet') + '</span>';
+  return '<div class="dock bar" role="toolbar" aria-label="Editing">' + lbl +
     '<button class="tb" data-edcancel>' + (dirty ? (e.discard ? 'Discard changes?' : 'Cancel') : 'Done') + '</button>' +
     '<button class="pb" data-edsave' + (dirty ? '' : ' disabled') + '>Save<span class="k">' + MOD + 'S</span></button></div>';
 }
@@ -4763,9 +4765,8 @@ function leaveEditor(repaint = true) {
   // No native confirm(): the Mac app's WKWebView answers it with false and shows nothing.
   // Like the dock's Cancel, the first try arms "Discard changes?" and a second one discards.
   if (editDirty(e) && !e.discard) {
-    e.discard = true;
+    e.discard = 'leave';
     repaintBar();
-    toast('Unsaved changes. Save them, or do that again to discard them.');
     return false;
   }
   stopEdit(repaint);
@@ -4911,8 +4912,10 @@ function wireEditor() {
   ta.oninput = () => {
     const was = state.edit.text !== state.edit.orig;
     state.edit.text = ta.value;
+    const armed = state.edit.discard;
     state.edit.discard = false;
-    if (was !== (state.edit.text !== state.edit.orig)) repaintBar();
+    // Typing disarms "Discard changes?": the dock has to say so too.
+    if (armed || was !== (state.edit.text !== state.edit.orig)) repaintBar();
     sendDraft();
   };
   ta.onkeydown = (e) => {
@@ -8172,8 +8175,9 @@ window.addEventListener('message', (e) => {
   if (m.type === 'deck-text' && frame.id === 'frame' && state.edit && state.edit.slides && typeof m.old === 'string' && typeof m.text === 'string') {
     const e = state.edit, was = editDirty(e), key = m.slide + ':' + (m.nth || 0) + ':' + m.old;
     e.edits[key] = { slide: Number(m.slide), nth: Number(m.nth) || 0, old: m.old, text: m.text };
+    const armed = e.discard;
     e.discard = false;
-    if (was !== editDirty(e)) repaintBar();
+    if (armed || was !== editDirty(e)) repaintBar();
     return;
   }
   if (m.type === 'deck-save' && frame.id === 'frame' && state.edit) return saveEdit(false);
