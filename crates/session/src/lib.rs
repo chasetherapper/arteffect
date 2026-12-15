@@ -299,17 +299,18 @@ mod tests {
 
     #[test]
     fn tty7s_default_dir_is_refused() {
-        if let Some(d) = tty7_core::core::config::default_config_dir() {
-            assert!(is_tty7_dir(&d));
-            assert!(is_tty7_dir(&d.join("sub")));
-            assert!(!is_tty7_dir(&d.parent().unwrap().join("arteffect")));
-        }
+        let d = tty7_core::core::config::default_config_dir().expect("tty7 config directory");
+        assert!(is_tty7_dir(&d));
+        assert!(is_tty7_dir(&d.join("sub")));
+        assert!(!is_tty7_dir(&d.parent().unwrap().join("arteffect")));
     }
 
     #[test]
     fn default_dir_is_ours() {
-        if std::env::var_os(DIR_ENV).is_none() {
-            let d = default_dir().unwrap();
+        let d = default_dir().expect("session directory");
+        if let Some(custom) = std::env::var_os(DIR_ENV).filter(|s| !s.is_empty()) {
+            assert_eq!(d, PathBuf::from(custom));
+        } else {
             assert!(d.ends_with("arteffect/session"), "{d:?}");
             assert!(!is_tty7_dir(&d));
         }
