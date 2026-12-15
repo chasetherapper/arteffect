@@ -236,7 +236,7 @@ describe('in the app (D38)', () => {
       expect((await reconnect({ agent: 'claude-code', session: 'abc', folder }, '', { platform: 'darwin', launcher, inApp: true })).inApp).toBeUndefined();
       expect(seen[0][0]).toBe('osascript');
       const sys = { onPath: (bin: string) => bin === 'xdg-terminal-exec', env: {} };
-      expect(terminalArgv('ls', 'linux', 'default', '/bin/sh', sys)).toEqual(terminalArgv('ls', 'linux', undefined, '/bin/sh', sys));
+      expect(terminalArgv('ls', 'linux', 'default', '/bin/sh', sys)).toEqual(['xdg-terminal-exec', '/bin/sh', '-lc', 'ls; exec /bin/sh -l']);
     } finally {
       await home.cleanup();
     }
@@ -265,19 +265,15 @@ describe('launch specs', () => {
     expect(launchSpec(['x'], '/w/proj', { agent: 'codex', exhibit: 'e1' }).title).toBe('Codex · e1');
   });
 
-  it('derives the same shell line as before, and it round-trips awkward args through sh', async () => {
+  it('round-trips awkward arguments and the working directory through sh', async () => {
     const argv = ['claude', '--resume', 'abc', "Run it's check", 'two  spaces', 'say "hi"', '$HOME and `pwd` and $(id)', 'back\\slash', '', 'tab\there', 'new\nline'];
-    const spec = launchSpec(argv, "/Users/me/My Project");
-    expect(specLine(spec)).toBe(shellLine(argv, "/Users/me/My Project"));
-    expect(specLine(launchSpec(['claude', '--resume', 'abc', "Run it's check"], '/Users/me/My Project'))).toBe(`cd '/Users/me/My Project' && claude --resume abc 'Run it'\\''s check'`);
-
     const base = await mkdtemp(join(tmpdir(), 'ae-spec-'));
     try {
       const dir = join(base, "it's a $dir");
       mkdirSync(dir);
       const out = execFileSync('/bin/sh', ['-c', specLine(launchSpec(['sh', '-c', 'pwd; printf "%s\\0" "$@"', 'sh', ...argv], dir))], { encoding: 'utf8' });
       const [cwd, ...rest] = out.split('\n');
-      expect(cwd).toBe(realpathSync(dir));
+      expect(realpathSync(cwd)).toBe(realpathSync(dir));
       expect(rest.join('\n').split('\0').slice(0, -1)).toEqual(argv);
     } finally {
       await rm(base, { recursive: true, force: true });

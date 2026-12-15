@@ -7,7 +7,7 @@ import { closest, describeError, formatError, ERROR_REASONS } from '../src/error
 import { NotFoundError } from '../src/store.js';
 import { ThreadNotFoundError } from '../src/comments.js';
 
-// Runs the built CLI (npm ci builds dist/ via prepare), in a folder outside any git repo.
+// Runs the freshly built CLI in a folder outside any git repo.
 const CLI = resolve('dist/cli.js');
 let dir: string;
 let home: string;
