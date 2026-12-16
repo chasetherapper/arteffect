@@ -269,7 +269,7 @@ function tellSidebar() {
     const alone = cur === null && a !== null ? keyOf(a) : null;
     // The keys for the + menu's items, as bound now (settings can change them).
     const k = boundKeys();
-    const keys = Object.fromEntries(['newTab', 'newExhibit', ...Array.from({ length: 9 }, (_, i) => `agent${i + 1}`)].map((n) => [n, k[n] || '']));
+    const keys = Object.fromEntries(['newTab', 'newExhibit', 'githubDashboard', ...Array.from({ length: 9 }, (_, i) => `agent${i + 1}`)].map((n) => [n, k[n] || '']));
     // Machines (M5): the watched hosts with their link, and ~/.ssh/config's for the + menu.
     const machines = hosts.map((h) => ({ alias: h.alias, label: h.label, link: h.link, error: h.error ?? null, viewer: h.link.state === 'connected' ? h.viewer ?? null : null }));
     const msg = { arteffectHost: 1, type: 'terminals', items, splits: views, alone, keys, machines, sshHosts: configHosts };
@@ -1386,6 +1386,9 @@ function run(a: Action) {
       // The sidebar has the dialog and the agents; show it so the dialog is seen.
       if (a.do === 'newExhibit') toggleSidebar(true);
       sidebar.contentWindow?.postMessage({ arteffectHost: 1, type: a.do === 'newExhibit' ? 'newexhibit' : 'newagent', index: a.do === 'newAgent' ? a.index : 0 }, sidebarOrigin);
+      return;
+    case 'github':
+      sidebar.contentWindow?.postMessage({ arteffectHost: 1, type: 'github' }, sidebarOrigin);
       return;
     case 'diagnose':
       invoke<string>('term_diagnose', { report: { at: new Date().toISOString(), size: [innerWidth, innerHeight], dpr: devicePixelRatio, panes: edges() } })

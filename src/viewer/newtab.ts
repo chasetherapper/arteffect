@@ -253,7 +253,7 @@ const ntAv = (key) => key ? projectDisc(ntName(key), repoAt(key), 'nt-av')
 /** The exhibits of a project ('' for every project), newest first. Another machine's (an
  * <id>@<alias> from that host's viewer, M5) are its repo@host's or its host's, as in the sidebar. */
 function ntExhibits(key) {
-  return state.exhibits.filter((a) => !key || barKeyOfEx(a) === (key === LOOSE ? '' : key))
+  return state.exhibits.filter((a) => a.type !== 'github' && (!key || barKeyOfEx(a) === (key === LOOSE ? '' : key)))
     .sort((x, y) => String(y.updatedAt || '').localeCompare(String(x.updatedAt || '')));
 }
 /** The page's project when it is on another machine: { alias, repo } (repo null for the host itself), else null. */
@@ -400,7 +400,7 @@ function ntpPaint(focus) {
   if (!at) {
     const counts = new Map(state.repos.map((r) => [r.path, 0]));
     for (const a of state.exhibits) {
-      if (a.host) continue;
+      if (a.host || a.type === 'github') continue;
       const path = repoOf(a);
       const key = counts.has(path) ? path : LOOSE;
       counts.set(key, (counts.get(key) || 0) + 1);

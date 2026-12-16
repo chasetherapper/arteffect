@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_SETTINGS, DEFAULT_TERMINAL, mergeSettings } from '../src/settings.js';
+import { DEFAULT_SETTINGS, DEFAULT_GITHUB, DEFAULT_TERMINAL, mergeSettings } from '../src/settings.js';
 
 describe('settings', () => {
   it('fills in the terminal defaults for an old file', () => {
-    expect(mergeSettings(DEFAULT_SETTINGS, { notify: { badge: false } })).toEqual({ notify: { replies: true, exhibits: true, badge: false, agents: true }, terminal: DEFAULT_TERMINAL });
+    expect(mergeSettings(DEFAULT_SETTINGS, { notify: { badge: false } })).toEqual({ notify: { replies: true, exhibits: true, badge: false, agents: true }, terminal: DEFAULT_TERMINAL, github: DEFAULT_GITHUB });
   });
 
   it('takes good terminal values and keeps the old ones for bad ones', () => {
@@ -20,5 +20,13 @@ describe('settings', () => {
     const b = mergeSettings(a, { terminal: { keys: { newTab: null, find: '' } } });
     expect(b.terminal.keys).toEqual({ split: 'ctrl+shift+d', find: '' });
     expect(a.terminal.keys).toEqual({ newTab: 'ctrl+t', split: 'ctrl+shift+d' });
+  });
+
+  it('keeps the GitHub Dashboard prompts, and goes back to the defaults on null or empty', () => {
+    const a = mergeSettings(DEFAULT_SETTINGS, { github: { commitPrompt: '  No attribution lines.  ', prPrompt: 7 } });
+    expect(a.github).toEqual({ commitPrompt: 'No attribution lines.', prPrompt: DEFAULT_GITHUB.prPrompt });
+    expect(mergeSettings(a, { github: { commitPrompt: null } }).github.commitPrompt).toBe(DEFAULT_GITHUB.commitPrompt);
+    expect(mergeSettings(a, { github: { commitPrompt: ' ' } }).github.commitPrompt).toBe(DEFAULT_GITHUB.commitPrompt);
+    expect(mergeSettings(a, {}).github.commitPrompt).toBe('No attribution lines.');
   });
 });
