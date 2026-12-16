@@ -1878,27 +1878,47 @@ function askUpdate(alias: string, u: NonNullable<HostState['update']>) {
  * exact npm command, and `arteffect setup` there only if ticked (off by default). */
 let arteffectProgress: (() => void) | null = null;
 const ARTEFFECT_KEY = 'arteffect.terminal.arteffectUpdates.notNow';
-function askArteffect(alias: string, mode: 'install' | 'update') {
+const UP_ICON = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg>';
+const TO_ICON = '<svg class="to" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>';
+type Older = NonNullable<NonNullable<HostState['viewer']>['older']>;
+/** One short confirm: what changes (the host's build, then this app's) and one button. What goes
+ * where (tarball, sha256, paths), which Node and npm, and the exact command stay one click away
+ * under Details. `older` is set when the app offers the update by itself (D85): its Cancel is
+ * "Not now", remembered per host and this app's build. */
+function askArteffect(alias: string, mode: 'install' | 'update', older?: Older) {
   if (document.querySelector('.consent')) return;
   const esc = escapeHtml;
   const mb = (n: number) => `${(n / 1048576).toFixed(1)} MB`;
   const row = (k: string, v: string) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`;
+  const short = (b?: { version: string; commit?: string | null } | null) => (b ? (b.commit ? b.commit.slice(0, 7) : b.version) : '');
   const verb = mode === 'update' ? 'Update' : 'Install';
+  // older.why reads "build a910de3 there, 95db07d here" or "arteffect 0.1.0 there, 0.2.0 here".
+  const m = older && /^(build|arteffect) (\S+) there, (\S+) here$/.exec(older.why);
+  const vs = (there: string, here: string) =>
+    `<div><small>On ${esc(alias)}</small><code>${esc(there)}</code></div>${TO_ICON}<div class="new"><small>This app</small><code>${esc(here)}</code></div>`;
+  const lead =
+    mode === 'update'
+      ? `${esc(alias)} has an older arteffect than this app. Its exhibits keep working while it updates.`
+      : `Exhibits on ${esc(alias)} need arteffect there. This app installs its own copy.`;
   const box = document.createElement('div');
   box.className = 'consent arteffect';
   box.setAttribute('role', 'dialog');
   box.setAttribute('aria-modal', 'true');
   box.innerHTML =
-    `<div class="box"><h2>${verb} arteffect on ${esc(alias)}?</h2>` +
-    `<p>Remote exhibits run ${esc(alias)}'s own arteffect. This app can copy its own over the SSH link and install it there with npm, in the Node your agents use.</p>` +
-    `<div class="body"><p class="wait">Packing this app's arteffect and looking at the Node installs on ${esc(alias)}…</p></div>` +
-    `<p class="err" hidden></p><p class="prog" hidden></p>` +
-    `<div class="row"><button type="button" class="no">Cancel</button><button type="button" class="go" disabled>${verb}</button></div></div>`;
-  const body = box.querySelector<HTMLDivElement>('.body')!;
+    `<div class="box"><div class="hd"><span class="mk">${UP_ICON}</span><div><h2>${verb} arteffect on ${esc(alias)}?</h2><p>${lead}</p></div></div>` +
+    `<div class="vs"${m ? '' : ' hidden'}>${m ? vs(m[2], m[3]) : ''}</div>` +
+    `<label class="setup"><input type="checkbox" name="setup"><span>Also connect the agents on ${esc(alias)} to arteffect</span></label>` +
+    `<p class="status">Getting ready…</p><p class="err" hidden></p>` +
+    `<div class="row"><details class="more"><summary>Details</summary></details><button type="button" class="no">${older ? 'Not now' : 'Cancel'}</button><button type="button" class="go" disabled>${verb}</button></div>` +
+    `<div class="more-body" hidden></div></div>`;
+  const status = box.querySelector<HTMLParagraphElement>('.status')!;
   const err = box.querySelector<HTMLParagraphElement>('.err')!;
-  const prog = box.querySelector<HTMLParagraphElement>('.prog')!;
   const go = box.querySelector<HTMLButtonElement>('.go')!;
   const no = box.querySelector<HTMLButtonElement>('.no')!;
+  const more = box.querySelector<HTMLDetailsElement>('.more')!;
+  const body = box.querySelector<HTMLDivElement>('.more-body')!;
+  const setup = box.querySelector<HTMLLabelElement>('.setup')!;
+  more.ontoggle = () => (body.hidden = !more.open);
   let busy = false;
   const close = () => {
     box.remove();
@@ -1908,17 +1928,29 @@ function askArteffect(alias: string, mode: 'install' | 'update') {
   const fail = (e: unknown) => {
     err.hidden = false;
     err.textContent = String(e);
-    prog.hidden = true;
+    status.hidden = true;
     busy = false;
     no.disabled = false;
     no.textContent = 'Close';
   };
-  no.onclick = () => !busy && close();
+  no.onclick = () => {
+    if (busy) return;
+    if (older && no.textContent === 'Not now')
+      try {
+        localStorage.setItem(`${ARTEFFECT_KEY}.${alias}`, older.key);
+      } catch {}
+    close();
+  };
   box.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && !busy) close();
+    if (e.key === 'Escape' && !busy) no.click();
+    // Return is Update, unless a control of its own has focus (Details, the boxes, a button).
+    else if (e.key === 'Enter' && !(e.target as Element).closest('button, summary, input') && !go.disabled && go.isConnected) go.click();
   });
   document.body.append(box);
-  no.focus();
+  // The box takes focus, not a button: no focus ring on open, and Return still updates.
+  const panel = box.querySelector<HTMLDivElement>('.box')!;
+  panel.tabIndex = -1;
+  panel.focus();
   type NodeRow = { node: string; version: string; npm: string | null; prefix: string | null; reasons: string[]; problem: string | null; command: string; arteffect: { bin: string; build: { version: string; commit?: string | null } } | null };
   type Plan = {
     local: { version: string; commit?: string | null; checkout: boolean; root: string; npm?: { note: string; same: boolean; latest?: string | null } | null } | null;
@@ -1934,6 +1966,11 @@ function askArteffect(alias: string, mode: 'install' | 'update') {
     .then((plan) => {
       if (!box.isConnected) return;
       const l = plan.local;
+      if (!m && l && plan.viewer?.build) {
+        const v = box.querySelector<HTMLDivElement>('.vs')!;
+        v.innerHTML = vs(short(plan.viewer.build), short(l));
+        v.hidden = false;
+      }
       const build = l ? `${l.version}${l.commit ? ` (${l.commit.slice(0, 7)}${l.checkout ? ', a source build' : ''})` : ''}` : 'unknown';
       const now = plan.viewer ? `${plan.viewer.bin}${plan.viewer.build ? ` (${plan.viewer.build.version}${plan.viewer.build.commit ? ` ${plan.viewer.build.commit.slice(0, 7)}` : ''})` : ''}` : 'none found';
       const nodes = plan.nodes
@@ -1947,11 +1984,13 @@ function askArteffect(alias: string, mode: 'install' | 'update') {
         `<dl>${row('Package', `${plan.packed.name} (${mb(plan.packed.size)})`)}${row('SHA-256', plan.packed.sha256)}${row('This app\'s arteffect', build)}${row('From', plan.packed.file)}${row('Copies to', plan.copyTo)}${row(`Runs now on ${alias}`, now)}</dl>` +
         (l?.npm ? `<p>${esc(l.npm.note)}</p>` : '') +
         (plan.scratch ? `<p><b>Scratch home ${esc(plan.scratch)}:</b> installs go into its .npm-global, not a real Node.</p>` : '') +
-        `<p><b>With this Node and npm on ${esc(alias)}</b> (the one your agents there run under is picked first):</p>` +
-        (plan.nodes.length ? `<div class="nodes">${nodes}</div>` : `<p class="err">No Node installs found on ${esc(alias)}. arteffect needs Node 22 or newer with npm: install one there (e.g. nvm install 22), then try again.</p>`) +
-        `<p>Runs there:</p><pre class="cmd"></pre>` +
-        `<p>npm fetches arteffect's dependencies from the npm registry there (esbuild comes prebuilt for Linux and macOS on x64 and arm64; nothing is compiled).</p>` +
-        `<label class="setup"><input type="checkbox" name="setup"><span>Also run <code>arteffect setup --yes</code> on ${esc(alias)}: connects the agents there to arteffect (writes their MCP server and hook configs in your home there).</span></label>`;
+        (plan.nodes.length ? `<h3>Node and npm on ${esc(alias)}</h3><div class="nodes">${nodes}</div>` : '') +
+        `<h3>Runs there</h3><pre class="cmd"></pre>` +
+        `<p>npm fetches arteffect's dependencies from the npm registry there; nothing is compiled. Connecting the agents runs <code>arteffect setup --yes</code> there, which writes their MCP server and hook configs in your home.</p>`;
+      if (!plan.nodes.length) {
+        fail(`${alias} has no Node with npm. arteffect needs Node 22 or newer: install one there (e.g. nvm install 22), then try again.`);
+        return;
+      }
       const cmd = body.querySelector<HTMLPreElement>('.cmd')!;
       const chosen = () => {
         const r = body.querySelector<HTMLInputElement>('input[name=node]:checked');
@@ -1961,6 +2000,8 @@ function askArteffect(alias: string, mode: 'install' | 'update') {
         const n = chosen();
         cmd.textContent = n ? n.command : '(pick a Node)';
         go.disabled = !n;
+        status.hidden = !!n;
+        status.textContent = n ? '' : 'Pick a Node under Details.';
       };
       body.querySelectorAll<HTMLInputElement>('input[name=node]').forEach((r) => (r.onchange = show));
       show();
@@ -1969,18 +2010,20 @@ function askArteffect(alias: string, mode: 'install' | 'update') {
         if (!n) return;
         busy = true;
         go.disabled = no.disabled = true;
+        (setup.querySelector('input') as HTMLInputElement).disabled = true;
         go.textContent = `${verb === 'Update' ? 'Updating' : 'Installing'}…`;
         err.hidden = true;
-        prog.hidden = false;
-        prog.textContent = 'Starting…';
+        status.hidden = false;
+        status.textContent = 'Starting…';
         arteffectProgress = () => {
           const p = hosts.find((h) => h.alias === alias)?.installing;
           if (!p) return;
-          prog.textContent = p.phase === 'uploading' ? `Copying to ${alias}: ${mb(p.done)} of ${mb(p.total)}` : p.phase === 'installing' ? `npm: ${p.line}` : 'Packing…';
+          status.textContent = p.phase === 'uploading' ? `Copying to ${alias}: ${mb(p.done)} of ${mb(p.total)}` : p.phase === 'installing' ? `Installing with npm…` : 'Packing…';
         };
         try {
-          const done = await invoke<{ bin: string; version: string; setup?: string | null }>('term_arteffect_install', { alias, node: n.node, setup: !!body.querySelector<HTMLInputElement>('input[name=setup]')?.checked });
-          prog.textContent = `Installed arteffect ${done.version} at ${done.bin}${done.setup ? ` (${done.setup})` : ''}. Starting its viewer…`;
+          await invoke<{ bin: string; version: string; setup?: string | null }>('term_arteffect_install', { alias, node: n.node, setup: !!setup.querySelector<HTMLInputElement>('input')?.checked });
+          arteffectProgress = null;
+          status.textContent = `Done. ${alias} is on this app's arteffect now.`;
           try {
             localStorage.removeItem(`${ARTEFFECT_KEY}.${alias}`);
           } catch {}
@@ -1993,7 +2036,8 @@ function askArteffect(alias: string, mode: 'install' | 'update') {
         } catch (e) {
           go.textContent = verb;
           go.disabled = false;
-          fail(`The ${verb.toLowerCase()} failed: ${String(e)}`);
+          (setup.querySelector('input') as HTMLInputElement).disabled = false;
+          fail(`The ${verb.toLowerCase()} didn't finish: ${String(e)}`);
         }
       };
     })
@@ -2002,40 +2046,11 @@ function askArteffect(alias: string, mode: 'install' | 'update') {
 
 /** The host's arteffect runs but is older than this app's (D85): offered, never automatic, like a
  * server update (D69). "Not now" is remembered per host and this app's build. */
-function offerArteffectUpdate(alias: string, older: NonNullable<NonNullable<HostState['viewer']>['older']>) {
-  const key = `${ARTEFFECT_KEY}.${alias}`;
+function offerArteffectUpdate(alias: string, older: Older) {
   try {
-    if (localStorage.getItem(key) === older.key) return;
+    if (localStorage.getItem(`${ARTEFFECT_KEY}.${alias}`) === older.key) return;
   } catch {}
-  if (document.querySelector('.consent')) return;
-  const esc = escapeHtml;
-  const box = document.createElement('div');
-  box.className = 'consent';
-  box.setAttribute('role', 'dialog');
-  box.setAttribute('aria-modal', 'true');
-  box.innerHTML =
-    `<div class="box"><h2>Update arteffect on ${esc(alias)}?</h2>` +
-    `<p>${esc(alias)} runs an older arteffect than this app (${esc(older.why)}). Its exhibits still show; updating brings it to this app's build. It keeps the one it has until you update it.</p>` +
-    `<div class="row"><button type="button" class="no">Not now</button><button type="button" class="go">Update…</button></div></div>`;
-  const close = () => {
-    box.remove();
-    (L.active ?? termNow())?.focus();
-  };
-  box.querySelector<HTMLButtonElement>('.no')!.onclick = () => {
-    try {
-      localStorage.setItem(key, older.key);
-    } catch {}
-    close();
-  };
-  box.querySelector<HTMLButtonElement>('.go')!.onclick = () => {
-    close();
-    askArteffect(alias, 'update');
-  };
-  box.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') box.querySelector<HTMLButtonElement>('.no')!.click();
-  });
-  document.body.append(box);
-  box.querySelector<HTMLButtonElement>('.no')!.focus();
+  askArteffect(alias, 'update', older);
 }
 
 async function main() {

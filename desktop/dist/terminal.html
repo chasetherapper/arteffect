@@ -130,29 +130,73 @@
   .notice[hidden] { display: none; }
   /* Install consent for a remote host (D59), and the host-key and update dialogs: over the
      sidebar or bar frame even while it is lifted over the window (barpop, z-index 90; D95). */
-  .consent { position: fixed; inset: 0; z-index: 95; display: flex; align-items: center; justify-content: center; background: rgb(0 0 0 / .35); font: 13px ui-sans-serif, system-ui, sans-serif; color: var(--fg); }
-  .consent .box { width: min(560px, calc(100vw - 32px)); padding: 18px 20px; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 8px 30px rgb(0 0 0 / .3); }
-  .consent h2 { margin: 0 0 8px; font-size: 15px; }
-  .consent p { margin: 0 0 10px; color: var(--muted); }
-  .consent dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin: 0 0 14px; }
-  .consent dt { color: var(--muted); }
-  .consent dd { margin: 0; font: 12px ui-monospace, monospace; overflow-wrap: anywhere; }
-  .consent .row { display: flex; justify-content: flex-end; gap: 8px; }
-  .consent button { padding: 5px 14px; border: 1px solid var(--line); border-radius: 6px; background: var(--bar); color: var(--fg); font: inherit; cursor: pointer; }
-  .consent button.go { background: var(--accent); border-color: var(--accent); color: #fff; }
-  .consent ul.ending { margin: 0 0 12px; padding-left: 20px; font: 12px ui-monospace, monospace; max-height: 30vh; overflow: auto; }
-  .consent .err { color: #d0584f; }
-  .consent button:disabled { opacity: .6; cursor: default; }
-  /* arteffect itself on a host (D84): pick a Node, see the command. */
-  .consent.arteffect .box { width: min(680px, calc(100vw - 32px)); max-height: calc(100vh - 40px); overflow: auto; }
-  .consent .nodes { display: grid; gap: 6px; margin: 0 0 10px; }
-  .consent label.node { display: flex; gap: 8px; align-items: flex-start; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }
-  .consent label.node.off { opacity: .55; cursor: default; }
+  .consent { --c-panel: #ffffff; --c-ink: #1f1f1e; --c-on-ink: #ffffff; --c-soft: #56606b; --c-tint: #f3f5f8; --c-sel: #dfe4eb; --c-hair: rgb(0 0 0 / 8%); --c-err: #a40e26;
+    --c-pop: 0 0 0 0.5px rgb(0 0 0 / 8%), 0 1px 2px rgb(0 0 0 / 4%), 0 16px 48px -8px rgb(0 0 0 / 22%);
+    position: fixed; inset: 0; z-index: 95; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgb(0 0 0 / 22%); font: 13px/1.5 ui-sans-serif, system-ui, -apple-system, sans-serif; color: var(--fg); -webkit-font-smoothing: antialiased; animation: consent-bg 160ms cubic-bezier(.2, 0, 0, 1); }
+  :root[data-theme=dark] .consent { --c-panel: #1a1d23; --c-ink: #ececea; --c-on-ink: #141413; --c-soft: #aeb5c1; --c-tint: #22252c; --c-sel: #2a2e36; --c-hair: rgb(255 255 255 / 7%); --c-err: #ff8a8a;
+    --c-pop: 0 0 0 0.5px rgb(255 255 255 / 10%), 0 16px 48px -8px rgb(0 0 0 / 70%); background: rgb(0 0 0 / 40%); color-scheme: dark; }
+  .consent .box:focus { outline: none; }
+  .consent .box { width: min(520px, 100%); padding: 22px 22px 18px; background: var(--c-panel); border-radius: 14px; box-shadow: var(--c-pop); animation: consent-in 180ms cubic-bezier(.2, 0, 0, 1); }
+  @keyframes consent-bg { from { opacity: 0; } }
+  @keyframes consent-in { from { opacity: 0; transform: translateY(4px) scale(.985); } }
+  .consent h2 { margin: 0 0 6px; font-size: 15px; font-weight: 600; letter-spacing: -0.01em; line-height: 1.35; }
+  .consent p { margin: 0 0 12px; color: var(--c-soft); }
+  .consent p b { color: var(--fg); font-weight: 600; }
+  .consent dl { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; margin: 4px 0 16px; padding: 12px 14px; background: var(--c-tint); border-radius: 10px; box-shadow: inset 0 0 0 0.5px var(--c-hair); }
+  .consent dt { color: var(--muted); white-space: nowrap; }
+  .consent dd { margin: 0; font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; overflow-wrap: anywhere; }
+  .consent .row { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; }
+  .consent button { display: inline-flex; align-items: center; height: 32px; padding: 0 14px; border: 0; border-radius: 8px; background: var(--c-tint); box-shadow: inset 0 0 0 0.5px var(--c-hair); color: var(--fg); font: inherit; font-weight: 500; white-space: nowrap; cursor: default; transition: background-color 120ms, opacity 120ms, transform 90ms; }
+  .consent button:hover { background: var(--c-sel); }
+  .consent button:active { transform: scale(.97); }
+  .consent button.go { background: var(--c-ink); color: var(--c-on-ink); box-shadow: none; }
+  .consent button.go:hover { background: var(--c-ink); opacity: .88; }
+  .consent button:focus { outline: none; }
+  .consent button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .consent button:disabled { opacity: .45; transform: none; }
+  .consent ul.ending { margin: 0 0 12px; padding: 10px 14px 10px 30px; background: var(--c-tint); border-radius: 10px; font: 12px/1.6 ui-monospace, SFMono-Regular, Menlo, monospace; max-height: 30vh; overflow: auto; }
+  .consent .err { color: var(--c-err); }
+  /* The head: a round mark beside the title and the line under it. */
+  .consent .hd { display: flex; gap: 14px; align-items: flex-start; }
+  .consent .hd .mk { flex: none; display: flex; align-items: center; justify-content: center; width: 36px; height: 36px; border-radius: 50%; background: color-mix(in srgb, var(--accent) 13%, transparent); color: var(--accent); }
+  .consent .hd > div { min-width: 0; padding-top: 1px; }
+  .consent .hd p { margin: 0; }
+  /* Builds side by side: the host's, then this app's. */
+  .consent .vs[hidden] { display: none; }
+  .consent .vs { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 12px; margin: 18px 0 0; padding: 11px 16px; background: var(--c-tint); border-radius: 10px; box-shadow: inset 0 0 0 0.5px var(--c-hair); }
+  .consent .vs small { display: block; color: var(--muted); font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .consent .vs code { display: block; font-size: 13px; color: var(--fg); }
+  .consent .vs .new { text-align: right; }
+  .consent .vs .new code { color: var(--accent); }
+  .consent .vs .to { color: var(--muted); }
+  /* arteffect itself on a host (D84): one short confirm; the Node, the command and what goes
+     where wait under Details. */
+  .consent.arteffect .box { width: min(540px, 100%); max-height: calc(100vh - 40px); overflow: auto; }
+  .consent label.setup { display: flex; gap: 10px; align-items: center; margin: 16px 0 0; color: var(--fg); }
+  .consent label.setup input { margin: 0; }
+  .consent .status { margin: 12px 0 0; font-size: 12.5px; color: var(--muted); }
+  .consent .status[hidden] { display: none; }
+  .consent > .box > .err { margin: 12px 0 0; }
+  .consent .row details.more { margin-right: auto; align-self: center; }
+  .consent .row summary { list-style: none; display: inline-flex; align-items: center; gap: 5px; padding: 4px 2px; border-radius: 6px; color: var(--muted); font-size: 12.5px; cursor: default; user-select: none; -webkit-user-select: none; }
+  .consent .row summary::-webkit-details-marker { display: none; }
+  .consent .row summary::after { content: ""; width: 6px; height: 6px; margin-top: -3px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); transition: transform 160ms; }
+  .consent .row details[open] summary::after { margin-top: 3px; transform: rotate(-135deg); }
+  .consent .row summary:hover { color: var(--fg); }
+  .consent .row summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .consent .more-body { margin-top: 16px; padding-top: 16px; border-top: 0.5px solid var(--c-hair); font-size: 12.5px; }
+  .consent .more-body[hidden] { display: none; }
+  .consent .more-body h3 { margin: 14px 0 8px; font-size: 12px; font-weight: 600; color: var(--muted); }
+  .consent .more-body dl { margin-top: 0; }
+  .consent .nodes { display: grid; gap: 6px; margin: 0 0 12px; }
+  .consent label.node { display: flex; gap: 10px; align-items: flex-start; padding: 9px 12px; border-radius: 10px; background: var(--c-tint); box-shadow: inset 0 0 0 0.5px var(--c-hair); }
+  .consent label.node:has(input:checked) { box-shadow: inset 0 0 0 1.5px var(--accent); }
+  .consent label.node.off { opacity: .55; }
   .consent label.node small { color: var(--muted); }
-  .consent code, .consent pre { font: 12px ui-monospace, monospace; overflow-wrap: anywhere; }
-  .consent pre.cmd { margin: 0 0 10px; padding: 6px 8px; white-space: pre-wrap; background: var(--bar); border-radius: 6px; }
-  .consent label.setup { display: flex; gap: 8px; align-items: flex-start; margin: 0 0 14px; }
-  .consent .prog { font: 12px ui-monospace, monospace; overflow-wrap: anywhere; }
+  .consent input[type=radio], .consent input[type=checkbox] { margin: 3px 0 0; accent-color: var(--accent); }
+  .consent code, .consent pre { font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; overflow-wrap: anywhere; }
+  .consent pre.cmd { margin: 0 0 12px; padding: 10px 12px; white-space: pre-wrap; background: var(--c-tint); border-radius: 8px; box-shadow: inset 0 0 0 0.5px var(--c-hair); }
+  .consent .prog { font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--c-soft); overflow-wrap: anywhere; }
   /* A finished command's mark, in the gutter by its prompt (shell integration): faint when
      it worked, red when it failed. */
   .xterm-screen .xterm-decoration-container .xterm-decoration.cmd-mark { left: -5px !important; width: 3px !important; border-radius: 2px; background: var(--muted); opacity: .45; }
