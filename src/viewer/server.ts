@@ -68,7 +68,7 @@ import { paneOf, publicPanes, readPanes, remoteReportFile, savePanes, type Workb
 import { paneTouches } from '../pane-env.js';
 import { readRemoteRefs, RemoteViewers, splitPanes } from '../remote-viewer.js';
 import { Thumbs } from '../thumbs.js';
-import { act as githubAct, addDashboard, branchAndCommit, localState, suggestText, writerAvailable, createIssue, createPr, newPrState, dashboardFor, dashboardId, dashboardSummary, GhError, githubRepoOf, isDashboardId, listItems, readAction, readDashboards, removeDashboard, viewItem } from '../github.js';
+import { act as githubAct, ghPath, addDashboard, branchAndCommit, localState, suggestText, writerAvailable, createIssue, createPr, newPrState, dashboardFor, dashboardId, dashboardSummary, GhError, githubRepoOf, isDashboardId, listItems, readAction, readDashboards, removeDashboard, viewItem } from '../github.js';
 
 const INSPECT_VERSION = createHash('sha256').update(INSPECT_JS).digest('hex').slice(0, 12);
 const INSPECT_TAG = `<script src="/__arteffect/inspect.js?v=${INSPECT_VERSION}"></script>`;
@@ -1610,8 +1610,10 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
         if (access.remote) return json(res, 403, { error: 'The GitHub Dashboard opens only on the computer running arteffect' });
         try {
           if (p === '/api/github/status') {
+            // Without a repo, only whether gh is installed (Settings > GitHub), looked up afresh.
             const repo = url.searchParams.get('repo');
-            return json(res, 200, isLibraryRepo(repo) ? await dashboardFor(repo) : { available: false, slug: null, id: null });
+            const installed = !!ghPath(!repo);
+            return json(res, 200, { installed, ...(isLibraryRepo(repo) ? await dashboardFor(repo) : { available: false, slug: null, id: null }) });
           }
           const { slug, repo } = await dashboardRepo(url.searchParams.get('id'));
           const kind = url.searchParams.get('kind') === 'issue' ? 'issue' : 'pr';

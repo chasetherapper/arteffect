@@ -1087,7 +1087,7 @@ export const APP_HTML = /* html */ `<!doctype html>
   a.ghost .rpin, a.ghost .cx, a.ghost .num { display: none; }
   a.ghost.out { opacity: .7; }
   /* The workbench sidebar's top, as tty7 draws it: a row with the window's buttons (macOS) and
-     + and hide on the right, the project button, then a filter box. Its empty space drags the window. */
+     + and the switch to tabs on top on the right, the project button, then a filter box. Its empty space drags the window. */
   .sact.sterm, .wtop, .sfind { display: none; }
   body.sidelist .brand, body.sidelist .sact[data-find] { display: none; }
   body.sidelist .wtop { flex: none; display: flex; align-items: center; justify-content: flex-end; gap: 2px; height: 44px; margin: 0 -4px 0 0; }
@@ -1115,8 +1115,9 @@ export const APP_HTML = /* html */ `<!doctype html>
   #wbar { display: none; }
   body.tbar, html:has(body.tbar) { background: transparent; }
   body.tbar #side { display: none; }
-  body.tbar #wbar { position: fixed; left: 0; right: 0; top: 0; display: flex; align-items: center; height: 44px; padding: 0 8px 0 14px; background: var(--bar); box-shadow: 0 0.5px 0 var(--hair); user-select: none; -webkit-user-select: none; cursor: default; }
-  body.tbar.wmac #wbar { padding-left: 84px; }
+  body.tbar #wbar { position: fixed; left: 0; right: 0; top: 0; display: flex; align-items: center; height: 44px; padding: 0 8px; background: var(--bar); box-shadow: 0 0.5px 0 var(--hair); user-select: none; -webkit-user-select: none; cursor: default; }
+  body.tbar.wmac #wbar { padding-left: 88px; }
+  body.tbar #wbSide { flex: none; margin-right: 4px; color: var(--muted); }
   body.tbar .toast { left: 50%; bottom: auto; top: 8px; transform: translateX(-50%); }
   /* A sidebar dialog over the window (sidePop): the list keeps its width, the rest shows the
      panes through the dialog's scrim, and the dialog centres over the panes. */
@@ -1201,7 +1202,9 @@ export const APP_HTML = /* html */ `<!doctype html>
   .pmenu button .pi { flex: 0 0 20px !important; }
   .pmenu button .pi .av { flex: 0 0 20px; width: 20px !important; height: 20px; padding: 0; }
   .pmenu button .k { margin-left: auto; color: var(--muted); font-size: 12px; }
-  .pmenu .mhead { padding: 8px 10px 4px; }
+  .pmenu .mhead { padding: 8px 10px 4px; display: flex; align-items: baseline; gap: 10px; }
+  .pmenu .mhead .k { margin-left: auto; font-size: 12px; }
+  .pmenu button .pi svg { width: 16px; height: 16px; }
   .pmenu .sepl { height: 1px; margin: 5px 8px; background: var(--sep); }
   .pmenu .anote { padding: 4px 10px 8px; color: var(--muted); font-size: 12.5px; white-space: normal; }
   /* The project switcher (?embed=switcher): projects on the left, the picked one's items on the right. */
@@ -1602,10 +1605,10 @@ ${GH_CSS}
   <button class="ib" data-find aria-label="Search exhibits" data-tip="Search"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></svg></button>
   <button class="ib tip-end" data-settings aria-label="Settings" data-tip="Settings"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg></button>
 </header>
-<div id="wbar" role="toolbar" aria-label="Shells and exhibits"><button class="wb-proj" id="wbProj" aria-haspopup="dialog"><span class="wpi" id="wbProjIcon"></span><span class="wn" id="wbProjName"></span><span class="pd" id="wbProjDot" hidden></span><span class="ud"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 9l4-4 4 4M8 15l4 4 4-4"/></svg></span></button><span class="wb-sep" aria-hidden="true"></span><div class="wb-tabs" id="wbTabs" role="tablist"></div><button class="wb-more" id="wbMore" aria-haspopup="menu" aria-expanded="false" hidden></button><button class="ib wb-plus" id="wbPlus" aria-label="New" aria-haspopup="menu" aria-expanded="false" title="New terminal, exhibit or agent"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button><span class="grow"></span><button class="ib" data-settings aria-label="Settings" title="Settings"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg></button><button class="ib" id="wbSide" aria-label="Show exhibits in a sidebar" title="Exhibit list: Sidebar"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4.5" width="18" height="15" rx="3"/><path d="M9.5 4.5v15"/></svg></button></div>
+<div id="wbar" role="toolbar" aria-label="Shells and exhibits"><button class="ib" id="wbSide" aria-label="Switch to the sidebar" title="Switch to the sidebar"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4.5" width="18" height="15" rx="3"/><path d="M9.5 4.5v15"/></svg></button><button class="wb-proj" id="wbProj" aria-haspopup="dialog"><span class="wpi" id="wbProjIcon"></span><span class="wn" id="wbProjName"></span><span class="pd" id="wbProjDot" hidden></span><span class="ud"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 9l4-4 4 4M8 15l4 4 4-4"/></svg></span></button><span class="wb-sep" aria-hidden="true"></span><div class="wb-tabs" id="wbTabs" role="tablist"></div><button class="wb-more" id="wbMore" aria-haspopup="menu" aria-expanded="false" hidden></button><button class="ib wb-plus" id="wbPlus" aria-label="New" aria-haspopup="menu" aria-expanded="false" title="New terminal, exhibit or agent"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button><span class="grow"></span><button class="ib" data-settings aria-label="Settings" title="Settings"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg></button></div>
 <nav id="side" aria-label="Exhibits">
   <div class="brand" data-tauri-drag-region><span class="conn" id="conn" hidden></span></div>
-  <div class="wtop"><button class="ib" data-wnew aria-label="New" aria-haspopup="menu" aria-expanded="false" data-tip="New"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button><button class="ib tip-end" data-wside aria-label="Hide the sidebar" data-tip="Hide sidebar"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4.5" width="18" height="15" rx="3"/><path d="M9.5 4.5v15"/></svg></button></div>
+  <div class="wtop"><button class="ib" data-wnew aria-label="New" aria-haspopup="menu" aria-expanded="false" data-tip="New"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button><button class="ib tip-end" data-wside aria-label="Switch to tabs on top" data-tip="Tabs on top"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4.5" width="18" height="15" rx="3"/><path d="M3 10h18"/></svg></button></div>
   <div class="sscope" id="sscope" hidden>
     <button class="scope" id="scopeBtn" aria-haspopup="menu" aria-expanded="false"><span class="rp" id="scopeIcon"></span><span class="st"><span class="t" id="scopeName">All exhibits</span><span class="s" id="scopeSub" hidden></span></span><span class="ud"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 9l4-4 4 4M8 15l4 4 4-4"/></svg></span></button>
   </div>
@@ -2742,7 +2745,8 @@ if (SETTINGS) {
 }
 if (LIST) {
   $('[data-wnew]').onclick = () => (plusMenu ? closePlus() : openPlus());
-  $('[data-wside]').onclick = () => toHost({ type: 'togglesidebar' });
+  // The sidebar's layout button and the top bar's (#wbSide) switch between the two layouts.
+  $('[data-wside]').onclick = () => { prefs.tabs = 'horizontal'; savePrefs(); applyBar(); renderList(); };
   // The filter box narrows the shells and exhibits shown as you type; Esc clears it.
   const sq = $('#sideq');
   sq.oninput = () => { state.q = sq.value.trim(); renderList(); };
@@ -3933,7 +3937,17 @@ function setPageNotify() {
 /** The GitHub Dashboard's ❇️ prompts (settings.json github). Empty or Default goes back to the built-in one. */
 function setPageGithub() {
   const g = appSettings && appSettings.github;
-  if (!g) return setGroup('', setRow('Loading…', ''));
+  // Without the GitHub CLI none of it shows (the + menu has no GitHub Dashboard): say how to get it.
+  const gh = set.gh;
+  const need = gh && gh.installed === false
+    ? setGroup('', setRow('<span class="set-ic set-bad">' + SET_ICON.warn + '</span>Install the GitHub CLI (gh)',
+        'With gh installed and signed in (gh auth login), each project on GitHub gets a GitHub Dashboard in the + menu: its pull requests and issues, and new pull requests written with an agent.' + (/Mac/.test(navigator.platform) ? ' With Homebrew: brew install gh' : ''),
+        '<span class="set-ts-btns"><a class="set-btn pri" href="https://cli.github.com" target="_blank" rel="noopener">Get gh</a>' + setBtn('data-setghretry', 'Check again') + '</span>'))
+    : '';
+  if (!g) return need + setGroup('', setRow('Loading…', ''));
+  return need + setPageGithubPrompts(g);
+}
+function setPageGithubPrompts(g) {
   const box = (key, title, meta) => setRow(title, meta, '', ' style="flex-wrap:wrap"') +
     '<div class="set-row" style="display:block"><textarea class="set-pinp" data-ghprompt="' + key + '" aria-label="' + esc(title) + '" spellcheck="true" style="width:100%;box-sizing:border-box;min-height:96px;height:auto;padding:8px 10px;line-height:1.45;resize:vertical;font:inherit">' + esc(g[key]) + '</textarea>' +
     '<div style="display:flex;justify-content:flex-end;margin-top:6px">' + setBtn('data-ghpromptreset="' + key + '"', 'Default') + '</div></div>';
@@ -4062,11 +4076,12 @@ async function openSettings(page) {
   // In the workbench, Settings opens over the whole window (the host makes a SETTINGS frame).
   if ((EMBED || LIST) && window.parent !== window) return toHost({ type: 'settings', page: page || null });
   if (page) set.page = page;
-  const [as, ag, cfg, setup, ts, pf, pj] = await Promise.all([
+  const [as, ag, cfg, setup, ts, pf, pj, gh] = await Promise.all([
     APP && !appSettings ? api('/api/settings').catch(() => null) : Promise.resolve(appSettings),
     api('/api/agent-settings').catch(() => null), api('/api/app-config').catch(() => null), api('/api/setup').catch(() => null), api('/api/tailscale').catch(() => null),
-    api('/api/profiles').catch(() => null), api('/api/projects').catch(() => null),
+    api('/api/profiles').catch(() => null), api('/api/projects').catch(() => null), api('/api/github/status').catch(() => null),
   ]);
+  set.gh = gh;
   appSettings = as; set.ag = ag; set.cfg = cfg; set.setup = setup; set.ts = ts; set.pf = pf; set.pj = pj; set.proj = null; set.pjAdd = null; set.pjRemove = null; set.pjDev = null; set.pfAdd = false; set.q = ''; set.edit = null;
   $('#modal').innerHTML = '<div class="modal-bg" id="modalbg"><div class="set-dlg" role="dialog" aria-modal="true" aria-labelledby="set-h">' +
     '<nav class="set-nav"><h2 id="set-h">Settings</h2><label class="set-find">' + SET_ICON.search + '<input type="search" data-setq placeholder="Search settings" aria-label="Search settings" autocomplete="off" spellcheck="false"></label>' +
@@ -4318,6 +4333,10 @@ async function setClick(e) {
     set.busy = null; paintHealth(); setPaint('health'); setPaint('agents'); setNav();
   } else if ('setrecheck' in d) {
     await checkHealth();
+  } else if ('setghretry' in d) {
+    set.gh = await api('/api/github/status').catch(() => set.gh);
+    if (set.gh && set.gh.installed) toast('Found gh. Sign in with gh auth login if you haven’t');
+    setPaint('github');
   } else if ('settsretry' in d) {
     await setShare(true);
   } else if ('setexpoff' in d) {
@@ -4588,9 +4607,10 @@ async function openSetup(page) {
 function renderEmpty() {
   paintTabs();
   writeHash();
+  // A workbench pane with nothing in it: the New tab page, not a "Choose an exhibit" tab, even
+  // before there are any exhibits (the page has its own composer).
+  if (EMBED) { $('#main').innerHTML = ''; return ntpPane(); }
   if (nxEmpty()) return;
-  // A workbench pane with nothing in it: the New tab page, not a "Choose an exhibit" tab.
-  if (EMBED && state.exhibits.length) { $('#main').innerHTML = ''; return ntpPane(); }
   $('#main').innerHTML = '<div class="card">' + (state.exhibits.length
     ? (EMBED ? '<div class="empty"><h2>Pick an exhibit</h2><p>Choose what this pane shows.</p><button class="ob-btn2" type="button" data-emptypick>Choose an exhibit</button></div>' : '<div class="empty"><h2>Pick an exhibit</h2><p>Choose one from the list to see it, its history and its comments.</p></div>')
     : '<div class="empty"><h2>No exhibits yet</h2><p>Ask a connected agent to make something, like "make an exhibit that explains this repo". It shows up here as soon as it exists.</p><button class="ob-btn2" type="button" data-emptysetup>Connect agents</button></div>') + '</div>';
@@ -8772,6 +8792,9 @@ function remoteNewExhibit(host, mk) {
   const fix = v && v.state === 'failed' && (v.fix === 'install' || v.fix === 'update') ? '<button role="menuitem" data-pfix="' + v.fix + '"><span class="pi"></span><span>' + (v.fix === 'update' ? 'Update' : 'Install') + ' arteffect on ' + esc(host) + '…</span></button>' : '';
   return off + fix;
 }
+/** The + menu's New … items, where the kind's own name reads oddly after "New". */
+const PLUS_KIND_NAME = { '3d': '3D model' };
+const PLUS_TAB_ICON = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4.5" width="18" height="15" rx="3"/><path d="M12 9v6M9 12h6"/></svg>';
 const PLUS_REMOVE_ICON = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17"/></svg>';
 /** The + menu, from the top + (where: the project in view) or a project's + (where: that project). */
 async function openPlus(anchor = $('[data-wnew]'), at = null) {
@@ -8801,12 +8824,19 @@ async function openPlus(anchor = $('[data-wnew]'), at = null) {
       m.innerHTML = (mk.repo ? remoteNewExhibit(host, mk) : '') + '<button role="menuitem" data-pnew="term" title="' + (mk.repo ? 'New terminal in ' + esc(machineLabel(mk)) : 'New terminal on ' + esc(host)) + '">' + TERM_ICON + '<span>New terminal</span></button>' + remote();
       return;
     }
+    // Three sections: an exhibit of each kind (the dialog opens with it picked; the New exhibit
+    // key, shown on the heading, opens it with none), the agents, then shells and the dashboard.
+    // The New tab page comes first; with tabs on top the key is its (it opens that page there).
     m.innerHTML =
-      '<button role="menuitem" data-pnew="exhibit"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h8"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg><span>New exhibit</span>' + plusKey('newExhibit') + '</button>' +
+      '<button role="menuitem" data-pnew="ntp">' + PLUS_TAB_ICON + '<span>New tab</span>' + (BAR() ? plusKey('newExhibit') : '') + '</button><div class="sepl" role="separator"></div>' +
+      '<div class="mhead">Exhibits' + (BAR() ? '' : plusKey('newExhibit')) + '</div>' +
+      nxKinds().filter((k) => k !== 'live').map((k) => '<button role="menuitem" data-pnew="exhibit" data-pkind="' + k + '"><span class="pi">' + nxKindIcon(k) + '</span><span>New ' + esc(PLUS_KIND_NAME[k] || NX_KINDS[k].name.toLowerCase()) + '</span></button>').join('') +
+      '<div class="sepl" role="separator"></div><div class="mhead">Agents' + (where ? ' in ' + esc(where.name) : '') + '</div>' +
+      (plusAgents === null ? '<div class="anote">Looking…</div>' : ags.length ? ags.map((a, i) => '<button role="menuitem" data-pagent="' + esc(a.agent) + '"><span class="pi"><span class="av av-agent av-sm">' + agentMark(a.agent) + '</span></span><span>' + esc(a.name) + '</span>' + (i < 9 ? plusKey('agent' + (i + 1)) : '') + '</button>').join('') : '<div class="anote">No agent is installed that can be started here.</div>') +
+      '<div class="sepl" role="separator"></div><div class="mhead">Workflow</div>' +
       '<button role="menuitem" data-pnew="term">' + TERM_ICON + '<span>New terminal</span>' + plusKey('newTab') + '</button>' +
       (gh && gh.available ? '<button role="menuitem" data-pnew="github" title="' + esc(gh.slug) + '’s pull requests and issues">' + GH_I.mark.replace('width="16" height="16"', 'width="15" height="15"') + '<span>GitHub Dashboard</span>' + plusKey('githubDashboard') + '</button>' : '') +
-      '<div class="sepl" role="separator"></div><div class="mhead">Agents' + (where ? ' in ' + esc(where.name) : '') + '</div>' +
-      (plusAgents === null ? '<div class="anote">Looking…</div>' : ags.length ? ags.map((a, i) => '<button role="menuitem" data-pagent="' + esc(a.agent) + '"><span class="pi"><span class="av av-agent av-sm">' + agentMark(a.agent) + '</span></span><span>' + esc(a.name) + '</span>' + (i < 9 ? plusKey('agent' + (i + 1)) : '') + '</button>').join('') : '<div class="anote">No agent is installed that can be started here.</div>') + remote();
+      remote();
   };
   paint();
   if (at || (BAR() && anchor === $('#wbPlus'))) {
@@ -8829,6 +8859,8 @@ async function openPlus(anchor = $('[data-wnew]'), at = null) {
   m.onclick = async (ev) => {
     const b = ev.target.closest('button');
     if (!b) return;
+    // With the sidebar the New tab page is an empty exhibit pane, which the app opens.
+    if (b.dataset.pnew === 'ntp') { closePlus(); if (BAR()) ntpShow(); else toHost({ type: 'newtab', at: at ? at.path : null }); return; }
     if (b.dataset.pnew === 'github') { closePlus(); ghOpenFor(ghRepo); return; }
     if (b.dataset.pnew === 'term') { closePlus(); toHost(host ? { type: 'newterm', cwd: mk.repo, host } : { type: 'newterm', cwd: where ? where.path : null }); return; }
     if (b.dataset.phost) { closePlus(); toHost({ type: 'hostconnect', alias: b.dataset.phost }); toHost({ type: 'newterm', cwd: null, host: b.dataset.phost }); return; }
@@ -8836,7 +8868,7 @@ async function openPlus(anchor = $('[data-wnew]'), at = null) {
     if (b.dataset.phostForget) { closePlus(); toHost({ type: 'hostforget', alias: b.dataset.phostForget }); return; }
     if (b.dataset.pnew === 'exhibit' && host) { closePlus(); nxOpen(undefined, mk.repo, host); return; }
     if (b.dataset.pfix) { closePlus(); toHost({ type: 'hostfix', alias: host, mode: b.dataset.pfix }); return; }
-    if (b.dataset.pnew === 'exhibit') { closePlus(); nxOpen(undefined, at ? at.path : undefined); return; }
+    if (b.dataset.pnew === 'exhibit') { closePlus(); nxOpen(undefined, at ? at.path : undefined, undefined, b.dataset.pkind); return; }
     const key = b.dataset.pagent;
     if (!key) return;
     closePlus();
@@ -9099,10 +9131,9 @@ function barShow(key) {
 if (LIST) {
   $('#wbProj').onclick = () => toHost({ type: 'switcher' });
   $('#wbSide').onclick = () => { prefs.tabs = 'vertical'; savePrefs(); applyBar(); renderList(); };
-  // The + opens the New tab page (src/viewer/newtab.ts), or goes back to the one already open.
-  $('#wbPlus').onclick = () => ntpShow();
-  $('#wbPlus').title = 'New tab';
-  $('#wbPlus').removeAttribute('aria-haspopup');
+  // The + opens the same menu as the sidebar's, with the New tab page (src/viewer/newtab.ts) first.
+  $('#wbPlus').onclick = () => (plusMenu ? closePlus() : openPlus($('#wbPlus')));
+  $('#wbPlus').title = 'New tab, exhibit, agent or terminal';
   $('#wbMore').onclick = () => (bar.more ? closeBarMore() : openBarMore());
   // Settings (another frame of this origin) changes the layout through localStorage.
   window.addEventListener('storage', (e) => {

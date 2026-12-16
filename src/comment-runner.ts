@@ -18,6 +18,7 @@ import {
 } from './comment-agent.js';
 import { commentQueue, type CommentWork } from './comment-queue.js';
 import { listFeedback } from './comments.js';
+import { deliveries, personMessageIds, releaseFeedback } from './delivery.js';
 import { cliCommand, sessionBin, STATUS_SLUG, type HookAgent } from './hooks.js';
 import { detectAgents } from './setup.js';
 import { myPane } from './pane-env.js';
@@ -63,6 +64,15 @@ export function silentSinceStart(st: PaneStatus | undefined, startedAt: number, 
   return !st || (st.since !== undefined && st.since < startedAt - 1000);
 }
 
+/** How long an agent may sit idle after its session began, with the comment unanswered, before it counts as stopped. */
+const STALL_MS = 15_000;
+
+/** The agent reported since it started (its session began) and has been idle or done a while since. */
+export function stalledAfterStart(st: PaneStatus | undefined, startedAt: number, now: number): boolean {
+  if (!st || st.since === undefined || st.since < startedAt - 1000) return false;
+  return (st.state === 'idle' || st.state === 'done') && now - st.since >= STALL_MS;
+}
+
 export async function runCommentAgent(opts: { folder: string }): Promise<void> {
   const home = homeStorePath();
   const folder = opts.folder;
@@ -77,6 +87,9 @@ export async function runCommentAgent(opts: { folder: string }): Promise<void> {
   let startedAt = 0;
   /** Whether this start was already reported as waiting on the person in the terminal. */
   let askedAtStart = false;
+  /** Whether the agent was marked as stopped without answering, since it last worked. */
+  let stalledMarked = false;
+  let stallReadAt = 0;
   /** The started agent's status hooks report to the app's shells (so silence means something). */
   let statusHooksOn = false;
   let hooksReadAt = 0;
@@ -95,14 +108,16 @@ export async function runCommentAgent(opts: { folder: string }): Promise<void> {
   process.on('SIGINT', () => {
     if (!child) process.exit(130);
   });
-  process.on('SIGTERM', () => {
-    child?.kill('SIGTERM');
-    process.exit(143);
-  });
-  process.on('SIGHUP', () => {
-    child?.kill('SIGHUP');
-    process.exit(129);
-  });
+  // Ended with the agent mid-comment: the comment goes back in the queue, not held for 15 min.
+  const endWith = (signal: NodeJS.Signals, code: number) => {
+    const had = !!child;
+    child?.kill(signal);
+    const done = had ? releaseUnfinished() : Promise.resolve();
+    void done.finally(() => process.exit(code));
+    setTimeout(() => process.exit(code), 3000).unref();
+  };
+  process.on('SIGTERM', () => endWith('SIGTERM', 143));
+  process.on('SIGHUP', () => endWith('SIGHUP', 129));
 
   const idleTitle = () => title(`Comments · ${group}`);
   const banner = () => {
@@ -127,10 +142,29 @@ export async function runCommentAgent(opts: { folder: string }): Promise<void> {
     return !threads.some((t) => isFresh(activity[t.id]));
   };
 
+  /**
+   * The comments on the current exhibit that the agent started here took and never finished
+   * (no reply or status change settled them): back to the queue, so the next start takes them.
+   */
+  const releaseUnfinished = async () => {
+    if (!current) return;
+    const agent = commentSettings().agent;
+    const [ledger, threads] = await Promise.all([deliveries(home), listFeedback(ws, { id: current.exhibit, status: 'all' }).catch(() => [])]);
+    const ids = threads
+      .flatMap((t) => personMessageIds(t))
+      .filter((id) => {
+        const r = ledger[id];
+        return !!r?.until && r.to === agent && Date.parse(r.at) >= startedAt - 1000;
+      });
+    if (ids.length) await releaseFeedback(ids).catch(() => undefined);
+  };
+
   /** This shell's status, as the app last reported it. */
   const ownStatus = () => {
     const panes = savedPanes();
-    return ((pane !== undefined ? panes.find((p) => p.pane === pane) : undefined) ?? paneOf(panes, [process.pid]))?.status;
+    // By this process first: on a host the app reaches over SSH, the report names shells by the
+    // app's ids, so this server's pane id there can be another shell's.
+    return (paneOf(panes, [process.pid]) ?? (pane !== undefined ? panes.find((p) => p.pane === pane) : undefined))?.status;
   };
 
   /**
@@ -155,11 +189,43 @@ export async function runCommentAgent(opts: { folder: string }): Promise<void> {
     // on the next tick, so hooks turned on later (setup, doctor's Fix) still get the mark.
     if (!statusHooksOn) return;
     askedAtStart = true;
-    const name = agentDisplayName(agent) || agent;
-    const message = `${name} is asking something in this terminal before it can start`;
+    markNeedsYou(`${agentDisplayName(agent) || agent} needs you in this terminal before it can start (a question, or a sign-in)`);
+  };
+
+  /** Marks this shell "Needs you" through the agent's own status hook, as its hooks would. */
+  const markNeedsYou = (message: string) => {
+    const agent = commentSettings().agent as HookAgent;
+    const bin = sessionBin();
+    const slug = STATUS_SLUG[agent];
+    if (!bin || !slug || !process.env.TTY7_PANE) return;
     spawn(bin, ['hook', slug, 'permission-request'], { stdio: ['pipe', 'ignore', 'ignore'] })
       .on('error', () => undefined)
       .stdin?.end(JSON.stringify({ message }));
+  };
+
+  /**
+   * The agent's session began, but its turn ended without answering the comment it was
+   * started for, and it isn't working on it: it stopped at something in this terminal
+   * ("Login expired · Please run /login", a rate limit, an error). Mark the shell "Needs you".
+   */
+  const checkStalled = async () => {
+    if (!current || !statusHooksOn) return;
+    const st = ownStatus();
+    if (st?.state === 'working') stalledMarked = false;
+    if (stalledMarked || !st || st.since === undefined) return;
+    const now = Date.now();
+    if (!stalledAfterStart(st, startedAt, now) || now - stallReadAt < 10_000) return;
+    stallReadAt = now;
+    const [activity, threads] = await Promise.all([readActivity(), listFeedback(ws, { id: current.exhibit, status: 'open' }).catch(() => [])]);
+    // Left before the agent went idle: a comment left since reaches it the usual way.
+    const unanswered = threads.some((t) => {
+      const last = t.messages[t.messages.length - 1];
+      return last?.author.kind === 'person' && Date.parse(last.at) < st.since!;
+    });
+    if (!unanswered || threads.some((t) => isFresh(activity[t.id]))) return;
+    stalledMarked = true;
+    const agent = commentSettings().agent;
+    markNeedsYou(`${agentDisplayName(agent) || agent} stopped before answering the comment: see this terminal`);
   };
 
   const start = (w: CommentWork) => {
@@ -184,6 +250,7 @@ export async function runCommentAgent(opts: { folder: string }): Promise<void> {
     current = w;
     startedAt = Date.now();
     askedAtStart = false;
+    stalledMarked = false;
     statusHooksOn = hooksOn(agent);
     child = spawn(argv[0], argv.slice(1), { cwd, env, stdio: 'inherit' });
     child.on('error', (e) => say(`\r\nCouldn't start ${argv[0]}: ${e.message}\r\n`));
@@ -197,6 +264,7 @@ export async function runCommentAgent(opts: { folder: string }): Promise<void> {
     if (child) {
       if (child.exitCode !== null || child.signalCode !== null) {
         child = undefined;
+        await releaseUnfinished();
         // The agent may leave the terminal in its own modes; put it back.
         say('\x1b[?1049l\x1b[?25h\x1b[0m\r\n');
         if (process.stdin.isTTY) spawnSync('stty', ['sane'], { stdio: 'inherit' });
@@ -207,6 +275,7 @@ export async function runCommentAgent(opts: { folder: string }): Promise<void> {
         continue;
       }
       checkFirstReport();
+      await checkStalled();
       if (!commentAgentOn(home)) continue;
       const queue = await commentQueue(ws, { folder }).catch(() => []);
       const here = queue.find((w) => w.exhibit === current!.exhibit);

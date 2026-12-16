@@ -126,8 +126,12 @@ export class ExhibitPane {
   origin = '';
   private strip: { el: HTMLDivElement; msg: HTMLSpanElement; btn: HTMLButtonElement } | null = null;
 
-  constructor(readonly hooks: ExhibitHooks, exhibit: string | null) {
+  /** An empty pane's project (a repo path), which its New tab page opens on. */
+  private at: string | null;
+
+  constructor(readonly hooks: ExhibitHooks, exhibit: string | null, at: string | null = null) {
     this.exhibit = exhibit;
+    this.at = exhibit ? null : at;
     this.el = document.createElement('div');
     this.el.className = 'pane exhibit-pane';
     this.frame = document.createElement('iframe');
@@ -163,7 +167,7 @@ export class ExhibitPane {
 
   private src(id: string | null) {
     const r = remoteOf(id);
-    return this.base + (id ? `#/${encodeURIComponent(r ? r.id : id)}` : '');
+    return this.base + (id ? `#/${encodeURIComponent(r ? r.id : id)}` : this.at ? `&at=${encodeURIComponent(this.at)}` : '');
   }
 
   /** CSS visibility doesn't fire document.visibilitychange in a warm iframe. */
