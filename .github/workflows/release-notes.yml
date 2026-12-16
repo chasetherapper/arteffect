@@ -18,6 +18,8 @@ name: Prepare release
 #   agent=opencode, model=opencode/gemini-4-neon  needs secret OPENCODE_API_KEY (OpenCode Zen)
 #   agent=opencode, model=google/gemini-4-neon    needs secret GEMINI_API_KEY (Google AI Studio)
 #   agent=gemini,   model=gemini-4-neon           needs secret GEMINI_API_KEY
+#   agent=opencode, model=openrouter/google/gemini-4-neon  needs secret OPENROUTER_API_KEY
+#     (the route the 0.3.0 dry run used; the key's monthly limit must cover ~70k output tokens)
 # Any other OpenCode provider/model works too, with that provider's key as a secret here.
 #
 # The agent never sees a GitHub token: checkout keeps no credentials, and the push and the pull
@@ -64,6 +66,7 @@ jobs:
           case "$AGENT/$MODEL" in
             opencode/opencode/*) need=OPENCODE_API_KEY ;;
             opencode/google/*|gemini/*) need=GEMINI_API_KEY ;;
+            opencode/openrouter/*) need=OPENROUTER_API_KEY ;;
             *) need= ;;
           esac
           echo "NEED_KEY=$need" >> "$GITHUB_ENV"
@@ -72,7 +75,11 @@ jobs:
         env:
           HAS_OPENCODE: ${{ secrets.OPENCODE_API_KEY != '' }}
           HAS_GEMINI: ${{ secrets.GEMINI_API_KEY != '' }}
+          HAS_OPENROUTER: ${{ secrets.OPENROUTER_API_KEY != '' }}
         run: |
+          if [ "$NEED_KEY" = OPENROUTER_API_KEY ] && [ "$HAS_OPENROUTER" != true ]; then
+            echo "::error::$MODEL needs an OPENROUTER_API_KEY secret (openrouter.ai > Keys)."; exit 1
+          fi
           if [ "$NEED_KEY" = OPENCODE_API_KEY ] && [ "$HAS_OPENCODE" != true ]; then
             echo "::error::$MODEL needs an OPENCODE_API_KEY secret (opencode.ai > Console > API keys, with credits)."; exit 1
           fi
@@ -114,6 +121,7 @@ jobs:
           OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GOOGLE_GENERATIVE_AI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
           # OpenCode: allow edits and commands without asking (nobody is there to answer).
           OPENCODE_CONFIG_CONTENT: '{"permission":{"edit":"allow","bash":"allow","webfetch":"deny"},"share":"disabled","autoupdate":false}'
         run: |
