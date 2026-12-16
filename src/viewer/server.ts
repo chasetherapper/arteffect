@@ -44,6 +44,8 @@ import { LiveApps } from '../live.js';
 import { readShot, saveShot, shotsOf, withShots } from '../shots.js';
 import { cleanRegion, saveSnapshot, snapshotBytes } from '../regions.js';
 import { AGENT_LOGOS } from './logos.js';
+import { editorPage, PAGE_STYLE } from './page-style.js';
+import { splitFrontMatter } from './page-splice.js';
 import { editTable, tableRows } from './table.js';
 import { configPath, expandHome, readConfig, tildify, updateConfig } from '../config.js';
 import { canPickFolder, connectAgent, detectAgents, doctor, isConnected, pickFolder, scanRoot, suggestRoots } from '../setup.js';
@@ -634,9 +636,30 @@ window.showPage = (n) => { const p = pages[Math.min(Math.max(n, 1), pages.length
 draw();`, bg, REGION_STYLE, '', REGION_TAG);
 }
 
+/** ==Highlights==, as Obsidian writes them (and the page editor reads them). */
+const HIGHLIGHT_RE = /^==(?!\s)([^=]*[^=\s])==/;
+marked.use({
+  extensions: [{
+    name: 'highlight',
+    level: 'inline',
+    start: (src: string) => src.indexOf('=='),
+    tokenizer(src: string) {
+      const m = HIGHLIGHT_RE.exec(src);
+      if (m) return { type: 'highlight', raw: m[0], text: m[1], tokens: this.lexer.inlineTokens(m[1]) };
+      return undefined;
+    },
+    renderer(token) {
+      return '<mark>' + this.parser.parseInline(token.tokens ?? []) + '</mark>';
+    },
+  }],
+});
+
 /** In edit mode, a Markdown page re-renders drafts the viewer sends while a person types. */
 const MARKDOWN_DRAFTS = `<script src="/__arteffect/vendor/marked/marked.umd.js"></script><script src="/__arteffect/vendor/mermaid/mermaid.min.js"></script><script>
 mermaid.initialize({ startOnLoad: false, securityLevel: 'strict', theme: matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'default' });
+marked.use({ extensions: [{ name: 'highlight', level: 'inline', start: (src) => src.indexOf('=='),
+  tokenizer(src) { const m = /^==(?!\\s)([^=]*[^=\\s])==/.exec(src); if (m) return { type: 'highlight', raw: m[0], text: m[1], tokens: this.lexer.inlineTokens(m[1]) }; },
+  renderer(t) { return '<mark>' + this.parser.parseInline(t.tokens) + '</mark>'; } }] });
 let drafts = 0;
 window.addEventListener('message', async (e) => {
   const m = e.data;
@@ -668,17 +691,7 @@ export function withMermaid(html: string): string {
   return found ? out + mermaidScript('auto') : out;
 }
 
-const MARKDOWN_STYLE = `
-  :root { color-scheme: light dark; --fg:#1f2328; --bg:#ffffff; --muted:#59636e; --line:#d1d9e0; --code:#f6f8fa; }
-  @media (prefers-color-scheme: dark) { :root { --fg:#e6edf3; --bg:#0d1117; --muted:#9198a1; --line:#3d444d; --code:#151b23; } }
-  body { font: 16px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--fg); background: var(--bg); max-width: 760px; margin: 0 auto; padding: 32px 24px; }
-  h1, h2, h3 { line-height: 1.25; } h1, h2 { border-bottom: 1px solid var(--line); padding-bottom: .3em; }
-  code, pre { font: 13px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; background: var(--code); border-radius: 6px; }
-  code { padding: .15em .35em; } pre { padding: 14px 16px; overflow: auto; } pre code { padding: 0; background: none; }
-  pre.mermaid { background: none; text-align: center; }
-  table { border-collapse: collapse; } th, td { border: 1px solid var(--line); padding: 6px 12px; }
-  blockquote { margin: 0; padding: 0 1em; color: var(--muted); border-left: 4px solid var(--line); }
-  img { max-width: 100%; } a { color: #4493f8; }`;
+const MARKDOWN_STYLE = PAGE_STYLE;
 
 /** A deck's first slide alone at 1920x1080, with no deck controls: what a card's preview shows. */
 const DECK_THUMB_STYLE = '<style>#af-ui,#af-spacer{display:none!important}.af-slide{transform:none!important;border-radius:0!important;box-shadow:none!important}html.af-deck,html.af-deck body{background:#fff!important}</style>';
@@ -739,7 +752,12 @@ function cleanElement(e: unknown): ElementAnchor | undefined {
   const selector = str(o.selector, 500);
   if (!selector) return undefined;
   const url = str(o.url, 2000);
-  return { selector, tag: str(o.tag, 120) ?? 'element', text: str(o.text, 300), html: str(o.html, 2000), file: str(o.file, 300), ...(url && /^https?:\/\//.test(url) ? { url } : {}) };
+  // A run of text picked inside the element: kept exactly (spaces included), with its context.
+  const q = o.quote && typeof o.quote === 'object' ? (o.quote as Record<string, unknown>) : undefined;
+  const raw = (v: unknown, max: number) => (typeof v === 'string' && v ? v.slice(0, max) : undefined);
+  const exact = q && raw(q.exact, 2000);
+  const quote = exact && exact.trim() ? { exact, ...(raw(q.prefix, 64) ? { prefix: raw(q.prefix, 64) } : {}), ...(raw(q.suffix, 64) ? { suffix: raw(q.suffix, 64) } : {}) } : undefined;
+  return { selector, tag: str(o.tag, 120) ?? 'element', text: str(o.text, 300), html: str(o.html, 2000), file: str(o.file, 300), ...(url && /^https?:\/\//.test(url) ? { url } : {}), ...(quote ? { quote } : {}) };
 }
 
 /**
@@ -1271,6 +1289,9 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
         if (!file) return send(res, 404, 'Not found');
         return send(res, 200, file.body, { 'content-type': file.type, 'x-content-type-options': 'nosniff', 'access-control-allow-origin': '*', 'cross-origin-resource-policy': 'cross-origin', 'cache-control': 'max-age=86400' });
       }
+      // Agents' marks, for comment threads drawn inside a page (the Markdown editor's margin).
+      const logo = url.pathname.match(/^\/__arteffect\/logos\/([a-z-]+)\.svg$/);
+      if (logo && AGENT_LOGOS[logo[1]]) return send(res, 200, AGENT_LOGOS[logo[1]], { 'content-type': 'image/svg+xml', 'x-content-type-options': 'nosniff', 'cross-origin-resource-policy': 'cross-origin', 'cache-control': 'max-age=86400' });
       if (url.pathname === '/__arteffect/inspect.js') {
         // Every artboard loads it; the ?v= in INSPECT_TAG changes with its content, so it can be kept.
         return send(res, 200, INSPECT_JS, { 'content-type': MIME.js, 'x-content-type-options': 'nosniff', 'cross-origin-resource-policy': 'cross-origin', ...(url.searchParams.get('v') === INSPECT_VERSION ? { 'cache-control': 'max-age=86400, immutable' } : {}) });
@@ -1305,7 +1326,12 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
       const source = textOf(snap.files[snap.manifest.entry]);
       if (isEntry && snap.manifest.type === 'markdown') {
         if (view === 'source') return send(res, 200, html(page(snap.manifest.name, `<pre>${escapeHtml(source)}</pre>`, SOURCE_STYLE)), { ...headers, 'content-type': MIME.html });
-        const md = withMermaid(await marked.parse(source, { async: true }));
+        // ?write=1: the page you type into (the latest version, for people who can edit it).
+        if (url.searchParams.has('write')) {
+          const preview = await marked.parse(splitFrontMatter(source).body, { async: true });
+          return send(res, 200, html(editorPage(snap.manifest.name, source, snap.manifest.entry, preview, url.searchParams.get('write') === '1')), { ...headers, 'content-type': MIME.html });
+        }
+        const md = withMermaid(await marked.parse(splitFrontMatter(source).body, { async: true }));
         const drafts = url.searchParams.has('edit') ? MARKDOWN_DRAFTS : '';
         return send(res, 200, html(page(snap.manifest.name, md + drafts)), { ...headers, 'content-type': MIME.html });
       }
@@ -2189,6 +2215,8 @@ const skip = Array.isArray(body.skip) ? body.skip.filter((x: unknown): x is stri
           writes: [{ path, content: body.content }],
           summary: typeof body.summary === 'string' && body.summary.trim() ? body.summary.trim().slice(0, 200) : `Edit ${path} by hand`,
           provenance: { agent: `person:${person.name}`, task: 'Edited in the arteffect viewer' },
+          // Typing on a page saves as you go: one version per sitting, a new one after 5 quiet minutes.
+          ...(body.sitting === true ? { foldWithinMs: 5 * 60_000 } : {}),
         });
         return json(res, 200, { version: next.version, changed: next.version !== snap.version });
       } catch (err) {

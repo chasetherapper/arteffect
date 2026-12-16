@@ -546,6 +546,12 @@ export const APP_HTML = /* html */ `<!doctype html>
   .stage.sheet iframe.page { border-radius: 12px 12px 0 0; box-shadow: 0 0 0 0.5px var(--hair); }
   .body.fbon > .stage { padding-right: 344px; }
   .body.hist { padding-top: 56px; background: var(--panel); }
+  /* a Markdown page saving as you type */
+  .pwstat { display: inline-flex; align-items: center; gap: 7px; padding: 0 8px; height: 28px; font-size: 12.5px; color: var(--muted); }
+  .pwstat i { width: 6px; height: 6px; border-radius: 50%; background: var(--hair); box-shadow: inset 0 0 0 1px var(--muted); opacity: .6; }
+  .pwstat.saving i { background: var(--pick); box-shadow: none; opacity: 1; animation: pwpulse 1s ease-in-out infinite; }
+  .pwstat.error { color: var(--warn); }
+  @keyframes pwpulse { 50% { opacity: .35; } }
   /* editing an exhibit's source by hand */
   .editor { flex: 1; min-width: 0; display: flex; gap: 12px; padding: 56px 12px 0; background: var(--bg); }
   .editor textarea { flex: 0 0 46%; min-width: 0; box-sizing: border-box; margin: 0; padding: 16px 18px 88px; border: 0; border-radius: 12px 12px 0 0; box-shadow: 0 0 0 0.5px var(--hair); resize: none; outline: none; background: var(--panel); color: var(--fg); font: 13px/1.6 ui-monospace, SFMono-Regular, Menlo, monospace; tab-size: 2; }
@@ -4492,6 +4498,7 @@ function readOnly() { return !!state.version && state.version !== state.detail.v
 let visit = 0;
 let opening = null;
 async function select(id, version, tab) {
+  flushPage();
   if (!leaveEditor(false)) {
     writeHash();
     toHost({ type: 'exhibit', id: state.current, name: state.detail.manifest.name });
@@ -4605,7 +4612,8 @@ function shownVersion() {
 function frameQuery() {
   const t = state.detail.manifest.type, v = state.view;
   const q = new URLSearchParams({ inspect: '1' });
-  if (t === 'markdown' && v.md === 'source') q.set('view', 'source');
+  if (writing()) q.set('write', '1');
+  else if (t === 'markdown' && v.md === 'source') q.set('view', 'source');
   if (t === 'data' && v.data === 'raw') q.set('view', 'raw');
   if ((t === 'mermaid' || t === 'react') && v.md === 'source') q.set('view', 'source');
   if (t === 'slides') {
@@ -4743,7 +4751,7 @@ function showHtml() {
   const t = state.detail.manifest.type;
   if (t === 'html') return segHtml('width', 'Width', [['desktop', J.desktop, 'Desktop width'], ['tablet', J.tablet, 'Tablet width'], ['phone', J.phone, 'Phone width']]);
   if (t === 'react') return (state.view.md === 'source' ? '' : segHtml('width', 'Width', [['desktop', J.desktop, 'Desktop width'], ['tablet', J.tablet, 'Tablet width'], ['phone', J.phone, 'Phone width']]) + SEP) + segHtml('md', 'Show', [['rendered', 'Preview'], ['source', 'Source']]);
-  if (t === 'markdown') return segHtml('md', 'Show', [['rendered', 'Rendered'], ['source', 'Source']]);
+  if (t === 'markdown') return writing() ? pwStatusHtml() : segHtml('md', 'Show', [['rendered', 'Rendered'], ['source', 'Source']]);
   if (t === 'data') return segHtml('data', 'Show', [['table', 'Table'], ['raw', 'Raw']]);
   if (t === 'mermaid') return segHtml('md', 'Show', [['rendered', 'Diagram'], ['source', 'Source']]);
   if (t === 'slides') return segHtml('deck', 'Show', [['slide', 'Slide'], ['grid', 'Grid']].concat(caps().source ? [['source', 'Source']] : []));
@@ -4788,6 +4796,8 @@ function activeMode() { return isCanvas() ? (cv.tool === 'select' && cv.live ? '
 function dockHtml() {
   if (state.tab === 'history') return '';
   if (state.edit) return editDockHtml();
+  // A page you type into needs no modes: you write, and drag across text to comment.
+  if (writing()) return '';
   if (readOnly()) return '<div class="dock bar" role="toolbar" aria-label="Old version"><span class="lbl">You are looking at ' + esc(shownVersion().label) + ' of ' + state.detail.history.length + '</span><button class="pb" data-latest>Back to latest</button></div>';
   const ms = modes(), a = activeMode();
   const i = ms.findIndex((m) => m[0] === a);
@@ -5137,6 +5147,7 @@ function render() {
     mountCanvas();
   } else {
     if (state.tab === 'history') state.picking = false;
+    if (writing()) { pwReset(); state.picking = false; }
     $('#main').innerHTML = '<div class="card">' +
       '<div class="body' + (state.tab === 'history' ? ' hist' : '') + (state.tab === 'comments' ? ' fbon' : '') + '" id="body">' + (state.tab === 'history'
         ? '<ul class="versions" id="versions"></ul><div class="diffpane" id="diffpane"></div>'
@@ -5164,6 +5175,8 @@ function wireCommon() {
   document.querySelectorAll('[data-latest]').forEach((b) => (b.onclick = () => viewVersion(null)));
 }
 function setPicking(on) {
+  // On a page you type into, you comment by dragging across text instead.
+  if (on && writing()) return;
   state.picking = on;
   if (!on) closePick();
   paintDock();
@@ -5199,6 +5212,7 @@ function paintPick() {
   host.querySelector('[data-say]').focus({ preventScroll: true });
 }
 function go(tab) {
+  if (tab === 'history') flushPage();
   const was = state.tab;
   state.tab = tab;
   if (tab !== 'comments' && cv.pop && cv.pop.thread) cv.pop = null;
@@ -5367,7 +5381,7 @@ function threadState(t) {
 /** Where a thread is, for the list (on the page the outline already says it): the element, then the board or page. */
 function threadWhere(t) {
   const a = t.anchor || {};
-  const el = a.element ? (a.element.text ? a.element.text.replace(/\\s+/g, ' ').trim().slice(0, 48) : a.element.tag) : '';
+  const el = a.element && a.element.quote && a.element.quote.exact ? '“' + a.element.quote.exact.replace(/\\s+/g, ' ').trim().slice(0, 46) + '”' : a.element ? (a.element.text ? a.element.text.replace(/\\s+/g, ' ').trim().slice(0, 48) : a.element.tag) : '';
   const board = a.image ? 'On ' + imageLabel(a.image) : a.at ? (a.near ? 'Near ' + boardName(a.near) : 'On the canvas') : a.artboard ? boardName(a.artboard) : a.model ? modelPlace(a.model) : a.region ? regionPlace(a.region) : a.page && isDeck() ? 'Slide ' + a.page : '';
   return el ? { main: el, sub: board } : { main: board, sub: '' };
 }
@@ -5615,7 +5629,9 @@ function openThread(id) {
       if (isDeck() && t.anchor && /^[0-9]+$/.test(t.anchor.page || '')) toFrame({ type: 'deck', page: Number(t.anchor.page) });
       // A comment on an image or PDF page zooms the picture to the spot it points at.
       if (t.anchor && t.anchor.region) focusRegion(t.anchor.region);
-      if (placeable(t)) openPagePop(t);
+      // On a page you type into, the thread is in the page's own margin.
+      if (writing()) toFrame({ type: 'page-show', id });
+      else if (placeable(t)) openPagePop(t);
     }
     paintFeedback();
     paintPageThreads();
@@ -5892,10 +5908,12 @@ function paintMenus() {
     mm.innerHTML = cv.menu === 'more' ? '<div class="menu r exp" role="menu"><a role="menuitem" href="' + frameSrc() + '" target="_blank" rel="noopener" data-openext><span>' + (APP ? 'Open in your browser' : 'Open in a new tab') + '</span></a>' +
       (canvas ? '<div class="msep"></div><div class="mhead">Export PNG</div><button role="menuitem" data-export=""><span>All boards on this page</span><span class="k">⇧' + MOD + 'E</span></button>' +
         boards.map((b) => '<button role="menuitem" data-export="' + esc(b.id) + '"' + (cv.sel === b.id ? ' aria-checked="true"' : '') + '><span>' + esc(b.name) + '</span><span class="k">' + b.width + '×' + b.height + '</span></button>').join('') : '') +
+      (writing() ? '<div class="msep"></div><button role="menuitem" data-editmd><span>Edit as Markdown</span></button>' : '') +
       (state.detail.manifest.type === 'slides' ? '<div class="msep"></div><button role="menuitem" data-exportpdf><span>Export PDF</span><span class="k">1 page per slide</span></button>' : '') + '</div>' : '';
     mm.querySelectorAll('[data-openext]').forEach((a) => (a.onclick = () => { cv.menu = null; paintMenus(); }));
     mm.querySelectorAll('[data-export]').forEach((b) => (b.onclick = () => { cv.menu = null; paintMenus(); exportPng(b.dataset.export || undefined); }));
     mm.querySelectorAll('[data-exportpdf]').forEach((b) => (b.onclick = () => { cv.menu = null; paintMenus(); exportPdf(); }));
+    mm.querySelectorAll('[data-editmd]').forEach((b) => (b.onclick = async () => { cv.menu = null; paintMenus(); flushPage(); await savePage(); startEdit(); }));
   }
   const am = $('#agentsmenu');
   if (am) {
@@ -7890,6 +7908,15 @@ async function refresh(ids, catchUp = false) {
     paintPop();
     return;
   }
+  // A page you're typing into: your own saves (and anything saved while you type) leave it alone.
+  if (writing() && detail.manifest.type === 'markdown' && (pw.own.has(detail.version) || pw.text !== null || pw.saving)) {
+    state.detail = detail;
+    repaintBar();
+    paintPwStatus();
+    if (state.tab === 'comments') paintFeedback();
+    sendPageThreads();
+    return;
+  }
   state.detail = detail;
   // While editing, leave the editor alone; a newer version shows up as a conflict on save.
   if (state.edit) return repaintBar();
@@ -8175,6 +8202,7 @@ function closePagePop(quiet) {
 function trackEls(reveal) {
   const f = $('#frame');
   if (!f || !f.contentWindow || !state.detail || isCanvas() || ownPins() || isDeck()) return;
+  if (writing()) return sendPageThreads();
   const sels = [...new Set(pageThreads().map(elSel))];
   f.contentWindow.postMessage(Object.assign({ arteffect: 1, type: 'track', selectors: sels, watch: !!pp.thread }, reveal ? { reveal } : {}), '*');
 }
@@ -8187,7 +8215,7 @@ function pinFace(t) {
 function paintPagePins() {
   const body = $('#body'), f = $('#frame');
   let layer = $('#ppins');
-  if (!body || !f || isCanvas() || ownPins() || isDeck() || state.edit) { if (layer) layer.remove(); return; }
+  if (!body || !f || isCanvas() || ownPins() || isDeck() || state.edit || writing()) { if (layer) layer.remove(); return; }
   if (!layer || layer.parentNode !== body) { if (layer) layer.remove(); layer = document.createElement('div'); layer.id = 'ppins'; layer.className = 'ppins'; body.appendChild(layer); }
   const b = body.getBoundingClientRect(), r = f.getBoundingClientRect();
   Object.assign(layer.style, { left: r.left - b.left + 'px', top: r.top - b.top + 'px', width: r.width + 'px', height: r.height + 'px', right: 'auto', bottom: 'auto' });
@@ -8245,6 +8273,121 @@ function sendPins() {
     .map((t) => ({ id: t.id, point: t.anchor.model.point, label: (authorName(t.messages[0].author) || '?').charAt(0).toUpperCase(), title: modelPlace(t.anchor.model) + ': ' + t.messages[0].body.slice(0, 80), on: state.openThread === t.id || pp.thread === t.id, done: t.status !== 'open' }));
   f.contentWindow.postMessage({ arteffect: 1, type: 'pins', pins }, '*');
 }
+// ---- Markdown pages you type into ----------------------------------------------------
+// The newest version of a Markdown page is always editable (see page-editor/editor.mjs, in
+// the frame). Its text comes here as you type and is saved a moment later: one version per
+// sitting, folded on the server. Comments are made by dragging across text, in the page.
+const pw = { base: null, text: null, timer: 0, saving: false, status: 'saved', own: new Set(), forId: null };
+/** Whether the exhibit shown is a Markdown page you can type into right now. */
+function writing() {
+  return !!state.detail && state.detail.manifest.type === 'markdown' && !!caps().handEdit && !readOnly() && state.tab !== 'history' && !state.edit && state.view.md !== 'source';
+}
+function pwReset() {
+  clearTimeout(pw.timer);
+  pw.base = state.detail ? state.detail.version : null;
+  pw.forId = state.current;
+  pw.text = null;
+  pw.status = 'saved';
+}
+function paintPwStatus() {
+  const el = $('#pwstat');
+  if (!el) return;
+  const st = pw.saving || pw.text !== null ? 'saving' : pw.status;
+  el.className = 'pwstat ' + st;
+  el.lastChild.textContent = st === 'saving' ? 'Saving…' : st === 'error' ? 'Not saved yet' : 'Saved';
+}
+function pwStatusHtml() {
+  return '<span id="pwstat" class="pwstat" role="status" data-tip="Saves as you type. Each sitting is one version."><i></i><span>Saved</span></span>';
+}
+function pageText(text) {
+  if (!writing() || pw.forId !== state.current) return;
+  pw.text = text;
+  clearTimeout(pw.timer);
+  pw.timer = setTimeout(savePage, 700);
+  paintPwStatus();
+}
+async function savePage(force) {
+  clearTimeout(pw.timer);
+  if (pw.saving || pw.text === null || !pw.forId) return;
+  const id = pw.forId, text = pw.text, base = force || pw.base;
+  pw.saving = true;
+  paintPwStatus();
+  try {
+    const r = await fetch('/api/exhibits/' + encodeURIComponent(id) + '/source', {
+      method: 'POST', headers: { 'content-type': 'application/json', 'x-arteffect': '1' },
+      body: JSON.stringify({ content: text, baseVersion: base, sitting: true }),
+    });
+    const out = await r.json().catch(() => ({}));
+    if (r.status === 409 && out.latest && !force) {
+      // Someone (an agent, usually) saved while you typed. Yours goes on top; theirs stays in the history.
+      pw.saving = false;
+      toast('This page changed while you typed. Your words are the newest version; the other change is in its history.');
+      return savePage(out.latest);
+    }
+    if (!r.ok || !out.version) throw new Error(out.error || r.statusText);
+    if (pw.forId !== id) return;
+    pw.base = out.version;
+    pw.own.add(out.version);
+    if (pw.text === text) pw.text = null;
+    pw.status = 'saved';
+  } catch (err) {
+    if (pw.forId === id) { pw.status = 'error'; pw.timer = setTimeout(savePage, 4000); }
+  } finally {
+    pw.saving = false;
+    paintPwStatus();
+    if (pw.forId === id && pw.text !== null && !pw.timer) pw.timer = setTimeout(savePage, 300);
+  }
+}
+/** Saves what's typed before leaving a page (another exhibit, a tab, the app). */
+function flushPage() {
+  if (pw.text === null || !pw.forId) return;
+  const id = pw.forId, text = pw.text;
+  pw.text = null;
+  clearTimeout(pw.timer);
+  fetch('/api/exhibits/' + encodeURIComponent(id) + '/source', { method: 'POST', keepalive: true, headers: { 'content-type': 'application/json', 'x-arteffect': '1' }, body: JSON.stringify({ content: text, baseVersion: pw.base, sitting: true }) }).catch(() => {});
+}
+window.addEventListener('pagehide', flushPage);
+/** The page's comment threads, for its margin: what each one says and where it points. */
+function sendPageThreads(opened) {
+  const f = $('#frame');
+  if (!f || !f.contentWindow || !writing()) return;
+  const threads = (state.detail.comments || []).filter((t) => t.status !== 'resolved' && elSel(t)).map((t) => {
+    const a = t.anchor.element, p = t.progress, st = threadState(t);
+    const msgs = t.messages.map((m) => {
+      const ag = m.author.kind === 'agent' ? agentOf(m.author.name) : null;
+      const name = authorName(m.author) || '?';
+      return { name, agent: m.author.kind === 'agent', logo: ag ? LOGO(ag.kind) : '', initial: name.charAt(0).toUpperCase(), color: m.author.kind === 'agent' ? '' : '#3d7be0', body: m.body, ago: ago(m.at) };
+    });
+    const worker = p && p.agent ? agentLabel(p.agent) : 'An agent';
+    return { id: t.id, quote: a.quote || null, selector: a.selector, ask: st === 'ask', work: st === 'work' ? worker + ' is on it' : '', messages: msgs };
+  });
+  const owner = state.onEx && state.onEx.owner ? state.onEx.owner.name : '';
+  f.contentWindow.postMessage({ arteffect: 1, type: 'page-threads', threads, agent: owner, me: state.me || '', opened: opened || null }, '*');
+}
+async function pageMessage(m) {
+  const base = '/api/exhibits/' + encodeURIComponent(state.current) + '/comments';
+  if (m.type === 'page-ready') { pwReset(); return sendPageThreads(); }
+  if (m.type === 'page-text' && typeof m.text === 'string') return pageText(m.text);
+  if (m.type === 'page-flush') return savePage();
+  if (m.type === 'page-open' && typeof m.id === 'string') { state.openThread = m.id; if (state.tab === 'comments') paintFeedback(); return; }
+  if (readOnly()) return;
+  try {
+    if (m.type === 'page-comment' && m.anchor && typeof m.body === 'string' && m.body.trim()) {
+      const out = await post(base, { body: m.body.trim(), anchor: { element: m.anchor } });
+      state.openThread = out.thread.id;
+      (state.detail.comments = state.detail.comments || []).push(out.thread);
+      sendPageThreads(out.thread.id);
+    } else if (m.type === 'page-reply' && typeof m.id === 'string' && typeof m.body === 'string' && m.body.trim()) {
+      await post(base + '/' + m.id, { body: m.body.trim() });
+    } else if (m.type === 'page-resolve' && typeof m.id === 'string') {
+      return setStatus(m.id, 'resolved');
+    } else return;
+  } catch (e) {
+    toast('Could not save: ' + e.message);
+    sendPageThreads();
+  }
+  refresh([]);
+}
 /** Draws comment mode's hover outline over a board, a little outside the element. */
 function showHover(frame, r) {
   const hl = frame.closest('.ab') && frame.closest('.ab').querySelector('.hl');
@@ -8285,6 +8428,7 @@ window.addEventListener('message', (e) => {
   const frame = frames().find((f) => f.contentWindow === e.source);
   if (!frame) return;
   const m = e.data;
+  if (frame.id === 'frame' && typeof m.type === 'string' && m.type.startsWith('page-')) return pageMessage(m);
   if (m.type === 'pages' && frame.id === 'frame') {
     const had = state.pdf && state.pdf.count;
     state.pdf = { count: Math.max(0, Number(m.count) || 0), current: Math.max(1, Number(m.current) || 1) };

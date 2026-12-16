@@ -20,7 +20,7 @@
     "node": ">=22"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.json && node scripts/vendor.mjs && node scripts/build-info.mjs",
+    "build": "tsc -p tsconfig.json && node scripts/vendor.mjs && node scripts/page-editor.mjs && node scripts/build-info.mjs",
     "dev": "node scripts/dev.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run",
@@ -53,8 +53,20 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@fontsource-variable/inter": "^5.3.2",
+    "@fontsource-variable/jetbrains-mono": "^5.3.1",
     "@modelcontextprotocol/client": "^2.4.0",
     "@tauri-apps/api": "2.12.5",
+    "@tiptap/core": "^3.35.2",
+    "@tiptap/extension-code-block": "^3.35.2",
+    "@tiptap/extension-highlight": "^3.35.2",
+    "@tiptap/extension-image": "^3.35.2",
+    "@tiptap/extension-list": "^3.35.2",
+    "@tiptap/extension-table": "^3.35.2",
+    "@tiptap/extensions": "^3.35.2",
+    "@tiptap/markdown": "^3.35.2",
+    "@tiptap/pm": "^3.35.2",
+    "@tiptap/starter-kit": "^3.35.2",
     "@types/node": "^26.6.6",
     "@xterm/addon-fit": "0.11.0",
     "@xterm/addon-unicode11": "0.9.0",

@@ -30,7 +30,7 @@ export const VENDOR: Record<string, VendorPackage> = {
   pdfjs: { pkg: 'pdfjs-dist', up: 2, allowed: /^build\/pdf(\.worker)?\.min\.mjs$/ }, // .../pdfjs-dist/build/pdf.mjs
 };
 
-const TYPES: Record<string, string> = { js: 'text/javascript; charset=utf-8', mjs: 'text/javascript; charset=utf-8', wasm: 'application/wasm' };
+const TYPES: Record<string, string> = { js: 'text/javascript; charset=utf-8', mjs: 'text/javascript; charset=utf-8', wasm: 'application/wasm', woff2: 'font/woff2' };
 
 /** dist/vendor, next to dist/viewer/ where this module is built to. */
 export const BUNDLED_VENDOR_DIR = join(dirname(fileURLToPath(import.meta.url)), '..', 'vendor');
@@ -59,6 +59,7 @@ export function vendorRoot(name: string): string | undefined {
 
 /** Reads a vendored viewer file, e.g. "three/build/three.module.js", or undefined if it isn't one. */
 export async function vendorFile(path: string): Promise<{ body: Buffer; type: string } | undefined> {
+  if (path.startsWith('page-editor/')) return pageEditorFile(path.slice('page-editor/'.length));
   const slash = path.indexOf('/');
   const name = path.slice(0, slash);
   const rest = normalize(path.slice(slash + 1));
@@ -68,6 +69,34 @@ export async function vendorFile(path: string): Promise<{ body: Buffer; type: st
   try {
     return { body: await readFile(join(root, rest)), type: TYPES[rest.split('.').pop() ?? ''] ?? 'application/octet-stream' };
   } catch {
+    return undefined;
+  }
+}
+
+/**
+ * The Markdown page editor and its fonts (see page-editor-build.ts): from dist/vendor/page-editor
+ * after a build, else bundled from the source on first use and kept in memory.
+ */
+let editorBundle: Promise<string> | undefined;
+async function pageEditorFile(rest: string): Promise<{ body: Buffer; type: string } | undefined> {
+  const font = /^fonts\/([a-z-]+\.woff2)$/.exec(rest)?.[1];
+  if (rest !== 'editor.js' && !font) return undefined;
+  const built = join(BUNDLED_VENDOR_DIR, 'page-editor', rest);
+  try {
+    return { body: await readFile(built), type: TYPES[rest.split('.').pop() ?? ''] };
+  } catch {
+    // Not built: work it out from the source and node_modules.
+  }
+  const { bundlePageEditor, fontSource } = await import('./page-editor-build.js');
+  try {
+    if (font) {
+      const src = fontSource(font);
+      return src ? { body: await readFile(src), type: TYPES.woff2 } : undefined;
+    }
+    editorBundle ??= bundlePageEditor();
+    return { body: Buffer.from(await editorBundle), type: TYPES.js };
+  } catch {
+    editorBundle = undefined;
     return undefined;
   }
 }

@@ -49,6 +49,12 @@ arteffect set sales-dashboard-3f9a1c --tag q3 --tag sales --network cdn.jsdelivr
 
 A value that starts with `-` needs the `=` form: `--find=-1px`.
 
+## Writing on Markdown pages
+
+The newest version of a Markdown page opens ready to type: there's no edit mode. The page is edited as it reads (headings, lists, to-dos, tables, code and mermaid diagrams), Markdown shortcuts work as you type, `/` inserts a block, and **More → Edit as Markdown** opens the file's source instead. Typing saves on its own a moment later; saves within 5 minutes of each other fold into one version credited to you, so a sitting of writing is one version. Only the blocks you changed are rewritten: the rest of the file stays byte for byte as it was.
+
+To comment, drag across any words and press Comment. The thread sits in the page's margin beside them. The comment's `anchor.element.quote` holds the words (`exact`) with a little context (`prefix`, `suffix`), so it finds its text again after edits.
+
 ## Comments on images and PDFs
 
 An image or a PDF has no elements to point at, so in comment mode a person clicks to drop a pin or drags a box, on any page of a PDF (hold Space to pan). The pin stays on its spot at any zoom, and opening the thread zooms the picture to it. The comment stores the place as fractions of the image or page (`anchor.region`: `page`, `x`, `y`, and `w`/`h` for a box, plus the image's size in pixels or the page's in points), and the viewer saves a PNG of the area with a little margin around it under `<home store>/snapshots/<exhibit>/`. `arteffect feedback`, `feedback check` and the MCP tools print both:

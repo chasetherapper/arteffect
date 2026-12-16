@@ -133,7 +133,7 @@ existed read the same as before.
 | `target` | What it is about, in a few words |
 | `proposal` | An exact find-and-replace edit: `{"path", "oldText", "newText", "replaceAll"?}`. `oldText` must occur in the file once (or set `replaceAll`) |
 | `decision` | Once a person decides: `{"outcome": "approved" \| "rejected", "by": author, "at", "version"?}`; `version` is the save that applied an approved edit |
-| `anchor` | Where it is pinned: `page`, `artboard`, `x`/`y` (fractions), `element` (`selector`, `tag`, `text`, `html`, `file`), `model` (3D point), `refresh` |
+| `anchor` | Where it is pinned: `page`, `artboard`, `x`/`y` (fractions), `element` (`selector`, `tag`, `text`, `html`, `file`, and on a Markdown page `quote`: the words selected as `exact`, with up to 32 characters of `prefix` and `suffix`), `model` (3D point), `refresh` |
 | `messages` | `[{"id", "author": {"kind": "person" \| "agent", "name"}, "body", "at"}]` |
 | `addressedIn` | The version that addressed it |
 | `resolved` | While resolved: `{"by": author, "at"}`, who resolved it and when |
