@@ -9,7 +9,7 @@ import { Workspace } from '../src/workspace.js';
 import { addComment, listFeedback } from '../src/comments.js';
 import * as git from '../src/git.js';
 import { migrateRepo, share, shareStatus, unshare } from '../src/repo-history.js';
-import { findExhibitRepos } from '../src/repos.js';
+import { findExhibitRepos, repoHasExhibits } from '../src/repos.js';
 import { tempHome, tempRepo } from './helpers.js';
 
 const gitOut = (cwd: string, ...args: string[]) => execFileSync('git', args, { cwd, encoding: 'utf8' }).trim();
@@ -248,3 +248,29 @@ async function cpExhibits(from: string, to: string) {
   const { cp } = await import('node:fs/promises');
   await cp(join(from, 'exhibits'), join(to, 'exhibits'), { recursive: true });
 }
+
+describe('a git repo at the home folder', () => {
+  it('is not read as an old repo store, so home exhibits list once', async () => {
+    const repo = await tempRepo();
+    const prevHome = process.env.ARTEFFECT_HOME;
+    const prevConfig = process.env.ARTEFFECT_CONFIG;
+    // The home store is <repo>/.arteffect, as ~/.arteffect is when ~ is a git repo.
+    process.env.ARTEFFECT_HOME = join(repo.dir, '.arteffect');
+    process.env.ARTEFFECT_CONFIG = join(repo.dir, 'test-config.json');
+    try {
+      const ws = await Workspace.open();
+      const a = await ws.create({ name: 'Check', type: 'markdown', files: md('# hi'), store: 'home' });
+      expect(repoHasExhibits(repo.dir)).toBe(false);
+      await ws.addRepos([repo.dir]);
+      const listed = (await ws.list()).filter((x) => x.id === a.manifest.id);
+      expect(listed).toHaveLength(1);
+      expect(ws.repoStores().every((s) => s.root !== ws.home.root)).toBe(true);
+    } finally {
+      if (prevHome === undefined) delete process.env.ARTEFFECT_HOME;
+      else process.env.ARTEFFECT_HOME = prevHome;
+      if (prevConfig === undefined) delete process.env.ARTEFFECT_CONFIG;
+      else process.env.ARTEFFECT_CONFIG = prevConfig;
+      await repo.cleanup();
+    }
+  });
+});
