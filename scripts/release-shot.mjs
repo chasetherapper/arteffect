@@ -86,6 +86,7 @@ for (const [name, exhibits] of Object.entries(PROJECTS)) {
   git(repo, 'add', '-A');
   git(repo, 'commit', '-q', '-m', 'Start');
 }
+const realEnv = { ...process.env }; // for the browser, which must not see the staged HOME
 process.env.HOME = stage; // nothing of the person's own setup leaks into a picture
 // The agents a person usually has (their config folders are what makes them "installed"), and
 // none of CI's or a cloud session's own settings.
@@ -120,7 +121,9 @@ const desktop = createServer((req, res) => {
 });
 await new Promise((done) => desktop.listen(0, '127.0.0.1', done));
 const host = `http://127.0.0.1:${desktop.address().port}`;
-const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_EXECUTABLE });
+// The browser keeps the real HOME and a mock keychain: on a Mac, Chromium with the staged HOME
+// looks for a keychain there and macOS asks "Keychain Not Found" on every run.
+const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_EXECUTABLE, env: realEnv, args: ['--use-mock-keychain', '--password-store=basic'] });
 
 /** Opens the workbench for a scene in one colour scheme and runs its steps. */
 async function stageScene(scene, scheme) {
