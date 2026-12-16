@@ -22,7 +22,7 @@ import { cliCommand } from './hooks.js';
 import { myPane } from './pane-env.js';
 import { expectedProfile, profileEnv, readProfileRules } from './profiles.js';
 import { cleanAgentEnv, sessionResumable } from './reconnect.js';
-import { savedPanes } from './workbench.js';
+import { paneOf, savedPanes } from './workbench.js';
 import { homeStorePath, Workspace } from './workspace.js';
 
 /**
@@ -92,7 +92,10 @@ export async function runCommentAgent(opts: { folder: string }): Promise<void> {
 
   /** The agent isn't mid-turn or asking the person something: from its hooks' status in this shell, else from its working heartbeats. */
   const idle = async (): Promise<boolean> => {
-    const st = pane !== undefined ? savedPanes().find((p) => p.pane === pane)?.status : undefined;
+    // On a host the app reaches over SSH, its report names shells by the app's ids; this
+    // process is in its shell's process list either way (D99).
+    const panes = savedPanes();
+    const st = ((pane !== undefined ? panes.find((p) => p.pane === pane) : undefined) ?? paneOf(panes, [process.pid]))?.status;
     if (st) return st.state === 'idle' || st.state === 'done';
     if (!current) return true;
     const activity = await readActivity();

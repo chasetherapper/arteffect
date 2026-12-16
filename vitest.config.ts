@@ -15,6 +15,8 @@ export default defineConfig({
     env: {
       // Tests which cover branch comments explicitly turn them back on.
       ARTEFFECT_COMMENTS_ON_BRANCH: '0',
+      // Set in every pane of an arteffect session daemon (TTY7 D98); tests that need it set it.
+      ARTEFFECT_DAEMON_BIN: '',
       // Use the canonical path that git reports (/private/var on macOS).
       TMPDIR: realpathSync(tmpdir()),
     },

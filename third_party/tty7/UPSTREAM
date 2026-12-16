@@ -48,6 +48,13 @@ Patches (keep this list small and current):
    shell's folder fresh from it (D65); a macOS host has no /proc to `Canonicalize`.
    Optional and skipped when absent, so older peers are unaffected.
 
+5. daemon/pane.rs + daemon/protocol.rs: `protocol::TAKEN_OVER` (arteffect D97). When a client
+   attaches to a pane that already has a controller, the displaced controller is sent
+   `DaemonMsg::Error(TAKEN_OVER)` before its stream closes (upstream: the stream just closes),
+   so arteffect can show "taken over" with Take back instead of reconnecting and fighting the
+   other client for the shell. tty7 says this at its workspace level (host/server.rs), which
+   arteffect doesn't use. Test: daemon::pane::tests::a_displaced_controller_is_told_it_was_taken_over.
+
 Also copied (outside this directory, header kept and marked modified):
 - crates/tty7-server/src/main.rs (run_stdio, bridge_panes, bridge) -> crates/session/src/stdio.rs:
   `arteffect-session --stdio [--pane|--bridge|--serve]`, unix only.

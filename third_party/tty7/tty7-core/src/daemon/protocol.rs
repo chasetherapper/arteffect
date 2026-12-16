@@ -1,5 +1,5 @@
-// Modified by arteffect contributors (see third_party/tty7/UPSTREAM, patch 4): each listed
-// process's working directory (ProcEntry::cwd).
+// Modified by arteffect contributors (see third_party/tty7/UPSTREAM, patches 4 and 5): each
+// listed process's working directory (ProcEntry::cwd); the TAKEN_OVER notice.
 use std::io::{self, Read, Write};
 use std::path::PathBuf;
 
@@ -46,6 +46,12 @@ pub const FEATURE_UPDATE_SERVER: &str = "update-server";
 /// must see this before sending one; an older daemon cannot decode the frame
 /// and drops the connection.
 pub const FEATURE_SIZE_LEASE: &str = "size-lease";
+
+/// arteffect: the last message a controller gets when another client attaches
+/// to its pane and takes it over (a `DaemonMsg::Error` with exactly this text);
+/// its stream closes right after. A displaced client that never heard it is on
+/// an older daemon, or its link dropped.
+pub const TAKEN_OVER: &str = "taken over: another client attached to this pane";
 
 /// What a [`ClientMsg::Lease`] asks. The first two are an observer's, the last
 /// two the controller's; each side's are ignored from the other.

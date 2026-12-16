@@ -1131,6 +1131,7 @@ export const APP_HTML = /* html */ `<!doctype html>
   .wtab .ti .sd, .wchip .ti .sd { box-shadow: 0 0 0 2px var(--bar); }
   .wtab[aria-current="true"] .ti .sd, .wtab.cur .ti .sd { box-shadow: 0 0 0 2px var(--panel); }
   .wtab .name, .wchip .name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .wtab .wh, .wchip .wh, .wb-menu .wh { flex: none; margin-left: -3px; font-style: normal; color: var(--faint); font-size: 12px; }
   .wtab .sr, .wchip .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
   .wtab .wx, .wchip .wx { all: unset; position: absolute; right: 5px; top: 5px; display: inline-flex; align-items: center; justify-content: center; min-width: 20px; height: 20px; box-sizing: border-box; border-radius: 5px; color: var(--muted); opacity: 0; transform: scale(.8); transition: opacity 140ms var(--fade), transform 200ms var(--move), background-color 120ms var(--fade); }
   .wtab:hover .wx, .wtab .wx:focus-visible, .wchip:hover .wx { opacity: 1; transform: none; }
@@ -7807,7 +7808,7 @@ function connect(resuming = false) {
   const conn = $('#conn');
   // The workbench's sidebar is where in-app wakes arrive (D38).
   const es = stream = new EventSource('/api/events' + (LIST ? '?workbench=1' : ''));
-  if (LIST) es.addEventListener('launch', (e) => { const d = JSON.parse(e.data); toHost({ type: 'launch', cwd: d.cwd, command: d.command, title: d.title, background: !!d.background }); });
+  if (LIST) es.addEventListener('launch', (e) => { const d = JSON.parse(e.data); toHost({ type: 'launch', cwd: d.cwd, command: d.command, title: d.title, background: !!d.background, ...(typeof d.host === 'string' && d.host ? { host: d.host } : {}) }); });
   let dropped = resuming, firstPresence = true;
   es.onopen = () => {
     conn.className = 'conn on';
@@ -8590,6 +8591,14 @@ function applyBar() {
 function barKeyOfTerm(t) { return t && t.host ? machineKey(t.host, t.repo) : (t && t.repo) || ''; }
 function barKeyOfEx(a) { if (a && a.host) return remoteKey(a); const r = a && repoOf(a); return r && state.repos.some((x) => x.path === r) ? r : ''; }
 function barInScope(key) { const f = state.repoFilter; return !f || key === (f === LOOSE ? '' : f); }
+/** A tab of another machine's shell or exhibit says which machine, unless the bar shows only that
+ * machine's (the sidebar says it in the group's name, D95). */
+function barHost(alias) {
+  if (!alias) return '';
+  const mk = parseMachineKey(state.repoFilter);
+  return mk && mk.alias === alias ? '' : '<i class="wh">@' + esc(alias) + '</i>';
+}
+const barHostTip = (alias) => (alias ? ' · on ' + alias : '');
 /** The bar's tabs, in order: { key, html } with key 's<id>', 't<pane>' or 'e<id>'. */
 function barEntries() {
   const inSplit = new Set(state.splits.flatMap((v) => v.members.map(memberKey)).filter(Boolean));
@@ -8616,8 +8625,9 @@ function barTab(x) {
       const name = m.term != null ? (t ? t.title || 'shell' : 'shell') : a ? a.name : m.exhibit || 'Choose an exhibit';
       const icon = m.term != null ? termIcon(t) : '<span class="ti">' + (a ? TYPE_ICON[a.type] || '' : '') + '</span>';
       const st = t ? termStatus(t) : null;
-      return '<a href="#" class="wchip" data-split="' + Number(v.id) + '" data-at="' + i + '"' + (k ? ' data-key="' + esc(k) + '"' : '') + ' draggable="false" aria-current="' + !!(v.current && m.active) + '" title="' + esc(t && t.agent ? termTip(t) : name) + '">' + icon +
-        '<span class="name">' + esc(name) + (st ? '<span class="sr">, ' + esc(st.text) + '</span>' : '') + '</span>' +
+      const far = t ? t.host : a ? a.host : null;
+      return '<a href="#" class="wchip" data-split="' + Number(v.id) + '" data-at="' + i + '"' + (k ? ' data-key="' + esc(k) + '"' : '') + ' draggable="false" aria-current="' + !!(v.current && m.active) + '" title="' + esc((t && t.agent ? termTip(t) : name) + barHostTip(far)) + '">' + icon +
+        '<span class="name">' + esc(name) + (st ? '<span class="sr">, ' + esc(st.text) + '</span>' : '') + '</span>' + barHost(far) +
         (k ? '<button class="wx" data-unsplit="' + esc(k) + '" aria-label="Show ' + esc(name) + ' on its own" title="Show on its own">' + BAR_X + '</button>' : '') + '</a>';
     };
     return '<div class="wtab sv' + (v.current ? ' cur' : '') + (needs ? ' needs' : '') + '" role="tab" aria-selected="' + !!v.current + '" data-bkey="' + esc(x.key) + '">' + v.members.map(chip).join('') + '</div>';
@@ -8626,13 +8636,13 @@ function barTab(x) {
     const t = x.t;
     const s = termStatus(t);
     const sure = bar.sure === x.key;
-    return '<a href="#" class="wtab' + (s && s.cls === 'needs' ? ' needs' : '') + '" role="tab" data-bkey="' + x.key + '" data-term="' + Number(t.pane) + '" data-key="' + x.key + '" draggable="false" aria-current="' + (state.alone === x.key) + '" title="' + esc(termTip(t)) + '">' + termIcon(t) +
-      '<span class="name">' + esc(t.title || 'shell') + (s ? '<span class="sr">, ' + esc(s.text) + '</span>' : '') + '</span>' +
+    return '<a href="#" class="wtab' + (s && s.cls === 'needs' ? ' needs' : '') + '" role="tab" data-bkey="' + x.key + '" data-term="' + Number(t.pane) + '" data-key="' + x.key + '" draggable="false" aria-current="' + (state.alone === x.key) + '" title="' + esc(termTip(t) + barHostTip(t.host)) + '">' + termIcon(t) +
+      '<span class="name">' + esc(t.title || 'shell') + (s ? '<span class="sr">, ' + esc(s.text) + '</span>' : '') + '</span>' + barHost(t.host) +
       '<button class="wx' + (sure ? ' sure' : '') + '" data-wend="' + Number(t.pane) + '" aria-label="End ' + esc(t.title || 'shell') + '" title="' + (sure ? 'Click again to end it' : 'End shell') + '">' + (sure ? 'End' : BAR_X) + '</button></a>';
   }
   const a = x.a;
-  return '<a href="#" class="wtab" role="tab" data-bkey="' + x.key + '" data-id="' + esc(a.id) + '" data-key="' + x.key + '" draggable="false" aria-current="' + (state.alone === x.key) + '" title="' + esc(a.name) + '"><span class="ti">' + (TYPE_ICON[a.type] || '') + '</span>' +
-    '<span class="name">' + esc(a.name) + '</span><button class="wx" data-wclose="' + esc(a.id) + '" aria-label="Close ' + esc(a.name) + '" title="Close">' + BAR_X + '</button></a>';
+  return '<a href="#" class="wtab" role="tab" data-bkey="' + x.key + '" data-id="' + esc(a.id) + '" data-key="' + x.key + '" draggable="false" aria-current="' + (state.alone === x.key) + '" title="' + esc(a.name + (a.host ? ' · ' + machineLabel(parseMachineKey(remoteKey(a))) : '')) + '"><span class="ti">' + (TYPE_ICON[a.type] || '') + '</span>' +
+    '<span class="name">' + esc(a.name) + '</span>' + barHost(a.host) + '<button class="wx" data-wclose="' + esc(a.id) + '" aria-label="Close ' + esc(a.name) + '" title="Close">' + BAR_X + '</button></a>';
 }
 function paintBar() {
   if (!BAR() || (bar.drag && bar.drag.on)) return;
@@ -8643,8 +8653,10 @@ function paintBar() {
   const mk = f && parseMachineKey(f);
   const name = repo ? repo.name : mk ? machineLabel(mk) : f === LOOSE ? 'Loose' : f ? f.split('/').filter(Boolean).pop() : 'All projects';
   $('#wbProjIcon').innerHTML = f ? esc((name || '?').trim().charAt(0) || '?') : I.stack;
-  $('#wbProjName').textContent = name;
-  $('#wbProj').title = 'Switch project (' + MOD + 'K)';
+  // Another machine's group: its link, as the sidebar's group shows it (D95).
+  const mc = mk ? machineOf(f) : null;
+  $('#wbProjName').innerHTML = (mc ? machineBadge(mc) : '') + esc(name);
+  $('#wbProj').title = (mk ? (mk.repo ? mk.repo + ' on ' : '') + (mc ? mc.label + ' · ' + machineLink(mc).text : mk.alias + ' · not connected') + '. ' : '') + 'Switch project (' + MOD + 'K)';
   // A shell outside the project in view that needs you: a dot on the project button.
   const elsewhere = state.terms.some((t) => !barInScope(barKeyOfTerm(t)) && t.status && t.status.state === 'waiting');
   $('#wbProjDot').hidden = !elsewhere;
@@ -8657,6 +8669,8 @@ function paintBar() {
   if (ntp.on) for (const el of tabs.querySelectorAll('.wtab:not(.wnt)')) { el.setAttribute('aria-current', 'false'); el.classList.remove('cur'); for (const c of el.querySelectorAll('[aria-current="true"]')) c.setAttribute('aria-current', 'false'); }
   barOverflow();
   if (ntp.on) $('#wbMore').classList.remove('cur');
+  // The New tab on screen follows what changed (a host's link, its exhibits, new shells).
+  ntRefresh();
 }
 /** Tabs past the bar's end go under "N more". */
 function barOverflow() {
@@ -8739,7 +8753,8 @@ function openBarMore() {
     if (!x) return '';
     const name = x.v ? x.v.members.map((mm) => (mm.term != null ? (termBy(mm.term) || {}).title || 'shell' : (exBy(mm.exhibit) || {}).name || 'exhibit')).join(' + ') : x.t ? x.t.title || 'shell' : x.a.name;
     const icon = x.v ? (x.v.members[0].term != null ? termIcon(termBy(x.v.members[0].term)) : '<span class="ti">' + (TYPE_ICON[(exBy(x.v.members[0].exhibit) || {}).type] || '') + '</span>') : x.t ? termIcon(x.t) : '<span class="ti">' + (TYPE_ICON[x.a.type] || '') + '</span>';
-    return '<button role="menuitem" data-bgo="' + esc(k) + '">' + icon + '<span class="name">' + esc(name) + '</span></button>';
+    const far = x.t ? x.t.host : x.a ? x.a.host : null;
+    return '<button role="menuitem" data-bgo="' + esc(k) + '">' + icon + '<span class="name">' + esc(name) + '</span>' + barHost(far) + '</button>';
   }).join('');
   document.body.appendChild(m);
   const r = $('#wbMore').getBoundingClientRect();

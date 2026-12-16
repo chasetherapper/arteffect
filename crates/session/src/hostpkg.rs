@@ -26,7 +26,7 @@ use std::time::{Duration, Instant};
 
 use tty7_core::client::{ControlClient, ControlRequest, PaneClient, ReplyOk, ShellSpec, WinSize};
 
-use crate::viewer::{Failure, FIND};
+use crate::viewer::{Failure, DAEMON_BIN, FIND};
 
 /// The owner of the probe's and the installer's panes on the host (never listed as shells).
 pub const INSTALL_OWNER: &str = "arteffect-install";
@@ -700,7 +700,7 @@ pub fn install(client: &PaneClient, ctl: &ControlClient, packed: &Packed, node: 
     let prefix = home_o.as_deref().map(scratch_prefix).unwrap_or_default();
     let args = vec![pkg.clone(), packed.name.clone(), packed.sha256.clone(), node.node.clone(), node.npm.clone().unwrap_or_default(), prefix, if setup { "1" } else { "0" }.into(), home_o.clone().unwrap_or_default(), vd];
     progress(Phase::Installing { line: format!("npm install -g {}", packed.name) });
-    let id = spawn_script(client, &home, INSTALL.to_string(), args)?;
+    let id = spawn_script(client, &home, format!("{DAEMON_BIN}{INSTALL}"), args)?;
     let status = format!("{pkg}/install.status");
     let log = format!("{pkg}/install.log");
     let deadline = Instant::now() + Duration::from_secs(20 * 60);

@@ -124,6 +124,31 @@ fn one_pane_round_trips() {
     s.input(b"stty size\n").unwrap();
     read_until(&mut s, "20 90", &mut seen);
 
+    // A second client attaches (another window, or another computer on this daemon): the
+    // first hears it was taken over, then its stream ends (D97, tty7-core patch 5).
+    // The timeout goes on first: macOS refuses setsockopt (EINVAL) once the daemon has
+    // closed the displaced stream, which it may do as soon as the second client attaches.
+    s.set_recv_timeout(Some(Duration::from_secs(5))).unwrap();
+    let mut other = arteffect_session::attach(&client, pane, size(90, 20)).unwrap();
+    let notice = loop {
+        match s.recv() {
+            Ok(DaemonMsg::Error(e)) => break Some(e),
+            Ok(_) => {}
+            Err(_) => break None,
+        }
+    };
+    assert_eq!(notice.as_deref(), Some(tty7_core::daemon::protocol::TAKEN_OVER));
+    assert!(s.recv().is_err(), "the displaced stream ends after the notice");
+    other.input(b"echo other-$MARK\n").unwrap();
+    read_until(&mut other, "other-kept-42", &mut seen);
+    // Taking it back is just attaching again.
+    let mut s = arteffect_session::attach(&client, pane, size(90, 20)).unwrap();
+    drop(other);
+    read_until(&mut s, "hello-42", &mut seen);
+    // Every pane knows the binary serving it, for status hooks on a host with no app (D98).
+    s.input(b"echo \"bin=$ARTEFFECT_DAEMON_BIN.\"\n").unwrap();
+    read_until(&mut s, &format!("bin={BIN}."), &mut seen);
+
     // Agent status hooks run in the pane (D45).
     quiet_shell(&mut s);
     let home = dir.join("home");

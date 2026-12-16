@@ -131,6 +131,12 @@ fn main() -> ExitCode {
     if args.iter().any(|a| a == "--daemon") {
         tty7_core::core::crash::install("server");
         tty7_core::core::logfile::install("server");
+        // Every pane learns which binary serves it: on a host with no app, `arteffect setup` there
+        // points the agents' status hooks at it (D98).
+        if let Ok(exe) = std::env::current_exe() {
+            // SAFETY: still single-threaded (isolate() above says the same).
+            unsafe { std::env::set_var(arteffect_session::DAEMON_BIN_ENV, exe) };
+        }
         // Remote installs run inside this daemon (the router's SSH routes).
         arteffect_session::remote::install_server_source();
         return match tty7_core::daemon::server::run_daemon() {

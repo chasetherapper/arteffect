@@ -48,6 +48,10 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
+      # A packed tarball goes to npm without a gitHead; the app tells npm's build from a
+      # branch build of the same version by it (src/self-package.ts, D96).
+      - name: Record the commit as gitHead
+        run: npm pkg set gitHead="$(git rev-parse HEAD)"
       - run: npm pack
       - run: node scripts/smoke-pack.mjs arteffect-${{ inputs.version }}.tgz
       - name: Publish
