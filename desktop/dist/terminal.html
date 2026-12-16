@@ -11,10 +11,10 @@
   @font-face { font-family: Hack; src: local("Hack-Bold"), url(terminal/fonts/Hack-Bold.ttf) format("truetype"); font-weight: bold; font-style: normal; }
   @font-face { font-family: Hack; src: local("Hack-Italic"), url(terminal/fonts/Hack-Italic.ttf) format("truetype"); font-weight: normal; font-style: italic; }
   @font-face { font-family: Hack; src: local("Hack-BoldItalic"), url(terminal/fonts/Hack-BoldItalic.ttf) format("truetype"); font-weight: bold; font-style: italic; }
-  :root { --bg: #fbfbfa; --bar: #f0f0ee; --fg: #1f1f1e; --muted: #74746f; --line: #e2e2df; --accent: #6b5bd6; --warn: #c27a12; }
+  :root { --bg: #edf0f4; --bar: #e4e8ee; --fg: #1f1f1e; --muted: #5e6772; --line: #e1e6ec; --accent: #4f5bd5; --warn: #c27a12; }
   /* The terminal's theme setting (D37) sets data-theme; before it does, the system's. */
-  @media (prefers-color-scheme: dark) { :root:not([data-theme=light]) { --bg: #141413; --bar: #1c1c1b; --fg: #ececea; --muted: #8f8f89; --line: #2c2c2a; --accent: #9d8ff0; --warn: #e0a243; } }
-  :root[data-theme=dark] { --bg: #141413; --bar: #1c1c1b; --fg: #ececea; --muted: #8f8f89; --line: #2c2c2a; --accent: #9d8ff0; --warn: #e0a243; }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme=light]) { --bg: #121419; --bar: #0d0e12; --fg: #ececea; --muted: #959cab; --line: #2a2e35; --accent: #8d96f0; --warn: #e0a243; } }
+  :root[data-theme=dark] { --bg: #121419; --bar: #0d0e12; --fg: #ececea; --muted: #959cab; --line: #2a2e35; --accent: #8d96f0; --warn: #e0a243; }
   html, body { height: 100%; margin: 0; background: var(--bg); overflow: hidden; }
   body { display: flex; flex-direction: row; font: 12px/1 ui-sans-serif, system-ui, sans-serif; }
 
