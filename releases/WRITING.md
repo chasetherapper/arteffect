@@ -30,7 +30,8 @@ In CI, **Actions › Prepare release** does all of this with an agent and opens 
 - **changes** (3 to 6): the major changes, in the order the window steps through them. Leave it
   empty (`[]`) for a patch release: then the window doesn't open, and the notes only go to the
   changelog and the GitHub Release.
-- **also** (up to 8): smaller changes worth a line. The window's last step lists them.
+- **also** (up to 6): smaller changes worth a line, each body one short line (at most 80
+  characters). The window's last step shows them all at once, so more doesn't fit.
 - **cli**: new or changed commands and flags, one line each, Markdown allowed (backticks). Not in
   the window; in the changelog, the GitHub Release and `arteffect whats-new`.
 - **fixes**: bug fixes, one line each. Changelog and GitHub Release only.

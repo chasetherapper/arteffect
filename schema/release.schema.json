@@ -27,7 +27,7 @@
     },
     "also": {
       "type": "array",
-      "maxItems": 8,
+      "maxItems": 6,
       "description": "Smaller changes worth a line: the window's last step, Also in this release.",
       "items": {
         "type": "object",
@@ -35,7 +35,7 @@
         "additionalProperties": false,
         "properties": {
           "title": { "type": "string", "minLength": 3, "maxLength": 40 },
-          "body": { "type": "string", "minLength": 10, "maxLength": 120 }
+          "body": { "type": "string", "minLength": 10, "maxLength": 80 }
         }
       }
     },

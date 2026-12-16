@@ -11,7 +11,7 @@ answers questions here: decide, and keep to the rules.
    revise it against the merged changes instead of starting over). Set "date" to {{DATE}}.
    - 3 to 6 major changes a person using the app or CLI will notice, most important first,
      grouping related pull requests into one change. If nothing is big enough, "changes": [].
-   - The rest that's worth a line goes in "also" (at most 8), "cli" and "fixes".
+   - The rest that's worth a line goes in "also" (at most 6, one short line each), "cli" and "fixes".
    - No action buttons, badges, PR numbers or internal ids. Titles say what you can now do.
    - Explain, don't sell (WRITING.md, Voice): what the person can do now and what it gets them,
      in plain words. No praise words, no "we", no exclamation marks. Read each sentence as the

@@ -30,14 +30,12 @@ Pick a color and icon for each repo in Settings > Projects so projects stand out
 
 ### Also in this release
 
-- **Comment threads beside their pin.** Threads open beside their pin on every exhibit kind and stay alongside their element as you scroll.
-- **Remote workspaces in top tabs.** SSH hosts appear on the New tab page, label remote tabs with @host, and run comment agents on the host.
-- **Faster startup and canvas panning.** Startup, project switching, and panning large Boards are faster, with offscreen panes paused.
-- **Safer unsaved edits.** Leaving an exhibit with unsaved changes now asks before discarding instead of silently blocking navigation.
-- **Drag files over sidebar rows.** Hold a dragged file over any sidebar row to switch to that pane and drop it there.
-- **Cleaner switcher and tabs.** Switcher rows show names only with matching icon tiles, and tab titles drop agent status symbols.
-- **Terminals match the app theme.** New terminals use the app's light and dark background colors by default.
-- **What's new after updates.** A What's new window summarizes major changes after an update and reopens any time from the tray menu.
+- **Comment threads beside their pin.** Threads open next to their pin and stay beside it as you scroll.
+- **Remote workspaces in top tabs.** Tabs on an SSH host show @host, and comments go to an agent there.
+- **Faster startup and canvas panning.** The app opens sooner, and large Boards pan more smoothly.
+- **Safer unsaved edits.** Leaving an exhibit with unsaved changes asks before discarding them.
+- **Drag files over sidebar rows.** Hold a dragged file over a sidebar row to drop it into that pane.
+- **What's new after updates.** The What’s new window opens after an update, and the tray menu reopens it.
 
 ### CLI
 
@@ -48,6 +46,8 @@ Pick a color and icon for each repo in Settings > Projects so projects stand out
 
 ### Fixes
 
+- Switcher rows show names only with matching icon tiles, and tab titles drop agent status symbols.
+- New terminals use the app's light and dark background colors by default.
 - A shell opened in another window or on another computer now shows a Taken over notice with a Take back button instead of freezing or fighting over the connection.
 - Host-key, server install, and update dialogs now appear above the New tab page instead of behind it.
 - The text-selection comment bubble on Markdown pages appears below the text when the page title sits right above it.

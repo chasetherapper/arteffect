@@ -155,12 +155,14 @@ export function checkRelease(r: Release, dir = RELEASES_DIR, file = `${r?.versio
   if (r.also !== undefined) {
     if (!Array.isArray(r.also)) out.push('also must be a list.');
     else {
-      if (r.also.length > 8) out.push(`${r.also.length} items in also: keep it to 8; the rest go in fixes.`);
+      // The window's last step shows them all at once, with no scrolling (Chase: 8 was "too long and
+      // gets cut off"), so 6 short lines at most.
+      if (r.also.length > 6) out.push(`${r.also.length} items in also: keep it to 6, so the window's last step fits; the rest go in fixes.`);
       r.also.forEach((a, i) => {
         if (!a || typeof a !== 'object') return out.push(`also[${i}] must be an object with title and body.`);
         for (const k of Object.keys(a)) if (!['title', 'body'].includes(k)) out.push(`also[${i}]: unknown field "${k}".`);
         words(`also[${i}].title`, a.title, 3, 40);
-        words(`also[${i}].body`, a.body, 10, 120);
+        words(`also[${i}].body`, a.body, 10, 80);
         return 0;
       });
     }
