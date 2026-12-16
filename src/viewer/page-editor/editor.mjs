@@ -519,7 +519,17 @@ function placeBubble() {
   const box = wrap.getBoundingClientRect();
   const x = a.top === b.top ? (a.left + b.right) / 2 : a.left + 120;
   bubble.style.left = Math.max(box.left < 0 ? 0 : 150, Math.min(x - box.left, box.width - 150)) + 'px';
-  bubble.style.top = (a.top - box.top - 10) + 'px';
+  // Flip below the selection when the page title sits right above it, or
+  // when there's no room above it in the frame, so the bubble never covers
+  // the title or gets cut off at the top.
+  const $from = ed.state.selection.$from;
+  const i = $from.index(0);
+  const prev = i > 0 ? ed.state.doc.child(i - 1) : null;
+  const underTitle = !!prev && prev.type.name === 'heading' && prev.attrs.level === 1 &&
+    a.top - ed.view.nodeDOM($from.before(1) - prev.nodeSize).getBoundingClientRect().bottom < 56;
+  const below = a.top < 64 || underTitle;
+  bubble.classList.toggle('below', below);
+  bubble.style.top = (below ? b.bottom - box.top + 10 : a.top - box.top - 10) + 'px';
   for (const btn of bubble.querySelectorAll('[data-mark]')) btn.classList.toggle('on', ed.isActive(btn.dataset.mark));
   bubble.classList.add('open');
 }

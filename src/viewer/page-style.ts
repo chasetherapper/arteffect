@@ -124,7 +124,10 @@ body.pe-railed .pe-col { margin-left: max(32px, calc((100vw - 1016px) / 2)); }
 
 .pe-bubble { position: absolute; z-index: 8; display: none; align-items: center; gap: 1px; padding: 4px; border-radius: 11px; background: var(--pg-card); box-shadow: var(--pg-shadow); transform: translate(-50%, -100%); font: 13px "AF Inter", system-ui, sans-serif; }
 .pe-bubble.open { display: flex; animation: pe-bub .12s ease-out; }
+.pe-bubble.below { transform: translate(-50%, 0); }
+.pe-bubble.below.open { animation-name: pe-bub-down; }
 @keyframes pe-bub { from { opacity: 0; transform: translate(-50%, calc(-100% + 4px)); } }
+@keyframes pe-bub-down { from { opacity: 0; transform: translate(-50%, -4px); } }
 .pe-bubble button { height: 30px; min-width: 30px; padding: 0 7px; display: flex; align-items: center; justify-content: center; gap: 6px; border: 0; border-radius: 7px; background: none; color: var(--pg-soft); font: inherit; cursor: pointer; }
 .pe-bubble button:hover { background: var(--pg-fill); color: var(--pg-fg); }
 .pe-bubble button.on { color: var(--pg-accent); background: var(--pg-accent-soft); }
