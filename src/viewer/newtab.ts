@@ -330,6 +330,7 @@ function ntpShow() {
   ntpPaint(true);
   setBarPop(barPopNow());
   ntLiveLoad();
+  ntGhLoad();
 }
 /** Leave the New tab on screen for another tab (it stays in the bar). */
 function ntpHide() {
@@ -361,6 +362,7 @@ function ntpPane() {
   ntp.target = '';
   ntpPaint(true);
   ntLiveLoad();
+  ntGhLoad();
 }
 /** The New tab goes: closed, or it became what was picked on it. */
 function ntpClose() {
@@ -389,7 +391,10 @@ function ntpPaint(focus) {
   const acts = '<div class="nt-acts">' +
     '<button type="button" class="nt-act" data-ntact="term" title="' + esc(mk && !mk.repo ? 'A shell on ' + mk.alias : 'A shell in ' + wname) + '"><span class="ti">' + TERM_ICON + '</span>Terminal</button>' +
     agents.map((a) => '<button type="button" class="nt-act" data-ntagent="' + esc(a.agent) + '" title="Start a ' + esc(a.name) + ' session in ' + esc(wname) + '"><span class="lg">' + nxLogo(a.agent) + '</span>' + esc(a.name) + '</button>').join('') +
-    (!mk && ntp.live && ntp.live.ok ? '<span class="vs" aria-hidden="true"></span><button type="button" class="nt-act" data-ntact="live" aria-pressed="' + (nxKind(NX.draft) === 'live') + '" title="A live board of a page of your running app"><span class="ti">' + NT_I.live + '</span>Live app</button>' : '') +
+    (!mk && (ntLiveOk() || ntGh()) ? '<span class="vs" aria-hidden="true"></span>' : '') +
+    (!mk && ntLiveOk() ? '<button type="button" class="nt-act" data-ntact="live" aria-pressed="' + (nxKind(NX.draft) === 'live') + '" title="A live board of a page of your running app"><span class="ti">' + NT_I.live + '</span>Live app</button>' : '') +
+    // The project's GitHub Dashboard (github-dash.ts), when it's on GitHub and gh is installed.
+    (!mk && ntGh() ? '<button type="button" class="nt-act" data-ntact="github" title="' + esc(ntGh().slug + '’s pull requests and issues') + '"><span class="ti">' + GH_I.mark + '</span>GitHub</button>' : '') +
     '</div>' +
     // Shell on another machine: the SSH hosts of ~/.ssh/config, as the sidebar's top + lists them (D66).
     (!mk && state.sshHosts.length ? '<div class="nt-hosts"><span>Shell on another machine</span>' + state.sshHosts.map((h) => '<button type="button" class="nt-act" data-nthost="' + esc(h.alias) + '" title="' + esc('A shell on ' + h.label + ' (from ~/.ssh/config)') + '"><span class="ti">' + TERM_ICON + '</span>' + esc(h.alias) + '</button>').join('') + '</div>' : '');
@@ -510,7 +515,24 @@ function ntCards(title, list, withProj, total, seg) {
   }).join('') + '</div></div>';
 }
 
+// ---- The project's GitHub Dashboard ----
+/** The page's project when it has a GitHub Dashboard to open (on GitHub, gh installed): its status, else null. */
+function ntGh() {
+  const at = ntp.at;
+  if (!at || at === LOOSE || parseMachineKey(at)) return null;
+  const st = ghStatusCache.get(at);
+  return st && st.available ? st : null;
+}
+/** Asks once per project whether it has one, and paints the button when it does. */
+async function ntGhLoad() {
+  const at = ntp.at;
+  if (!at || at === LOOSE || parseMachineKey(at) || ghStatusCache.has(at)) return;
+  const st = await ghStatusOf(at);
+  if (ntp.on && ntp.at === at && st && st.available) ntpPaint();
+}
+
 // ---- Live boards (Kind: Live board), from the live board API ----
+const ntLiveOk = () => !!(ntp.live && ntp.live.ok);
 async function ntLiveLoad() {
   const folder = ntMk() ? '' : ntFolder();
   if (!folder) { ntp.live = null; return; }
@@ -598,7 +620,7 @@ if (LIST || EMBED) {
       if (b.classList.contains('here')) return;
       ntp.at = ds.ntat; ntp.swap = true; ntp.filter = 'all';
       ntTarget();
-      ntp.live = null; ntLiveLoad();
+      ntp.live = null; ntLiveLoad(); ntGhLoad();
       return ntpPaint();
     }
     if (ds.ntfilter) { ntp.filter = ds.ntfilter; return ntpPaint(); }
@@ -612,6 +634,17 @@ if (LIST || EMBED) {
     if (ds.ntact === 'live') {
       NX.draft.kind = nxKind(NX.draft) === 'live' ? null : 'live';
       ntpPaint(true);
+      return;
+    }
+    if (ds.ntact === 'github') {
+      const repo = ntp.at;
+      if (EMBED) {
+        // The pane shows the dashboard itself, as it shows an exhibit picked here.
+        post('/api/github/open', { repo }).then((r) => loadList().then(() => { location.hash = '#/' + encodeURIComponent(r.id); }), (err) => toast('Could not open the GitHub Dashboard: ' + err.message));
+        return;
+      }
+      ntpClose();
+      ghOpenFor(repo);
       return;
     }
     const where = ntFolder();
