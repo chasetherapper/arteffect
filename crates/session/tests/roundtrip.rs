@@ -126,8 +126,10 @@ fn one_pane_round_trips() {
 
     // A second client attaches (another window, or another computer on this daemon): the
     // first hears it was taken over, then its stream ends (D97, tty7-core patch 5).
-    let mut other = arteffect_session::attach(&client, pane, size(90, 20)).unwrap();
+    // The timeout goes on first: macOS refuses setsockopt (EINVAL) once the daemon has
+    // closed the displaced stream, which it may do as soon as the second client attaches.
     s.set_recv_timeout(Some(Duration::from_secs(5))).unwrap();
+    let mut other = arteffect_session::attach(&client, pane, size(90, 20)).unwrap();
     let notice = loop {
         match s.recv() {
             Ok(DaemonMsg::Error(e)) => break Some(e),
