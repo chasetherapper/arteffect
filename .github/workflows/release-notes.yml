@@ -7,8 +7,9 @@ name: Prepare release
 # 1. Sets X.Y.Z everywhere release.yml checks (scripts/release-notes.mjs bump), unless bump is off.
 # 2. Lists what was merged since the last tag (release-notes.mjs context).
 # 3. Runs an agent with releases/AGENT.md: it writes releases/X.Y.Z.json and the pictures for the
-#    What's new window (screenshots of the real app: releases/skills/app-pictures), and
-#    regenerates CHANGELOG.md.
+#    What's new window (text only; it names a picture per change), and regenerates CHANGELOG.md.
+#    The pictures are taken afterwards on the release PR with scripts/release-shot.mjs
+#    (releases/skills/app-pictures); CI's full check fails until they are there.
 # 4. Checks its work (release-notes.mjs check). If it fails, the agent gets one more go with the
 #    problems; if it still fails, the job fails and nothing is opened.
 # 5. Opens a pull request from release/vX.Y.Z with the notes, and a preview of the window as an
@@ -55,7 +56,6 @@ env:
   MODEL: ${{ inputs.model }}
   # Pinned so a new CLI release can't change the job under us. Bump on purpose.
   OPENCODE_VERSION: 1.19.6
-  PLAYWRIGHT_VERSION: 1.63.0
   GEMINI_CLI_VERSION: 0.74.0
 jobs:
   notes:
@@ -97,14 +97,10 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - name: Install and build the app (the agent screenshots it for the pictures)
+      - name: Install and build the release notes tools
         run: |
-          npm ci
-          npm run build
-          node scripts/build-terminal.mjs
-          # release-shot.mjs drives the real workbench in Chromium (releases/skills/app-pictures).
-          npm i --no-save "playwright@$PLAYWRIGHT_VERSION"
-          npx playwright install --with-deps chromium
+          npm ci --ignore-scripts
+          npx tsc -p tsconfig.json
 
       - name: Bump the version
         if: inputs.bump
@@ -139,15 +135,15 @@ jobs:
             fi
           }
           run_agent "$RUNNER_TEMP/prompt.md"
-          if ! node scripts/release-notes.mjs check "$VERSION" 2> "$RUNNER_TEMP/problems.txt"; then
+          if ! node scripts/release-notes.mjs check "$VERSION" --text-only 2> "$RUNNER_TEMP/problems.txt"; then
             cat "$RUNNER_TEMP/problems.txt"
-            { cat "$RUNNER_TEMP/prompt.md"; echo; echo "You already wrote a draft. \`node scripts/release-notes.mjs check $VERSION\` still reports:"; echo; cat "$RUNNER_TEMP/problems.txt"; echo; echo "Fix every one, then run check and changelog again."; } > "$RUNNER_TEMP/retry.md"
+            { cat "$RUNNER_TEMP/prompt.md"; echo; echo "You already wrote a draft. \`node scripts/release-notes.mjs check $VERSION --text-only\` still reports:"; echo; cat "$RUNNER_TEMP/problems.txt"; echo; echo "Fix every one, then run check and changelog again."; } > "$RUNNER_TEMP/retry.md"
             run_agent "$RUNNER_TEMP/retry.md"
           fi
 
       - name: Check the notes
         run: |
-          node scripts/release-notes.mjs check "$VERSION"
+          node scripts/release-notes.mjs check "$VERSION" --text-only
           node scripts/release-notes.mjs changelog
           # Keep only what the agent may write (and the bump): put anything else back.
           keep='^(releases/|CHANGELOG\.md$|package\.json$|package-lock\.json$|desktop/tauri\.conf\.json$|desktop/Cargo\.toml$|crates/session/Cargo\.toml$|Cargo\.lock$|src/mcp\.ts$)'
@@ -174,13 +170,13 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git checkout -B "$branch"
           git add -A
-          git commit -m "Release prep for $VERSION: notes, What's new pictures, changelog" \
+          git commit -m "Release prep for $VERSION: notes and changelog (pictures to add)" \
             -m "Written by $AGENT ($MODEL) in $RUN_URL"
           git push --force "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "HEAD:refs/heads/$branch"
           {
             echo "Release notes for **$VERSION**, written by $AGENT on \`$MODEL\` ([run]($RUN_URL)). The What's new window preview is the run's \`whats-new-$VERSION\` artifact; or check out this branch and open \`/whats-new?v=$VERSION\` in the viewer."
             echo
-            echo "After merging, tag \`v$VERSION\` to build the release; its draft gets these notes."
+            echo "Before merging, take the What's new pictures: one scene per change, then \`node scripts/release-shot.mjs --all $VERSION\` (releases/skills/app-pictures/SKILL.md). CI fails until they are there. After merging, tag \`v$VERSION\` to build the release; its draft gets these notes."
             echo
             echo "---"
             echo

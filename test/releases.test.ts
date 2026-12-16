@@ -55,6 +55,7 @@ describe('release notes', () => {
     expect(checkRelease(shot, huge).join('\n')).toMatch(/too small to read/);
     const full = dir(shot, { ...pics, '1.2.0/c1.png': png(1720), '1.2.0/c1.dark.png': png(1720), '1.2.0/c1.shot.json': '{}' });
     expect(checkRelease(shot, full)).toEqual([]);
+    expect(checkRelease(shot, dir(shot, pics), undefined, { pictures: false })).toEqual([]);
     const html = renderWindow(shot, { dir: full, pictureUrl: (rel) => `/files/${rel}` });
     expect(html).toContain('<img class="dk" src="/files/1.2.0/c1.dark.png"');
   });

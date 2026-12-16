@@ -2,7 +2,8 @@
 // Release notes from releases/<version>.json (src/releases.ts; how to write one: releases/WRITING.md).
 // Needs a build (npm run build) for dist/releases.js.
 //
-//   npm run release-notes -- check [version]      the file(s) follow the format and the house rules
+//   npm run release-notes -- check [version] [--text-only]   the file(s) follow the format and the house rules
+//                                                 (--text-only: not the pictures, which are taken after)
 //   npm run release-notes -- changelog [--check]  write CHANGELOG.md from every release (--check: fail if stale)
 //   npm run release-notes -- body <version>       the GitHub Release text, Markdown, to stdout
 //   npm run release-notes -- preview <version> [--out file.html]
@@ -40,6 +41,9 @@ function load(version) {
 const git = (...a) => execFileSync('git', a, { cwd: root, encoding: 'utf8' }).trim();
 
 if (cmd === 'check') {
+  // --text-only: the words, and well-formed picture names; the pictures are taken afterwards.
+  const textOnly = args.includes('--text-only');
+  if (textOnly) args.splice(args.indexOf('--text-only'), 1);
   const versions = args[0] ? [args[0]] : R.listReleases();
   let bad = 0;
   for (const v of versions) {
@@ -51,7 +55,7 @@ if (cmd === 'check') {
       bad++;
       continue;
     }
-    const problems = R.checkRelease(r);
+    const problems = R.checkRelease(r, undefined, undefined, { pictures: !textOnly });
     if (problems.length) {
       bad++;
       console.error(`releases/${v}.json:\n${problems.map((p) => `  - ${p}`).join('\n')}`);

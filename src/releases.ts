@@ -78,7 +78,13 @@ export const opensWindow = (r: Release) => r.changes.length > 0;
  * Everything wrong with a release file, as sentences an agent can act on. Empty when it's good.
  * Covers the schema and the house rules from the design review (releases/WRITING.md).
  */
-export function checkRelease(r: Release, dir = RELEASES_DIR, file = `${r?.version}.json`): string[] {
+export interface CheckOptions {
+  /** false: check the words only, and that each picture has a well-formed name. The release agent
+   * writes text only; the pictures are taken after it (releases/skills/app-pictures). */
+  pictures?: boolean;
+}
+
+export function checkRelease(r: Release, dir = RELEASES_DIR, file = `${r?.version}.json`, opts: CheckOptions = {}): string[] {
   const out: string[] = [];
   if (!r || typeof r !== 'object') return ['The file must be a JSON object.'];
   const allowed = new Set(['$schema', 'version', 'date', 'changes', 'also', 'cli', 'fixes']);
@@ -115,7 +121,7 @@ export function checkRelease(r: Release, dir = RELEASES_DIR, file = `${r?.versio
     if (typeof c.body === 'string' && (c.body.match(/[.!?](\s|$)/g) ?? []).length > 3) out.push(`${at}.body: keep it to two or three sentences.`);
     if (typeof c.picture !== 'string' || !/^\d+\.\d+\.\d+\/[a-z0-9-]+\.(html|png|jpg|jpeg|webp|gif|mp4)$/.test(c.picture)) {
       out.push(`${at}.picture must be "<version>/<name>.png" (a screenshot from release-shot.mjs; .mp4, or .html for a terminal transcript), relative to releases/.`);
-    } else {
+    } else if (opts.pictures !== false) {
       const path = join(dir, c.picture);
       const ext = extname(c.picture);
       if (!existsSync(path)) out.push(`${at}.picture: ${c.picture} doesn't exist.`);
