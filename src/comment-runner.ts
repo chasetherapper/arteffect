@@ -64,6 +64,15 @@ export function silentSinceStart(st: PaneStatus | undefined, startedAt: number, 
   return !st || (st.since !== undefined && st.since < startedAt - 1000);
 }
 
+/** How long an agent may sit idle after its session began, with the comment unanswered, before it counts as stopped. */
+const STALL_MS = 15_000;
+
+/** The agent reported since it started (its session began) and has been idle or done a while since. */
+export function stalledAfterStart(st: PaneStatus | undefined, startedAt: number, now: number): boolean {
+  if (!st || st.since === undefined || st.since < startedAt - 1000) return false;
+  return (st.state === 'idle' || st.state === 'done') && now - st.since >= STALL_MS;
+}
+
 export async function runCommentAgent(opts: { folder: string }): Promise<void> {
   const home = homeStorePath();
   const folder = opts.folder;
@@ -78,6 +87,9 @@ export async function runCommentAgent(opts: { folder: string }): Promise<void> {
   let startedAt = 0;
   /** Whether this start was already reported as waiting on the person in the terminal. */
   let askedAtStart = false;
+  /** Whether the agent was marked as stopped without answering, since it last worked. */
+  let stalledMarked = false;
+  let stallReadAt = 0;
   /** The started agent's status hooks report to the app's shells (so silence means something). */
   let statusHooksOn = false;
   let hooksReadAt = 0;
@@ -177,11 +189,43 @@ export async function runCommentAgent(opts: { folder: string }): Promise<void> {
     // on the next tick, so hooks turned on later (setup, doctor's Fix) still get the mark.
     if (!statusHooksOn) return;
     askedAtStart = true;
-    const name = agentDisplayName(agent) || agent;
-    const message = `${name} is asking something in this terminal before it can start`;
+    markNeedsYou(`${agentDisplayName(agent) || agent} is asking something in this terminal before it can start`);
+  };
+
+  /** Marks this shell "Needs you" through the agent's own status hook, as its hooks would. */
+  const markNeedsYou = (message: string) => {
+    const agent = commentSettings().agent as HookAgent;
+    const bin = sessionBin();
+    const slug = STATUS_SLUG[agent];
+    if (!bin || !slug || !process.env.TTY7_PANE) return;
     spawn(bin, ['hook', slug, 'permission-request'], { stdio: ['pipe', 'ignore', 'ignore'] })
       .on('error', () => undefined)
       .stdin?.end(JSON.stringify({ message }));
+  };
+
+  /**
+   * The agent's session began, but its turn ended without answering the comment it was
+   * started for, and it isn't working on it: it stopped at something in this terminal
+   * ("Login expired · Please run /login", a rate limit, an error). Mark the shell "Needs you".
+   */
+  const checkStalled = async () => {
+    if (!current || !statusHooksOn) return;
+    const st = ownStatus();
+    if (st?.state === 'working') stalledMarked = false;
+    if (stalledMarked || !st || st.since === undefined) return;
+    const now = Date.now();
+    if (!stalledAfterStart(st, startedAt, now) || now - stallReadAt < 10_000) return;
+    stallReadAt = now;
+    const [activity, threads] = await Promise.all([readActivity(), listFeedback(ws, { id: current.exhibit, status: 'open' }).catch(() => [])]);
+    // Left before the agent went idle: a comment left since reaches it the usual way.
+    const unanswered = threads.some((t) => {
+      const last = t.messages[t.messages.length - 1];
+      return last?.author.kind === 'person' && Date.parse(last.at) < st.since!;
+    });
+    if (!unanswered || threads.some((t) => isFresh(activity[t.id]))) return;
+    stalledMarked = true;
+    const agent = commentSettings().agent;
+    markNeedsYou(`${agentDisplayName(agent) || agent} stopped before answering the comment: see this terminal`);
   };
 
   const start = (w: CommentWork) => {
@@ -206,6 +250,7 @@ export async function runCommentAgent(opts: { folder: string }): Promise<void> {
     current = w;
     startedAt = Date.now();
     askedAtStart = false;
+    stalledMarked = false;
     statusHooksOn = hooksOn(agent);
     child = spawn(argv[0], argv.slice(1), { cwd, env, stdio: 'inherit' });
     child.on('error', (e) => say(`\r\nCouldn't start ${argv[0]}: ${e.message}\r\n`));
@@ -230,6 +275,7 @@ export async function runCommentAgent(opts: { folder: string }): Promise<void> {
         continue;
       }
       checkFirstReport();
+      await checkStalled();
       if (!commentAgentOn(home)) continue;
       const queue = await commentQueue(ws, { folder }).catch(() => []);
       const here = queue.find((w) => w.exhibit === current!.exhibit);
