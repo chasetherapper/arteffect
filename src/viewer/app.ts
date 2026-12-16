@@ -1758,11 +1758,29 @@ function rememberPage(page) {
   prefs.lastPage = notePage(prefs.lastPage, state.current, page);
   savePrefs();
 }
+// Every frame of the workbench (sidebar, panes, Settings) and every browser tab keeps its own
+// copy of prefs. Saving writes only the settings this copy changed since it last read them and
+// keeps the rest as stored, so a pane remembering a board page doesn't put back the sidebar
+// order (or pins, or theme) it read when it opened.
+let prefsSeen = prefsSnapshot(prefs);
+function prefsSnapshot(p) { const o = {}; for (const k of Object.keys(p)) o[k] = JSON.stringify(p[k]); return o; }
 function savePrefs() {
   try {
-    let out = prefs;
-    if (EMBED || LIST) { let open = []; try { open = JSON.parse(localStorage.getItem('arteffect.prefs') || '{}').open || []; } catch {} out = Object.assign({}, prefs, { open }); }
+    let stored = {};
+    try { stored = JSON.parse(localStorage.getItem('arteffect.prefs') || '{}') || {}; } catch {}
+    const out = Object.assign({}, stored);
+    for (const k of new Set(Object.keys(prefs).concat(Object.keys(prefsSeen)))) {
+      const mine = k in prefs ? JSON.stringify(prefs[k]) : undefined;
+      if (mine === prefsSeen[k]) continue;
+      if (mine === undefined) delete out[k];
+      else out[k] = prefs[k];
+    }
+    // A pane's one exhibit isn't a tab: the saved tabs stay as they are.
+    if (EMBED || LIST) { if (Array.isArray(stored.open)) out.open = stored.open; else delete out.open; }
     localStorage.setItem('arteffect.prefs', JSON.stringify(out));
+    // Take up what other frames saved, so this copy is current too.
+    for (const k of Object.keys(out)) if (k !== 'open' || !(EMBED || LIST)) prefs[k] = out[k];
+    prefsSeen = prefsSnapshot(prefs);
   } catch {}
 }
 const horizontal = () => EMBED || (!LIST && prefs.tabs === 'horizontal');
