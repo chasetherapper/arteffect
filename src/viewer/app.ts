@@ -945,7 +945,7 @@ export const APP_HTML = /* html */ `<!doctype html>
   .tc-end svg { flex: none; width: 13px; height: 13px; }
   .tc-end time { color: var(--faint); font-weight: 400; margin-left: 4px; }
   /* Reply: the full width of the card, with a round send icon that is quiet until there's text. */
-  .tcp .say, .tc .say { margin-top: 10px; align-items: center; padding: 4px 4px 4px 12px; border-radius: 12px; }
+  .tcp .say, .tcl .tc .say { margin-top: 10px; align-items: center; padding: 4px 4px 4px 12px; border-radius: 12px; }
   .say .send { opacity: 1; transform: none; pointer-events: none; width: 26px; height: 26px; background: var(--tint2); color: var(--faint); transition: background-color 140ms var(--fade), color 140ms var(--fade), transform 220ms var(--move); }
   .say .send.ready { background: var(--accent); color: #fff; pointer-events: auto; }
   .tc-cmp { position: relative; margin-top: 8px; border-radius: 8px; overflow: hidden; box-shadow: 0 0 0 0.5px var(--hair2); background: var(--ghost); cursor: ew-resize; user-select: none; -webkit-user-select: none; touch-action: none; }
@@ -959,18 +959,18 @@ export const APP_HTML = /* html */ `<!doctype html>
   /* The comments list: the same cards. A card open on the page is ringed; Resolve waits for a pointer. */
   .fb ul.tcl { padding: 2px 8px 8px; }
   .tcl > li { margin-bottom: 4px; }
-  .tc { position: relative; padding: 8px 10px 10px 8px; border-radius: 12px; cursor: default; transition: background-color 140ms var(--fade), box-shadow 140ms var(--fade); }
-  .tc:hover { background: var(--hover); }
-  .tc.on { background: var(--panel); box-shadow: 0 0 0 1.5px var(--accent), 0 6px 18px -10px rgb(0 0 0 / 30%); }
-  .tc .tc-th { padding-top: 6px; }
-  .tc .tc-tools { opacity: 0; transition: opacity 120ms var(--fade); }
-  .tc:hover .tc-tools, .tc.on .tc-tools, .tc .tc-tools:focus-within { opacity: 1; }
-  @media (hover: none) { .tc .tc-tools { opacity: 1; } }
-  .tc .pg { padding: 8px 0 0; }
-  .tc .prop, .tc .decide, .tc .dq { margin-top: 8px; }
+  .tcl .tc { position: relative; padding: 8px 10px 10px 8px; border-radius: 12px; cursor: default; transition: background-color 140ms var(--fade), box-shadow 140ms var(--fade); }
+  .tcl .tc:hover { background: var(--hover); }
+  .tcl .tc.on { background: var(--panel); box-shadow: 0 0 0 1.5px var(--accent), 0 6px 18px -10px rgb(0 0 0 / 30%); }
+  .tcl .tc .tc-th { padding-top: 6px; }
+  .tcl .tc .tc-tools { opacity: 0; transition: opacity 120ms var(--fade); }
+  .tcl .tc:hover .tc-tools, .tc.on .tc-tools, .tc .tc-tools:focus-within { opacity: 1; }
+  @media (hover: none) { .tcl .tc .tc-tools { opacity: 1; } }
+  .tcl .tc .pg { padding: 8px 0 0; }
+  .tcl .tc .prop, .tc .decide, .tc .dq { margin-top: 8px; }
   /* A resolved card at rest folds to the ask, the last reply and how it ended. */
-  .tc.res:not(.on) .msg.lead .mt { color: var(--soft); -webkit-line-clamp: 2; display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; }
-  .tc.res:not(.on) .msg:not(.lead):not(.last), .tc.res:not(.on) .tc-cmp, .tc.res:not(.on) .tc-cmpl, .tc.res:not(.on) .prop, .tc.res:not(.on) .more { display: none; }
+  .tcl .tc.res:not(.on) .msg.lead .mt { color: var(--soft); -webkit-line-clamp: 2; display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; }
+  .tcl .tc.res:not(.on) .msg:not(.lead):not(.last), .tc.res:not(.on) .tc-cmp, .tc.res:not(.on) .tc-cmpl, .tc.res:not(.on) .prop, .tc.res:not(.on) .more { display: none; }
   /* Pins on a page (not a Board): drawn over the frame where the frame says each element is. */
   .ppins { position: absolute; inset: 0; pointer-events: none; z-index: 5; overflow: hidden; }
   .ppins .pin { pointer-events: auto; transform: none; cursor: pointer; }
