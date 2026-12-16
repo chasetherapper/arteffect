@@ -1,4 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { existsSync, mkdirSync, realpathSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { readConfig } from '../src/config.js';
 import { DEFAULT_GITHUB, DEFAULT_TERMINAL } from '../src/settings.js';
 import { Workspace } from '../src/workspace.js';
@@ -210,6 +212,27 @@ describe('viewer', () => {
     const on = await (await save('/api/experiments', { id: 'wake-window', on: true })).json();
     expect(on.experiments.find((e: { id: string }) => e.id === 'wake-window').on).toBe(true);
     expect((await save('/api/experiments', { id: 'nope', on: true })).status).toBe(404);
+  });
+
+  it('makes a new project: a folder with git init, in the library with no exhibits yet', async () => {
+    const make = (body: unknown) =>
+      fetch(`${viewer.url}/api/projects/create`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-arteffect': '1' }, body: JSON.stringify(body) });
+    const parent = join(home.dir, 'Code');
+    const res = await make({ name: 'kite', parent });
+    expect(res.status).toBe(200);
+    const made = await res.json();
+    expect(made.path).toBe(realpathSync(join(parent, 'kite')));
+    expect(existsSync(join(parent, 'kite', '.git'))).toBe(true);
+    expect(made.repos.map((r: { name: string }) => r.name)).toContain('kite');
+    // Made again, it's the same repo, still there.
+    expect((await make({ name: 'kite', parent })).status).toBe(200);
+    expect((await make({ name: '../up', parent })).status).toBe(400);
+    expect((await make({ name: '', parent })).status).toBe(400);
+    mkdirSync(join(parent, 'full'));
+    writeFileSync(join(parent, 'full', 'x.txt'), 'x');
+    const full = await make({ name: 'full', parent });
+    expect(full.status).toBe(400);
+    expect((await full.json()).error).toMatch(/isn’t empty/);
   });
 
   it('pushes a change event when an exhibit is edited', async () => {
