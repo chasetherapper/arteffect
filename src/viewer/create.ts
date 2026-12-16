@@ -451,10 +451,10 @@ function nxWire(root) {
     if (ds.nxGo != null) return nxCreate();
   });
 }
-/** The new-exhibit dialog; folder ('' for Loose) picks where it's saved, else nxDefaultFolder(). */
-async function nxOpen(prompt, folder, host) {
+/** The new-exhibit dialog; folder ('' for Loose) picks where it's saved, else nxDefaultFolder(); kind, if given, is picked already (the + menu's New page, New board…). */
+async function nxOpen(prompt, folder, host, kind) {
   // With tabs on top, New exhibit is the New tab page.
-  if (!host && typeof ntp !== 'undefined' && BAR()) { ntpShow(); if (prompt && NX.draft) { NX.draft.prompt = prompt; nxPaintComposer(); } return; }
+  if (!host && typeof ntp !== 'undefined' && BAR()) { ntpShow(); if ((prompt || kind) && NX.draft) { if (prompt) NX.draft.prompt = prompt; if (kind) NX.draft.kind = kind; nxPaintComposer(); } return; }
   NX.remote = null;
   if (host) {
     // A repo@host's + (D89): that host's viewer says which agents can start there.
@@ -465,6 +465,7 @@ async function nxOpen(prompt, folder, host) {
     NX.remote = { alias: host, folder, opts: { kinds: opts.kinds, agents: opts.agents || [], folders: [known ? { ...known } : { path: folder, name, display: folder }] } };
   } else if (!NX.opts) await nxLoad();
   NX.draft = nxNewDraft(prompt);
+  if (kind && nxKinds().includes(kind)) NX.draft.kind = kind;
   if (NX.remote) NX.draft.folder = folder;
   else if (folder != null && ((NX.opts && NX.opts.folders) || []).some((x) => x.path === folder)) NX.draft.folder = folder;
   $('#modal').innerHTML = '<div class="nx-bg" id="nxbg"><div class="nx-dlg" id="nxdlg" role="dialog" aria-modal="true" aria-labelledby="nxh">' +

@@ -1,7 +1,7 @@
 /**
  * The New tab page of the workbench's tabs on top (design: exhibits/new-tab-page, direction A).
  *
- * The bar's + opens a New tab instead of a menu: a prompt to make an exhibit (the New exhibit
+ * The bar's + menu's first item (New tab) opens a New tab: a prompt to make an exhibit (the New exhibit
  * composer from create.ts), a row of starts (Terminal, each agent, Live app), and the project's
  * exhibits as cards to open in the tab or beside the tab you came from. With All projects it lists
  * the projects first, and picking one drills the page into it.
