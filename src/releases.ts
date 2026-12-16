@@ -313,22 +313,26 @@ export function terminalText(r: Release, color = false): string {
   const plain = (s: string) => s.replace(/`([^`]+)`/g, (_, c) => b(c)).replace(/\*\*([^*]+)\*\*/g, (_, c) => b(c));
   const lines = [b(`What’s new in ${r.version}`), d(longDate(r.date)), ''];
   for (const c of r.changes) lines.push(b(c.title), wrap(c.body, '  '), '');
-  if (r.also?.length) lines.push(b('Also in this release'), ...r.also.map((a) => `  ${a.title}: ${a.body}`), '');
-  if (r.cli?.length) lines.push(b('CLI'), ...r.cli.map((s) => `  ${plain(s)}`), '');
-  if (r.fixes?.length) lines.push(b('Fixes'), ...r.fixes.map((s) => `  ${plain(s)}`), '');
+  // Lists wrap like the bodies, with a hanging indent, so a long line doesn't run to column 0.
+  const item = (text: string) => wrap(text, '    ', 80, '  - ');
+  if (r.also?.length) lines.push(b('Also in this release'), ...r.also.map((a) => item(`${b(a.title)}: ${a.body}`)), '');
+  if (r.cli?.length) lines.push(b('CLI'), ...r.cli.map((s) => item(plain(s))), '');
+  if (r.fixes?.length) lines.push(b('Fixes'), ...r.fixes.map((s) => item(plain(s))), '');
   lines.push(d(`Full changelog: ${releaseUrl(r.version)}`));
   return lines.join('\n');
 }
 
-function wrap(text: string, indent: string, width = 88): string {
+function wrap(text: string, indent: string, width = 80, first = indent): string {
+  const seen = (x: string) => x.replace(/\x1b\[[0-9;]*m/g, '').length; // bold/dim codes take no room
   const out: string[] = [];
   let line = '';
   for (const w of text.split(/\s+/)) {
-    if (line && (indent + line + ' ' + w).length > width) {
-      out.push(indent + line);
+    const lead = out.length ? indent : first;
+    if (line && seen(lead + line + ' ' + w) > width) {
+      out.push(lead + line);
       line = w;
     } else line = line ? `${line} ${w}` : w;
   }
-  if (line) out.push(indent + line);
+  if (line) out.push((out.length ? indent : first) + line);
   return out.join('\n');
 }
