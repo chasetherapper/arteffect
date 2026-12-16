@@ -192,8 +192,8 @@ export const GH_JS = String.raw`
 // ---- the GitHub Dashboard (src/viewer/github-dash.ts) ---------------------------------------
 // GH: the dashboard on screen. kind 'pr' or 'issue', state 'open' or 'closed', q the filter.
 // list: the last list fetched; sel: the number picked; item: it in full. drafts keep what was typed;
-// npSkip, the uncommitted files left unpicked (kept while the pane lives, so they stay out).
-const GH = { id: null, slug: null, repo: null, kind: 'pr', state: 'open', q: '', list: null, listErr: null, listing: false, sel: null, item: null, itemErr: null, seq: 0, iseq: 0, busy: null, drafts: {}, open: { checks: false, body: false }, sure: null, newIssue: false, mergeHow: null, delBranch: false, newPr: false, np: null, npErr: null, npBase: null, npOpen: {}, npSkip: [] };
+// npSkip, the uncommitted files left unpicked (kept per project in this browser, so they stay out).
+const GH = { id: null, slug: null, repo: null, kind: 'pr', state: 'open', q: '', list: null, listErr: null, listing: false, sel: null, item: null, itemErr: null, seq: 0, iseq: 0, busy: null, drafts: {}, open: { checks: false, body: false }, sure: null, newIssue: false, mergeHow: null, delBranch: false, newPr: false, np: null, npErr: null, npBase: null, npOpen: {}, npSkip: [], addOpen: false };
 const isGhDash = (id) => /^gh-dash-[0-9a-f]{12}$/.test(String(id || ''));
 const ghSv = (d, w) => '<svg width="' + (w || 16) + '" height="' + (w || 16) + '" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + '</svg>';
 const GH_I = {
@@ -274,7 +274,7 @@ function ghClean(html) {
 /** select() hands a dashboard's id here: draw it in #main and load its list. */
 function ghShow(id) {
   const a = exBy(id);
-  if (GH.id !== id) Object.assign(GH, { id, slug: null, repo: a ? repoOf(a) : null, kind: 'pr', state: 'open', q: '', list: null, listErr: null, sel: null, item: null, itemErr: null, sure: null, newIssue: false, newPr: false, np: null, npBase: null });
+  if (GH.id !== id) Object.assign(GH, { id, slug: null, repo: a ? repoOf(a) : null, kind: 'pr', state: 'open', q: '', list: null, listErr: null, sel: null, item: null, itemErr: null, sure: null, newIssue: false, newPr: false, np: null, npBase: null, addOpen: false, npSkip: ghSkipOf(a ? repoOf(a) : null) });
   state.detail = null;
   toHost({ type: 'exhibit', id, name: 'GitHub Dashboard' });
   paintTabs();
@@ -388,8 +388,7 @@ function ghPatchItem(x) {
     const key = ghChecksKey(x);
     if (ck.dataset.k !== key) { ck.innerHTML = ghChecksHtml(x); ck.dataset.k = key; }
   }
-  const lb = $('#ghLocal');
-  if (lb) { const h = ghLocalBox(x); if (lb.innerHTML !== h) lb.innerHTML = h; }
+  ghPatchLocal(false);
   const acts = $('#ghActs');
   if (acts && !acts.contains(document.activeElement)) {
     const h = ghActions(x);
@@ -431,7 +430,7 @@ function ghPaintDetail(keep) {
     '<div class="gh-meta"><span class="gh-pill ' + lk.c + '">' + lk.i + lk.w + '</span>' + ghAv(x.author) + '<span>' + (pr && x.state === 'MERGED' && x.mergedBy ? esc(x.mergedBy) + ' merged ' + esc(ghAgo(x.mergedAt)) + ' · opened by ' + esc(x.author.login) : opened) + '</span><span class="grow" style="flex:1"></span><a class="gh-btn" href="' + esc(x.url) + '" target="_blank" rel="noopener noreferrer">' + GH_I.ext + '<span>GitHub</span></a></div>';
   if (pr) h += '<div class="gh-br"><code>' + esc(x.head) + '</code><span>→</span><code>' + esc(x.base) + '</code><span class="gh-add">+' + x.additions + '</span><span class="gh-del">−' + x.deletions + '</span><span>' + x.commits + ' commit' + (x.commits === 1 ? '' : 's') + '</span></div>';
   if (x.labels.length) h += '<div class="gh-labs">' + x.labels.map(ghLabel).join('') + '</div>';
-  if (pr) h += '<div id="ghLocal">' + ghLocalBox(x) + '</div>';
+  if (pr) { const lh = ghLocalBox(x); h += '<div id="ghLocal" data-h="' + esc(lh) + '">' + lh + '</div>'; }
   if (!pr && x.assignees && x.assignees.length) h += '<div class="gh-br">Assigned to ' + x.assignees.map(esc).join(', ') + '</div>';
   if (pr && x.checks.length) h += '<div class="gh-sec" id="ghChecks" data-k="' + esc(ghChecksKey(x)) + '">' + ghChecksHtml(x) + '</div>';
   h += '<div class="gh-sec"><div class="gh-md' + (GH.open.body ? '' : ' fold') + '" id="ghBody">' + (x.html && x.html.trim() ? ghClean(x.html) : '<p class="empty">No description.</p>') + '</div><button type="button" class="gh-btn gh-unfold" data-ghfold="body" hidden>' + (GH.open.body ? 'Show less' : 'Show full text') + '</button></div>';
@@ -524,6 +523,31 @@ setInterval(() => {
   if (ghTicks % 20 === 0 && GH.kind === 'pr' && GH.list && GH.list.items.some((i) => i.checks === 'PENDING' || i.checks === 'EXPECTED')) ghLoadList(true);
 }, 1000);
 
+/** The files left out of commits, per project, kept in this browser (every pane and restart sees them). */
+function ghSkipOf(repo) {
+  try { const v = JSON.parse(localStorage.getItem('arteffect.ghSkip:' + repo) || '[]'); return Array.isArray(v) ? v.filter((x) => typeof x === 'string') : []; } catch { return []; }
+}
+function ghSetSkip(list) {
+  GH.npSkip = [...new Set(list)];
+  try { localStorage.setItem('arteffect.ghSkip:' + GH.repo, JSON.stringify(GH.npSkip.slice(0, 2000))); } catch {}
+}
+/** The changes being picked from: the New pull request view's, or the checkout's, from the pull request's banner. */
+function ghCurNp() {
+  if (GH.newPr) return GH.np;
+  const l = GH.local, x = GH.item;
+  if (!l || !x || x.kind !== 'pr' || l.branch !== x.head) return null;
+  return { branch: l.branch, base: x.base, uncommitted: l.uncommitted, changes: l.changes || [], writer: l.writer, existing: { number: x.number, title: x.title }, unpushed: 0, unpushedHere: l.unpushed, needsPush: l.unpushed > 0 };
+}
+/** Redraw where the picking happens: the New pull request view, or just the pull request's banner. */
+function ghRedraw() { if (GH.newPr) ghPaintDetail(true); else ghPatchLocal(true); }
+function ghPatchLocal(force) {
+  const lb = $('#ghLocal');
+  if (!lb || !GH.item) return;
+  if (!force && lb.contains(document.activeElement)) return;
+  const h = ghLocalBox(GH.item);
+  if (lb.dataset.h !== h) { lb.innerHTML = h; lb.dataset.h = h; }
+}
+async function ghRefreshLocal() { await ghLoadLocal(); if (ghOn() && !GH.newPr) ghPatchLocal(true); }
 /** The checked-out branch's state (github.ts localState), asked for when a pull request is shown. */
 async function ghLoadLocal() {
   try { GH.local = await api('/api/github/local?id=' + encodeURIComponent(GH.id)); } catch { GH.local = null; }
@@ -531,9 +555,20 @@ async function ghLoadLocal() {
 /** When the branch checked out here is this pull request's and has changes GitHub hasn't: add them. */
 function ghLocalBox(x) {
   const l = GH.local;
-  if (!l || x.kind !== 'pr' || x.state !== 'OPEN' || x.fork || l.branch !== x.head || (!l.uncommitted && !l.unpushed)) return '';
-  const what = [l.uncommitted && l.uncommitted + ' uncommitted change' + (l.uncommitted === 1 ? '' : 's'), l.unpushed && l.unpushed + ' unpushed commit' + (l.unpushed === 1 ? '' : 's')].filter(Boolean).join(' and ');
-  return '<div class="gh-box gh-local"><div class="st" style="margin:0"><span class="gh-ck pending">' + GH_I.dot + '</span><div style="flex:1">Your checkout of ' + esc(x.head) + ' has ' + what + '<small>They aren’t in this pull request yet.</small></div><button type="button" class="gh-btn pri" data-ghaddlocal>' + (l.uncommitted ? 'Add them' : 'Push them') + '</button></div></div>';
+  if (!l || x.kind !== 'pr' || x.state !== 'OPEN' || x.fork || l.branch !== x.head) return '';
+  const np = ghCurNp();
+  // Files left out (unticked before) don't count: with only those, there's nothing to add.
+  const picked = np ? ghPicked(np) : l.uncommitted;
+  const out = l.uncommitted - picked;
+  if (!picked && !l.unpushed && !GH.addOpen) return '';
+  const what = [picked && picked + ' uncommitted change' + (picked === 1 ? '' : 's'), l.unpushed && l.unpushed + ' unpushed commit' + (l.unpushed === 1 ? '' : 's')].filter(Boolean).join(' and ') || 'only changes you left out';
+  const open = GH.addOpen && l.uncommitted;
+  const btn = open ? '<button type="button" class="gh-btn" data-ghaddlocal>Hide</button>'
+    : picked || (!l.unpushed && l.uncommitted) ? '<button type="button" class="gh-btn pri" data-ghaddlocal>Add them…</button>'
+    : '<button type="button" class="gh-btn pri" data-ghnppush' + (GH.busy ? ' aria-disabled="true"' : '') + '>' + (GH.busy === 'branch' ? 'Pushing…' : 'Push them') + '</button>';
+  return '<div class="gh-box gh-local"><div class="st"' + (open ? '' : ' style="margin:0"') + '><span class="gh-ck pending">' + GH_I.dot + '</span><div style="flex:1">Your checkout of ' + esc(x.head) + ' has ' + what + '<small>' + (out ? out + ' more you left out (unticked). ' : '') + 'Not in this pull request yet.</small></div>' + btn + '</div>' +
+    (open && np ? ghBranchForm(np, false).replace('class="gh-box"', 'class="gh-box" style="margin-top:0;background:var(--panel)"') + ghChangesHtml(np) : '') +
+    (!open && GH.actErr && GH.actErr.key === 'branch' ? '<div class="gh-err">' + esc(GH.actErr.text) + '</div>' : '') + '</div>';
 }
 /** What the person can do to it here: merge (or mark ready), comment, close or reopen. */
 function ghActions(x) {
@@ -652,9 +687,9 @@ function ghWire() {
     if (d.ghnpcreate != null) return ghCreatePr();
     if (d.ghnbgo != null) return ghBranchGo();
     if (d.ghnppush != null) return ghPushToPr();
-    if (d.ghaddlocal != null) { GH.npSkip = GH.npSkip || []; GH.newPr = true; GH.sel = null; GH.item = null; for (const r of root.querySelectorAll('.gh-row')) r.setAttribute('aria-current', 'false'); ghPaintHead(); ghPaintDetail(); return ghLoadNewPr(); }
+    if (d.ghaddlocal != null) { GH.addOpen = !GH.addOpen; GH.actErr = null; ghPatchLocal(true); if (GH.addOpen) { const m = $('#ghNbM'); if (m) m.focus(); } return; }
     if (d.ghsuggest) return ghSuggest(d.ghsuggest);
-    if (d.ghskipall) { GH.npSkip = d.ghskipall === 'none' && GH.np ? GH.np.changes.map((c) => c.path) : []; return ghPaintDetail(true); }
+    if (d.ghskipall) { const np = ghCurNp(); ghSetSkip(d.ghskipall === 'none' && np ? GH.npSkip.concat(np.changes.map((c) => c.path)) : GH.npSkip.filter((p) => !(np && np.changes.some((c) => c.path === p)))); return ghRedraw(); }
     if (d.ghnpshow) { GH.newPr = false; ghPaintHead(); if (GH.state !== 'open') { GH.state = 'open'; ghPaintFilter(); ghLoadList(); } return ghPick(Number(d.ghnpshow)); }
     if (d.ghnpfile != null) { GH.npOpen[d.ghnpfile] = !ghNpFileOpen(Number(d.ghnpfile)); return ghPaintDetail(true); }
     if (d.ghcancel != null) { GH.newIssue = false; GH.newPr = false; ghPaintHead(); ghPaintDetail(); return; }
@@ -682,7 +717,7 @@ function ghWire() {
     if (t.dataset && t.dataset.ghhow != null) { GH.mergeHow = t.value; GH.sure = null; }
     if (t.dataset && t.dataset.ghdelbr != null) GH.delBranch = t.checked;
     if (t.dataset && t.dataset.ghnpdraft != null) ghNpDraft().draft = t.checked;
-    if (t.dataset && t.dataset.ghskip != null) { const p = t.dataset.ghskip; GH.npSkip = t.checked ? GH.npSkip.filter((x) => x !== p) : GH.npSkip.concat(p); ghPaintDetail(true); }
+    if (t.dataset && t.dataset.ghskip != null) { const p = t.dataset.ghskip; ghSetSkip(t.checked ? GH.npSkip.filter((x) => x !== p) : GH.npSkip.concat(p)); ghRedraw(); }
     if (t.dataset && t.dataset.ghnpbase != null) { GH.npBase = t.value; ghLoadNewPr(); }
   });
   root.addEventListener('keydown', (e) => {
@@ -814,7 +849,7 @@ function ghBranchForm(np, branch) {
   const label = branch ? (n ? 'Create branch and commit' : 'Create branch') : np.existing ? 'Commit and push to #' + np.existing.number : 'Commit ' + ch(n);
   return '<div class="gh-box">' +
     (branch ? '<input type="text" id="ghNbB" placeholder="New branch name, like fix-login" aria-label="New branch name" value="' + esc(dr.branch) + '" spellcheck="false" autocomplete="off">' : '') +
-    (np.uncommitted ? '<div class="gh-ta"><textarea id="ghNbM" placeholder="' + (n ? 'Commit message for the ' + (n === np.uncommitted ? '' : 'picked ') + ch(n) : 'No changes picked to commit') + '" aria-label="Commit message"' + (n ? '' : ' disabled') + '>' + esc(dr.message) + '</textarea>' + ghSparkle(np, 'commit', branch ? 'Write the commit message and branch name' : 'Write the commit message') + '</div>' : '') +
+    (np.uncommitted ? '<div class="gh-ta"><textarea id="ghNbM" placeholder="' + (n ? 'Commit message for the ' + (n === np.uncommitted ? '' : n + ' picked ') + (n === np.uncommitted ? ch(n) : 'change' + (n === 1 ? '' : 's')) : 'No changes picked to commit') + '" aria-label="Commit message"' + (n ? '' : ' disabled') + '>' + esc(dr.message) + '</textarea>' + ghSparkle(np, 'commit', branch ? 'Write the commit message and branch name' : 'Write the commit message') + '</div>' : '') +
     '<div class="row"><span style="color:var(--muted);font-size:12px">' + (branch && np.unpushed ? esc(np.base) + ' keeps its ' + np.unpushed + ' local commit' + (np.unpushed === 1 ? '' : 's') + ' too. ' : '') + (!np.uncommitted ? '' : n === np.uncommitted ? 'Commits every change below.' : n ? 'Commits the ' + ch(n) + ' checked below; the rest stay uncommitted.' : branch ? 'The changes come along uncommitted.' : '') + '</span><span class="grow"></span>' +
     '<button type="button" class="gh-btn pri" data-ghnbgo' + (GH.busy || (!branch && !n) ? ' aria-disabled="true"' : '') + '>' + (busy ? 'Working…' : label) + '</button></div>' +
     (GH.actErr && GH.actErr.key === 'branch' ? '<div class="gh-err">' + esc(GH.actErr.text) + '</div>' : '') + '</div>';
@@ -826,11 +861,11 @@ function ghSparkle(np, what, label) {
   return '<button type="button" class="gh-spark' + (busy ? ' on' : '') + '" data-ghsuggest="' + what + '"' + (GH.busy ? ' aria-disabled="true"' : '') + ' aria-label="' + esc(label + ' with ' + np.writer) + '" title="' + esc(busy ? np.writer + ' is writing…' : label + ' with ' + np.writer) + '"><span aria-hidden="true">❇️</span>' + (busy ? '<span class="w">Writing…</span>' : '') + '</button>';
 }
 async function ghSuggest(what) {
-  const np = GH.np;
+  const np = ghCurNp();
   if (!np || GH.busy) return;
   GH.busy = 'suggest';
   GH.actErr = null;
-  ghPaintDetail(true);
+  ghRedraw();
   try {
     if (what === 'commit' && !ghPicked(np)) throw new Error('Pick at least one change to describe');
     const r = await post('/api/github/suggest', { id: GH.id, what, base: np.base, skip: GH.npSkip });
@@ -849,7 +884,7 @@ async function ghSuggest(what) {
     GH.busy = null;
     GH.actErr = { key: what === 'pr' ? 'newpr' : 'branch', text: e.message };
   }
-  if (ghOn() && GH.newPr) ghPaintDetail(true);
+  if (ghOn()) ghRedraw();
 }
 /** The uncommitted files, as git status lists them. */
 /** How many of the uncommitted changes are picked to commit. */
@@ -862,7 +897,7 @@ function ghChangesHtml(np) {
     (np.uncommitted > np.changes.length ? '<li style="color:var(--faint)">and ' + (np.uncommitted - np.changes.length) + ' more</li>' : '') + '</ul></div>';
 }
 async function ghBranchGo() {
-  const np = GH.np;
+  const np = ghCurNp();
   if (!np || GH.busy) return;
   const dr = GH.drafts.nb || { branch: '', message: '' };
   const making = !np.branch || np.branch === np.base;
@@ -872,7 +907,7 @@ async function ghBranchGo() {
   if (n && !dr.message.trim()) { toast('Write a commit message'); const t = $('#ghNbM'); if (t) t.focus(); return; }
   GH.busy = 'branch';
   GH.actErr = null;
-  ghPaintDetail(true);
+  ghRedraw();
   try {
     const push = !making && !!np.existing;
     await post('/api/github/branch', { id: GH.id, branch: making ? dr.branch.trim() : '', message: n ? dr.message.trim() : '', skip: GH.npSkip, push });
@@ -881,29 +916,32 @@ async function ghBranchGo() {
     GH.busy = null;
     // A new branch takes the remote's default base.
     if (making) GH.npBase = null;
+    GH.addOpen = false;
     if (ghOn() && GH.newPr) ghLoadNewPr();
+    else if (ghOn() && GH.sel) { await ghRefreshLocal(); ghLoadItem(GH.sel, true); }
   } catch (e) {
     GH.busy = null;
     GH.actErr = { key: 'branch', text: e.message };
-    ghPaintDetail(true);
+    ghRedraw();
   }
 }
 /** Push the branch's commits to its open pull request. */
 async function ghPushToPr() {
-  const np = GH.np;
+  const np = ghCurNp();
   if (!np || !np.existing || GH.busy) return;
   GH.busy = 'branch';
   GH.actErr = null;
-  ghPaintDetail(true);
+  ghRedraw();
   try {
     await post('/api/github/branch', { id: GH.id, push: true });
     toast('Pushed to #' + np.existing.number);
     GH.busy = null;
     if (ghOn() && GH.newPr) ghLoadNewPr();
+    else if (ghOn() && GH.sel) { await ghRefreshLocal(); ghLoadItem(GH.sel, true); }
   } catch (e) {
     GH.busy = null;
     GH.actErr = { key: 'branch', text: e.message };
-    ghPaintDetail(true);
+    ghRedraw();
   }
 }
 async function ghCreatePr() {

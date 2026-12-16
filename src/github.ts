@@ -440,10 +440,11 @@ async function pushBranch(repo: string): Promise<string> {
 export async function localState(repo: string) {
   const gr = await githubRemoteOf(repo);
   const branch = (await git(repo, ['symbolic-ref', '--short', '-q', 'HEAD'])).trim() || null;
-  const uncommitted = (await changesOf(repo)).length;
+  const all = await changesOf(repo);
+  const uncommitted = all.length;
   const pushed = !!(gr && branch && (await git(repo, ['rev-parse', '--verify', '-q', `refs/remotes/${gr.remote}/${branch}`])).trim());
   const unpushed = pushed ? Number((await git(repo, ['rev-list', '--count', `${gr!.remote}/${branch}..HEAD`])).trim() || '0') : 0;
-  return { branch, uncommitted, pushed, unpushed };
+  return { branch, uncommitted, changes: all.slice(0, 500), pushed, unpushed, writer: writerAvailable() };
 }
 
 export async function branchAndCommit(repo: string, o: { branch?: string; message?: string; skip?: string[]; push?: boolean }) {
