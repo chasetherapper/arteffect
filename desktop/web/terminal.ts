@@ -585,9 +585,19 @@ function acceptDrops() {
   }
   // Tauri's positions are physical pixels on Windows, and CSS pixels on Linux.
   const css = navigator.userAgent.includes('Windows') ? devicePixelRatio : 1;
+  // The sidebar's frame sees none of it: tell it where the drag is, so a row held under it shows.
+  let inSidebar = false;
+  const tellSidebarDrag = (x: number, y: number, on: boolean) => {
+    const r = sidebar.getBoundingClientRect();
+    const over = on && !document.body.classList.contains('no-sidebar') && x >= r.left && x < r.right && y >= r.top && y < r.bottom;
+    if (!over && !inSidebar) return;
+    inSidebar = over;
+    if (sidebarOrigin) sidebar.contentWindow?.postMessage({ arteffectHost: 1, type: 'filedrag', ...(over ? { x: x - r.left, y: y - r.top } : {}) }, sidebarOrigin);
+  };
   getCurrentWebview()
     .onDragDropEvent(({ payload: e }) => {
-      if (e.type === 'leave') return hover(null);
+      if (e.type === 'leave') return hover(null), tellSidebarDrag(0, 0, false);
+      tellSidebarDrag(e.position.x / css, e.position.y / css, e.type !== 'drop');
       const p = at(e.position.x / css, e.position.y / css);
       if (e.type !== 'drop') return hover(p);
       hover(null);

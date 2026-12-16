@@ -156,6 +156,12 @@ export const APP_HTML = /* html */ `<!doctype html>
   ul.list a[aria-current="true"] { background: var(--panel); color: var(--fg); box-shadow: var(--lift); }
   ul.list a[aria-current="true"] .ti { color: var(--fg); }
   ul.list a:focus-visible { outline: none; box-shadow: 0 0 0 1.5px var(--accent); }
+  /* A file dragged over a row (screenshot, Finder): marked, and a row not on screen pulses
+     twice before it shows (FD_DWELL in the script is the same 700ms). */
+  ul.list a.fdrop, .wtab.fdrop, .wchip.fdrop { background: var(--accent-soft); color: var(--fg); box-shadow: inset 0 0 0 1.5px var(--accent); transition-duration: 70ms; }
+  ul.list a.fd-arm, .wtab.fd-arm, .wchip.fd-arm { animation: fd-pulse 350ms var(--fade) 2; }
+  @keyframes fd-pulse { 0%, 100% { background: var(--accent-soft); } 50% { background: color-mix(in srgb, var(--accent) 30%, var(--accent-soft)); box-shadow: inset 0 0 0 1.5px var(--accent), 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent); } }
+  @media (prefers-reduced-motion: reduce) { ul.list a.fd-arm, .wtab.fd-arm, .wchip.fd-arm { animation: none; } }
   .name { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .meta { color: var(--muted); font-size: 12px; }
   .side-empty { color: var(--muted); padding: 6px 12px; font-size: 13px; }
@@ -2764,6 +2770,47 @@ if (LIST) {
       if (m.keys && typeof m.keys === 'object') plusKeys = m.keys;
       if (!sideDrag) renderList();
     }
+  });
+  // A file dragged in from outside (a screenshot's thumbnail, a file from Finder): held over a
+  // row that isn't on screen, the row pulses and then shows, so the drag can carry on into its
+  // pane and drop there. The sidebar itself takes no drop. On macOS the page sees the drag
+  // itself; elsewhere the app forwards Tauri's (filedrag).
+  const FD_DWELL = 700;
+  const fd = { key: null, a: null, t: 0, armed: false };
+  const fdKey = (a) => (a.dataset.split ? 's' + a.dataset.split + ':' + a.dataset.at : a.dataset.term ? 't' + a.dataset.term : 'e' + a.dataset.id);
+  const fdShowing = (a) => a.getAttribute('aria-current') === 'true' || !!a.closest('li.sv.cur');
+  const fdRowAt = (x, y) => { const el = document.elementFromPoint(x, y); return el && el.closest('a[data-term], a[data-split], a[data-id]'); };
+  const fdShow = (a) => {
+    if (a.dataset.split) toHost({ type: 'view', split: Number(a.dataset.split), at: Number(a.dataset.at) });
+    else if (a.dataset.term) toHost({ type: 'terminal', pane: Number(a.dataset.term) });
+    else toHost({ type: 'open', id: a.dataset.id });
+  };
+  const fdHover = (a) => {
+    const key = a ? fdKey(a) : null;
+    if (key !== fd.key) {
+      clearTimeout(fd.t);
+      fd.key = key;
+      fd.armed = !!a && !fdShowing(a);
+      if (fd.armed) fd.t = setTimeout(() => { fd.armed = false; if (fd.a) { fd.a.classList.remove('fd-arm'); fdShow(fd.a); } }, FD_DWELL);
+    }
+    // The list repaints as shells change: keep the marks on the row's new element.
+    if (fd.a && fd.a !== a) fd.a.classList.remove('fdrop', 'fd-arm');
+    fd.a = a;
+    if (a) { a.classList.add('fdrop'); a.classList.toggle('fd-arm', fd.armed); }
+  };
+  const hasFiles = (e) => !!e.dataTransfer && [...e.dataTransfer.types].includes('Files');
+  document.addEventListener('dragover', (e) => {
+    if (!hasFiles(e)) return;
+    e.preventDefault(); // Ours to answer: no drop here, rather than WebKit opening the file.
+    e.dataTransfer.dropEffect = 'none';
+    fdHover(fdRowAt(e.clientX, e.clientY));
+  });
+  document.addEventListener('dragleave', (e) => { if (!e.relatedTarget) fdHover(null); });
+  document.addEventListener('drop', (e) => { if (hasFiles(e)) { e.preventDefault(); fdHover(null); } });
+  window.addEventListener('message', (e) => {
+    const m = e.data;
+    if (e.source !== window.parent || !m || m.arteffectHost !== 1 || m.type !== 'filedrag') return;
+    fdHover(Number.isFinite(m.x) && Number.isFinite(m.y) ? fdRowAt(m.x, m.y) : null);
   });
   // Drag a row (a shell, an exhibit, or a split view's chip) onto another to show them side
   // by side, or between two rows of its group to put it there on its own (a chip leaves its
