@@ -51,8 +51,8 @@ import { editTable, tableRows } from './table.js';
 import { configPath, expandHome, readConfig, tildify, updateConfig } from '../config.js';
 import { canPickFolder, connectAgent, detectAgents, doctor, isConnected, pickFolder, scanRoot, suggestRoots } from '../setup.js';
 import { defaultHomeStorePath, homeStorePath } from '../workspace.js';
-import { existsSync, readFileSync, statSync } from 'node:fs';
-import { writeFile } from 'node:fs/promises';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { mkdir, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { exportCanvas, exportDeckPdf, findBrowser, screenshotLive } from '../export.js';
 import { EventReader } from '../events.js';
@@ -1888,6 +1888,37 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
       await refreshRepos();
       schedule();
       return json(res, 200, { ...(await projectsState()), path: canonical(top) });
+    }
+    // The switcher's New project: a new folder under a parent, `git init` in it, then added like
+    // Add project. An existing empty folder is used; one that already holds a repo is just added.
+    if (p === '/api/projects/create') {
+      const g = gate(req);
+      if (!g.ok || g.remote) return json(res, 403, { error: 'Make projects on the computer running arteffect' });
+      const name = typeof body.name === 'string' ? body.name.trim() : '';
+      if (!name) return json(res, 400, { error: 'Name the project' });
+      if (/[/\\:\0]/.test(name) || name === '.' || name === '..' || name.startsWith('.')) return json(res, 400, { error: 'A project’s name can’t have / or : in it, or start with a dot' });
+      const parent = expandHome(typeof body.parent === 'string' && body.parent.trim() ? body.parent.trim() : '~');
+      const dir = join(parent, name);
+      const st = existsSync(dir) ? statSync(dir) : null;
+      if (st && !st.isDirectory()) return json(res, 400, { error: `${tildify(dir)} is a file` });
+      if (st && !existsSync(join(dir, '.git')) && readdirSync(dir).some((f) => f !== '.DS_Store')) {
+        return json(res, 400, { error: `${tildify(dir)} already exists and isn’t empty. Use Settings › Projects › Add project for a folder that’s already there` });
+      }
+      try {
+        await mkdir(dir, { recursive: true });
+        if (!existsSync(join(dir, '.git'))) await gitIn(dir, ['init', '-q']);
+      } catch (e) {
+        return json(res, 400, { error: `Could not make ${tildify(dir)}: ${errorText(e)}` });
+      }
+      const top = (await findRepoRoot(dir).catch(() => null)) ?? dir;
+      try {
+        updateProject(top, { ...(body.hue != null ? { hue: body.hue } : {}), ...(body.icon ? { icon: body.icon } : {}), added: true, removed: null });
+      } catch (e) {
+        return json(res, 400, { error: (e as Error).message });
+      }
+      await refreshRepos();
+      schedule();
+      return json(res, 200, { path: canonical(top), repos: (await library()).repos });
     }
     // Remove project: out of the library (its exhibits stay in the repo) until it's added again.
     if (p === '/api/projects/remove') {

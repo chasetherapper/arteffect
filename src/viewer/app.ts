@@ -1211,7 +1211,16 @@ export const APP_HTML = /* html */ `<!doctype html>
   html:has(body.swonly), body.swonly { background: transparent; }
   body.swonly > :not(#modal) { display: none !important; }
   .modal-bg.sw-bg { padding-top: 9vh; align-items: flex-start; }
-  .finder.sw { width: clamp(720px, 76vw, 1000px); height: min(600px, 76vh); max-width: 100%; display: flex; flex-direction: column; }
+  .finder.sw { position: relative; width: clamp(720px, 76vw, 1000px); height: min(600px, 76vh); max-width: 100%; display: flex; flex-direction: column; }
+  /* New project, under the projects: a sheet over the switcher names it and picks where it goes. */
+  .swp.swnp { margin-top: 4px; color: var(--soft); }
+  .swp.swnp .av { background: none; box-shadow: inset 0 0 0 1px var(--sep); color: var(--muted); }
+  .swp.swnp:hover { background: var(--row-hover); color: var(--fg); }
+  .sw .set-sheetbg { border-radius: inherit; padding-top: 72px; }
+  .sw .set-sheet .set-fin { background: var(--row-hover); }
+  .swnp-note { margin: -4px 0 0; color: var(--muted); font-size: 12.5px; line-height: 1.45; }
+  .swnp-note code { font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; }
+  .swnp-err { margin: 10px 0 0; color: var(--del-fg); font-size: 12.5px; line-height: 1.45; }
   .sw .fq kbd { flex: none; padding: 3px 7px; border-radius: 6px; background: var(--row-hover); color: var(--muted); font: 500 12px ui-sans-serif, system-ui, sans-serif; }
   .swb { flex: 1; min-height: 0; display: flex; border-top: 0.5px solid var(--sep); }
   .swl, .swr { min-height: 0; overflow: auto; padding: 8px; scrollbar-width: thin; }
@@ -9340,7 +9349,11 @@ function swPaint() {
       '<span class="swk' + (mine ? ' more' : '') + '">' + (swCurrent(p.key) ? 'Shown' : esc(count(p))) + '</span>' +
       (mine ? '<span class="swm" data-more role="button" aria-label="More for ' + esc(p.name) + '">' + projectIcon('ellipsis') + '</span>' : '') + '</button>';
   };
-  $('#swl').innerHTML = projects.length ? projects.map(prow).join('') : '<div class="swe">No project matches.</div>';
+  // Last, after the projects (so their indexes stay the rows'): New project, named after the search if there is one.
+  const typed = $('#swq').value.trim();
+  const newRow = '<button class="swp swnp" data-newp tabindex="-1"><span class="av" aria-hidden="true">' + J.plus + '</span>' +
+    '<span class="swt"><span class="n"><span>' + (typed ? 'New project “' + esc(typed) + '”' : 'New project…') + '</span></span></span></button>';
+  $('#swl').innerHTML = (projects.length ? projects.map(prow).join('') : '<div class="swe">No project matches.</div>') + newRow;
   sw.all = all;
   sw.words = words;
   swPaintItems();
@@ -9442,6 +9455,76 @@ function swMove(right, i, scroll = true) {
   }
   swHighlight(scroll);
 }
+/** Where a new project goes at first: the folder most of the projects are in, else home. */
+function swNewParent() {
+  const n = new Map();
+  for (const r of state.repos) {
+    const d = String(r.display || swHome(r.path) || '').replace(/\\/[^/]+\\/?$/, '');
+    if (d) n.set(d, (n.get(d) || 0) + 1);
+  }
+  return [...n].sort((a, b) => b[1] - a[1])[0]?.[0] || '~';
+}
+/** New project: a name and a folder to put it in; the server makes the folder and runs git init. */
+function swNewProject(name) {
+  const box = $('#sw');
+  if (!box || $('#swnp')) return;
+  const np = { name: (name || '').trim(), parent: swNewParent(), busy: false };
+  const el = document.createElement('div');
+  el.className = 'set-sheetbg';
+  el.id = 'swnp';
+  el.innerHTML = '<div class="set-sheet" role="dialog" aria-modal="true" aria-label="New project"><h4>New project</h4>' +
+    '<label class="set-fl" for="swnpName">Name</label><div class="set-fin"><span data-disc></span><input id="swnpName" placeholder="my-app" spellcheck="false" autocomplete="off"></div>' +
+    '<label class="set-fl" for="swnpDir">Location</label><div class="set-fin">' + SET_ICON.exhibits + '<input id="swnpDir" placeholder="~/Code" spellcheck="false" autocomplete="off"><button type="button" class="set-lnk" data-pick>Choose…</button></div>' +
+    '<p class="swnp-note" data-note></p><p class="swnp-err" data-err hidden></p>' +
+    '<div class="set-sheetacts">' + setBtn('data-no', 'Cancel') + setBtn('data-ok', 'Create project', true) + '</div></div>';
+  box.appendChild(el);
+  const nameIn = el.querySelector('#swnpName'), dirIn = el.querySelector('#swnpDir');
+  nameIn.value = np.name;
+  dirIn.value = np.parent;
+  const err = (m) => { const e = el.querySelector('[data-err]'); e.textContent = m || ''; e.hidden = !m; };
+  const paint = () => {
+    np.name = nameIn.value.trim(); np.parent = dirIn.value.trim();
+    el.querySelector('[data-disc]').innerHTML = projectDisc(np.name || '?', null, 'set-pm sm');
+    const where = (np.parent || '~').replace(/\\/+$/, '') + '/' + (np.name || '…');
+    el.querySelector('[data-note]').innerHTML = 'Makes <code>' + esc(where) + '</code>, runs <code>git init</code> in it and opens a terminal there.';
+    const ok = el.querySelector('[data-ok]');
+    ok.disabled = np.busy || !np.name;
+    ok.textContent = np.busy ? 'Creating…' : 'Create project';
+  };
+  const close = () => { el.remove(); const q = $('#swq'); if (q) q.focus(); };
+  const create = async () => {
+    paint();
+    if (!np.name || np.busy) return;
+    np.busy = true; err(''); paint();
+    try {
+      const r = await post('/api/projects/create', { name: np.name, parent: np.parent || '~' });
+      if (Array.isArray(r.repos)) state.repos = r.repos;
+      // The new shell is what puts it in the switcher (a project shows once it has shells or exhibits).
+      toHost({ type: 'newterm', cwd: r.path, scope: r.path });
+    } catch (e) { np.busy = false; paint(); err(e.message); nameIn.focus(); }
+  };
+  nameIn.oninput = dirIn.oninput = () => { err(''); paint(); };
+  el.onkeydown = (e) => {
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); }
+    else if (e.key === 'Enter' && e.target.tagName === 'INPUT') { e.preventDefault(); create(); }
+  };
+  el.onmousedown = (e) => { if (e.target === el) close(); };
+  el.onclick = async (e) => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    if ('no' in b.dataset) close();
+    else if ('ok' in b.dataset) create();
+    else if ('pick' in b.dataset) {
+      try {
+        const r = await post('/api/setup/pick', { prompt: 'Choose where the new project goes', start: dirIn.value.trim() || '~' });
+        if (r.path) { dirIn.value = r.path; err(''); paint(); }
+      } catch (x) { err('Could not open the folder picker: ' + x.message); }
+    }
+  };
+  paint();
+  nameIn.focus();
+  nameIn.select();
+}
 /** Show a project in the sidebar (and close). */
 function swScope(p) { toHost({ type: 'scope', key: p.all ? '' : p.key }); }
 /** Show a shell or exhibit; a sidebar scoped to another project follows it there. */
@@ -9480,10 +9563,12 @@ function openSwitcher() {
       e.preventDefault();
       if (sw.right && sw.items[sw.ii]) swOpen(sw.items[sw.ii]);
       else if (sw.projects[sw.pi]) swScope(sw.projects[sw.pi]);
+      // Nothing matches the search: Enter makes a project by that name.
+      else if (q.value.trim()) swNewProject(q.value);
     }
   };
   $('#swl').onmousemove = (e) => {
-    const b = e.target.closest('.swp');
+    const b = e.target.closest('.swp[data-p]');
     if (!b || (Number(b.dataset.p) === sw.pi && !sw.right)) return;
     swMove(false, Number(b.dataset.p), false);
   };
@@ -9493,6 +9578,7 @@ function openSwitcher() {
     swMove(true, Number(b.dataset.i), false);
   };
   $('#swl').onclick = (e) => {
+    if (e.target.closest('[data-newp]')) return swNewProject($('#swq').value);
     const b = e.target.closest('.swp');
     const p = b && sw.projects[Number(b.dataset.p)];
     if (!p) return;
