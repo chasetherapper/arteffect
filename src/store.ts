@@ -77,6 +77,15 @@ export interface ElementAnchor {
   file?: string;
   /** On a live board: the page of the running app it is on. */
   url?: string;
+  /** Text selected within the element (a Markdown page's drag-to-comment), with a little context to find it again. */
+  quote?: TextQuote;
+}
+
+/** A run of text a comment is about: the words themselves, plus up to 32 characters either side. */
+export interface TextQuote {
+  exact: string;
+  prefix?: string;
+  suffix?: string;
 }
 
 export type Vec3 = [number, number, number];
@@ -284,6 +293,12 @@ export interface PatchInput {
   manifest?: Partial<Pick<Manifest, 'name' | 'description' | 'entry' | 'source' | 'data' | 'dataSources' | 'permissions' | 'tags'>>;
   provenance?: Provenance;
   summary?: string;
+  /**
+   * Fold this save into the previous one when that was the same author's save of this exhibit,
+   * with the same summary, under this many milliseconds ago: one version per sitting of typing,
+   * not one per autosave. The folded version's id is replaced by the new one.
+   */
+  foldWithinMs?: number;
 }
 
 /** Raised when a patch was written against a version that is no longer the latest. */
@@ -861,8 +876,10 @@ export class Store {
         },
         files,
       );
+      const summary = input.summary ?? `Update ${manifest.name}`;
+      const fold = input.foldWithinMs ? await this.foldable(id, current.version, summary, input.provenance, input.foldWithinMs) : false;
       await this.writeExhibit(id, manifest, files);
-      const committed = await this.commit(id, input.summary ?? `Update ${manifest.name}`, input.provenance);
+      const committed = await this.commit(id, summary, input.provenance, undefined, fold);
       if (!committed) return current;
       return this.logSaved(await this.readUnlocked(id), input.provenance);
     });
@@ -1284,13 +1301,29 @@ export class Store {
   }
 
   /** Commits the exhibit's folder. Returns false if nothing changed. */
-  private async commit(id: string, summary: string, provenance?: Provenance, paths: string[] = [this.rel(id)]): Promise<boolean> {
-    if (this.layout === 'repo') return this.commitToRef(id, summary, provenance);
+  private async commit(id: string, summary: string, provenance?: Provenance, paths: string[] = [this.rel(id)], fold = false): Promise<boolean> {
+    if (this.layout === 'repo') return this.commitToRef(id, summary, provenance, { fold });
     await this.git(['add', '-A', '--', ...paths]);
     const staged = (await this.git(['diff', '--cached', '--name-only', '--', ...paths])).trim();
     if (!staged) return false;
-    await this.git(['commit', '--quiet', '-m', await this.message(id, summary, provenance), '--', ...paths]);
+    await this.git(['commit', '--quiet', ...(fold ? ['--amend', '--date=now'] : []), '-m', await this.message(id, summary, provenance), '--', ...paths]);
     return true;
+  }
+
+  /**
+   * Whether a save can replace the newest commit instead of adding one: that commit is this
+   * exhibit's latest version, has the same author and summary, has no other parent history to
+   * lose (it isn't a merge), and was made within the window.
+   */
+  private async foldable(id: string, version: string, summary: string, provenance: Provenance | undefined, withinMs: number): Promise<boolean> {
+    if (!provenance?.agent) return false;
+    const head = await this.historyHead();
+    if (!head || head !== version) return false;
+    const raw = await this.git(['log', '-1', `--format=%ct${FIELD}%P${FIELD}%B`, head]).catch(() => '');
+    const [ct, parents = '', body = ''] = raw.split(FIELD);
+    if (parents.trim().split(/\s+/).filter(Boolean).length > 1) return false;
+    if (Date.now() - Number(ct) * 1000 > withinMs) return false;
+    return body.trim() === (await this.message(id, summary, provenance)).trim();
   }
 
   private async message(id: string, summary: string, provenance?: Provenance): Promise<string> {
@@ -1316,12 +1349,15 @@ export class Store {
    * private index, so the repo's own index, branch and working tree are left alone.
    * Returns false if nothing changed.
    */
-  private async commitToRef(id: string, summary: string, provenance: Provenance | undefined, opts: { exhibit?: boolean; comments?: string } = {}): Promise<boolean> {
-    const parent = await this.historyHead();
+  private async commitToRef(id: string, summary: string, provenance: Provenance | undefined, opts: { exhibit?: boolean; comments?: string; fold?: boolean } = {}): Promise<boolean> {
+    const head = await this.historyHead();
+    // Folding: the new commit takes the place of the head, on the head's own parent.
+    const parent = opts.fold && head ? (await this.git(['rev-parse', '--verify', '--quiet', `${head}^`]).catch(() => '')).trim() : head;
+    const from = opts.fold ? head : parent;
     const index = await this.tempIndex();
     const env = { GIT_INDEX_FILE: index };
     try {
-      if (parent) await this.git(['read-tree', parent], { env });
+      if (from) await this.git(['read-tree', from], { env });
       if (opts.exhibit !== false) {
         const path = this.rel(id);
         await this.dropFromIndex(path, env);
@@ -1332,10 +1368,10 @@ export class Store {
         await this.git(['update-index', '--add', '--cacheinfo', `100644,${sha},${this.commentsRel(id)}`], { env });
       }
       const tree = (await this.git(['write-tree'], { env })).trim();
-      if (parent && tree === (await this.git(['rev-parse', `${parent}^{tree}`])).trim()) return false;
+      if (from && tree === (await this.git(['rev-parse', `${from}^{tree}`])).trim()) return false;
       const msg = await this.message(id, summary, provenance);
       const commit = (await this.git(['commit-tree', tree, ...(parent ? ['-p', parent] : []), '-F', '-'], { input: msg })).trim();
-      await this.git(['update-ref', '-m', 'arteffect save', this.ref, commit, parent]);
+      await this.git(['update-ref', '-m', 'arteffect save', this.ref, commit, head]);
       return true;
     } finally {
       await rm(index, { force: true });
