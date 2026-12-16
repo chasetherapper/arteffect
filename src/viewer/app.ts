@@ -4607,9 +4607,10 @@ async function openSetup(page) {
 function renderEmpty() {
   paintTabs();
   writeHash();
+  // A workbench pane with nothing in it: the New tab page, not a "Choose an exhibit" tab, even
+  // before there are any exhibits (the page has its own composer).
+  if (EMBED) { $('#main').innerHTML = ''; return ntpPane(); }
   if (nxEmpty()) return;
-  // A workbench pane with nothing in it: the New tab page, not a "Choose an exhibit" tab.
-  if (EMBED && state.exhibits.length) { $('#main').innerHTML = ''; return ntpPane(); }
   $('#main').innerHTML = '<div class="card">' + (state.exhibits.length
     ? (EMBED ? '<div class="empty"><h2>Pick an exhibit</h2><p>Choose what this pane shows.</p><button class="ob-btn2" type="button" data-emptypick>Choose an exhibit</button></div>' : '<div class="empty"><h2>Pick an exhibit</h2><p>Choose one from the list to see it, its history and its comments.</p></div>')
     : '<div class="empty"><h2>No exhibits yet</h2><p>Ask a connected agent to make something, like "make an exhibit that explains this repo". It shows up here as soon as it exists.</p><button class="ob-btn2" type="button" data-emptysetup>Connect agents</button></div>') + '</div>';
@@ -8859,7 +8860,7 @@ async function openPlus(anchor = $('[data-wnew]'), at = null) {
     const b = ev.target.closest('button');
     if (!b) return;
     // With the sidebar the New tab page is an empty exhibit pane, which the app opens.
-    if (b.dataset.pnew === 'ntp') { closePlus(); if (BAR()) ntpShow(); else toHost({ type: 'newtab' }); return; }
+    if (b.dataset.pnew === 'ntp') { closePlus(); if (BAR()) ntpShow(); else toHost({ type: 'newtab', at: at ? at.path : null }); return; }
     if (b.dataset.pnew === 'github') { closePlus(); ghOpenFor(ghRepo); return; }
     if (b.dataset.pnew === 'term') { closePlus(); toHost(host ? { type: 'newterm', cwd: mk.repo, host } : { type: 'newterm', cwd: where ? where.path : null }); return; }
     if (b.dataset.phost) { closePlus(); toHost({ type: 'hostconnect', alias: b.dataset.phost }); toHost({ type: 'newterm', cwd: null, host: b.dataset.phost }); return; }
