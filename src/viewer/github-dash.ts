@@ -87,6 +87,21 @@ export const GH_CSS = /* css */ `
   .gh-checks { margin: 4px 0 0; padding: 0; list-style: none; }
   .gh-checks li { display: flex; align-items: center; gap: 8px; padding: 5px 0; font-size: 12.5px; color: var(--soft); }
   .gh-checks li .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .gh-checks li .nt { color: var(--faint); }
+  .gh-checks li.wf { margin-top: 6px; color: var(--fg); font-weight: 500; }
+  .gh-checks li.wf:first-child { margin-top: 0; }
+  .gh-checks li.in { padding-left: 22px; }
+  .gh-checks li.failed .nm { color: var(--fg); }
+  .gh-checks li.skipped, .gh-checks li.neutral { opacity: .7; }
+  .gh-el { flex: none; color: var(--faint); font-size: 11.5px; font-variant-numeric: tabular-nums; }
+  .gh-checks a { flex: none; width: 36px; text-align: right; }
+  .gh-bar { display: flex; gap: 2px; height: 6px; margin: 2px 0 6px; border-radius: 3px; overflow: hidden; background: var(--tint); }
+  .gh-bar i { display: block; min-width: 4px; }
+  .gh-bar .passed { background: var(--gh-open); } .gh-bar .failed { background: var(--gh-closed); } .gh-bar .skipped { background: var(--faint); opacity: .5; }
+  .gh-bar .pending { background: repeating-linear-gradient(-45deg, #bf8700 0 6px, color-mix(in srgb, #bf8700 55%, transparent) 6px 12px); background-size: 17px 100%; animation: gh-stripe 900ms linear infinite; }
+  @keyframes gh-stripe { to { background-position: 17px 0; } }
+  .gh-pulse svg { animation: gh-pulse 1.4s ease-in-out infinite; }
+  @media (prefers-reduced-motion: reduce) { .gh-bar .pending, .gh-pulse svg, .gh-spark.on > span:first-child { animation: none; } }
   .gh-checks a, .gh-files a { color: var(--faint); font-size: 11.5px; }
   .gh-md { position: relative; color: var(--fg); font-size: 14px; line-height: 1.6; overflow-wrap: anywhere; }
   .gh-md.fold { max-height: 360px; overflow: hidden; }
@@ -123,6 +138,8 @@ export const GH_CSS = /* css */ `
   .gh-rv.COMMENTED, .gh-rv.DISMISSED { color: var(--muted); background: var(--tint); }
   .gh-box { margin-top: 22px; padding: 14px; border-radius: 10px; background: var(--ghost); box-shadow: inset 0 0 0 1px var(--line); }
   .gh-box + .gh-box { margin-top: 12px; }
+  #ghLocal .gh-local { margin-top: 14px; }
+  #ghLocal:empty { display: none; }
   .gh-box .st { display: flex; align-items: flex-start; gap: 8px; margin-bottom: 12px; color: var(--fg); font-size: 13px; line-height: 1.45; }
   .gh-box .st small { display: block; color: var(--muted); font-size: 12px; }
   .gh-box .row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
@@ -213,7 +230,7 @@ function ghLook(x, kind) {
 const GH_CK = { SUCCESS: ['passed', 'ok', 'Checks passed'], FAILURE: ['failed', 'fail', 'Checks failed'], ERROR: ['failed', 'fail', 'Checks failed'], PENDING: ['pending', 'dot', 'Checks running'], EXPECTED: ['pending', 'dot', 'Checks expected'] };
 function ghCheckMark(st) {
   const k = GH_CK[st];
-  return k ? '<span class="gh-ck ' + k[0] + '" title="' + k[2] + '">' + GH_I[k[1]] + '</span>' : '';
+  return k ? '<span class="gh-ck ' + k[0] + (k[0] === 'pending' ? ' gh-pulse' : '') + '" title="' + k[2] + '">' + GH_I[k[1]] + '</span>' : '';
 }
 const ghLabel = (l) => '<span class="gh-lab" style="--lc:#' + esc(l.color) + '">' + esc(l.name) + '</span>';
 const ghAv = (a, lg) => a && a.avatar ? '<img class="gh-av' + (lg ? ' lg' : '') + '" src="' + esc(a.avatar) + (a.avatar.includes('?') ? '&' : '?') + 's=48" alt="" referrerpolicy="no-referrer">' : '';
@@ -335,9 +352,19 @@ async function ghLoadItem(n, quiet) {
   const seq = ++GH.iseq;
   if (!quiet) { GH.item = null; GH.itemErr = null; ghPaintDetail(); }
   try {
-    const r = await api('/api/github/item?id=' + encodeURIComponent(GH.id) + '&kind=' + GH.kind + '&n=' + n);
+    const [r] = await Promise.all([api('/api/github/item?id=' + encodeURIComponent(GH.id) + '&kind=' + GH.kind + '&n=' + n), GH.kind === 'pr' ? ghLoadLocal() : null]);
     if (seq !== GH.iseq || !ghOn() || GH.sel !== n) return;
+    const was = GH.item;
     GH.item = r; GH.itemErr = null;
+    // A quiet refresh while something is being typed here only redraws the checks.
+    const f = document.activeElement;
+    if (quiet && was && was.number === r.number && f && f.closest && f.closest('#ghDetail') && /^(TEXTAREA|INPUT|SELECT)$/.test(f.tagName)) {
+      const box = $('#ghChecks');
+      if (box) box.innerHTML = ghChecksHtml(r);
+      const lb = $('#ghLocal');
+      if (lb) lb.innerHTML = ghLocalBox(r);
+      return;
+    }
   } catch (e) {
     if (seq !== GH.iseq || !ghOn() || GH.sel !== n) return;
     if (!quiet || !GH.item) GH.itemErr = e.message;
@@ -346,7 +373,7 @@ async function ghLoadItem(n, quiet) {
 }
 function ghPick(n) {
   if (GH.newPr) { GH.newPr = false; ghPaintHead(); }
-  GH.sel = n; GH.sure = null; GH.newIssue = false; GH.open = { checks: false, body: false }; GH.mergeHow = null; GH.delBranch = false;
+  GH.sel = n; GH.sure = null; GH.newIssue = false; GH.open = { checks: null, body: false }; GH.mergeHow = null; GH.delBranch = false;
   $('#ghd').classList.add('picked');
   for (const r of document.querySelectorAll('#ghRows .gh-row')) r.setAttribute('aria-current', String(Number(r.dataset.ghn) === n));
   const d = $('#ghDetail');
@@ -379,19 +406,9 @@ function ghPaintDetail(keep) {
     '<div class="gh-meta"><span class="gh-pill ' + lk.c + '">' + lk.i + lk.w + '</span>' + ghAv(x.author) + '<span>' + (pr && x.state === 'MERGED' && x.mergedBy ? esc(x.mergedBy) + ' merged ' + esc(ghAgo(x.mergedAt)) + ' · opened by ' + esc(x.author.login) : opened) + '</span><span class="grow" style="flex:1"></span><a class="gh-btn" href="' + esc(x.url) + '" target="_blank" rel="noopener noreferrer">' + GH_I.ext + '<span>GitHub</span></a></div>';
   if (pr) h += '<div class="gh-br"><code>' + esc(x.head) + '</code><span>→</span><code>' + esc(x.base) + '</code><span class="gh-add">+' + x.additions + '</span><span class="gh-del">−' + x.deletions + '</span><span>' + x.commits + ' commit' + (x.commits === 1 ? '' : 's') + '</span></div>';
   if (x.labels.length) h += '<div class="gh-labs">' + x.labels.map(ghLabel).join('') + '</div>';
+  if (pr) h += '<div id="ghLocal">' + ghLocalBox(x) + '</div>';
   if (!pr && x.assignees && x.assignees.length) h += '<div class="gh-br">Assigned to ' + x.assignees.map(esc).join(', ') + '</div>';
-  if (pr && x.checks.length) {
-    const n = (r) => x.checks.filter((c) => c.result === r).length;
-    const pass = n('passed'), fail = n('failed'), pend = n('pending'), skip = n('skipped'), neu = n('neutral');
-    const ran = x.checks.length - skip - neu;
-    const icon = fail ? '<span class="gh-ck failed">' + GH_I.fail + '</span>' : pend ? '<span class="gh-ck pending">' + GH_I.dot + '</span>' : '<span class="gh-ck passed">' + GH_I.ok + '</span>';
-    const parts = [pass && pass + ' passed', fail && fail + ' failed', pend && pend + ' running', skip && skip + ' skipped', neu && neu + ' neutral'].filter(Boolean).join(' · ');
-    const order = { failed: 0, pending: 1, passed: 2, neutral: 3, skipped: 4 };
-    const ck = { passed: 'ok', failed: 'fail', pending: 'dot', skipped: 'skip', neutral: 'skip' };
-    h += '<div class="gh-sec"><div class="gh-sh"><span>Checks</span><span>' + (fail ? fail + ' of ' + ran + ' failed' : pend ? pass + ' of ' + ran + ' done' : pass + ' of ' + ran + ' passed') + '</span></div>' +
-      '<button type="button" class="gh-sum" data-ghfold="checks" aria-expanded="' + GH.open.checks + '">' + icon + '<span>' + parts + '</span><span class="grow"></span><span class="chev">' + GH_I.chev + '</span></button>' +
-      (GH.open.checks ? '<ul class="gh-checks">' + x.checks.slice().sort((a, b) => order[a.result] - order[b.result]).map((c) => '<li><span class="gh-ck ' + c.result + '">' + GH_I[ck[c.result]] + '</span><span class="nm" title="' + esc(c.name) + '">' + esc(c.name) + '</span>' + (c.url && /^https:/.test(c.url) ? '<a href="' + esc(c.url) + '" target="_blank" rel="noopener noreferrer">Details</a>' : '') + '</li>').join('') + '</ul>' : '') + '</div>';
-  }
+  if (pr && x.checks.length) h += '<div class="gh-sec" id="ghChecks">' + ghChecksHtml(x) + '</div>';
   h += '<div class="gh-sec"><div class="gh-md' + (GH.open.body ? '' : ' fold') + '" id="ghBody">' + (x.html && x.html.trim() ? ghClean(x.html) : '<p class="empty">No description.</p>') + '</div><button type="button" class="gh-btn gh-unfold" data-ghfold="body" hidden>' + (GH.open.body ? 'Show less' : 'Show full text') + '</button></div>';
   if (pr && x.files.length) {
     const ct = { ADDED: 'A', MODIFIED: 'M', DELETED: 'D', RENAMED: 'R', COPIED: 'C', CHANGED: 'M' };
@@ -410,6 +427,87 @@ function ghPaintDetail(keep) {
   if (body && more) more.hidden = !GH.open.body && body.scrollHeight <= body.clientHeight + 4;
   if (body && !GH.open.body && more && more.hidden) body.classList.remove('fold');
   if (keep) d.scrollTop = top;
+}
+// ---- CI: the pull request's checks, as they run -----------------------------------------------
+const GH_CK_ORDER = { failed: 0, pending: 1, passed: 2, neutral: 3, skipped: 4 };
+const GH_CK_ICON = { passed: 'ok', failed: 'fail', pending: 'dot', skipped: 'skip', neutral: 'skip' };
+/** 45s, 2m 13s, 1h 4m. */
+function ghDur(ms) {
+  const s = Math.max(0, Math.round(ms / 1000));
+  if (s < 60) return s + 's';
+  if (s < 3600) return Math.floor(s / 60) + 'm ' + (s % 60) + 's';
+  return Math.floor(s / 3600) + 'h ' + Math.floor((s % 3600) / 60) + 'm';
+}
+const ghRunning = (x) => !!x && x.kind === 'pr' && (x.checks || []).some((c) => c.result === 'pending');
+/** The list of checks shows while they run or once one failed, unless it was folded or opened by hand. */
+function ghChecksOpen(x) {
+  if (GH.open.checks != null) return GH.open.checks;
+  return !!x && (x.checks || []).some((c) => c.result === 'pending' || c.result === 'failed');
+}
+/** A check's time: running for (ticking), waiting, or how long it took. */
+function ghCheckTime(c) {
+  if (c.result === 'pending') return c.queued || !c.startedAt ? '<span class="gh-el">Queued</span>' : '<span class="gh-el" data-since="' + esc(c.startedAt) + '">' + ghDur(Date.now() - Date.parse(c.startedAt)) + '</span>';
+  if (c.startedAt && c.completedAt) return '<span class="gh-el">' + ghDur(Date.parse(c.completedAt) - Date.parse(c.startedAt)) + '</span>';
+  return '';
+}
+/** The CI summary: a bar of passed, failed and running, a line that says where it is, then each check by workflow. */
+function ghChecksHtml(x) {
+  const cs = x.checks || [];
+  const n = (r) => cs.filter((c) => c.result === r).length;
+  const pass = n('passed'), fail = n('failed'), pend = n('pending'), skip = n('skipped'), neu = n('neutral');
+  const ran = cs.length - skip - neu;
+  const done = pass + fail;
+  // The whole run: from the first check's start to the last one's end (or now, while running).
+  const starts = cs.map((c) => Date.parse(c.startedAt || '')).filter((t) => t > 0);
+  const ends = cs.map((c) => Date.parse(c.completedAt || '')).filter((t) => t > 0);
+  const t0 = starts.length ? Math.min(...starts) : 0;
+  const took = t0 ? (pend ? '<span class="gh-el" data-since="' + new Date(t0).toISOString() + '">' + ghDur(Date.now() - t0) + '</span>' : ends.length ? ghDur(Math.max(...ends) - t0) : '') : '';
+  const icon = fail ? '<span class="gh-ck failed">' + GH_I.fail + '</span>' : pend ? '<span class="gh-ck pending gh-pulse">' + GH_I.dot + '</span>' : '<span class="gh-ck passed">' + GH_I.ok + '</span>';
+  const head = pend ? 'Running · ' + done + ' of ' + ran + ' done' + (fail ? ', ' + fail + ' failed' : '') : fail ? fail + ' of ' + ran + ' failed' : 'All ' + pass + ' passed';
+  const parts = [pass && pass + ' passed', fail && fail + ' failed', pend && pend + ' running', skip && skip + ' skipped', neu && neu + ' neutral'].filter(Boolean).join(' · ');
+  const seg = (k, v) => (v ? '<i class="' + k + '" style="flex:' + v + '"></i>' : '');
+  const open = ghChecksOpen(x);
+  let h = '<div class="gh-sh"><span>Checks</span><span>' + head + (took ? ' · ' + took : '') + '</span></div>' +
+    '<div class="gh-bar" role="img" aria-label="' + esc(parts) + '">' + seg('passed', pass) + seg('failed', fail) + seg('pending', pend) + seg('skipped', skip + neu) + '</div>' +
+    '<button type="button" class="gh-sum" data-ghfold="checks" aria-expanded="' + open + '">' + icon + '<span>' + parts + '</span><span class="grow"></span><span class="chev">' + GH_I.chev + '</span></button>';
+  if (!open) return h;
+  // By workflow, when there's more than one; in each, failures and running checks first.
+  const groups = new Map();
+  for (const c of cs) { const k = c.workflow || ''; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(c); }
+  const worst = (list) => Math.min(...list.map((c) => GH_CK_ORDER[c.result]));
+  const keys = [...groups.keys()].sort((a, b) => worst(groups.get(a)) - worst(groups.get(b)) || a.localeCompare(b));
+  const many = keys.length > 1 || (keys.length === 1 && keys[0]);
+  h += '<ul class="gh-checks">' + keys.map((k) => {
+    const list = groups.get(k).slice().sort((a, b) => GH_CK_ORDER[a.result] - GH_CK_ORDER[b.result] || a.name.localeCompare(b.name));
+    const wf = list.some((c) => c.result === 'failed') ? 'failed' : list.some((c) => c.result === 'pending') ? 'pending' : 'passed';
+    return (many ? '<li class="wf"><span class="gh-ck ' + wf + (wf === 'pending' ? ' gh-pulse' : '') + '">' + GH_I[GH_CK_ICON[wf]] + '</span><span class="nm">' + esc(k || 'Other checks') + '</span><span class="gh-el">' + list.filter((c) => c.result === 'passed' || c.result === 'failed').length + '/' + list.filter((c) => c.result !== 'skipped' && c.result !== 'neutral').length + '</span></li>' : '') +
+      list.map((c) => '<li class="' + (many ? 'in ' : '') + c.result + '"><span class="gh-ck ' + c.result + (c.result === 'pending' ? ' gh-pulse' : '') + '">' + GH_I[GH_CK_ICON[c.result]] + '</span><span class="nm" title="' + esc(c.name + (c.note ? ' · ' + c.note : '')) + '">' + esc(c.name) + (c.note ? '<span class="nt"> · ' + esc(c.note) + '</span>' : '') + '</span>' + ghCheckTime(c) +
+        (c.url && /^https:/.test(c.url) ? '<a href="' + esc(c.url) + '" target="_blank" rel="noopener noreferrer">' + (c.result === 'failed' ? 'Logs' : 'Details') + '</a>' : '<span style="width:36px"></span>') + '</li>').join('');
+  }).join('') + '</ul>';
+  return h;
+}
+// Running timers tick each second; while CI runs, the pull request refreshes every 10 seconds,
+// and the list (its check marks) every 20 while any of its pull requests has checks running.
+let ghTicks = 0;
+setInterval(() => {
+  if (!ghOn()) return;
+  for (const el of document.querySelectorAll('#ghd .gh-el[data-since]')) el.textContent = ghDur(Date.now() - Date.parse(el.dataset.since));
+  if (!paneVisible || document.hidden || GH.busy) return;
+  ghTicks++;
+  if (ghTicks % 10 === 0 && GH.sel && ghRunning(GH.item)) ghLoadItem(GH.sel, true);
+  if (ghTicks % 20 === 0 && GH.kind === 'pr' && GH.list && GH.list.items.some((i) => i.checks === 'PENDING' || i.checks === 'EXPECTED')) ghLoadList(true);
+}, 1000);
+
+/** The checked-out branch's state (github.ts localState), asked for when a pull request is shown. */
+async function ghLoadLocal() {
+  try { GH.local = await api('/api/github/local?id=' + encodeURIComponent(GH.id)); } catch { GH.local = null; }
+}
+/** When the branch checked out here is this pull request's and has changes GitHub hasn't: add them. */
+function ghLocalBox(x) {
+  const l = GH.local;
+  if (!l || x.kind !== 'pr' || x.state !== 'OPEN' || x.fork || l.branch !== x.head || (!l.uncommitted && !l.unpushed)) return '';
+  const what = [l.uncommitted && l.uncommitted + ' uncommitted change' + (l.uncommitted === 1 ? '' : 's'), l.unpushed && l.unpushed + ' unpushed commit' + (l.unpushed === 1 ? '' : 's')].filter(Boolean).join(' and ');
+  return '<div class="gh-box gh-local"><div class="st" style="margin:0"><span class="gh-ck pending">' + GH_I.dot + '</span><div style="flex:1">Your checkout of ' + esc(x.head) + ' has ' + what + '<small>They aren’t in this pull request yet.</small></div><button type="button" class="gh-btn pri" data-ghaddlocal>' + (l.uncommitted ? 'Add them' : 'Push them') + '</button></div></div>';
 }
 /** What the person can do to it here: merge (or mark ready), comment, close or reopen. */
 function ghActions(x) {
@@ -527,12 +625,15 @@ function ghWire() {
     if (d.ghnpreload != null) return ghLoadNewPr();
     if (d.ghnpcreate != null) return ghCreatePr();
     if (d.ghnbgo != null) return ghBranchGo();
+    if (d.ghnppush != null) return ghPushToPr();
+    if (d.ghaddlocal != null) { GH.npSkip = GH.npSkip || []; GH.newPr = true; GH.sel = null; GH.item = null; for (const r of root.querySelectorAll('.gh-row')) r.setAttribute('aria-current', 'false'); ghPaintHead(); ghPaintDetail(); return ghLoadNewPr(); }
     if (d.ghsuggest) return ghSuggest(d.ghsuggest);
     if (d.ghskipall) { GH.npSkip = d.ghskipall === 'none' && GH.np ? GH.np.changes.map((c) => c.path) : []; return ghPaintDetail(true); }
     if (d.ghnpshow) { GH.newPr = false; ghPaintHead(); if (GH.state !== 'open') { GH.state = 'open'; ghPaintFilter(); ghLoadList(); } return ghPick(Number(d.ghnpshow)); }
     if (d.ghnpfile != null) { GH.npOpen[d.ghnpfile] = !ghNpFileOpen(Number(d.ghnpfile)); return ghPaintDetail(true); }
     if (d.ghcancel != null) { GH.newIssue = false; GH.newPr = false; ghPaintHead(); ghPaintDetail(); return; }
     if (d.ghcreate != null) return ghCreateIssue();
+    if (d.ghfold === 'checks') { GH.open.checks = !ghChecksOpen(GH.item); return ghPaintDetail(true); }
     if (d.ghfold) { GH.open[d.ghfold] = !GH.open[d.ghfold]; return ghPaintDetail(true); }
     if (d.ghact) return ghDo(d.ghact);
   });
@@ -643,9 +744,18 @@ function ghNewPrHtml(back) {
     const what = [np.uncommitted && np.uncommitted + ' uncommitted change' + (np.uncommitted === 1 ? '' : 's'), np.unpushed && np.unpushed + ' commit' + (np.unpushed === 1 ? '' : 's') + ' not on ' + esc(np.remote) + '/' + esc(np.base)].filter(Boolean).join(' and ');
     return h + note('dot', 'pending', where + ', with ' + what, 'Put them on a new branch to open a pull request from it.') + ghBranchForm(np, true) + (np.uncommitted ? ghChangesHtml(np) : '') + '</div>';
   }
-  if (np.existing) h += note('ok', 'passed', esc(np.branch) + ' already has an open pull request', '#' + np.existing.number + ' ' + esc(np.existing.title), '<button type="button" class="gh-btn" data-ghnpshow="' + np.existing.number + '">Show it</button>');
+  // The branch has its pull request already: what's here that isn't in it goes there (commit, push).
+  if (np.existing) {
+    const pr = '#' + np.existing.number;
+    h += note('ok', 'passed', 'Changes on ' + esc(np.branch) + ' go to ' + pr, esc(np.existing.title), '<button type="button" class="gh-btn" data-ghnpshow="' + np.existing.number + '">Show it</button>');
+    const c = np.unpushedHere;
+    const commits = c + ' commit' + (c === 1 ? '' : 's');
+    if (np.uncommitted) h += note('dot', 'pending', np.uncommitted + ' uncommitted change' + (np.uncommitted === 1 ? ' isn’t' : 's aren’t') + ' in ' + pr + ' yet', 'Commit the ones you pick and push them' + (c ? ', with the ' + commits + ' not pushed yet' : '') + '.') + ghBranchForm(np, false) + ghChangesHtml(np);
+    else if (np.needsPush) h += '<div class="gh-box"><div class="st"><span class="gh-ck pending">' + GH_I.dot + '</span><div>' + commits + ' aren’t on GitHub yet<small>Push them to add them to ' + pr + '.</small></div></div><div class="row"><span class="grow"></span><button type="button" class="gh-btn pri" data-ghnppush' + (GH.busy ? ' aria-disabled="true"' : '') + '>' + (GH.busy === 'branch' ? 'Pushing…' : 'Push to ' + pr) + '</button></div>' + (GH.actErr && GH.actErr.key === 'branch' ? '<div class="gh-err">' + esc(GH.actErr.text) + '</div>' : '') + '</div>';
+    else h += note('ok', 'passed', pr + ' is up to date with your branch', 'Nothing here that GitHub doesn’t have.');
+  }
   if (!np.ahead) return h + note('dot', 'pending', 'Nothing to compare', esc(np.branch) + ' has no commits that aren’t on ' + esc(np.base) + ' yet.') + '</div>';
-  if (np.uncommitted) h += note('dot', 'pending', np.uncommitted + ' uncommitted change' + (np.uncommitted === 1 ? ' isn’t' : 's aren’t') + ' included', 'Commit them to ' + esc(np.branch) + ' to add them.') + ghBranchForm(np, false) + ghChangesHtml(np);
+  if (np.uncommitted && !np.existing) h += note('dot', 'pending', np.uncommitted + ' uncommitted change' + (np.uncommitted === 1 ? ' isn’t' : 's aren’t') + ' included', 'Commit them to ' + esc(np.branch) + ' to add them.') + ghBranchForm(np, false) + ghChangesHtml(np);
   if (!np.existing) {
     const dr = ghNpDraft();
     const busy = GH.busy === 'newpr';
@@ -675,7 +785,7 @@ function ghBranchForm(np, branch) {
   const busy = GH.busy === 'branch';
   const n = ghPicked(np);
   const ch = (k) => k + ' change' + (k === 1 ? '' : 's');
-  const label = branch ? (n ? 'Create branch and commit' : 'Create branch') : 'Commit ' + ch(n);
+  const label = branch ? (n ? 'Create branch and commit' : 'Create branch') : np.existing ? 'Commit and push to #' + np.existing.number : 'Commit ' + ch(n);
   return '<div class="gh-box">' +
     (branch ? '<input type="text" id="ghNbB" placeholder="New branch name, like fix-login" aria-label="New branch name" value="' + esc(dr.branch) + '" spellcheck="false" autocomplete="off">' : '') +
     (np.uncommitted ? '<div class="gh-ta"><textarea id="ghNbM" placeholder="' + (n ? 'Commit message for the ' + (n === np.uncommitted ? '' : 'picked ') + ch(n) : 'No changes picked to commit') + '" aria-label="Commit message"' + (n ? '' : ' disabled') + '>' + esc(dr.message) + '</textarea>' + ghSparkle(np, 'commit', branch ? 'Write the commit message and branch name' : 'Write the commit message') + '</div>' : '') +
@@ -738,12 +848,31 @@ async function ghBranchGo() {
   GH.actErr = null;
   ghPaintDetail(true);
   try {
-    await post('/api/github/branch', { id: GH.id, branch: making ? dr.branch.trim() : '', message: n ? dr.message.trim() : '', skip: GH.npSkip });
-    toast(making ? 'Now on ' + dr.branch.trim() : 'Committed to ' + np.branch);
+    const push = !making && !!np.existing;
+    await post('/api/github/branch', { id: GH.id, branch: making ? dr.branch.trim() : '', message: n ? dr.message.trim() : '', skip: GH.npSkip, push });
+    toast(making ? 'Now on ' + dr.branch.trim() : push ? 'Pushed to #' + np.existing.number : 'Committed to ' + np.branch);
     delete GH.drafts.nb;
     GH.busy = null;
     // A new branch takes the remote's default base.
     if (making) GH.npBase = null;
+    if (ghOn() && GH.newPr) ghLoadNewPr();
+  } catch (e) {
+    GH.busy = null;
+    GH.actErr = { key: 'branch', text: e.message };
+    ghPaintDetail(true);
+  }
+}
+/** Push the branch's commits to its open pull request. */
+async function ghPushToPr() {
+  const np = GH.np;
+  if (!np || !np.existing || GH.busy) return;
+  GH.busy = 'branch';
+  GH.actErr = null;
+  ghPaintDetail(true);
+  try {
+    await post('/api/github/branch', { id: GH.id, push: true });
+    toast('Pushed to #' + np.existing.number);
+    GH.busy = null;
     if (ghOn() && GH.newPr) ghLoadNewPr();
   } catch (e) {
     GH.busy = null;

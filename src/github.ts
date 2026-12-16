@@ -201,7 +201,7 @@ export async function viewItem(slug: string, kind: 'pr' | 'issue', number: numbe
         labels(first:20){nodes{name color}} mergeable mergeStateStatus reviewDecision viewerCanUpdate
         mergedBy{login}
         files(first:100){nodes{path additions deletions changeType}}
-        last:commits(last:1){nodes{commit{oid statusCheckRollup{state contexts(first:100){nodes{__typename ... on CheckRun{name status conclusion detailsUrl} ... on StatusContext{context state targetUrl}}}}}}}
+        last:commits(last:1){nodes{commit{oid statusCheckRollup{state contexts(first:100){nodes{__typename ... on CheckRun{name status conclusion detailsUrl startedAt completedAt checkSuite{workflowRun{workflow{name}}}} ... on StatusContext{context state targetUrl createdAt description}}}}}}}
         ${COMMENTS}
         reviews(last:50){nodes{author{login avatarUrl} state bodyHTML submittedAt url}}
       }}}`
@@ -243,8 +243,8 @@ export async function viewItem(slug: string, kind: 'pr' | 'issue', number: numbe
   const roll = commit?.statusCheckRollup;
   const checks = (roll?.contexts?.nodes ?? []).map((c: any) =>
     c.__typename === 'CheckRun'
-      ? { name: c.name, result: checkResult(c.status, c.conclusion), url: c.detailsUrl ?? null }
-      : { name: c.context, result: checkResult(c.state === 'PENDING' || c.state === 'EXPECTED' ? 'PENDING' : 'COMPLETED', c.state), url: c.targetUrl ?? null },
+      ? { name: c.name, workflow: c.checkSuite?.workflowRun?.workflow?.name ?? null, result: checkResult(c.status, c.conclusion), queued: c.status === 'QUEUED' || c.status === 'WAITING' || c.status === 'PENDING' || c.status === 'REQUESTED', url: c.detailsUrl ?? null, startedAt: c.startedAt ?? null, completedAt: c.completedAt ?? null }
+      : { name: c.context, workflow: null, result: checkResult(c.state === 'PENDING' || c.state === 'EXPECTED' ? 'PENDING' : 'COMPLETED', c.state), queued: c.state === 'EXPECTED', url: c.targetUrl ?? null, startedAt: c.createdAt ?? null, completedAt: null, note: c.description ?? null },
   );
   return {
     ...base,
@@ -422,7 +422,31 @@ export async function validBranch(repo: string, name: string): Promise<boolean> 
  * From the New pull request view: a new branch from here (taking the uncommitted changes along),
  * and/or a commit of every change (git add -A), as the person.
  */
-export async function branchAndCommit(repo: string, o: { branch?: string; message?: string; skip?: string[] }) {
+/** Pushes the checked-out branch to the GitHub remote, setting it as the upstream. */
+async function pushBranch(repo: string): Promise<string> {
+  const gr = await githubRemoteOf(repo);
+  if (!gr) throw new GhError('This project has no GitHub remote', 404);
+  const branch = (await git(repo, ['symbolic-ref', '--short', '-q', 'HEAD'])).trim();
+  if (!branch) throw new GhError('Check out a branch first', 400);
+  try {
+    await userGit(repo, ['push', '-u', gr.remote, `refs/heads/${branch}:refs/heads/${branch}`]);
+  } catch (e) {
+    throw new GhError(`Could not push ${branch}: ${(e as Error).message}`);
+  }
+  return branch;
+}
+
+/** The checked-out branch and what it has that GitHub doesn't: uncommitted changes, unpushed commits. */
+export async function localState(repo: string) {
+  const gr = await githubRemoteOf(repo);
+  const branch = (await git(repo, ['symbolic-ref', '--short', '-q', 'HEAD'])).trim() || null;
+  const uncommitted = (await changesOf(repo)).length;
+  const pushed = !!(gr && branch && (await git(repo, ['rev-parse', '--verify', '-q', `refs/remotes/${gr.remote}/${branch}`])).trim());
+  const unpushed = pushed ? Number((await git(repo, ['rev-list', '--count', `${gr!.remote}/${branch}..HEAD`])).trim() || '0') : 0;
+  return { branch, uncommitted, pushed, unpushed };
+}
+
+export async function branchAndCommit(repo: string, o: { branch?: string; message?: string; skip?: string[]; push?: boolean }) {
   if (o.branch) {
     if (!(await validBranch(repo, o.branch))) throw new GhError(`“${o.branch}” isn't a branch name git accepts`, 400);
     if ((await git(repo, ['rev-parse', '--verify', '-q', `refs/heads/${o.branch}`])).trim()) throw new GhError(`There is already a branch called ${o.branch}`, 400);
@@ -441,6 +465,8 @@ export async function branchAndCommit(repo: string, o: { branch?: string; messag
       await userGit(repo, ['commit', '-m', o.message, '--pathspec-from-file=-', '--pathspec-file-nul'], list);
     }
   }
+  // Adding to a pull request that's open: its branch goes up with the new commits.
+  if (o.push) await pushBranch(repo);
 }
 const MAX_DIFF = 600_000;
 
@@ -470,7 +496,7 @@ export async function newPrState(repo: string, wantBase: string | null) {
   // On the base branch: commits here that the remote's base doesn't have yet (they'd go in a new branch).
   const onBase = !!branch && branch === base;
   const unpushed = onBase && (await git(repo, ['rev-parse', '--verify', '-q', `refs/remotes/${remote}/${base}`])).trim() ? Number((await git(repo, ['rev-list', '--count', `${remote}/${base}..HEAD`])).trim() || '0') : 0;
-  const out = { slug, remote, branch, base, bases, defaultBranch: def, existing, uncommitted, changes, unpushed, pushed: false, needsPush: true, ahead: 0, commits: [] as { sha: string; subject: string; body: string; at: string }[], files: [] as { path: string; additions: number; deletions: number; status: string }[], diff: '', diffCut: false };
+  const out = { slug, remote, branch, base, bases, defaultBranch: def, existing, uncommitted, changes, unpushed, pushed: false, needsPush: true, unpushedHere: 0, ahead: 0, commits: [] as { sha: string; subject: string; body: string; at: string }[], files: [] as { path: string; additions: number; deletions: number; status: string }[], diff: '', diffCut: false };
   if (!branch || branch === base) return out;
   // Compare with the remote's base when it's there (what GitHub will compare with), else the local one.
   const baseRef = (await git(repo, ['rev-parse', '--verify', '-q', `refs/remotes/${remote}/${base}`])).trim() ? `${remote}/${base}` : (await git(repo, ['rev-parse', '--verify', '-q', `refs/heads/${base}`])).trim() ? base : null;
@@ -500,7 +526,8 @@ export async function newPrState(repo: string, wantBase: string | null) {
   // Pushed: the remote has the branch, and has every commit here.
   const up = (await git(repo, ['rev-parse', '--verify', '-q', `refs/remotes/${remote}/${branch}`])).trim();
   out.pushed = !!up;
-  out.needsPush = !up || Number((await git(repo, ['rev-list', '--count', `${remote}/${branch}..HEAD`])).trim() || '0') > 0;
+  out.unpushedHere = up ? Number((await git(repo, ['rev-list', '--count', `${remote}/${branch}..HEAD`])).trim() || '0') : out.ahead;
+  out.needsPush = !up || out.unpushedHere > 0;
   return out;
 }
 
@@ -512,13 +539,7 @@ export async function createPr(repo: string, o: { base: string; title: string; b
   if (!branch) throw new GhError('Check out a branch first', 400);
   if (branch === o.base) throw new GhError(`You're on ${o.base}: make a branch for the change first`, 400);
   if (!/^[A-Za-z0-9._\/-]+$/.test(o.base) || o.base.startsWith('-')) throw new GhError('That base branch name is not valid', 400);
-  if (o.push) {
-    try {
-      await userGit(repo, ['push', '-u', gr.remote, `refs/heads/${branch}:refs/heads/${branch}`]);
-    } catch (e) {
-      throw new GhError(`Could not push ${branch}: ${(e as Error).message}`);
-    }
-  }
+  if (o.push) await pushBranch(repo);
   const url = (await gh(['pr', 'create', '-R', gr.slug, '--head', branch, '--base', o.base, '--title', o.title, '--body-file', '-', ...(o.draft ? ['--draft'] : [])], o.body)).trim().split('\n').pop() ?? '';
   const m = /\/pull\/(\d+)$/.exec(url);
   if (!m) throw new GhError('GitHub did not say which pull request it made');

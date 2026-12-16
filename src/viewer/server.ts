@@ -65,7 +65,7 @@ import { paneOf, publicPanes, readPanes, remoteReportFile, savePanes, type Workb
 import { paneTouches } from '../pane-env.js';
 import { readRemoteRefs, RemoteViewers, splitPanes } from '../remote-viewer.js';
 import { Thumbs } from '../thumbs.js';
-import { act as githubAct, addDashboard, branchAndCommit, suggestText, writerAvailable, createIssue, createPr, newPrState, dashboardFor, dashboardId, dashboardSummary, GhError, githubRepoOf, isDashboardId, listItems, readAction, readDashboards, removeDashboard, viewItem } from '../github.js';
+import { act as githubAct, addDashboard, branchAndCommit, localState, suggestText, writerAvailable, createIssue, createPr, newPrState, dashboardFor, dashboardId, dashboardSummary, GhError, githubRepoOf, isDashboardId, listItems, readAction, readDashboards, removeDashboard, viewItem } from '../github.js';
 
 const INSPECT_VERSION = createHash('sha256').update(INSPECT_JS).digest('hex').slice(0, 12);
 const INSPECT_TAG = `<script src="/__arteffect/inspect.js?v=${INSPECT_VERSION}"></script>`;
@@ -1552,6 +1552,7 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
           const { slug, repo } = await dashboardRepo(url.searchParams.get('id'));
           const kind = url.searchParams.get('kind') === 'issue' ? 'issue' : 'pr';
           if (p === '/api/github/newpr') return json(res, 200, { ...(await newPrState(repo, url.searchParams.get('base'))), writer: writerAvailable() });
+          if (p === '/api/github/local') return json(res, 200, await localState(repo));
           if (p === '/api/github/list') return json(res, 200, { repo, ...(await listItems(slug, kind, url.searchParams.get('state') ?? 'open')) });
           const n = Number(url.searchParams.get('n'));
           if (p === '/api/github/item' && Number.isInteger(n) && n > 0) return json(res, 200, await viewItem(slug, kind, n));
@@ -2060,9 +2061,9 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
         if (p === '/api/github/branch') {
           const branch = typeof body.branch === 'string' ? body.branch.trim().slice(0, 200) : '';
           const message = typeof body.message === 'string' ? body.message.trim().slice(0, 10_000) : '';
-          if (!branch && !message) return json(res, 400, { error: 'Name the branch or write a commit message' });
+          if (!branch && !message && body.push !== true) return json(res, 400, { error: 'Name the branch or write a commit message' });
 const skip = Array.isArray(body.skip) ? body.skip.filter((x: unknown): x is string => typeof x === 'string').slice(0, 10_000) : [];
-          await branchAndCommit(repo, { branch: branch || undefined, message: message || undefined, skip });
+          await branchAndCommit(repo, { branch: branch || undefined, message: message || undefined, skip, push: body.push === true });
           return json(res, 200, { ok: true });
         }
         // ❇️: an agent writes the commit message (and branch name) or the pull request's text.
