@@ -69,16 +69,34 @@ export interface Packument {
   versions?: Record<string, { gitHead?: string }>;
 }
 
-/** Whether npm's arteffect is this build, from the registry's answer (null: no answer). */
+/**
+ * The commit each npm release was built from, for releases published without a gitHead
+ * (publish.yml packs a tarball, which npm sends without one; it sets gitHead since 0.2.1).
+ * Read from each release tarball's dist/build-info.json; each is its version's tag (D96).
+ */
+const PUBLISHED_COMMITS: Record<string, string> = {
+  '0.1.0': 'eb78b97e1ba605d244834440aa6f2f1ba1007ed8',
+  '0.2.0': 'ba67a0a6d745eb76d4b7e1ac2a61e5904d6b5fd3',
+};
+
+/**
+ * Whether npm's arteffect is this build, from the registry's answer (null: no answer). The same
+ * version isn't enough: a build packed from a branch (as the app installs on a host, D86) has
+ * the released version number, so an installed build counts as npm's only when its commit is
+ * the one npm published, like a checkout (D96). Only a build with no commit stamp goes by version.
+ */
 export function npmCompare(info: SelfInfo, doc: Packument | null, error?: string): NpmCompare {
   const short = info.commit ? info.commit.slice(0, 7) : undefined;
   if (!doc) return { same: false, note: `Couldn't ask npm which arteffect it has${error ? ` (${error})` : ''}.` };
   const latest = doc['dist-tags']?.latest;
   const there = doc.versions?.[info.version];
-  if (there && (!info.checkout || (there.gitHead && info.commit && there.gitHead === info.commit))) {
-    return { latest, same: true, note: `npm has this build: arteffect@${info.version}.` };
+  if (there) {
+    const head = there.gitHead || PUBLISHED_COMMITS[info.version];
+    const same = info.commit ? !!head && head === info.commit : !info.checkout;
+    if (same) return { latest, same: true, note: `npm has this build: arteffect@${info.version}.` };
+    if (!head) return { latest, same: false, note: `npm's arteffect@${info.version} may not be this build: npm doesn't say which commit it was built from, and this one is ${short ?? 'unknown'}.` };
+    return { latest, same: false, note: `npm's arteffect@${info.version} won't do: this is a development build (${short ?? 'unknown commit'}) that npm doesn't have.` };
   }
-  if (there) return { latest, same: false, note: `npm's arteffect@${info.version} won't do: this app runs a development build (${short ?? 'unknown commit'}) that npm doesn't have.` };
   if (latest && compareVersions(latest, info.version) < 0) return { latest, same: false, note: `npm's arteffect won't do: its latest is ${latest}, older than this app's ${info.version}.` };
   return { latest, same: false, note: `npm has no arteffect ${info.version}${latest ? ` (its latest is ${latest})` : ''}.` };
 }

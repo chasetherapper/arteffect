@@ -18,6 +18,8 @@ export interface PaneHooks {
   exit(p: Pane): void;
   /** A remote pane's link to its host dropped without the shell exiting (tag 5, D60). */
   lost?(p: Pane, why: string): void;
+  /** Another client attached to this shell and has it now (tag 6, D97). */
+  takenOver?(p: Pane): void;
 }
 
 /** A remote shell's page id carries its host's slot above bit 40 (desktop/src/remote.rs). */
@@ -413,6 +415,14 @@ export class Pane {
           this.hooks.lost?.(this, new TextDecoder().decode(u8.subarray(1)));
         }
         break;
+      case 6:
+        // Another window of this app, or another computer on the same daemon, attached to
+        // this shell and took it over; this view no longer drives it (D97).
+        if (!this.exited) {
+          this.opened = false;
+          this.hooks.takenOver?.(this);
+        }
+        break;
     }
   }
 
@@ -524,10 +534,13 @@ export class Pane {
       this.term.element.append(this.hint);
     }
     this.hint.textContent = `${MOD}+click to open ${text.length > 60 ? text.slice(0, 57) + '…' : text}`;
-    const box = this.term.element.getBoundingClientRect();
-    this.hint.style.left = `${Math.max(0, Math.min(e.clientX - box.left, box.width - 240))}px`;
-    this.hint.style.top = `${e.clientY - box.top + 18}px`;
     this.hint.hidden = false;
+    // Below the pointer, or above it where that would run off the pane (a link on the last rows).
+    const box = this.term.element.getBoundingClientRect();
+    const w = this.hint.offsetWidth, h = this.hint.offsetHeight;
+    const x = e.clientX - box.left, y = e.clientY - box.top;
+    this.hint.style.left = `${Math.max(0, Math.min(x, box.width - w))}px`;
+    this.hint.style.top = `${y + 18 + h <= box.height ? y + 18 : Math.max(0, y - 10 - h)}px`;
   }
 
   private hideHint() {

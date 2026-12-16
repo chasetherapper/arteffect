@@ -15,14 +15,27 @@ describe('arteffect as a package for another computer (D83-D86)', () => {
   });
 
   it("says whether npm's arteffect is this build", () => {
-    // Installed from npm, and npm has that version: it's the same.
-    expect(npmCompare(info(), { 'dist-tags': { latest: '0.2.0' }, versions: { '0.2.0': {} } }).same).toBe(true);
-    // A checkout counts as npm's only when npm published that very commit.
-    expect(npmCompare(info({ checkout: true }), { 'dist-tags': { latest: '0.2.0' }, versions: { '0.2.0': { gitHead: 'abcdef0123456789' } } }).same).toBe(true);
-    const dev = npmCompare(info({ checkout: true }), { 'dist-tags': { latest: '0.2.0' }, versions: { '0.2.0': { gitHead: 'other' } } });
+    const npm = (gitHead?: string) => ({ 'dist-tags': { latest: '0.2.0' }, versions: { '0.2.0': gitHead ? { gitHead } : {} } });
+    // Installed or a checkout, it's npm's only when npm published that very commit.
+    expect(npmCompare(info(), npm('abcdef0123456789')).same).toBe(true);
+    expect(npmCompare(info({ checkout: true }), npm('abcdef0123456789')).same).toBe(true);
+    const dev = npmCompare(info({ checkout: true }), npm('other'));
     expect(dev.same).toBe(false);
     expect(dev.note).toContain('development build (abcdef0)');
-    const newer = npmCompare(info({ version: '0.3.0' }), { 'dist-tags': { latest: '0.2.0' }, versions: { '0.2.0': {} } });
+    // A branch build installed on a host carries the released version number (D96).
+    const packed = npmCompare(info(), npm('other'));
+    expect(packed.same).toBe(false);
+    expect(packed.note).toContain('development build (abcdef0)');
+    // 0.2.0 went out without a gitHead: its commit comes from the known releases.
+    expect(npmCompare(info({ commit: 'ba67a0a6d745eb76d4b7e1ac2a61e5904d6b5fd3' }), npm()).same).toBe(true);
+    expect(npmCompare(info(), npm()).same).toBe(false);
+    // An unknown release without a gitHead can't be matched by commit.
+    const unknown = npmCompare(info({ version: '0.9.0' }), { 'dist-tags': { latest: '0.9.0' }, versions: { '0.9.0': {} } });
+    expect(unknown).toMatchObject({ same: false });
+    expect(unknown.note).toContain("doesn't say which commit");
+    // A build without a commit stamp can only go by version.
+    expect(npmCompare(info({ commit: undefined }), npm()).same).toBe(true);
+    const newer = npmCompare(info({ version: '0.3.0' }), npm());
     expect(newer).toMatchObject({ same: false, latest: '0.2.0' });
     expect(newer.note).toContain('older than this app');
     expect(npmCompare(info(), null, 'offline').note).toContain('offline');

@@ -65,6 +65,7 @@ import { paneOf, publicPanes, readPanes, remoteReportFile, savePanes, type Workb
 import { paneTouches } from '../pane-env.js';
 import { readRemoteRefs, RemoteViewers, splitPanes } from '../remote-viewer.js';
 import { Thumbs } from '../thumbs.js';
+import { act as githubAct, addDashboard, branchAndCommit, localState, suggestText, writerAvailable, createIssue, createPr, newPrState, dashboardFor, dashboardId, dashboardSummary, GhError, githubRepoOf, isDashboardId, listItems, readAction, readDashboards, removeDashboard, viewItem } from '../github.js';
 
 const INSPECT_VERSION = createHash('sha256').update(INSPECT_JS).digest('hex').slice(0, 12);
 const INSPECT_TAG = `<script src="/__arteffect/inspect.js?v=${INSPECT_VERSION}"></script>`;
@@ -955,10 +956,23 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
   /** The workbench's shells and the processes in each, from its sidebar (D41); none while no workbench is connected. */
   let workbenchPanes: WorkbenchPane[] = [];
   /** Remote exhibits (D75–D77): the hosts' forwarded viewers the workbench shows, followed from here. Not in a forwarded viewer itself. */
-  const remotes = opts.forwarded ? undefined : new RemoteViewers((ids) => {
-    for (const id of ids) pending.add(id);
-    schedule();
-  });
+  const remotes = opts.forwarded
+    ? undefined
+    : new RemoteViewers(
+        (ids) => {
+          for (const id of ids) pending.add(id);
+          schedule();
+        },
+        undefined,
+        undefined,
+        // A host's viewer asks for a shell there (its comment agent's shell, a wake, D99): the
+        // app opens it on that host, never on this computer.
+        (alias, l) => {
+          const w = workbenches.at(-1);
+          if (!w) return;
+          w.write(`event: launch\ndata: ${JSON.stringify({ cwd: l.cwd, command: l.command, title: l.title, ...(l.background ? { background: true } : {}), host: alias })}\n\n`);
+        },
+      );
   /** The workbench's shells and their agents' states as last sent out (the status bridge, D47). */
   let panesSaid = JSON.stringify({ panes: [] });
   const tellPanes = () => {
@@ -1394,8 +1408,22 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
         ...projectLook(s.repoRoot!),
       })),
     );
-    return { repos, exhibits: out };
+    // GitHub Dashboards opened in the projects listed here (github.ts), listed as exhibits of their project.
+    const listed = new Set(stores.map((s) => s.repoRoot!));
+    const dashboards = readDashboards(workspace.home.root).filter((d) => listed.has(d.repo)).map(dashboardSummary);
+    return { repos, exhibits: [...out, ...dashboards] };
   }
+
+  /** A GitHub Dashboard's repo and its owner/name on GitHub, from its id (github.ts). */
+  async function dashboardRepo(id: string | null): Promise<{ repo: string; slug: string }> {
+    const d = id && isDashboardId(id) ? readDashboards(workspace.home.root).find((x) => dashboardId(x.repo) === id) : undefined;
+    if (!d) throw new GhError('This GitHub Dashboard is gone', 404);
+    const slug = await githubRepoOf(d.repo);
+    if (!slug) throw new GhError('This project has no GitHub remote', 404);
+    return { repo: d.repo, slug };
+  }
+  const ghFail = (res: ServerResponse, e: unknown) => json(res, e instanceof GhError ? e.status : 500, { error: errorText(e) });
+  const isLibraryRepo = (repo: unknown): repo is string => typeof repo === 'string' && workspace.repoStores().some((s) => s.repoRoot === repo && !projectSettings(repo).removed);
 
   /** Finds repos with exhibits under the scan roots (and ones agents worked in) and adds them. */
   /** Also drops repos that are gone (deleted, or their folder was removed from the library). */
@@ -1450,7 +1478,7 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
         return send(res, 200, APP_HTML, {
           'content-type': MIME.html,
           // Live boards frame the repo's running app through a proxy on a port of its own (see live.ts).
-          'content-security-policy': `default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; frame-src ${contentOrigin}${access.remote ? '' : ' http://localhost:* http://127.0.0.1:*'}; img-src 'self' data: blob: ${contentOrigin}`,
+          'content-security-policy': `default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; frame-src ${contentOrigin}${access.remote ? '' : ' http://localhost:* http://127.0.0.1:*'}; img-src 'self' data: blob: ${contentOrigin}${access.remote ? '' : ' https://*.githubusercontent.com https://github.com'}`,
         });
       }
       if (p === '/api/events') {
@@ -1462,16 +1490,23 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
         if (url.searchParams.get('workbench') === '1') {
           workbenches.push(res);
           // A workbench can run comment shells: comments go to the comment agent (comment-agent.ts).
-          if (commentShells) setCommentHost(workspace.home.root, true);
+          // Forwarded, the workbench is the app on another computer, through its viewer, which
+          // relays the launches to it as shells on this machine (D99).
+          if (commentShells) setCommentHost(workspace.home.root, true, opts.forwarded);
+          remotes?.present(true);
         }
         req.on('close', () => {
           clients.delete(res);
           const i = workbenches.indexOf(res);
           if (i >= 0) workbenches.splice(i, 1);
-          if (!workbenches.length && !opts.forwarded) {
-            savePanes((workbenchPanes = []));
-            tellPanes();
-            setCommentHost(workspace.home.root, false);
+          if (!workbenches.length) {
+            // The other computer's report stays (its shells here outlive its link, D77).
+            if (!opts.forwarded) {
+              savePanes((workbenchPanes = []));
+              tellPanes();
+            }
+            setCommentHost(workspace.home.root, false, opts.forwarded);
+            remotes?.present(false);
           }
         });
         return;
@@ -1506,6 +1541,26 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
         return json(res, r.status, r.json);
       }
       if (p === '/api/workbench/agents') return json(res, 200, { agents: startableAgents() });
+      // The GitHub Dashboard (github.ts): through this computer's gh, so never over the tailnet.
+      if (p.startsWith('/api/github/')) {
+        if (access.remote) return json(res, 403, { error: 'The GitHub Dashboard opens only on the computer running arteffect' });
+        try {
+          if (p === '/api/github/status') {
+            const repo = url.searchParams.get('repo');
+            return json(res, 200, isLibraryRepo(repo) ? await dashboardFor(repo) : { available: false, slug: null, id: null });
+          }
+          const { slug, repo } = await dashboardRepo(url.searchParams.get('id'));
+          const kind = url.searchParams.get('kind') === 'issue' ? 'issue' : 'pr';
+          if (p === '/api/github/newpr') return json(res, 200, { ...(await newPrState(repo, url.searchParams.get('base'))), writer: writerAvailable() });
+          if (p === '/api/github/local') return json(res, 200, await localState(repo));
+          if (p === '/api/github/list') return json(res, 200, { repo, ...(await listItems(slug, kind, url.searchParams.get('state') ?? 'open')) });
+          const n = Number(url.searchParams.get('n'));
+          if (p === '/api/github/item' && Number.isInteger(n) && n > 0) return json(res, 200, await viewItem(slug, kind, n));
+          return json(res, 404, { error: 'Not found' });
+        } catch (e) {
+          return ghFail(res, e);
+        }
+      }
       if (p === '/api/watch') return json(res, 200, { enabled: !!readConfig().watch?.enabled, wakes: await watchStatus(workspace.home.root) });
       const ag = p.match(/^\/api\/exhibits\/([a-z0-9-]+)\/agents$/);
       if (ag) {
@@ -1988,7 +2043,67 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
       }
     }
 
+    // The GitHub Dashboard (github.ts): open one, and act on a pull request or issue through gh.
+    if (p.startsWith('/api/github/')) {
+      const g = gate(req);
+      if (!g.ok || g.remote) return json(res, 403, { error: 'The GitHub Dashboard opens only on the computer running arteffect' });
+      try {
+        if (p === '/api/github/open') {
+          if (!isLibraryRepo(body?.repo)) return json(res, 404, { error: 'Unknown project' });
+          const st = await dashboardFor(body.repo);
+          if (!st.available) return json(res, 404, { error: 'This project has no GitHub remote, or gh is not installed' });
+          addDashboard(workspace.home.root, body.repo);
+          schedule();
+          return json(res, 200, { id: st.id, slug: st.slug });
+        }
+        const { slug, repo } = await dashboardRepo(typeof body?.id === 'string' ? body.id : null);
+        // New pull request: a branch from here and/or a commit of the changes, in the person's own name.
+        if (p === '/api/github/branch') {
+          const branch = typeof body.branch === 'string' ? body.branch.trim().slice(0, 200) : '';
+          const message = typeof body.message === 'string' ? body.message.trim().slice(0, 10_000) : '';
+          if (!branch && !message && body.push !== true) return json(res, 400, { error: 'Name the branch or write a commit message' });
+const skip = Array.isArray(body.skip) ? body.skip.filter((x: unknown): x is string => typeof x === 'string').slice(0, 10_000) : [];
+          await branchAndCommit(repo, { branch: branch || undefined, message: message || undefined, skip, push: body.push === true });
+          return json(res, 200, { ok: true });
+        }
+        // ❇️: an agent writes the commit message (and branch name) or the pull request's text.
+        if (p === '/api/github/suggest') {
+const skip = Array.isArray(body.skip) ? body.skip.filter((x: unknown): x is string => typeof x === 'string').slice(0, 10_000) : [];
+          return json(res, 200, await suggestText(repo, body.what === 'pr' ? 'pr' : 'commit', typeof body.base === 'string' ? body.base : null, skip, (await readSettings(workspace.home.root)).github));
+        }
+        if (p === '/api/github/pr') {
+          const title = typeof body.title === 'string' ? body.title.trim().slice(0, 256) : '';
+          if (!title) return json(res, 400, { error: 'The pull request needs a title' });
+          if (typeof body.base !== 'string' || !body.base) return json(res, 400, { error: 'Choose a base branch' });
+          return json(res, 200, await createPr(repo, { base: body.base, title, body: typeof body.body === 'string' ? body.body.slice(0, 65_000) : '', draft: body.draft === true, push: body.push === true }));
+        }
+        if (p === '/api/github/issue') {
+          const title = typeof body.title === 'string' ? body.title.trim().slice(0, 256) : '';
+          if (!title) return json(res, 400, { error: 'The issue needs a title' });
+          return json(res, 200, await createIssue(slug, title, typeof body.body === 'string' ? body.body.slice(0, 65_000) : ''));
+        }
+        if (p === '/api/github/act') {
+          const kind = body.kind === 'issue' ? 'issue' : 'pr';
+          const n = Number(body.n);
+          if (!Number.isInteger(n) || n <= 0) return json(res, 400, { error: 'Which one?' });
+          const a = readAction(kind, body);
+          if (typeof a === 'string') return json(res, 400, { error: a });
+          await githubAct(slug, kind, n, a);
+          return json(res, 200, { ok: true });
+        }
+        return json(res, 404, { error: 'Not found' });
+      } catch (e) {
+        return ghFail(res, e);
+      }
+    }
+
     const del = p.match(/^\/api\/exhibits\/([a-z0-9-]+)\/delete$/);
+    // A GitHub Dashboard isn't kept in a store: deleting it takes it out of the sidebar.
+    if (del && isDashboardId(del[1])) {
+      removeDashboard(workspace.home.root, del[1]);
+      schedule();
+      return json(res, 200, { ok: true });
+    }
     if (del) {
       try {
         await workspace.remove(del[1], { agent: `person:${person.name}`, task: 'Deleted in the arteffect viewer' });

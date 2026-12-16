@@ -219,6 +219,7 @@ const hooks = {
     if (host) void invoke('term_host_connect', { alias: host }).catch(() => {});
   },
   lost: (p: Pane, why: string) => reconnect(p, why),
+  takenOver: (p: Pane) => takenOver(p),
 };
 // Exhibit panes and the sidebar pass on the layout keys pressed in them.
 const runKey = (e: KeyLike) => {
@@ -268,7 +269,7 @@ function tellSidebar() {
     const alone = cur === null && a !== null ? keyOf(a) : null;
     // The keys for the + menu's items, as bound now (settings can change them).
     const k = boundKeys();
-    const keys = Object.fromEntries(['newTab', 'newExhibit', ...Array.from({ length: 9 }, (_, i) => `agent${i + 1}`)].map((n) => [n, k[n] || '']));
+    const keys = Object.fromEntries(['newTab', 'newExhibit', 'githubDashboard', ...Array.from({ length: 9 }, (_, i) => `agent${i + 1}`)].map((n) => [n, k[n] || '']));
     // Machines (M5): the watched hosts with their link, and ~/.ssh/config's for the + menu.
     const machines = hosts.map((h) => ({ alias: h.alias, label: h.label, link: h.link, error: h.error ?? null, viewer: h.link.state === 'connected' ? h.viewer ?? null : null }));
     const msg = { arteffectHost: 1, type: 'terminals', items, splits: views, alone, keys, machines, sshHosts: configHosts };
@@ -293,8 +294,9 @@ window.addEventListener('message', (e) => {
     // On an SSH host the page watches (a repo@host's New exhibit, D89): a shell there, in its folder.
     const host = typeof m.host === 'string' && hosts.some((h) => h.alias === m.host) ? m.host : undefined;
     if (typeof m.host === 'string' && !host) return;
-    // A background wake (D42): a shell in the sidebar, not on screen.
-    if (m.background === true && !host) void spawnHidden(cwd, m.command);
+    // A background wake (D42) or a comment agent's shell (on a host, its viewer's, D99): a
+    // shell in the sidebar, not on screen.
+    if (m.background === true) void spawnHidden(cwd, m.command, host);
     else newTerminal(cwd, m.command, host);
   }
   // An empty exhibit pane's New tab page: Terminal opens a shell (the sidebar and the switcher
@@ -432,9 +434,9 @@ window.addEventListener('message', (e) => {
 });
 
 /** Start a shell that runs `command` without showing it; it appears in the sidebar (D42). */
-async function spawnHidden(cwd: string | undefined, command: string) {
+async function spawnHidden(cwd: string | undefined, command: string, host?: string) {
   try {
-    await invoke('term_spawn', { cwd: cwd ?? null, command, cols: 120, rows: 32 });
+    await invoke('term_spawn', { cwd: cwd ?? null, command, host: host ?? null, cols: 120, rows: 32 });
   } catch (e) {
     console.error(e);
   }
@@ -583,9 +585,19 @@ function acceptDrops() {
   }
   // Tauri's positions are physical pixels on Windows, and CSS pixels on Linux.
   const css = navigator.userAgent.includes('Windows') ? devicePixelRatio : 1;
+  // The sidebar's frame sees none of it: tell it where the drag is, so a row held under it shows.
+  let inSidebar = false;
+  const tellSidebarDrag = (x: number, y: number, on: boolean) => {
+    const r = sidebar.getBoundingClientRect();
+    const over = on && !document.body.classList.contains('no-sidebar') && x >= r.left && x < r.right && y >= r.top && y < r.bottom;
+    if (!over && !inSidebar) return;
+    inSidebar = over;
+    if (sidebarOrigin) sidebar.contentWindow?.postMessage({ arteffectHost: 1, type: 'filedrag', ...(over ? { x: x - r.left, y: y - r.top } : {}) }, sidebarOrigin);
+  };
   getCurrentWebview()
     .onDragDropEvent(({ payload: e }) => {
-      if (e.type === 'leave') return hover(null);
+      if (e.type === 'leave') return hover(null), tellSidebarDrag(0, 0, false);
+      tellSidebarDrag(e.position.x / css, e.position.y / css, e.type !== 'drop');
       const p = at(e.position.x / css, e.position.y / css);
       if (e.type !== 'drop') return hover(p);
       hover(null);
@@ -620,6 +632,7 @@ async function refreshLive() {
     // Shells that ended leave the split views not on screen (the one on screen hears it itself).
     const alive = new Set(live.map((l) => l.pane));
     splits = splits.flatMap((s) => (s.id === cur ? [s] : prune(s, (x) => typeof x !== 'number' || alive.has(x))));
+    dropEndedTaken(alive);
   } catch {}
   markNeeds();
   tellSidebar();
@@ -1374,6 +1387,9 @@ function run(a: Action) {
       if (a.do === 'newExhibit') toggleSidebar(true);
       sidebar.contentWindow?.postMessage({ arteffectHost: 1, type: a.do === 'newExhibit' ? 'newexhibit' : 'newagent', index: a.do === 'newAgent' ? a.index : 0 }, sidebarOrigin);
       return;
+    case 'github':
+      sidebar.contentWindow?.postMessage({ arteffectHost: 1, type: 'github' }, sidebarOrigin);
+      return;
     case 'diagnose':
       invoke<string>('term_diagnose', { report: { at: new Date().toISOString(), size: [innerWidth, innerHeight], dpr: devicePixelRatio, panes: edges() } })
         .then((path) => termNow()?.term.write(`\r\n\x1b[2m[diagnostics written to ${path}]\x1b[0m\r\n`))
@@ -1593,6 +1609,55 @@ function reconnect(p: Pane, why: string) {
   lostPanes.set(p, { n, timer });
 }
 
+/** Shells another client took over (D97): they keep their strip until taken back. */
+const takenPanes = new Set<Pane>();
+
+/** Another window of this app, or another computer on the same daemon, attached to this
+ * shell: say so, and offer it back. Never taken back by itself (that would fight the other
+ * client for it, every reconnect). */
+function takenOver(p: Pane) {
+  const was = lostPanes.get(p);
+  if (was) clearTimeout(was.timer);
+  lostPanes.delete(p);
+  takenPanes.add(p);
+  const host = p.host ?? (isRemote(p.pane) ? hostOf(p.pane)?.alias : undefined);
+  p.setStrip(`Taken over: this shell${host ? ` on ${host}` : ''} is open in another window or on another computer`, false, { label: 'Take back', run: () => void takeBack(p) });
+}
+
+async function takeBack(p: Pane) {
+  p.setStrip('Taking it back…');
+  try {
+    await p.reopen();
+    takenPanes.delete(p);
+    p.setStrip(null);
+    p.focus();
+  } catch (e) {
+    takenPanes.delete(p);
+    if (/no such pane/i.test(String(e))) {
+      p.exited = true;
+      return closePane(p, false);
+    }
+    if (isRemote(p.pane)) return reconnect(p, String(e));
+    takenPanes.add(p);
+    p.setStrip(`Couldn't take it back: ${String(e)}`, true, { label: 'Take back', run: () => void takeBack(p) });
+  }
+}
+
+/** A shell taken over that ended over there: its view goes too (a host that is down can't
+ * say, so a remote one waits for its host). */
+function dropEndedTaken(alive: Set<number>) {
+  for (const p of [...takenPanes]) {
+    if (!allTerms().includes(p) || p.exited) {
+      takenPanes.delete(p);
+      continue;
+    }
+    if (alive.has(p.pane) || (isRemote(p.pane) && !hostConnected(p.pane))) continue;
+    takenPanes.delete(p);
+    p.exited = true;
+    closePane(p, false);
+  }
+}
+
 function retryHost(p: Pane) {
   const alias = p.host ?? hostOf(p.pane)?.alias;
   lostPanes.set(p, { n: 0, timer: 0 });
@@ -1625,7 +1690,7 @@ function onHosts() {
   // A shell whose host poller has news: a live link clears no strip by itself (the pane's
   // own reopen does), but a host that is down says so on its shells that haven't noticed yet.
   for (const p of allTerms()) {
-    if (!isRemote(p.pane) || lostPanes.has(p)) continue;
+    if (!isRemote(p.pane) || lostPanes.has(p) || takenPanes.has(p)) continue;
     const h = hostOf(p.pane);
     if (h && h.link.state === 'disconnected') p.setStrip(`${h.alias} is unreachable${h.error ? `: ${h.error}` : ''}`, true, { label: 'Retry', run: () => void watchHost(h.alias) });
     else if (h && h.link.state === 'reconnecting') p.setStrip(`Reconnecting to ${h.alias}… (${h.link.n ?? 1})`);

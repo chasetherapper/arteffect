@@ -31,6 +31,8 @@ export type Action =
   /** The sidebar's + menu: a new exhibit, or a session of the index'th agent listed there. */
   | { do: 'newExhibit' }
   | { do: 'newAgent'; index: number }
+  /** The + menu's GitHub Dashboard: the project's, opened or shown. */
+  | { do: 'github' }
   /** The next shell in the needs-you queue (D48). */
   | { do: 'needsYou' };
 
@@ -78,6 +80,7 @@ export const ACTIONS: { name: string; label: string; action: Action; keys: strin
   // The + menu's items. On macOS Ctrl+Shift is free (the app's keys use Cmd); elsewhere
   // Ctrl+Shift+E hides the exhibit panes, so a new exhibit is Ctrl+Shift+N.
   { name: 'newExhibit', label: 'New exhibit', action: { do: 'newExhibit' }, keys: 'ctrl+shift+n', mac: 'ctrl+shift+e' },
+  { name: 'githubDashboard', label: 'GitHub Dashboard', action: { do: 'github' }, keys: 'ctrl+shift+g', mac: 'ctrl+shift+g' },
   ...Array.from({ length: 9 }, (_, i) => ({
     name: `agent${i + 1}`,
     label: `New session of agent ${i + 1} in the + menu`,

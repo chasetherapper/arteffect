@@ -90,9 +90,18 @@ function writeJson(file: string, value: unknown): void {
   renameSync(tmp, file);
 }
 
-/** The viewer server says a workbench is open (it can run comment shells), or that none is. */
-export function setCommentHost(home: string, on: boolean): void {
-  const file = join(home, HOST);
+/**
+ * A viewer serving the desktop app on another computer (remote exhibits, TTY7 D99) marks a
+ * file of its own, so it never clears the mark of an app running on this machine (this
+ * computer as the other one's SSH host, D71), nor the other way round.
+ */
+const remoteHostFile = (pid = process.pid) => `comment-agent-remote-${pid}.json`;
+const REMOTE_HOST = /^comment-agent-remote-\d+\.json$/;
+
+/** The viewer server says a workbench is open (it can run comment shells), or that none is.
+ * `forwarded`: the workbench is the desktop app on another computer, through a forward. */
+export function setCommentHost(home: string, on: boolean, forwarded = false): void {
+  const file = join(home, forwarded ? remoteHostFile() : HOST);
   try {
     if (on) {
       mkdirSync(home, { recursive: true });
@@ -105,7 +114,20 @@ export function setCommentHost(home: string, on: boolean): void {
 
 /** Whether comments go to the comment agent now: the setting says so and a workbench is open to run it. */
 export function commentAgentOn(home: string, cfg = readConfig()): boolean {
-  return commentSettings(cfg).taker === 'comment-agent' && alive(readJson(join(home, HOST))?.pid);
+  if (commentSettings(cfg).taker !== 'comment-agent') return false;
+  if (alive(readJson(join(home, HOST))?.pid)) return true;
+  let names: string[] = [];
+  try {
+    names = readdirSync(home).filter((n) => REMOTE_HOST.test(n));
+  } catch {
+    return false;
+  }
+  return names.some((n) => {
+    const f = join(home, n);
+    if (alive(readJson(f)?.pid)) return true;
+    rmSync(f, { force: true });
+    return false;
+  });
 }
 
 // ---- where an exhibit's comments are worked on -----------------------------------

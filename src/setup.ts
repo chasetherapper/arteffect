@@ -222,8 +222,8 @@ export function detectAgents(): AgentInstall[] {
  * installed at it, the way tty7 refreshes its own hooks at launch (D45). Hooks that are
  * off stay off. Returns the agents whose hooks were rewritten.
  */
-export async function refreshStatusHooks(): Promise<string[]> {
-  if (!rememberSessionBin()) return [];
+export async function refreshStatusHooks(bin = process.env.ARTEFFECT_SESSION_BIN): Promise<string[]> {
+  if (!rememberSessionBin(bin)) return [];
   const done: string[] = [];
   // Detected after recording, so hooks on the old binary read as outdated.
   for (const a of detectAgents()) {

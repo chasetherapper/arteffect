@@ -85,8 +85,39 @@ export function readRemoteRefs(v: unknown): RemoteViewerRef[] {
 /** `<id>@<alias>`: a remote exhibit's id in the workbench (sidebar rows, panes, saved layouts). */
 export const remoteId = (id: string, alias: string) => `${id}@${alias}`;
 
+/** A shell a host's viewer asks the app to open on that host (D99), checked. */
+export interface RemoteLaunch {
+  cwd?: string;
+  command: string;
+  title?: string;
+  background?: boolean;
+}
+
+/** A host viewer's `launch` event, checked: a command line, and an absolute folder there if any. */
+export function readRemoteLaunch(data: string | undefined): RemoteLaunch | undefined {
+  let d: unknown;
+  try {
+    d = JSON.parse(data ?? '');
+  } catch {
+    return undefined;
+  }
+  if (!d || typeof d !== 'object') return undefined;
+  const { cwd, command, title, background } = d as Record<string, unknown>;
+  if (typeof command !== 'string' || !command.trim() || command.length > 16_384) return undefined;
+  return {
+    command,
+    ...(typeof cwd === 'string' && cwd.startsWith('/') && cwd.length < 4096 ? { cwd } : {}),
+    ...(typeof title === 'string' ? { title: title.slice(0, 200) } : {}),
+    ...(background === true ? { background: true } : {}),
+  };
+}
+
 interface Remote {
   ref: RemoteViewerRef;
+  /** The stream being read now: dropped to reconnect when the workbench comes or goes. */
+  stream?: AbortController;
+  /** Dropped on purpose (the workbench came or went): connect again at once, nothing failed. */
+  again?: boolean;
   lib: RemoteLibrary;
   abort: AbortController;
   /** The pane report last sent, and to which boot of that viewer. */
@@ -102,11 +133,28 @@ interface Remote {
 export class RemoteViewers {
   private remotes = new Map<string, Remote>();
 
+  /** Whether a workbench (the desktop app) is connected here: the hosts' viewers are followed
+   * as one (`?workbench=1`), so their comment agents run while it is (D99). */
+  private workbench = false;
+
   constructor(
     private readonly onChange: (ids: string[]) => void,
     private readonly fetchImpl: typeof fetch = fetch,
     private readonly idleMs = 70_000,
+    /** A host's viewer asks for a shell on that host (only ever there). */
+    private readonly onLaunch?: (alias: string, launch: RemoteLaunch) => void,
   ) {}
+
+  /** The workbench came or went: follow the hosts' viewers again, as one or not. */
+  present(on: boolean): void {
+    if (on === this.workbench) return;
+    this.workbench = on;
+    for (const r of this.remotes.values()) {
+      if (!r.stream) continue;
+      r.again = true;
+      r.stream.abort();
+    }
+  }
 
   /** The hosts the workbench shows now: follow new ones, drop ones it let go (D63). */
   set(refs: RemoteViewerRef[]): void {
@@ -209,6 +257,7 @@ export class RemoteViewers {
       // The viewer pings every 25s; a stream quiet for longer rides a dead link (the forward
       // can't tell yet), so give up on it and connect again.
       const stream = new AbortController();
+      r.stream = stream;
       let idle: NodeJS.Timeout | undefined;
       const quiet = () => {
         clearTimeout(idle);
@@ -216,7 +265,7 @@ export class RemoteViewers {
       };
       try {
         quiet();
-        const res = await this.fetchImpl(`${r.ref.url}/api/events`, { signal: AbortSignal.any([r.abort.signal, stream.signal]), headers: { accept: 'text/event-stream' } });
+        const res = await this.fetchImpl(`${r.ref.url}/api/events${this.workbench ? '?workbench=1' : ''}`, { signal: AbortSignal.any([r.abort.signal, stream.signal]), headers: { accept: 'text/event-stream' } });
         if (!res.ok || !res.body) throw new Error(`${r.ref.alias}'s viewer answered ${res.status}`);
         await this.load(r);
         wait = 500;
@@ -241,6 +290,9 @@ export class RemoteViewers {
               void this.sendPanes(r);
             } else if (event === 'changed') {
               await this.load(r);
+            } else if (event === 'launch' && this.workbench) {
+              const l = readRemoteLaunch(data);
+              if (l) this.onLaunch?.(r.ref.alias, l);
             }
           }
         }
@@ -248,6 +300,10 @@ export class RemoteViewers {
       } catch (e) {
         clearTimeout(idle);
         if (!this.live(r)) return;
+        if (r.again) {
+          r.again = false;
+          continue;
+        }
         r.boot = '';
         r.panesSaid = '';
         r.lib = { ...r.lib, state: 'error', error: e instanceof Error ? e.message : String(e) };

@@ -1,3 +1,5 @@
+// Modified by arteffect contributors (see third_party/tty7/UPSTREAM, patch 5): a displaced
+// controller is told it was taken over (TAKEN_OVER) before its stream closes.
 use std::collections::VecDeque;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
@@ -3635,6 +3637,11 @@ fn attach_subscriber_with_permissions(
 ) -> u64 {
     st.subscriber_epoch += 1;
     st.lease_watch = false;
+    // arteffect: the controller being displaced hears why before its stream
+    // closes, so it can say "taken over" instead of "connection lost".
+    if let Some(old) = st.subscriber.take() {
+        let _ = old.send(DaemonMsg::Error(crate::daemon::protocol::TAKEN_OVER.to_string()));
+    }
     set_clipboard_permission(st, allow_remote_clipboard_write);
     gate.reset();
     gate.add(replay_state(st, &subscriber, foreground_command));
@@ -7565,6 +7572,27 @@ mod tests {
     }
 
     #[test]
+    fn a_displaced_controller_is_told_it_was_taken_over() {
+        // arteffect patch 5.
+        let mut st = test_state(true);
+        let (first_tx, first_rx) = mpsc::channel();
+        attach_subscriber(&mut st, first_tx);
+        drain(&first_rx);
+        let (second_tx, second_rx) = mpsc::channel();
+        attach_subscriber(&mut st, second_tx);
+        let last: Vec<DaemonMsg> = first_rx.try_iter().collect();
+        assert!(
+            matches!(last.last(), Some(DaemonMsg::Error(e)) if e == crate::daemon::protocol::TAKEN_OVER),
+            "{last:?}"
+        );
+        assert!(first_rx.try_recv().is_err(), "its sender is gone with the seat");
+        assert!(
+            !second_rx.try_iter().any(|m| matches!(m, DaemonMsg::Error(_))),
+            "the new controller hears no notice"
+        );
+    }
+
+    #[test]
     fn observe_replays_state_without_displacing_the_controller() {
         let mut st = test_state(true);
         st.ring.append(b"screen");
@@ -7623,6 +7651,10 @@ mod tests {
         drain(&second_rx);
 
         notify(&mut st, DaemonMsg::Output(b"live".to_vec()));
+        // arteffect patch 5: told it was taken over, then gone.
+        assert!(
+            matches!(first_rx.try_recv(), Ok(DaemonMsg::Error(e)) if e == crate::daemon::protocol::TAKEN_OVER)
+        );
         assert!(
             matches!(first_rx.try_recv(), Err(mpsc::TryRecvError::Disconnected)),
             "the preempted controller's channel must be gone, exactly as before"

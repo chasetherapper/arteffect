@@ -4,6 +4,7 @@ import { LAST_PAGE_JS } from './last-page.js';
 import { ORDER_JS } from './order.js';
 import { NEW_CSS, NEW_JS } from './create.js';
 import { NTP_CSS, NTP_JS } from './newtab.js';
+import { GH_CSS, GH_JS } from './github-dash.js';
 import { PROJECT_ICON_SVG } from './project-icons.js';
 import { PROJECT_HUES, PROJECT_ICONS } from '../projects.js';
 
@@ -25,6 +26,10 @@ export const APP_HTML = /* html */ `<!doctype html>
     /* nav: one raised surface means selected, a tint means hover */
     --tab-hover: rgb(255 255 255 / 55%); --row-hover: rgb(0 0 0 / 4.5%); --press: rgb(0 0 0 / 6%); --sep: rgb(0 0 0 / 10%); --hair: rgb(0 0 0 / 8%);
     --lift: 0 0 0 0.5px rgb(0 0 0 / 10%), 0 1px 1px rgb(0 0 0 / 4%), 0 2px 6px -1px rgb(0 0 0 / 8%);
+    /* The selected tab in a top bar: a whole-pixel hairline drawn inside the tab and a short contact
+       shadow. Not a 0.5px outer ring: WebKit snaps the tab's fractional edges over it, so it showed
+       on one side and at the corners only. */
+    --tab-on: inset 0 0 0 1px rgb(0 0 0 / 7%), 0 1px 2px rgb(0 0 0 / 8%); --tab-hov: rgb(0 0 0 / 4.5%);
     --drag: 0 0 0 0.5px rgb(0 0 0 / 10%), 0 8px 20px -6px rgb(0 0 0 / 25%);
     --tip: #1f1f1e; --tip-fg: #ffffff; --note-mix: 100%;
     /* floating toolbars */
@@ -45,6 +50,7 @@ export const APP_HTML = /* html */ `<!doctype html>
       --ring: 0 0 0 1px rgb(255 255 255 / 7%); --float: 0 0 0 1px rgb(255 255 255 / 8%), 0 2px 8px rgb(0 0 0 / 40%); --pop: 0 0 0 1px rgb(255 255 255 / 8%), 0 8px 24px rgb(0 0 0 / 50%);
       --tab-hover: rgb(255 255 255 / 5%); --row-hover: rgb(255 255 255 / 5%); --press: rgb(255 255 255 / 9%); --sep: rgb(255 255 255 / 9%); --hair: rgb(255 255 255 / 7%);
       --lift: 0 0 0 0.5px rgb(255 255 255 / 10%), 0 1px 2px rgb(0 0 0 / 50%), 0 4px 10px -4px rgb(0 0 0 / 60%);
+      --tab-on: inset 0 0 0 1px rgb(255 255 255 / 7%), 0 1px 2px rgb(0 0 0 / 50%); --tab-hov: rgb(255 255 255 / 4.5%);
       --drag: 0 0 0 0.5px rgb(255 255 255 / 12%), 0 10px 24px -6px rgb(0 0 0 / 70%);
       --tip: #ececea; --tip-fg: #141413; --note-mix: 86%;
       --isle-bg: #232322; --isle: 0 0 0 0.5px rgb(255 255 255 / 9%), 0 8px 24px rgb(0 0 0 / 50%);
@@ -63,6 +69,7 @@ export const APP_HTML = /* html */ `<!doctype html>
       --ring: 0 0 0 1px rgb(255 255 255 / 7%); --float: 0 0 0 1px rgb(255 255 255 / 8%), 0 2px 8px rgb(0 0 0 / 40%); --pop: 0 0 0 1px rgb(255 255 255 / 8%), 0 8px 24px rgb(0 0 0 / 50%);
       --tab-hover: rgb(255 255 255 / 5%); --row-hover: rgb(255 255 255 / 5%); --press: rgb(255 255 255 / 9%); --sep: rgb(255 255 255 / 9%); --hair: rgb(255 255 255 / 7%);
       --lift: 0 0 0 0.5px rgb(255 255 255 / 10%), 0 1px 2px rgb(0 0 0 / 50%), 0 4px 10px -4px rgb(0 0 0 / 60%);
+      --tab-on: inset 0 0 0 1px rgb(255 255 255 / 7%), 0 1px 2px rgb(0 0 0 / 50%); --tab-hov: rgb(255 255 255 / 4.5%);
       --drag: 0 0 0 0.5px rgb(255 255 255 / 12%), 0 10px 24px -6px rgb(0 0 0 / 70%);
       --tip: #ececea; --tip-fg: #141413; --note-mix: 86%;
       --isle-bg: #232322; --isle: 0 0 0 0.5px rgb(255 255 255 / 9%), 0 8px 24px rgb(0 0 0 / 50%);
@@ -150,6 +157,12 @@ export const APP_HTML = /* html */ `<!doctype html>
   ul.list a[aria-current="true"] { background: var(--panel); color: var(--fg); box-shadow: var(--lift); }
   ul.list a[aria-current="true"] .ti { color: var(--fg); }
   ul.list a:focus-visible { outline: none; box-shadow: 0 0 0 1.5px var(--accent); }
+  /* A file dragged over a row (screenshot, Finder): marked, and a row not on screen pulses
+     twice before it shows (FD_DWELL in the script is the same 700ms). */
+  ul.list a.fdrop, .wtab.fdrop, .wchip.fdrop { background: var(--accent-soft); color: var(--fg); box-shadow: inset 0 0 0 1.5px var(--accent); transition-duration: 70ms; }
+  ul.list a.fd-arm, .wtab.fd-arm, .wchip.fd-arm { animation: fd-pulse 350ms var(--fade) 2; }
+  @keyframes fd-pulse { 0%, 100% { background: var(--accent-soft); } 50% { background: color-mix(in srgb, var(--accent) 30%, var(--accent-soft)); box-shadow: inset 0 0 0 1.5px var(--accent), 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent); } }
+  @media (prefers-reduced-motion: reduce) { ul.list a.fd-arm, .wtab.fd-arm, .wchip.fd-arm { animation: none; } }
   .name { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .meta { color: var(--muted); font-size: 12px; }
   .side-empty { color: var(--muted); padding: 6px 12px; font-size: 13px; }
@@ -939,7 +952,7 @@ export const APP_HTML = /* html */ `<!doctype html>
   .tc-end svg { flex: none; width: 13px; height: 13px; }
   .tc-end time { color: var(--faint); font-weight: 400; margin-left: 4px; }
   /* Reply: the full width of the card, with a round send icon that is quiet until there's text. */
-  .tcp .say, .tc .say { margin-top: 10px; align-items: center; padding: 4px 4px 4px 12px; border-radius: 12px; }
+  .tcp .say, .tcl .tc .say { margin-top: 10px; align-items: center; padding: 4px 4px 4px 12px; border-radius: 12px; }
   .say .send { opacity: 1; transform: none; pointer-events: none; width: 26px; height: 26px; background: var(--tint2); color: var(--faint); transition: background-color 140ms var(--fade), color 140ms var(--fade), transform 220ms var(--move); }
   .say .send.ready { background: var(--accent); color: #fff; pointer-events: auto; }
   .tc-cmp { position: relative; margin-top: 8px; border-radius: 8px; overflow: hidden; box-shadow: 0 0 0 0.5px var(--hair2); background: var(--ghost); cursor: ew-resize; user-select: none; -webkit-user-select: none; touch-action: none; }
@@ -953,18 +966,18 @@ export const APP_HTML = /* html */ `<!doctype html>
   /* The comments list: the same cards. A card open on the page is ringed; Resolve waits for a pointer. */
   .fb ul.tcl { padding: 2px 8px 8px; }
   .tcl > li { margin-bottom: 4px; }
-  .tc { position: relative; padding: 8px 10px 10px 8px; border-radius: 12px; cursor: default; transition: background-color 140ms var(--fade), box-shadow 140ms var(--fade); }
-  .tc:hover { background: var(--hover); }
-  .tc.on { background: var(--panel); box-shadow: 0 0 0 1.5px var(--accent), 0 6px 18px -10px rgb(0 0 0 / 30%); }
-  .tc .tc-th { padding-top: 6px; }
-  .tc .tc-tools { opacity: 0; transition: opacity 120ms var(--fade); }
-  .tc:hover .tc-tools, .tc.on .tc-tools, .tc .tc-tools:focus-within { opacity: 1; }
-  @media (hover: none) { .tc .tc-tools { opacity: 1; } }
-  .tc .pg { padding: 8px 0 0; }
-  .tc .prop, .tc .decide, .tc .dq { margin-top: 8px; }
+  .tcl .tc { position: relative; padding: 8px 10px 10px 8px; border-radius: 12px; cursor: default; transition: background-color 140ms var(--fade), box-shadow 140ms var(--fade); }
+  .tcl .tc:hover { background: var(--hover); }
+  .tcl .tc.on { background: var(--panel); box-shadow: 0 0 0 1.5px var(--accent), 0 6px 18px -10px rgb(0 0 0 / 30%); }
+  .tcl .tc .tc-th { padding-top: 6px; }
+  .tcl .tc .tc-tools { opacity: 0; transition: opacity 120ms var(--fade); }
+  .tcl .tc:hover .tc-tools, .tc.on .tc-tools, .tc .tc-tools:focus-within { opacity: 1; }
+  @media (hover: none) { .tcl .tc .tc-tools { opacity: 1; } }
+  .tcl .tc .pg { padding: 8px 0 0; }
+  .tcl .tc .prop, .tc .decide, .tc .dq { margin-top: 8px; }
   /* A resolved card at rest folds to the ask, the last reply and how it ended. */
-  .tc.res:not(.on) .msg.lead .mt { color: var(--soft); -webkit-line-clamp: 2; display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; }
-  .tc.res:not(.on) .msg:not(.lead):not(.last), .tc.res:not(.on) .tc-cmp, .tc.res:not(.on) .tc-cmpl, .tc.res:not(.on) .prop, .tc.res:not(.on) .more { display: none; }
+  .tcl .tc.res:not(.on) .msg.lead .mt { color: var(--soft); -webkit-line-clamp: 2; display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; }
+  .tcl .tc.res:not(.on) .msg:not(.lead):not(.last), .tc.res:not(.on) .tc-cmp, .tc.res:not(.on) .tc-cmpl, .tc.res:not(.on) .prop, .tc.res:not(.on) .more { display: none; }
   /* Pins on a page (not a Board): drawn over the frame where the frame says each element is. */
   .ppins { position: absolute; inset: 0; pointer-events: none; z-index: 5; overflow: hidden; }
   .ppins .pin { pointer-events: auto; transform: none; cursor: pointer; }
@@ -1114,8 +1127,8 @@ export const APP_HTML = /* html */ `<!doctype html>
   .wb-tabs { position: relative; display: flex; align-items: center; gap: 3px; min-width: 0; flex: 0 1 auto; overflow: hidden; }
   .wb-tabs.clip { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 24px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 24px), transparent); }
   .wtab { position: relative; display: flex; align-items: center; gap: 7px; flex: 0 1 auto; max-width: 200px; min-width: 116px; height: 30px; padding: 0 30px 0 9px; box-sizing: border-box; border-radius: 8px; color: var(--soft); text-decoration: none; white-space: nowrap; letter-spacing: -0.003em; -webkit-user-drag: none; transition: background-color 180ms var(--fade), color 180ms var(--fade), box-shadow 180ms var(--fade); }
-  .wtab:hover { background: var(--tab-hover); transition-duration: 70ms; }
-  .wtab[aria-current="true"], .wtab.sv.cur { background: var(--panel); color: var(--fg); box-shadow: var(--lift); }
+  .wtab:hover { background: var(--tab-hov); transition-duration: 70ms; }
+  .wtab[aria-current="true"], .wtab.sv.cur { background: var(--panel); color: var(--fg); box-shadow: var(--tab-on); }
   .wtab:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--bar), 0 0 0 3.5px var(--accent); }
   .wtab::before { content: ""; position: absolute; left: -2px; top: 8px; width: 1px; height: 14px; background: var(--sep); transition: opacity 180ms var(--fade); }
   .wtab:first-child::before, .wtab[aria-current="true"]::before, .wtab[aria-current="true"] + .wtab::before, .wtab.cur::before, .wtab.cur + .wtab::before, .wtab:hover::before, .wtab:hover + .wtab::before { opacity: 0; }
@@ -1125,6 +1138,7 @@ export const APP_HTML = /* html */ `<!doctype html>
   .wtab .ti .sd, .wchip .ti .sd { box-shadow: 0 0 0 2px var(--bar); }
   .wtab[aria-current="true"] .ti .sd, .wtab.cur .ti .sd { box-shadow: 0 0 0 2px var(--panel); }
   .wtab .name, .wchip .name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .wtab .wh, .wchip .wh, .wb-menu .wh { flex: none; margin-left: -3px; font-style: normal; color: var(--faint); font-size: 12px; }
   .wtab .sr, .wchip .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
   .wtab .wx, .wchip .wx { all: unset; position: absolute; right: 5px; top: 5px; display: inline-flex; align-items: center; justify-content: center; min-width: 20px; height: 20px; box-sizing: border-box; border-radius: 5px; color: var(--muted); opacity: 0; transform: scale(.8); transition: opacity 140ms var(--fade), transform 200ms var(--move), background-color 120ms var(--fade); }
   .wtab:hover .wx, .wtab .wx:focus-visible, .wchip:hover .wx { opacity: 1; transform: none; }
@@ -1133,7 +1147,7 @@ export const APP_HTML = /* html */ `<!doctype html>
   .wtab .wx:hover, .wchip .wx:hover { background: var(--press); color: var(--fg); }
   .wtab .wx.sure { opacity: 1; transform: none; padding: 0 6px; background: var(--warn-soft); color: var(--warn); font-size: 11.5px; font-weight: 500; }
   .wtab.needs { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--warn) 65%, transparent); }
-  .wtab.needs[aria-current="true"], .wtab.sv.cur.needs { box-shadow: var(--lift), inset 0 0 0 1.5px color-mix(in srgb, var(--warn) 75%, transparent); }
+  .wtab.needs[aria-current="true"], .wtab.sv.cur.needs { box-shadow: var(--tab-on), inset 0 0 0 1.5px color-mix(in srgb, var(--warn) 75%, transparent); }
   /* A split view: one tab, its panes side by side inside it, the focused one brighter. */
   .wtab.sv { gap: 5px; padding: 0 3px; max-width: 380px; min-width: 200px; flex-shrink: .5; }
   .wchip { position: relative; display: flex; align-items: center; gap: 7px; flex: 0 1 auto; min-width: 0; height: 24px; padding: 0 24px 0 7px; box-sizing: border-box; border-radius: 6px; color: var(--soft); text-decoration: none; -webkit-user-drag: none; }
@@ -1150,7 +1164,7 @@ export const APP_HTML = /* html */ `<!doctype html>
   .wb-more { all: unset; flex: none; display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 8px; margin-left: 2px; border-radius: 7px; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
   .wb-more[hidden] { display: none; }
   /* The tab on screen is under it (⌘9, say): it looks selected, as that tab would. */
-  .wb-more.cur { background: var(--panel); color: var(--fg); box-shadow: var(--lift); }
+  .wb-more.cur { background: var(--panel); color: var(--fg); box-shadow: var(--tab-on); }
   .wb-more:hover, .wb-more[aria-expanded="true"] { background: var(--row-hover); color: var(--fg); }
   .wb-more .pd { width: 6px; height: 6px; border-radius: 50%; background: var(--warn); }
   #wbar .ib { flex: none; width: 28px; height: 28px; color: var(--muted); }
@@ -1237,12 +1251,12 @@ export const APP_HTML = /* html */ `<!doctype html>
   body.h .card > .head { display: none; }
   /* One surface slides between tabs; the tabs themselves only change color. */
   .xstrip { position: relative; display: flex; min-width: 0; }
-  .xind { position: absolute; left: 0; top: 0; width: 0; height: 30px; border-radius: 8px; background: var(--panel); box-shadow: var(--lift); opacity: 0; pointer-events: none; transition: transform 320ms var(--move), width 320ms var(--move), opacity 200ms var(--fade); }
+  .xind { position: absolute; left: 0; top: 0; width: 0; height: 30px; border-radius: 8px; background: var(--panel); box-shadow: var(--tab-on); opacity: 0; pointer-events: none; transition: transform 320ms var(--move), width 320ms var(--move), opacity 200ms var(--fade); }
   .xind.still { transition: none; }
   .xtabs { display: flex; align-items: center; gap: 3px; min-width: 0; overflow: hidden; }
   /* Tabs fit their names up to 196px. Not a flex-basis: the bar sizes itself from its tabs, so a long name can't leave a gap before +. */
   .xtab { position: relative; display: flex; align-items: center; gap: 7px; flex: 0 1 auto; max-width: 196px; min-width: 72px; height: 30px; padding: 0 32px 0 10px; border-radius: 8px; color: var(--soft); text-decoration: none; letter-spacing: -0.003em; -webkit-user-drag: none; transition: background-color 180ms var(--fade), color 180ms var(--fade), transform 320ms var(--move); }
-  .xtab:hover { background: var(--tab-hover); transition-duration: 70ms, 70ms, 320ms; }
+  .xtab:hover { background: var(--tab-hov); transition-duration: 70ms, 70ms, 320ms; }
   .xtab[aria-current="true"] { color: var(--fg); }
   .xtab[aria-current="true"]:hover { background: transparent; }
   .xtab:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--bar), 0 0 0 3.5px var(--accent); }
@@ -1438,6 +1452,7 @@ export const APP_HTML = /* html */ `<!doctype html>
   .set-sheet .pjk-ics { height: 196px; }
   .set-st { display: block; margin-top: 2px; font-size: 12.5px; color: var(--soft); }
   .set-ic { display: inline-flex; }
+  .set-ic:empty { width: 14px; }
   .set-ok { color: var(--live); }
   .set-bad { color: var(--set-warn); }
   .set-acts { display: flex; gap: 8px; }
@@ -1564,6 +1579,7 @@ export const APP_HTML = /* html */ `<!doctype html>
 ${ONBOARDING_CSS}
 ${NEW_CSS}
 ${NTP_CSS}
+${GH_CSS}
 </style>
 </head>
 <body>
@@ -1664,7 +1680,7 @@ const J = {
   fit: sv('<path d="M4.5 9V4.5H9M19.5 9V4.5H15M4.5 15v4.5H9M19.5 15v4.5H15"/>'),
   reset: sv('<path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3"/><path d="M4.5 4.5v4h4"/>'),
 };
-const TYPE = { html: 'HTML', markdown: 'Markdown', svg: 'SVG', data: 'Table', canvas: 'Board', cad: 'CAD', mermaid: 'Diagram', image: 'Image', pdf: 'PDF', slides: 'Deck' };
+const TYPE = { html: 'HTML', markdown: 'Markdown', svg: 'SVG', data: 'Table', canvas: 'Board', cad: 'CAD', mermaid: 'Diagram', image: 'Image', pdf: 'PDF', slides: 'Deck', github: 'GitHub' };
 /** What people can do with an exhibit, by kind (see src/kinds.ts). */
 const KIND = { page: 'Page', picture: 'Picture', '3d': '3D', board: 'Board', deck: 'Deck' };
 const KIND_OF = { html: 'page', markdown: 'page', data: 'page', svg: 'picture', mermaid: 'picture', image: 'picture', pdf: 'picture', cad: '3d', canvas: 'board', slides: 'deck' };
@@ -1684,6 +1700,8 @@ const TYPE_ICON = {
   image: ti('<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 17l-5-5-9 8"/>'),
   pdf: ti('<path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5"/><path d="M9 13h1.5a1.5 1.5 0 0 1 0 3H9v-3zM9 16v2"/>'),
   slides: ti('<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M12 16v4M8 20h8"/>'),
+  // The GitHub Dashboard (github-dash.ts): a pull request's branches.
+  github: ti('<circle cx="6" cy="5" r="2.2"/><circle cx="6" cy="19" r="2.2"/><circle cx="18" cy="19" r="2.2"/><path d="M6 7.2v9.6M18 16.8V10a3 3 0 0 0-3-3h-4M13 4.5 10.5 7 13 9.5"/>'),
 };
 const state = { exhibits: [], repos: [], repoFilter: null, agents: [], onEx: null,
   // The workbench's shells: from the app in its sidebar, from the status bridge elsewhere (D47).
@@ -1716,6 +1734,10 @@ const SWITCHER = APP && QS.get('embed') === 'switcher';
 /** Framed by the desktop app's workbench, which can open agent sessions in its panes. */
 const WORKBENCH = (EMBED || LIST || SETTINGS || SWITCHER) && window.parent !== window;
 let paneVisible = true;
+/** Agents put a status mark before their terminal title (Claude Code's ✳ when idle, a braille
+ * spinner while working). The tab already shows the agent's logo and status, so drop the mark. */
+function stripTitleMark(title) { return String(title).replace(/^[\\u2800-\\u28ff\\u2722-\\u273d\\u2217\\u00b7*·•\\s]+/u, ''); }
+function cleanTermTitle(t) { return t && typeof t.title === 'string' ? Object.assign({}, t, { title: stripTitleMark(t.title) }) : t; }
 /** Per-viewer preferences, kept in this browser (or the app's webview). */
 // The workbench (any of its frames) starts with its sidebar; the app's old viewer window with tabs on top.
 const prefs = { tabs: APP && !(EMBED || LIST || SETTINGS || SWITCHER) ? 'horizontal' : 'vertical', open: [] };
@@ -2740,8 +2762,9 @@ if (LIST) {
     if (m.type === 'newexhibit') { closePlus(); nxOpen(); return; }
     if (m.type === 'bartab' && BAR()) { barKey(m); return; }
     if (m.type === 'newagent' && Number.isInteger(m.index)) { startAgentAt(m.index); return; }
+    if (m.type === 'github') { closePlus(); ghOpenHere(); return; }
     if (m.type === 'terminals') {
-      state.terms = Array.isArray(m.items) ? m.items : [];
+      state.terms = Array.isArray(m.items) ? m.items.map(cleanTermTitle) : [];
       // SSH hosts (M5): the watched machines with their link, and ~/.ssh/config's for the + menu.
       state.machines = Array.isArray(m.machines) ? m.machines.filter((x) => x && typeof x.alias === 'string') : [];
       state.sshHosts = Array.isArray(m.sshHosts) ? m.sshHosts.filter((x) => x && typeof x.alias === 'string') : [];
@@ -2752,6 +2775,47 @@ if (LIST) {
       if (m.keys && typeof m.keys === 'object') plusKeys = m.keys;
       if (!sideDrag) renderList();
     }
+  });
+  // A file dragged in from outside (a screenshot's thumbnail, a file from Finder): held over a
+  // row that isn't on screen, the row pulses and then shows, so the drag can carry on into its
+  // pane and drop there. The sidebar itself takes no drop. On macOS the page sees the drag
+  // itself; elsewhere the app forwards Tauri's (filedrag).
+  const FD_DWELL = 700;
+  const fd = { key: null, a: null, t: 0, armed: false };
+  const fdKey = (a) => (a.dataset.split ? 's' + a.dataset.split + ':' + a.dataset.at : a.dataset.term ? 't' + a.dataset.term : 'e' + a.dataset.id);
+  const fdShowing = (a) => a.getAttribute('aria-current') === 'true' || !!a.closest('li.sv.cur');
+  const fdRowAt = (x, y) => { const el = document.elementFromPoint(x, y); return el && el.closest('a[data-term], a[data-split], a[data-id]'); };
+  const fdShow = (a) => {
+    if (a.dataset.split) toHost({ type: 'view', split: Number(a.dataset.split), at: Number(a.dataset.at) });
+    else if (a.dataset.term) toHost({ type: 'terminal', pane: Number(a.dataset.term) });
+    else toHost({ type: 'open', id: a.dataset.id });
+  };
+  const fdHover = (a) => {
+    const key = a ? fdKey(a) : null;
+    if (key !== fd.key) {
+      clearTimeout(fd.t);
+      fd.key = key;
+      fd.armed = !!a && !fdShowing(a);
+      if (fd.armed) fd.t = setTimeout(() => { fd.armed = false; if (fd.a) { fd.a.classList.remove('fd-arm'); fdShow(fd.a); } }, FD_DWELL);
+    }
+    // The list repaints as shells change: keep the marks on the row's new element.
+    if (fd.a && fd.a !== a) fd.a.classList.remove('fdrop', 'fd-arm');
+    fd.a = a;
+    if (a) { a.classList.add('fdrop'); a.classList.toggle('fd-arm', fd.armed); }
+  };
+  const hasFiles = (e) => !!e.dataTransfer && [...e.dataTransfer.types].includes('Files');
+  document.addEventListener('dragover', (e) => {
+    if (!hasFiles(e)) return;
+    e.preventDefault(); // Ours to answer: no drop here, rather than WebKit opening the file.
+    e.dataTransfer.dropEffect = 'none';
+    fdHover(fdRowAt(e.clientX, e.clientY));
+  });
+  document.addEventListener('dragleave', (e) => { if (!e.relatedTarget) fdHover(null); });
+  document.addEventListener('drop', (e) => { if (hasFiles(e)) { e.preventDefault(); fdHover(null); } });
+  window.addEventListener('message', (e) => {
+    const m = e.data;
+    if (e.source !== window.parent || !m || m.arteffectHost !== 1 || m.type !== 'filedrag') return;
+    fdHover(Number.isFinite(m.x) && Number.isFinite(m.y) ? fdRowAt(m.x, m.y) : null);
   });
   // Drag a row (a shell, an exhibit, or a split view's chip) onto another to show them side
   // by side, or between two rows of its group to put it there on its own (a chip leaves its
@@ -2964,16 +3028,18 @@ function exhibitMenu(e, a) {
   // Where it can go: each other repo in the library (the one it was made from first), or Loose.
   // Another machine's exhibit is moved or deleted over there (its own viewer, or the agent), not from here.
   const far = !!(ex && ex.host);
+  // A GitHub Dashboard belongs to its project: it isn't moved, and "deleting" it takes it out of the sidebar.
+  const ghd = !!(ex && ex.type === 'github');
   const here = ex ? ex.repo || null : null;
   const made = ex && !ex.repo ? ex.madeIn : null;
-  const repos = far ? [] : state.repos.filter((r) => r.path !== here).sort((x, y) => (y.path === made) - (x.path === made));
+  const repos = far || ghd ? [] : state.repos.filter((r) => r.path !== here).sort((x, y) => (y.path === made) - (x.path === made));
   const moves = (ex && !far ? repos.map((r) => item('move', MOVE, 'Move to ' + r.name, ' data-repo="' + esc(r.path) + '"')).join('') : '') +
-    (ex && ex.repo && !far ? item('move', MOVE, 'Move to Loose', ' data-home="1"') : '');
+    (ex && ex.repo && !far && !ghd ? item('move', MOVE, 'Move to Loose', ' data-home="1"') : '');
   const name = ex ? ex.name || id : id;
   const html = item('pin', PIN, prefs.pinned.includes(id) ? 'Unpin' : 'Pin') +
     (key !== PINNED && prefs.order[key] ? item('reset', '', 'Reset order') : '') +
     (moves ? sep + moves : '') +
-    (ex && !far ? sep + item('delete', DEL, 'Delete', ' data-confirm="' + esc('Delete “' + name + '”? Click again') + '"') : '');
+    (ghd ? sep + item('delete', DEL, 'Remove from the sidebar') : ex && !far ? sep + item('delete', DEL, 'Delete', ' data-confirm="' + esc('Delete “' + name + '”? Click again') + '"') : '');
   popMenu(e, a, html, (b) => {
     if (b.dataset.act === 'pin') return togglePin(id);
     if (b.dataset.act === 'reset') { delete prefs.order[key]; savePrefs(); return renderList(); }
@@ -2994,7 +3060,7 @@ async function deleteExhibit(id, name) {
   if (state.current === id && !leaveEditor()) return;
   try {
     await post('/api/exhibits/' + encodeURIComponent(id) + '/delete', {});
-    toast('Deleted ' + name + '. Its history is kept.');
+    toast(isGhDash(id) ? 'Removed the GitHub Dashboard. The + menu opens it again' : 'Deleted ' + name + '. Its history is kept.');
     if (state.current === id) location.hash = '#/';
     await loadList();
   } catch (err) { toast('Could not delete it: ' + err.message); }
@@ -3401,6 +3467,7 @@ const SET_ICON = {
   general: SV('<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-2.7 1.1V21a2 2 0 1 1-4 0v-.1a1.6 1.6 0 0 0-2.7-1.1l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.6 1.6 0 0 0-1.1-2.7H3a2 2 0 1 1 0-4h.1a1.6 1.6 0 0 0 1.1-2.7l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.6 1.6 0 0 0 2.7-1.1V3a2 2 0 1 1 4 0v.1a1.6 1.6 0 0 0 2.7 1.1l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.6 1.6 0 0 0 1.1 2.7H21a2 2 0 1 1 0 4h-.1a1.6 1.6 0 0 0-1.5 1z"/>'),
   agents: SV('<circle cx="9" cy="9" r="3.2"/><path d="M3.5 19c.8-3 3-4.6 5.5-4.6s4.7 1.6 5.5 4.6"/><path d="M16 6.2a3 3 0 0 1 0 5.6M17.5 14.6c1.6.6 2.6 2 3 4.4"/>'),
   exhibits: SV('<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>'),
+  github: SV('<circle cx="6" cy="5" r="2.2"/><circle cx="6" cy="19" r="2.2"/><circle cx="18" cy="19" r="2.2"/><path d="M6 7.2v9.6M18 16.8V10a3 3 0 0 0-3-3h-4M13 4.5 10.5 7 13 9.5"/>'),
   projects: SV('<rect x="3.5" y="3.5" width="7" height="7" rx="2"/><rect x="13.5" y="3.5" width="7" height="7" rx="2"/><rect x="3.5" y="13.5" width="7" height="7" rx="2"/><rect x="13.5" y="13.5" width="7" height="7" rx="2"/>'),
   terminal: SV('<rect x="3" y="4.5" width="18" height="15" rx="2"/><path d="M7 9.5l3 2.5-3 2.5M12.5 15h4.5"/>'),
   notify: SV('<path d="M6 16V11a6 6 0 1 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/>'),
@@ -3414,7 +3481,7 @@ const SET_ICON = {
   light: SV('<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>', 13),
   dark: SV('<path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/>', 13),
 };
-const SET_PAGES = [['general', 'General', 'How the viewer looks.'], ...(WORKBENCH ? [['terminal', 'Terminal', 'The app’s terminals: text, colors, cursor and keyboard shortcuts.']] : []), ['projects', 'Projects', 'Each repo’s icon and color, the agent profiles it starts on, its dev server and where its comments go.'], ['agents', 'Agents', 'Who arteffect works with, and how it starts them when a comment wakes one or you reconnect.'], ['exhibits', 'Exhibits', 'Where exhibits are saved and found.'], ['share', 'Sharing', 'Open this viewer on your phone or another computer, over Tailscale.'], ['notify', 'Notifications', 'While the window is in the background.'], ['health', 'Health', 'Checks that your agents can reach arteffect. Same as arteffect doctor.'], ['labs', 'Experimental', 'Early features. Try them, and they may change or go away.']];
+const SET_PAGES = [['general', 'General', 'How the viewer looks.'], ...(WORKBENCH ? [['terminal', 'Terminal', 'The app’s terminals: text, colors, cursor and keyboard shortcuts.']] : []), ['projects', 'Projects', 'Each repo’s icon and color, the agent profiles it starts on, its dev server and where its comments go.'], ['github', 'GitHub', 'The GitHub Dashboard: what ❇️ asks an agent to write.'], ['agents', 'Agents', 'Who arteffect works with, and how it starts them when a comment wakes one or you reconnect.'], ['exhibits', 'Exhibits', 'Where exhibits are saved and found.'], ['share', 'Sharing', 'Open this viewer on your phone or another computer, over Tailscale.'], ['notify', 'Notifications', 'While the window is in the background.'], ['health', 'Health', 'Checks that your agents can reach arteffect. Same as arteffect doctor.'], ['labs', 'Experimental', 'Early features. Try them, and they may change or go away.']];
 const SET_STAGE = { new: ['New', 'new'], experimental: ['Experimental', ''], beta: ['Beta', 'beta'], graduating: ['Graduating', 'grad'] };
 // What the health check looks at, for the all-clear list (src/health.ts).
 const SET_CHECKS = [['Agent hooks and MCP', 'Each connected agent has arteffect’s tools and hooks'], ['OpenCode plugin', 'Loads in OpenCode’s latest session'], ['arteffect build', 'Hooks call a build that starts and is up to date'], ['Comment leases', 'No comment stuck with an agent that went away']];
@@ -3816,6 +3883,19 @@ function setPageNotify() {
     (WORKBENCH ? sw('agents', 'When an agent in a shell needs you or finishes', 'Shows that shell when you come back') : ''));
 }
 
+/** The GitHub Dashboard's ❇️ prompts (settings.json github). Empty or Default goes back to the built-in one. */
+function setPageGithub() {
+  const g = appSettings && appSettings.github;
+  if (!g) return setGroup('', setRow('Loading…', ''));
+  const box = (key, title, meta) => setRow(title, meta, '', ' style="flex-wrap:wrap"') +
+    '<div class="set-row" style="display:block"><textarea class="set-pinp" data-ghprompt="' + key + '" aria-label="' + esc(title) + '" spellcheck="true" style="width:100%;box-sizing:border-box;min-height:96px;height:auto;padding:8px 10px;line-height:1.45;resize:vertical;font:inherit">' + esc(g[key]) + '</textarea>' +
+    '<div style="display:flex;justify-content:flex-end;margin-top:6px">' + setBtn('data-ghpromptreset="' + key + '"', 'Default') + '</div></div>';
+  return setGroup('Writing with an agent',
+    setRow('', 'The ❇️ buttons in a New pull request send these to Claude Code, Codex or OpenCode with the changes. Ask for a style, or tell it what to leave out (like an attribution line). Saved when you click away.') +
+    box('commitPrompt', 'Commit message and branch name', 'For the changes you picked') +
+    box('prPrompt', 'Pull request title and description', 'For the branch’s commits and diff'));
+}
+
 /** The app's terminals (settings.json terminal, D37). The shortcuts come from the app
  * (set.termKeys: each action's name, label and default keys), when Settings is open over it. */
 function setPageTerminal() {
@@ -3855,11 +3935,13 @@ async function saveTerm(patch) {
 
 function setPageHealth() {
   const issues = health.issues || [];
+  const recheck = '<div class="set-acts">' + setBtn('data-setrecheck' + (health.checking ? ' disabled' : ''), I.reload + '<span>' + (health.checking ? 'Checking…' : 'Check again') + '</span>') + '</div>';
+  // Until a result is in, say so: an empty list isn't "All good".
+  if (!health.checked) return setGroup('Checking…', SET_CHECKS.map(([t, m]) => setRow('<span class="set-ic"></span>' + t, m)).join('')) + recheck;
   const bad = issues.map((i) => setRow('<span class="set-ic set-bad">' + SET_ICON.warn + '</span>' + esc(i.title), esc(i.detail || ''),
     i.fixable ? setBtn('data-setfix="' + esc(i.id) + '"' + (set.busy === i.id ? ' disabled' : ''), set.busy === i.id ? 'Fixing…' : 'Fix', true) : setBtn('data-setcopy="' + esc(i.command) + '"', 'Copy fix'))).join('');
   const ok = issues.length ? '' : SET_CHECKS.map(([t, m]) => setRow('<span class="set-ic set-ok">' + SET_ICON.ok + '</span>' + t, m)).join('');
-  return setGroup(issues.length ? issues.length + ' problem' + (issues.length === 1 ? '' : 's') : 'All good', bad + ok) +
-    '<div class="set-acts">' + setBtn('data-setrecheck', I.reload + '<span>Check again</span>') + '</div>';
+  return setGroup(issues.length ? issues.length + ' problem' + (issues.length === 1 ? '' : 's') : 'All good', bad + ok) + recheck;
 }
 
 function setPageLabs() {
@@ -3927,7 +4009,7 @@ async function setPick(which) {
   if (which === 'home') await setSaveHome(r.path); else await setAddRoot(r.path);
 }
 
-const SET_BODY = { general: setPageGeneral, terminal: setPageTerminal, projects: setPageProjects, agents: setPageAgents, exhibits: setPageExhibits, share: setPageShare, notify: setPageNotify, health: setPageHealth, labs: setPageLabs };
+const SET_BODY = { general: setPageGeneral, terminal: setPageTerminal, projects: setPageProjects, agents: setPageAgents, exhibits: setPageExhibits, share: setPageShare, notify: setPageNotify, github: setPageGithub, health: setPageHealth, labs: setPageLabs };
 
 async function openSettings(page) {
   // In the workbench, Settings opens over the whole window (the host makes a SETTINGS frame).
@@ -3948,6 +4030,8 @@ async function openSettings(page) {
   SET_PAGES.forEach(([k]) => setPaint(k));
   setNav();
   setShow();
+  // A result from startup or the 10-minute timer can be stale: check again on every open.
+  checkHealth().catch(() => {});
   bg.onclick = (e) => { if (e.target === bg || e.target.closest('[data-closemodal]')) closeSettings(); };
   bg.querySelector('[data-setq]').oninput = (e) => { set.q = e.target.value.trim().toLowerCase(); setShow(); };
   bg.querySelector('.set-items').onclick = (e) => {
@@ -4133,6 +4217,10 @@ async function setClick(e) {
     await saveTerm(d.tsettheme ? { theme: d.tsettheme } : { cursorStyle: d.tsetcursor });
     return;
   }
+  if (d.ghpromptreset) {
+    try { appSettings = await post('/api/settings', { github: { [d.ghpromptreset]: null } }); } catch (err) { toast('Could not save: ' + err.message); }
+    return setPaint('github');
+  }
   if (d.tkeyreset) {
     await saveTerm({ keys: { [d.tkeyreset]: null } });
     return;
@@ -4176,15 +4264,13 @@ async function setClick(e) {
     set.busy = d.setfix; setPaint('health'); setPaint('agents');
     try {
       const r = await post('/api/health/fix', { id: d.setfix });
-      health.issues = r.issues || [];
+      health.issues = r.issues || []; health.checked = true;
       if (!(r.ok && r.fixed)) toast(r.error || 'Still not right after the fix. Try the command in a terminal.');
     } catch (err) { toast('Could not run the fix: ' + err.message); }
     if (d.setfix.endsWith(':status')) set.setup = await api('/api/setup').catch(() => set.setup);
     set.busy = null; paintHealth(); setPaint('health'); setPaint('agents'); setNav();
   } else if ('setrecheck' in d) {
-    b.disabled = true;
     await checkHealth();
-    setPaint('health'); setNav();
   } else if ('settsretry' in d) {
     await setShare(true);
   } else if ('setexpoff' in d) {
@@ -4244,6 +4330,9 @@ async function setChange(e) {
     const k = d.tset;
     const v = t.type === 'checkbox' ? t.checked : t.type === 'number' ? Number(t.value) : t.value;
     await saveTerm({ [k]: v });
+  } else if (d.ghprompt) {
+    try { appSettings = await post('/api/settings', { github: { [d.ghprompt]: t.value } }); toast('Saved'); } catch (err) { toast('Could not save: ' + err.message); }
+    setPaint('github');
   } else if (d.notify) {
     const next = { notify: Object.assign({}, appSettings.notify, { [d.notify]: t.checked }) };
     try { appSettings = await post('/api/settings', next); } catch (err) { t.checked = !t.checked; toast('Could not save: ' + err.message); }
@@ -4271,7 +4360,7 @@ async function setChange(e) {
         if (c && !c.ok) problem = c.problem;
       }
       toast(problem ? label + ': ' + problem : want ? 'Connected ' + label + (a.kind === 'codex' ? '. Run /hooks in Codex once to trust the hooks' : '. Restart its open sessions to load arteffect') : 'Disconnected ' + label);
-      checkHealth().then(setNav).catch(() => {});
+      checkHealth().catch(() => {});
     } catch (err) { toast('Could not ' + (want ? 'connect ' : 'disconnect ') + label + ': ' + err.message); }
     set.busy = null; setPaint('agents');
   } else if ('setts' in d) {
@@ -4405,6 +4494,8 @@ async function select(id, version, tab) {
   // A newly opened exhibit's row scrolls into the sidebar's view (search can open one far down the list).
   if (!horizontal() && id && id !== from) { const r = document.querySelector('#list a[aria-current="true"]'); if (r) r.scrollIntoView({ block: 'nearest' }); }
   if (!id) { state.detail = null; toHost({ type: 'exhibit', id: null, name: null }); return renderEmpty(); }
+  // A GitHub Dashboard isn't a page in a store: it draws itself (github-dash.ts).
+  if (isGhDash(id)) return ghShow(id);
   if (nxPaint()) return;
   // Never leave the previous exhibit's controls active under a new id.
   state.detail = null;
@@ -7748,6 +7839,8 @@ async function refresh(ids, catchUp = false) {
   const added = state.exhibits.find((a) => !before.has(a.id));
   if (!state.current && added) return select(added.id);
   if (!state.current) return renderEmpty();
+  // A GitHub Dashboard keeps itself up to date; it only goes when it's taken out of the list.
+  if (isGhDash(state.current)) { if (!exBy(state.current)) select(null); return; }
   if (ids.length && !ids.includes(state.current)) return;
   const seq = ++refreshSeq;
   let detail;
@@ -7794,7 +7887,7 @@ function connect(resuming = false) {
   const conn = $('#conn');
   // The workbench's sidebar is where in-app wakes arrive (D38).
   const es = stream = new EventSource('/api/events' + (LIST ? '?workbench=1' : ''));
-  if (LIST) es.addEventListener('launch', (e) => { const d = JSON.parse(e.data); toHost({ type: 'launch', cwd: d.cwd, command: d.command, title: d.title, background: !!d.background }); });
+  if (LIST) es.addEventListener('launch', (e) => { const d = JSON.parse(e.data); toHost({ type: 'launch', cwd: d.cwd, command: d.command, title: d.title, background: !!d.background, ...(typeof d.host === 'string' && d.host ? { host: d.host } : {}) }); });
   let dropped = resuming, firstPresence = true;
   es.onopen = () => {
     conn.className = 'conn on';
@@ -7822,7 +7915,7 @@ function connect(resuming = false) {
   // The workbench's shells and their agents' states (the status bridge, D47); the sidebar has them from the app.
   if (!LIST) es.addEventListener('workbench', (e) => {
     const panes = (JSON.parse(e.data).panes || []).filter((p) => p && Number.isInteger(p.pane));
-    state.terms = panes.map((p) => ({ pane: p.pane, title: p.title || '', agent: p.agent ? { name: p.agent } : null, status: p.status || null }));
+    state.terms = panes.map((p) => ({ pane: p.pane, title: stripTitleMark(p.title || ''), agent: p.agent ? { name: p.agent } : null, status: p.status || null }));
     renderList();
     if (cv.menu === 'agents') paintMenus();
     // A comment's agent line names its shell and says when it asks something there.
@@ -8320,16 +8413,25 @@ window.addEventListener('message', (e) => {
 // The server checks each agent's install (tools, hooks, plugin, the arteffect build they
 // run, stuck comments). Each problem gets one quiet row with a Fix button: it shows what
 // will change and the command, runs the fix, then checks again. All well shows nothing.
-const health = { issues: [], open: null, more: false, busy: null, done: null, error: null };
+// checked: a result has come back at least once; checking: a check is on its way.
+const health = { issues: [], checked: false, checking: false, open: null, more: false, busy: null, done: null, error: null };
 const healthHidden = (() => { try { return new Set(JSON.parse(sessionStorage.getItem('arteffect.healthHidden') || '[]')); } catch { return new Set(); } })();
 function hideHealth(id) {
   healthHidden.add(id);
   try { sessionStorage.setItem('arteffect.healthHidden', JSON.stringify([...healthHidden])); } catch {}
   paintHealth();
 }
+// Every result repaints all that shows it: the card, and Settings' Health page and its dot.
+let healthSeq = 0;
 async function checkHealth() {
-  try { health.issues = (await api('/api/health')).issues || []; } catch { return; }
-  paintHealth();
+  const seq = ++healthSeq;
+  health.checking = true; setPaint('health');
+  let r = null;
+  try { r = await api('/api/health'); } catch {}
+  if (seq !== healthSeq) return; // a newer check is on its way; its answer wins
+  if (r) { health.issues = r.issues || []; health.checked = true; }
+  health.checking = false;
+  paintHealth(); setPaint('health'); setNav();
 }
 function paintHealth() {
   const el = $('#health');
@@ -8368,7 +8470,7 @@ async function runHealthFix(id) {
   health.busy = id; health.error = null; paintHealth();
   try {
     const r = await post('/api/health/fix', { id });
-    health.issues = r.issues || [];
+    health.issues = r.issues || []; health.checked = true;
     if (r.ok && r.fixed) {
       health.open = null;
       health.done = 'Fixed.' + (r.after ? ' ' + r.after : '');
@@ -8487,6 +8589,9 @@ async function openPlus(anchor = $('[data-wnew]'), at = null) {
     : !at && state.sshHosts.length
       ? '<div class="sepl" role="separator"></div><div class="mhead">Shell on another machine</div>' + state.sshHosts.map((h) => '<button role="menuitem" data-phost="' + esc(h.alias) + '" title="' + esc(h.label) + ' (from ~/.ssh/config)">' + TERM_ICON + '<span>' + esc(h.alias) + '</span></button>').join('')
       : '';
+  // The project's GitHub Dashboard (github-dash.ts), when it's on GitHub and gh is installed.
+  const ghRepo = !host && where ? where.path : null;
+  let gh = ghRepo ? ghStatusCache.get(ghRepo) || null : null;
   const paint = () => {
     const ags = plusAgents || [];
     if (host) {
@@ -8497,6 +8602,7 @@ async function openPlus(anchor = $('[data-wnew]'), at = null) {
     m.innerHTML =
       '<button role="menuitem" data-pnew="exhibit"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h8"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg><span>New exhibit</span>' + plusKey('newExhibit') + '</button>' +
       '<button role="menuitem" data-pnew="term">' + TERM_ICON + '<span>New terminal</span>' + plusKey('newTab') + '</button>' +
+      (gh && gh.available ? '<button role="menuitem" data-pnew="github" title="' + esc(gh.slug) + '’s pull requests and issues">' + GH_I.mark.replace('width="16" height="16"', 'width="15" height="15"') + '<span>GitHub Dashboard</span>' + plusKey('githubDashboard') + '</button>' : '') +
       '<div class="sepl" role="separator"></div><div class="mhead">Agents' + (where ? ' in ' + esc(where.name) : '') + '</div>' +
       (plusAgents === null ? '<div class="anote">Looking…</div>' : ags.length ? ags.map((a, i) => '<button role="menuitem" data-pagent="' + esc(a.agent) + '"><span class="pi"><span class="av av-agent av-sm">' + agentMark(a.agent) + '</span></span><span>' + esc(a.name) + '</span>' + (i < 9 ? plusKey('agent' + (i + 1)) : '') + '</button>').join('') : '<div class="anote">No agent is installed that can be started here.</div>') + remote();
   };
@@ -8521,6 +8627,7 @@ async function openPlus(anchor = $('[data-wnew]'), at = null) {
   m.onclick = async (ev) => {
     const b = ev.target.closest('button');
     if (!b) return;
+    if (b.dataset.pnew === 'github') { closePlus(); ghOpenFor(ghRepo); return; }
     if (b.dataset.pnew === 'term') { closePlus(); toHost(host ? { type: 'newterm', cwd: mk.repo, host } : { type: 'newterm', cwd: where ? where.path : null }); return; }
     if (b.dataset.phost) { closePlus(); toHost({ type: 'hostconnect', alias: b.dataset.phost }); toHost({ type: 'newterm', cwd: null, host: b.dataset.phost }); return; }
     if (b.dataset.phostRetry) { closePlus(); toHost({ type: 'hostconnect', alias: b.dataset.phostRetry }); return; }
@@ -8540,8 +8647,11 @@ async function openPlus(anchor = $('[data-wnew]'), at = null) {
     else if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); closePlus(true); }
     else if (ev.key === 'Tab') closePlus();
   };
-  // The agents that can be started, fresh each time (one may have been installed since).
+  // The agents that can be started, fresh each time (one may have been installed since); and
+  // whether the project is on GitHub.
+  const ghAsk = ghRepo ? ghStatusOf(ghRepo) : null;
   try { plusAgents = (await api('/api/workbench/agents')).agents || []; } catch { plusAgents = plusAgents || []; }
+  if (ghAsk) gh = await ghAsk;
   if (plusMenu === m) { const f = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.pnew : null; paint(); const again = f && m.querySelector('[data-pnew="' + f + '"]'); if (again) again.focus({ preventScroll: true }); }
 }
 if (LIST) document.addEventListener('mousedown', (e) => { if (plusMenu && !e.target.closest('.pmenu, [data-wnew], [data-gnew], #wbPlus')) closePlus(); }, true);
@@ -8568,6 +8678,14 @@ function applyBar() {
 function barKeyOfTerm(t) { return t && t.host ? machineKey(t.host, t.repo) : (t && t.repo) || ''; }
 function barKeyOfEx(a) { if (a && a.host) return remoteKey(a); const r = a && repoOf(a); return r && state.repos.some((x) => x.path === r) ? r : ''; }
 function barInScope(key) { const f = state.repoFilter; return !f || key === (f === LOOSE ? '' : f); }
+/** A tab of another machine's shell or exhibit says which machine, unless the bar shows only that
+ * machine's (the sidebar says it in the group's name, D95). */
+function barHost(alias) {
+  if (!alias) return '';
+  const mk = parseMachineKey(state.repoFilter);
+  return mk && mk.alias === alias ? '' : '<i class="wh">@' + esc(alias) + '</i>';
+}
+const barHostTip = (alias) => (alias ? ' · on ' + alias : '');
 /** The bar's tabs, in order: { key, html } with key 's<id>', 't<pane>' or 'e<id>'. */
 function barEntries() {
   const inSplit = new Set(state.splits.flatMap((v) => v.members.map(memberKey)).filter(Boolean));
@@ -8594,8 +8712,9 @@ function barTab(x) {
       const name = m.term != null ? (t ? t.title || 'shell' : 'shell') : a ? a.name : m.exhibit || 'Choose an exhibit';
       const icon = m.term != null ? termIcon(t) : '<span class="ti">' + (a ? TYPE_ICON[a.type] || '' : '') + '</span>';
       const st = t ? termStatus(t) : null;
-      return '<a href="#" class="wchip" data-split="' + Number(v.id) + '" data-at="' + i + '"' + (k ? ' data-key="' + esc(k) + '"' : '') + ' draggable="false" aria-current="' + !!(v.current && m.active) + '" title="' + esc(t && t.agent ? termTip(t) : name) + '">' + icon +
-        '<span class="name">' + esc(name) + (st ? '<span class="sr">, ' + esc(st.text) + '</span>' : '') + '</span>' +
+      const far = t ? t.host : a ? a.host : null;
+      return '<a href="#" class="wchip" data-split="' + Number(v.id) + '" data-at="' + i + '"' + (k ? ' data-key="' + esc(k) + '"' : '') + ' draggable="false" aria-current="' + !!(v.current && m.active) + '" title="' + esc((t && t.agent ? termTip(t) : name) + barHostTip(far)) + '">' + icon +
+        '<span class="name">' + esc(name) + (st ? '<span class="sr">, ' + esc(st.text) + '</span>' : '') + '</span>' + barHost(far) +
         (k ? '<button class="wx" data-unsplit="' + esc(k) + '" aria-label="Show ' + esc(name) + ' on its own" title="Show on its own">' + BAR_X + '</button>' : '') + '</a>';
     };
     return '<div class="wtab sv' + (v.current ? ' cur' : '') + (needs ? ' needs' : '') + '" role="tab" aria-selected="' + !!v.current + '" data-bkey="' + esc(x.key) + '">' + v.members.map(chip).join('') + '</div>';
@@ -8604,13 +8723,13 @@ function barTab(x) {
     const t = x.t;
     const s = termStatus(t);
     const sure = bar.sure === x.key;
-    return '<a href="#" class="wtab' + (s && s.cls === 'needs' ? ' needs' : '') + '" role="tab" data-bkey="' + x.key + '" data-term="' + Number(t.pane) + '" data-key="' + x.key + '" draggable="false" aria-current="' + (state.alone === x.key) + '" title="' + esc(termTip(t)) + '">' + termIcon(t) +
-      '<span class="name">' + esc(t.title || 'shell') + (s ? '<span class="sr">, ' + esc(s.text) + '</span>' : '') + '</span>' +
+    return '<a href="#" class="wtab' + (s && s.cls === 'needs' ? ' needs' : '') + '" role="tab" data-bkey="' + x.key + '" data-term="' + Number(t.pane) + '" data-key="' + x.key + '" draggable="false" aria-current="' + (state.alone === x.key) + '" title="' + esc(termTip(t) + barHostTip(t.host)) + '">' + termIcon(t) +
+      '<span class="name">' + esc(t.title || 'shell') + (s ? '<span class="sr">, ' + esc(s.text) + '</span>' : '') + '</span>' + barHost(t.host) +
       '<button class="wx' + (sure ? ' sure' : '') + '" data-wend="' + Number(t.pane) + '" aria-label="End ' + esc(t.title || 'shell') + '" title="' + (sure ? 'Click again to end it' : 'End shell') + '">' + (sure ? 'End' : BAR_X) + '</button></a>';
   }
   const a = x.a;
-  return '<a href="#" class="wtab" role="tab" data-bkey="' + x.key + '" data-id="' + esc(a.id) + '" data-key="' + x.key + '" draggable="false" aria-current="' + (state.alone === x.key) + '" title="' + esc(a.name) + '"><span class="ti">' + (TYPE_ICON[a.type] || '') + '</span>' +
-    '<span class="name">' + esc(a.name) + '</span><button class="wx" data-wclose="' + esc(a.id) + '" aria-label="Close ' + esc(a.name) + '" title="Close">' + BAR_X + '</button></a>';
+  return '<a href="#" class="wtab" role="tab" data-bkey="' + x.key + '" data-id="' + esc(a.id) + '" data-key="' + x.key + '" draggable="false" aria-current="' + (state.alone === x.key) + '" title="' + esc(a.name + (a.host ? ' · ' + machineLabel(parseMachineKey(remoteKey(a))) : '')) + '"><span class="ti">' + (TYPE_ICON[a.type] || '') + '</span>' +
+    '<span class="name">' + esc(a.name) + '</span>' + barHost(a.host) + '<button class="wx" data-wclose="' + esc(a.id) + '" aria-label="Close ' + esc(a.name) + '" title="Close">' + BAR_X + '</button></a>';
 }
 function paintBar() {
   if (!BAR() || (bar.drag && bar.drag.on)) return;
@@ -8621,8 +8740,10 @@ function paintBar() {
   const mk = f && parseMachineKey(f);
   const name = repo ? repo.name : mk ? machineLabel(mk) : f === LOOSE ? 'Loose' : f ? f.split('/').filter(Boolean).pop() : 'All projects';
   $('#wbProjIcon').innerHTML = f ? esc((name || '?').trim().charAt(0) || '?') : I.stack;
-  $('#wbProjName').textContent = name;
-  $('#wbProj').title = 'Switch project (' + MOD + 'K)';
+  // Another machine's group: its link, as the sidebar's group shows it (D95).
+  const mc = mk ? machineOf(f) : null;
+  $('#wbProjName').innerHTML = (mc ? machineBadge(mc) : '') + esc(name);
+  $('#wbProj').title = (mk ? (mk.repo ? mk.repo + ' on ' : '') + (mc ? mc.label + ' · ' + machineLink(mc).text : mk.alias + ' · not connected') + '. ' : '') + 'Switch project (' + MOD + 'K)';
   // A shell outside the project in view that needs you: a dot on the project button.
   const elsewhere = state.terms.some((t) => !barInScope(barKeyOfTerm(t)) && t.status && t.status.state === 'waiting');
   $('#wbProjDot').hidden = !elsewhere;
@@ -8635,6 +8756,8 @@ function paintBar() {
   if (ntp.on) for (const el of tabs.querySelectorAll('.wtab:not(.wnt)')) { el.setAttribute('aria-current', 'false'); el.classList.remove('cur'); for (const c of el.querySelectorAll('[aria-current="true"]')) c.setAttribute('aria-current', 'false'); }
   barOverflow();
   if (ntp.on) $('#wbMore').classList.remove('cur');
+  // The New tab on screen follows what changed (a host's link, its exhibits, new shells).
+  ntRefresh();
 }
 /** Tabs past the bar's end go under "N more". */
 function barOverflow() {
@@ -8717,7 +8840,8 @@ function openBarMore() {
     if (!x) return '';
     const name = x.v ? x.v.members.map((mm) => (mm.term != null ? (termBy(mm.term) || {}).title || 'shell' : (exBy(mm.exhibit) || {}).name || 'exhibit')).join(' + ') : x.t ? x.t.title || 'shell' : x.a.name;
     const icon = x.v ? (x.v.members[0].term != null ? termIcon(termBy(x.v.members[0].term)) : '<span class="ti">' + (TYPE_ICON[(exBy(x.v.members[0].exhibit) || {}).type] || '') + '</span>') : x.t ? termIcon(x.t) : '<span class="ti">' + (TYPE_ICON[x.a.type] || '') + '</span>';
-    return '<button role="menuitem" data-bgo="' + esc(k) + '">' + icon + '<span class="name">' + esc(name) + '</span></button>';
+    const far = x.t ? x.t.host : x.a ? x.a.host : null;
+    return '<button role="menuitem" data-bgo="' + esc(k) + '">' + icon + '<span class="name">' + esc(name) + '</span>' + barHost(far) + '</button>';
   }).join('');
   document.body.appendChild(m);
   const r = $('#wbMore').getBoundingClientRect();
@@ -9154,7 +9278,7 @@ if (SWITCHER) {
   window.addEventListener('message', (e) => {
     const m = e.data;
     if (e.source !== window.parent || !m || m.arteffectHost !== 1 || m.type !== 'terminals') return;
-    state.terms = Array.isArray(m.items) ? m.items : [];
+    state.terms = Array.isArray(m.items) ? m.items.map(cleanTermTitle) : [];
     state.splits = Array.isArray(m.splits) ? m.splits : [];
     state.alone = typeof m.alone === 'string' ? m.alone : null;
     swPaint();
@@ -9163,6 +9287,7 @@ if (SWITCHER) {
 ${ONBOARDING_JS}
 
 ${NTP_JS}
+${GH_JS}
 (async () => {
   applyLayout();
   // Settings and the switcher are frames over the app's window: it gives the frame this page's
@@ -9184,7 +9309,6 @@ ${NTP_JS}
   if (SETTINGS) {
     toHost({ type: 'ready' });
     await openSettings(QS.get('page') || undefined);
-    checkHealth().then(setNav).catch(() => {});
     return;
   }
   const libraryReady = loadList();
