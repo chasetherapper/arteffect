@@ -86,9 +86,12 @@ describe('arteffect watch', () => {
     expect(await plan()).toEqual([]);
   });
 
-  it('wakes OpenCode 1 with the model and effort picked in Settings', async ({ onTestFinished }) => {
-    const version = vi.spyOn(AGENT_FLAGS.opencode, 'major').mockReturnValue(1);
-    onTestFinished(() => { version.mockRestore(); });
+  it.for([
+    [1, ['-m', 'anthropic/claude-sonnet-4-5', '--variant', 'high']],
+    [2, ['-m', 'anthropic/claude-sonnet-4-5#high']],
+  ] as const)('wakes OpenCode %i with the model and effort picked in Settings', async ([major, flags], ctx) => {
+    const version = vi.spyOn(AGENT_FLAGS.opencode, 'major').mockReturnValue(major);
+    ctx.onTestFinished(() => { version.mockRestore(); });
     await addComment(ws, id, { body: 'first', author: chase });
     await claimFeedback(ws, { agent: 'opencode', session: 'ses_abc123' });
     await addComment(ws, id, { body: 'second', author: chase });
@@ -103,7 +106,7 @@ describe('arteffect watch', () => {
       cli: 'arteffect',
       defaults: { opencode: { model: 'anthropic/claude-sonnet-4-5', effort: 'high' } },
     });
-    expect(p.argv.slice(0, 8)).toEqual(['opencode', 'run', '-m', 'anthropic/claude-sonnet-4-5', '--variant', 'high', '-s', 'ses_abc123']);
+    expect(p.argv.slice(0, -1)).toEqual(['opencode', 'run', ...flags, '-s', 'ses_abc123']);
   });
 
   it('never puts comment text on the command line', async () => {

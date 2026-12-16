@@ -6,7 +6,7 @@ import { Thumbs, thumbPlan } from '../src/thumbs.js';
 import { tempHome } from './helpers.js';
 
 const idOf = (s: { manifest: { id: string }; version: string }) => ({ id: s.manifest.id, version: s.version });
-const canvas = (boards: object[]) => JSON.stringify({ pages: [{ id: 'p', name: 'Page', artboards: boards }] });
+const canvas = (boards: object[]) => JSON.stringify({ app: { url: 'http://localhost:5173' }, pages: [{ id: 'p', name: 'Page', artboards: boards }] });
 
 describe('card previews', () => {
   let home: Awaited<ReturnType<typeof tempHome>>;
@@ -20,6 +20,7 @@ describe('card previews', () => {
   it('draws a Board from its top-left artboard, skipping live ones', async () => {
     const files = {
       'canvas.json': canvas([
+        { id: 'live', name: 'Live', path: '/', x: 0, y: -900, width: 1440, height: 900 },
         { id: 'b', name: 'B', file: 'b.html', x: 1500, y: 0, width: 1440, height: 900 },
         { id: 'a', name: 'A', file: 'boards/a one.html', x: 0, y: 0, width: 2400, height: 2400, mode: 'static' },
       ]),

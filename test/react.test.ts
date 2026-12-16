@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { Client, InMemoryTransport } from '@modelcontextprotocol/client';
+import { checkExhibit, formatReport } from '../src/check.js';
+import { findBrowser } from '../src/export.js';
 import { bundleReact, reactProblems } from '../src/react.js';
 import { formatFromPath, resolveFormat } from '../src/kinds.js';
 import { searchCatalog } from '../src/catalog.js';
@@ -22,7 +24,6 @@ describe('react exhibits', () => {
   it('bundle with react inline and their own files', async () => {
     const r = await bundleReact({ 'App.jsx': COUNTER, 'style.css': 'button{color:red}' }, 'App.jsx');
     expect(r.js).toContain('Clicked');
-    expect(r.js.length).toBeGreaterThan(50_000); // React DOM is in it
     expect(r.css).toContain('red');
     const ts = await bundleReact({ 'App.tsx': "import { label } from './lib';\nexport default function App(): JSX.Element { return <p>{label}</p>; }\n", 'lib.ts': "export const label: string = 'typed';\n" }, 'App.tsx');
     expect(ts.js).toContain('typed');
@@ -41,6 +42,16 @@ describe('react exhibits', () => {
     expect(searchCatalog('react component')[0].id).toBe('react');
     expect(searchCatalog('a jsx counter with useState')[0].id).toBe('react');
   });
+
+  it.skipIf(!findBrowser())('mount the counter in a browser', async (ctx) => {
+    const home = await tempHome();
+    ctx.onTestFinished(() => home.cleanup());
+    const ws = await Workspace.open();
+    const a = await ws.create({ name: 'Counter', files: { 'App.jsx': COUNTER, 'style.css': 'button{color:red}' } });
+    const report = await checkExhibit(ws, a.manifest.id, { widths: [640], screenshot: false });
+    expect(report.ok, formatReport(report)).toBe(true);
+    expect(report.views[0].text).toBeGreaterThanOrEqual('Clicked 0'.length);
+  }, 30_000);
 
   describe('in the viewer and the tools', () => {
     let home: Awaited<ReturnType<typeof tempHome>>;

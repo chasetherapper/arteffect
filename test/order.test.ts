@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { arrange, ORDER_JS, putBefore } from '../src/viewer/order.js';
+import { LAST_PAGE_JS } from '../src/viewer/last-page.js';
 import { APP_HTML } from '../src/viewer/app.js';
 
 const ex = (...ids: string[]) => ids.map((id) => ({ id }));
@@ -36,6 +37,7 @@ describe('sidebar order', () => {
   it('ships the same helpers in the page script, and the script parses', () => {
     const script = APP_HTML.slice(APP_HTML.lastIndexOf('<script>') + 8, APP_HTML.lastIndexOf('</script>'));
     expect(script).toContain(ORDER_JS);
+    expect(script).toContain(LAST_PAGE_JS);
     const scope = new Function(ORDER_JS + '\nreturn { arrange, putBefore };')() as { arrange: typeof arrange; putBefore: typeof putBefore };
     expect(ids(scope.arrange(ex('n', 'b', 'a'), ['a', 'b']))).toEqual(['n', 'a', 'b']);
     expect(scope.putBefore(['a', 'b'], 'b', 'a')).toEqual(['b', 'a']);

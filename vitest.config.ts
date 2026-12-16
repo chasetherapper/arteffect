@@ -4,6 +4,7 @@ import { configDefaults, defineConfig } from 'vitest/config';
 
 export default defineConfig({
   test: {
+    globalSetup: ['./test/global-setup.ts'],
     // Agent worktrees (.claude/worktrees/) hold whole copies of the repo, tests included.
     exclude: [...configDefaults.exclude, '.claude/**'],
     // Many integration tests launch real git processes. On busy Macs, running

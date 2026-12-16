@@ -22,6 +22,18 @@ const canvasJson = JSON.stringify({ pages: [{ id: 'main', name: 'Main', artboard
 const person = { kind: 'person' as const, name: 'chase' };
 const agent = { kind: 'agent' as const, name: 'claude-code' };
 
+describe('image formats', () => {
+  it('reads the size of PNG, GIF and JPEG pictures and refuses other files', () => {
+    expect(sniffImage(png(30, 20))).toEqual({ ext: 'png', width: 30, height: 20 });
+    const gif = Buffer.from('GIF89a\x10\x00\x08\x00', 'latin1');
+    expect(sniffImage(gif)).toEqual({ ext: 'gif', width: 16, height: 8 });
+    const jpg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x04, 0x00, 0x00, 0xff, 0xc0, 0x00, 0x11, 0x08, 0x00, 0x32, 0x00, 0x64, 0x03]);
+    expect(sniffImage(jpg)).toEqual({ ext: 'jpg', width: 100, height: 50 });
+    expect(sniffImage(Buffer.from('<svg></svg>'))).toBeUndefined();
+    expect(imageFileName('My Screenshot 2026.png', png(2, 2), 'png')).toMatch(/^images\/my-screenshot-2026-[0-9a-f]{8}\.png$/);
+  });
+});
+
 describe('pictures on Boards', () => {
   let home: Awaited<ReturnType<typeof tempHome>>;
   let ws: Workspace;
@@ -32,16 +44,6 @@ describe('pictures on Boards', () => {
     id = (await ws.create({ name: 'Inspo', type: 'canvas', files: { 'canvas.json': canvasJson, 'boards/home.html': '<h1>Home</h1>' } })).manifest.id;
   });
   afterEach(() => home.cleanup());
-
-  it('reads the size of PNG, GIF and JPEG pictures and refuses other files', () => {
-    expect(sniffImage(png(30, 20))).toEqual({ ext: 'png', width: 30, height: 20 });
-    const gif = Buffer.from('GIF89a\x10\x00\x08\x00', 'latin1');
-    expect(sniffImage(gif)).toEqual({ ext: 'gif', width: 16, height: 8 });
-    const jpg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x04, 0x00, 0x00, 0xff, 0xc0, 0x00, 0x11, 0x08, 0x00, 0x32, 0x00, 0x64, 0x03]);
-    expect(sniffImage(jpg)).toEqual({ ext: 'jpg', width: 100, height: 50 });
-    expect(sniffImage(Buffer.from('<svg></svg>'))).toBeUndefined();
-    expect(imageFileName('My Screenshot 2026.png', png(2, 2), 'png')).toMatch(/^images\/my-screenshot-2026-[0-9a-f]{8}\.png$/);
-  });
 
   it('adds a picture as a file in the exhibit, moves and resizes it, and removes the file with the last use', async () => {
     const a = await saveImages(ws, id, { ops: [{ op: 'put', id: 'img-a', bytes: png(1280, 800), name: 'Tidepool pricing.png', x: -700, y: 0, width: 480, source: 'https://example.com/pricing' }], by: person });

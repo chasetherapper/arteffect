@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { readdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { execFileSync } from 'node:child_process';
 import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
@@ -116,8 +116,10 @@ describe('conformance: stores arteffect writes', () => {
     git(['update-ref', HISTORY_REF, commit]);
     await rm(index, { force: true });
 
-    const r = await checkConformance(repo.dir);
-    expect(r.ok).toBe(false);
+    const alias = join(home.dir, 'linked-repo');
+    await symlink(repo.dir, alias, 'dir');
+    const r = await checkConformance(alias);
+    expect(r).toMatchObject({ ok: false, layout: 'repo', history: HISTORY_REF });
     const found = errors(r).join('\n');
     expect(found).toContain(`${HISTORY_REF}:comments/${id}.json: threads[0]`);
     expect(found).toContain(`.version: "${'f'.repeat(40)}" is not a save in ${HISTORY_REF}`);

@@ -60,6 +60,7 @@ describe('MCP server', () => {
 
     const missing = await call('exhibit_read', { id: 'no-such-exhibit' });
     expect(missing.isError).toBe(true);
+    expect(missing.content[0].text).toMatch(/No exhibit/);
     expect(missing.structuredContent).toMatchObject({ status: 'error', reason: 'exhibit_not_found' });
     expect(missing.structuredContent.next[0]).toMatchObject({ command: 'arteffect ls no-such-exhibit', tool: { name: 'exhibit_list' } });
 
@@ -82,11 +83,5 @@ describe('MCP server', () => {
 
     const resource = await client.readResource({ uri: `arteffect://exhibit/${id}` });
     expect(JSON.parse((resource.contents[0] as { text: string }).text).manifest.id).toBe(id);
-  });
-
-  it('returns readable errors', async () => {
-    const r = await call('exhibit_read', { id: 'does-not-exist' });
-    expect(r.isError).toBe(true);
-    expect(r.content[0].text).toMatch(/No exhibit/);
   });
 });

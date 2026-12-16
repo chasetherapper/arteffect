@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, rm, symlink } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Workspace } from '../src/workspace.js';
@@ -79,9 +79,12 @@ describe('agent profiles', () => {
   it('finds a session in another profile and resumes it there', async () => {
     const home = await tempHome();
     const prof = await mkdtemp(join(tmpdir(), 'claude-acme-'));
-    const folder = await mkdtemp(join(tmpdir(), 'proj-'));
+    const folder = join(home.dir, 'linked-project');
     try {
-      const [dir] = [join(prof, 'projects', folder.replace(/[^A-Za-z0-9]/g, '-'))];
+      const project = join(home.dir, 'project');
+      mkdirSync(project);
+      await symlink(project, folder, 'dir');
+      const dir = join(prof, 'projects', folder.replace(/[^A-Za-z0-9]/g, '-'));
       mkdirSync(dir, { recursive: true });
       writeFileSync(join(dir, 'sess-1.jsonl'), '{"exhibit":"page-abc123"}\n');
       expect(claudeSessionExists(folder, 'sess-1')).toBe(false);
@@ -95,7 +98,6 @@ describe('agent profiles', () => {
     } finally {
       await home.cleanup();
       await rm(prof, { recursive: true, force: true });
-      await rm(folder, { recursive: true, force: true });
     }
   });
 

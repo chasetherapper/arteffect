@@ -1,5 +1,5 @@
 import { request } from 'node:http';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, symlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { Workspace } from '../src/workspace.js';
@@ -193,11 +193,14 @@ describe('remote exhibits (D75-D77)', () => {
         return f.includes(repo.dir) ? f : undefined;
       });
       expect(folders).toContain(repo.dir);
-      // A repo root there that no report named yet is taken too: refused only for the agent (none here), not the folder.
-      const w = await fetch(`${local.url}/api/remote/new`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-arteffect': '1' }, body: JSON.stringify({ alias: 'work', prompt: 'a page', folder: other.dir, agent: 'nope' }) });
+      // An unreported repo root reached via an alias gets as far as agent validation.
+      const alias = join(home.dir, 'linked-repo');
+      symlinkSync(other.dir, alias, 'dir');
+      mkdirSync(join(other.dir, 'sub'));
+      const w = await fetch(`${local.url}/api/remote/new`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-arteffect': '1' }, body: JSON.stringify({ alias: 'work', prompt: 'a page', folder: alias, agent: 'nope' }) });
       expect(w.status).toBe(409);
       // A folder that isn't a repo's top level still isn't.
-      const bad = await fetch(`${local.url}/api/remote/new`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-arteffect': '1' }, body: JSON.stringify({ alias: 'work', prompt: 'a page', folder: join(other.dir, 'sub'), agent: 'nope' }) });
+      const bad = await fetch(`${local.url}/api/remote/new`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-arteffect': '1' }, body: JSON.stringify({ alias: 'work', prompt: 'a page', folder: join(alias, 'sub'), agent: 'nope' }) });
       expect(bad.status).toBe(400);
     } finally {
       await local.close();

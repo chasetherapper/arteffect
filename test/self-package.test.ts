@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
@@ -55,8 +55,15 @@ describe('arteffect as a package for another computer (D83-D86)', () => {
     expect(a.name).toBe('arteffect-0.2.0-abcdef0.tgz');
     expect(a.sha256).toBe(createHash('sha256').update(readFileSync(a.file)).digest('hex'));
     expect(a.size).toBeGreaterThan(100);
+    // A fresh pack can overwrite the same path. Mark the cached file so a rewrite is visible.
+    const marker = new Date('2020-01-01T00:00:00Z');
+    utimesSync(a.file, marker, marker);
     const b = await packSelf(out, info({ root }));
     expect(b.file).toBe(a.file);
+    expect(statSync(b.file).mtimeMs).toBe(marker.getTime());
+    writeFileSync(join(root, 'dist', 'build-info.json'), JSON.stringify({ builtAt: '2026-12-03T00:00:00Z' }));
+    const rebuilt = await packSelf(out, info({ root }));
+    expect(rebuilt.file).not.toBe(a.file);
     await expect(packSelf(out, info({ root: join(dir, 'none') }))).rejects.toThrow('No arteffect package');
   }, 60_000);
 });

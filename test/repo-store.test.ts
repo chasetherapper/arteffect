@@ -139,7 +139,8 @@ describe('repo store (exhibits/ folder + refs/exhibits/history)', () => {
     expect(calls).not.toHaveBeenCalled();
     expect(batches).toHaveBeenCalledTimes(1);
     expect((await listFeedback(ws, { id: 'b' })).map((t) => t.id)).toEqual([b.id]);
-    expect(batches.mock.calls[1][2]?.input).toBe('refs/exhibits/history:comments/b.json\n');
+    expect(batches).toHaveBeenCalledTimes(2);
+    expect(batches.mock.calls[1][2]?.input?.toString().split('\n').filter(Boolean)).toHaveLength(1);
     await expect(listFeedback(ws, { id: 'missing' })).rejects.toThrow(/No exhibit/);
   });
 

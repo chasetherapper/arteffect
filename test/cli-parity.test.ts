@@ -1,8 +1,8 @@
 import { spawnSync } from 'node:child_process';
-import { mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { editsFromArgs, idForKey, idempotencySuffix, listFilterFrom, manifestFrom, parseEditsJson, provenanceFrom } from '../src/cli-exhibits.js';
 
 describe('CLI edit flags', () => {
@@ -74,7 +74,7 @@ describe('CLI manifest, provenance and list flags', () => {
   });
 });
 
-// End to end through the built CLI (npm run build first; CI builds on install).
+// Local runs build the CLI in global setup. CI builds it during npm ci.
 const CLI = resolve('dist/cli.js');
 let home: string;
 let cwd: string;
@@ -105,11 +105,6 @@ const fileOf = async (id: string, path: string) => {
 // Each test spawns the built CLI several times in a row; under a full parallel run each
 // node startup can take a second, so the 5s default is too tight.
 describe('CLI parity with MCP (built CLI)', { timeout: 60_000 }, () => {
-  beforeAll(async () => {
-    const built = await stat(CLI).catch(() => undefined);
-    const src = await stat(resolve('src/cli-exhibits.ts'));
-    if (!built || built.mtimeMs < src.mtimeMs) spawnSync('npm', ['run', 'build'], { stdio: 'ignore' });
-  }, 120_000);
   beforeEach(async () => {
     home = await mkdtemp(join(tmpdir(), 'arteffect-cli-home-'));
     cwd = await mkdtemp(join(tmpdir(), 'arteffect-cli-cwd-'));

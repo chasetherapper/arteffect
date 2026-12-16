@@ -128,21 +128,29 @@ export function parseChord(chord: string): string | null {
 
 let table = new Map<string, Action>();
 
-/** Apply the user's overrides (settings.json terminal.keys) over the defaults. Returns the
- * keys that didn't parse, to report. */
-export function setKeys(overrides: Record<string, string> = {}): string[] {
+/** Explicit shortcuts take precedence over defaults. Report malformed shortcuts and
+ * conflicts between two overrides, keeping the first action in the latter case. */
+export function setKeys(overrides: Record<string, string> = {}, layout: 'keys' | 'mac' = mac ? 'mac' : 'keys'): string[] {
   const bad: string[] = [];
   const next = new Map<string, Action>();
-  for (const a of ACTIONS) {
-    const keys = overrides[a.name] ?? (mac ? a.mac : a.keys);
-    for (const k of keys.split(',').filter((k) => k.trim())) {
-      const c = parseChord(k);
-      if (c) next.set(c, a.action);
-      else bad.push(`${a.name}: ${k.trim()}`);
+  bound = {};
+  for (const explicit of [true, false]) {
+    for (const a of ACTIONS) {
+      const override = overrides[a.name];
+      if ((override != null) !== explicit) continue;
+      bound[a.name] = '';
+      for (const k of (override ?? a[layout]).split(',').map((s) => s.trim()).filter(Boolean)) {
+        const c = parseChord(k);
+        if (!c || next.has(c)) {
+          if (explicit && (!c || next.get(c) !== a.action)) bad.push(`${a.name}: ${k}`);
+          continue;
+        }
+        next.set(c, a.action);
+        bound[a.name] ||= k;
+      }
     }
   }
   table = next;
-  bound = Object.fromEntries(ACTIONS.map((a) => [a.name, (overrides[a.name] ?? (mac ? a.mac : a.keys)).split(',')[0].trim()]));
   return bad;
 }
 

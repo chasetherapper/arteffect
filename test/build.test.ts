@@ -31,11 +31,12 @@ describe('models as code', () => {
     expect(r.log).toContain('built model.stl');
   });
 
-  it('runs Python sources', async () => {
+  it('runs Python sources', async (ctx) => {
     try {
       execFileSync('python3', ['--version']);
-    } catch {
-      return;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return ctx.skip('python3 is unavailable');
+      throw error;
     }
     const py = 'import os\nopen(os.environ["ARTEFFECT_OUTPUT"], "w").write("solid py\\nendsolid py\\n")\n';
     expect((await buildModel({ 'model.py': py }, 'model.py', 'model.stl')).content).toBe('solid py\nendsolid py\n');
