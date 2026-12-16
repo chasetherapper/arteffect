@@ -351,7 +351,9 @@ function ntpPane() {
   ntp.open = ntp.on = true;
   // An exhibit pane knows nothing of other machines (their shells and exhibits are the
   // sidebar's): a sidebar scoped to one shows All projects here (D95).
-  ntp.at = parseMachineKey(state.repoFilter) ? '' : state.repoFilter || '';
+  // A pane opened from a project's + (?at=) starts on that project.
+  const at = QS.get('at');
+  ntp.at = at || (parseMachineKey(state.repoFilter) ? '' : state.repoFilter || '');
   ntp.filter = 'all';
   ntp.swap = true;
   ntp.from = null;
