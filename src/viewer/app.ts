@@ -156,6 +156,12 @@ export const APP_HTML = /* html */ `<!doctype html>
   ul.list a[aria-current="true"] { background: var(--panel); color: var(--fg); box-shadow: var(--lift); }
   ul.list a[aria-current="true"] .ti { color: var(--fg); }
   ul.list a:focus-visible { outline: none; box-shadow: 0 0 0 1.5px var(--accent); }
+  /* A file dragged over a row (screenshot, Finder): marked, and a row not on screen pulses
+     twice before it shows (FD_DWELL in the script is the same 700ms). */
+  ul.list a.fdrop, .wtab.fdrop, .wchip.fdrop { background: var(--accent-soft); color: var(--fg); box-shadow: inset 0 0 0 1.5px var(--accent); transition-duration: 70ms; }
+  ul.list a.fd-arm, .wtab.fd-arm, .wchip.fd-arm { animation: fd-pulse 350ms var(--fade) 2; }
+  @keyframes fd-pulse { 0%, 100% { background: var(--accent-soft); } 50% { background: color-mix(in srgb, var(--accent) 30%, var(--accent-soft)); box-shadow: inset 0 0 0 1.5px var(--accent), 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent); } }
+  @media (prefers-reduced-motion: reduce) { ul.list a.fd-arm, .wtab.fd-arm, .wchip.fd-arm { animation: none; } }
   .name { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .meta { color: var(--muted); font-size: 12px; }
   .side-empty { color: var(--muted); padding: 6px 12px; font-size: 13px; }
@@ -945,7 +951,7 @@ export const APP_HTML = /* html */ `<!doctype html>
   .tc-end svg { flex: none; width: 13px; height: 13px; }
   .tc-end time { color: var(--faint); font-weight: 400; margin-left: 4px; }
   /* Reply: the full width of the card, with a round send icon that is quiet until there's text. */
-  .tcp .say, .tc .say { margin-top: 10px; align-items: center; padding: 4px 4px 4px 12px; border-radius: 12px; }
+  .tcp .say, .tcl .tc .say { margin-top: 10px; align-items: center; padding: 4px 4px 4px 12px; border-radius: 12px; }
   .say .send { opacity: 1; transform: none; pointer-events: none; width: 26px; height: 26px; background: var(--tint2); color: var(--faint); transition: background-color 140ms var(--fade), color 140ms var(--fade), transform 220ms var(--move); }
   .say .send.ready { background: var(--accent); color: #fff; pointer-events: auto; }
   .tc-cmp { position: relative; margin-top: 8px; border-radius: 8px; overflow: hidden; box-shadow: 0 0 0 0.5px var(--hair2); background: var(--ghost); cursor: ew-resize; user-select: none; -webkit-user-select: none; touch-action: none; }
@@ -959,18 +965,18 @@ export const APP_HTML = /* html */ `<!doctype html>
   /* The comments list: the same cards. A card open on the page is ringed; Resolve waits for a pointer. */
   .fb ul.tcl { padding: 2px 8px 8px; }
   .tcl > li { margin-bottom: 4px; }
-  .tc { position: relative; padding: 8px 10px 10px 8px; border-radius: 12px; cursor: default; transition: background-color 140ms var(--fade), box-shadow 140ms var(--fade); }
-  .tc:hover { background: var(--hover); }
-  .tc.on { background: var(--panel); box-shadow: 0 0 0 1.5px var(--accent), 0 6px 18px -10px rgb(0 0 0 / 30%); }
-  .tc .tc-th { padding-top: 6px; }
-  .tc .tc-tools { opacity: 0; transition: opacity 120ms var(--fade); }
-  .tc:hover .tc-tools, .tc.on .tc-tools, .tc .tc-tools:focus-within { opacity: 1; }
-  @media (hover: none) { .tc .tc-tools { opacity: 1; } }
-  .tc .pg { padding: 8px 0 0; }
-  .tc .prop, .tc .decide, .tc .dq { margin-top: 8px; }
+  .tcl .tc { position: relative; padding: 8px 10px 10px 8px; border-radius: 12px; cursor: default; transition: background-color 140ms var(--fade), box-shadow 140ms var(--fade); }
+  .tcl .tc:hover { background: var(--hover); }
+  .tcl .tc.on { background: var(--panel); box-shadow: 0 0 0 1.5px var(--accent), 0 6px 18px -10px rgb(0 0 0 / 30%); }
+  .tcl .tc .tc-th { padding-top: 6px; }
+  .tcl .tc .tc-tools { opacity: 0; transition: opacity 120ms var(--fade); }
+  .tcl .tc:hover .tc-tools, .tc.on .tc-tools, .tc .tc-tools:focus-within { opacity: 1; }
+  @media (hover: none) { .tcl .tc .tc-tools { opacity: 1; } }
+  .tcl .tc .pg { padding: 8px 0 0; }
+  .tcl .tc .prop, .tc .decide, .tc .dq { margin-top: 8px; }
   /* A resolved card at rest folds to the ask, the last reply and how it ended. */
-  .tc.res:not(.on) .msg.lead .mt { color: var(--soft); -webkit-line-clamp: 2; display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; }
-  .tc.res:not(.on) .msg:not(.lead):not(.last), .tc.res:not(.on) .tc-cmp, .tc.res:not(.on) .tc-cmpl, .tc.res:not(.on) .prop, .tc.res:not(.on) .more { display: none; }
+  .tcl .tc.res:not(.on) .msg.lead .mt { color: var(--soft); -webkit-line-clamp: 2; display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; }
+  .tcl .tc.res:not(.on) .msg:not(.lead):not(.last), .tc.res:not(.on) .tc-cmp, .tc.res:not(.on) .tc-cmpl, .tc.res:not(.on) .prop, .tc.res:not(.on) .more { display: none; }
   /* Pins on a page (not a Board): drawn over the frame where the frame says each element is. */
   .ppins { position: absolute; inset: 0; pointer-events: none; z-index: 5; overflow: hidden; }
   .ppins .pin { pointer-events: auto; transform: none; cursor: pointer; }
@@ -2764,6 +2770,47 @@ if (LIST) {
       if (m.keys && typeof m.keys === 'object') plusKeys = m.keys;
       if (!sideDrag) renderList();
     }
+  });
+  // A file dragged in from outside (a screenshot's thumbnail, a file from Finder): held over a
+  // row that isn't on screen, the row pulses and then shows, so the drag can carry on into its
+  // pane and drop there. The sidebar itself takes no drop. On macOS the page sees the drag
+  // itself; elsewhere the app forwards Tauri's (filedrag).
+  const FD_DWELL = 700;
+  const fd = { key: null, a: null, t: 0, armed: false };
+  const fdKey = (a) => (a.dataset.split ? 's' + a.dataset.split + ':' + a.dataset.at : a.dataset.term ? 't' + a.dataset.term : 'e' + a.dataset.id);
+  const fdShowing = (a) => a.getAttribute('aria-current') === 'true' || !!a.closest('li.sv.cur');
+  const fdRowAt = (x, y) => { const el = document.elementFromPoint(x, y); return el && el.closest('a[data-term], a[data-split], a[data-id]'); };
+  const fdShow = (a) => {
+    if (a.dataset.split) toHost({ type: 'view', split: Number(a.dataset.split), at: Number(a.dataset.at) });
+    else if (a.dataset.term) toHost({ type: 'terminal', pane: Number(a.dataset.term) });
+    else toHost({ type: 'open', id: a.dataset.id });
+  };
+  const fdHover = (a) => {
+    const key = a ? fdKey(a) : null;
+    if (key !== fd.key) {
+      clearTimeout(fd.t);
+      fd.key = key;
+      fd.armed = !!a && !fdShowing(a);
+      if (fd.armed) fd.t = setTimeout(() => { fd.armed = false; if (fd.a) { fd.a.classList.remove('fd-arm'); fdShow(fd.a); } }, FD_DWELL);
+    }
+    // The list repaints as shells change: keep the marks on the row's new element.
+    if (fd.a && fd.a !== a) fd.a.classList.remove('fdrop', 'fd-arm');
+    fd.a = a;
+    if (a) { a.classList.add('fdrop'); a.classList.toggle('fd-arm', fd.armed); }
+  };
+  const hasFiles = (e) => !!e.dataTransfer && [...e.dataTransfer.types].includes('Files');
+  document.addEventListener('dragover', (e) => {
+    if (!hasFiles(e)) return;
+    e.preventDefault(); // Ours to answer: no drop here, rather than WebKit opening the file.
+    e.dataTransfer.dropEffect = 'none';
+    fdHover(fdRowAt(e.clientX, e.clientY));
+  });
+  document.addEventListener('dragleave', (e) => { if (!e.relatedTarget) fdHover(null); });
+  document.addEventListener('drop', (e) => { if (hasFiles(e)) { e.preventDefault(); fdHover(null); } });
+  window.addEventListener('message', (e) => {
+    const m = e.data;
+    if (e.source !== window.parent || !m || m.arteffectHost !== 1 || m.type !== 'filedrag') return;
+    fdHover(Number.isFinite(m.x) && Number.isFinite(m.y) ? fdRowAt(m.x, m.y) : null);
   });
   // Drag a row (a shell, an exhibit, or a split view's chip) onto another to show them side
   // by side, or between two rows of its group to put it there on its own (a chip leaves its
