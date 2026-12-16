@@ -3,7 +3,8 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { connectAgent, detectAgents, refreshStatusHooks } from '../src/setup.js';
-import { fixIssue, healthCheck, hookCli } from '../src/health.js';
+import { fixIssue, healthCheck, hookCli, pullBlocker } from '../src/health.js';
+import { execFileSync } from 'node:child_process';
 import { installHooks, shellJoin } from '../src/hooks.js';
 
 const CLI = [process.execPath, resolve('dist/cli.js')];
@@ -188,5 +189,46 @@ describe('health check', () => {
     await installHooks('claude-code', { project: home, user: true, configDir: a.configDir, command: shellJoin(broken) });
     const bad = (await healthCheck()).find((i) => i.id.startsWith('cli-'));
     expect(bad).toMatchObject({ title: "Claude Code can't run arteffect", fixable: true });
+  });
+});
+
+describe('pullBlocker', () => {
+  // The suite hides PATH so no real agent is found; these need git.
+  beforeEach(() => {
+    process.env.PATH = saved.PATH;
+  });
+  const run = (cwd: string, ...args: string[]) => execFileSync('git', ['-C', cwd, ...args], { stdio: 'pipe' }).toString().trim();
+  async function clone() {
+    const origin = join(home, 'origin');
+    await mkdir(origin);
+    run(origin, 'init', '-q', '-b', 'main');
+    run(origin, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '--allow-empty', '-m', 'one');
+    const work = join(home, 'work');
+    execFileSync('git', ['clone', '-q', origin, work], { stdio: 'pipe' });
+    return work;
+  }
+
+  it('lets a checkout on the default branch pull', async () => {
+    expect(await pullBlocker(await clone())).toBeUndefined();
+  });
+
+  it('says so when the checkout is on another branch', async () => {
+    const work = await clone();
+    run(work, 'switch', '-q', '-c', 'codex/viewer-performance');
+    const b = await pullBlocker(work);
+    expect(b?.base).toBe('main');
+    expect(b?.reason).toMatch(/on the branch codex\/viewer-performance, not main/);
+  });
+
+  it('says so when the checkout is on no branch', async () => {
+    const work = await clone();
+    run(work, 'checkout', '-q', '--detach');
+    expect((await pullBlocker(work))?.reason).toMatch(/isn't on a branch/);
+  });
+
+  it('says so when the branch follows nothing', async () => {
+    const work = await clone();
+    run(work, 'branch', '-q', '--unset-upstream');
+    expect((await pullBlocker(work))?.reason).toMatch(/doesn't follow a remote branch/);
   });
 });

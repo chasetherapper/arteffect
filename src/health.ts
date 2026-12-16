@@ -92,6 +92,21 @@ function git(cwd: string, ...args: string[]): Promise<string | undefined> {
   return new Promise((resolveP) => execFile('git', ['-C', cwd, ...args], { timeout: 10_000 }, (err, out) => resolveP(err ? undefined : out.trim())));
 }
 
+/**
+ * Why `git pull --ff-only` in this checkout can't bring it up to date, if it can't: it's on no
+ * branch, on a branch other than the remote's default, or on a branch that tracks nothing.
+ * Pulling there "works" but leaves the checkout where it was, so Fix would quietly do nothing.
+ */
+export async function pullBlocker(root: string): Promise<{ reason: string; base: string } | undefined> {
+  const remoteHead = await git(root, 'symbolic-ref', '--quiet', '--short', 'refs/remotes/origin/HEAD');
+  const base = remoteHead?.replace(/^origin\//, '') || ((await git(root, 'rev-parse', '--verify', '--quiet', 'refs/heads/main')) ? 'main' : 'the main branch');
+  const branch = await git(root, 'symbolic-ref', '--quiet', '--short', 'HEAD');
+  if (!branch) return { reason: `${tildify(root)} isn't on a branch`, base };
+  if (base !== 'the main branch' && branch !== base) return { reason: `${tildify(root)} is on the branch ${branch}, not ${base}`, base };
+  if (!(await git(root, 'rev-parse', '--abbrev-ref', '--symbolic-full-name', '@{u}'))) return { reason: `${tildify(root)}'s ${branch} branch doesn't follow a remote branch`, base };
+  return undefined;
+}
+
 const short = (c?: string) => (c ? c.slice(0, 7) : 'an unknown commit');
 const tag = (s: string) => createHash('sha1').update(s).digest('hex').slice(0, 6);
 
@@ -329,8 +344,24 @@ async function find(o: HealthOptions = {}): Promise<Found[]> {
       const cmd = `cd ${shellJoin([root])} && npm run build`;
       out.push({ id, level: 'problem', title: `Agents run an old arteffect build`, detail: `${who} use ${tildify(root)}, built from ${info.commit ? short(info.commit) : 'an older commit'}; the checkout is at ${short(head)}.`, changes: [`Rebuild ${tildify(join(root, 'dist'))}`], command: cmd, fixable: true, run: () => runShell(cmd) });
     } else if (mine.commit && info.commit && mine.commit !== info.commit && info.committedAt && mine.committedAt && Date.parse(info.committedAt) < Date.parse(mine.committedAt)) {
+      const title = `Agents run an older arteffect than this app`;
+      const detail = `${who} use ${tildify(root)} at ${short(info.commit)}; this app is at ${short(mine.commit)}.`;
+      const blocked = await pullBlocker(root);
+      if (blocked) {
+        // Pulling here can't reach the app's build, so don't offer a Fix that would quietly change nothing.
+        const cmd = `cd ${shellJoin([root])} && git switch ${shellJoin([blocked.base])} && git pull --ff-only && npm install && npm run build`;
+        out.push({ id, level: 'problem', title, detail: `${detail} ${blocked.reason}, so pulling can't update it. Switch it back to ${blocked.base} once the work there is done.`, changes: [], command: cmd, fixable: false });
+        continue;
+      }
       const cmd = `cd ${shellJoin([root])} && git pull --ff-only && npm install && npm run build`;
-      out.push({ id, level: 'problem', title: `Agents run an older arteffect than this app`, detail: `${who} use ${tildify(root)} at ${short(info.commit)}; this app is at ${short(mine.commit)}.`, changes: [`Pull new commits into ${tildify(root)}`, `Rebuild ${tildify(join(root, 'dist'))}`], command: cmd, fixable: true, run: () => runShell(cmd) });
+      const target = mine.commit;
+      out.push({ id, level: 'problem', title, detail, changes: [`Pull new commits into ${tildify(root)}`, `Rebuild ${tildify(join(root, 'dist'))}`], command: cmd, fixable: true, run: async () => {
+        await runShell(cmd);
+        // `git merge-base --is-ancestor` prints nothing and exits 0 when it is; git() gives '' then.
+        if ((await git(root, 'merge-base', '--is-ancestor', target, 'HEAD')) === undefined) {
+          throw new Error(`Pulled and rebuilt, but ${tildify(root)} still doesn't have this app's commit ${short(target)}. This app may be built from a branch that isn't merged yet.`);
+        }
+      } });
     }
   }
 
