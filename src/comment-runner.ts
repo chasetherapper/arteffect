@@ -79,6 +79,7 @@ export async function runCommentAgent(opts: { folder: string }): Promise<void> {
   let askedAtStart = false;
   /** The started agent's status hooks report to the app's shells (so silence means something). */
   let statusHooksOn = false;
+  let hooksReadAt = 0;
 
   const record = () =>
     saveRunner(home, {
@@ -138,15 +139,22 @@ export async function runCommentAgent(opts: { folder: string }): Promise<void> {
    * "Needs you" the way its own hooks would (the app's sidebar, and the comment's status), and
    * say so here. Its first real report (answered, session started) replaces the mark.
    */
+  const hooksOn = (agent: string) => !!sessionBin() && detectAgents().some((a) => a.kind === agent && a.installed && a.status === 'on');
   const checkFirstReport = () => {
     if (askedAtStart || !current || !silentSinceStart(ownStatus(), startedAt, Date.now())) return;
-    askedAtStart = true;
     const agent = commentSettings().agent as HookAgent;
     const bin = sessionBin();
     const slug = STATUS_SLUG[agent];
     if (!bin || !slug || !process.env.TTY7_PANE) return;
-    // Without status hooks it would say nothing even while working: no guess then.
+    // Read again now (and every 15s after), not only at the start: an install may have been
+    // rewriting the hooks then.
+    if (Date.now() - hooksReadAt < 15_000 && !statusHooksOn && hooksReadAt > startedAt) return;
+    hooksReadAt = Date.now();
+    statusHooksOn = hooksOn(agent);
+    // Without status hooks it would say nothing even while working: no guess then. Asked again
+    // on the next tick, so hooks turned on later (setup, doctor's Fix) still get the mark.
     if (!statusHooksOn) return;
+    askedAtStart = true;
     const name = agentDisplayName(agent) || agent;
     const message = `${name} is asking something in this terminal before it can start`;
     spawn(bin, ['hook', slug, 'permission-request'], { stdio: ['pipe', 'ignore', 'ignore'] })
@@ -176,7 +184,7 @@ export async function runCommentAgent(opts: { folder: string }): Promise<void> {
     current = w;
     startedAt = Date.now();
     askedAtStart = false;
-    statusHooksOn = !!sessionBin() && detectAgents().some((a) => a.kind === agent && a.installed && a.status === 'on');
+    statusHooksOn = hooksOn(agent);
     child = spawn(argv[0], argv.slice(1), { cwd, env, stdio: 'inherit' });
     child.on('error', (e) => say(`\r\nCouldn't start ${argv[0]}: ${e.message}\r\n`));
     record();

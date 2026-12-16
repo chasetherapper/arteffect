@@ -5440,7 +5440,14 @@ function cardEnd(t) {
 function cardHtml(t, o) {
   const reply = !readOnly() && t.status !== 'resolved' && o.reply;
   return cardHead(t, o.onPage) + cardTags(t) + '<div class="tc-th thread">' + msgsHtml(t, 0, o.seen) + proposalHtml(t) + '</div>' + planRow(t) + cardEnd(t) +
-    (reply ? sayHtml(t.id, threadState(t) === 'ask' ? 'Answer ' + (agentLabel(lastAgent(t)) || 'the agent') : 'Reply, or ask for another change') : '') + (o.decide === false ? '' : decideHtml(t));
+    (reply ? sayHtml(t.id, threadState(t) === 'ask' ? 'Answer ' + answerWho(t) : 'Reply, or ask for another change') : '') + (o.decide === false ? '' : decideHtml(t));
+}
+/** Who a reply answers: the agent that spoke last, else the one asking in its shell. */
+function answerWho(t) {
+  const last = lastAgent(t);
+  if (last) return agentLabel(last);
+  const p = t.progress, sh = p && progressShell(p);
+  return shellAsks(p, sh) ? askerName(p, sh) : 'the agent';
 }
 function lastAgent(t) { for (let i = t.messages.length - 1; i >= 0; i--) if (t.messages[i].author.kind === 'agent') return t.messages[i].author.name; return ''; }
 /** Where an agent is with this comment: waiting, picked up, working (a live heartbeat), or changed. */
@@ -5472,7 +5479,7 @@ function progressShell(p) {
   if (!Number.isInteger(pane)) return null;
   const t = termBy(pane);
   if (!t) return null;
-  return { pane: t.pane, title: t.title || 'shell', agent: t.agent || '', asks: !!(t.agent && t.status && t.status.state === 'waiting'), canShow: WORKBENCH };
+  return { pane: t.pane, title: t.title || 'shell', agent: (t.agent && t.agent.name) || '', asks: !!(t.agent && t.status && t.status.state === 'waiting'), canShow: WORKBENCH };
 }
 /** Show: the workbench switches to the agent's shell. */
 function showShellButton(sh) {
