@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { existsSync, mkdirSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
-import { addProject, lookPatch } from '../src/projects-cli.js';
+import { readProfileRules } from '../src/profiles.js';
+import { addProject, lookPatch, profileFlags } from '../src/projects-cli.js';
 import { projectSettings } from '../src/projects.js';
 import { libraryRepos } from '../src/repos.js';
 import { tempHome, tempRepo } from './helpers.js';
@@ -53,5 +54,18 @@ describe('arteffect projects add', () => {
     const dir = join(home.dir, 'nope');
     await expect(addProject(dir, { icon: 'unicorn' })).rejects.toThrow();
     expect(existsSync(dir)).toBe(false);
+  });
+
+  it('saves the rest of the project config: dev server, comments on the branch, agent profile', async () => {
+    const dir = join(home.dir, 'acme-app');
+    await addProject(dir, { url: 'http://localhost:5173', start: 'npm run dev', commentsOnBranch: 'on', agent: 'claude-code', profile: join(home.dir, '.claude-acme') });
+    expect(projectSettings(dir)).toEqual({ dev: { url: 'http://localhost:5173', start: 'npm run dev' }, commentsOnBranch: true, added: true });
+    expect(readProfileRules().map((r) => r.agents['claude-code'])).toEqual([join(home.dir, '.claude-acme')]);
+    expect(lookPatch({ commentsOnBranch: 'default', url: '' })).toEqual({ commentsOnBranch: null, dev: null });
+    expect(() => lookPatch({ commentsOnBranch: 'yes' })).toThrow(/on, off or default/);
+    expect(() => lookPatch({ url: 'https://example.com' })).toThrow(/dev server on this machine/);
+    expect(profileFlags({ agent: 'claude-code' })).toBeUndefined();
+    expect(() => profileFlags({ profile: '~/.x' })).toThrow(/--agent/);
+    await expect(addProject(join(home.dir, 'b'), { start: 'npm run dev' })).rejects.toThrow(/--url/);
   });
 });
