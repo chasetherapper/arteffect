@@ -5390,7 +5390,7 @@ const TC_WORD = { ask: 'Needs you', work: 'Working', done: 'Ready to check' };
 function threadState(t) {
   if (t.status === 'resolved') return '';
   const p = t.progress, sh = p && progressShell(p);
-  if (askingYou(t) || (sh && sh.asks && p.state !== 'waiting')) return 'ask';
+  if (askingYou(t) || shellAsks(p, sh)) return 'ask';
   if ((isCanvas() && planFor(t.id)) || (p && ['picked', 'working', 'replying'].includes(p.state))) return 'work';
   if (t.status === 'addressed') return 'done';
   // An agent's last word on an open thread is a question back to you.
@@ -5440,7 +5440,14 @@ function cardEnd(t) {
 function cardHtml(t, o) {
   const reply = !readOnly() && t.status !== 'resolved' && o.reply;
   return cardHead(t, o.onPage) + cardTags(t) + '<div class="tc-th thread">' + msgsHtml(t, 0, o.seen) + proposalHtml(t) + '</div>' + planRow(t) + cardEnd(t) +
-    (reply ? sayHtml(t.id, threadState(t) === 'ask' ? 'Answer ' + (agentLabel(lastAgent(t)) || 'the agent') : 'Reply, or ask for another change') : '') + (o.decide === false ? '' : decideHtml(t));
+    (reply ? sayHtml(t.id, threadState(t) === 'ask' ? 'Answer ' + answerWho(t) : 'Reply, or ask for another change') : '') + (o.decide === false ? '' : decideHtml(t));
+}
+/** Who a reply answers: the agent that spoke last, else the one asking in its shell. */
+function answerWho(t) {
+  const last = lastAgent(t);
+  if (last) return agentLabel(last);
+  const p = t.progress, sh = p && progressShell(p);
+  return shellAsks(p, sh) ? askerName(p, sh) : 'the agent';
 }
 function lastAgent(t) { for (let i = t.messages.length - 1; i >= 0; i--) if (t.messages[i].author.kind === 'agent') return t.messages[i].author.name; return ''; }
 /** Where an agent is with this comment: waiting, picked up, working (a live heartbeat), or changed. */
@@ -5452,9 +5459,18 @@ function progressHtml(t) {
   if (p.state === 'changed' && last.author.kind === 'agent' && p.at && last.at >= p.at) return '';
   const who = agentLabel(p.agent);
   const sh = progressShell(p);
-  const word = sh && sh.asks && p.state !== 'waiting' ? 'Has a question' : progressWord(p.state);
-  const text = p.state === 'waiting' ? waitingWord(p) + (sh ? ' · in “' + sh.title + '”' : '') : who + ' · ' + word + (p.state === 'working' && p.note && !(sh && sh.asks) ? ': ' + p.note : '') + (sh ? ' · in “' + sh.title + '”' : '');
-  return '<span class="prog ' + (sh && sh.asks && p.state !== 'waiting' ? 'asks' : p.state) + '" title="' + esc(text) + '"><i></i><span>' + esc(text) + '</span></span>';
+  const asks = shellAsks(p, sh);
+  const word = asks ? 'Has a question' : progressWord(p.state);
+  const text = p.state === 'waiting' && !asks ? waitingWord(p) + (sh ? ' · in “' + sh.title + '”' : '') : (asks ? askerName(p, sh) : who) + ' · ' + word + (p.state === 'working' && p.note && !asks ? ': ' + p.note : '') + (sh ? ' · in “' + sh.title + '”' : '');
+  return '<span class="prog ' + (asks ? 'asks' : p.state) + '" title="' + esc(text) + '"><i></i><span>' + esc(text) + '</span></span>';
+}
+/** Who asks, by name: the agent on the comment, else the one in its shell. */
+function askerName(p, sh) { return p.agent ? agentLabel(p.agent) : sh && sh.agent ? agentLabel(sh.agent) : 'The comment agent'; }
+/** The agent waits on the person in its shell, about this comment: one that took it, or the
+ * comment agent on this exhibit, stopped at a question before it could take it (its shell's
+ * "Needs you", e.g. Claude Code's "Do you trust this folder?"). */
+function shellAsks(p, sh) {
+  return !!(sh && sh.asks) && (p.state !== 'waiting' || !!(p.commentAgent && p.commentAgent.state === 'on'));
 }
 /** The app's shell the agent works in, while it's open: its name, and whether the agent waits on the person there. */
 function progressShell(p) {
@@ -5463,7 +5479,7 @@ function progressShell(p) {
   if (!Number.isInteger(pane)) return null;
   const t = termBy(pane);
   if (!t) return null;
-  return { pane: t.pane, title: t.title || 'shell', asks: !!(t.agent && t.status && t.status.state === 'waiting'), canShow: WORKBENCH };
+  return { pane: t.pane, title: t.title || 'shell', agent: (t.agent && t.agent.name) || '', asks: !!(t.agent && t.status && t.status.state === 'waiting'), canShow: WORKBENCH };
 }
 /** Show: the workbench switches to the agent's shell. */
 function showShellButton(sh) {
@@ -5482,13 +5498,13 @@ function progressWord(state) {
 function progressRow(t) {
   if (!progressHtml(t)) return '';
   const p = t.progress;
-  const av = p.state === 'waiting' ? '<span class="av av-wait" aria-hidden="true"></span>' : avatarHtml({ kind: 'agent', name: p.agent || '' });
   const sh = progressShell(p);
-  const asks = !!(sh && sh.asks) && p.state !== 'waiting';
+  const asks = shellAsks(p, sh);
+  const av = p.state === 'waiting' && !asks ? '<span class="av av-wait" aria-hidden="true"></span>' : avatarHtml({ kind: 'agent', name: p.agent || (sh && sh.agent) || '' });
   const where = sh ? 'In “' + sh.title + '”' + (asks ? ': answer it there' : '') : '';
   const lines = [p.state === 'working' && p.note && !asks ? p.note : '', where].filter(Boolean);
   const note = lines.map((l) => '<span class="pg-note">' + esc(l) + '</span>').join('');
-  const word = p.state === 'waiting' ? waitingWord(p) : asks ? agentLabel(p.agent) + ' has a question' : progressWord(p.state);
+  const word = asks ? askerName(p, sh) + ' has a question' : p.state === 'waiting' ? waitingWord(p) : progressWord(p.state);
   return '<div class="pg ' + (asks ? 'asks' : p.state) + '" role="status">' + av + '<div class="pgb"><span class="st">' + esc(word) + '</span>' + note + '</div>' + showShellButton(sh) + '</div>';
 }
 /** The progress row, plus the plan's count and Stop while an agent is drafting new artboards for this comment. */

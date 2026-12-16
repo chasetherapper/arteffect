@@ -1052,6 +1052,16 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
     };
   };
 
+  /**
+   * A comment shell's pane as the app names it. On a host the app reaches over SSH, the runner
+   * knows its pane by that host's session server, while the app's report (and the page) use
+   * the app's ids: find it there by the runner's process.
+   */
+  const withAppPane = <R extends { pid: number; pane?: number }>(r: R | undefined): R | undefined => {
+    const pane = r && paneOf(workbenchPanes, [r.pid])?.pane;
+    return r && pane !== undefined ? { ...r, pane } : r;
+  };
+
   /** While comments go to the comment agent: which of this exhibit's do, and its group's comment shell. */
   async function commentAgentView(id: string, storeKind: string): Promise<CommentAgentView | undefined> {
     const home = workspace.home.root;
@@ -1064,7 +1074,7 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
     return {
       exhibit: id,
       forIt: (t, mid) => forCommentAgent({ ...t, exhibit: { id, name: '', store: storeKind } }, mid, ctx),
-      runner: liveRunners(home).find((r) => r.folder === folder),
+      runner: withAppPane(liveRunners(home).find((r) => r.folder === folder)),
     };
   }
 
