@@ -24,9 +24,9 @@ export function dashboardId(repo: string): string {
 // ---- gh -----------------------------------------------------------------------------------
 
 let ghFound: { path: string | null; at: number } | null = null;
-/** The gh executable: on PATH, or where Homebrew and friends put it (apps opened from the Dock get a bare PATH). */
-export function ghPath(): string | null {
-  if (ghFound && Date.now() - ghFound.at < 60_000) return ghFound.path;
+/** The gh executable: on PATH, or where Homebrew and friends put it (apps opened from the Dock get a bare PATH). Looked up again after a minute, or now when fresh (Settings' Check again). */
+export function ghPath(fresh = false): string | null {
+  if (!fresh && ghFound && Date.now() - ghFound.at < 60_000) return ghFound.path;
   const dirs = [...(process.env.PATH ?? '').split(delimiter), '/opt/homebrew/bin', '/usr/local/bin', '/usr/bin', join(homedir(), '.local', 'bin'), join(homedir(), 'bin')];
   const exe = process.platform === 'win32' ? 'gh.exe' : 'gh';
   const path = dirs.filter(Boolean).map((d) => join(d, exe)).find((p) => existsSync(p)) ?? null;
