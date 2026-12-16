@@ -8825,9 +8825,9 @@ async function openPlus(anchor = $('[data-wnew]'), at = null) {
     }
     // Three sections: an exhibit of each kind (the dialog opens with it picked; the New exhibit
     // key, shown on the heading, opens it with none), the agents, then shells and the dashboard.
-    // With tabs on top the New tab page comes first, and the key is its (it opens that page there).
+    // The New tab page comes first; with tabs on top the key is its (it opens that page there).
     m.innerHTML =
-      (BAR() ? '<button role="menuitem" data-pnew="ntp">' + PLUS_TAB_ICON + '<span>New tab</span>' + plusKey('newExhibit') + '</button><div class="sepl" role="separator"></div>' : '') +
+      '<button role="menuitem" data-pnew="ntp">' + PLUS_TAB_ICON + '<span>New tab</span>' + (BAR() ? plusKey('newExhibit') : '') + '</button><div class="sepl" role="separator"></div>' +
       '<div class="mhead">Exhibits' + (BAR() ? '' : plusKey('newExhibit')) + '</div>' +
       nxKinds().filter((k) => k !== 'live').map((k) => '<button role="menuitem" data-pnew="exhibit" data-pkind="' + k + '"><span class="pi">' + nxKindIcon(k) + '</span><span>New ' + esc(PLUS_KIND_NAME[k] || NX_KINDS[k].name.toLowerCase()) + '</span></button>').join('') +
       '<div class="sepl" role="separator"></div><div class="mhead">Agents' + (where ? ' in ' + esc(where.name) : '') + '</div>' +
@@ -8858,7 +8858,8 @@ async function openPlus(anchor = $('[data-wnew]'), at = null) {
   m.onclick = async (ev) => {
     const b = ev.target.closest('button');
     if (!b) return;
-    if (b.dataset.pnew === 'ntp') { closePlus(); ntpShow(); return; }
+    // With the sidebar the New tab page is an empty exhibit pane, which the app opens.
+    if (b.dataset.pnew === 'ntp') { closePlus(); if (BAR()) ntpShow(); else toHost({ type: 'newtab' }); return; }
     if (b.dataset.pnew === 'github') { closePlus(); ghOpenFor(ghRepo); return; }
     if (b.dataset.pnew === 'term') { closePlus(); toHost(host ? { type: 'newterm', cwd: mk.repo, host } : { type: 'newterm', cwd: where ? where.path : null }); return; }
     if (b.dataset.phost) { closePlus(); toHost({ type: 'hostconnect', alias: b.dataset.phost }); toHost({ type: 'newterm', cwd: null, host: b.dataset.phost }); return; }

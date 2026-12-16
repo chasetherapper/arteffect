@@ -415,6 +415,8 @@ window.addEventListener('message', (e) => {
   else if (m.type === 'hostfix' && typeof m.alias === 'string') askArteffect(m.alias, m.mode === 'update' ? 'update' : 'install');
   else if (m.type === 'switcher') openSwitcher(m.look === true);
   else if (m.type === 'togglesidebar') toggleSidebar();
+  // The sidebar's + › New tab: an exhibit pane with nothing in it shows the New tab page.
+  else if (m.type === 'newtab') showAlone(new ExhibitPane(exhibitHooks, null));
   else if (m.type === 'theme') setTheme(m.theme);
   // Settings > Exhibit list > Tabs on top: the sidebar's page is a bar over the panes instead.
   else if (m.type === 'layout') setTabsTop(m.tabs === true);
