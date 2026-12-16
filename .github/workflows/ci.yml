@@ -175,3 +175,20 @@ jobs:
         with:
           workspaces: . -> target
       - run: cargo test --locked
+
+  # The one check main's ruleset requires, so a PR can auto-merge once it passes. It covers the
+  # Linux jobs only: GitHub's Mac runners sometimes never start, and a stalled Mac job shouldn't
+  # hold a merge. A job skipped because its files didn't change counts as passing.
+  ci-ok:
+    needs: [changes, test, website]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Linux jobs passed or were skipped
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "results: $RESULTS"
+          for r in $RESULTS; do
+            case "$r" in success|skipped) ;; *) exit 1 ;; esac
+          done

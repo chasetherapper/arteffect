@@ -139,7 +139,10 @@ export class Pane {
   /** Each prompt the shell drew (OSC 133 A, tty7's shell integration; D36), oldest first,
    * and the exit code of the command run at it once it finished (D). */
   private prompts: { marker: IMarker; exit?: number; mark?: IDecoration }[] = [];
-  private readonly chan = new Channel<ArrayBuffer>();
+  /** The page side of the daemon's event stream. A new link needs a new one: each Rust-side
+   * Channel numbers its messages from 0, and the page's Channel waits for the next number
+   * after the old stream, so reusing it shows nothing after a reattach. */
+  private chan = this.newChannel();
   private fitTimer = 0;
   private sizeWatch: ResizeObserver;
   private opened = false;
@@ -266,7 +269,12 @@ export class Pane {
     });
     this.sizeWatch.observe(this.el);
 
-    this.chan.onmessage = (buf) => this.message(buf);
+  }
+
+  private newChannel() {
+    const chan = new Channel<ArrayBuffer>();
+    chan.onmessage = (buf) => this.message(buf);
+    return chan;
   }
 
   /** Attach to `pane`, or spawn a shell in `cwd`, or in `cwdOf`'s directory, if given;
@@ -296,6 +304,7 @@ export class Pane {
 
   /** Attach again to the same shell over a new link (a remote pane after its link dropped). */
   async reopen() {
+    this.chan = this.newChannel();
     await this.open(this.pane);
   }
 

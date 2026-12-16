@@ -364,6 +364,24 @@ function ntpPane() {
   ntLiveLoad();
   ntGhLoad();
 }
+/** The page moves to a project ('' for All projects). */
+function ntGo(at) {
+  ntp.at = at; ntp.swap = true; ntp.filter = 'all';
+  ntTarget();
+  ntp.live = null;
+  // A New tab that stepped aside loads these again when it comes back (ntpShow).
+  if (!ntp.on) return;
+  ntLiveLoad(); ntGhLoad();
+  ntpPaint();
+}
+/** The window's project changed (the switcher, the page's own crumb, another frame): an open New
+ * tab follows it, so the page and the switcher never disagree. A pane knows nothing of other
+ * machines, so one of those is All projects there (D95). */
+function ntFollow(f) {
+  if (!ntp.open) return;
+  const at = EMBED && parseMachineKey(f || '') ? '' : f || '';
+  if (at !== ntp.at) ntGo(at);
+}
 /** The New tab goes: closed, or it became what was picked on it. */
 function ntpClose() {
   ntp.open = false;
@@ -609,7 +627,7 @@ if (LIST || EMBED) {
       if (hb.dataset.nthost) { ntpClose(); toHost({ type: 'hostconnect', alias }); toHost({ type: 'newterm', cwd: null, host: alias }); return; }
       if (what === 'connect' || what === 'retry') return toHost({ type: 'hostconnect', alias });
       if (what === 'fix') return toHost({ type: 'hostfix', alias, mode: hb.dataset.mode });
-      if (what === 'forget') { toHost({ type: 'hostforget', alias }); ntp.at = ''; ntp.swap = true; ntTarget(); return ntpPaint(); }
+      if (what === 'forget') { toHost({ type: 'hostforget', alias }); setScope(''); return ntFollow(''); }
       return;
     }
     const b = e.target.closest('[data-ntat],[data-ntact],[data-ntagent],[data-ntopen],[data-ntbeside],[data-ntfilter],[data-ntidea],[data-ntroute],[data-ntsize]');
@@ -618,10 +636,9 @@ if (LIST || EMBED) {
     const ds = b.dataset;
     if (ds.ntat != null) {
       if (b.classList.contains('here')) return;
-      ntp.at = ds.ntat; ntp.swap = true; ntp.filter = 'all';
-      ntTarget();
-      ntp.live = null; ntLiveLoad(); ntGhLoad();
-      return ntpPaint();
+      // The window's project moves with the page: the switcher shows what the page shows.
+      setScope(ds.ntat);
+      return ntFollow(ds.ntat);
     }
     if (ds.ntfilter) { ntp.filter = ds.ntfilter; return ntpPaint(); }
     if (ds.ntidea) { NX.draft.prompt = ds.ntidea; nxPaintComposer(); const q = $('#nxq'); if (q) { q.focus(); q.setSelectionRange(q.value.length, q.value.length); } return; }

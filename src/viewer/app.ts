@@ -1129,6 +1129,7 @@ export const APP_HTML = /* html */ `<!doctype html>
   .wb-proj:focus-visible { box-shadow: 0 0 0 1.5px var(--accent); }
   .wb-proj .av { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; border-radius: 50%; background: var(--row-hover); color: var(--soft); font-size: 10.5px; font-weight: 600; text-transform: uppercase; }
   .wb-proj .av svg { width: 12px; height: 12px; }
+  .wb-proj .wpi { display: contents; }
   .wb-proj .wn { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .wb-proj .pd { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--warn); }
   .wb-proj .ud { flex: none; display: flex; color: var(--faint); }
@@ -1601,7 +1602,7 @@ ${GH_CSS}
   <button class="ib" data-find aria-label="Search exhibits" data-tip="Search"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></svg></button>
   <button class="ib tip-end" data-settings aria-label="Settings" data-tip="Settings"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg></button>
 </header>
-<div id="wbar" role="toolbar" aria-label="Shells and exhibits"><button class="wb-proj" id="wbProj" aria-haspopup="dialog"><span class="av" id="wbProjIcon"></span><span class="wn" id="wbProjName"></span><span class="pd" id="wbProjDot" hidden></span><span class="ud"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 9l4-4 4 4M8 15l4 4 4-4"/></svg></span></button><span class="wb-sep" aria-hidden="true"></span><div class="wb-tabs" id="wbTabs" role="tablist"></div><button class="wb-more" id="wbMore" aria-haspopup="menu" aria-expanded="false" hidden></button><button class="ib wb-plus" id="wbPlus" aria-label="New" aria-haspopup="menu" aria-expanded="false" title="New terminal, exhibit or agent"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button><span class="grow"></span><button class="ib" data-settings aria-label="Settings" title="Settings"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg></button><button class="ib" id="wbSide" aria-label="Show exhibits in a sidebar" title="Exhibit list: Sidebar"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4.5" width="18" height="15" rx="3"/><path d="M9.5 4.5v15"/></svg></button></div>
+<div id="wbar" role="toolbar" aria-label="Shells and exhibits"><button class="wb-proj" id="wbProj" aria-haspopup="dialog"><span class="wpi" id="wbProjIcon"></span><span class="wn" id="wbProjName"></span><span class="pd" id="wbProjDot" hidden></span><span class="ud"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 9l4-4 4 4M8 15l4 4 4-4"/></svg></span></button><span class="wb-sep" aria-hidden="true"></span><div class="wb-tabs" id="wbTabs" role="tablist"></div><button class="wb-more" id="wbMore" aria-haspopup="menu" aria-expanded="false" hidden></button><button class="ib wb-plus" id="wbPlus" aria-label="New" aria-haspopup="menu" aria-expanded="false" title="New terminal, exhibit or agent"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button><span class="grow"></span><button class="ib" data-settings aria-label="Settings" title="Settings"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg></button><button class="ib" id="wbSide" aria-label="Show exhibits in a sidebar" title="Exhibit list: Sidebar"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4.5" width="18" height="15" rx="3"/><path d="M9.5 4.5v15"/></svg></button></div>
 <nav id="side" aria-label="Exhibits">
   <div class="brand" data-tauri-drag-region><span class="conn" id="conn" hidden></span></div>
   <div class="wtop"><button class="ib" data-wnew aria-label="New" aria-haspopup="menu" aria-expanded="false" data-tip="New"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button><button class="ib tip-end" data-wside aria-label="Hide the sidebar" data-tip="Hide sidebar"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4.5" width="18" height="15" rx="3"/><path d="M9.5 4.5v15"/></svg></button></div>
@@ -2633,7 +2634,21 @@ function setScope(f) {
   prefs.scope = state.repoFilter;
   savePrefs();
   renderList();
+  ntFollow(state.repoFilter || '');
 }
+// The sidebar and the exhibit panes are separate frames: a project picked in one (the switcher
+// scopes the sidebar, a pane's New tab picks one) reaches the others through storage.
+window.addEventListener('storage', (e) => {
+  if (e.key !== 'arteffect.prefs' || !(LIST || EMBED)) return;
+  let s;
+  try { s = JSON.parse(e.newValue || '{}').scope; } catch { return; }
+  const next = typeof s === 'string' && s ? s : null;
+  if (next === (state.repoFilter || null)) return;
+  state.repoFilter = prefs.scope = next;
+  prefsSeen.scope = JSON.stringify(next);
+  renderList();
+  ntFollow(next || '');
+});
 function openScope() {
   closeScope();
   const count = (key) => state.exhibits.filter((a) => { const r = repoOf(a); const known = !!r && state.repos.some((x) => x.path === r); return key === LOOSE ? !known : known && r === key; }).length;
@@ -3759,7 +3774,8 @@ function setPjRefresh(r) {
     const s = state.repos.find((x) => x.path === q.path);
     if (s) { s.hue = q.hue; s.icon = q.icon; s.hidden = q.hidden; s.name = q.name; }
   }
-  if (typeof paintScope === 'function') paintScope();
+  if (typeof paintBar === 'function' && BAR()) paintBar();
+  else if (typeof paintScope === 'function') paintScope();
   setPaint('projects');
 }
 async function setSaveProject(patch) {
@@ -8909,7 +8925,8 @@ function paintBar() {
   const repo = f && f !== LOOSE ? state.repos.find((r) => r.path === f) : null;
   const mk = f && parseMachineKey(f);
   const name = repo ? repo.name : mk ? machineLabel(mk) : f === LOOSE ? 'Loose' : f ? f.split('/').filter(Boolean).pop() : 'All projects';
-  $('#wbProjIcon').innerHTML = f ? esc((name || '?').trim().charAt(0) || '?') : I.stack;
+  // The project's own icon and colour (Settings › Projects), as the sidebar and switcher show it.
+  $('#wbProjIcon').innerHTML = projectMark(name, !f, f);
   // Another machine's group: its link, as the sidebar's group shows it (D95).
   const mc = mk ? machineOf(f) : null;
   $('#wbProjName').innerHTML = (mc ? machineBadge(mc) : '') + esc(name);
