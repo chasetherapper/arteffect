@@ -189,7 +189,7 @@ export async function runCommentAgent(opts: { folder: string }): Promise<void> {
     // on the next tick, so hooks turned on later (setup, doctor's Fix) still get the mark.
     if (!statusHooksOn) return;
     askedAtStart = true;
-    markNeedsYou(`${agentDisplayName(agent) || agent} is asking something in this terminal before it can start`);
+    markNeedsYou(`${agentDisplayName(agent) || agent} needs you in this terminal before it can start (a question, or a sign-in)`);
   };
 
   /** Marks this shell "Needs you" through the agent's own status hook, as its hooks would. */
