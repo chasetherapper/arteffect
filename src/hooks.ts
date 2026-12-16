@@ -464,8 +464,9 @@ export const STATUS_EVENTS: Partial<Record<HookAgent, [string, string][]>> = {
 /** The agent names tty7-core knows them by. */
 export const STATUS_SLUG: Partial<Record<HookAgent, string>> = { 'claude-code': 'claude', codex: 'codex', cursor: 'cursor', opencode: 'opencode' };
 
-/** A status hook command arteffect wrote. */
-export const STATUS_OURS = /arteffect-session(\.exe)?['"]?\s+hook\s/;
+/** A status hook command arteffect wrote. On a host the app reaches over SSH the session
+ * server there is installed with its build in the name (arteffect-session-<build>). */
+export const STATUS_OURS = /arteffect-session(-[\w.+]+)?(\.exe)?['"]?\s+hook\s/;
 
 export const statusCommand = (bin: string, agent: HookAgent, event: string) => `${shellJoin([bin])} hook ${STATUS_SLUG[agent]} ${event}`;
 

@@ -320,6 +320,16 @@ describe('status hooks (D45)', () => {
     expect(statusHooksState('claude-code', await readFile(join(dir, 'claude/settings.json'), 'utf8'), bin)).toBe('off');
   });
 
+  it('knows its hooks on a host, where the session server has its build in the name', async () => {
+    const hostBin = join(dir, '.local/share/arteffect/bin/arteffect-session-c12p6');
+    await installHooks('claude-code', { project: dir, user: true, configDir: join(dir, 'claude'), command: 'arteffect', sessionBin: hostBin });
+    const file = join(dir, 'claude/settings.json');
+    expect(statusHooksState('claude-code', await readFile(file, 'utf8'), hostBin)).toBe('on');
+    // Installing again doesn't add a second set.
+    expect((await installHooks('claude-code', { project: dir, user: true, configDir: join(dir, 'claude'), command: 'arteffect', sessionBin: hostBin })).changed).toBe(false);
+    expect(JSON.stringify(await json('claude/settings.json')).split('arteffect-session-c12p6').length - 1).toBe(8);
+  });
+
   it('writes flat entries for Cursor, and knows tty7’s own hooks', async () => {
     await installHooks('cursor', { project: dir, user: true, configDir: join(dir, 'cursor'), command: 'arteffect', sessionBin: bin });
     const cfg = await json('cursor/hooks.json');
