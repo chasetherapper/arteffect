@@ -1,0 +1,8 @@
+{
+  "specVersion": "0.1",
+  "id": "launch-plan-4e2b19",
+  "name": "Launch plan",
+  "type": "markdown",
+  "entry": "index.md",
+  "tags": ["plan"]
+}

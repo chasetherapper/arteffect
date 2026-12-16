@@ -11,6 +11,13 @@
       "click": "#wbPlus"
     },
     {
+      "wait": 400
+    },
+    {
+      "in": "bar",
+      "click": "text=New tab >> nth=0"
+    },
+    {
       "wait": 4000
     }
   ]

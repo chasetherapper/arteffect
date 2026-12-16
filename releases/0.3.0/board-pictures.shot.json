@@ -1,0 +1,2 @@
+{ "window": [860, 580], "project": "landing-page", "open": "references-2c81f0",
+  "steps": [{ "wait": 2000 }, { "in": "pane", "click": "[data-img=img-ref2]" }, { "wait": 500 }] }

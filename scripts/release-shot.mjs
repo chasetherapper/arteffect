@@ -26,12 +26,13 @@
  *       { "in": "bar", "click": "#wbPlus" },
  *       { "in": "pane", "fill": ["#ntq", "A pricing page"] },
  *       { "settings": "projects" },     // open Settings on a page
- *       { "press": "Escape" }, { "hover": "..." }, { "wait": 400 }, { "wait": "text=Saved" }
+ *       { "press": "Escape" }, { "hover": "..." }, { "wait": 400 }, { "wait": "text=Saved" },
+ *       { "in": "page", "select": "p >> nth=0" }   // drag across an element's text
  *     ],
  *     "clip": { "in": "settings", "selector": "#modalbg [role=dialog]", "pad": 24 }   // optional crop
  *   }
  * Frames: app (the window), bar (tabs on top) or sidebar (the same frame), pane (the exhibit on
- * screen), settings, switcher. Selectors are Playwright's (CSS, text=..., role=...).
+ * screen), page (the exhibit's own document inside the pane), settings, switcher. Selectors are Playwright's (CSS, text=..., role=...).
  */
 import { execFileSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
@@ -77,10 +78,36 @@ const PROJECTS = {
   migrate: ['board-controls', 'react-counter'],
 };
 const git = (cwd, ...a) => execFileSync('git', a, { cwd, stdio: 'ignore', env: { ...process.env, GIT_AUTHOR_NAME: 'Sam', GIT_AUTHOR_EMAIL: 'sam@example.com', GIT_COMMITTER_NAME: 'Sam', GIT_COMMITTER_EMAIL: 'sam@example.com' } });
+// landing-page's "running app" (releases/kit/stage/app), for live boards: {{APP_URL}} in a staged
+// file becomes its address.
+const kit = join(root, 'releases/kit/stage');
+const appServer = createServer((req, res) => {
+  let path = decodeURIComponent((req.url ?? '/').split('?')[0]);
+  if (path.includes('..')) return res.writeHead(404).end();
+  if (path.endsWith('/')) path += 'index.html';
+  const type = { html: 'text/html', css: 'text/css', js: 'text/javascript', png: 'image/png', svg: 'image/svg+xml' }[path.split('.').pop()] ?? 'application/octet-stream';
+  try {
+    res.writeHead(200, { 'content-type': type }).end(readFileSync(join(kit, 'app', path)));
+  } catch {
+    res.writeHead(404).end();
+  }
+});
+await new Promise((done) => appServer.listen(0, '127.0.0.1', done));
+const appUrl = `http://localhost:${appServer.address().port}`;
+const fillIn = (dir) => {
+  for (const e of readdirSync(dir, { withFileTypes: true })) {
+    const f = join(dir, e.name);
+    if (e.isDirectory()) fillIn(f);
+    else if (/\.(json|md|html)$/.test(e.name)) writeFileSync(f, readFileSync(f, 'utf8').replaceAll('{{APP_URL}}', appUrl));
+  }
+};
 for (const [name, exhibits] of Object.entries(PROJECTS)) {
   const repo = join(coding, name);
   mkdirSync(join(repo, 'exhibits'), { recursive: true });
   for (const ex of exhibits) cpSync(join(root, 'examples', ex), join(repo, 'exhibits', ex), { recursive: true });
+  // The staged library's own exhibits (a Markdown plan, a Board with pictures and live artboards).
+  if (existsSync(join(kit, name))) cpSync(join(kit, name), repo, { recursive: true });
+  fillIn(join(repo, 'exhibits'));
   writeFileSync(join(repo, 'README.md'), `# ${name}\n`);
   git(repo, 'init', '-q', '-b', 'main');
   git(repo, 'add', '-A');
@@ -135,7 +162,8 @@ async function stageScene(scene, scheme) {
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   // Data the stage can't have (GitHub, SSH hosts): the real UI, fed made-up answers.
-  const api = { ...(scene.api ?? {}) };
+  // No setup problems ("Agents run an old arteffect build") in a picture, unless a scene asks.
+  const api = { '/api/health': { issues: [] }, ...(scene.api ?? {}) };
   const dashboards = [];
   if (scene.github) {
     const g = scene.github;
@@ -213,8 +241,10 @@ function firstExhibit(project) {
 
 function frame(page, name = 'app') {
   if (name === 'app') return page;
-  const sel = { bar: '#sidebar', sidebar: '#sidebar', settings: '#settings', switcher: '#switcher', whatsnew: '#whatsnew', pane: '.exhibit-pane:not(.off):not(.booting) iframe' }[name];
-  if (!sel) throw new Error(`Unknown frame "${name}": app, bar, sidebar, pane, settings, switcher`);
+  const sel = { bar: '#sidebar', sidebar: '#sidebar', settings: '#settings', switcher: '#switcher', whatsnew: '#whatsnew', pane: '.exhibit-pane:not(.off):not(.booting) iframe', page: '.exhibit-pane:not(.off):not(.booting) iframe' }[name];
+  if (!sel) throw new Error(`Unknown frame "${name}": app, bar, sidebar, pane, page, settings, switcher`);
+  // page: the exhibit's own document inside the viewer's pane (a Markdown page, an HTML page).
+  if (name === 'page') return page.frameLocator(sel).first().frameLocator('#frame').first();
   return page.frameLocator(sel).first();
 }
 
@@ -227,6 +257,15 @@ async function runStep(page, s) {
     await page.waitForTimeout(600);
   }
   if (s.click) await f.locator(s.click).first().click();
+  // select: drag across an element's text, as a person selecting words to comment on.
+  if (s.select) {
+    const box = await f.locator(s.select).first().boundingBox();
+    if (!box) throw new Error(`select: ${s.select} isn't on screen`);
+    await page.mouse.move(box.x + 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width - 2, box.y + box.height / 2, { steps: 8 });
+    await page.mouse.up();
+  }
   if (s.hover) await f.locator(s.hover).first().hover();
   if (s.fill) await f.locator(s.fill[0]).first().fill(s.fill[1]);
   if (s.type) await f.locator(s.type[0]).first().pressSequentially(s.type[1], { delay: 20 });
@@ -300,6 +339,7 @@ try {
 } finally {
   await browser.close();
   desktop.close();
+  appServer.close();
   await viewer.close();
   rmSync(stage, { recursive: true, force: true });
 }
