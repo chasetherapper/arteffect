@@ -2634,7 +2634,21 @@ function setScope(f) {
   prefs.scope = state.repoFilter;
   savePrefs();
   renderList();
+  ntFollow(state.repoFilter || '');
 }
+// The sidebar and the exhibit panes are separate frames: a project picked in one (the switcher
+// scopes the sidebar, a pane's New tab picks one) reaches the others through storage.
+window.addEventListener('storage', (e) => {
+  if (e.key !== 'arteffect.prefs' || !(LIST || EMBED)) return;
+  let s;
+  try { s = JSON.parse(e.newValue || '{}').scope; } catch { return; }
+  const next = typeof s === 'string' && s ? s : null;
+  if (next === (state.repoFilter || null)) return;
+  state.repoFilter = prefs.scope = next;
+  prefsSeen.scope = JSON.stringify(next);
+  renderList();
+  ntFollow(next || '');
+});
 function openScope() {
   closeScope();
   const count = (key) => state.exhibits.filter((a) => { const r = repoOf(a); const known = !!r && state.repos.some((x) => x.path === r); return key === LOOSE ? !known : known && r === key; }).length;
