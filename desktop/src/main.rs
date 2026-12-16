@@ -463,6 +463,7 @@ fn tray_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
         }
     }
     menu.append(&PredefinedMenuItem::separator(app)?)?;
+    menu.append(&MenuItem::with_id(app, "whatsnew", "What's new", true, None::<&str>)?)?;
     menu.append(&MenuItem::with_id(app, "browser", "Open in browser", true, None::<&str>)?)?;
     let up = update::status(app);
     if up.enabled {
@@ -511,6 +512,13 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
                         update::check(&app).await;
                     }
                 });
+            }
+            // The release notes window (desktop/web/terminal.ts openWhatsNew), any time.
+            "whatsnew" => {
+                show(app);
+                if let Some(w) = app.get_webview_window("main") {
+                    let _ = w.eval("window.arteffectWhatsNew?.()");
+                }
             }
             "quit" => app.exit(0),
             id => {

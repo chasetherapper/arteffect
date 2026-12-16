@@ -1,0 +1,56 @@
+{
+  "pages": [
+    {
+      "id": "signup",
+      "name": "Signup",
+      "artboards": [
+        {
+          "id": "signup",
+          "name": "Signup, desktop",
+          "file": "boards/signup.html",
+          "x": 0,
+          "y": 0,
+          "width": 900,
+          "height": 620,
+          "mode": "static"
+        }
+      ],
+      "images": [
+        {
+          "id": "img-ref2",
+          "file": "images/mobile-signup.png",
+          "name": "mobile-signup.png",
+          "x": 960,
+          "y": 0,
+          "width": 291,
+          "height": 620,
+          "size": [
+            394,
+            840
+          ],
+          "by": {
+            "kind": "person",
+            "name": "Sam Rivera"
+          }
+        },
+        {
+          "id": "img-ref1",
+          "file": "images/plans-sketch.png",
+          "name": "plans-sketch.png",
+          "x": 1310,
+          "y": 0,
+          "width": 560,
+          "height": 350,
+          "size": [
+            1120,
+            700
+          ],
+          "by": {
+            "kind": "person",
+            "name": "Sam Rivera"
+          }
+        }
+      ]
+    }
+  ]
+}

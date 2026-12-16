@@ -1,0 +1,4 @@
+{ "window": [860, 580], "project": "landing-page", "open": "launch-plan-4e2b19",
+  "steps": [{ "wait": 1200 }, { "in": "page", "select": "text=Pricing with three plans side by side" }, { "wait": 500 },
+    { "in": "page", "click": "[data-act=comment]" }, { "wait": 500 },
+    { "in": "page", "type": [".pe-thread.new textarea", "Can we show the yearly price per seat too?"] }, { "wait": 400 }] }

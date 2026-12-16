@@ -1,0 +1,104 @@
+{
+  "project": "landing-page",
+  "github": {
+    "project": "landing-page",
+    "prs": [
+      {
+        "title": "Pricing page: three plans side by side",
+        "branch": "pricing-plans",
+        "checks": "PENDING",
+        "minutesAgo": 2,
+        "body": "<p>Shows Starter, Team and Business next to each other, with the yearly price under each.</p>",
+        "ci": [
+          {
+            "name": "build",
+            "seconds": 74
+          },
+          {
+            "name": "lint",
+            "seconds": 21
+          },
+          {
+            "name": "e2e (chromium)",
+            "result": "pending"
+          },
+          {
+            "name": "preview deploy",
+            "workflow": "Preview",
+            "seconds": 48
+          }
+        ],
+        "files": [
+          {
+            "path": "src/pages/pricing.astro",
+            "additions": 86,
+            "deletions": 12
+          },
+          {
+            "path": "src/styles/plans.css",
+            "additions": 41,
+            "deletions": 3
+          }
+        ]
+      },
+      {
+        "title": "Add a changelog to the footer",
+        "branch": "footer-changelog",
+        "checks": "SUCCESS",
+        "review": "APPROVED",
+        "minutesAgo": 95
+      },
+      {
+        "title": "Hero: swap the stock photo for the product shot",
+        "branch": "hero-shot",
+        "checks": "FAILURE",
+        "minutesAgo": 300
+      },
+      {
+        "title": "Fix the signup form on narrow screens",
+        "branch": "signup-narrow",
+        "checks": "SUCCESS",
+        "minutesAgo": 1400
+      }
+    ],
+    "issues": [
+      {
+        "title": "Footer links overlap on iPad"
+      },
+      {
+        "title": "Dark mode logo is too dim"
+      }
+    ],
+    "local": {
+      "branch": "pricing-plans",
+      "uncommitted": 3,
+      "changes": [
+        {
+          "path": "src/pages/pricing.astro",
+          "status": "M"
+        },
+        {
+          "path": "src/styles/plans.css",
+          "status": "M"
+        },
+        {
+          "path": "public/plans.svg",
+          "status": "?"
+        }
+      ]
+    }
+  },
+  "window": [
+    860,
+    580
+  ],
+  "steps": [
+    {
+      "in": "pane",
+      "click": "text=Pricing page: three plans side by side"
+    },
+    {
+      "wait": 1200
+    }
+  ]
+}

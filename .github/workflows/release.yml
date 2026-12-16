@@ -70,6 +70,8 @@ env:
 jobs:
   version:
     runs-on: ubuntu-latest
+    outputs:
+      notes: ${{ steps.notes.outputs.notes }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -84,6 +86,24 @@ jobs:
           echo "tag=$tag package.json=$pkg tauri.conf.json=$tauri desktop/Cargo.toml=$cargo crates/session/Cargo.toml=$session"
           [ "$tag" = "$pkg" ] && [ "$tag" = "$tauri" ] && [ "$tag" = "$cargo" ] && [ "$tag" = "$session" ] \
             || { echo "::error::Tag v$tag doesn't match all four version fields"; exit 1; }
+      # The release's own notes (releases/X.Y.Z.json, written by Actions > Prepare release or by
+      # hand; releases/WRITING.md) become the draft's text, above the download notes.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Release notes
+        id: notes
+        run: |
+          v="${TAG#v}"
+          if [ ! -f "releases/$v.json" ]; then
+            echo "::warning::No releases/$v.json: the draft has no release notes and the app shows no What's new. Run Actions > Prepare release (release-notes.yml) before tagging."
+            exit 0
+          fi
+          npm ci --ignore-scripts
+          npx tsc -p tsconfig.json
+          node scripts/release-notes.mjs check "$v"
+          { echo 'notes<<END_OF_NOTES'; node scripts/release-notes.mjs body "$v"; echo; echo '---'; echo; echo 'END_OF_NOTES'; } >> "$GITHUB_OUTPUT"
 
   servers:
     # Both Linux targets off one x86_64 runner: zig is the C cross-compiler and musl sysroot
@@ -151,7 +171,7 @@ jobs:
           if-no-files-found: error
 
   macos:
-    needs: manifest
+    needs: [version, manifest]
     # Pinned: macos-latest jobs sat unassigned for 15 min twice on the first release.
     runs-on: macos-15
     timeout-minutes: 60
@@ -281,6 +301,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           NOTES: |
+            ${{ needs.version.outputs.notes }}
             The arteffect desktop app for macOS (Apple silicon and Intel).
 
             The app runs the `arteffect` CLI's viewer, so install the CLI too (`npm i -g arteffect`, Node 22+).

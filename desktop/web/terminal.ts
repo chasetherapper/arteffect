@@ -139,6 +139,8 @@ const sidebar = document.getElementById('sidebar') as HTMLIFrameElement;
 /** Settings over the whole window (the viewer's ?embed=settings, D37). */
 const settingsFrame = document.getElementById('settings') as HTMLIFrameElement;
 const switcherFrame = document.getElementById('switcher') as HTMLIFrameElement;
+/** What's new over everything after an update, or from the tray (the viewer's /whats-new). */
+const whatsNewFrame = document.getElementById('whatsnew') as HTMLIFrameElement;
 /** The viewer's address for an exhibit pane (?embed=1), once known. */
 let viewerUrl = '';
 
@@ -146,6 +148,7 @@ declare global {
   interface Window {
     arteffectOpenExhibit?: (id: string) => void;
     arteffectShowPane?: (pane: number) => void;
+    arteffectWhatsNew?: () => void;
     showError?: (msg: string) => void;
   }
 }
@@ -156,6 +159,8 @@ window.arteffectShowPane = async (pane) => {
   if (!live.some((l) => l.pane === pane)) await refreshLive();
   if (live.some((l) => l.pane === pane)) showTerminal(pane);
 };
+// From the tray's What's new.
+window.arteffectWhatsNew = () => void openWhatsNew(false);
 window.showError = (msg) => {
   for (const p of onScreen()) if (p.kind === 'exhibit') p.fail(`Couldn't start the viewer: ${msg}`);
 };
@@ -389,6 +394,77 @@ window.addEventListener('message', (e) => {
   closeSwitcher();
 });
 
+/**
+ * What's new (design: exhibits/release-notes). After an update with major changes the window
+ * opens on its own, over everything, the first time the new version starts; patch releases skip
+ * it (their notes have no major changes, so the viewer's page just asks to be closed). "Only show
+ * for major releases" skips it too unless the first or second number went up. Never on a first
+ * install. The tray's What's new opens it any time. The notes come from the viewer's
+ * releases/<version>.json (src/releases.ts).
+ */
+const WHATSNEW_SEEN = 'arteffect.whatsnew.seen';
+const WHATSNEW_MAJOR = 'arteffect.whatsnew.onlyMajor';
+let appVersion = '';
+
+async function whatsNewAfterUpdate() {
+  try {
+    appVersion = (await invoke<{ current: string }>('update_status')).current;
+  } catch {
+    return;
+  }
+  let seen: string | null = null;
+  try {
+    seen = localStorage.getItem(WHATSNEW_SEEN);
+    localStorage.setItem(WHATSNEW_SEEN, appVersion);
+  } catch {}
+  if (!seen || !newer(appVersion, seen)) return;
+  const onlyMajor = localStorage.getItem(WHATSNEW_MAJOR) === '1';
+  const [a, b] = [appVersion, seen].map((v) => v.split('.').map(Number));
+  if (onlyMajor && a[0] === b[0] && a[1] === b[1]) return;
+  void openWhatsNew(true);
+}
+
+function newer(a: string, b: string) {
+  const pa = a.split('.').map(Number);
+  const pb = b.split('.').map(Number);
+  for (let i = 0; i < 3; i++) if ((pa[i] ?? 0) !== (pb[i] ?? 0)) return (pa[i] ?? 0) > (pb[i] ?? 0);
+  return false;
+}
+
+async function openWhatsNew(auto: boolean) {
+  if (!viewerUrl) return;
+  if (!appVersion) appVersion = await invoke<{ current: string }>('update_status').then((s) => s.current, () => '');
+  const u = new URL('/whats-new', viewerUrl);
+  if (appVersion) u.searchParams.set('v', appVersion);
+  if (auto) u.searchParams.set('auto', '1');
+  if (localStorage.getItem(WHATSNEW_MAJOR) === '1') u.searchParams.set('onlyMajor', '1');
+  frameScheme(whatsNewFrame);
+  loadOver(whatsNewFrame, u.toString());
+}
+
+function closeWhatsNew() {
+  if (whatsNewFrame.hidden) return;
+  whatsNewFrame.hidden = true;
+  whatsNewFrame.src = 'about:blank';
+  (L.active ?? termNow())?.focus();
+}
+
+window.addEventListener('message', (e) => {
+  const m = e.data;
+  if (!m || m.arteffectEmbed !== 1 || e.origin !== sidebarOrigin || e.source !== whatsNewFrame.contentWindow) return;
+  if (m.type === 'scheme') {
+    frameScheme(whatsNewFrame);
+    reveal(whatsNewFrame);
+  } else if (m.type === 'closewhatsnew') closeWhatsNew();
+  else if (m.type === 'whatsnewpref') {
+    try {
+      localStorage.setItem(WHATSNEW_MAJOR, m.onlyMajor === true ? '1' : '0');
+    } catch {}
+  } else if (m.type === 'openurl' && typeof m.url === 'string' && /^https:\/\//.test(m.url)) {
+    void invoke('term_open_link', { pane: 0, target: m.url }).catch((err) => console.error('open link failed', err));
+  }
+});
+
 /** Empty space in the sidebar (and the bar over the panes with it hidden) drags the window,
  * as a browser's tab strip does; a double click zooms it. */
 function dragWindow(zoom: boolean) {
@@ -470,7 +546,7 @@ function applySettings(t: Partial<TermSettings>) {
 
 function restyle() {
   document.documentElement.dataset.theme = appDark() ? 'dark' : 'light';
-  for (const f of [sidebar, settingsFrame, switcherFrame]) if (f.style.colorScheme) frameScheme(f);
+  for (const f of [sidebar, settingsFrame, switcherFrame, whatsNewFrame]) if (f.style.colorScheme) frameScheme(f);
   for (const p of allTerms()) p.configure(fontSize);
 }
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', restyle);
@@ -2096,6 +2172,7 @@ async function main() {
       hidden = localStorage.getItem(SIDEBAR_KEY) === '0';
     } catch {}
     toggleSidebar(!hidden);
+    void whatsNewAfterUpdate();
   } else {
     document.body.classList.add('no-sidebar', 'no-viewer');
   }

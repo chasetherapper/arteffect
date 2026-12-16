@@ -1,0 +1,11 @@
+{
+  "specVersion": "0.1",
+  "id": "references-2c81f0",
+  "name": "Signup references",
+  "description": "Sketches and screenshots for the waitlist signup.",
+  "type": "canvas",
+  "entry": "canvas.json",
+  "tags": [
+    "design"
+  ]
+}

@@ -43,6 +43,8 @@ jobs:
               - 'schema/**'
               - 'docs/**'
               - 'skills/**'
+              - 'releases/**'
+              - 'CHANGELOG.md'
               - 'README.md'
               - 'LICENSE'
               - '.npmignore'
@@ -104,6 +106,12 @@ jobs:
             exit 1
           fi
       - run: npm test
+      # Release notes (releases/WRITING.md): every file follows the rules and CHANGELOG.md is current.
+      - name: Check the release notes
+        if: matrix.node == 22
+        run: |
+          node scripts/release-notes.mjs check
+          node scripts/release-notes.mjs changelog --check
   package:
     # Packs the npm tarball and installs it into an empty folder: setup, create, the viewer's
     # vendored assets and `npx ./arteffect-*.tgz doctor` must all work without a checkout.

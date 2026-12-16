@@ -1,0 +1,32 @@
+{
+  "app": {
+    "url": "{{APP_URL}}",
+    "start": "npm run dev"
+  },
+  "pages": [
+    {
+      "id": "pricing",
+      "name": "Pricing",
+      "artboards": [
+        {
+          "id": "pricing-live",
+          "name": "Pricing",
+          "path": "/pricing/",
+          "x": 0,
+          "y": 0,
+          "width": 1200,
+          "height": 760
+        },
+        {
+          "id": "home-live",
+          "name": "Home",
+          "path": "/",
+          "x": 1280,
+          "y": 0,
+          "width": 1200,
+          "height": 760
+        }
+      ]
+    }
+  ]
+}

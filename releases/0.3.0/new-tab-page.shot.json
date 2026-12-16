@@ -1,0 +1,24 @@
+{
+  "window": [
+    860,
+    580
+  ],
+  "project": "landing-page",
+  "open": "launch-dashboard-3fa91c",
+  "steps": [
+    {
+      "in": "bar",
+      "click": "#wbPlus"
+    },
+    {
+      "wait": 400
+    },
+    {
+      "in": "bar",
+      "click": "text=New tab >> nth=0"
+    },
+    {
+      "wait": 4000
+    }
+  ]
+}

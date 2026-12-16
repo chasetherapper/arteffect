@@ -1,0 +1,45 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://arteffect.dev/schema/release.schema.json",
+  "title": "arteffect release notes",
+  "description": "One release's notes: releases/<version>.json. The desktop app's What's new window, CHANGELOG.md, the GitHub Release text and `arteffect whats-new` are all made from it (src/releases.ts). How to write one: releases/WRITING.md.",
+  "type": "object",
+  "required": ["version", "date", "changes"],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": { "type": "string" },
+    "version": { "type": "string", "pattern": "^\\d+\\.\\d+\\.\\d+$", "description": "X.Y.Z, the same as package.json and the tag (vX.Y.Z)." },
+    "date": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "description": "Release day, YYYY-MM-DD." },
+    "changes": {
+      "type": "array",
+      "maxItems": 6,
+      "description": "The major changes, in the order the window steps through them. 3 to 6 for a release that opens the window; empty for a release that shouldn't (a patch).",
+      "items": {
+        "type": "object",
+        "required": ["title", "body", "picture"],
+        "additionalProperties": false,
+        "properties": {
+          "title": { "type": "string", "minLength": 3, "maxLength": 48, "description": "What you can now do, in plain words. Sentence case, no full stop." },
+          "body": { "type": "string", "minLength": 20, "maxLength": 280, "description": "Two sentences: what it is and why it helps." },
+          "picture": { "type": "string", "pattern": "^\\d+\\.\\d+\\.\\d+/[a-z0-9-]+\\.(html|png|jpg|jpeg|webp|gif|mp4)$", "description": "Relative to releases/: a screenshot of the real app taken by scripts/release-shot.mjs from <name>.shot.json (with its .dark twin), a short video, or for a CLI change a terminal transcript in HTML (.cli)." }
+        }
+      }
+    },
+    "also": {
+      "type": "array",
+      "maxItems": 6,
+      "description": "Smaller changes worth a line: the window's last step, Also in this release.",
+      "items": {
+        "type": "object",
+        "required": ["title", "body"],
+        "additionalProperties": false,
+        "properties": {
+          "title": { "type": "string", "minLength": 3, "maxLength": 40 },
+          "body": { "type": "string", "minLength": 10, "maxLength": 80 }
+        }
+      }
+    },
+    "cli": { "type": "array", "items": { "type": "string" }, "description": "CLI changes (Markdown, one line each): new or changed commands and flags. CHANGELOG.md, the GitHub Release and `arteffect whats-new` list them; the window doesn't." },
+    "fixes": { "type": "array", "items": { "type": "string" }, "description": "Bug fixes (Markdown, one line each), for CHANGELOG.md and the GitHub Release only." }
+  }
+}
