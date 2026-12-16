@@ -56,10 +56,17 @@ These are what `check` enforces where it can. The rest is on you.
   "experience", "say goodbye to", "in one click", no "we", no exclamation marks or em dashes.
   `check` refuses the usual ones, but the test is the reader: would they learn something from
   every word? Cut the ones they wouldn't.
+  **One idea per sentence.** Lead with the one thing the person can now do, then the one reason
+  it helps. Don't inventory the feature: at most three things in a list (`check` counts commas),
+  and leave the rest for the person to find. Write it the way you'd tell a friend who uses the
+  app, not the way the pull request describes it.
   - Selling: "Supercharge your workflow with a powerful GitHub dashboard that brings everything
     together seamlessly."
   - Explaining: "Open a project's pull requests and issues in a tab. You can see which checks
     passed and push your branch without going to github.com."
+  - Inventory: "Open pull requests in a tab using your gh sign-in, with conversation, changed
+    files, and live CI checks grouped by workflow."
+  - Use the app's own names for places, with ›: Settings › Projects.
 - **Pick what people will notice.** Group several pull requests into one change when they are one
   thing to a person (every "Pages: …" fix is part of "Pages you can write in"). Leave out CI,
   tests, refactors, dependency bumps and anything only a contributor would see.

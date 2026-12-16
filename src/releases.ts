@@ -107,6 +107,10 @@ export function checkRelease(r: Release, dir = RELEASES_DIR, file = `${r?.versio
     const sell = s.match(SALES_TALK);
     if (sell) out.push(`${label}: "${sell[0]}" is sales talk. Say plainly what the person can do now and what it gets them (releases/WRITING.md, Voice).`);
     if (/!|\u2014/.test(s.replace(/`[^`]*`/g, ''))) out.push(`${label}: no exclamation marks or em dashes; two plain sentences.`);
+    // A sentence that lists more than three things reads as an inventory (Neon's dry run:
+    // "a project's name, color, icon, agent profiles, dev server, and comment settings").
+    const list = s.replace(/`[^`]*`/g, '').split(/[.;?](\s|$)/).find((x) => x && (x.match(/,/g) ?? []).length > 3);
+    if (list && label.startsWith('changes[')) out.push(`${label}: "${list.trim().slice(0, 60)}…" lists too much. One idea per sentence, at most three things in a list; name the one that matters.`);
     if (/<[a-z/]/i.test(s)) out.push(`${label}: plain text only, no HTML.`);
     if (/\p{Extended_Pictographic}/u.test(s)) out.push(`${label}: no emoji.`);
     return 0;

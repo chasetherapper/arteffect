@@ -15,7 +15,8 @@ answers questions here: decide, and keep to the rules.
    - No action buttons, badges, PR numbers or internal ids. Titles say what you can now do.
    - Explain, don't sell (WRITING.md, Voice): what the person can do now and what it gets them,
      in plain words. No praise words, no "we", no exclamation marks. Read each sentence as the
-     person who uses the app: if a word teaches them nothing, cut it.
+     person who uses the app: if a word teaches them nothing, cut it. One idea per sentence and
+     at most three things in a list: lead with what matters most and leave the rest out.
 4. Don't make pictures: they are taken after you finish. For each change, set "picture" to
    `{{VERSION}}/<short-name>.png`, where the name says which screen of the app shows the change
    (`github-dashboard`, `new-tab-page`, `settings-projects`). Don't create the file.
