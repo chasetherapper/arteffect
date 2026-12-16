@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { alsoSummary, changelogMarkdown, checkRelease, compareVersions, listReleases, readRelease, releaseMarkdown, renderWindow, RELEASES_DIR, terminalText, type Release } from '../src/releases.js';
 
-function dir(release: Release, pictures: Record<string, string> = {}) {
+function dir(release: Release, pictures: Record<string, string | Buffer> = {}) {
   const d = mkdtempSync(join(tmpdir(), 'rel-'));
   mkdirSync(join(d, 'kit'));
   cpSync(join(RELEASES_DIR, 'kit', 'whats-new.css'), join(d, 'kit', 'whats-new.css'));
@@ -18,7 +18,10 @@ function dir(release: Release, pictures: Record<string, string> = {}) {
 
 const change = (n: number) => ({ title: `Change number ${n}`, body: 'What it is, in one sentence. Why it helps, in another.', picture: `1.2.0/c${n}.html` });
 const good: Release = { version: '1.2.0', date: '2027-01-05', changes: [change(1), change(2), change(3)], also: [{ title: 'Faster startup', body: 'The app opens sooner.' }], cli: ['`arteffect x` does y.'], fixes: ['Tabs keep their order.'] };
-const pics = { '1.2.0/c1.html': '<div class="win">one</div>', '1.2.0/c2.html': '<div class="win">two</div>', '1.2.0/c3.html': '<div class="win">three</div>' };
+const cli = (t: string) => `<div class="win"><div class="cli">${t}</div></div>`;
+const pics = { '1.2.0/c1.html': cli('one'), '1.2.0/c2.html': cli('two'), '1.2.0/c3.html': cli('three') };
+// A PNG header that says how wide the picture is (all the check reads).
+const png = (w: number) => { const b = Buffer.alloc(24); Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).copy(b); b.write('IHDR', 12); b.writeUInt32BE(w, 16); b.writeUInt32BE(w / 2, 20); return b; };
 
 describe('release notes', () => {
   it('ships notes that pass their own check', () => {
@@ -39,8 +42,23 @@ describe('release notes', () => {
     expect(problems).toMatch(/3 to 6/);
   });
 
+  it('wants screenshots of the real app, not drawings of it', () => {
+    const drawn = dir(good, { ...pics, '1.2.0/c1.html': '<div class="win">a mockup</div>' });
+    expect(checkRelease(good, drawn).join('\n')).toMatch(/screenshots of the real app/);
+    const shot: Release = { ...good, changes: [{ ...change(1), picture: '1.2.0/c1.png' }, change(2), change(3)] };
+    const bare = dir(shot, { ...pics, '1.2.0/c1.png': png(1000) });
+    const problems = checkRelease(shot, bare).join('\n');
+    expect(problems).toMatch(/c1\.shot\.json/);
+    expect(problems).toMatch(/c1\.dark\.png/);
+    expect(problems).toMatch(/1000 px wide/);
+    const full = dir(shot, { ...pics, '1.2.0/c1.png': png(2400), '1.2.0/c1.dark.png': png(2400), '1.2.0/c1.shot.json': '{}' });
+    expect(checkRelease(shot, full)).toEqual([]);
+    const html = renderWindow(shot, { dir: full, pictureUrl: (rel) => `/files/${rel}` });
+    expect(html).toContain('<img class="dk" src="/files/1.2.0/c1.dark.png"');
+  });
+
   it('refuses scripts and network in pictures', () => {
-    const d = dir(good, { ...pics, '1.2.0/c1.html': '<div onclick="x()"><img src="https://x.test/a.png"></div>' });
+    const d = dir(good, { ...pics, '1.2.0/c1.html': '<div class="cli" onclick="x()"><img src="https://x.test/a.png"></div>' });
     const problems = checkRelease(good, d).join('\n');
     expect(problems).toMatch(/no scripts/);
     expect(problems).toMatch(/nothing from the network/);
@@ -53,7 +71,7 @@ describe('release notes', () => {
     expect(html).not.toContain('class="try"');
     expect(html.match(/<section class="show"/g)).toHaveLength(4);
     expect(html).toContain('Only show for major releases');
-    expect(html).toContain('<div class="win">two</div>');
+    expect(html).toContain(cli('two'));
     expect(html).toContain('releases/tag/v1.2.0');
   });
 

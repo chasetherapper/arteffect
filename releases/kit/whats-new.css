@@ -1,5 +1,6 @@
 /* The What's new window (design: exhibits/release-notes, reviewed by Chase 2026-12-16).
-   One stylesheet for the window and for every release's pictures: a picture is an HTML fragment
+   One stylesheet for the window and for every release's pictures: a picture is a screenshot of the
+   real app (scripts/release-shot.mjs) or, for a terminal transcript only, an HTML fragment
    built from the classes below (.win, .bar, .xtab, .gh, .nt, .st, .rm, .term, .cli, ...; see
    releases/kit/pictures/). Tokens are the viewer's Mist palette (src/viewer/app.ts :root).
    Don't restyle the window per release: releases change words and pictures, never this file. */
@@ -327,3 +328,12 @@ html, body { background: transparent; }
 .modal .chk[aria-checked="true"] i { background: var(--fg); box-shadow: none; display: grid; place-items: center; }
 .modal .chk[aria-checked="true"] i::after { content: ""; width: 7px; height: 4px; margin-top: -2px; border: solid var(--panel); border-width: 0 0 1.6px 1.6px; transform: rotate(-45deg); }
 .modal .btn2.p:hover { opacity: .9; } .modal .btn2.s:hover, .modal .mx:hover { color: var(--fg); }
+
+/* A screenshot comes in light and dark (release-shot.mjs); show the one for the window's theme. */
+.modal .show > img.dk { display: none; }
+:root[data-theme="dark"] .modal .show > img.lt, :root.dark .modal .show > img.lt { display: none; }
+:root[data-theme="dark"] .modal .show > img.dk, :root.dark .modal .show > img.dk { display: block; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .modal .show > img.lt { display: none; }
+  :root:not([data-theme="light"]) .modal .show > img.dk { display: block; }
+}

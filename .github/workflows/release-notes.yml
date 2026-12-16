@@ -7,7 +7,8 @@ name: Prepare release
 # 1. Sets X.Y.Z everywhere release.yml checks (scripts/release-notes.mjs bump), unless bump is off.
 # 2. Lists what was merged since the last tag (release-notes.mjs context).
 # 3. Runs an agent with releases/AGENT.md: it writes releases/X.Y.Z.json and the pictures for the
-#    What's new window (releases/WRITING.md has the rules), and regenerates CHANGELOG.md.
+#    What's new window (screenshots of the real app: releases/skills/app-pictures), and
+#    regenerates CHANGELOG.md.
 # 4. Checks its work (release-notes.mjs check). If it fails, the agent gets one more go with the
 #    problems; if it still fails, the job fails and nothing is opened.
 # 5. Opens a pull request from release/vX.Y.Z with the notes, and a preview of the window as an
@@ -54,6 +55,7 @@ env:
   MODEL: ${{ inputs.model }}
   # Pinned so a new CLI release can't change the job under us. Bump on purpose.
   OPENCODE_VERSION: 1.19.6
+  PLAYWRIGHT_VERSION: 1.63.0
   GEMINI_CLI_VERSION: 0.74.0
 jobs:
   notes:
@@ -95,10 +97,14 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - name: Install and build the release notes tools
+      - name: Install and build the app (the agent screenshots it for the pictures)
         run: |
-          npm ci --ignore-scripts
-          npx tsc -p tsconfig.json
+          npm ci
+          npm run build
+          node scripts/build-terminal.mjs
+          # release-shot.mjs drives the real workbench in Chromium (releases/skills/app-pictures).
+          npm i --no-save "playwright@$PLAYWRIGHT_VERSION"
+          npx playwright install --with-deps chromium
 
       - name: Bump the version
         if: inputs.bump

@@ -4,7 +4,8 @@ You are preparing arteffect {{VERSION}} for release, in CI. Write its release no
 answers questions here: decide, and keep to the rules.
 
 1. Read `releases/WRITING.md` (the format and the house rules) and `schema/release.schema.json`.
-   Look at the newest existing `releases/*.json` and its pictures as an example of the tone.
+   Look at the newest existing `releases/*.json`, its pictures and their `.shot.json` scenes as an
+   example of the tone and of what a good picture looks like.
 2. Read `{{CONTEXT}}`: everything merged since the last release, newest first. Open the code or
    docs when a change isn't clear from its title.
 3. Write `releases/{{VERSION}}.json` (start from `releases/TEMPLATE.json`; if the file exists,
@@ -13,11 +14,15 @@ answers questions here: decide, and keep to the rules.
      grouping related pull requests into one change. If nothing is big enough, "changes": [].
    - The rest that's worth a line goes in "also" (at most 8), "cli" and "fixes".
    - No action buttons, badges, PR numbers or internal ids. Titles say what you can now do.
-4. For each change make a picture, `releases/{{VERSION}}/<short-name>.html`: an HTML fragment
-   built from a template in `releases/kit/pictures/` or an earlier release's pictures, showing
-   what the person will see. Use fictional project names. No scripts, `<style>` or network.
+4. For each change take a picture of the **real app**, following
+   `releases/skills/app-pictures/SKILL.md` (read all of it first): write a scene
+   `releases/{{VERSION}}/<short-name>.shot.json` that opens the screen where the change shows, run
+   `node scripts/release-shot.mjs releases/{{VERSION}}/<short-name>.shot.json`, open the PNGs it
+   writes and look at them, and fix the scene until the change is plain to see. Never draw the app
+   in HTML: an `.html` picture is only for a CLI-only change, as a terminal transcript.
 5. Run `node scripts/release-notes.mjs check {{VERSION}}` and fix everything it reports, until it
    says ok. Then run `node scripts/release-notes.mjs changelog`.
 
-Only create or change files under `releases/` and `CHANGELOG.md`. Don't commit, push or open
+Only create or change files under `releases/` and `CHANGELOG.md` (the app is already built for
+`release-shot.mjs`; don't change it to make a picture work). Don't commit, push or open
 anything: the workflow does that after you finish.

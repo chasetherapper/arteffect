@@ -21,7 +21,7 @@
         "properties": {
           "title": { "type": "string", "minLength": 3, "maxLength": 48, "description": "What you can now do, in plain words. Sentence case, no full stop." },
           "body": { "type": "string", "minLength": 20, "maxLength": 280, "description": "Two sentences: what it is and why it helps." },
-          "picture": { "type": "string", "pattern": "^\\d+\\.\\d+\\.\\d+/[a-z0-9-]+\\.(html|png|jpg|jpeg|webp|gif|mp4)$", "description": "Relative to releases/: an HTML fragment built from releases/kit (preferred), or a screenshot or short video." }
+          "picture": { "type": "string", "pattern": "^\\d+\\.\\d+\\.\\d+/[a-z0-9-]+\\.(html|png|jpg|jpeg|webp|gif|mp4)$", "description": "Relative to releases/: a screenshot of the real app taken by scripts/release-shot.mjs from <name>.shot.json (with its .dark twin), a short video, or for a CLI change a terminal transcript in HTML (.cli)." }
         }
       }
     },

@@ -1,0 +1,25 @@
+{
+  "window": [
+    1000,
+    640
+  ],
+  "project": "landing-page",
+  "open": "launch-dashboard-3fa91c",
+  "steps": [
+    {
+      "settings": "projects"
+    },
+    {
+      "in": "settings",
+      "click": "text=landing-page"
+    },
+    {
+      "wait": 600
+    }
+  ],
+  "clip": {
+    "in": "settings",
+    "selector": "#modalbg [role=dialog]",
+    "pad": 20
+  }
+}

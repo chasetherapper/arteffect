@@ -1,0 +1,68 @@
+{
+  "layout": "sidebar",
+  "window": [
+    1000,
+    640
+  ],
+  "open": "linear-issues-8c21d0",
+  "native": {
+    "term_panes": {
+      "dir": "shot",
+      "panes": [
+        {
+          "pane": 1,
+          "title": "Claude \u00b7 migrate schema",
+          "cwd": "/srv/migrate",
+          "repo": "/srv/migrate",
+          "host": "gpu-box",
+          "agent": {
+            "slug": "claude",
+            "name": "Claude Code",
+            "bg": "#d97757",
+            "fg": "#ffffff",
+            "icon": null
+          },
+          "status": {
+            "state": "working",
+            "since": 0
+          }
+        },
+        {
+          "pane": 2,
+          "title": "Codex \u00b7 backfill",
+          "cwd": "/srv/data",
+          "repo": "/srv/data",
+          "host": "gpu-box",
+          "agent": {
+            "slug": "codex",
+            "name": "Codex",
+            "bg": "#111111",
+            "fg": "#ffffff",
+            "icon": null
+          },
+          "status": {
+            "state": "waiting",
+            "since": 0
+          }
+        },
+        {
+          "pane": 3,
+          "title": "Claude \u00b7 pricing page",
+          "cwd": "{project:landing-page}",
+          "repo": "{project:landing-page}",
+          "agent": {
+            "slug": "claude",
+            "name": "Claude Code",
+            "bg": "#d97757",
+            "fg": "#ffffff",
+            "icon": null
+          },
+          "status": {
+            "state": "done",
+            "since": 0
+          }
+        }
+      ]
+    }
+  }
+}

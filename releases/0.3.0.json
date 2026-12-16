@@ -6,22 +6,22 @@
     {
       "title": "A GitHub dashboard for every project",
       "body": "See a project's pull requests and issues without leaving the app. Each pull request shows its CI checks with timings, your uncommitted changes sit at the top, and you can push a branch to its pull request in one click.",
-      "picture": "0.3.0/github-dashboard.html"
+      "picture": "0.3.0/github-dashboard.png"
     },
     {
       "title": "The + opens a New tab page",
       "body": "With tabs on top, the + opens a page instead of a menu. Make an exhibit, start a terminal or an agent, or pick up a recent exhibit from a card that shows what it looks like.",
-      "picture": "0.3.0/new-tab-page.html"
+      "picture": "0.3.0/new-tab-page.png"
     },
     {
       "title": "Each project, set up in one place",
       "body": "Settings › Projects now holds everything about a repo: its colour and mark, agent profiles, dev server and where comments go. Every project gets its own colour, so tabs are easy to tell apart.",
-      "picture": "0.3.0/project-settings.html"
+      "picture": "0.3.0/project-settings.png"
     },
     {
       "title": "Agents on your other machines",
       "body": "Agents on an SSH host now show their status in the sidebar, and comments on that host's exhibits go to an agent there. If another window takes a shell over, you'll see it, with Take back.",
-      "picture": "0.3.0/other-machines.html"
+      "picture": "0.3.0/other-machines.png"
     },
     {
       "title": "Set up a project from the terminal",
@@ -30,12 +30,30 @@
     }
   ],
   "also": [
-    { "title": "Faster startup", "body": "The app opens and restores your tabs sooner." },
-    { "title": "Safer unsaved edits", "body": "Nothing is lost if a window closes in the middle of an edit." },
-    { "title": "Drag a file onto the sidebar", "body": "Hold a dragged file over a sidebar row to switch to it." },
-    { "title": "Terminals match the app", "body": "New terminals use the app’s light and dark backgrounds." },
-    { "title": "Sidebar keeps its order", "body": "Your order sticks when several windows are open." },
-    { "title": "Fewer shortcut conflicts", "body": "Keyboard shortcuts no longer clash with each other." }
+    {
+      "title": "Faster startup",
+      "body": "The app opens and restores your tabs sooner."
+    },
+    {
+      "title": "Safer unsaved edits",
+      "body": "Nothing is lost if a window closes in the middle of an edit."
+    },
+    {
+      "title": "Drag a file onto the sidebar",
+      "body": "Hold a dragged file over a sidebar row to switch to it."
+    },
+    {
+      "title": "Terminals match the app",
+      "body": "New terminals use the app’s light and dark backgrounds."
+    },
+    {
+      "title": "Sidebar keeps its order",
+      "body": "Your order sticks when several windows are open."
+    },
+    {
+      "title": "Fewer shortcut conflicts",
+      "body": "Keyboard shortcuts no longer clash with each other."
+    }
   ],
   "cli": [
     "`arteffect projects add|set|list` set up a project's colour, mark, dev server, agent profiles and comment routing from the terminal.",

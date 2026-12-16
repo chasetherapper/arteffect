@@ -6,8 +6,8 @@
  * agent in .github/workflows/release-notes.yml) writes words and pictures only, never layout.
  *
  * The window is a template: releases/kit/whats-new.css plus the markup below. A change's picture
- * is an HTML fragment drawn with that same stylesheet (releases/kit/pictures/ has the pieces), or
- * a screenshot or short video. How to write one: releases/WRITING.md.
+ * is a screenshot of the real app in light and dark (scripts/release-shot.mjs), a short video, or
+ * for a CLI change a terminal transcript in HTML. How to write one: releases/WRITING.md.
  */
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { dirname, extname, join, resolve } from 'node:path';
@@ -105,15 +105,25 @@ export function checkRelease(r: Release, dir = RELEASES_DIR, file = `${r?.versio
     words(`${at}.body`, c.body, 20, 280);
     if (typeof c.body === 'string' && (c.body.match(/[.!?](\s|$)/g) ?? []).length > 3) out.push(`${at}.body: keep it to two or three sentences.`);
     if (typeof c.picture !== 'string' || !/^\d+\.\d+\.\d+\/[a-z0-9-]+\.(html|png|jpg|jpeg|webp|gif|mp4)$/.test(c.picture)) {
-      out.push(`${at}.picture must be "<version>/<name>.html" (or .png/.jpg/.webp/.gif/.mp4), relative to releases/.`);
+      out.push(`${at}.picture must be "<version>/<name>.png" (a screenshot from release-shot.mjs; .mp4, or .html for a terminal transcript), relative to releases/.`);
     } else {
       const path = join(dir, c.picture);
+      const ext = extname(c.picture);
       if (!existsSync(path)) out.push(`${at}.picture: ${c.picture} doesn't exist.`);
-      else if (c.picture.endsWith('.html')) {
+      else if (ext === '.html') {
         const html = readFileSync(path, 'utf8');
+        // Pictures are the real app (releases/skills/app-pictures). HTML is only for a terminal
+        // transcript, which the app can't be staged to show, drawn with the kit's .cli lines.
+        if (!/class="[^"]*\bcli\b/.test(html)) out.push(`${c.picture}: pictures are screenshots of the real app, taken with scripts/release-shot.mjs from a ${c.picture.replace(/\.html$/, '.shot.json')} (releases/skills/app-pictures/SKILL.md). An HTML picture is only for a terminal transcript (the kit's .cli lines).`);
         if (/<script|\son[a-z]+\s*=|javascript:/i.test(html)) out.push(`${c.picture}: pictures are static, no scripts or event handlers.`);
         if (/<(html|head|body|link|style)\b/i.test(html)) out.push(`${c.picture}: a picture is a fragment (no <html>, <head>, <body>, <link> or <style>); style it with releases/kit classes and inline style="" only.`);
         if (/\b(src|href)\s*=\s*["']?(https?:|\/\/)/i.test(html)) out.push(`${c.picture}: nothing from the network; inline SVG or data: URLs only.`);
+      } else if (ext !== '.mp4') {
+        const shot = c.picture.replace(/\.[a-z]+$/, '.shot.json');
+        if (!existsSync(join(dir, shot))) out.push(`${c.picture}: every screenshot comes from a scene, ${shot}, so it can be taken again (node scripts/release-shot.mjs ${'releases/' + shot}).`);
+        if (!existsSync(join(dir, darkTwin(c.picture)))) out.push(`${c.picture}: no ${darkTwin(c.picture)}; release-shot.mjs takes both, light and dark.`);
+        const w = ext === '.png' ? pngWidth(path) : 0;
+        if (w && w < 1600) out.push(`${c.picture} is ${w} px wide: take it at 2x (release-shot.mjs does), at least 1600 px.`);
       }
     }
     return 0;
@@ -163,22 +173,40 @@ const CLOSE = '<svg width="14" height="14" viewBox="0 0 16 16" fill="none" strok
 /** The stage behind each picture: the viewer's Loom light with paper grain (as reviewed). */
 const STAGE = '<div class="loom" aria-hidden="true"><i class="loom-orb o1"></i><i class="loom-orb o2"></i><i class="loom-orb o3"></i></div><div class="grain" aria-hidden="true"></div>';
 
-/** A change's picture, for the stage: the fragment itself, or the file as a data: URL. */
-function picture(c: ReleaseChange, dir: string): string {
+/** A change's picture, for the stage: a screenshot (with its .dark twin, if any), a video, or
+ * an HTML fragment (terminal pictures only). url() gives an image's address; without it the
+ * file goes in as a data: URL, so the page stands alone. */
+function picture(c: ReleaseChange, dir: string, url?: (rel: string) => string): string {
   const path = join(dir, c.picture);
   if (!existsSync(path)) return '';
   const ext = extname(path).toLowerCase();
   if (ext === '.html') return readFileSync(path, 'utf8');
   const type = MEDIA[ext];
   if (!type) return '';
-  const src = `data:${type};base64,${readFileSync(path).toString('base64')}`;
-  return type.startsWith('video/') ? `<video src="${src}" autoplay loop muted playsinline></video>` : `<img src="${src}" alt="${esc(c.title)}">`;
+  const src = (rel: string) => (url ? url(rel) : `data:${MEDIA[extname(rel).toLowerCase()]};base64,${readFileSync(join(dir, rel)).toString('base64')}`);
+  if (type.startsWith('video/')) return `<video src="${esc(src(c.picture))}" autoplay loop muted playsinline></video>`;
+  const dark = darkTwin(c.picture);
+  const img = `<img src="${esc(src(c.picture))}" alt="${esc(c.title)}">`;
+  // Both, and the stylesheet shows the one for the window's theme (data-theme can differ from the
+  // system's, so <picture media> would pick wrong).
+  return existsSync(join(dir, dark)) ? `<img class="lt" src="${esc(src(c.picture))}" alt="${esc(c.title)}"><img class="dk" src="${esc(src(dark))}" alt="">` : img;
 }
+
+/** A PNG's width, from its header. */
+function pngWidth(path: string): number {
+  const b = readFileSync(path).subarray(0, 24);
+  return b.length >= 24 && b.toString('latin1', 1, 4) === 'PNG' ? b.readUInt32BE(16) : 0;
+}
+
+/** new-tab.png -> new-tab.dark.png: the same picture taken in dark mode. */
+export const darkTwin = (rel: string) => rel.replace(/(\.[a-z0-9]+)$/i, '.dark$1');
 
 export interface WindowOptions {
   dir?: string;
   /** The "Only show for major releases" box, as the person last left it. */
   onlyMajor?: boolean;
+  /** Where the page loads a picture from (relative to releases/); data: URLs without it. */
+  pictureUrl?: (rel: string) => string;
 }
 
 /**
@@ -198,7 +226,7 @@ export function renderWindow(r: Release, opts: WindowOptions = {}): string {
     )
     .join('');
   const alsoRow = also.length ? `\n<div class="also" role="button" tabindex="0"><span><b>Also in this release:</b> ${typo(alsoSummary(also))}</span><span class="chev">${CHEV}</span></div>` : '';
-  const shows = r.changes.map((c, i) => `<section class="show"${i === 0 ? '' : ' hidden'}>${STAGE}\n${picture(c, dir)}</section>`);
+  const shows = r.changes.map((c, i) => `<section class="show"${i === 0 ? '' : ' hidden'}>${STAGE}\n${picture(c, dir, opts.pictureUrl)}</section>`);
   if (also.length) {
     const rows = also.map((a) => `<div class="al-row"><span class="al-t">${typo(a.title)}</span><span class="al-d">${typo(a.body)}</span></div>`).join('');
     shows.push(`<section class="show" hidden>${STAGE}<div class="al-card"><div class="al-h">Also in this release</div>${rows}</div></section>`);

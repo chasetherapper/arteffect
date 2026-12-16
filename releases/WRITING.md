@@ -60,13 +60,12 @@ These are what `check` enforces where it can. The rest is on you.
 
 Each change has a picture on the right: what the person will see, not a diagram of how it works.
 
-- **Preferred: an HTML fragment** (`releases/X.Y.Z/name.html`), drawn with the window's own
-  stylesheet so it matches the app in light and dark. Start from a template in
-  `releases/kit/pictures/` (a list in a window, a page with cards, Settings, a sidebar and
-  terminal, a terminal with an agent's question) or from an earlier release's pictures, and
-  change the words. Use the kit's classes; inline `style=""` only for sizes and colours. No
-  scripts, no `<style>`/`<link>`, nothing loaded from the network (inline SVG for icons).
-- **Or a screenshot** (`.png`, `.jpg`, `.webp`) or a **short silent video** (`.mp4`) of the real
-  app, about 1500 px wide, for changes that a mockup can't show.
+- **A screenshot of the real app**, never a drawing of it: write a scene
+  (`releases/X.Y.Z/name.shot.json`) and run `node scripts/release-shot.mjs` on it. It stages the
+  real app with fictional projects and saves `name.png` and `name.dark.png` at 2x. How, step by
+  step: `releases/skills/app-pictures/SKILL.md`. The 0.3.0 scenes are examples of each kind.
+- **A terminal transcript** (`name.html`, the kit's `.cli` lines, from
+  `releases/kit/pictures/terminal-with-question.html`) only for a change that lives in the CLI.
+- **A short silent video** (`.mp4`) of the real app is fine too, for something that moves.
 - Use made-up but believable content: fictional project names (landing-page, harbor, migrate),
   never real private repos or people's names other than the agents' (Claude, Codex, OpenCode).
