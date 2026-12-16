@@ -8669,6 +8669,8 @@ function paintBar() {
   if (ntp.on) for (const el of tabs.querySelectorAll('.wtab:not(.wnt)')) { el.setAttribute('aria-current', 'false'); el.classList.remove('cur'); for (const c of el.querySelectorAll('[aria-current="true"]')) c.setAttribute('aria-current', 'false'); }
   barOverflow();
   if (ntp.on) $('#wbMore').classList.remove('cur');
+  // The New tab on screen follows what changed (a host's link, its exhibits, new shells).
+  ntRefresh();
 }
 /** Tabs past the bar's end go under "N more". */
 function barOverflow() {

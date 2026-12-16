@@ -320,7 +320,8 @@ const nxKind = (d) => d.kind || nxMentioned(d.prompt);
 function nxOptsHtml(d) {
   const k = nxKind(d);
   const kindLabel = k ? NX_KINDS[k].name : d.prompt.trim() ? 'Auto · ' + NX_KINDS[nxGuess(d.prompt)].name : 'Exhibit';
-  const folders = (nxO() && nxO().folders) || [{ path: '', name: 'Loose' }];
+  // A repo@host's options are still on their way (the New tab page asks as it moves there): its folder already.
+  const folders = (nxO() && nxO().folders) || (NX.remote ? [{ path: NX.remote.folder, name: baseName(NX.remote.folder), display: NX.remote.folder }] : [{ path: '', name: 'Loose' }]);
   const f = folders.find((x) => x.path === d.folder) || folders[0];
   const agents = (nxO() && nxO().agents) || [];
   const ag = agents.find((a) => a.agent === d.agent);

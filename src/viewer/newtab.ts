@@ -140,6 +140,20 @@ export const NTP_CSS = /* css */ `
   .nt-live .sz button { all: unset; height: 24px; padding: 0 8px; border-radius: 7px; color: var(--muted); }
   .nt-live .sz button[aria-pressed="true"] { background: var(--panel); color: var(--fg); box-shadow: var(--lift); }
   .nt-live .app { flex-basis: 100%; color: var(--faint); }
+  /* Another machine (M5): Shell on another machine under the starts; a machine's link and its arteffect on a machine's page. */
+  .nt-hosts { display: flex; justify-content: center; align-items: center; flex-wrap: wrap; gap: 6px; margin-top: 12px; color: var(--faint); font-size: 12px; }
+  .nt-hosts .nt-act { height: 26px; padding: 0 10px 0 8px; font-size: 12px; }
+  .nt-hosts .nt-act .ti svg { width: 14px; height: 14px; }
+  .nt-host { display: flex; justify-content: center; align-items: center; flex-wrap: wrap; gap: 8px; margin: 0 auto 18px; max-width: 640px; color: var(--muted); font-size: 12.5px; text-align: center; }
+  .nt-host .ld { flex: none; width: 7px; height: 7px; border-radius: 50%; background: #c27a12; }
+  .nt-host .ld.ok { background: #3f9a52; }
+  .nt-host .ld.down { background: #c43c3c; }
+  .nt-host button { all: unset; height: 24px; padding: 0 9px; border-radius: 7px; color: var(--soft); box-shadow: inset 0 0 0 1px var(--line); font-size: 12px; }
+  .nt-host button:hover, .nt-host button:focus-visible { background: var(--panel); color: var(--fg); box-shadow: var(--lift); }
+  .nt-host button.go { background: var(--accent); color: var(--on-accent); box-shadow: none; }
+  .nt-note { width: min(640px, 100%); box-sizing: border-box; margin: 0 auto; padding: 16px; border-radius: 16px; box-shadow: inset 0 0 0 1px var(--line); color: var(--muted); text-align: center; }
+  .nt-pc .st .ld { width: 6px; height: 6px; border-radius: 50%; background: #c27a12; }
+  .nt-pc .st .ld.down { background: #c43c3c; }
   /* The New tab's own tab in the bar */
   .wtab.wnt > .ti { color: var(--faint); }
   .wtab.wnt[aria-current="true"] > .ti { color: var(--accent); }
@@ -149,7 +163,8 @@ export const NTP_JS = String.raw`
 // ---- the New tab page of the tabs-on-top bar (src/viewer/newtab.ts) ----------------------------
 // ntp.open: the bar has a New tab; ntp.on: it's on screen. at: the page's project (a repo path,
 // LOOSE, or '' for All projects), apart from the window's. from: the tab you came from (for Beside).
-const ntp = { open: false, on: false, at: '', from: null, filter: 'all', live: null, liveFor: null, liveSizes: ['desktop'], swap: false, saw: null };
+// target: the composer's project ('' for this computer's library, else a repo@host). sig: what the page last drew from.
+const ntp = { open: false, on: false, at: '', from: null, filter: 'all', live: null, liveFor: null, liveSizes: ['desktop'], swap: false, saw: null, target: null, sig: '' };
 const NT_I = {
   tab: '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="1.75" y="2.75" width="12.5" height="10.5" rx="2.25"/><path d="M8 5.75v4.5M5.75 8h4.5"/></svg>',
   open: '<svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3.25H3.75a1.5 1.5 0 0 0-1.5 1.5v7.5a1.5 1.5 0 0 0 1.5 1.5h7.5a1.5 1.5 0 0 0 1.5-1.5V10M9.25 2.25h4.5v4.5M13.5 2.5 7.5 8.5"/></svg>',
@@ -210,6 +225,8 @@ function ntWatchShots(root) {
   for (const im of root.querySelectorAll('.nt-shot:not([src])')) ntObserver.observe(im);
 }
 function ntThumb(a) {
+  // Previews are this computer's viewer's; another machine's exhibit keeps its drawn placeholder (D95).
+  if (a.host) return ntDrawn(a);
   return ntDrawn(a).replace(/<\/div>$/, ntShot(a) + '</div>');
 }
 function ntDrawn(a) {
@@ -233,17 +250,57 @@ function ntName(key) {
 }
 const ntAv = (key) => key ? projectDisc(ntName(key), repoAt(key), 'nt-av')
   : '<span class="nt-av" aria-hidden="true">' + ALL_PROJECTS_MARK + '</span>';
-/** The exhibits of a project ('' for every project), newest first. */
+/** The exhibits of a project ('' for every project), newest first. Another machine's (an
+ * <id>@<alias> from that host's viewer, M5) are its repo@host's or its host's, as in the sidebar. */
 function ntExhibits(key) {
-  return state.exhibits.filter((a) => !a.host && (!key || barKeyOfEx(a) === (key === LOOSE ? '' : key)))
+  return state.exhibits.filter((a) => !key || barKeyOfEx(a) === (key === LOOSE ? '' : key))
     .sort((x, y) => String(y.updatedAt || '').localeCompare(String(x.updatedAt || '')));
 }
-/** Where something made here goes: the page's project, else the window's, else the first repo. */
+/** The page's project when it is on another machine: { alias, repo } (repo null for the host itself), else null. */
+const ntMk = () => (ntp.at ? parseMachineKey(ntp.at) : null);
+/** A watched host whose arteffect runs and is reachable: a repo@host's New exhibit is made there (D89). */
+function ntHostReady(alias) {
+  const mc = machineOf(MACHINE + alias);
+  return !!(mc && mc.link.state === 'connected' && mc.viewer && mc.viewer.state === 'ready');
+}
+/** Where something made here on this computer goes: the page's project, else the window's, else
+ * the first repo. A window scoped to another machine counts as none here: All projects starts on
+ * this computer (D95). */
 function ntFolder() {
-  const k = ntp.at || state.repoFilter;
+  const k = ntp.at || (parseMachineKey(state.repoFilter) ? null : state.repoFilter);
   if (k === LOOSE) return '';
   if (k && !parseMachineKey(k)) return k;
   return state.repos.length ? state.repos[0].path : '';
+}
+/** The composer makes the exhibit where the page is: this computer's library, or a repo@host's
+ * through that host's viewer (NX.remote, as the sidebar's repo@host + does, D89). Kept as the
+ * page moves; a prompt typed already stays. */
+async function ntTarget(fresh) {
+  const mk = ntMk();
+  const key = mk && mk.repo && ntHostReady(mk.alias) ? ntp.at : '';
+  const same = key ? !!NX.remote && NX.remote.alias === mk.alias && NX.remote.folder === mk.repo : !NX.remote;
+  if (!fresh && ntp.target === key && NX.draft && same) return;
+  ntp.target = key;
+  const prompt = NX.draft ? NX.draft.prompt : '';
+  if (!key) {
+    if (NX.remote || !NX.draft) { NX.remote = null; NX.draft = nxNewDraft(prompt); }
+    NX.draft.folder = ntFolder();
+    return;
+  }
+  const alias = mk.alias, folder = mk.repo;
+  NX.remote = { alias, folder, opts: null };
+  NX.draft = nxNewDraft(prompt);
+  NX.draft.folder = folder;
+  let opts = null;
+  try { opts = await api('/api/remote/new?alias=' + encodeURIComponent(alias)); }
+  catch (e) { if (ntp.target === key && NX.remote && NX.remote.alias === alias) { NX.draft.err = 'Couldn’t ask ' + alias + ': ' + e.message; if (ntp.on) nxPaintComposer(); } return; }
+  if (ntp.target !== key || !NX.remote || NX.remote.alias !== alias) return;
+  const known = (opts.folders || []).find((x) => x.path === folder);
+  NX.remote.opts = { kinds: opts.kinds, agents: opts.agents || [], folders: [known ? { ...known } : { path: folder, name: baseName(folder), display: folder }] };
+  const typed = NX.draft.prompt;
+  NX.draft = nxNewDraft(typed);
+  NX.draft.folder = folder;
+  if (ntp.on) nxPaintComposer();
 }
 const ntTabOf = (id) => !EMBED && (state.alone === 'e' + id || state.splits.some((v) => v.members.some((m) => m.exhibit === id)) || prefs.barOpen.includes(id));
 
@@ -257,6 +314,7 @@ function ntpShow() {
     ntp.at = state.repoFilter || '';
     ntp.filter = 'all';
     ntp.swap = true;
+    ntp.target = null;
     // The tab on screen now, for Beside.
     const cur = (bar.entries || []).find((x) => (x.v ? x.v.current : state.alone === x.key));
     const act = cur && cur.v ? cur.v.members.find((m) => m.active) || cur.v.members[0] : null;
@@ -265,9 +323,9 @@ function ntpShow() {
   ntp.on = true;
   ntp.saw = state.alone + '|' + state.splits.map((v) => v.id + ':' + !!v.current).join(',');
   document.body.classList.add('ntpon');
-  if (!NX.draft || NX.remote) NX.draft = nxNewDraft('');
-  NX.draft.folder = ntFolder();
-  NX.remote = null;
+  // A draft from the sidebar's repo@host dialog isn't this page's.
+  if (!NX.draft || (NX.remote && ntp.target === null)) { NX.remote = null; NX.draft = nxNewDraft(''); }
+  ntTarget(ntp.target === null);
   paintBar();
   ntpPaint(true);
   setBarPop(barPopNow());
@@ -290,14 +348,17 @@ function ntpHide() {
 function ntpPane() {
   if (ntp.on) { const q = $('#nxq'); return ntpPaint(!!q && document.activeElement === q); }
   ntp.open = ntp.on = true;
-  ntp.at = state.repoFilter || '';
+  // An exhibit pane knows nothing of other machines (their shells and exhibits are the
+  // sidebar's): a sidebar scoped to one shows All projects here (D95).
+  ntp.at = parseMachineKey(state.repoFilter) ? '' : state.repoFilter || '';
   ntp.filter = 'all';
   ntp.swap = true;
   ntp.from = null;
   document.body.classList.add('ntpon');
-  if (!NX.draft || NX.remote) NX.draft = nxNewDraft('');
-  NX.draft.folder = ntFolder();
   NX.remote = null;
+  if (!NX.draft) NX.draft = nxNewDraft('');
+  NX.draft.folder = ntFolder();
+  ntp.target = '';
   ntpPaint(true);
   ntLiveLoad();
 }
@@ -317,15 +378,24 @@ function ntpPaint(focus) {
   const crumb = '<div class="nt-crumb">' + (at
     ? '<button type="button" data-ntat="" title="Every project">' + ntAv('') + 'All projects</button><span class="sl" aria-hidden="true">/</span><button type="button" class="here" aria-current="page">' + ntAv(at) + esc(ntName(at)) + '</button>'
     : '<button type="button" class="here" aria-current="page">' + ntAv('') + 'All projects</button>') + '</div>';
-  const head = at ? 'What should we make in <span class="q">' + esc(ntName(at)) + '</span>?' : 'What should we make?';
-  const agents = (nxO() && nxO().agents) || [];
+  const mk = ntMk();
+  // On another machine (M5): what the sidebar's repo@host or host group and its + offer (D95).
+  const remoteMake = !!(mk && mk.repo && ntp.target === at);
+  const head = mk && !mk.repo ? 'What should we do on <span class="q">' + esc(mk.alias) + '</span>?'
+    : at ? 'What should we make in <span class="q">' + esc(ntName(at)) + '</span>?' : 'What should we make?';
+  const agents = mk ? [] : (nxO() && nxO().agents) || [];
   const where = ntFolder();
-  const wname = where ? ntName(where) : 'your home folder';
+  const wname = mk ? ntName(at) : where ? ntName(where) : 'your home folder';
   const acts = '<div class="nt-acts">' +
-    '<button type="button" class="nt-act" data-ntact="term" title="A shell in ' + esc(wname) + '"><span class="ti">' + TERM_ICON + '</span>Terminal</button>' +
+    '<button type="button" class="nt-act" data-ntact="term" title="' + esc(mk && !mk.repo ? 'A shell on ' + mk.alias : 'A shell in ' + wname) + '"><span class="ti">' + TERM_ICON + '</span>Terminal</button>' +
     agents.map((a) => '<button type="button" class="nt-act" data-ntagent="' + esc(a.agent) + '" title="Start a ' + esc(a.name) + ' session in ' + esc(wname) + '"><span class="lg">' + nxLogo(a.agent) + '</span>' + esc(a.name) + '</button>').join('') +
-    (ntp.live && ntp.live.ok ? '<span class="vs" aria-hidden="true"></span><button type="button" class="nt-act" data-ntact="live" aria-pressed="' + (nxKind(NX.draft) === 'live') + '" title="A live board of a page of your running app"><span class="ti">' + NT_I.live + '</span>Live app</button>' : '') +
-    '</div>';
+    (!mk && ntp.live && ntp.live.ok ? '<span class="vs" aria-hidden="true"></span><button type="button" class="nt-act" data-ntact="live" aria-pressed="' + (nxKind(NX.draft) === 'live') + '" title="A live board of a page of your running app"><span class="ti">' + NT_I.live + '</span>Live app</button>' : '') +
+    '</div>' +
+    // Shell on another machine: the SSH hosts of ~/.ssh/config, as the sidebar's top + lists them (D66).
+    (!mk && state.sshHosts.length ? '<div class="nt-hosts"><span>Shell on another machine</span>' + state.sshHosts.map((h) => '<button type="button" class="nt-act" data-nthost="' + esc(h.alias) + '" title="' + esc('A shell on ' + h.label + ' (from ~/.ssh/config)') + '"><span class="ti">' + TERM_ICON + '</span>' + esc(h.alias) + '</button>').join('') + '</div>' : '');
+  // The composer, where it can make something: here, or a repo@host whose arteffect runs.
+  const make = !mk || remoteMake ? '<div id="nxroot" data-rows="2" data-ph="' + esc(ntPlaceholder()) + '"></div>'
+    : '<div class="nt-note">' + esc(mk.repo ? 'New exhibits in ' + ntName(at) + ' are made on ' + mk.alias + ', by its arteffect, once it runs there.' : 'New exhibits on ' + mk.alias + ' go in one of its repos: pick one below, or open a shell in one.') + '</div>';
   let lower = '';
   if (!at) {
     const counts = new Map(state.repos.map((r) => [r.path, 0]));
@@ -335,37 +405,95 @@ function ntpPaint(focus) {
       const key = counts.has(path) ? path : LOOSE;
       counts.set(key, (counts.get(key) || 0) + 1);
     }
-    lower = '<div class="nt-sec"><div class="nt-sh"><h3>Projects</h3></div><div class="nt-pgrid">' + [...counts].map(([k, n]) => {
-      const sh = state.terms.filter((t) => barKeyOfTerm(t) === (k === LOOSE ? '' : k));
-      const needs = sh.some((t) => t.status && t.status.state === 'waiting');
-      const working = sh.some((t) => t.status && t.status.state === 'working');
-      return '<button type="button" class="nt-pc" data-ntat="' + esc(k) + '"><span class="t">' + ntAv(k) + '<span><div class="nm">' + esc(ntName(k)) + '</div></span><span class="go">' + NT_I.right + '</span></span>' +
-        '<span class="st">' + (needs ? '<span class="sd needs"></span><span class="w">Needs you</span>' : working ? '<span class="sd working"></span><span>Working</span>' : '<span>' + (n ? n + ' exhibit' + (n === 1 ? '' : 's') : 'No exhibits yet') + '</span>') + '</span></button>';
-    }).join('') + '</div></div>';
+    // Other machines' groups after this computer's repos, Loose last (the sidebar's order of kinds).
+    const loose = counts.has(LOOSE) ? counts.get(LOOSE) : null;
+    counts.delete(LOOSE);
+    for (const [k, n] of ntMachineCounts()) counts.set(k, n);
+    if (loose != null) counts.set(LOOSE, loose);
+    lower = ntProjects('Projects', counts);
     const recent = ntExhibits('').slice(0, 8);
     if (recent.length) lower += ntCards('Recent', recent, true);
   } else {
     const all = ntExhibits(at);
-    if (!all.length) lower = '<div class="nt-sec"><div class="nt-empty"><b>No exhibits in ' + esc(ntName(at)) + ' yet</b><span>Describe one above, or start from one of these.</span><div class="nt-ideas">' +
+    // A host's own page lists its repo@host groups to go into.
+    if (mk && !mk.repo) { const subs = new Map([...ntMachineCounts()].filter(([k]) => k !== at && parseMachineKey(k).alias === mk.alias)); if (subs.size) lower += ntProjects('Repos on ' + mk.alias, subs); }
+    if (!all.length) lower += mk ? (mk.repo ? '<div class="nt-sec"><div class="nt-empty"><b>No exhibits in ' + esc(ntName(at)) + ' yet</b>' + (remoteMake ? '<span>Describe one above: an agent makes it on ' + esc(mk.alias) + '.</span>' : '') + '</div></div>' : '')
+      : '<div class="nt-sec"><div class="nt-empty"><b>No exhibits in ' + esc(ntName(at)) + ' yet</b><span>Describe one above, or start from one of these.</span><div class="nt-ideas">' +
       ['A landing page with three hero directions', 'A board of the signup flow, every state', 'A diagram of how the app fits together'].map((x) => '<button type="button" class="nt-idea" data-ntidea="' + esc(x) + '">' + esc(x) + '</button>').join('') + '</div></div></div>';
     else {
       const looks = ['all'].concat(Object.keys(NT_LOOKS).filter((l) => all.some((a) => ntLook(a) === l)));
       if (!looks.includes(ntp.filter)) ntp.filter = 'all';
       const shown = all.filter((a) => ntp.filter === 'all' || ntLook(a) === ntp.filter);
       const seg = looks.length > 2 ? '<div class="nt-seg" role="group" aria-label="Kind">' + looks.map((l) => '<button type="button" data-ntfilter="' + l + '" aria-pressed="' + (ntp.filter === l) + '">' + (l === 'all' ? 'All' : NT_LOOKS[l]) + '</button>').join('') + '</div>' : '';
-      lower = ntCards('Exhibits', shown, false, all.length, seg);
+      lower += ntCards('Exhibits', shown, false, all.length, seg);
     }
   }
   const scroll = root.scrollTop;
   ntStopShots();
   root.innerHTML = (EMBED ? '<button type="button" class="nt-close" data-ntclose aria-label="Close this pane" title="Close this pane">' + I.x + '</button>' : '') +
-    '<div class="nt-col' + (ntp.swap ? ' nt-swap' : '') + '">' + crumb + '<h1>' + head + '</h1>' +
-    '<div id="nxroot" data-rows="2" data-ph="' + esc(ntPlaceholder()) + '"></div>' + acts + lower + '</div>';
+    '<div class="nt-col' + (ntp.swap ? ' nt-swap' : '') + '">' + crumb + '<h1>' + head + '</h1>' + (mk ? ntHostRow(mk.alias) : '') +
+    make + acts + lower + '</div>';
   if (!ntp.swap) root.scrollTop = scroll;
   ntp.swap = false;
-  if (focus) $('#nxroot').dataset.autofocus = '1';
+  ntp.sig = ntSig();
+  if (focus && $('#nxroot')) $('#nxroot').dataset.autofocus = '1';
   nxPaintComposer();
   ntWatchShots(root);
+}
+/** Each other machine's groups, as the sidebar has them: repo@host and host keys of its shells
+ * and exhibits, and a watched host with neither yet. Their exhibit counts. */
+function ntMachineCounts() {
+  const m = new Map();
+  for (const t of state.terms) if (t.host) { const k = barKeyOfTerm(t); if (!m.has(k)) m.set(k, 0); }
+  for (const a of state.exhibits) if (a.host) { const k = barKeyOfEx(a); m.set(k, (m.get(k) || 0) + 1); }
+  for (const mc of state.machines) if (![...m.keys()].some((k) => parseMachineKey(k).alias === mc.alias)) m.set(machineKey(mc.alias), 0);
+  return m;
+}
+function ntProjects(title, counts) {
+  return '<div class="nt-sec"><div class="nt-sh"><h3>' + esc(title) + '</h3></div><div class="nt-pgrid">' + [...counts].map(([k, n]) => {
+    const sh = state.terms.filter((t) => barKeyOfTerm(t) === (k === LOOSE ? '' : k));
+    const needs = sh.some((t) => t.status && t.status.state === 'waiting');
+    const working = sh.some((t) => t.status && t.status.state === 'working');
+    const mc = parseMachineKey(k) ? machineOf(k) : null;
+    const l = mc && mc.link.state !== 'connected' ? machineLink(mc) : null;
+    const count = '<span>' + (n ? n + ' exhibit' + (n === 1 ? '' : 's') : parseMachineKey(k) ? sh.length + ' shell' + (sh.length === 1 ? '' : 's') : 'No exhibits yet') + '</span>';
+    return '<button type="button" class="nt-pc" data-ntat="' + esc(k) + '"' + (mc ? ' title="' + esc((parseMachineKey(k).repo ? parseMachineKey(k).repo + ' on ' : '') + mc.label + ' · ' + machineLink(mc).text) + '"' : '') + '><span class="t">' + ntAv(k) + '<span><div class="nm">' + esc(ntName(k)) + '</div></span><span class="go">' + NT_I.right + '</span></span>' +
+      '<span class="st">' + (needs ? '<span class="sd needs"></span><span class="w">Needs you</span>' : working ? '<span class="sd working"></span><span>Working</span>' : l ? '<span class="ld' + (l.cls === 'down' ? ' down' : '') + '"></span><span class="w">' + esc(l.cls === 'down' ? 'Disconnected' : l.text) + '</span>' : count) + '</span></button>';
+  }).join('') + '</div></div>';
+}
+/** A machine's line atop its page: its link (Reconnect while down), its arteffect (starting, or
+ * Install / Update when the app can), and Remove, as the sidebar's group and + menu say them. */
+function ntHostRow(alias) {
+  const mc = machineOf(MACHINE + alias);
+  if (!mc) return '<div class="nt-host"><span class="ld down"></span><span>' + esc(alias + ' isn’t connected') + '</span><button type="button" data-nthostdo="connect" data-alias="' + esc(alias) + '">Connect</button></div>';
+  const l = machineLink(mc);
+  const parts = ['<span class="ld ' + l.cls + '"></span><span>' + esc(mc.label + ' · ' + l.text) + '</span>'];
+  if (mc.link.state !== 'connected') parts.push('<button type="button" data-nthostdo="retry" data-alias="' + esc(alias) + '">Reconnect</button>');
+  const v = mc.link.state === 'connected' ? mc.viewer : null;
+  if (v && v.state === 'starting') parts.push('<span>' + esc('Starting arteffect on ' + alias + '…') + '</span>');
+  if (v && v.state === 'failed') {
+    const text = v.error || 'its viewer isn’t running';
+    parts.push('<span title="' + esc(text) + '">' + esc(alias + '’s exhibits: ' + text.split(/(?<=\.) /)[0]) + '</span>');
+    if (v.fix === 'install' || v.fix === 'update') parts.push('<button type="button" class="go" data-nthostdo="fix" data-mode="' + v.fix + '" data-alias="' + esc(alias) + '">' + (v.fix === 'update' ? 'Update' : 'Install') + ' arteffect on ' + esc(alias) + '…</button>');
+  }
+  parts.push('<button type="button" data-nthostdo="forget" data-alias="' + esc(alias) + '" title="' + esc('Stop showing ' + alias + ' here (its shells keep running there)') + '">Remove</button>');
+  return '<div class="nt-host">' + parts.join('') + '</div>';
+}
+/** What the page draws from, to repaint it when that changes (the bar repaints often). */
+function ntSig() {
+  const xs = ntExhibits(ntp.at).slice(0, 60).map((a) => a.id + a.updatedAt + (ntTabOf(a.id) ? '+' : ''));
+  const ts = state.terms.map((t) => barKeyOfTerm(t) + (t.status ? t.status.state : ''));
+  const ms = state.machines.map((m) => [m.alias, m.link.state, m.viewer && m.viewer.state, m.viewer && m.viewer.fix]);
+  return JSON.stringify([ntp.at, ntp.target, xs, ts, ms, state.sshHosts.map((h) => h.alias), state.repos.map((r) => r.path), !!(ntp.live && ntp.live.ok)]);
+}
+/** The bar repainted (new shells, a host's link, the library): the page follows. */
+function ntRefresh() {
+  if (!ntp.on || EMBED) return;
+  const mk = ntMk();
+  if (mk && mk.repo && ntp.target !== (ntHostReady(mk.alias) ? ntp.at : '')) ntTarget();
+  if (ntSig() === ntp.sig) return;
+  const q = $('#nxq');
+  ntpPaint(!!q && document.activeElement === q);
 }
 const ntPlaceholder = () => nxKind(NX.draft || {}) === 'live' ? 'Which page? A route like /settings/billing, or say it' : 'Describe an exhibit, like “three directions for the pricing page”';
 function ntCards(title, list, withProj, total, seg) {
@@ -384,7 +512,7 @@ function ntCards(title, list, withProj, total, seg) {
 
 // ---- Live boards (Kind: Live board), from the live board API ----
 async function ntLiveLoad() {
-  const folder = ntFolder();
+  const folder = ntMk() ? '' : ntFolder();
   if (!folder) { ntp.live = null; return; }
   if (ntp.live && ntp.liveFor === folder) return;
   ntp.liveFor = folder;
@@ -450,6 +578,18 @@ if (LIST || EMBED) {
   }, true);
   root.addEventListener('click', (e) => {
     if (e.target.closest('[data-ntclose]')) { e.preventDefault(); toHost({ type: 'close' }); return; }
+    // Another machine (M5): a shell there, or its link and its arteffect, as the sidebar's + menus do.
+    const hb = e.target.closest('[data-nthost],[data-nthostdo]');
+    if (hb) {
+      e.preventDefault();
+      const alias = hb.dataset.nthost || hb.dataset.alias;
+      const what = hb.dataset.nthostdo;
+      if (hb.dataset.nthost) { ntpClose(); toHost({ type: 'hostconnect', alias }); toHost({ type: 'newterm', cwd: null, host: alias }); return; }
+      if (what === 'connect' || what === 'retry') return toHost({ type: 'hostconnect', alias });
+      if (what === 'fix') return toHost({ type: 'hostfix', alias, mode: hb.dataset.mode });
+      if (what === 'forget') { toHost({ type: 'hostforget', alias }); ntp.at = ''; ntp.swap = true; ntTarget(); return ntpPaint(); }
+      return;
+    }
     const b = e.target.closest('[data-ntat],[data-ntact],[data-ntagent],[data-ntopen],[data-ntbeside],[data-ntfilter],[data-ntidea],[data-ntroute],[data-ntsize]');
     if (!b) return;
     e.preventDefault();
@@ -457,7 +597,7 @@ if (LIST || EMBED) {
     if (ds.ntat != null) {
       if (b.classList.contains('here')) return;
       ntp.at = ds.ntat; ntp.swap = true; ntp.filter = 'all';
-      if (NX.draft) NX.draft.folder = ntFolder();
+      ntTarget();
       ntp.live = null; ntLiveLoad();
       return ntpPaint();
     }
@@ -475,6 +615,9 @@ if (LIST || EMBED) {
       return;
     }
     const where = ntFolder();
+    const mk = ntMk();
+    // A shell on the page's machine, in its repo there (the sidebar's repo@host + › New terminal).
+    if (mk && ds.ntact === 'term' && !EMBED) { ntpClose(); toHost({ type: 'newterm', cwd: mk.repo, host: mk.alias }); return; }
     if (EMBED) {
       // The pane keeps its New tab: a shell or an agent opens in a pane of its own, an exhibit here.
       if (ds.ntact === 'term') return toHost({ type: 'newterm', cwd: where || null });
