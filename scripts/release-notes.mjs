@@ -10,6 +10,7 @@
 //                                                 the What's new window as one HTML file, to look at
 //   npm run release-notes -- context <version> [--from vX.Y.Z]
 //                                                 what changed since the last tag, for whoever writes the notes
+//   npm run release-notes -- review <version> [--ref branch]   the release PR's pictures section (Markdown)
 //   npm run release-notes -- bump <version>       set the version in the four places release.yml checks (+ the CLI's)
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
@@ -75,6 +76,21 @@ if (cmd === 'check') {
 } else if (cmd === 'body') {
   const r = load(args[0] ?? fail('Usage: release-notes body <version>'));
   process.stdout.write(`${R.releaseMarkdown(r)}\n[Full changelog](${R.REPO_URL}/blob/main/CHANGELOG.md)\n`);
+} else if (cmd === 'review') {
+  // The release PR's "What's new pictures" section: each change's title, text and picture in
+  // light and dark, so Chase reviews the pictures in the PR itself. --ref: the branch they're on.
+  const ref = flag('--ref') ?? 'main';
+  const r = load(args[0] ?? fail('Usage: release-notes review <version> [--ref branch]'));
+  const url = (rel) => `${R.REPO_URL}/blob/${ref}/releases/${rel}?raw=true`;
+  const out = ["## What's new pictures (for review)", '', 'Each change as the window shows it: its title, its text, and its picture in light and dark.', ''];
+  r.changes.forEach((c, i) => {
+    out.push(`### ${i + 1}. ${c.title}`, '', c.body, '');
+    if (!existsSync(join(R.RELEASES_DIR, c.picture))) out.push(`_Picture not taken yet: \`${c.picture}\`._`, '');
+    else if (/\.(png|jpe?g|webp)$/.test(c.picture)) out.push('| Light | Dark |', '| --- | --- |', `| <img src="${url(c.picture)}" width="430"> | <img src="${url(R.darkTwin(c.picture))}" width="430"> |`, '');
+    else out.push(`[${c.picture}](${R.REPO_URL}/blob/${ref}/releases/${c.picture})`, '');
+  });
+  if (r.also?.length) out.push('### Also in this release', '', ...r.also.map((a) => `- **${a.title}.** ${a.body}`), '');
+  process.stdout.write(out.join('\n') + '\n');
 } else if (cmd === 'preview') {
   const out = flag('--out');
   const r = load(args[0] ?? fail('Usage: release-notes preview <version> [--out file.html]'));

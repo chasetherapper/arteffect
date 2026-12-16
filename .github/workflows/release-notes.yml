@@ -176,7 +176,9 @@ jobs:
           {
             echo "Release notes for **$VERSION**, written by $AGENT on \`$MODEL\` ([run]($RUN_URL)). The What's new window preview is the run's \`whats-new-$VERSION\` artifact; or check out this branch and open \`/whats-new?v=$VERSION\` in the viewer."
             echo
-            echo "Before merging, take the What's new pictures: one scene per change, then \`node scripts/release-shot.mjs --all $VERSION\` (releases/skills/app-pictures/SKILL.md). CI fails until they are there. After merging, tag \`v$VERSION\` to build the release; its draft gets these notes."
+            echo "Before merging, take the What's new pictures: one scene per change, then \`node scripts/release-shot.mjs --all $VERSION\` (releases/skills/app-pictures/SKILL.md), and put them in this description with \`node scripts/release-notes.mjs review $VERSION --ref $branch\` for review. CI fails until they are there. After merging, tag \`v$VERSION\` to build the release; its draft gets these notes."
+            echo
+            node scripts/release-notes.mjs review "$VERSION" --ref "$branch"
             echo
             echo "---"
             echo
