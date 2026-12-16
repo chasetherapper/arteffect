@@ -16,9 +16,9 @@ Open a project's pull requests and issues in a tab using your gh sign-in. You ca
 
 View routes from a project's dev server as live artboards that reload as you work. Comments capture before-and-after screenshots, and you can send a build error straight to an agent.
 
-### The + opens a New tab page
+### A New tab page with exhibit previews
 
-Pressing + in the tab bar opens a New tab page with previews of the project's exhibits. Start a terminal, launch an agent, or create a new exhibit from the same view.
+Open a New tab to see previews of a project's exhibits and switch between projects. Start a terminal, launch an agent, or create a new exhibit from the same view.
 
 ### Paste or drop pictures onto Boards
 
@@ -26,16 +26,16 @@ Drag images or paste screenshots onto a Board to keep references beside your art
 
 ### Give every project its own look and settings
 
-Pick a color and icon for each repo in Settings > Projects so projects stand out in the sidebar and switcher. The same page holds each project's agent profiles, dev server, and library settings.
+Pick a color and icon for each repo in Settings › Projects so projects stand out in the sidebar, top bar, and switcher. The same page holds each project's agent profiles, dev server, and library settings.
 
 ### Also in this release
 
 - **Comment threads beside their pin.** Threads open next to their pin and stay beside it as you scroll.
 - **Remote workspaces in top tabs.** Tabs on an SSH host show @host, and comments go to an agent there.
+- **New projects from the switcher.** Create a new Git project from the switcher and open a terminal in it.
 - **Faster startup and canvas panning.** The app opens sooner, and large Boards pan more smoothly.
 - **Safer unsaved edits.** Leaving an exhibit with unsaved changes asks before discarding them.
-- **Drag files over sidebar rows.** Hold a dragged file over a sidebar row to drop it into that pane.
-- **What's new after updates.** The What’s new window opens after an update, and the tray menu reopens it.
+- **What's new after updates.** The What's new window opens after an update, and the tray menu reopens it.
 
 ### CLI
 
@@ -47,17 +47,21 @@ Pick a color and icon for each repo in Settings > Projects so projects stand out
 ### Fixes
 
 - Switcher rows show names only with matching icon tiles, and tab titles drop agent status symbols.
+- The sidebar's layout button switches straight to tabs on top, and holding a dragged file over a sidebar row switches to that pane.
 - New terminals use the app's light and dark background colors by default.
-- A shell opened in another window or on another computer now shows a Taken over notice with a Take back button instead of freezing or fighting over the connection.
-- Host-key, server install, and update dialogs now appear above the New tab page instead of behind it.
+- A shell opened in another window or on another computer shows a Taken over notice with a Take back button that reattaches its output.
+- Host-key, install, and update dialogs appear above the New tab page, and updating arteffect on an SSH host uses a single confirmation dialog.
+- Hidden comment shells show Needs you when an agent stops at a trust prompt, sign-in, or expired login without answering, and comments left unfinished return to the queue.
+- Agent status hooks on SSH hosts are recognized without adding duplicate entries, and home exhibits are listed once even when the home folder is a Git repository.
+- Settings › GitHub checks whether the GitHub CLI (gh) is installed and explains how to set it up if it is missing.
 - The text-selection comment bubble on Markdown pages appears below the text when the page title sits right above it.
 - Clicking a new exhibit's progress row in the sidebar opens its progress view instead of showing an error.
 - Sidebar order is preserved when another pane or Settings saves its own preferences.
-- Settings > Health explains when the agents' checkout is on another branch and shows how to switch back instead of offering a Fix that cannot update it.
-- Settings > Health runs a fresh check when opened and shows Checking until the latest result arrives.
+- Settings › Health explains when the agents' checkout is on another branch and shows how to switch back instead of offering a Fix that cannot update it.
+- Settings › Health runs a fresh check when opened and shows Checking until the latest result arrives.
 - The exhibit width toolbar no longer stretches across the version picker.
 - Terminal link hints flip above the pointer near the bottom edge of a pane so they stay in view.
-- The project pane in Settings > Projects stays readable in narrow windows.
+- The project pane in Settings › Projects stays readable in narrow windows.
 - Live boards load the comment picker under strict Content Security Policies and capture screenshots for apps with long-lived connections.
 - Pasting a picture onto a Board places it beside an artboard rather than behind it and pans the view to bring it on screen.
 - The workbench sidebar follows dark mode again, the New exhibit dialog centers over the panes, and switching exhibits no longer flashes an empty placeholder.
