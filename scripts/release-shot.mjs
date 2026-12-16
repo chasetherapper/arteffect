@@ -40,7 +40,7 @@ import { createHash } from 'node:crypto';
 import { createServer } from 'node:http';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
-import { basename, dirname, join, resolve } from 'node:path';
+import { basename, dirname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -83,11 +83,14 @@ const git = (cwd, ...a) => execFileSync('git', a, { cwd, stdio: 'ignore', env: {
 const kit = join(root, 'releases/kit/stage');
 const appServer = createServer((req, res) => {
   let path = decodeURIComponent((req.url ?? '/').split('?')[0]);
-  if (path.includes('..')) return res.writeHead(404).end();
   if (path.endsWith('/')) path += 'index.html';
-  const type = { html: 'text/html', css: 'text/css', js: 'text/javascript', png: 'image/png', svg: 'image/svg+xml' }[path.split('.').pop()] ?? 'application/octet-stream';
+  // Only files inside the staged app folder.
+  const appDir = resolve(kit, 'app');
+  const file = resolve(appDir, '.' + path);
+  if (!file.startsWith(appDir + sep)) return res.writeHead(404).end();
+  const type = { html: 'text/html', css: 'text/css', js: 'text/javascript', png: 'image/png', svg: 'image/svg+xml' }[file.split('.').pop()] ?? 'application/octet-stream';
   try {
-    res.writeHead(200, { 'content-type': type }).end(readFileSync(join(kit, 'app', path)));
+    res.writeHead(200, { 'content-type': type }).end(readFileSync(file));
   } catch {
     res.writeHead(404).end();
   }
