@@ -1818,7 +1818,8 @@ function shortDate(iso) {
 }
 async function api(path) {
   const r = await fetch(path);
-  const body = await r.json();
+  // Not JSON (a plain "Not found"): say what the server said, not WebKit's parse error.
+  const body = await r.json().catch(() => { if (r.ok) throw new Error('The viewer sent something unexpected'); return {}; });
   if (!r.ok) throw Object.assign(new Error(body.error || r.statusText), { status: r.status });
   return body;
 }
@@ -1886,7 +1887,10 @@ function cmpVersion(a, b) {
 
 // ---- routing ------------------------------------------------------------------
 function readHash() {
-  const [id, query] = location.hash.replace(/^#\\/?/, '').split('?');
+  const [raw, query] = location.hash.replace(/^#\\/?/, '').split('?');
+  // The workbench encodes the id it puts here ("new:r_…" arrives as "new%3Ar_…").
+  let id = raw;
+  try { id = decodeURIComponent(raw); } catch {}
   const p = new URLSearchParams(query || '');
   return { id: id || null, version: p.get('v'), tab: p.get('tab') || 'preview' };
 }
