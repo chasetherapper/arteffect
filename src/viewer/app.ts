@@ -7808,7 +7808,7 @@ function connect(resuming = false) {
   const conn = $('#conn');
   // The workbench's sidebar is where in-app wakes arrive (D38).
   const es = stream = new EventSource('/api/events' + (LIST ? '?workbench=1' : ''));
-  if (LIST) es.addEventListener('launch', (e) => { const d = JSON.parse(e.data); toHost({ type: 'launch', cwd: d.cwd, command: d.command, title: d.title, background: !!d.background }); });
+  if (LIST) es.addEventListener('launch', (e) => { const d = JSON.parse(e.data); toHost({ type: 'launch', cwd: d.cwd, command: d.command, title: d.title, background: !!d.background, ...(typeof d.host === 'string' && d.host ? { host: d.host } : {}) }); });
   let dropped = resuming, firstPresence = true;
   es.onopen = () => {
     conn.className = 'conn on';

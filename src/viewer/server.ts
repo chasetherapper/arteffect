@@ -955,10 +955,23 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
   /** The workbench's shells and the processes in each, from its sidebar (D41); none while no workbench is connected. */
   let workbenchPanes: WorkbenchPane[] = [];
   /** Remote exhibits (D75–D77): the hosts' forwarded viewers the workbench shows, followed from here. Not in a forwarded viewer itself. */
-  const remotes = opts.forwarded ? undefined : new RemoteViewers((ids) => {
-    for (const id of ids) pending.add(id);
-    schedule();
-  });
+  const remotes = opts.forwarded
+    ? undefined
+    : new RemoteViewers(
+        (ids) => {
+          for (const id of ids) pending.add(id);
+          schedule();
+        },
+        undefined,
+        undefined,
+        // A host's viewer asks for a shell there (its comment agent's shell, a wake, D99): the
+        // app opens it on that host, never on this computer.
+        (alias, l) => {
+          const w = workbenches.at(-1);
+          if (!w) return;
+          w.write(`event: launch\ndata: ${JSON.stringify({ cwd: l.cwd, command: l.command, title: l.title, ...(l.background ? { background: true } : {}), host: alias })}\n\n`);
+        },
+      );
   /** The workbench's shells and their agents' states as last sent out (the status bridge, D47). */
   let panesSaid = JSON.stringify({ panes: [] });
   const tellPanes = () => {
@@ -1462,16 +1475,23 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
         if (url.searchParams.get('workbench') === '1') {
           workbenches.push(res);
           // A workbench can run comment shells: comments go to the comment agent (comment-agent.ts).
-          if (commentShells) setCommentHost(workspace.home.root, true);
+          // Forwarded, the workbench is the app on another computer, through its viewer, which
+          // relays the launches to it as shells on this machine (D99).
+          if (commentShells) setCommentHost(workspace.home.root, true, opts.forwarded);
+          remotes?.present(true);
         }
         req.on('close', () => {
           clients.delete(res);
           const i = workbenches.indexOf(res);
           if (i >= 0) workbenches.splice(i, 1);
-          if (!workbenches.length && !opts.forwarded) {
-            savePanes((workbenchPanes = []));
-            tellPanes();
-            setCommentHost(workspace.home.root, false);
+          if (!workbenches.length) {
+            // The other computer's report stays (its shells here outlive its link, D77).
+            if (!opts.forwarded) {
+              savePanes((workbenchPanes = []));
+              tellPanes();
+            }
+            setCommentHost(workspace.home.root, false, opts.forwarded);
+            remotes?.present(false);
           }
         });
         return;

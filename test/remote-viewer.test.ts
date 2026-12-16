@@ -4,7 +4,9 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { Workspace } from '../src/workspace.js';
 import { forwardedTarget, startViewer, type Viewer } from '../src/viewer/server.js';
-import { readRemoteRefs, RemoteViewers, splitPanes } from '../src/remote-viewer.js';
+import { readRemoteLaunch, readRemoteRefs, RemoteViewers, splitPanes } from '../src/remote-viewer.js';
+import { addComment } from '../src/comments.js';
+import { commentAgentOn } from '../src/comment-agent.js';
 import { remoteReportFile, savedPanes } from '../src/workbench.js';
 import { tempHome, tempRepo } from './helpers.js';
 
@@ -202,6 +204,53 @@ describe('remote exhibits (D75-D77)', () => {
       await repo.cleanup();
       await other.cleanup();
     }
+  });
+
+  it('runs a remote exhibit’s comment agent in a shell the app opens on that host (D99)', async () => {
+    // The host's viewer with comment shells on (watch unset), and the local one without, as two
+    // machines would be; here they share a home, as this box as the Mac's host does.
+    const host = await startViewer(ws, { port: 0, forwarded: true });
+    const local = await startViewer(ws, { port: 0, watch: false });
+    const ctl = new AbortController();
+    try {
+      const url = `http://127.0.0.1:${host.appPort}`;
+      const post = (body: unknown) => fetch(`${local.url}/api/workbench/panes`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-arteffect': '1' }, body: JSON.stringify(body) });
+      expect((await post({ remotes: [{ alias: 'work', url }], panes: [] })).status).toBe(200);
+      // No app: the host's comments go to any running agent, as before.
+      await new Promise((r) => setTimeout(r, 300));
+      expect(commentAgentOn(home.dir)).toBe(false);
+      // The app's workbench connects here: the host's viewer is followed as a workbench, so its comment agent is on.
+      const events = await fetch(`${local.url}/api/events?workbench=1`, { signal: ctl.signal });
+      const reader = events.body!.getReader();
+      await until(() => commentAgentOn(home.dir) || undefined);
+      // A comment there that names no agent: the host's viewer asks for its comment shell, the
+      // app hears it as a background launch on that host.
+      const a = await ws.create({ name: 'Remote page', type: 'html', files: { 'index.html': '<p>x</p>' } });
+      await addComment(ws, a.manifest.id, { body: 'Bigger title', author: { kind: 'person', name: 'chase' } });
+      let seen = '';
+      const launch = await until(async () => {
+        const { value } = await reader.read();
+        seen += new TextDecoder().decode(value);
+        const m = /event: launch\ndata: (.*)\n/.exec(seen);
+        return m ? JSON.parse(m[1]) : undefined;
+      }, 12_000);
+      expect(launch).toMatchObject({ host: 'work', background: true, title: 'Comments · Loose' });
+      expect(launch.command).toContain('comment-agent --loose');
+      // The app goes: the host's comment agent is off again.
+      ctl.abort();
+      await until(() => !commentAgentOn(home.dir) || undefined);
+    } finally {
+      ctl.abort();
+      await local.close();
+      await host.close();
+    }
+  }, 20_000);
+
+  it('takes a host’s launch only as a command line, in an absolute folder there', () => {
+    expect(readRemoteLaunch('{"command":"arteffect comment-agent --loose","cwd":"/home/me","title":"Comments · Loose","background":true}')).toEqual({ command: 'arteffect comment-agent --loose', cwd: '/home/me', title: 'Comments · Loose', background: true });
+    expect(readRemoteLaunch('{"command":"x","cwd":"relative","background":"yes"}')).toEqual({ command: 'x' });
+    expect(readRemoteLaunch('{"command":"  "}')).toBeUndefined();
+    expect(readRemoteLaunch('not json')).toBeUndefined();
   });
 
   it('reads only loopback forwards from the page, and splits shells by machine', () => {

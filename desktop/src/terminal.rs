@@ -523,16 +523,21 @@ pub async fn term_kill(window: tauri::WebviewWindow, pane: u64) -> Result<(), St
 /// person works on something else (D42). It shows in the sidebar like any other shell, and
 /// takes the window's size when it's first shown. The pane's id.
 #[tauri::command]
-pub async fn term_spawn(window: tauri::WebviewWindow, cwd: Option<String>, command: String, cols: u16, rows: u16) -> Result<u64, String> {
+pub async fn term_spawn(window: tauri::WebviewWindow, cwd: Option<String>, command: String, host: Option<String>, cols: u16, rows: u16) -> Result<u64, String> {
     check(&window)?;
     if command.trim().is_empty() {
         return Err("no command".into());
     }
     tauri::async_runtime::spawn_blocking(move || {
-        let (input, _output, _, _) = connect(None, cwd.map(PathBuf::from), None, Some(command), None, size(cols, rows))?;
+        // On an SSH host (its viewer's comment agent shell, D99): the page's id, with the host's slot.
+        let host = host.filter(|h| !h.is_empty());
+        let (input, _output, _, host) = connect(None, cwd.map(PathBuf::from), None, Some(command), host, size(cols, rows))?;
         let pane = input.pane_id();
         input.detach().map_err(|e| format!("detach pane {pane}: {e}"))?;
-        Ok(pane)
+        if let Some(alias) = &host {
+            let _ = crate::remote::connect(alias);
+        }
+        Ok(host.map_or(pane, |alias| crate::remote::page_id(&alias, pane)))
     })
     .await
     .map_err(|e| e.to_string())?

@@ -294,8 +294,9 @@ window.addEventListener('message', (e) => {
     // On an SSH host the page watches (a repo@host's New exhibit, D89): a shell there, in its folder.
     const host = typeof m.host === 'string' && hosts.some((h) => h.alias === m.host) ? m.host : undefined;
     if (typeof m.host === 'string' && !host) return;
-    // A background wake (D42): a shell in the sidebar, not on screen.
-    if (m.background === true && !host) void spawnHidden(cwd, m.command);
+    // A background wake (D42) or a comment agent's shell (on a host, its viewer's, D99): a
+    // shell in the sidebar, not on screen.
+    if (m.background === true) void spawnHidden(cwd, m.command, host);
     else newTerminal(cwd, m.command, host);
   }
   // An empty exhibit pane's New tab page: Terminal opens a shell (the sidebar and the switcher
@@ -433,9 +434,9 @@ window.addEventListener('message', (e) => {
 });
 
 /** Start a shell that runs `command` without showing it; it appears in the sidebar (D42). */
-async function spawnHidden(cwd: string | undefined, command: string) {
+async function spawnHidden(cwd: string | undefined, command: string, host?: string) {
   try {
-    await invoke('term_spawn', { cwd: cwd ?? null, command, cols: 120, rows: 32 });
+    await invoke('term_spawn', { cwd: cwd ?? null, command, host: host ?? null, cols: 120, rows: 32 });
   } catch (e) {
     console.error(e);
   }
