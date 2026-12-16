@@ -192,6 +192,9 @@ export interface WakeOptions {
  * out, is replaced by a newer waiter for the same session, or the agent goes away.
  */
 export async function wakeHook(agent: HookAgent, input: HookInput, opts: WakeOptions): Promise<Handover | undefined> {
+  // `claude -p` and the Agent SDK wait for background hooks before they exit, so a waiter
+  // there would hold the run open for a day, with nobody to wake.
+  if (agent === 'claude-code' && /^sdk/.test(process.env.CLAUDE_CODE_ENTRYPOINT ?? '')) return undefined;
   // A session the person stopped in the viewer doesn't listen.
   if (callerStopped(readStopped(), sessionOf(input))) return undefined;
   const session = sessionOf(input) ?? 'default';

@@ -83,6 +83,20 @@ describe('handing comments to agents', () => {
     expect(cursor.followup_message).toContain('For cursor');
   });
 
+  it("doesn't wait in claude -p or the Agent SDK", async () => {
+    const was = process.env.CLAUDE_CODE_ENTRYPOINT;
+    process.env.CLAUDE_CODE_ENTRYPOINT = 'sdk-cli';
+    try {
+      const t = Date.now();
+      expect(await wakeHook('claude-code', { session_id: 'p1', cwd: proj }, { timeoutMs: 5000, intervalMs: 20 })).toBeUndefined();
+      expect(Date.now() - t).toBeLessThan(1000);
+      expect(existsSync(join(home.dir, 'hooks', 'wake-p1.pid'))).toBe(false);
+    } finally {
+      if (was === undefined) delete process.env.CLAUDE_CODE_ENTRYPOINT;
+      else process.env.CLAUDE_CODE_ENTRYPOINT = was;
+    }
+  });
+
   it('wakes on a new comment and gives up quietly on timeout', async () => {
     expect(await wakeHook('claude-code', { session_id: 'w1', cwd: proj }, { timeoutMs: 150, intervalMs: 20 })).toBeUndefined();
     const waiting = wakeHook('codex', { session_id: 'w2', cwd: proj }, { timeoutMs: 5000, intervalMs: 20 });
