@@ -22,6 +22,14 @@ describe('settings', () => {
     expect(a.terminal.keys).toEqual({ newTab: 'ctrl+t', split: 'ctrl+shift+d' });
   });
 
+  it('keeps hex terminal colours per theme, and goes back to the app\'s on null or empty', () => {
+    const a = mergeSettings(DEFAULT_SETTINGS, { terminal: { colors: { dark: { background: ' #000000 ', foreground: 'red' }, light: { background: '#FFFFFF' } } } });
+    expect(a.terminal.colors).toEqual({ light: { background: '#ffffff' }, dark: { background: '#000000' } });
+    const b = mergeSettings(a, { terminal: { colors: { dark: { background: null }, light: { background: '' } } } });
+    expect(b.terminal.colors).toEqual({ light: {}, dark: {} });
+    expect(a.terminal.colors.dark).toEqual({ background: '#000000' });
+  });
+
   it('keeps the GitHub Dashboard prompts, and goes back to the defaults on null or empty', () => {
     const a = mergeSettings(DEFAULT_SETTINGS, { github: { commitPrompt: '  No attribution lines.  ', prPrompt: 7 } });
     expect(a.github).toEqual({ commitPrompt: 'No attribution lines.', prPrompt: DEFAULT_GITHUB.prPrompt });

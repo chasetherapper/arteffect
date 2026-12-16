@@ -44,6 +44,14 @@ export interface TerminalSettings {
   /** Keyboard shortcuts that differ from the defaults: an action's name and its keys, such as
    * "newTab": "ctrl+shift+t" (several keys separated by commas; empty to unbind it). */
   keys: Record<string, string>;
+  /** Colours that differ from the app's, per theme, as #rrggbb: such as
+   * "colors": { "dark": { "background": "#000000" } }. Null or empty for the app's again. */
+  colors: { light: TerminalColors; dark: TerminalColors };
+}
+
+export interface TerminalColors {
+  background?: string;
+  foreground?: string;
 }
 
 export const DEFAULT_TERMINAL: TerminalSettings = {
@@ -55,6 +63,7 @@ export const DEFAULT_TERMINAL: TerminalSettings = {
   cursorBlink: true,
   copyOnSelect: true,
   keys: {},
+  colors: { light: {}, dark: {} },
 };
 
 export const DEFAULT_SETTINGS: Settings = { notify: { replies: true, exhibits: true, badge: true, agents: true }, terminal: DEFAULT_TERMINAL, github: DEFAULT_GITHUB };
@@ -99,7 +108,8 @@ const num = (v: unknown, lo: number, hi: number) => (typeof v === 'number' && Nu
 /** Terminal settings from `patch` onto `base`; a bad value keeps the old one. `keys` merges
  * by action, and an action set to null goes back to its default. */
 function mergeTerminal(base: TerminalSettings, patch: unknown): TerminalSettings {
-  const out: TerminalSettings = { ...base, keys: { ...base.keys } };
+  const bc = base.colors ?? DEFAULT_TERMINAL.colors;
+  const out: TerminalSettings = { ...base, keys: { ...base.keys }, colors: { light: { ...bc.light }, dark: { ...bc.dark } } };
   if (!patch || typeof patch !== 'object') return out;
   const p = patch as Record<string, unknown>;
   if (typeof p.fontFamily === 'string' && p.fontFamily.length <= 200 && !/[;{}<>]/.test(p.fontFamily)) out.fontFamily = p.fontFamily.trim();
@@ -114,6 +124,17 @@ function mergeTerminal(base: TerminalSettings, patch: unknown): TerminalSettings
       if (!/^[A-Za-z][A-Za-z0-9]{0,39}$/.test(k)) continue;
       if (v === null) delete out.keys[k];
       else if (typeof v === 'string' && v.length <= 120) out.keys[k] = v.trim().toLowerCase();
+    }
+  }
+  if (p.colors && typeof p.colors === 'object') {
+    for (const scheme of ['light', 'dark'] as const) {
+      const c = (p.colors as Record<string, unknown>)[scheme];
+      if (!c || typeof c !== 'object') continue;
+      for (const k of ['background', 'foreground'] as const) {
+        const v = (c as Record<string, unknown>)[k];
+        if (v === null || v === '') delete out.colors[scheme][k];
+        else if (typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v.trim())) out.colors[scheme][k] = v.trim().toLowerCase();
+      }
     }
   }
   return out;

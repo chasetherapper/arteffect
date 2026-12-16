@@ -41,8 +41,10 @@ export interface Prefs {
   cursorStyle: 'block' | 'bar' | 'underline';
   cursorBlink: boolean;
   copyOnSelect: boolean;
+  /** settings.json's own colours, per theme (#rrggbb); the app's where it has none. */
+  colors?: { light?: { background?: string; foreground?: string }; dark?: { background?: string; foreground?: string } };
 }
-export const DEFAULT_PREFS: Prefs = { fontFamily: '', lineHeight: 1.17, theme: 'system', cursorStyle: 'block', cursorBlink: true, copyOnSelect: true };
+export const DEFAULT_PREFS: Prefs = { fontFamily: '', lineHeight: 1.17, theme: 'system', cursorStyle: 'block', cursorBlink: true, copyOnSelect: true, colors: { light: {}, dark: {} } };
 let prefs: Prefs = DEFAULT_PREFS;
 const systemDark = matchMedia('(prefers-color-scheme: dark)');
 
@@ -60,10 +62,19 @@ export const appDark = () => appTheme === 'dark' || (appTheme === 'system' && sy
 export const isDark = () => prefs.theme === 'dark' || (prefs.theme === 'system' && appDark());
 export const fontFamily = () => (prefs.fontFamily ? `${prefs.fontFamily}, ${FONT_FAMILY}` : FONT_FAMILY);
 
-const theme = () =>
-  isDark()
-    ? { background: '#141413', foreground: '#ececea', cursor: '#ececea', cursorAccent: '#141413', selectionBackground: '#3b3f6b' }
-    : { background: '#fbfbfa', foreground: '#1f1f1e', cursor: '#1f1f1e', cursorAccent: '#fbfbfa', selectionBackground: '#c9cdf5' };
+/** By default a terminal wears the app's own background (the viewer's Mist --bg, light and
+ * dark), so it sits on the window as an exhibit does; settings.json's colors can change it. */
+const APP_COLORS = {
+  light: { background: '#edf0f4', foreground: '#1f1f1e', selection: '#c9cdf5' },
+  dark: { background: '#121419', foreground: '#ececea', selection: '#3b3f6b' },
+};
+const theme = () => {
+  const scheme = isDark() ? 'dark' : 'light';
+  const own = prefs.colors?.[scheme] ?? {};
+  const background = own.background || APP_COLORS[scheme].background;
+  const foreground = own.foreground || APP_COLORS[scheme].foreground;
+  return { background, foreground, cursor: foreground, cursorAccent: background, selectionBackground: APP_COLORS[scheme].selection };
+};
 
 // Search matches (#RRGGBB only): every match, and the one the find bar is on.
 const matches = (): ISearchOptions['decorations'] =>
