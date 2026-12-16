@@ -551,6 +551,9 @@ export const APP_HTML = /* html */ `<!doctype html>
   .pwstat i { width: 6px; height: 6px; border-radius: 50%; background: var(--hair); box-shadow: inset 0 0 0 1px var(--muted); opacity: .6; }
   .pwstat.saving i { background: var(--pick); box-shadow: none; opacity: 1; animation: pwpulse 1s ease-in-out infinite; }
   .pwstat.error { color: var(--warn); }
+  .pwstat[hidden] { display: none; }
+  .isl:has(> .pwstat[hidden]:only-child) { display: none; }
+  .pwstat.error i { background: var(--warn); box-shadow: none; opacity: 1; }
   @keyframes pwpulse { 50% { opacity: .35; } }
   /* editing an exhibit's source by hand */
   .editor { flex: 1; min-width: 0; display: flex; gap: 12px; padding: 56px 12px 0; background: var(--bg); }
@@ -8293,11 +8296,12 @@ function paintPwStatus() {
   const el = $('#pwstat');
   if (!el) return;
   const st = pw.saving || pw.text !== null ? 'saving' : pw.status;
+  // Like Google Docs: saving is silent. Only a save that keeps failing shows up.
   el.className = 'pwstat ' + st;
-  el.lastChild.textContent = st === 'saving' ? 'Saving…' : st === 'error' ? 'Not saved yet' : 'Saved';
+  el.hidden = st !== 'error';
 }
 function pwStatusHtml() {
-  return '<span id="pwstat" class="pwstat" role="status" data-tip="Saves as you type. Each sitting is one version."><i></i><span>Saved</span></span>';
+  return '<span id="pwstat" class="pwstat" role="status" hidden data-tip="Your words are kept here and saved as soon as the connection is back"><i></i><span>Not saved yet</span></span>';
 }
 function pageText(text) {
   if (!writing() || pw.forId !== state.current) return;
