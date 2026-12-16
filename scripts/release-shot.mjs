@@ -18,7 +18,7 @@
  *
  * A scene (<name>.shot.json):
  *   {
- *     "window": [1000, 640],            // the app window, CSS px (screenshots are 2x)
+ *     "window": [860, 580],            // the app window, CSS px (screenshots are 2x)
  *     "layout": "tabs" | "sidebar",     // tabs on top (default) or the sidebar
  *     "project": "landing-page",        // scope to one staged project (or leave out: all)
  *     "open": "landing-page",           // an exhibit id to show first (see --dump stage)
@@ -129,7 +129,7 @@ const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_EXE
 async function stageScene(scene, scheme) {
   // "{project:harbor}" anywhere in a scene is that staged project's folder.
   scene = JSON.parse(JSON.stringify(scene).replace(/\{project:([a-z0-9-]+)\}/g, (_, p) => join(coding, p)));
-  const [w, h] = scene.window ?? [1000, 640];
+  const [w, h] = scene.window ?? [860, 580];
   const page = await browser.newPage({ viewport: { width: w, height: h }, deviceScaleFactor: dump ? 1 : 2, colorScheme: scheme });
   page.setDefaultTimeout(15000);
   const errors = [];
@@ -238,6 +238,8 @@ async function runStep(page, s) {
 
 async function clipOf(page, clip) {
   if (!clip) return undefined;
+  // A fixed part of the window, in CSS px: { x, y, width, height }.
+  if (!clip.selector) return { x: clip.x ?? 0, y: clip.y ?? 0, width: clip.width, height: clip.height };
   const box = await frame(page, clip.in).locator(clip.selector).first().boundingBox();
   if (!box) throw new Error(`clip: ${clip.selector} isn't on screen`);
   const pad = clip.pad ?? 16;

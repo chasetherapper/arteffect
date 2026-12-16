@@ -1,8 +1,8 @@
 {
   "layout": "sidebar",
   "window": [
-    1000,
-    640
+    860,
+    580
   ],
   "open": "linear-issues-8c21d0",
   "native": {

@@ -14,6 +14,9 @@ answers questions here: decide, and keep to the rules.
      grouping related pull requests into one change. If nothing is big enough, "changes": [].
    - The rest that's worth a line goes in "also" (at most 8), "cli" and "fixes".
    - No action buttons, badges, PR numbers or internal ids. Titles say what you can now do.
+   - Explain, don't sell (WRITING.md, Voice): what the person can do now and what it gets them,
+     in plain words. No praise words, no "we", no exclamation marks. Read each sentence as the
+     person who uses the app: if a word teaches them nothing, cut it.
 4. For each change take a picture of the **real app**, following
    `releases/skills/app-pictures/SKILL.md` (read all of it first): write a scene
    `releases/{{VERSION}}/<short-name>.shot.json` that opens the screen where the change shows, run

@@ -13,6 +13,12 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { dirname, extname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+/**
+ * Words that sell instead of explain (Chase, 2026-12-16: "this reads like AI slop ... we don't
+ * need to sell anything, just simple explanations from where the user sits").
+ */
+const SALES_TALK = /\b(seamless(ly)?|effortless(ly)?|powerful|supercharg\w*|unlock\w*|elevat\w*|streamlin\w*|game[- ]chang\w*|revolution\w*|cutting[- ]edge|robust|delightful|intuitive|blazing(ly)?|lightning[- ]fast|empower\w*|leverag\w*|boost\w*|enhanc\w*|experience|effortless|at your fingertips|with ease|like never before|next level|say goodbye|no more|never again|whether you|out of the box|one click|a breeze|hassle|smarter|richer|better than ever|we('ve| have)|we're|excited|thrilled)\b/i;
+
 export interface ReleaseChange {
   title: string;
   body: string;
@@ -92,6 +98,9 @@ export function checkRelease(r: Release, dir = RELEASES_DIR, file = `${r?.versio
     if (/(^|[\s(])#\d+\b|\bPRs?\b/.test(s)) out.push(`${label}: no PR or issue numbers ("${s}").`);
     if (/\bD\d{2,3}\b|\bM\d\b|\bbead\b|arteffect-[a-z0-9]{3}\b/.test(s)) out.push(`${label}: no internal ids or design numbers ("${s}").`);
     if (/\b(new|improved|fixed|beta)\s*[:!]|^\s*\[(new|improved|fixed)\]/i.test(s)) out.push(`${label}: no New/Improved labels; say what changed.`);
+    const sell = s.match(SALES_TALK);
+    if (sell) out.push(`${label}: "${sell[0]}" is sales talk. Say plainly what the person can do now and what it gets them (releases/WRITING.md, Voice).`);
+    if (/!|\u2014/.test(s.replace(/`[^`]*`/g, ''))) out.push(`${label}: no exclamation marks or em dashes; two plain sentences.`);
     if (/<[a-z/]/i.test(s)) out.push(`${label}: plain text only, no HTML.`);
     if (/\p{Extended_Pictographic}/u.test(s)) out.push(`${label}: no emoji.`);
     return 0;
@@ -123,7 +132,10 @@ export function checkRelease(r: Release, dir = RELEASES_DIR, file = `${r?.versio
         if (!existsSync(join(dir, shot))) out.push(`${c.picture}: every screenshot comes from a scene, ${shot}, so it can be taken again (node scripts/release-shot.mjs ${'releases/' + shot}).`);
         if (!existsSync(join(dir, darkTwin(c.picture)))) out.push(`${c.picture}: no ${darkTwin(c.picture)}; release-shot.mjs takes both, light and dark.`);
         const w = ext === '.png' ? pngWidth(path) : 0;
-        if (w && w < 1600) out.push(`${c.picture} is ${w} px wide: take it at 2x (release-shot.mjs does), at least 1600 px.`);
+        // The window shows a picture about 630 px wide. Wider than 900 CSS px (1800 at 2x) and the
+        // app's words shrink below what anyone can read; narrower than 600 (1200) and it's blurry.
+        if (w && w < 1200) out.push(`${c.picture} is ${w} px wide: take it at 2x (release-shot.mjs does) from at least 600 CSS px, 1200 px.`);
+        if (w > 1800) out.push(`${c.picture} is ${w} px wide, so its words are too small to read in the window (about 630 px): use a window of about 860 × 580, or "clip" to the part that shows the change (at most 900 CSS px wide).`);
       }
     }
     return 0;

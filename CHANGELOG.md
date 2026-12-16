@@ -6,23 +6,23 @@ Every arteffect release, newest first. Made from `releases/<version>.json` by `n
 
 ### A GitHub dashboard for every project
 
-See a project's pull requests and issues without leaving the app. Each pull request shows its CI checks with timings, your uncommitted changes sit at the top, and you can push a branch to its pull request in one click.
+Open a project's pull requests and issues in a tab. You can see which checks passed, review your uncommitted changes and push your branch without going to github.com.
 
 ### The + opens a New tab page
 
-With tabs on top, the + opens a page instead of a menu. Make an exhibit, start a terminal or an agent, or pick up a recent exhibit from a card that shows what it looks like.
+With tabs on top, the + opens a page instead of a menu. From there you can describe a new exhibit, start a terminal or an agent, or open a recent exhibit from its preview.
 
 ### Each project, set up in one place
 
-Settings › Projects now holds everything about a repo: its colour and mark, agent profiles, dev server and where comments go. Every project gets its own colour, so tabs are easy to tell apart.
+Settings › Projects has everything about a project: its colour and mark, agent profiles, dev server and where comments go. Each project gets its own colour, so you can tell its tabs apart.
 
 ### Agents on your other machines
 
-Agents on an SSH host now show their status in the sidebar, and comments on that host's exhibits go to an agent there. If another window takes a shell over, you'll see it, with Take back.
+The sidebar shows the status of agents running on an SSH host, and comments on that host's exhibits go to an agent there. If another window takes over a shell, you see it and can take it back.
 
 ### Set up a project from the terminal
 
-Every Settings › Projects option is now a CLI command, so an agent can set up a repo without the app. When a setting needs your call, the agent asks you here instead of guessing.
+Everything in Settings › Projects can also be set with a command, so an agent can set up a project for you. If a setting needs your decision, the agent asks you in the terminal.
 
 ### Also in this release
 

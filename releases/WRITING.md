@@ -50,6 +50,16 @@ These are what `check` enforces where it can. The rest is on you.
 - **Bodies are two sentences**: what it is, then why it helps or how it works. At most 280
   characters. Plain words a person who uses the app would use (Settings › Projects, the sidebar,
   a New tab), not code words.
+- **Voice: explain, don't sell.** Write from where the person sits: what they can do now, and
+  what it gets them, in the words they'd use to tell a colleague. No adjectives that praise the
+  feature (powerful, seamless, intuitive, effortless), no "unlock", "supercharge", "elevate",
+  "experience", "say goodbye to", "in one click", no "we", no exclamation marks or em dashes.
+  `check` refuses the usual ones, but the test is the reader: would they learn something from
+  every word? Cut the ones they wouldn't.
+  - Selling: "Supercharge your workflow with a powerful GitHub dashboard that brings everything
+    together seamlessly."
+  - Explaining: "Open a project's pull requests and issues in a tab. You can see which checks
+    passed and push your branch without going to github.com."
 - **Pick what people will notice.** Group several pull requests into one change when they are one
   thing to a person (every "Pages: …" fix is part of "Pages you can write in"). Leave out CI,
   tests, refactors, dependency bumps and anything only a contributor would see.

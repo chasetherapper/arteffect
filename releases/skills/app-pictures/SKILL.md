@@ -34,16 +34,22 @@ Before the first shot: `npm run build && node scripts/build-terminal.mjs` (and, 
    It runs the scene and prints what the frame shows (text, ids, classes, data- attributes).
    `--dump stage` lists the staged projects and their exhibit ids (use these in "open").
 4. **Take it**: `node scripts/release-shot.mjs releases/X.Y.Z/<name>.shot.json`.
-5. **Look at both pictures** (open the PNGs). Ask: is the change the first thing you see? Is
-   anything cut off, empty, loading, or showing an error or "Not found"? Would someone who uses
-   the app recognise this screen? If not, change the scene and take it again.
+5. **Look at both pictures** (open the PNGs) and fix the scene until every answer is yes:
+   - Is the change the first thing you see, filling most of the picture? If half of it is empty
+     page or blank panel, put content there (a longer exhibit, more rows) or clip to the part
+     that matters.
+   - Can you read the words at about a third of the PNG's size (how big the window shows it)?
+   - Does anything cover what the picture is about? A comment pin, popover or menu must sit
+     beside the thing it points at, not on top of its words: pick another target or move it.
+   - Nothing cut off mid-word, loading, empty, an error or "Not found"?
+   - Would someone who uses the app recognise this exact screen?
 6. Point the change at it: `"picture": "X.Y.Z/<name>.png"`.
 
 ## The scene
 
 ```json
 {
-  "window": [1000, 640],
+  "window": [860, 580],
   "layout": "tabs",
   "project": "landing-page",
   "open": "launch-dashboard-3fa91c",
@@ -55,8 +61,9 @@ Before the first shot: `npm run build && node scripts/build-terminal.mjs` (and, 
 }
 ```
 
-- **window**: the app window in CSS px. Use about 1000 × 640: the picture is shown about 630 px
-  wide, so a bigger window makes the words too small to read.
+- **window**: the app window in CSS px. Use about 860 × 580: the window shows the picture about
+  630 px wide, so a bigger window shrinks the app's words below what anyone can read (the check
+  refuses pictures wider than 1800 px, that is 900 CSS px).
 - **layout**: `"tabs"` (tabs on top, the default) or `"sidebar"`.
 - **project**: show one staged project (leave out for All projects). **open**: an exhibit id.
 - **steps**, in order. `"in"` picks the frame: `app` (the window), `bar`/`sidebar` (the workbench
@@ -65,8 +72,9 @@ Before the first shot: `npm run build && node scripts/build-terminal.mjs` (and, 
   `"text=Saved"`), and `{ "settings": "<page>" }` to open Settings on a page (general, terminal,
   projects, github, agents, exhibits, sharing, notifications, health, experimental). Selectors are
   Playwright's (CSS, `text=...`, `role=...`).
-- **clip**: crop to one element (a dialog, a panel) with some padding, when the whole window would
-  make the change small. Leave it out to show the whole window.
+- **clip**: crop to one element (a dialog, a panel) with some padding, or to a fixed part of the
+  window with `{ "x", "y", "width", "height" }`, when the whole window would make the change
+  small. Leave it out to show the whole window.
 - **Data the stage can't make for real** is mocked, so the screen still looks lived in:
   - `"github"`: a project's GitHub dashboard: `{ "project", "prs": [{title, branch, checks:
     SUCCESS|FAILURE|PENDING, review, minutesAgo, body, ci: [{name, workflow, result:
@@ -97,5 +105,5 @@ Before the first shot: `npm run build && node scripts/build-terminal.mjs` (and, 
   drawing it.
 
 `node scripts/release-notes.mjs check X.Y.Z` enforces the parts it can: a `.png` needs its
-`.shot.json` and `.dark.png` and must be at least 1600 px wide; an `.html` picture must be a `.cli`
+`.shot.json` and `.dark.png` and must be 1200 to 1800 px wide; an `.html` picture must be a `.cli`
 transcript.
