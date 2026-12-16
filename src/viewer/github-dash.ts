@@ -338,15 +338,24 @@ async function ghLoadList(quiet) {
   try {
     const r = await api('/api/github/list?id=' + encodeURIComponent(GH.id) + '&kind=' + GH.kind + '&state=' + GH.state);
     if (seq !== GH.seq || !ghOn()) return;
+    // A quiet refresh with nothing new draws nothing (no flicker, hover and focus kept).
+    const same = quiet && GH.list && JSON.stringify([GH.list.items, GH.list.counts, GH.list.total]) === JSON.stringify([r.items, r.counts, r.total]);
     GH.list = r; GH.slug = r.slug; GH.listErr = null;
+    if (same) { GH.listing = false; return; }
   } catch (e) {
     if (seq !== GH.seq || !ghOn()) return;
     GH.listErr = e.message;
+    if (quiet && GH.list) { GH.listing = false; return; }
     if (!quiet) GH.list = null;
   }
   GH.listing = false;
   ghPaintHead();
+  const rows = $('#ghRows');
+  const top = rows ? rows.scrollTop : 0;
+  const focused = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.ghn : null;
   ghPaintRows();
+  if (rows) rows.scrollTop = top;
+  if (quiet && focused) { const b = document.querySelector('#ghRows [data-ghn="' + focused + '"]'); if (b) b.focus({ preventScroll: true }); }
 }
 async function ghLoadItem(n, quiet) {
   const seq = ++GH.iseq;
@@ -356,20 +365,36 @@ async function ghLoadItem(n, quiet) {
     if (seq !== GH.iseq || !ghOn() || GH.sel !== n) return;
     const was = GH.item;
     GH.item = r; GH.itemErr = null;
-    // A quiet refresh while something is being typed here only redraws the checks.
+    // A quiet refresh (CI polling) redraws only what changed: the checks, the banner and the
+    // actions. The rest (avatars, pictures, the folded text) stays put, unless it changed and
+    // nothing is being typed here.
     const f = document.activeElement;
-    if (quiet && was && was.number === r.number && f && f.closest && f.closest('#ghDetail') && /^(TEXTAREA|INPUT|SELECT)$/.test(f.tagName)) {
-      const box = $('#ghChecks');
-      if (box) box.innerHTML = ghChecksHtml(r);
-      const lb = $('#ghLocal');
-      if (lb) lb.innerHTML = ghLocalBox(r);
-      return;
-    }
+    const typing = f && f.closest && f.closest('#ghDetail') && /^(TEXTAREA|INPUT|SELECT)$/.test(f.tagName);
+    if (quiet && was && was.number === r.number && $('#ghActs') && (typing || ghStill(was) === ghStill(r))) return ghPatchItem(r);
   } catch (e) {
     if (seq !== GH.iseq || !ghOn() || GH.sel !== n) return;
-    if (!quiet || !GH.item) GH.itemErr = e.message;
+    if (quiet && GH.item) return;
+    GH.itemErr = e.message;
   }
   ghPaintDetail(true);
+}
+const ghChecksKey = (x) => JSON.stringify([(x.checks || []).map((c) => [c.name, c.workflow, c.result, c.queued, c.startedAt, c.completedAt, c.url]), ghChecksOpen(x)]);
+/** What a pull request or issue shows apart from its checks, its local-changes banner and its actions. */
+const ghStill = (x) => JSON.stringify([x.title, x.state, x.draft, x.html, x.labels, x.assignees, (x.timeline || []).map((t) => t.at + t.state + (t.html || '').length), x.files, x.additions, x.deletions, x.commits, x.head, x.base, (x.checks || []).length > 0]);
+/** Replace a part only when its drawing differs; the checks compare by their data (timers tick on their own). */
+function ghPatchItem(x) {
+  const ck = $('#ghChecks');
+  if (ck) {
+    const key = ghChecksKey(x);
+    if (ck.dataset.k !== key) { ck.innerHTML = ghChecksHtml(x); ck.dataset.k = key; }
+  }
+  const lb = $('#ghLocal');
+  if (lb) { const h = ghLocalBox(x); if (lb.innerHTML !== h) lb.innerHTML = h; }
+  const acts = $('#ghActs');
+  if (acts && !acts.contains(document.activeElement)) {
+    const h = ghActions(x);
+    if (acts.dataset.h !== h) { acts.innerHTML = h; acts.dataset.h = h; }
+  }
 }
 function ghPick(n) {
   if (GH.newPr) { GH.newPr = false; ghPaintHead(); }
@@ -408,7 +433,7 @@ function ghPaintDetail(keep) {
   if (x.labels.length) h += '<div class="gh-labs">' + x.labels.map(ghLabel).join('') + '</div>';
   if (pr) h += '<div id="ghLocal">' + ghLocalBox(x) + '</div>';
   if (!pr && x.assignees && x.assignees.length) h += '<div class="gh-br">Assigned to ' + x.assignees.map(esc).join(', ') + '</div>';
-  if (pr && x.checks.length) h += '<div class="gh-sec" id="ghChecks">' + ghChecksHtml(x) + '</div>';
+  if (pr && x.checks.length) h += '<div class="gh-sec" id="ghChecks" data-k="' + esc(ghChecksKey(x)) + '">' + ghChecksHtml(x) + '</div>';
   h += '<div class="gh-sec"><div class="gh-md' + (GH.open.body ? '' : ' fold') + '" id="ghBody">' + (x.html && x.html.trim() ? ghClean(x.html) : '<p class="empty">No description.</p>') + '</div><button type="button" class="gh-btn gh-unfold" data-ghfold="body" hidden>' + (GH.open.body ? 'Show less' : 'Show full text') + '</button></div>';
   if (pr && x.files.length) {
     const ct = { ADDED: 'A', MODIFIED: 'M', DELETED: 'D', RENAMED: 'R', COPIED: 'C', CHANGED: 'M' };
@@ -419,7 +444,8 @@ function ghPaintDetail(keep) {
   const RV = { APPROVED: 'Approved', CHANGES_REQUESTED: 'Changes requested', COMMENTED: 'Reviewed', DISMISSED: 'Dismissed' };
   h += '<div class="gh-sec"><div class="gh-sh"><span>' + (x.timeline.length ? x.timeline.length + ' comment' + (x.timeline.length === 1 ? '' : 's') : 'No comments') + '</span></div>' +
     (x.timeline.length ? '<ul class="gh-tl">' + x.timeline.map((t) => '<li><div class="hd">' + ghAv(t.author, true) + '<b>' + esc(t.author.login) + '</b>' + (t.kind === 'review' ? '<span class="gh-rv ' + esc(t.state) + '">' + (RV[t.state] || 'Reviewed') + '</span>' : '') + '<span>' + esc(ghAgo(t.at)) + '</span></div>' + (t.html && t.html.trim() ? '<div class="gh-md">' + ghClean(t.html) + '</div>' : '') + '</li>').join('') + '</ul>' : '') + '</div>';
-  h += ghActions(x);
+  const acts = ghActions(x);
+  h += '<div id="ghActs" data-h="' + esc(acts) + '">' + acts + '</div>';
   d.innerHTML = h + '</div>';
   // The text folds only when it's long.
   const body = $('#ghBody');
