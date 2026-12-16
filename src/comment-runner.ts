@@ -18,11 +18,12 @@ import {
 } from './comment-agent.js';
 import { commentQueue, type CommentWork } from './comment-queue.js';
 import { listFeedback } from './comments.js';
-import { cliCommand } from './hooks.js';
+import { cliCommand, sessionBin, STATUS_SLUG, type HookAgent } from './hooks.js';
+import { detectAgents } from './setup.js';
 import { myPane } from './pane-env.js';
 import { expectedProfile, profileEnv, readProfileRules } from './profiles.js';
 import { cleanAgentEnv, sessionResumable } from './reconnect.js';
-import { paneOf, savedPanes } from './workbench.js';
+import { paneOf, savedPanes, type PaneStatus } from './workbench.js';
 import { homeStorePath, Workspace } from './workspace.js';
 
 /**
@@ -41,10 +42,26 @@ import { homeStorePath, Workspace } from './workspace.js';
 const TICK_MS = 2000;
 /** How long a comment on the running exhibit may wait for the agent's own hooks before it's resumed with it. */
 const SAME_EXHIBIT_GRACE_MS = 20_000;
+/**
+ * How long a started agent may go without its status hooks saying anything before it counts
+ * as stopped at a question in its terminal: "Do you trust this folder?", a sign-in, an update.
+ * Those come before its first hook, so nothing else would tell the person.
+ */
+const FIRST_REPORT_MS = 12_000;
 
 const say = (s: string) => process.stdout.write(s);
 const title = (t: string) => say(`\x1b]0;${t.replace(/[\x00-\x1f\x7f]/g, ' ')}\x07`);
 const dim = (s: string) => `\x1b[2m${s}\x1b[0m`;
+
+/**
+ * Whether an agent started at `startedAt` has said nothing through its shell's status yet, long
+ * enough to be stopped at a question. A status from before the start (the last agent's) doesn't
+ * count; one without a time might be this agent's, so it does.
+ */
+export function silentSinceStart(st: PaneStatus | undefined, startedAt: number, now: number): boolean {
+  if (now - startedAt < FIRST_REPORT_MS) return false;
+  return !st || (st.since !== undefined && st.since < startedAt - 1000);
+}
 
 export async function runCommentAgent(opts: { folder: string }): Promise<void> {
   const home = homeStorePath();
@@ -58,6 +75,8 @@ export async function runCommentAgent(opts: { folder: string }): Promise<void> {
   let child: ChildProcess | undefined;
   let current: CommentWork | undefined;
   let startedAt = 0;
+  /** Whether this start was already reported as waiting on the person in the terminal. */
+  let askedAtStart = false;
 
   const record = () =>
     saveRunner(home, {
@@ -94,13 +113,40 @@ export async function runCommentAgent(opts: { folder: string }): Promise<void> {
   const idle = async (): Promise<boolean> => {
     // On a host the app reaches over SSH, its report names shells by the app's ids; this
     // process is in its shell's process list either way (D99).
-    const panes = savedPanes();
-    const st = ((pane !== undefined ? panes.find((p) => p.pane === pane) : undefined) ?? paneOf(panes, [process.pid]))?.status;
+    const st = ownStatus();
     if (st) return st.state === 'idle' || st.state === 'done';
     if (!current) return true;
     const activity = await readActivity();
     const threads = await listFeedback(ws, { id: current.exhibit, status: 'all' }).catch(() => []);
     return !threads.some((t) => isFresh(activity[t.id]));
+  };
+
+  /** This shell's status, as the app last reported it. */
+  const ownStatus = () => {
+    const panes = savedPanes();
+    return ((pane !== undefined ? panes.find((p) => p.pane === pane) : undefined) ?? paneOf(panes, [process.pid]))?.status;
+  };
+
+  /**
+   * The agent has said nothing through its status hooks since it started, though they're on:
+   * it's stopped at a question in this terminal before its session began. Mark this shell
+   * "Needs you" the way its own hooks would (the app's sidebar, and the comment's status), and
+   * say so here. Its first real report (answered, session started) replaces the mark.
+   */
+  const checkFirstReport = () => {
+    if (askedAtStart || !current || !silentSinceStart(ownStatus(), startedAt, Date.now())) return;
+    askedAtStart = true;
+    const agent = commentSettings().agent as HookAgent;
+    const bin = sessionBin();
+    const slug = STATUS_SLUG[agent];
+    if (!bin || !slug || !process.env.TTY7_PANE) return;
+    // Without status hooks it would say nothing even while working: no guess then.
+    if (!detectAgents().some((a) => a.kind === agent && a.installed && a.status === 'on')) return;
+    const name = agentDisplayName(agent) || agent;
+    const message = `${name} is asking something in this terminal before it can start`;
+    spawn(bin, ['hook', slug, 'permission-request'], { stdio: ['pipe', 'ignore', 'ignore'] })
+      .on('error', () => undefined)
+      .stdin?.end(JSON.stringify({ message }));
   };
 
   const start = (w: CommentWork) => {
@@ -124,6 +170,7 @@ export async function runCommentAgent(opts: { folder: string }): Promise<void> {
     say(`\r\n\x1b[1m${agentDisplayName(agent) || agent} · ${w.name}\x1b[0m ${dim(resume ? '(resuming this exhibit’s comment session)' : '(new session)')}\r\n`);
     current = w;
     startedAt = Date.now();
+    askedAtStart = false;
     child = spawn(argv[0], argv.slice(1), { cwd, env, stdio: 'inherit' });
     child.on('error', (e) => say(`\r\nCouldn't start ${argv[0]}: ${e.message}\r\n`));
     record();
@@ -145,6 +192,7 @@ export async function runCommentAgent(opts: { folder: string }): Promise<void> {
         record();
         continue;
       }
+      checkFirstReport();
       if (!commentAgentOn(home)) continue;
       const queue = await commentQueue(ws, { folder }).catch(() => []);
       const here = queue.find((w) => w.exhibit === current!.exhibit);

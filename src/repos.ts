@@ -6,6 +6,7 @@ import { notedRepos } from './delivery.js';
 import { readProjects } from './projects.js';
 import { MANIFEST_FILE } from './manifest.js';
 import { REPO_FOLDER } from './store.js';
+import { homeStorePath } from './workspace.js';
 
 /** Folders never worth walking into when looking for repos. */
 const SKIP = new Set(['node_modules', 'Library', 'vendor', 'target', 'dist', 'build', 'Pods', 'venv']);
@@ -38,7 +39,9 @@ function isDir(p: string): boolean {
  * .arteffect/ store.
  */
 export function repoHasExhibits(repo: string): boolean {
-  if (existsSync(join(repo, '.arteffect', 'history', 'HEAD'))) return true;
+  // An old .arteffect/ store, unless it is the home store (a repo at ~ holds ~/.arteffect).
+  const legacy = join(repo, '.arteffect');
+  if (existsSync(join(legacy, 'history', 'HEAD')) && canonical(legacy) !== canonical(homeStorePath())) return true;
   const dir = join(repo, REPO_FOLDER);
   let names: string[];
   try {

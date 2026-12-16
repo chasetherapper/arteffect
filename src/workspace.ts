@@ -27,7 +27,10 @@ export function defaultHomeStorePath(): string {
 
 /** A repo made before the exhibits/ folder standard: exhibits in .arteffect/ with their own history. */
 export function hasLegacyStore(repoRoot: string): boolean {
-  return Store.exists(join(repoRoot, STORE_DIR));
+  const dir = join(repoRoot, STORE_DIR);
+  // A repo at the home folder (a dotfiles repo, or `git init` in ~) holds ~/.arteffect, which is
+  // the home store, not an old repo store: opening it as one too listed every exhibit twice.
+  return Store.exists(dir) && canonical(dir) !== canonical(homeStorePath());
 }
 
 /**
@@ -177,7 +180,11 @@ export class Workspace {
 
   async list(filter: ListFilter = {}): Promise<ExhibitSummary[]> {
     const stores = filter.store ? (filter.store === 'repo' ? this.repoStores() : [this.home]) : this.stores();
-    const all = (await Promise.all(stores.map((s) => s.list().catch(() => [] as ExhibitSummary[])))).flat();
+    // Ids are unique across stores, but one folder reached two ways must still list once.
+    const seen = new Set<string>();
+    const all = (await Promise.all(stores.map((s) => s.list().catch(() => [] as ExhibitSummary[]))))
+      .flat()
+      .filter((a) => !seen.has(a.id) && !!seen.add(a.id));
     const q = filter.query?.toLowerCase();
     return all
       .filter((a) => !filter.tag || a.tags.includes(filter.tag))
