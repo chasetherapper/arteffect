@@ -17,7 +17,8 @@
 #
 # Needs: Rust (rustup), Node, gh signed in, the "Developer ID Application" certificate in your
 # keychain, and the App Store Connect API key (.p8) used for notarization. The key id is read
-# from the AuthKey_<id>.p8 file name; the issuer id is asked for unless APPLE_API_ISSUER is set.
+# from the AuthKey_<id>.p8 file name; the issuer id is asked for once (unless APPLE_API_ISSUER is set)
+# and then kept in the login Keychain.
 # Also the updater signing key that scripts/updater-key.sh made (~/.tauri/arteffect-updater.key,
 # password in the login Keychain), so the release carries a signed update and latest.json.
 set -euo pipefail
@@ -46,8 +47,12 @@ APPLE_SIGNING_IDENTITY=${APPLE_SIGNING_IDENTITY:-$(security find-identity -v -p 
 APPLE_API_KEY_PATH=${APPLE_API_KEY_PATH:-$(ls -t ~/Downloads/AuthKey_*.p8 ~/.appstoreconnect/private_keys/AuthKey_*.p8 2>/dev/null | head -1 || true)}
 [ -n "$APPLE_API_KEY_PATH" ] || { echo "Set APPLE_API_KEY_PATH to your AuthKey_<id>.p8." >&2; exit 1; }
 APPLE_API_KEY=${APPLE_API_KEY:-$(basename "$APPLE_API_KEY_PATH" .p8 | sed 's/^AuthKey_//')}
-if [ -z "${APPLE_API_ISSUER:-}" ]; then
+# The issuer id is kept in the login Keychain after the first run, so later runs don't stop to ask.
+APPLE_API_ISSUER=${APPLE_API_ISSUER:-$(security find-generic-password -s arteffect-apple-api-issuer -w 2>/dev/null || true)}
+if [ -z "$APPLE_API_ISSUER" ]; then
   read -r -p "App Store Connect issuer id (Users and Access > Integrations): " APPLE_API_ISSUER
+  security add-generic-password -U -s arteffect-apple-api-issuer -a "$USER" -w "$APPLE_API_ISSUER" \
+    && echo "Saved the issuer id in the login Keychain (arteffect-apple-api-issuer)."
 fi
 export APPLE_SIGNING_IDENTITY APPLE_API_KEY_PATH APPLE_API_KEY APPLE_API_ISSUER
 
