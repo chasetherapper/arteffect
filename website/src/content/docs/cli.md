@@ -7,6 +7,7 @@ The CLI covers everything the MCP tools do, so any agent with a shell can make e
 
 ```sh
 arteffect setup | doctor                # Connect your agents and check them
+arteffect projects add [folder]         # Set up a project (new folder: made + git init)
 arteffect dev [--port 4400]             # Open the viewer
 arteffect dev --tailscale               # ...and reach it from your other devices over your tailnet
 arteffect kinds ["what you're making"]  # Find the right kind of exhibit

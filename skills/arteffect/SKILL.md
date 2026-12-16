@@ -26,6 +26,45 @@ Inside a git repo, new exhibits go to that repo's `exhibits/` folder (one folder
 exhibit with an `exhibit.json`; commit it with the code, like `docs/`). Outside a repo, or
 with `--store home`, they go to the home store shared across every repo.
 
+## Set up a project
+
+A project is a git repo in the arteffect library. Any repo you make an exhibit in joins on
+its own, so set one up by hand only when the user asks (a new project, or "add this repo to
+arteffect") or wants it in the viewer before its first exhibit.
+
+A project's config is what the viewer's Settings › Projects shows for it. Ask the user, in
+one message, only the questions that apply; each says what the default is if they don't care:
+
+1. **Folder.** This repo (the default when you're in one), another existing repo, or a new
+   folder (offer a path, e.g. `~/Code/<name>`). If it exists but isn't a git repo, ask before
+   you pass `--git-init`.
+2. **Name** shown in the app. Default: the folder's name. Don't ask when that reads fine.
+3. **Dev server**, only for an app with a UI: the `http://localhost:<port>` live boards show,
+   and the command that starts it. Default: found from `package.json`'s dev script, so don't
+   ask when there is one.
+4. **Agent account**, only when they keep more than one login for an agent (e.g. a client's
+   Claude Code profile in `~/.claude-acme` beside `~/.claude`): which one agents in this repo
+   use. Default: whichever they start with.
+5. **Cloud agents**, only if they say agents work on this repo in the cloud (Claude Code on
+   the web, Codex cloud, CI): keep comments on the branch so those agents see them.
+   Default: the machine's setting.
+
+Don't ask about the icon, colour or showing it in the switcher: every project gets a look
+from its name and shows by default, and the user changes them in Settings › Projects. Pass
+`--icon`/`--hue` only when they name one (`arteffect projects icons` lists them).
+
+```bash
+arteffect projects add [folder] [--name "<name>"] \
+  [--url http://localhost:5173 --start "npm run dev"] \
+  [--agent claude-code --profile ~/.claude-acme] [--comments-on-branch on]
+arteffect projects set <folder> ...   # change any of it later; "" or default resets one
+arteffect projects                    # check it's listed
+```
+
+Then tell the user where it is and that it shows in the viewer. If `arteffect doctor` says
+their agents aren't connected on this computer, `arteffect setup` does that once per machine,
+not per project.
+
 ## The loop
 
 ### 1. Find before you make
@@ -226,6 +265,7 @@ arteffect board image <id> <image> --remove
 
 | Step | Command |
 | --- | --- |
+| Set up a project | `arteffect projects add [folder] [--name n]` |
 | Find | `arteffect ls [query]` |
 | Pick a kind | `arteffect kinds "<what you're making>"`, `arteffect kinds show <id>` |
 | Create | `arteffect create --name <n> <file\|dir>... --agent <you>` |

@@ -7,6 +7,7 @@ import { runDoctor, runSetup } from './setup-cli.js';
 import { refreshStatusHooks } from './setup.js';
 import { buildInfo } from './health.js';
 import { profilesCommand } from './profiles-cli.js';
+import { projectsCommand } from './projects-cli.js';
 import { EXPERIMENT_STAGES, EXPERIMENTS, listExperiments, setExperiment } from './experiments.js';
 import { mkdir, readFile, readdir, stat, writeFile } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
@@ -276,6 +277,20 @@ The comment agent (comments go to an agent of their own, in the desktop app's wo
   arteffect comment-agent [--folder <path> | --loose]
                                      What a comment shell runs; the desktop app starts one per project
 
+Projects (the repos in the library; also in the viewer's Settings > Projects):
+  arteffect projects [--json]        List them, with each one's name, folder and look
+  arteffect projects add [folder] [settings] [--git-init]
+                                     Set up a project (default: this folder): makes the folder and runs git init
+                                     if it's new, adds its exhibits/ folder, and puts it in the library before its
+                                     first exhibit. --git-init also runs git init in a folder that isn't a repo yet
+  arteffect projects set <folder> [settings]
+                                     Change its settings; an empty value (or default) goes back to the default.
+                                     Settings: --name n, --icon i, --hue h (its look), --url http://localhost:<port>
+                                     --start cmd (the dev server live boards show), --hide|--show (in the switcher),
+                                     --comments-on-branch on|off|default, --agent claude-code|codex --profile <dir>
+  arteffect projects remove <folder> Take it out of the library. Its exhibits stay in the repo
+  arteffect projects icons           The icons and hues a project can have
+
 Agent profiles (which account each agent uses per folder; also in the viewer's Settings > Agents):
   arteffect profiles [--json]        List the folder rules and live sessions, flagging any on the wrong profile
   arteffect profiles set <folder> --agent claude-code|codex --profile <dir>
@@ -377,6 +392,12 @@ const OPTIONS = {
   path: { type: 'string' },
   url: { type: 'string' },
   start: { type: 'string' },
+  icon: { type: 'string' },
+  hue: { type: 'string' },
+  hide: { type: 'boolean' },
+  show: { type: 'boolean' },
+  'git-init': { type: 'boolean' },
+  'comments-on-branch': { type: 'string' },
 } as const satisfies NonNullable<Parameters<typeof parseArgs>[0]>['options'];
 
 async function main(argv: string[]) {
@@ -425,6 +446,7 @@ async function main(argv: string[]) {
     if (!(await runDoctor({ fix: values.fix ? (rest[0] ?? true) : undefined, json: !!values.json }))) process.exitCode = 1;
     return;
   }
+  if (cmd === 'projects') return projectsCommand(rest, { name: str('name'), icon: str('icon'), hue: str('hue'), url: str('url'), start: str('start'), hide: !!values.hide, show: !!values.show, gitInit: !!values['git-init'], commentsOnBranch: str('comments-on-branch'), agent: str('agent'), profile: str('profile'), port: str('port'), json: !!values.json });
   if (cmd === 'profiles') return profilesCommand(rest, { agent: str('agent'), profile: str('profile'), json: !!values.json });
   if (cmd === 'experiments') {
     const [act, id] = rest;
@@ -1325,7 +1347,7 @@ async function readStdin(): Promise<string> {
   return s;
 }
 
-const COMMANDS = ['new', 'setup', 'doctor', 'version', 'kinds', 'init', 'mcp', 'dev', 'ls', 'show', 'create', 'build', 'write', 'edit', 'set', 'export', 'check', 'log', 'diff', 'revert', 'move', 'history', 'migrate', 'feedback', 'comment', 'board', 'hooks', 'hook', 'watch', 'comment-agent', 'tail', 'perf', 'self'];
+const COMMANDS = ['new', 'setup', 'projects', 'profiles', 'experiments', 'doctor', 'version', 'kinds', 'init', 'mcp', 'dev', 'ls', 'show', 'create', 'build', 'write', 'edit', 'set', 'export', 'check', 'log', 'diff', 'revert', 'move', 'history', 'migrate', 'feedback', 'comment', 'board', 'hooks', 'hook', 'watch', 'comment-agent', 'tail', 'perf', 'self'];
 
 function unknownCommand(cmd: string): ArteffectError {
   const near = closest(cmd, COMMANDS);
