@@ -59,6 +59,7 @@ import {
 } from './cli-exhibits.js';
 import {
   cliCommand,
+  daemonBinToAdopt,
   handoverText,
   heldText,
   INSTALL_TARGETS,
@@ -545,8 +546,11 @@ async function main(argv: string[]) {
   if (cmd === 'dev' && values.forwarded) {
     // Remote exhibits (TTY7 D75, D76): the desktop app on another computer started this in a
     // pane of the session server here and reaches it through an SSH port forward. One port,
-    // nothing of the person's setup touched (no status hooks, no tailnet); where it listens
-    // goes in --state-file, which the app reads.
+    // no tailnet, no new hooks; where it listens goes in --state-file, which the app reads.
+    // With no app on this machine, the session server here is what status hooks run (D98):
+    // it's recorded, and status hooks already installed on a binary that's gone follow it.
+    const adopt = daemonBinToAdopt();
+    if (adopt) for (const id of await refreshStatusHooks(adopt).catch(() => [])) console.log(`Pointed ${id}'s status hooks at ${adopt}.`);
     const port = typeof values.port === 'string' ? Number(values.port) : 0;
     const stateFile = typeof values['state-file'] === 'string' ? values['state-file'] : undefined;
     const viewer = await startViewer(ws, { port, forwarded: true });

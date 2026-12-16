@@ -80,6 +80,22 @@ find_arteffect() {
 }
 "#;
 
+/// Exports `$ARTEFFECT_DAEMON_BIN`: the session server running the pane a script runs in, read
+/// from the pid in `$TTY7_CONFIG_DIR/daemon.pid` (our daemon exports that dir into every pane).
+/// arteffect's status hooks on a host run that binary (D98): there is no app there to name one.
+/// A daemon from D98 on exports it itself; this covers the ones before.
+pub(crate) const DAEMON_BIN: &str = r#"daemon_bin() {
+  if [ -n "$ARTEFFECT_DAEMON_BIN" ] && [ -x "$ARTEFFECT_DAEMON_BIN" ]; then return; fi
+  [ -n "$TTY7_CONFIG_DIR" ] && [ -f "$TTY7_CONFIG_DIR/daemon.pid" ] || return
+  _dp=$(head -n 1 "$TTY7_CONFIG_DIR/daemon.pid" 2>/dev/null); _dp=${_dp%% *}
+  case $_dp in ''|*[!0-9]*) return ;; esac
+  _de=$(readlink "/proc/$_dp/exe" 2>/dev/null) || _de=$(ps -o comm= -p "$_dp" 2>/dev/null)
+  _de=${_de% (deleted)}
+  case $_de in /*) [ -x "$_de" ] && ARTEFFECT_DAEMON_BIN=$_de && export ARTEFFECT_DAEMON_BIN ;; esac
+}
+daemon_bin
+"#;
+
 /// The start script, run as `/bin/sh -c SCRIPT arteffect-viewer <state> <error> <cli> <home>`
 /// with [`FIND`] before it. A failure goes in `<error>` as `[kind] detail` (see [`Failure`]),
 /// which the app turns into words with what it knows of its own build.
@@ -124,7 +140,7 @@ pub fn start_shell(home: &str, cli: Option<&str>, home_override: Option<&str>) -
         program: "/bin/sh".into(),
         args: vec![
             "-c".into(),
-            format!("{FIND}{SCRIPT}"),
+            format!("{FIND}{DAEMON_BIN}{SCRIPT}"),
             "arteffect-viewer".into(),
             state_path(h),
             error_path(h),
@@ -486,6 +502,32 @@ mod tests {
         assert_eq!(&sh.args[3..], &["/tmp/scratch/.local/share/arteffect/viewer/state.json", "/tmp/scratch/.local/share/arteffect/viewer/error", "/opt/a/cli.js", "/tmp/scratch"]);
     }
 
+    /// D98: the scripts learn the daemon's binary from the pid file in `$TTY7_CONFIG_DIR`, for a
+    /// daemon too old to export it; one that exports it wins.
+    #[test]
+    fn the_scripts_find_the_session_server_running_their_pane() {
+        let dir = std::env::temp_dir().join(format!("arteffect-daemon-bin-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        // This test process stands in for the daemon.
+        std::fs::write(dir.join("daemon.pid"), format!("{}\n", std::process::id())).unwrap();
+        let run = |env: &[(&str, &str)]| {
+            let mut c = std::process::Command::new("/bin/sh");
+            c.args(["-c", &format!("{DAEMON_BIN}printf %s \"$ARTEFFECT_DAEMON_BIN\"")]).env_clear().env("PATH", "/usr/bin:/bin");
+            for (k, v) in env {
+                c.env(k, v);
+            }
+            String::from_utf8(c.output().unwrap().stdout).unwrap()
+        };
+        let me = std::env::current_exe().unwrap().canonicalize().unwrap();
+        let found = run(&[("TTY7_CONFIG_DIR", dir.to_str().unwrap())]);
+        assert_eq!(std::path::Path::new(&found).canonicalize().unwrap(), me);
+        assert_eq!(run(&[("TTY7_CONFIG_DIR", dir.to_str().unwrap()), ("ARTEFFECT_DAEMON_BIN", "/bin/sh")]), "/bin/sh");
+        assert_eq!(run(&[]), "", "outside a pane of ours, nothing");
+        std::fs::write(dir.join("daemon.pid"), "not a pid\n").unwrap();
+        assert_eq!(run(&[("TTY7_CONFIG_DIR", dir.to_str().unwrap())]), "");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     #[test]
     fn a_host_keeps_one_forward_group() {
         assert_eq!(workspace_id("work"), workspace_id("work"));
@@ -497,7 +539,7 @@ mod tests {
         let err = error_path(&home.display().to_string());
         let out = std::process::Command::new("/bin/sh")
             // The home as the scratch-home argument: what's searched is under it, not the starting HOME.
-            .args(["-c", &format!("{FIND}{SCRIPT}"), "arteffect-viewer", &state, &err, cli, &home.display().to_string()])
+            .args(["-c", &format!("{FIND}{DAEMON_BIN}{SCRIPT}"), "arteffect-viewer", &state, &err, cli, &home.display().to_string()])
             .env_clear()
             .env("HOME", "/nonexistent")
             .env("PATH", path)

@@ -143,6 +143,9 @@ fn one_pane_round_trips() {
     let mut s = arteffect_session::attach(&client, pane, size(90, 20)).unwrap();
     drop(other);
     read_until(&mut s, "hello-42", &mut seen);
+    // Every pane knows the binary serving it, for status hooks on a host with no app (D98).
+    s.input(b"echo \"bin=$ARTEFFECT_DAEMON_BIN.\"\n").unwrap();
+    read_until(&mut s, &format!("bin={BIN}."), &mut seen);
 
     // Agent status hooks run in the pane (D45).
     quiet_shell(&mut s);

@@ -474,16 +474,38 @@ const SESSION_BIN_FILE = 'session-bin';
 /**
  * The app's `arteffect-session` binary: `$ARTEFFECT_SESSION_BIN` (the app sets it on the
  * viewer it starts), else the one recorded in the home store by the last viewer the app
- * started, so `arteffect setup` in a terminal finds it too. Undefined without the app.
+ * started, so `arteffect setup` in a terminal finds it too; else, on a machine the app
+ * reaches over SSH (no app there), `$ARTEFFECT_DAEMON_BIN`: the session server whose pane
+ * this runs in (TTY7 D98). Undefined without either.
  */
 export function sessionBin(): string | undefined {
   const env = process.env.ARTEFFECT_SESSION_BIN;
   if (env && existsSync(env)) return env;
+  const recorded = recordedSessionBin();
+  if (recorded) return recorded;
+  const daemon = process.env.ARTEFFECT_DAEMON_BIN;
+  if (daemon && existsSync(daemon)) return daemon;
+  return undefined;
+}
+
+function recordedSessionBin(): string | undefined {
   try {
     const p = readFileSync(join(homeStorePath(), SESSION_BIN_FILE), 'utf8').trim();
     if (p && existsSync(p)) return p;
   } catch {}
   return undefined;
+}
+
+/**
+ * On a host the app reaches over SSH (its forwarded viewer, D98): the session server there
+ * is the binary the status hooks should run. Recorded only when no app on this machine has
+ * recorded one that still exists, so a host that also runs the app (this box as the Mac's
+ * host) keeps the app's. Returns the binary to record, or undefined to leave things be.
+ */
+export function daemonBinToAdopt(): string | undefined {
+  if (process.env.ARTEFFECT_SESSION_BIN || recordedSessionBin()) return undefined;
+  const daemon = process.env.ARTEFFECT_DAEMON_BIN;
+  return daemon && existsSync(daemon) ? daemon : undefined;
 }
 
 /** Records `$ARTEFFECT_SESSION_BIN` in the home store; true when it changed. */

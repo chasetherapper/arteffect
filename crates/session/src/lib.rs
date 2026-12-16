@@ -42,6 +42,10 @@ pub const DIR_ENV: &str = "ARTEFFECT_SESSION_DIR";
 /// Overrides which `arteffect-session` binary a client starts.
 pub const BIN_ENV: &str = "ARTEFFECT_SESSION_BIN";
 
+/// The daemon puts its own executable here for every pane it runs (D98). Never read to pick a
+/// daemon (that's [`BIN_ENV`]): arteffect's status hooks on a machine with no app run it.
+pub const DAEMON_BIN_ENV: &str = "ARTEFFECT_DAEMON_BIN";
+
 /// A file [`isolate`] leaves in our session dir, so a hook can tell one of our panes
 /// (whose `TTY7_CONFIG_DIR` names this dir) from a tty7 pane (D45).
 pub const MARKER: &str = ".arteffect-session";

@@ -7,7 +7,7 @@ import { Client, InMemoryTransport } from '@modelcontextprotocol/client';
 import { Workspace } from '../src/workspace.js';
 import { addComment, updateThread } from '../src/comments.js';
 import { claimFeedback, noteRepo, peekFeedback } from '../src/delivery.js';
-import { checkHook, installHooks, rememberSessionBin, sessionBin, statusHooksState, stopHook, wakeHook, writeStatusHooks, WAKE_HOOK_TIMEOUT_S } from '../src/hooks.js';
+import { checkHook, daemonBinToAdopt, installHooks, rememberSessionBin, sessionBin, statusHooksState, stopHook, wakeHook, writeStatusHooks, WAKE_HOOK_TIMEOUT_S } from '../src/hooks.js';
 import { createServer } from '../src/mcp.js';
 import { tempHome } from './helpers.js';
 
@@ -347,6 +347,31 @@ describe('status hooks (D45)', () => {
     expect(await writeStatusHooks(file, 'codex')).toBe(true);
     expect(statusHooksState('codex', await readFile(file, 'utf8'))).toBe('on');
     expect((await json('codex/hooks.json')).hooks.Stop.at(-1).hooks[0].command).toBe(`${moved} hook codex stop`);
+  });
+
+  it('on a host with no app, uses the session server whose pane it runs in (D98)', async () => {
+    const server = join(dir, 'arteffect-session-c12p6');
+    await writeFile(server, '');
+    const saved = process.env.ARTEFFECT_DAEMON_BIN;
+    try {
+      process.env.ARTEFFECT_DAEMON_BIN = server;
+      expect(sessionBin()).toBe(server);
+      // `arteffect setup` there writes status hooks on it.
+      await installHooks('claude-code', { project: dir, user: true, configDir: join(dir, 'claude'), command: 'arteffect' });
+      expect((await json('claude/settings.json')).hooks.UserPromptSubmit.at(-1).hooks[0].command).toBe(`${server} hook claude prompt-submit`);
+      // The forwarded viewer adopts it only while no app here has recorded a binary that exists.
+      expect(daemonBinToAdopt()).toBe(server);
+      rememberSessionBin(bin);
+      expect(sessionBin()).toBe(bin);
+      expect(daemonBinToAdopt()).toBeUndefined();
+      await rm(bin);
+      expect(daemonBinToAdopt()).toBe(server);
+      process.env.ARTEFFECT_DAEMON_BIN = join(dir, 'gone');
+      expect(daemonBinToAdopt()).toBeUndefined();
+    } finally {
+      if (saved === undefined) delete process.env.ARTEFFECT_DAEMON_BIN;
+      else process.env.ARTEFFECT_DAEMON_BIN = saved;
+    }
   });
 });
 
