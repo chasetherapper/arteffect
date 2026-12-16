@@ -150,7 +150,7 @@ export async function exportDeckPdf(snap: ExhibitSnapshot, opts: { browser?: str
       const out = join(dir, 'out.pdf');
       await runBrowser(browser, [
         '--headless=new', '--disable-gpu', '--mute-audio', '--no-first-run', '--no-default-browser-check',
-        '--disable-extensions', '--disable-background-networking', '--disable-sync',
+        '--disable-extensions', '--disable-background-networking', '--disable-sync', '--use-mock-keychain', '--password-store=basic',
         `--user-data-dir=${join(dir, 'profile')}`, '--virtual-time-budget=4000', '--run-all-compositor-stages-before-draw',
         '--no-pdf-header-footer', `--print-to-pdf=${out}`,
         ...(platform() === 'linux' && process.getuid?.() === 0 ? ['--no-sandbox'] : []),
@@ -187,7 +187,7 @@ export async function screenshot(url: string, opts: ScreenshotOptions): Promise<
     const out = join(dir, 'out.png');
     await runBrowser(browser, [
       '--headless=new', '--disable-gpu', '--hide-scrollbars', '--mute-audio', '--no-first-run', '--no-default-browser-check',
-      '--disable-extensions', '--disable-background-networking', '--disable-sync',
+      '--disable-extensions', '--disable-background-networking', '--disable-sync', '--use-mock-keychain', '--password-store=basic',
       `--user-data-dir=${join(dir, 'profile')}`,
       `--force-device-scale-factor=${opts.scale ?? 1}`, `--window-size=${opts.width},${opts.height}`,
       `--virtual-time-budget=${opts.settle ?? 4000}`, '--run-all-compositor-stages-before-draw',
@@ -232,7 +232,7 @@ export async function screenshotLive(url: string, opts: LiveShotOptions): Promis
   const dir = await mkdtemp(join(tmpdir(), 'arteffect-shot-'));
   const child = spawn(browser, [
     '--headless=new', '--disable-gpu', '--hide-scrollbars', '--mute-audio', '--no-first-run', '--no-default-browser-check',
-    '--disable-extensions', '--disable-background-networking', '--disable-sync',
+    '--disable-extensions', '--disable-background-networking', '--disable-sync', '--use-mock-keychain', '--password-store=basic',
     // The emulated viewport sets the picture size; a tiny real window can stall drawing.
     `--user-data-dir=${join(dir, 'profile')}`, `--window-size=${Math.max(opts.width, 800)},${Math.max(opts.height, 600)}`,
     '--remote-debugging-pipe',
