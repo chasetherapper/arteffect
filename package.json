@@ -14,7 +14,8 @@
     "schema",
     "docs",
     "!docs/images",
-    "skills"
+    "skills",
+    "releases"
   ],
   "engines": {
     "node": ">=22"
@@ -25,7 +26,8 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run",
     "prepare": "npm run build",
-    "smoke:pack": "node scripts/smoke-pack.mjs"
+    "smoke:pack": "node scripts/smoke-pack.mjs",
+    "release-notes": "node scripts/release-notes.mjs"
   },
   "repository": {
     "type": "git",

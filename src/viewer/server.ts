@@ -18,6 +18,7 @@ import { FORMAT_INFO, capabilitiesOf, isHtmlDeck, kindOf } from '../kinds.js';
 import { NotFoundError, VersionConflictError, type ElementAnchor, type ModelAnchor, type Vec3 } from '../store.js';
 import { livePresence, liveWaiters } from '../presence.js';
 import { buildInfo, fixIssue, healthCheck } from '../health.js';
+import { compareVersions, listReleases, opensWindow, readRelease, renderWindow } from '../releases.js';
 import { packSelf, selfWithNpm } from '../self-package.js';
 import { setExperiment, listExperiments } from '../experiments.js';
 import { agentModels, DEFAULTS_AGENTS, openCodeMajor, readAgentDefaults, setAgentDefaults } from '../agent-defaults.js';
@@ -1536,6 +1537,26 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
           }
         });
         return;
+      }
+      // Release notes (src/releases.ts): which releases have them, and the What's new window the
+      // desktop app shows over the workbench after an update (?v=X.Y.Z, newest by default).
+      if (p === '/api/releases') {
+        return json(res, 200, { releases: listReleases().map((v) => ({ version: v, date: readRelease(v)!.date, opens: opensWindow(readRelease(v)!) })) });
+      }
+      if (p === '/whats-new') {
+        const want = url.searchParams.get('v') ?? '';
+        // After an update (?auto=1) only that release's own notes, and only if it has major
+        // changes; otherwise a page that asks the app to close the frame at once. Help > What's
+        // new shows the newest notes up to the version asked for.
+        const auto = url.searchParams.get('auto') === '1';
+        const r = auto ? readRelease(want) : (readRelease(want) ?? readRelease(listReleases().find((v) => !want || compareVersions(v, want) <= 0) ?? listReleases()[0] ?? ''));
+        if (!r || (auto && !opensWindow(r))) {
+          return send(res, 200, `<!doctype html><meta charset="utf-8"><script>parent.postMessage({arteffectEmbed:1,type:'closewhatsnew',nothing:true},'*')</script>`, { 'content-type': MIME.html, 'content-security-policy': "default-src 'none'; script-src 'unsafe-inline'" });
+        }
+        return send(res, 200, renderWindow(r, { onlyMajor: url.searchParams.get('onlyMajor') === '1' }), {
+          'content-type': MIME.html,
+          'content-security-policy': "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; media-src data:",
+        });
       }
       // The startup health check: only problems, each with a one-line fix. Empty when all is well.
       if (p === '/api/health') return json(res, 200, { issues: (await healthCheck()).filter((i) => i.level === 'problem') });

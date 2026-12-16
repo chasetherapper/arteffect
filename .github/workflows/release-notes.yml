@@ -1,0 +1,183 @@
+name: Prepare release
+# An agent writes a release's notes and a pull request brings them in, ready to tag.
+#
+#   Actions > Prepare release > Run workflow (version X.Y.Z), or
+#   gh workflow run release-notes.yml -f version=0.3.0 [-f agent=gemini] [-f model=...] [-f bump=false]
+#
+# 1. Sets X.Y.Z everywhere release.yml checks (scripts/release-notes.mjs bump), unless bump is off.
+# 2. Lists what was merged since the last tag (release-notes.mjs context).
+# 3. Runs an agent with releases/AGENT.md: it writes releases/X.Y.Z.json and the pictures for the
+#    What's new window (releases/WRITING.md has the rules), and regenerates CHANGELOG.md.
+# 4. Checks its work (release-notes.mjs check). If it fails, the agent gets one more go with the
+#    problems; if it still fails, the job fails and nothing is opened.
+# 5. Opens a pull request from release/vX.Y.Z with the notes, and a preview of the window as an
+#    artifact (whats-new-X.Y.Z.html). Review it, merge it, then tag vX.Y.Z (release.yml), which
+#    puts the same notes on the GitHub Release.
+#
+# The agent: OpenCode (default) or Gemini CLI, on Gemini 4 Neon by default.
+#   agent=opencode, model=opencode/gemini-4-neon  needs secret OPENCODE_API_KEY (OpenCode Zen)
+#   agent=opencode, model=google/gemini-4-neon    needs secret GEMINI_API_KEY (Google AI Studio)
+#   agent=gemini,   model=gemini-4-neon           needs secret GEMINI_API_KEY
+# Any other OpenCode provider/model works too, with that provider's key as a secret here.
+#
+# The agent never sees a GitHub token: checkout keeps no credentials, and the push and the pull
+# request happen after it exits. Only releases/ and CHANGELOG.md (and the version bump) are kept.
+# A pull request opened with GITHUB_TOKEN doesn't start CI; set a RELEASE_PR_TOKEN secret (a
+# fine-grained token with contents and pull requests write) for one that does.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version to prepare, X.Y.Z
+        required: true
+      agent:
+        description: Agent that writes the notes
+        type: choice
+        options: [opencode, gemini]
+        default: opencode
+      model:
+        description: Model (OpenCode takes provider/model)
+        default: opencode/gemini-4-neon
+      bump:
+        description: Also set the version in package.json, tauri.conf.json and the Cargo files
+        type: boolean
+        default: true
+permissions:
+  contents: write
+  pull-requests: write
+concurrency: prepare-release-${{ inputs.version }}
+env:
+  VERSION: ${{ inputs.version }}
+  AGENT: ${{ inputs.agent }}
+  MODEL: ${{ inputs.model }}
+  # Pinned so a new CLI release can't change the job under us. Bump on purpose.
+  OPENCODE_VERSION: 1.19.6
+  GEMINI_CLI_VERSION: 0.74.0
+jobs:
+  notes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Version
+        run: |
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::version must be X.Y.Z, got $VERSION"; exit 1; }
+          case "$AGENT/$MODEL" in
+            opencode/opencode/*) need=OPENCODE_API_KEY ;;
+            opencode/google/*|gemini/*) need=GEMINI_API_KEY ;;
+            *) need= ;;
+          esac
+          echo "NEED_KEY=$need" >> "$GITHUB_ENV"
+      - name: Key for the model
+        if: env.NEED_KEY != ''
+        env:
+          HAS_OPENCODE: ${{ secrets.OPENCODE_API_KEY != '' }}
+          HAS_GEMINI: ${{ secrets.GEMINI_API_KEY != '' }}
+        run: |
+          if [ "$NEED_KEY" = OPENCODE_API_KEY ] && [ "$HAS_OPENCODE" != true ]; then
+            echo "::error::$MODEL needs an OPENCODE_API_KEY secret (opencode.ai > Console > API keys, with credits)."; exit 1
+          fi
+          if [ "$NEED_KEY" = GEMINI_API_KEY ] && [ "$HAS_GEMINI" != true ]; then
+            echo "::error::$MODEL needs a GEMINI_API_KEY secret (aistudio.google.com > Get API key)."; exit 1
+          fi
+
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # every tag and commit since the last release
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install and build the release notes tools
+        run: |
+          npm ci --ignore-scripts
+          npx tsc -p tsconfig.json
+
+      - name: Bump the version
+        if: inputs.bump
+        run: node scripts/release-notes.mjs bump "$VERSION"
+
+      - name: What changed since the last release
+        run: |
+          node scripts/release-notes.mjs context "$VERSION" > "$RUNNER_TEMP/context.md"
+          head -c 3000 "$RUNNER_TEMP/context.md"
+          sed -e "s|{{VERSION}}|$VERSION|g" -e "s|{{CONTEXT}}|$RUNNER_TEMP/context.md|g" -e "s|{{DATE}}|$(date -u +%F)|g" \
+            releases/AGENT.md > "$RUNNER_TEMP/prompt.md"
+
+      - name: Install the agent
+        run: |
+          if [ "$AGENT" = gemini ]; then npm i -g "@google/gemini-cli@$GEMINI_CLI_VERSION"; gemini --version
+          else npm i -g "opencode-ai@$OPENCODE_VERSION"; opencode --version; fi
+
+      - name: The agent writes the notes
+        env:
+          OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GOOGLE_GENERATIVE_AI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          # OpenCode: allow edits and commands without asking (nobody is there to answer).
+          OPENCODE_CONFIG_CONTENT: '{"permission":{"edit":"allow","bash":"allow","webfetch":"deny"},"share":"disabled","autoupdate":false}'
+        run: |
+          run_agent() {
+            if [ "$AGENT" = gemini ]; then
+              gemini --model "$MODEL" --yolo --prompt "$(cat "$1")"
+            else
+              opencode run --model "$MODEL" --auto "$(cat "$1")"
+            fi
+          }
+          run_agent "$RUNNER_TEMP/prompt.md"
+          if ! node scripts/release-notes.mjs check "$VERSION" 2> "$RUNNER_TEMP/problems.txt"; then
+            cat "$RUNNER_TEMP/problems.txt"
+            { cat "$RUNNER_TEMP/prompt.md"; echo; echo "You already wrote a draft. \`node scripts/release-notes.mjs check $VERSION\` still reports:"; echo; cat "$RUNNER_TEMP/problems.txt"; echo; echo "Fix every one, then run check and changelog again."; } > "$RUNNER_TEMP/retry.md"
+            run_agent "$RUNNER_TEMP/retry.md"
+          fi
+
+      - name: Check the notes
+        run: |
+          node scripts/release-notes.mjs check "$VERSION"
+          node scripts/release-notes.mjs changelog
+          # Keep only what the agent may write (and the bump): put anything else back.
+          keep='^(releases/|CHANGELOG\.md$|package\.json$|package-lock\.json$|desktop/tauri\.conf\.json$|desktop/Cargo\.toml$|crates/session/Cargo\.toml$|Cargo\.lock$|src/mcp\.ts$)'
+          git diff --name-only | grep -Ev "$keep" | xargs -r git checkout --
+          git ls-files --others --exclude-standard | grep -Ev "$keep" | xargs -r rm -f --
+          git status --short
+          node scripts/release-notes.mjs preview "$VERSION" --out "$RUNNER_TEMP/whats-new-$VERSION.html"
+          node scripts/release-notes.mjs body "$VERSION" > "$RUNNER_TEMP/body.md"
+          cat "$RUNNER_TEMP/body.md" >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: whats-new-${{ inputs.version }}
+          path: ${{ runner.temp }}/whats-new-${{ inputs.version }}.html
+
+      - name: Open the pull request
+        env:
+          GH_TOKEN: ${{ secrets.RELEASE_PR_TOKEN || github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          branch="release/v$VERSION"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -B "$branch"
+          git add -A
+          git commit -m "Release prep for $VERSION: notes, What's new pictures, changelog" \
+            -m "Written by $AGENT ($MODEL) in $RUN_URL"
+          git push --force "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "HEAD:refs/heads/$branch"
+          {
+            echo "Release notes for **$VERSION**, written by $AGENT on \`$MODEL\` ([run]($RUN_URL)). The What's new window preview is the run's \`whats-new-$VERSION\` artifact; or check out this branch and open \`/whats-new?v=$VERSION\` in the viewer."
+            echo
+            echo "After merging, tag \`v$VERSION\` to build the release; its draft gets these notes."
+            echo
+            echo "---"
+            echo
+            cat "$RUNNER_TEMP/body.md"
+          } > "$RUNNER_TEMP/pr.md"
+          existing=$(gh api "repos/$GITHUB_REPOSITORY/pulls?head=${GITHUB_REPOSITORY%%/*}:$branch&state=open" -q '.[0].number // empty')
+          if [ -n "$existing" ]; then
+            gh api -X PATCH "repos/$GITHUB_REPOSITORY/pulls/$existing" -F "body=@$RUNNER_TEMP/pr.md" > /dev/null
+            echo "Updated https://github.com/$GITHUB_REPOSITORY/pull/$existing"
+          else
+            url=$(gh api "repos/$GITHUB_REPOSITORY/pulls" -f title="Release $VERSION" -f head="$branch" -f base=main -F "body=@$RUNNER_TEMP/pr.md" -q .html_url)
+            echo "Opened $url"
+            echo "Pull request: $url" >> "$GITHUB_STEP_SUMMARY"
+          fi

@@ -1,0 +1,21 @@
+{
+  "$schema": "../schema/release.schema.json",
+  "version": "X.Y.Z",
+  "date": "YYYY-MM-DD",
+  "changes": [
+    {
+      "title": "What you can now do, in plain words",
+      "body": "What it is, in one sentence. Why it helps or how it works, in a second one.",
+      "picture": "X.Y.Z/short-name.html"
+    }
+  ],
+  "also": [
+    { "title": "Small change", "body": "One line on what's different now." }
+  ],
+  "cli": [
+    "`arteffect something --flag` does this now."
+  ],
+  "fixes": [
+    "What was broken, said as what works now."
+  ]
+}

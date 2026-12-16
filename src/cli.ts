@@ -100,6 +100,8 @@ Usage:
                                      Settings > Sharing turns it on and off while the viewer runs
   arteffect dev --forwarded [--port 0] [--state-file f]
                                      A viewer on one port for the desktop app on another computer, through an SSH forward
+  arteffect whats-new [version] [--json]
+                                     What changed in this release (or another): the notes the desktop app shows after an update
   arteffect self [--json]            This build: version, commit, and whether npm's arteffect is the same
   arteffect self pack [--out dir] [--json]
                                      Pack this build as an npm tarball, to install on another computer
@@ -459,6 +461,14 @@ async function main(argv: string[]) {
     return;
   }
   if (cmd === 'version' || cmd === '--version') return console.log(values.json ? JSON.stringify(buildInfo()) : SERVER_VERSION);
+  if (cmd === 'whats-new') {
+    const { compareVersions, listReleases, readRelease, terminalText } = await import('./releases.js');
+    const want = rest[0] ?? SERVER_VERSION;
+    // A build between releases has no notes of its own: the newest release before it.
+    const r = readRelease(want) ?? (rest[0] ? null : readRelease(listReleases().find((v) => compareVersions(v, want) <= 0) ?? listReleases()[0] ?? ''));
+    if (!r) throw usage(rest[0] ? `No release notes for ${rest[0]}. Releases with notes: ${listReleases().join(', ') || 'none'}` : 'This build has no release notes');
+    return console.log(values.json ? JSON.stringify(r, null, 2) : terminalText(r, process.stdout.isTTY === true));
+  }
   if (cmd === 'self') {
     // This build as a package for another computer (remote exhibits, TTY7 D83-D86).
     const { packSelf, selfWithNpm } = await import('./self-package.js');
