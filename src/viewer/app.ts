@@ -4,6 +4,7 @@ import { LAST_PAGE_JS } from './last-page.js';
 import { ORDER_JS } from './order.js';
 import { NEW_CSS, NEW_JS } from './create.js';
 import { NTP_CSS, NTP_JS } from './newtab.js';
+import { GH_CSS, GH_JS } from './github-dash.js';
 import { PROJECT_ICON_SVG } from './project-icons.js';
 import { PROJECT_HUES, PROJECT_ICONS } from '../projects.js';
 
@@ -1578,6 +1579,7 @@ export const APP_HTML = /* html */ `<!doctype html>
 ${ONBOARDING_CSS}
 ${NEW_CSS}
 ${NTP_CSS}
+${GH_CSS}
 </style>
 </head>
 <body>
@@ -1678,7 +1680,7 @@ const J = {
   fit: sv('<path d="M4.5 9V4.5H9M19.5 9V4.5H15M4.5 15v4.5H9M19.5 15v4.5H15"/>'),
   reset: sv('<path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3"/><path d="M4.5 4.5v4h4"/>'),
 };
-const TYPE = { html: 'HTML', markdown: 'Markdown', svg: 'SVG', data: 'Table', canvas: 'Board', cad: 'CAD', mermaid: 'Diagram', image: 'Image', pdf: 'PDF', slides: 'Deck' };
+const TYPE = { html: 'HTML', markdown: 'Markdown', svg: 'SVG', data: 'Table', canvas: 'Board', cad: 'CAD', mermaid: 'Diagram', image: 'Image', pdf: 'PDF', slides: 'Deck', github: 'GitHub' };
 /** What people can do with an exhibit, by kind (see src/kinds.ts). */
 const KIND = { page: 'Page', picture: 'Picture', '3d': '3D', board: 'Board', deck: 'Deck' };
 const KIND_OF = { html: 'page', markdown: 'page', data: 'page', svg: 'picture', mermaid: 'picture', image: 'picture', pdf: 'picture', cad: '3d', canvas: 'board', slides: 'deck' };
@@ -1698,6 +1700,8 @@ const TYPE_ICON = {
   image: ti('<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 17l-5-5-9 8"/>'),
   pdf: ti('<path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5"/><path d="M9 13h1.5a1.5 1.5 0 0 1 0 3H9v-3zM9 16v2"/>'),
   slides: ti('<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M12 16v4M8 20h8"/>'),
+  // The GitHub Dashboard (github-dash.ts): a pull request's branches.
+  github: ti('<circle cx="6" cy="5" r="2.2"/><circle cx="6" cy="19" r="2.2"/><circle cx="18" cy="19" r="2.2"/><path d="M6 7.2v9.6M18 16.8V10a3 3 0 0 0-3-3h-4M13 4.5 10.5 7 13 9.5"/>'),
 };
 const state = { exhibits: [], repos: [], repoFilter: null, agents: [], onEx: null,
   // The workbench's shells: from the app in its sidebar, from the status bridge elsewhere (D47).
@@ -2758,6 +2762,7 @@ if (LIST) {
     if (m.type === 'newexhibit') { closePlus(); nxOpen(); return; }
     if (m.type === 'bartab' && BAR()) { barKey(m); return; }
     if (m.type === 'newagent' && Number.isInteger(m.index)) { startAgentAt(m.index); return; }
+    if (m.type === 'github') { closePlus(); ghOpenHere(); return; }
     if (m.type === 'terminals') {
       state.terms = Array.isArray(m.items) ? m.items.map(cleanTermTitle) : [];
       // SSH hosts (M5): the watched machines with their link, and ~/.ssh/config's for the + menu.
@@ -3023,16 +3028,18 @@ function exhibitMenu(e, a) {
   // Where it can go: each other repo in the library (the one it was made from first), or Loose.
   // Another machine's exhibit is moved or deleted over there (its own viewer, or the agent), not from here.
   const far = !!(ex && ex.host);
+  // A GitHub Dashboard belongs to its project: it isn't moved, and "deleting" it takes it out of the sidebar.
+  const ghd = !!(ex && ex.type === 'github');
   const here = ex ? ex.repo || null : null;
   const made = ex && !ex.repo ? ex.madeIn : null;
-  const repos = far ? [] : state.repos.filter((r) => r.path !== here).sort((x, y) => (y.path === made) - (x.path === made));
+  const repos = far || ghd ? [] : state.repos.filter((r) => r.path !== here).sort((x, y) => (y.path === made) - (x.path === made));
   const moves = (ex && !far ? repos.map((r) => item('move', MOVE, 'Move to ' + r.name, ' data-repo="' + esc(r.path) + '"')).join('') : '') +
-    (ex && ex.repo && !far ? item('move', MOVE, 'Move to Loose', ' data-home="1"') : '');
+    (ex && ex.repo && !far && !ghd ? item('move', MOVE, 'Move to Loose', ' data-home="1"') : '');
   const name = ex ? ex.name || id : id;
   const html = item('pin', PIN, prefs.pinned.includes(id) ? 'Unpin' : 'Pin') +
     (key !== PINNED && prefs.order[key] ? item('reset', '', 'Reset order') : '') +
     (moves ? sep + moves : '') +
-    (ex && !far ? sep + item('delete', DEL, 'Delete', ' data-confirm="' + esc('Delete “' + name + '”? Click again') + '"') : '');
+    (ghd ? sep + item('delete', DEL, 'Remove from the sidebar') : ex && !far ? sep + item('delete', DEL, 'Delete', ' data-confirm="' + esc('Delete “' + name + '”? Click again') + '"') : '');
   popMenu(e, a, html, (b) => {
     if (b.dataset.act === 'pin') return togglePin(id);
     if (b.dataset.act === 'reset') { delete prefs.order[key]; savePrefs(); return renderList(); }
@@ -3053,7 +3060,7 @@ async function deleteExhibit(id, name) {
   if (state.current === id && !leaveEditor()) return;
   try {
     await post('/api/exhibits/' + encodeURIComponent(id) + '/delete', {});
-    toast('Deleted ' + name + '. Its history is kept.');
+    toast(isGhDash(id) ? 'Removed the GitHub Dashboard. The + menu opens it again' : 'Deleted ' + name + '. Its history is kept.');
     if (state.current === id) location.hash = '#/';
     await loadList();
   } catch (err) { toast('Could not delete it: ' + err.message); }
@@ -3460,6 +3467,7 @@ const SET_ICON = {
   general: SV('<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-2.7 1.1V21a2 2 0 1 1-4 0v-.1a1.6 1.6 0 0 0-2.7-1.1l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.6 1.6 0 0 0-1.1-2.7H3a2 2 0 1 1 0-4h.1a1.6 1.6 0 0 0 1.1-2.7l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.6 1.6 0 0 0 2.7-1.1V3a2 2 0 1 1 4 0v.1a1.6 1.6 0 0 0 2.7 1.1l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.6 1.6 0 0 0 1.1 2.7H21a2 2 0 1 1 0 4h-.1a1.6 1.6 0 0 0-1.5 1z"/>'),
   agents: SV('<circle cx="9" cy="9" r="3.2"/><path d="M3.5 19c.8-3 3-4.6 5.5-4.6s4.7 1.6 5.5 4.6"/><path d="M16 6.2a3 3 0 0 1 0 5.6M17.5 14.6c1.6.6 2.6 2 3 4.4"/>'),
   exhibits: SV('<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>'),
+  github: SV('<circle cx="6" cy="5" r="2.2"/><circle cx="6" cy="19" r="2.2"/><circle cx="18" cy="19" r="2.2"/><path d="M6 7.2v9.6M18 16.8V10a3 3 0 0 0-3-3h-4M13 4.5 10.5 7 13 9.5"/>'),
   projects: SV('<rect x="3.5" y="3.5" width="7" height="7" rx="2"/><rect x="13.5" y="3.5" width="7" height="7" rx="2"/><rect x="3.5" y="13.5" width="7" height="7" rx="2"/><rect x="13.5" y="13.5" width="7" height="7" rx="2"/>'),
   terminal: SV('<rect x="3" y="4.5" width="18" height="15" rx="2"/><path d="M7 9.5l3 2.5-3 2.5M12.5 15h4.5"/>'),
   notify: SV('<path d="M6 16V11a6 6 0 1 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/>'),
@@ -3473,7 +3481,7 @@ const SET_ICON = {
   light: SV('<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>', 13),
   dark: SV('<path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/>', 13),
 };
-const SET_PAGES = [['general', 'General', 'How the viewer looks.'], ...(WORKBENCH ? [['terminal', 'Terminal', 'The app’s terminals: text, colors, cursor and keyboard shortcuts.']] : []), ['projects', 'Projects', 'Each repo’s icon and color, the agent profiles it starts on, its dev server and where its comments go.'], ['agents', 'Agents', 'Who arteffect works with, and how it starts them when a comment wakes one or you reconnect.'], ['exhibits', 'Exhibits', 'Where exhibits are saved and found.'], ['share', 'Sharing', 'Open this viewer on your phone or another computer, over Tailscale.'], ['notify', 'Notifications', 'While the window is in the background.'], ['health', 'Health', 'Checks that your agents can reach arteffect. Same as arteffect doctor.'], ['labs', 'Experimental', 'Early features. Try them, and they may change or go away.']];
+const SET_PAGES = [['general', 'General', 'How the viewer looks.'], ...(WORKBENCH ? [['terminal', 'Terminal', 'The app’s terminals: text, colors, cursor and keyboard shortcuts.']] : []), ['projects', 'Projects', 'Each repo’s icon and color, the agent profiles it starts on, its dev server and where its comments go.'], ['github', 'GitHub', 'The GitHub Dashboard: what ❇️ asks an agent to write.'], ['agents', 'Agents', 'Who arteffect works with, and how it starts them when a comment wakes one or you reconnect.'], ['exhibits', 'Exhibits', 'Where exhibits are saved and found.'], ['share', 'Sharing', 'Open this viewer on your phone or another computer, over Tailscale.'], ['notify', 'Notifications', 'While the window is in the background.'], ['health', 'Health', 'Checks that your agents can reach arteffect. Same as arteffect doctor.'], ['labs', 'Experimental', 'Early features. Try them, and they may change or go away.']];
 const SET_STAGE = { new: ['New', 'new'], experimental: ['Experimental', ''], beta: ['Beta', 'beta'], graduating: ['Graduating', 'grad'] };
 // What the health check looks at, for the all-clear list (src/health.ts).
 const SET_CHECKS = [['Agent hooks and MCP', 'Each connected agent has arteffect’s tools and hooks'], ['OpenCode plugin', 'Loads in OpenCode’s latest session'], ['arteffect build', 'Hooks call a build that starts and is up to date'], ['Comment leases', 'No comment stuck with an agent that went away']];
@@ -3875,6 +3883,19 @@ function setPageNotify() {
     (WORKBENCH ? sw('agents', 'When an agent in a shell needs you or finishes', 'Shows that shell when you come back') : ''));
 }
 
+/** The GitHub Dashboard's ❇️ prompts (settings.json github). Empty or Default goes back to the built-in one. */
+function setPageGithub() {
+  const g = appSettings && appSettings.github;
+  if (!g) return setGroup('', setRow('Loading…', ''));
+  const box = (key, title, meta) => setRow(title, meta, '', ' style="flex-wrap:wrap"') +
+    '<div class="set-row" style="display:block"><textarea class="set-pinp" data-ghprompt="' + key + '" aria-label="' + esc(title) + '" spellcheck="true" style="width:100%;box-sizing:border-box;min-height:96px;height:auto;padding:8px 10px;line-height:1.45;resize:vertical;font:inherit">' + esc(g[key]) + '</textarea>' +
+    '<div style="display:flex;justify-content:flex-end;margin-top:6px">' + setBtn('data-ghpromptreset="' + key + '"', 'Default') + '</div></div>';
+  return setGroup('Writing with an agent',
+    setRow('', 'The ❇️ buttons in a New pull request send these to Claude Code, Codex or OpenCode with the changes. Ask for a style, or tell it what to leave out (like an attribution line). Saved when you click away.') +
+    box('commitPrompt', 'Commit message and branch name', 'For the changes you picked') +
+    box('prPrompt', 'Pull request title and description', 'For the branch’s commits and diff'));
+}
+
 /** The app's terminals (settings.json terminal, D37). The shortcuts come from the app
  * (set.termKeys: each action's name, label and default keys), when Settings is open over it. */
 function setPageTerminal() {
@@ -3988,7 +4009,7 @@ async function setPick(which) {
   if (which === 'home') await setSaveHome(r.path); else await setAddRoot(r.path);
 }
 
-const SET_BODY = { general: setPageGeneral, terminal: setPageTerminal, projects: setPageProjects, agents: setPageAgents, exhibits: setPageExhibits, share: setPageShare, notify: setPageNotify, health: setPageHealth, labs: setPageLabs };
+const SET_BODY = { general: setPageGeneral, terminal: setPageTerminal, projects: setPageProjects, agents: setPageAgents, exhibits: setPageExhibits, share: setPageShare, notify: setPageNotify, github: setPageGithub, health: setPageHealth, labs: setPageLabs };
 
 async function openSettings(page) {
   // In the workbench, Settings opens over the whole window (the host makes a SETTINGS frame).
@@ -4196,6 +4217,10 @@ async function setClick(e) {
     await saveTerm(d.tsettheme ? { theme: d.tsettheme } : { cursorStyle: d.tsetcursor });
     return;
   }
+  if (d.ghpromptreset) {
+    try { appSettings = await post('/api/settings', { github: { [d.ghpromptreset]: null } }); } catch (err) { toast('Could not save: ' + err.message); }
+    return setPaint('github');
+  }
   if (d.tkeyreset) {
     await saveTerm({ keys: { [d.tkeyreset]: null } });
     return;
@@ -4305,6 +4330,9 @@ async function setChange(e) {
     const k = d.tset;
     const v = t.type === 'checkbox' ? t.checked : t.type === 'number' ? Number(t.value) : t.value;
     await saveTerm({ [k]: v });
+  } else if (d.ghprompt) {
+    try { appSettings = await post('/api/settings', { github: { [d.ghprompt]: t.value } }); toast('Saved'); } catch (err) { toast('Could not save: ' + err.message); }
+    setPaint('github');
   } else if (d.notify) {
     const next = { notify: Object.assign({}, appSettings.notify, { [d.notify]: t.checked }) };
     try { appSettings = await post('/api/settings', next); } catch (err) { t.checked = !t.checked; toast('Could not save: ' + err.message); }
@@ -4466,6 +4494,8 @@ async function select(id, version, tab) {
   // A newly opened exhibit's row scrolls into the sidebar's view (search can open one far down the list).
   if (!horizontal() && id && id !== from) { const r = document.querySelector('#list a[aria-current="true"]'); if (r) r.scrollIntoView({ block: 'nearest' }); }
   if (!id) { state.detail = null; toHost({ type: 'exhibit', id: null, name: null }); return renderEmpty(); }
+  // A GitHub Dashboard isn't a page in a store: it draws itself (github-dash.ts).
+  if (isGhDash(id)) return ghShow(id);
   if (nxPaint()) return;
   // Never leave the previous exhibit's controls active under a new id.
   state.detail = null;
@@ -7809,6 +7839,8 @@ async function refresh(ids, catchUp = false) {
   const added = state.exhibits.find((a) => !before.has(a.id));
   if (!state.current && added) return select(added.id);
   if (!state.current) return renderEmpty();
+  // A GitHub Dashboard keeps itself up to date; it only goes when it's taken out of the list.
+  if (isGhDash(state.current)) { if (!exBy(state.current)) select(null); return; }
   if (ids.length && !ids.includes(state.current)) return;
   const seq = ++refreshSeq;
   let detail;
@@ -8557,6 +8589,9 @@ async function openPlus(anchor = $('[data-wnew]'), at = null) {
     : !at && state.sshHosts.length
       ? '<div class="sepl" role="separator"></div><div class="mhead">Shell on another machine</div>' + state.sshHosts.map((h) => '<button role="menuitem" data-phost="' + esc(h.alias) + '" title="' + esc(h.label) + ' (from ~/.ssh/config)">' + TERM_ICON + '<span>' + esc(h.alias) + '</span></button>').join('')
       : '';
+  // The project's GitHub Dashboard (github-dash.ts), when it's on GitHub and gh is installed.
+  const ghRepo = !host && where ? where.path : null;
+  let gh = ghRepo ? ghStatusCache.get(ghRepo) || null : null;
   const paint = () => {
     const ags = plusAgents || [];
     if (host) {
@@ -8567,6 +8602,7 @@ async function openPlus(anchor = $('[data-wnew]'), at = null) {
     m.innerHTML =
       '<button role="menuitem" data-pnew="exhibit"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h8"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg><span>New exhibit</span>' + plusKey('newExhibit') + '</button>' +
       '<button role="menuitem" data-pnew="term">' + TERM_ICON + '<span>New terminal</span>' + plusKey('newTab') + '</button>' +
+      (gh && gh.available ? '<button role="menuitem" data-pnew="github" title="' + esc(gh.slug) + '’s pull requests and issues">' + GH_I.mark.replace('width="16" height="16"', 'width="15" height="15"') + '<span>GitHub Dashboard</span>' + plusKey('githubDashboard') + '</button>' : '') +
       '<div class="sepl" role="separator"></div><div class="mhead">Agents' + (where ? ' in ' + esc(where.name) : '') + '</div>' +
       (plusAgents === null ? '<div class="anote">Looking…</div>' : ags.length ? ags.map((a, i) => '<button role="menuitem" data-pagent="' + esc(a.agent) + '"><span class="pi"><span class="av av-agent av-sm">' + agentMark(a.agent) + '</span></span><span>' + esc(a.name) + '</span>' + (i < 9 ? plusKey('agent' + (i + 1)) : '') + '</button>').join('') : '<div class="anote">No agent is installed that can be started here.</div>') + remote();
   };
@@ -8591,6 +8627,7 @@ async function openPlus(anchor = $('[data-wnew]'), at = null) {
   m.onclick = async (ev) => {
     const b = ev.target.closest('button');
     if (!b) return;
+    if (b.dataset.pnew === 'github') { closePlus(); ghOpenFor(ghRepo); return; }
     if (b.dataset.pnew === 'term') { closePlus(); toHost(host ? { type: 'newterm', cwd: mk.repo, host } : { type: 'newterm', cwd: where ? where.path : null }); return; }
     if (b.dataset.phost) { closePlus(); toHost({ type: 'hostconnect', alias: b.dataset.phost }); toHost({ type: 'newterm', cwd: null, host: b.dataset.phost }); return; }
     if (b.dataset.phostRetry) { closePlus(); toHost({ type: 'hostconnect', alias: b.dataset.phostRetry }); return; }
@@ -8610,8 +8647,11 @@ async function openPlus(anchor = $('[data-wnew]'), at = null) {
     else if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); closePlus(true); }
     else if (ev.key === 'Tab') closePlus();
   };
-  // The agents that can be started, fresh each time (one may have been installed since).
+  // The agents that can be started, fresh each time (one may have been installed since); and
+  // whether the project is on GitHub.
+  const ghAsk = ghRepo ? ghStatusOf(ghRepo) : null;
   try { plusAgents = (await api('/api/workbench/agents')).agents || []; } catch { plusAgents = plusAgents || []; }
+  if (ghAsk) gh = await ghAsk;
   if (plusMenu === m) { const f = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.pnew : null; paint(); const again = f && m.querySelector('[data-pnew="' + f + '"]'); if (again) again.focus({ preventScroll: true }); }
 }
 if (LIST) document.addEventListener('mousedown', (e) => { if (plusMenu && !e.target.closest('.pmenu, [data-wnew], [data-gnew], #wbPlus')) closePlus(); }, true);
@@ -9247,6 +9287,7 @@ if (SWITCHER) {
 ${ONBOARDING_JS}
 
 ${NTP_JS}
+${GH_JS}
 (async () => {
   applyLayout();
   // Settings and the switcher are frames over the app's window: it gives the frame this page's

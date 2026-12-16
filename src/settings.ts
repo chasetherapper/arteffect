@@ -15,7 +15,19 @@ export interface Settings {
   };
   /** The desktop app's terminals (the workbench, D37). */
   terminal: TerminalSettings;
+  /** The GitHub Dashboard's ❇️: what the agent is asked to write (src/github.ts adds the answer's format). */
+  github: GithubSettings;
 }
+
+export interface GithubSettings {
+  commitPrompt: string;
+  prPrompt: string;
+}
+
+export const DEFAULT_GITHUB: GithubSettings = {
+  commitPrompt: 'Write a git commit message for these changes: a subject line under 72 characters in the imperative mood, then (only if it helps) a blank line and a short body explaining why. Also suggest a short kebab-case branch name for them.',
+  prPrompt: 'Write the pull request for this branch: a clear title under 72 characters, and a Markdown description with a short summary of what changed and why, then a brief "How it was checked" if the changes show it. No headings bigger than ###.',
+};
 
 export interface TerminalSettings {
   /** A CSS font-family list; empty for the default (Hack, then symbol and emoji fonts). */
@@ -45,7 +57,7 @@ export const DEFAULT_TERMINAL: TerminalSettings = {
   keys: {},
 };
 
-export const DEFAULT_SETTINGS: Settings = { notify: { replies: true, exhibits: true, badge: true, agents: true }, terminal: DEFAULT_TERMINAL };
+export const DEFAULT_SETTINGS: Settings = { notify: { replies: true, exhibits: true, badge: true, agents: true }, terminal: DEFAULT_TERMINAL, github: DEFAULT_GITHUB };
 
 const file = (home: string) => join(home, 'settings.json');
 
@@ -59,7 +71,7 @@ export async function readSettings(home: string): Promise<Settings> {
 
 /** Applies the known keys of `patch` onto `base`, ignoring anything else. */
 export function mergeSettings(base: Settings, patch: unknown): Settings {
-  const out: Settings = { notify: { ...base.notify }, terminal: mergeTerminal(base.terminal ?? DEFAULT_TERMINAL, undefined) };
+  const out: Settings = { notify: { ...base.notify }, terminal: mergeTerminal(base.terminal ?? DEFAULT_TERMINAL, undefined), github: { ...DEFAULT_GITHUB, ...base.github } };
   const n = patch && typeof patch === 'object' ? (patch as { notify?: unknown }).notify : undefined;
   if (n && typeof n === 'object') {
     for (const k of Object.keys(out.notify) as (keyof Settings['notify'])[]) {
@@ -69,6 +81,15 @@ export function mergeSettings(base: Settings, patch: unknown): Settings {
   }
   const t = patch && typeof patch === 'object' ? (patch as { terminal?: unknown }).terminal : undefined;
   out.terminal = mergeTerminal(out.terminal, t);
+  // A prompt set to null or left empty goes back to the default.
+  const g = patch && typeof patch === 'object' ? (patch as { github?: unknown }).github : undefined;
+  if (g && typeof g === 'object') {
+    for (const k of ['commitPrompt', 'prPrompt'] as const) {
+      const v = (g as Record<string, unknown>)[k];
+      if (v === null || (typeof v === 'string' && !v.trim())) out.github[k] = DEFAULT_GITHUB[k];
+      else if (typeof v === 'string') out.github[k] = v.trim().slice(0, 10_000);
+    }
+  }
   return out;
 }
 
