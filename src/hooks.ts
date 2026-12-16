@@ -194,7 +194,9 @@ export interface WakeOptions {
 export async function wakeHook(agent: HookAgent, input: HookInput, opts: WakeOptions): Promise<Handover | undefined> {
   // `claude -p` and the Agent SDK wait for background hooks before they exit, so a waiter
   // there would hold the run open for a day, with nobody to wake.
-  if (agent === 'claude-code' && /^sdk/.test(process.env.CLAUDE_CODE_ENTRYPOINT ?? '')) return undefined;
+  // The entrypoint can't be trusted alone: `claude -p` started from inside another Claude
+  // session inherits that session's CLAUDE_CODE_ENTRYPOINT, so also look at the agent's argv.
+  if (agent === 'claude-code' && (/^sdk/.test(process.env.CLAUDE_CODE_ENTRYPOINT ?? '') || ancestors().some((pid) => isPrintMode(commandOf(pid))))) return undefined;
   // A session the person stopped in the viewer doesn't listen.
   if (callerStopped(readStopped(), sessionOf(input))) return undefined;
   const session = sessionOf(input) ?? 'default';
@@ -241,6 +243,21 @@ export async function wakeHook(agent: HookAgent, input: HookInput, opts: WakeOpt
     return undefined;
   } finally {
     cleanup();
+  }
+}
+
+/** Whether a Claude Code command line runs one prompt and exits (`-p` / `--print`). */
+export function isPrintMode(command: string): boolean {
+  const words = command.trim().split(/\s+/);
+  const i = words.findIndex((w) => /(^|\/)claude(-\w+)?$/.test(w) || /(^|\/)claude(\.js|\.mjs)?$/.test(w) || /@anthropic-ai\/claude-code/.test(w));
+  return i >= 0 && words.slice(i + 1).some((w) => w === '-p' || w === '--print' || w.startsWith('--print='));
+}
+
+function commandOf(pid: number): string {
+  try {
+    return execFileSync('ps', ['-o', 'command=', '-p', String(pid)], { encoding: 'utf8' }).trim();
+  } catch {
+    return '';
   }
 }
 
