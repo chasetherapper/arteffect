@@ -18,6 +18,7 @@ import {
 } from './comment-agent.js';
 import { commentQueue, type CommentWork } from './comment-queue.js';
 import { listFeedback } from './comments.js';
+import { deliveries, personMessageIds, releaseFeedback } from './delivery.js';
 import { cliCommand, sessionBin, STATUS_SLUG, type HookAgent } from './hooks.js';
 import { detectAgents } from './setup.js';
 import { myPane } from './pane-env.js';
@@ -95,14 +96,16 @@ export async function runCommentAgent(opts: { folder: string }): Promise<void> {
   process.on('SIGINT', () => {
     if (!child) process.exit(130);
   });
-  process.on('SIGTERM', () => {
-    child?.kill('SIGTERM');
-    process.exit(143);
-  });
-  process.on('SIGHUP', () => {
-    child?.kill('SIGHUP');
-    process.exit(129);
-  });
+  // Ended with the agent mid-comment: the comment goes back in the queue, not held for 15 min.
+  const endWith = (signal: NodeJS.Signals, code: number) => {
+    const had = !!child;
+    child?.kill(signal);
+    const done = had ? releaseUnfinished() : Promise.resolve();
+    void done.finally(() => process.exit(code));
+    setTimeout(() => process.exit(code), 3000).unref();
+  };
+  process.on('SIGTERM', () => endWith('SIGTERM', 143));
+  process.on('SIGHUP', () => endWith('SIGHUP', 129));
 
   const idleTitle = () => title(`Comments · ${group}`);
   const banner = () => {
@@ -127,10 +130,29 @@ export async function runCommentAgent(opts: { folder: string }): Promise<void> {
     return !threads.some((t) => isFresh(activity[t.id]));
   };
 
+  /**
+   * The comments on the current exhibit that the agent started here took and never finished
+   * (no reply or status change settled them): back to the queue, so the next start takes them.
+   */
+  const releaseUnfinished = async () => {
+    if (!current) return;
+    const agent = commentSettings().agent;
+    const [ledger, threads] = await Promise.all([deliveries(home), listFeedback(ws, { id: current.exhibit, status: 'all' }).catch(() => [])]);
+    const ids = threads
+      .flatMap((t) => personMessageIds(t))
+      .filter((id) => {
+        const r = ledger[id];
+        return !!r?.until && r.to === agent && Date.parse(r.at) >= startedAt - 1000;
+      });
+    if (ids.length) await releaseFeedback(ids).catch(() => undefined);
+  };
+
   /** This shell's status, as the app last reported it. */
   const ownStatus = () => {
     const panes = savedPanes();
-    return ((pane !== undefined ? panes.find((p) => p.pane === pane) : undefined) ?? paneOf(panes, [process.pid]))?.status;
+    // By this process first: on a host the app reaches over SSH, the report names shells by the
+    // app's ids, so this server's pane id there can be another shell's.
+    return (paneOf(panes, [process.pid]) ?? (pane !== undefined ? panes.find((p) => p.pane === pane) : undefined))?.status;
   };
 
   /**
@@ -197,6 +219,7 @@ export async function runCommentAgent(opts: { folder: string }): Promise<void> {
     if (child) {
       if (child.exitCode !== null || child.signalCode !== null) {
         child = undefined;
+        await releaseUnfinished();
         // The agent may leave the terminal in its own modes; put it back.
         say('\x1b[?1049l\x1b[?25h\x1b[0m\r\n');
         if (process.stdin.isTTY) spawnSync('stty', ['sane'], { stdio: 'inherit' });
