@@ -17,11 +17,13 @@ answers questions here: decide, and keep to the rules.
    - Explain, don't sell (WRITING.md, Voice): what the person can do now and what it gets them,
      in plain words. No praise words, no "we", no exclamation marks. Read each sentence as the
      person who uses the app: if a word teaches them nothing, cut it.
-4. For each change take a picture of the **real app**, following
+4. Only once the JSON is written and `check` passes on everything but the pictures: for each
+   change take a picture of the **real app**, following
    `releases/skills/app-pictures/SKILL.md` (read all of it first): write a scene
    `releases/{{VERSION}}/<short-name>.shot.json` that opens the screen where the change shows, run
    `node scripts/release-shot.mjs releases/{{VERSION}}/<short-name>.shot.json`, open the PNGs it
-   writes and look at them, and fix the scene until the change is plain to see. Never draw the app
+   writes and look at them, and fix the scene until the change is plain to see (at most 3 takes
+   per scene). Never draw the app
    in HTML: an `.html` picture is only for a CLI-only change, as a terminal transcript.
 5. Run `node scripts/release-notes.mjs check {{VERSION}}` and fix everything it reports, until it
    says ok. Then run `node scripts/release-notes.mjs changelog`.

@@ -43,6 +43,9 @@ Before the first shot: `npm run build && node scripts/build-terminal.mjs` (and, 
      beside the thing it points at, not on top of its words: pick another target or move it.
    - Nothing cut off mid-word, loading, empty, an error or "Not found"?
    - Would someone who uses the app recognise this exact screen?
+   **Budget:** take each scene at most 3 times. After the third, keep the best one and move on;
+   a good-enough picture of the real screen beats an hour of retakes. Write the release text
+   before the pictures, so the words are done even if a picture is hard.
 6. Point the change at it: `"picture": "X.Y.Z/<name>.png"`.
 
 ## The scene
