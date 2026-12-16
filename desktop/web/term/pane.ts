@@ -534,10 +534,13 @@ export class Pane {
       this.term.element.append(this.hint);
     }
     this.hint.textContent = `${MOD}+click to open ${text.length > 60 ? text.slice(0, 57) + '…' : text}`;
-    const box = this.term.element.getBoundingClientRect();
-    this.hint.style.left = `${Math.max(0, Math.min(e.clientX - box.left, box.width - 240))}px`;
-    this.hint.style.top = `${e.clientY - box.top + 18}px`;
     this.hint.hidden = false;
+    // Below the pointer, or above it where that would run off the pane (a link on the last rows).
+    const box = this.term.element.getBoundingClientRect();
+    const w = this.hint.offsetWidth, h = this.hint.offsetHeight;
+    const x = e.clientX - box.left, y = e.clientY - box.top;
+    this.hint.style.left = `${Math.max(0, Math.min(x, box.width - w))}px`;
+    this.hint.style.top = `${y + 18 + h <= box.height ? y + 18 : Math.max(0, y - 10 - h)}px`;
   }
 
   private hideHint() {
