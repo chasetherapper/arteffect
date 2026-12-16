@@ -77,6 +77,8 @@ export async function runCommentAgent(opts: { folder: string }): Promise<void> {
   let startedAt = 0;
   /** Whether this start was already reported as waiting on the person in the terminal. */
   let askedAtStart = false;
+  /** The started agent's status hooks report to the app's shells (so silence means something). */
+  let statusHooksOn = false;
 
   const record = () =>
     saveRunner(home, {
@@ -114,6 +116,9 @@ export async function runCommentAgent(opts: { folder: string }): Promise<void> {
     // On a host the app reaches over SSH, its report names shells by the app's ids; this
     // process is in its shell's process list either way (D99).
     const st = ownStatus();
+    // The agent's status hooks are on but it hasn't reported since it started: it's stopped at a
+    // question in this terminal (or still starting), never idle, or it'd be ended mid-question.
+    if (current && statusHooksOn && (!st || (st.since !== undefined && st.since < startedAt - 1000))) return false;
     if (st) return st.state === 'idle' || st.state === 'done';
     if (!current) return true;
     const activity = await readActivity();
@@ -141,7 +146,7 @@ export async function runCommentAgent(opts: { folder: string }): Promise<void> {
     const slug = STATUS_SLUG[agent];
     if (!bin || !slug || !process.env.TTY7_PANE) return;
     // Without status hooks it would say nothing even while working: no guess then.
-    if (!detectAgents().some((a) => a.kind === agent && a.installed && a.status === 'on')) return;
+    if (!statusHooksOn) return;
     const name = agentDisplayName(agent) || agent;
     const message = `${name} is asking something in this terminal before it can start`;
     spawn(bin, ['hook', slug, 'permission-request'], { stdio: ['pipe', 'ignore', 'ignore'] })
@@ -171,6 +176,7 @@ export async function runCommentAgent(opts: { folder: string }): Promise<void> {
     current = w;
     startedAt = Date.now();
     askedAtStart = false;
+    statusHooksOn = !!sessionBin() && detectAgents().some((a) => a.kind === agent && a.installed && a.status === 'on');
     child = spawn(argv[0], argv.slice(1), { cwd, env, stdio: 'inherit' });
     child.on('error', (e) => say(`\r\nCouldn't start ${argv[0]}: ${e.message}\r\n`));
     record();
