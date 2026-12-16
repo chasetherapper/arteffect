@@ -12,7 +12,8 @@
 //! Channel messages are one tag byte then a payload:
 //! `0` output bytes, `1` size echo (`cols:u16 rows:u16` LE), `2` exited
 //! (`code:i32` LE), `3` attached (`pane:u64` LE; the page resets before replay),
-//! `4` a fresh drawing from the mirror (reset + history + screen; the page shows its end).
+//! `4` a fresh drawing from the mirror (reset + history + screen; the page shows its end),
+//! `5` the link ended without an exit (text: why), `6` another client took the shell over (D97).
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -373,16 +374,25 @@ pub async fn term_open(
 
     // Writer: keystrokes and resizes, in order, off the main thread.
     let (tx, rx) = mpsc::channel::<Cmd>();
+    // Set when this side lets go on purpose, so the reader doesn't call it a takeover.
+    let leaving = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let on_host = (host.clone(), input.pane_id());
     std::thread::Builder::new()
         .name(format!("term-in-{pane}"))
-        .spawn(move || {
+        .spawn({
+            let leaving = leaving.clone();
+            move || {
             let mut input = input;
             for cmd in rx {
                 let r = match cmd {
                     Cmd::Input(b) => input.input(&b),
                     Cmd::Resize(s) => input.resize(s),
-                    Cmd::Detach => break,
+                    Cmd::Detach => {
+                        leaving.store(true, std::sync::atomic::Ordering::SeqCst);
+                        break;
+                    }
                     Cmd::Kill => {
+                        leaving.store(true, std::sync::atomic::Ordering::SeqCst);
                         let _ = input.kill();
                         return;
                     }
@@ -391,8 +401,9 @@ pub async fn term_open(
                     break;
                 }
             }
+            leaving.store(true, std::sync::atomic::Ordering::SeqCst);
             let _ = input.detach();
-        })
+        }})
         .map_err(|e| e.to_string())?;
 
     // Reader → batcher → channel. The batcher drains whatever the reader queued
@@ -405,6 +416,14 @@ pub async fn term_open(
             let mut output = output;
             loop {
                 match output.recv() {
+                    // Another client attached to this shell (another window of this app, or
+                    // another computer on the same daemon): it has it now (D97).
+                    Ok(DaemonMsg::Error(e)) if e == tty7_core::daemon::protocol::TAKEN_OVER => {
+                        if !leaving.load(std::sync::atomic::Ordering::SeqCst) {
+                            let _ = otx.send(DaemonMsg::Error(TAKEN_OVER_MARK.into()));
+                        }
+                        break;
+                    }
                     Ok(msg) => {
                         if otx.send(msg).is_err() {
                             break;
@@ -412,8 +431,14 @@ pub async fn term_open(
                     }
                     // The connection ended without the pane exiting: a remote link that
                     // dropped, or the daemon gone. The page reconnects a remote one (D60).
+                    // A daemon from before D97 sends no notice when another client takes the
+                    // shell over; then the shell still being there says so.
                     Err(e) => {
-                        let _ = otx.send(DaemonMsg::Error(format!("{LINK_LOST}{e}")));
+                        if leaving.load(std::sync::atomic::Ordering::SeqCst) {
+                            break;
+                        }
+                        let msg = if still_there(&on_host) { TAKEN_OVER_MARK.to_string() } else { format!("{LINK_LOST}{e}") };
+                        let _ = otx.send(DaemonMsg::Error(msg));
                         break;
                     }
                 }
@@ -436,6 +461,28 @@ pub async fn term_open(
 
 /// Marks the reader's own "connection ended" note in the stream, apart from the daemon's errors.
 const LINK_LOST: &str = "\u{1}link-lost:";
+/// Marks "another client took this shell over" (D97).
+const TAKEN_OVER_MARK: &str = "\u{1}taken-over";
+
+/// After a pane's connection ended with no word why: does its daemon still answer, with the
+/// pane alive? Then someone else attached (a daemon from before D97 doesn't say so). A remote
+/// host gets 3 s to answer, so a dropped link still reads as one, promptly.
+fn still_there((host, pane): &(Option<String>, u64)) -> bool {
+    let (host, pane) = (host.clone(), *pane);
+    let (tx, rx) = mpsc::channel();
+    let _ = std::thread::Builder::new().name("term-still".into()).spawn(move || {
+        let client = match &host {
+            Some(alias) => match crate::remote::client(alias) {
+                Ok(c) => c,
+                Err(_) => return,
+            },
+            None => PaneClient::local(),
+        };
+        let alive = client.list().map(|l| l.iter().any(|p| p.pane_id == pane && p.alive)).unwrap_or(false);
+        let _ = tx.send(alive);
+    });
+    rx.recv_timeout(Duration::from_secs(3)).unwrap_or(false)
+}
 
 /// Drop a view: detach (the shell lives on), or with `kill`, end the pane's shell.
 #[tauri::command]
@@ -716,6 +763,13 @@ fn forward(orx: mpsc::Receiver<DaemonMsg>, ch: Channel<InvokeResponseBody>, at: 
                             batch.extend_from_slice(&b);
                         }
                     }
+                }
+                DaemonMsg::Error(e) if e == TAKEN_OVER_MARK => {
+                    if !flush(&mut batch) {
+                        return;
+                    }
+                    send(vec![6u8]);
+                    return;
                 }
                 DaemonMsg::Error(e) if e.starts_with(LINK_LOST) => {
                     if !flush(&mut batch) {

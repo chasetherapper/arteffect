@@ -219,6 +219,7 @@ const hooks = {
     if (host) void invoke('term_host_connect', { alias: host }).catch(() => {});
   },
   lost: (p: Pane, why: string) => reconnect(p, why),
+  takenOver: (p: Pane) => takenOver(p),
 };
 // Exhibit panes and the sidebar pass on the layout keys pressed in them.
 const runKey = (e: KeyLike) => {
@@ -620,6 +621,7 @@ async function refreshLive() {
     // Shells that ended leave the split views not on screen (the one on screen hears it itself).
     const alive = new Set(live.map((l) => l.pane));
     splits = splits.flatMap((s) => (s.id === cur ? [s] : prune(s, (x) => typeof x !== 'number' || alive.has(x))));
+    dropEndedTaken(alive);
   } catch {}
   markNeeds();
   tellSidebar();
@@ -1593,6 +1595,55 @@ function reconnect(p: Pane, why: string) {
   lostPanes.set(p, { n, timer });
 }
 
+/** Shells another client took over (D97): they keep their strip until taken back. */
+const takenPanes = new Set<Pane>();
+
+/** Another window of this app, or another computer on the same daemon, attached to this
+ * shell: say so, and offer it back. Never taken back by itself (that would fight the other
+ * client for it, every reconnect). */
+function takenOver(p: Pane) {
+  const was = lostPanes.get(p);
+  if (was) clearTimeout(was.timer);
+  lostPanes.delete(p);
+  takenPanes.add(p);
+  const host = p.host ?? (isRemote(p.pane) ? hostOf(p.pane)?.alias : undefined);
+  p.setStrip(`Taken over: this shell${host ? ` on ${host}` : ''} is open in another window or on another computer`, false, { label: 'Take back', run: () => void takeBack(p) });
+}
+
+async function takeBack(p: Pane) {
+  p.setStrip('Taking it back…');
+  try {
+    await p.reopen();
+    takenPanes.delete(p);
+    p.setStrip(null);
+    p.focus();
+  } catch (e) {
+    takenPanes.delete(p);
+    if (/no such pane/i.test(String(e))) {
+      p.exited = true;
+      return closePane(p, false);
+    }
+    if (isRemote(p.pane)) return reconnect(p, String(e));
+    takenPanes.add(p);
+    p.setStrip(`Couldn't take it back: ${String(e)}`, true, { label: 'Take back', run: () => void takeBack(p) });
+  }
+}
+
+/** A shell taken over that ended over there: its view goes too (a host that is down can't
+ * say, so a remote one waits for its host). */
+function dropEndedTaken(alive: Set<number>) {
+  for (const p of [...takenPanes]) {
+    if (!allTerms().includes(p) || p.exited) {
+      takenPanes.delete(p);
+      continue;
+    }
+    if (alive.has(p.pane) || (isRemote(p.pane) && !hostConnected(p.pane))) continue;
+    takenPanes.delete(p);
+    p.exited = true;
+    closePane(p, false);
+  }
+}
+
 function retryHost(p: Pane) {
   const alias = p.host ?? hostOf(p.pane)?.alias;
   lostPanes.set(p, { n: 0, timer: 0 });
@@ -1625,7 +1676,7 @@ function onHosts() {
   // A shell whose host poller has news: a live link clears no strip by itself (the pane's
   // own reopen does), but a host that is down says so on its shells that haven't noticed yet.
   for (const p of allTerms()) {
-    if (!isRemote(p.pane) || lostPanes.has(p)) continue;
+    if (!isRemote(p.pane) || lostPanes.has(p) || takenPanes.has(p)) continue;
     const h = hostOf(p.pane);
     if (h && h.link.state === 'disconnected') p.setStrip(`${h.alias} is unreachable${h.error ? `: ${h.error}` : ''}`, true, { label: 'Retry', run: () => void watchHost(h.alias) });
     else if (h && h.link.state === 'reconnecting') p.setStrip(`Reconnecting to ${h.alias}… (${h.link.n ?? 1})`);

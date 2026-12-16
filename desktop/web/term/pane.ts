@@ -18,6 +18,8 @@ export interface PaneHooks {
   exit(p: Pane): void;
   /** A remote pane's link to its host dropped without the shell exiting (tag 5, D60). */
   lost?(p: Pane, why: string): void;
+  /** Another client attached to this shell and has it now (tag 6, D97). */
+  takenOver?(p: Pane): void;
 }
 
 /** A remote shell's page id carries its host's slot above bit 40 (desktop/src/remote.rs). */
@@ -411,6 +413,14 @@ export class Pane {
         if (!this.exited && isRemote(this.pane)) {
           this.opened = false;
           this.hooks.lost?.(this, new TextDecoder().decode(u8.subarray(1)));
+        }
+        break;
+      case 6:
+        // Another window of this app, or another computer on the same daemon, attached to
+        // this shell and took it over; this view no longer drives it (D97).
+        if (!this.exited) {
+          this.opened = false;
+          this.hooks.takenOver?.(this);
         }
         break;
     }
