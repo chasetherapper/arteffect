@@ -574,6 +574,17 @@ async function nxOpen(prompt, folder, host, kind) {
     const known = (opts.folders || []).find((x) => x.path === folder);
     NX.remote = { alias: host, folder, opts: { kinds: opts.kinds, agents: opts.agents || [], folders: [known ? { ...known } : { path: folder, name, display: folder }] } };
   } else if (!NX.opts) await nxLoad();
+  // No exhibits yet: the composer is already on the page (nxEmpty), so use it, not a second one in a
+  // dialog. Two composers would share the draft and the #nxroot id, and each picture landed twice.
+  const es = !host && $('#main .nx-es #nxroot');
+  if (es) {
+    const d = NX.draft || (NX.draft = nxNewDraft(''));
+    if (prompt) d.prompt = prompt;
+    if (kind && nxKinds().includes(kind)) d.kind = kind;
+    if (folder) { nxKeepFolder(folder); d.folder = folder; } else if (folder === '') d.folder = '';
+    es.dataset.autofocus = '1';
+    return nxPaintComposer();
+  }
   NX.draft = nxNewDraft(prompt);
   if (kind && nxKinds().includes(kind)) NX.draft.kind = kind;
   if (NX.remote) NX.draft.folder = folder;
