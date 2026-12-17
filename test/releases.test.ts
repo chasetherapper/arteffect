@@ -2,7 +2,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, cpSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { alsoSummary, changelogMarkdown, checkRelease, compareVersions, listReleases, readRelease, releaseMarkdown, renderWindow, RELEASES_DIR, terminalText, type Release } from '../src/releases.js';
+import { alsoSummary, changelogMarkdown, checkRelease, compareVersions, listReleases, noMentions, readRelease, releaseMarkdown, renderWindow, RELEASES_DIR, terminalText, type Release } from '../src/releases.js';
 
 function dir(release: Release, pictures: Record<string, string | Buffer> = {}) {
   const d = mkdtempSync(join(tmpdir(), 'rel-'));
@@ -24,6 +24,11 @@ const pics = { '1.2.0/c1.html': cli('one'), '1.2.0/c2.html': cli('two'), '1.2.0/
 const png = (w: number) => { const b = Buffer.alloc(24); Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).copy(b); b.write('IHDR', 12); b.writeUInt32BE(w, 16); b.writeUInt32BE(w / 2, 20); return b; };
 
 describe('release notes', () => {
+  it('keeps a bare @word from becoming a GitHub mention', () => {
+    expect(noMentions('Tabs show @host, and `@kept` stays.')).toBe('Tabs show `@host`, and `@kept` stays.');
+    expect(noMentions('Mail sam@example.com or see npm/@scope.')).toBe('Mail sam@example.com or see npm/@scope.');
+  });
+
   it('ships notes that pass their own check', () => {
     expect(listReleases().length).toBeGreaterThan(0);
     for (const v of listReleases()) expect(checkRelease(readRelease(v)!), v).toEqual([]);
