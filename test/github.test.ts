@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { addDashboard, answerJson, checkResult, dashboardId, dashboardSummary, githubRepoOf, isDashboardId, parseGithubRemote, readAction, readDashboards, removeDashboard } from '../src/github.js';
+import { addDashboard, answerJson, checkResult, dashboardId, dashboardSummary, githubRepoOf, isDashboardId, parseGithubRemote, readAction, readDashboards, readLabels, removeDashboard } from '../src/github.js';
 
 describe('GitHub Dashboard', () => {
   it('reads owner/name from GitHub remotes only', () => {
@@ -61,6 +61,14 @@ describe('GitHub Dashboard', () => {
     expect(readAction('pr', { action: 'close', reason: 'not planned' })).toEqual({ action: 'close' });
     expect(readAction('pr', { action: 'comment', body: '  ' })).toBe('The comment is empty');
     expect(readAction('pr', { action: 'rm -rf' })).toBe('Unknown action');
+  });
+
+  it('checks the labels a page asks to add or remove', () => {
+    expect(readAction('issue', { action: 'labels', add: ['bug', ' ui, polish '], remove: ['wontfix'] })).toEqual({ action: 'labels', add: ['bug', 'ui, polish'], remove: ['wontfix'] });
+    expect(readAction('pr', { action: 'labels', add: ['bug'], remove: ['bug', 'docs'] })).toEqual({ action: 'labels', add: ['bug'], remove: ['docs'] });
+    expect(readAction('issue', { action: 'labels', add: [], remove: [' '] })).toBe('No labels to add or remove');
+    expect(readLabels(['a', 'a', 3, '', 'x'.repeat(101), 'b'])).toEqual(['a', 'b']);
+    expect(readLabels('bug')).toEqual([]);
   });
 
   it('sums up checks the way GitHub does', () => {
