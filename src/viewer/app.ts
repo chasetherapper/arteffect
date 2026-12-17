@@ -9061,7 +9061,7 @@ async function openPlus(anchor = $('[data-wnew]'), at = null) {
     if (b.dataset.phostForget) { closePlus(); toHost({ type: 'hostforget', alias: b.dataset.phostForget }); return; }
     if (b.dataset.pnew === 'exhibit' && host) { closePlus(); nxOpen(undefined, mk.repo, host); return; }
     if (b.dataset.pfix) { closePlus(); toHost({ type: 'hostfix', alias: host, mode: b.dataset.pfix }); return; }
-    if (b.dataset.pnew === 'exhibit' && b.dataset.pkind === 'page') { closePlus(); nxBlankPage(at ? at.path : undefined); return; }
+    if (b.dataset.pnew === 'exhibit' && NX_BLANK.includes(b.dataset.pkind)) { closePlus(); nxBlank(b.dataset.pkind, at ? at.path : undefined); return; }
     if (b.dataset.pnew === 'exhibit') { closePlus(); nxOpen(undefined, at ? at.path : undefined, undefined, b.dataset.pkind); return; }
     const key = b.dataset.pagent;
     if (!key) return;

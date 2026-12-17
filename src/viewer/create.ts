@@ -362,11 +362,11 @@ function nxAtMenu(d) {
 /** The composer, in the dialog or as the empty state. */
 function nxComposerHtml(d, rows, ph) {
   const agents = (nxO() && nxO().agents) || [];
-  const blank = !d.prompt.trim() && !NX.remote && nxKind(d) === 'page';
+  const blank = !d.prompt.trim() && !NX.remote && NX_BLANK.includes(nxKind(d));
   const can = ((d.prompt.trim() && d.agent) || blank) && !d.busy;
   return '<div class="nx-comp"><div class="nx-ta"><div class="nx-hl" aria-hidden="true">' + nxHl(d.prompt) + '</div>' +
     '<textarea id="nxq" rows="' + rows + '" placeholder="' + esc(ph) + '" aria-label="What do you want to create?" spellcheck="true">' + esc(d.prompt) + '</textarea></div>' + nxAtMenu(d) +
-    '<div class="nx-send"><button type="button" class="nx-go" data-nx-go' + (can ? '' : ' disabled') + ' title="' + (blank ? 'Start a blank page' : 'Create') + '   ↩" aria-label="' + (blank ? 'Start a blank page' : 'Create') + '">' + NX_I.up + '</button></div></div>' +
+    '<div class="nx-send"><button type="button" class="nx-go" data-nx-go' + (can ? '' : ' disabled') + ' title="' + (blank ? 'Start a blank ' + nxKind(d) : 'Create') + '   ↩" aria-label="' + (blank ? 'Start a blank ' + nxKind(d) : 'Create') + '">' + NX_I.up + '</button></div></div>' +
     nxOptsHtml(d) + (nxLiveOk() && (nxKind(d) || (d.prompt.trim() && nxGuess(d.prompt))) === 'live' ? ntLiveRow() : '') +
     (!agents.length && nxO() ? '<p class="nx-err">' + (NX.remote ? 'No agent can be started on ' + esc(NX.remote.alias) + ' yet: connect one to arteffect there (arteffect setup on ' + esc(NX.remote.alias) + ').' : 'No agent can be started from here yet. Connect one in Settings › Agents.') + '</p>' : d.err ? '<p class="nx-err">' + esc(d.err) + '</p>' : '');
 }
@@ -494,12 +494,14 @@ async function nxOpen(prompt, folder, host, kind) {
 }
 function nxClose() { if ($('#nxdlg')) $('#modal').innerHTML = ''; NX.remote = null; }
 
-/** + › Page: a blank page, open and ready to type in. No agent and no prompt: the page is the start. */
-async function nxBlankPage(folder) {
+/** The kinds that can start empty, made by you rather than an agent. */
+const NX_BLANK = ['page', 'board'];
+/** + › Page or Board: a blank one, open and ready to work in. No agent and no prompt. */
+async function nxBlank(kind, folder) {
   const where = folder === undefined ? nxDefaultFolder() : folder;
   let out;
-  try { out = await post('/api/blank', { kind: 'page', folder: where }); }
-  catch (e) { return toast('Couldn’t make a page: ' + e.message); }
+  try { out = await post('/api/blank', { kind, folder: where }); }
+  catch (e) { return toast('Couldn’t make a ' + kind + ': ' + e.message); }
   if (typeof ntp !== 'undefined' && ntp.open) ntpClose();
   nxClose();
   await loadList();
@@ -511,8 +513,8 @@ async function nxBlankPage(folder) {
 async function nxCreate() {
   const d = NX.draft;
   if (d && !d.busy && d.prompt.trim() && nxLiveOk() && (nxKind(d) || nxGuess(d.prompt)) === 'live') return ntLiveCreate();
-  // Page picked and nothing said: a blank page to write in yourself.
-  if (d && !d.busy && !d.prompt.trim() && !NX.remote && nxKind(d) === 'page') return nxBlankPage(d.folder);
+  // Page or Board picked and nothing said: a blank one to work in yourself.
+  if (d && !d.busy && !d.prompt.trim() && !NX.remote && NX_BLANK.includes(nxKind(d))) return nxBlank(nxKind(d), d.folder);
   if (!d || d.busy || !d.prompt.trim() || !d.agent) return;
   d.busy = true; d.dd = null; d.at = null;
   nxPaintComposer();

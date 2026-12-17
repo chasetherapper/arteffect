@@ -1893,12 +1893,12 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
       schedule();
       return json(res, 200, { ...out, ok: true, key: r.key, requests: (await newExhibitState()).requests });
     }
-    // + › Page: a blank page to type into now, no agent. It's called Untitled until it gets a
-    // title (the /source save below names it after its first heading).
+    // + › Page or Board: a blank one to work in now, no agent. A page is called Untitled until it
+    // gets a title (the /source save below names it after its first heading).
     if (p === '/api/blank') {
       const g = gate(req);
       if (!g.ok || g.remote || opts.forwarded) return json(res, 403, { error: 'Forbidden' });
-      if (body.kind !== 'page') return json(res, 400, { error: 'Only pages can start blank' });
+      if (body.kind !== 'page' && body.kind !== 'board') return json(res, 400, { error: 'Only pages and boards can start blank' });
       const folder = typeof body.folder === 'string' ? body.folder : '';
       let store = workspace.home;
       let root: string | null = null;
@@ -1906,13 +1906,14 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
         try { ({ store, root } = await liveStore(folder)); }
         catch (e) { return json(res, (e as { status?: number }).status ?? 400, { error: (e as Error).message }); }
       }
+      const board = body.kind === 'board';
       const snap = await store.create({
-        name: UNTITLED,
-        type: 'markdown',
-        entry: 'index.md',
-        files: { 'index.md': '#\n' },
-        summary: 'New page',
-        provenance: { agent: `person:${person.name}`, task: 'Blank page from the arteffect viewer' },
+        name: board ? 'Untitled board' : UNTITLED,
+        ...(board
+          ? { type: 'canvas' as const, entry: 'canvas.json', files: { 'canvas.json': JSON.stringify({ pages: [{ id: 'page-1', name: 'Page 1', artboards: [] }] }, null, 2) + '\n' } }
+          : { type: 'markdown' as const, entry: 'index.md', files: { 'index.md': '#\n' } }),
+        summary: board ? 'New board' : 'New page',
+        provenance: { agent: `person:${person.name}`, task: `Blank ${board ? 'board' : 'page'} from the arteffect viewer` },
       });
       if (root) await noteRepo(snap.manifest.id, root).catch(() => undefined);
       pending.add(snap.manifest.id);

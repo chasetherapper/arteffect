@@ -121,7 +121,10 @@ describe('typing on a page in the viewer', () => {
     const other = await ws.create({ name: 'Kept name', type: 'markdown', files: { 'index.md': '# Heading\n' } });
     await post(`/api/exhibits/${other.manifest.id}/source`, { content: '# Changed\n', baseVersion: other.version });
     expect((await ws.read(other.manifest.id)).manifest.name).toBe('Kept name');
-    expect((await post('/api/blank', { kind: 'board', folder: '' })).status).toBe(400);
+    const board = await (await post('/api/blank', { kind: 'board', folder: '' })).json();
+    const bs = await ws.read(board.id);
+    expect([bs.manifest.type, bs.manifest.name]).toEqual(['canvas', 'Untitled board']);
+    expect((await post('/api/blank', { kind: 'picture', folder: '' })).status).toBe(400);
   }, 60_000);
 
   it('reads a page title from its first heading', () => {
