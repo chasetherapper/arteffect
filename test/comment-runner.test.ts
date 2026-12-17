@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { daemonPaneStatus, silentSinceStart, stalledAfterStart } from '../src/comment-runner.js';
+import { daemonPaneStatus, silentSinceStart, stalledAfterStart, asForeground } from '../src/comment-runner.js';
 
 describe('comment shell: an agent stopped at a question before its first report', () => {
   const t0 = 1_000_000;
@@ -40,5 +40,13 @@ describe('the session daemon\'s word on a shell', () => {
   });
   it('gives up on an older binary\'s plain lines, so the app\'s report is used', () => {
     expect(daemonPaneStatus('  pane 13  opencode  working\n', 13)).toBeNull();
+  });
+});
+
+describe('the agent as the terminal\'s foreground job', () => {
+  it('goes through arteffect-session fg when that build has it, and runs plainly otherwise', () => {
+    expect(asForeground(['opencode', '--prompt', 'hi'], '/app/arteffect-session')).toEqual(['/app/arteffect-session', 'fg', '--', 'opencode', '--prompt', 'hi']);
+    const argv = ['claude', '--resume', 'x'];
+    expect(asForeground(argv, undefined)).toBe(argv);
   });
 });

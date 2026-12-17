@@ -104,6 +104,12 @@ fn main() -> ExitCode {
         return ExitCode::SUCCESS;
     }
 
+    // `fg -- <program> [args]`: run a program as the terminal's foreground job, in this process's
+    // place. `fg --back`: hand the terminal back to the caller's own group afterwards.
+    if args[0] == "fg" {
+        return foreground(&args[1..]);
+    }
+
     // Before isolate(), which scrubs the TTY7* variables the hook reads.
     if args[0] == "hook" {
         if let (Some(agent), Some(event)) = (args.get(1), args.get(2)) {
@@ -675,4 +681,62 @@ fn run_in(client: &tty7_core::client::PaneClient, command: &str, owner: &str) ->
 fn tty7_version() -> &'static str {
     // tty7-core's CARGO_PKG_VERSION, as its own daemon reports it.
     "26.10.0"
+}
+
+/// Make a program the terminal's foreground job.
+///
+/// The daemon tells which agent a shell runs from the foreground process group's leader. An
+/// agent started by a wrapper (the comment runner, under `zsh -lc`) shares the wrapper's group,
+/// so the leader is the wrapper, the daemon reads "no agent here" and drops the status the
+/// agent's hooks reported. Here the program gets a group of its own, that group gets the
+/// terminal, and the program replaces this process, so its pid and signals stay the caller's.
+/// Without a terminal it simply runs the program.
+///
+/// `--check` prints `fg 1`. `--back` gives the terminal to the caller's group again once the program has ended; exit
+/// code 2 says there is no terminal left to give.
+#[cfg(unix)]
+fn foreground(args: &[String]) -> ExitCode {
+    use std::os::unix::process::CommandExt;
+
+    // A background group that touches the terminal is stopped (SIGTTOU) unless it ignores that.
+    fn give_terminal(group: libc::pid_t) -> bool {
+        unsafe {
+            let before = libc::signal(libc::SIGTTOU, libc::SIG_IGN);
+            let ok = libc::tcsetpgrp(0, group) == 0;
+            libc::signal(libc::SIGTTOU, before);
+            ok
+        }
+    }
+
+    // Lets a caller tell this build from an older one, which has no `fg`.
+    if args.first().map(String::as_str) == Some("--check") {
+        println!("fg 1");
+        return ExitCode::SUCCESS;
+    }
+    if args.first().map(String::as_str) == Some("--back") {
+        let caller = unsafe { libc::getpgid(libc::getppid()) };
+        return if caller > 0 && give_terminal(caller) { ExitCode::SUCCESS } else { ExitCode::from(2) };
+    }
+    let argv = match args.first().map(String::as_str) {
+        Some("--") => &args[1..],
+        _ => args,
+    };
+    let Some(program) = argv.first() else {
+        eprintln!("arteffect-session fg: no program given");
+        return ExitCode::FAILURE;
+    };
+    unsafe {
+        if libc::isatty(0) == 1 && libc::setpgid(0, 0) == 0 {
+            give_terminal(libc::getpgrp());
+        }
+    }
+    let err = std::process::Command::new(program).args(&argv[1..]).exec();
+    eprintln!("arteffect-session fg: {program}: {err}");
+    ExitCode::from(127)
+}
+
+#[cfg(not(unix))]
+fn foreground(_args: &[String]) -> ExitCode {
+    eprintln!("arteffect-session fg: not on this system");
+    ExitCode::FAILURE
 }
