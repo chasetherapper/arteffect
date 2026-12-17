@@ -60,7 +60,7 @@ import { exportCanvas, exportDeckPdf, findBrowser, screenshotLive } from '../exp
 import { EventReader } from '../events.js';
 import { isRequestKey, MAX_ATTACHMENTS, newRequestKey, NEW_KINDS, saveAttachments, readRequest, readRequests, removeRequest, requestPrompt, requestStatuses, saveRequest, type NewKind } from '../requests.js';
 import { cliArgv, cliCommand, sessionBin } from '../hooks.js';
-import { commentAgentOn, commentSettings, liveRunners, looseFolder, setCommentHost, setCommentSettings, type CommentRunner } from '../comment-agent.js';
+import { COMMENT_AGENTS, commentAgentOn, commentSettings, liveRunners, looseFolder, setCommentHost, setCommentSettings, type CommentRunner } from '../comment-agent.js';
 import { commentFolderFor, commentQueue } from '../comment-queue.js';
 import { KINDS } from '../kinds.js';
 import { listPlans, removeFrame, reshapeFrame, resumePlan, retryFrame, stopPlan } from '../plans.js';
@@ -1119,6 +1119,25 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
     };
   }
 
+  /**
+   * While the comment agent takes comments: the agent this exhibit's comments go to (the one
+   * working on it now, else its picked owner, else the default), and its shell while it runs.
+   * So the exhibit never says "No agent" while one is about to answer, or is answering.
+   */
+  function commentsGoTo(id: string, storeKind: string, repos: Record<string, string[]>) {
+    const home = workspace.home.root;
+    if (!commentAgentOn(home)) return undefined;
+    const folder = commentFolderFor(workspace, id, storeKind, repos);
+    const runner = withAppPane(liveRunners(home).find((r) => r.folder === folder));
+    const running = !!runner && runner.exhibit === id && !!runner.childPid && !!runner.agent;
+    const own = readOwners()[id];
+    const picked = own?.at ? agentKey(own.agent) : undefined;
+    // An owner the comment agent can't be (Cursor) gets its comments the old way.
+    if (!running && picked && !(COMMENT_AGENTS as readonly string[]).includes(picked)) return undefined;
+    const agent = running ? agentKey(runner!.agent) ?? runner!.agent! : picked ?? commentSettings().agent;
+    return { agent, name: agentDisplayName(agent) || agent, running, ...(running && runner!.pane !== undefined ? { pane: runner!.pane } : {}) };
+  }
+
   /** Who is on one exhibit now, or who was last, plus its waiting comments and Watch state. */
   async function exhibitAgents(id: string) {
     const store = workspace.storeFor(id);
@@ -1178,6 +1197,7 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
       agents,
       waiting,
       watching: isWatched(readWatchConfig(), id),
+      comments: commentsGoTo(id, store.kind, repos),
       owner: owner ? { agent: owner.agent, name: agentDisplayName(owner.agent), picked: owner.picked } : null,
       // inApp: running in one of the workbench's shells, which comments go to first (D43).
       mentionable: MENTIONABLE.map((m) => ({ ...m, live: live.has(m.key), ...(inApp.has(m.key) ? { inApp: true } : {}) })),

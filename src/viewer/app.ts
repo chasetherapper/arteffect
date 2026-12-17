@@ -2035,6 +2035,16 @@ function agentsChipHtml() {
   const o = state.onEx;
   const live = o ? onAgents() : [];
   if (!o) return '<span id="achip" hidden></span>';
+  // Comments here go to the comment agent and no session is on the exhibit: show who answers
+  // (with a live dot while it does), never "No agent" or an old session.
+  if (!live.length && o.comments) {
+    const c = o.comments;
+    const pst = c.running && Number.isInteger(c.pane) ? termStatus(termBy(c.pane)) : null;
+    const tip = c.running ? c.name + (pst ? ': ' + pst.text : ' is on a comment here') : c.name + ' answers comments here';
+    return '<span class="menuwrap" id="achip"><button class="tb achip tip-end' + (c.running ? ' on' : '') + '" data-menu="agents" aria-haspopup="menu" aria-expanded="' + (cv.menu === 'agents') + '" aria-label="' + esc(tip) + '" data-tip="' + esc(tip) + '">' +
+      '<span class="alogos"><span class="av av-agent av-sm">' + agentMark(c.agent) + '</span></span>' + (c.running ? '<span class="dot ' + (pst && pst.cls === 'needs' ? 'warn' : 'on') + '" aria-hidden="true"></span>' : '') +
+      '</button><div id="agentsmenu"></div><span class="sep"></span></span>';
+  }
   if (!o.agents.length && !o.last) {
     const tip = 'No agent yet. Start one on this exhibit';
     return '<span class="menuwrap" id="achip"><button class="tb achip none tip-end" data-menu="agents" aria-haspopup="menu" aria-expanded="' + (cv.menu === 'agents') + '" aria-label="' + esc(tip) + '" data-tip="' + esc(tip) + '">' +
@@ -2131,6 +2141,7 @@ function agentGroups(list) {
 function agentsMenu() {
   const o = state.onEx;
   if (!o) return '';
+  if (!onAgents().length && o.comments) return commentsMenu(o);
   if (!o.agents.length && !o.last) return startMenu(o.start || { agents: [] });
   const last = o.last;
   const who = last ? last.name : 'the last agent';
@@ -2147,6 +2158,21 @@ function agentsMenu() {
     '<button role="menuitemcheckbox" aria-checked="' + !!o.watching + '" data-watch class="awatch"><span><b>Wake on new comments</b><span class="sub">' +
       (on.length ? 'When no agent is here, a comment resumes ' + esc((o.owner && o.owner.name) || on[0].name) : last && !last.canReconnect ? 'Starts working once an agent takes a comment here' : 'A comment resumes ' + esc(who) + ' in the background') +
     '</span></span><span class="tgl" aria-hidden="true"></span></button>' +
+    '</div>';
+}
+/** Comments here go to the comment agent: who that is, what it's doing, and its shell while it runs. */
+function commentsMenu(o) {
+  const c = o.comments;
+  const pst = c.running && Number.isInteger(c.pane) ? termStatus(termBy(c.pane)) : null;
+  const what = c.running ? (pst ? pst.text : 'On a comment here') : 'Starts in the app when you comment';
+  return '<div class="menu r amenu" role="menu">' +
+    '<div class="mhead">Comments here go to</div>' +
+    '<div class="arow"><span class="av av-agent">' + agentMark(c.agent) + '</span><span class="at"><b>' + esc(c.name) + '</b><span>' + esc(what) + '</span></span>' +
+    (c.running ? '<span class="dot ' + (pst && pst.cls === 'needs' ? 'warn' : 'on') + '" aria-hidden="true"></span>' : '') +
+    (c.running && WORKBENCH && Number.isInteger(c.pane) ? '<div class="aacts"><button role="menuitem" data-showpane="' + Number(c.pane) + '">Show its shell</button></div>' : '') + '</div>' +
+    '<div class="msep"></div>' + ownerHtml(o) +
+    '<div class="msep"></div>' +
+    '<button role="menuitem" data-setagents><span>Agent settings</span></button>' +
     '</div>';
 }
 /** No agent has been on this exhibit: start one in its folder, or hand any agent the prompt. */
@@ -2332,9 +2358,23 @@ function groups(items) {
   const loose = { key: '', repo: null, items: [] };
   for (const a of items) (by.get(repoOf(a)) || loose).items.push(a);
   const latest = (g) => g.items.reduce((m, a) => (a.updatedAt > m ? a.updatedAt : m), '');
-  const out = [...by.values()].filter((g) => g.items.length || (!state.q && g.repo && g.key === state.repoFilter)).sort((x, y) => latest(y).localeCompare(latest(x)));
+  const out = inGroupOrder([...by.values()].filter((g) => g.items.length || (!state.q && g.repo && g.key === state.repoFilter)).sort((x, y) => latest(y).localeCompare(latest(x))));
   if (loose.items.length) out.push(loose);
   return out;
+}
+/** The groups' own order, kept with the rows' (prefs.order) under a key no group has. */
+const GROUPS = '#groups';
+/**
+ * Groups stay where they are: nothing an agent or a comment does moves a project. One the
+ * list hasn't shown before joins at the bottom (the first time, in the order given), and
+ * dragging its name moves it.
+ */
+function inGroupOrder(gs) {
+  const saved = Array.isArray(prefs.order[GROUPS]) ? prefs.order[GROUPS] : [];
+  const next = keepOrder(saved, gs.map((g) => g.key));
+  if (next.length !== saved.length) { prefs.order[GROUPS] = next; savePrefs(); }
+  const at = new Map(next.map((k, i) => [k, i]));
+  return gs.slice().sort((x, y) => at.get(x.key) - at.get(y.key));
 }
 /** Pinned exhibits get their own group, above the repos (repo groups are keyed by path, Loose and the flat list by ''). */
 const PINNED = '#pinned';
@@ -2569,9 +2609,10 @@ function paintSide(items, list) {
   const pins = arrange(pinRows, prefs.pinned);
   for (const a of free) if (!pinnedIds.has(a.id)) grp(exKey(a)).items.push(a);
   const latest = (g) => g.items.reduce((m, a) => (a.updatedAt > m ? a.updatedAt : m), '');
-  // Repos with shells first (where you're working), then by their latest exhibit; Loose last.
-  let gs = [...by.values()].filter((g) => g.key && (g.items.length || g.lead.length || g.machine || (!state.q && g.key === state.repoFilter)))
-    .sort((x, y) => (y.lead.length ? 1 : 0) - (x.lead.length ? 1 : 0) || latest(y).localeCompare(latest(x)));
+  // Each repo where it was last seen or dragged to (inGroupOrder); Loose last. The first time,
+  // repos with shells come first, then by their latest exhibit.
+  let gs = inGroupOrder([...by.values()].filter((g) => g.key && (g.items.length || g.lead.length || g.machine || (!state.q && g.key === state.repoFilter)))
+    .sort((x, y) => (y.lead.length ? 1 : 0) - (x.lead.length ? 1 : 0) || latest(y).localeCompare(latest(x))));
   const loose = by.get('');
   if (loose && (loose.items.length || loose.lead.length)) gs.push(loose);
   // Shells and split views first, then exhibits, unless rows were dragged into another order.
@@ -2919,7 +2960,7 @@ if (LIST) {
       state.alone = typeof m.alone === 'string' ? m.alone : null;
       state.current = state.alone && state.alone[0] === 'e' ? state.alone.slice(1) : null;
       if (m.keys && typeof m.keys === 'object') plusKeys = m.keys;
-      if (!sideDrag) renderList();
+      if (!sideDrag && !grpDrag) renderList();
     }
   });
   // A file dragged in from outside (a screenshot's thumbnail, a file from Finder): held over a
@@ -3057,8 +3098,60 @@ if (LIST) {
   };
   document.addEventListener('pointerup', end);
   document.addEventListener('pointercancel', end);
+  // Drag a group's name to move the whole project up or down. It stays where it's put.
+  const grpKey = (li) => { const b = li.querySelector(':scope > .gh > .gn'); return (b && b.dataset.collapse) || ''; };
+  const grpLis = () => [...$('#list').children].filter((li) => li.classList.contains('grp') && !li.classList.contains('pinned') && !li.classList.contains('queue') && grpKey(li));
+  $('#list').addEventListener('pointerdown', (e) => {
+    const b = e.target.closest('.gh > .gn');
+    if (!b || e.button !== 0 || !b.dataset.collapse || b.dataset.collapse === PINNED || state.q || state.repoFilter || grpDrag) return;
+    grpDrag = { key: b.dataset.collapse, li: b.closest('li.grp'), y0: e.clientY, on: false, before: null };
+  });
+  document.addEventListener('pointermove', (e) => {
+    const d = grpDrag;
+    if (!d) return;
+    const list = $('#list');
+    if (!d.on) {
+      if (Math.abs(e.clientY - d.y0) < 5) return;
+      d.on = true;
+      closeRowMenu();
+      d.line = document.createElement('li');
+      d.line.className = 'dropline on';
+      d.line.setAttribute('aria-hidden', 'true');
+      list.appendChild(d.line);
+    }
+    if (d.li.isConnected) d.li.style.opacity = '.45';
+    // The gap it would land in: above the first group whose middle is below the pointer, else after the last.
+    const lis = grpLis();
+    const next = lis.find((li) => { const r = li.getBoundingClientRect(); return e.clientY < (r.top + r.bottom) / 2; });
+    const last = lis[lis.length - 1];
+    d.before = next ? grpKey(next) : null;
+    const y = next ? next.getBoundingClientRect().top - 1 : last ? last.getBoundingClientRect().bottom + 1 : 0;
+    if (!d.line.isConnected) list.appendChild(d.line);
+    d.line.style.top = (y - list.getBoundingClientRect().top + list.scrollTop) + 'px';
+  });
+  const grpEnd = (e) => {
+    const d = grpDrag;
+    if (!d) return;
+    grpDrag = null;
+    if (!d.on) return;
+    const list = $('#list');
+    // The drag isn't a click on the name (which folds the group).
+    const stop = (ev) => { ev.preventDefault(); ev.stopPropagation(); };
+    list.addEventListener('click', stop, { capture: true, once: true });
+    setTimeout(() => list.removeEventListener('click', stop, { capture: true }), 0);
+    d.line.remove();
+    d.li.style.opacity = '';
+    if (e.type !== 'pointercancel' && d.before !== d.key) {
+      prefs.order[GROUPS] = putBefore(keepOrder(prefs.order[GROUPS], grpLis().map(grpKey)), d.key, d.before);
+      savePrefs();
+    }
+    renderList();
+  };
+  document.addEventListener('pointerup', grpEnd);
+  document.addEventListener('pointercancel', grpEnd);
 }
 let sideDrag = null;
+let grpDrag = null;
 
 // ---- pinning: the pin at a row's end, or the row's context menu
 function togglePin(id) {

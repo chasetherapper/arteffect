@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { arrange, ORDER_JS, putBefore } from '../src/viewer/order.js';
+import { keepOrder, arrange, ORDER_JS, putBefore } from '../src/viewer/order.js';
 import { LAST_PAGE_JS } from '../src/viewer/last-page.js';
 import { APP_HTML } from '../src/viewer/app.js';
 
@@ -42,5 +42,18 @@ describe('sidebar order', () => {
     expect(ids(scope.arrange(ex('n', 'b', 'a'), ['a', 'b']))).toEqual(['n', 'a', 'b']);
     expect(scope.putBefore(['a', 'b'], 'b', 'a')).toEqual(['b', 'a']);
     expect(() => new Function(script)).not.toThrow();
+  });
+});
+
+describe('project order', () => {
+  it('never moves a project it has seen, and adds new ones at the bottom', () => {
+    // First time: the order given.
+    expect(keepOrder(undefined, ['/r/arteffect', '/r/channel13'])).toEqual(['/r/arteffect', '/r/channel13']);
+    // Later the list would put channel13 first (a shell opened there): it stays where it was.
+    expect(keepOrder(['/r/arteffect', '/r/channel13'], ['/r/channel13', '/r/arteffect'])).toEqual(['/r/arteffect', '/r/channel13']);
+    expect(keepOrder(['/r/arteffect', '/r/channel13'], ['/r/new', '/r/channel13'])).toEqual(['/r/arteffect', '/r/channel13', '/r/new']);
+    // A project nothing shows for right now keeps its place.
+    expect(keepOrder(['/r/a', '/r/b', '/r/c'], ['/r/c', '/r/a'])).toEqual(['/r/a', '/r/b', '/r/c']);
+    expect(keepOrder(['/r/a', '/r/a', ''], ['/r/a'])).toEqual(['/r/a']);
   });
 });
