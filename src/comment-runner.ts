@@ -49,7 +49,16 @@ const SAME_EXHIBIT_GRACE_MS = 20_000;
  * as stopped at a question in its terminal: "Do you trust this folder?", a sign-in, an update.
  * Those come before its first hook, so nothing else would tell the person.
  */
-const FIRST_REPORT_MS = 12_000;
+const FIRST_REPORT_MS = 20_000;
+/**
+ * OpenCode asks nothing before its session begins, and takes a while to get there (its own
+ * server, its plugins, its MCP servers): at 12s it was still starting, and the shell said
+ * "Needs you" until its first turn began. Only a much longer silence means it's stuck.
+ */
+const FIRST_REPORT_SLOW_MS = 90_000;
+
+/** How long `agent` may be silent after its start before it counts as stopped at a question. */
+export const firstReportMs = (agent: string | undefined): number => (agent === 'opencode' ? FIRST_REPORT_SLOW_MS : FIRST_REPORT_MS);
 
 const say = (s: string) => process.stdout.write(s);
 const title = (t: string) => say(`\x1b]0;${t.replace(/[\x00-\x1f\x7f]/g, ' ')}\x07`);
@@ -60,8 +69,8 @@ const dim = (s: string) => `\x1b[2m${s}\x1b[0m`;
  * enough to be stopped at a question. A status from before the start (the last agent's) doesn't
  * count; one without a time might be this agent's, so it does.
  */
-export function silentSinceStart(st: PaneStatus | undefined, startedAt: number, now: number): boolean {
-  if (now - startedAt < FIRST_REPORT_MS) return false;
+export function silentSinceStart(st: PaneStatus | undefined, startedAt: number, now: number, agent?: string): boolean {
+  if (now - startedAt < firstReportMs(agent)) return false;
   return !st || (st.since !== undefined && st.since < startedAt - 1000);
 }
 
@@ -181,7 +190,7 @@ export async function runCommentAgent(opts: { folder: string }): Promise<void> {
    */
   const hooksOn = (agent: string) => !!sessionBin() && detectAgents().some((a) => a.kind === agent && a.installed && a.status === 'on');
   const checkFirstReport = () => {
-    if (askedAtStart || !current || !silentSinceStart(ownStatus(), startedAt, Date.now())) return;
+    if (askedAtStart || !current || !silentSinceStart(ownStatus(), startedAt, Date.now(), current.agent)) return;
     const agent = (current?.agent ?? commentSettings().agent) as HookAgent;
     const bin = sessionBin();
     const slug = STATUS_SLUG[agent];
@@ -195,7 +204,7 @@ export async function runCommentAgent(opts: { folder: string }): Promise<void> {
     // on the next tick, so hooks turned on later (setup, doctor's Fix) still get the mark.
     if (!statusHooksOn) return;
     askedAtStart = true;
-    markNeedsYou(`${agentDisplayName(agent) || agent} needs you in this terminal before it can start (a question, or a sign-in)`);
+    markNeedsYou(`${agentDisplayName(agent) || agent} hasn’t started: it may be asking something in this terminal`);
   };
 
   /** Marks this shell "Needs you" through the agent's own status hook, as its hooks would. */

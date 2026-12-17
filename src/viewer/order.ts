@@ -26,5 +26,21 @@ export function putBefore(ids: readonly string[], id: string, before: string | n
   return out;
 }
 
+/**
+ * The sidebar's groups (projects) in an order that never changes by itself: `saved` as it is,
+ * then the `keys` it doesn't name yet, in the order they came in. A group nothing shows for
+ * right now keeps its place for when it's back.
+ */
+export function keepOrder(saved: readonly string[] | undefined, keys: readonly string[]): string[] {
+  const out: string[] = [];
+  const have = new Set<string>();
+  for (const k of (Array.isArray(saved) ? saved : []).concat(keys)) {
+    if (typeof k !== 'string' || !k || have.has(k)) continue;
+    have.add(k);
+    out.push(k);
+  }
+  return out;
+}
+
 /** The page script's copy of these helpers. */
-export const ORDER_JS = [arrange, putBefore].map((f) => f.toString()).join('\n');
+export const ORDER_JS = [arrange, putBefore, keepOrder].map((f) => f.toString()).join('\n');
