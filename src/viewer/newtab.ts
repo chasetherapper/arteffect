@@ -410,9 +410,9 @@ function ntpPaint(focus) {
   const where = ntFolder();
   const wname = mk ? ntName(at) : where ? ntName(where) : 'your home folder';
   const acts = '<div class="nt-acts">' +
-    (BROWSER ? '' : '<button type="button" class="nt-act" data-ntact="term" title="' + esc(mk && !mk.repo ? 'A shell on ' + mk.alias : 'A shell in ' + wname) + '"><span class="ti">' + TERM_ICON + '</span>Terminal</button>') +
+    (NOTERM ? '' : '<button type="button" class="nt-act" data-ntact="term" title="' + esc(mk && !mk.repo ? 'A shell on ' + mk.alias : 'A shell in ' + wname) + '"><span class="ti">' + TERM_ICON + '</span>Terminal</button>') +
     agents.map((a) => '<button type="button" class="nt-act" data-ntagent="' + esc(a.agent) + '" title="Start a ' + esc(a.name) + ' session in ' + esc(wname) + '"><span class="lg">' + nxLogo(a.agent) + '</span>' + esc(a.name) + '</button>').join('') +
-    (!mk && !BROWSER && (ntLiveOk() || ntGh()) ? '<span class="vs" aria-hidden="true"></span>' : '') +
+    (!mk && !NOTERM && (ntLiveOk() || ntGh()) ? '<span class="vs" aria-hidden="true"></span>' : '') +
     (!mk && ntLiveOk() ? '<button type="button" class="nt-act" data-ntact="live" aria-pressed="' + (nxKind(NX.draft) === 'live') + '" title="A live board of a page of your running app"><span class="ti">' + NT_I.live + '</span>Live app</button>' : '') +
     // The project's GitHub Dashboard (github-dash.ts), when it's on GitHub and gh is installed.
     (!mk && ntGh() ? '<button type="button" class="nt-act" data-ntact="github" title="' + esc(ntGh().slug + '’s pull requests and issues') + '"><span class="ti">' + GH_I.mark + '</span>GitHub</button>' : '') +

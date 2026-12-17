@@ -30,7 +30,7 @@ describe('tailscale status', () => {
 
   it('lets in the owner by default, plus logins named, case-insensitively', () => {
     const t = tailnetFor(parseStatus(STATUS), ['Friend@github', 'chase@github']);
-    expect(t).toEqual({ origin: 'https://mac.tail1234.ts.net', contentOrigin: 'https://mac.tail1234.ts.net:8443', allow: ['chase@github', 'friend@github'] });
+    expect(t).toEqual({ origin: 'https://mac.tail1234.ts.net', contentOrigin: 'https://mac.tail1234.ts.net:8443', allow: ['chase@github', 'friend@github'], owner: 'chase@github' });
     expect(() => tailnetFor({ dnsName: 'mac.ts.net' })).toThrow(/--allow/);
   });
 

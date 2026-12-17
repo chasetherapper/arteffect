@@ -61,7 +61,7 @@ Also copied (outside this directory, header kept and marked modified):
 - src/core/ssh_config.rs -> crates/session/src/ssh_config.rs (tests left out).
 - src/ui/ssh_connect.rs (build_native_ssh_spec, the jump chain, field mappings) ->
   crates/session/src/ssh_spec.rs, without the credential store.
-- crates/tty7-gateway/src/mirror.rs -> desktop/src/mirror.rs (the alacritty Term mirror
+- crates/tty7-gateway/src/mirror.rs -> crates/session/src/mirror.rs (the alacritty Term mirror
   that redraws a pane for xterm.js). Change: HISTORY 5000 -> 10000 to match the desktop
   page's scrollback; a listener collects the Term's answers to
   queries (take_replies) so the desktop can answer what the page never sees; resize

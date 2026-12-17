@@ -53,6 +53,9 @@ USAGE:
                                                      there (writes its agents' configs)
     arteffect-session --stdio [--pane|--bridge|--serve]
                                                      a routed link's remote end (over ssh)
+    arteffect-session --web                          shells for the workbench page in a browser:
+                                                     JSON requests on stdin, framed output on
+                                                     stdout (the viewer relays a WebSocket)
     arteffect-session --protocol                     the dialect this build speaks, as JSON
 
 The directory defaults to $ARTEFFECT_SESSION_DIR, else the platform data dir
@@ -116,6 +119,17 @@ fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
+
+    if args.iter().any(|a| a == "--web") {
+        tty7_core::core::logfile::install("web");
+        return match arteffect_session::web::run() {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(e) => {
+                eprintln!("arteffect-session: web session ended with error: {e}");
+                ExitCode::FAILURE
+            }
+        };
+    }
 
     if args.iter().any(|a| a == "--stdio") {
         tty7_core::core::logfile::install("server");

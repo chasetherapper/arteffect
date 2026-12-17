@@ -17,7 +17,7 @@ tty7-core
              third_party/tty7/UPSTREAM. See also third_party/tty7/NOTICE.
 
 tty7 terminal mirror
-  Location:  desktop/src/mirror.rs
+  Location:  crates/session/src/mirror.rs
   Copyright: the tty7 authors
   License:   Apache License, Version 2.0 (third_party/tty7/LICENSE)
   Upstream:  https://github.com/l0ng-ai/tty7 (crates/tty7-gateway/src/mirror.rs)
