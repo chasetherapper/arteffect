@@ -21,6 +21,7 @@ import { listFeedback } from './comments.js';
 import { deliveries, personMessageIds, releaseFeedback } from './delivery.js';
 import { cliCommand, sessionBin, STATUS_SLUG, type HookAgent } from './hooks.js';
 import { detectAgents } from './setup.js';
+import { buildInfo } from './health.js';
 import { myPane } from './pane-env.js';
 import { expectedProfile, profileEnv, readProfileRules } from './profiles.js';
 import { cleanAgentEnv, sessionResumable } from './reconnect.js';
@@ -84,6 +85,10 @@ export async function runCommentAgent(opts: { folder: string }): Promise<void> {
   const since = new Date().toISOString();
   let child: ChildProcess | undefined;
   let current: CommentWork | undefined;
+  /** The build this runner loaded: after a rebuild it hands over to a fresh runner, or it'd keep the old routing in memory. */
+  const builtAt = buildInfo().builtAt;
+  /** That fresh runner, once handed over. */
+  let next: ChildProcess | undefined;
   let startedAt = 0;
   /** Whether this start was already reported as waiting on the person in the terminal. */
   let askedAtStart = false;
@@ -110,6 +115,7 @@ export async function runCommentAgent(opts: { folder: string }): Promise<void> {
   });
   // Ended with the agent mid-comment: the comment goes back in the queue, not held for 15 min.
   const endWith = (signal: NodeJS.Signals, code: number) => {
+    next?.kill(signal);
     const had = !!child;
     child?.kill(signal);
     const done = had ? releaseUnfinished() : Promise.resolve();
@@ -286,8 +292,10 @@ export async function runCommentAgent(opts: { folder: string }): Promise<void> {
       const stuck = here && Date.now() - Date.parse(here.since) > SAME_EXHIBIT_GRACE_MS;
       // Never right after a start: the agent shows as idle until its first turn begins.
       const settled = Date.now() - startedAt > SAME_EXHIBIT_GRACE_MS;
-      if ((other || stuck) && settled && (await idle())) {
-        say(dim(`\r\n${other ? `A comment on ${other.name}${other.exhibit === current!.exhibit ? ` for ${agentDisplayName(other.agent) || other.agent}` : ''} is waiting: switching to it.` : 'A new comment is waiting: picking it up.'}\r\n`));
+      // A rebuild: once the agent is idle, end it so a fresh runner (and the new routing) takes over.
+      const rebuilt = !!builtAt && buildInfo().builtAt !== builtAt;
+      if ((other || stuck || rebuilt) && settled && (await idle())) {
+        say(dim(`\r\n${rebuilt && !other ? 'arteffect was updated: restarting the comment agent.' : other ? `A comment on ${other.name}${other.exhibit === current!.exhibit ? ` for ${agentDisplayName(other.agent) || other.agent}` : ''} is waiting: switching to it.` : 'A new comment is waiting: picking it up.'}\r\n`));
         const c = child;
         c.kill('SIGTERM');
         // A stubborn agent gets a harder stop.
@@ -295,8 +303,21 @@ export async function runCommentAgent(opts: { folder: string }): Promise<void> {
       }
       continue;
     }
+    if (builtAt && buildInfo().builtAt !== builtAt) return handOver();
     if (!commentAgentOn(home)) continue;
     const queue = await commentQueue(ws, { folder }).catch(() => []);
     if (queue.length) start(queue[0]);
+  }
+
+  /** arteffect was rebuilt: run the new build's runner in this terminal, in this one's place. */
+  async function handOver(): Promise<void> {
+    say(dim('\r\narteffect was updated: restarting the comment agent…\r\n'));
+    cleanup();
+    next = spawn(process.execPath, process.argv.slice(1), { stdio: 'inherit', env: process.env });
+    const code = await new Promise<number>((r) => {
+      next!.on('exit', (c, sig) => r(c ?? (sig ? 128 : 1)));
+      next!.on('error', () => r(1));
+    });
+    process.exit(code);
   }
 }
