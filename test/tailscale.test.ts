@@ -4,7 +4,7 @@ import { request } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { leftoverServes, parseStatus, serveArgs, startServe, TailnetShare, tailnetAccess, tailnetFor, viaTailnet } from '../src/tailscale.js';
+import { cliEnv, leftoverServes, parseStatus, serveArgs, startServe, TailnetShare, tailnetAccess, tailnetFor, viaTailnet } from '../src/tailscale.js';
 import { readConfig, updateConfig } from '../src/config.js';
 import { startViewer, type Viewer } from '../src/viewer/server.js';
 import { Workspace } from '../src/workspace.js';
@@ -31,6 +31,10 @@ describe('tailscale status', () => {
     const t = tailnetFor(parseStatus(STATUS), ['Friend@github', 'chase@github']);
     expect(t).toEqual({ origin: 'https://mac.tail1234.ts.net', contentOrigin: 'https://mac.tail1234.ts.net:8443', allow: ['chase@github', 'friend@github'] });
     expect(() => tailnetFor({ dnsName: 'mac.ts.net' })).toThrow(/--allow/);
+  });
+
+  it('runs the CLI as the CLI, even with no terminal around', () => {
+    expect(cliEnv({ HOME: '/h' })).toEqual({ HOME: '/h', TAILSCALE_BE_CLI: '1' });
   });
 
   it('proxies each tailnet port to the local one', () => {
