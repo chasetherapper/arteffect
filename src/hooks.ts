@@ -700,7 +700,7 @@ export function openCodePlugin(cli: string, bin?: string | null): string {
 // reports the session's status to the arteffect app when it runs in one of its shells.
 // Works with OpenCode 2 (default { id, setup }) and OpenCode 1 (default { id, server }).
 import { spawn } from 'node:child_process';
-import { appendFileSync } from 'node:fs';
+import { appendFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -953,11 +953,13 @@ function presence() {
   return { emit, once, capture, observe };
 }
 
-// ARTEFFECT_HOOK_DEBUG=1 in OpenCode's environment: each step, in the temp folder's arteffect-opencode-status.log.
+// Each step, in the temp folder's arteffect-opencode-status.log, while ARTEFFECT_HOOK_DEBUG=1 is
+// in OpenCode's environment or a file arteffect-opencode-status.debug is in the temp folder
+// (so a running OpenCode can be traced without a restart).
 function trace(line) {
-  if (!process.env.ARTEFFECT_HOOK_DEBUG) return;
   try {
-    appendFileSync(join(tmpdir(), 'arteffect-opencode-status.log'), new Date().toISOString() + ' pane ' + process.env.TTY7_PANE + ' ' + line + '\\n');
+    if (!process.env.ARTEFFECT_HOOK_DEBUG && !existsSync(join(tmpdir(), 'arteffect-opencode-status.debug'))) return;
+    appendFileSync(join(tmpdir(), 'arteffect-opencode-status.log'), new Date().toISOString() + ' pid ' + process.pid + ' pane ' + process.env.TTY7_PANE + ' ' + line + '\\n');
   } catch {}
 }
 
@@ -1029,7 +1031,7 @@ async function statusSetup(ctx) {
       if (!s) return;
       const now = !!s.time?.busy && (s.time?.idle ?? 0) < s.time.busy;
       if (now === busy) return;
-      trace('poll ' + session + ' busy=' + now);
+      trace('poll ' + session + ' busy=' + now + ' time=' + JSON.stringify(s.time ?? null));
       await pane.capture(session);
       // A session found idle at the start has nothing to report yet.
       if (busy !== undefined || now) await pane.once(now ? 'prompt-submit' : 'stop');
@@ -1043,6 +1045,7 @@ async function statusSetup(ctx) {
   const timer = setInterval(poll, 1000);
   timer.unref?.();
   return async () => {
+    trace('cleanup');
     clearInterval(timer);
     abort.abort();
     await pane.emit('session-end');
