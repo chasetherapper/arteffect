@@ -193,7 +193,7 @@ export const GH_JS = String.raw`
 // GH: the dashboard on screen. kind 'pr' or 'issue', state 'open' or 'closed', q the filter.
 // list: the last list fetched; sel: the number picked; item: it in full. drafts keep what was typed;
 // npSkip, the uncommitted files left unpicked (kept per project in this browser, so they stay out).
-const GH = { id: null, slug: null, repo: null, kind: 'pr', state: 'open', q: '', list: null, listErr: null, listing: false, sel: null, item: null, itemErr: null, seq: 0, iseq: 0, busy: null, drafts: {}, open: { checks: false, body: false }, sure: null, newIssue: false, mergeHow: null, delBranch: false, newPr: false, np: null, npErr: null, npBase: null, npOpen: {}, npSkip: [], addOpen: false };
+const GH = { id: null, slug: null, repo: null, kind: 'pr', state: 'open', q: '', list: null, listErr: null, listing: false, sel: null, item: null, itemErr: null, seq: 0, iseq: 0, busy: null, drafts: {}, open: { checks: false, body: false }, sure: null, newIssue: false, mergeHow: null, delBranch: true, sync: null, newPr: false, np: null, npErr: null, npBase: null, npOpen: {}, npSkip: [], addOpen: false };
 const isGhDash = (id) => /^gh-dash-[0-9a-f]{12}$/.test(String(id || ''));
 const ghSv = (d, w) => '<svg width="' + (w || 16) + '" height="' + (w || 16) + '" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + '</svg>';
 const GH_I = {
@@ -397,7 +397,7 @@ function ghPatchItem(x) {
 }
 function ghPick(n) {
   if (GH.newPr) { GH.newPr = false; ghPaintHead(); }
-  GH.sel = n; GH.sure = null; GH.newIssue = false; GH.open = { checks: null, body: false }; GH.mergeHow = null; GH.delBranch = false;
+  GH.sel = n; GH.sure = null; GH.newIssue = false; GH.open = { checks: null, body: false }; GH.mergeHow = null; GH.delBranch = true; if (GH.sync && GH.sync.n !== n) GH.sync = null;
   $('#ghd').classList.add('picked');
   for (const r of document.querySelectorAll('#ghRows .gh-row')) r.setAttribute('aria-current', String(Number(r.dataset.ghn) === n));
   const d = $('#ghDetail');
@@ -577,6 +577,14 @@ function ghActions(x) {
   const busy = (k) => GH.busy === k + key;
   const dis = (k) => (GH.busy ? ' aria-disabled="true"' : '') + (busy(k) ? ' data-busy' : '');
   let h = '';
+  // Merged here with its branch deleted while it's checked out locally: offer the default branch.
+  const sy = pr && GH.sync && GH.sync.n === x.number ? GH.sync : null;
+  if (sy) {
+    h += '<div class="gh-box"><div class="st">' + GH_I.merged + '<div>' + esc(sy.from) + ' is merged and deleted on GitHub, but it’s still checked out here<small>Switch to ' + esc(sy.to) + ' and pull it? Nothing local is thrown away: uncommitted changes stop it.</small></div></div>' +
+      '<div class="row"><span class="grow"></span><button type="button" class="gh-btn" data-ghsyncno' + dis('sync') + '>Not now</button>' +
+      '<button type="button" class="gh-btn pri" data-ghsync' + dis('sync') + '>' + (busy('sync') ? 'Switching…' : 'Switch to ' + esc(sy.to) + ' and pull') + '</button></div>' +
+      (GH.actErr && GH.actErr.key === 'sync' + key ? '<div class="gh-err">' + esc(GH.actErr.text) + '</div>' : '') + '</div>';
+  }
   if (pr && x.state === 'OPEN' && x.canWrite) {
     if (x.draft) {
       h += '<div class="gh-box"><div class="st">' + GH_I.prDraft + '<div>This pull request is still a draft<small>Mark it ready for review before it can be merged.</small></div></div><div class="row"><button type="button" class="gh-btn" data-ghact="ready"' + dis('ready') + '>' + (busy('ready') ? 'Marking…' : 'Ready for review') + '</button></div></div>';
@@ -635,8 +643,9 @@ async function ghDo(what) {
     else if (what === 'ready') { await send({ action: 'ready' }); toast('#' + x.number + ' is ready for review'); }
     else if (what === 'merge') {
       const how = ($('#ghd [data-ghhow]') || {}).value || 'merge';
-      await send({ action: 'merge', method: how, deleteBranch: GH.delBranch });
-      toast('Merged #' + x.number);
+      const r = await send({ action: 'merge', method: how, deleteBranch: GH.delBranch && !x.fork });
+      GH.sync = r && r.sync ? { n: x.number, from: r.sync.from, to: r.sync.to } : null;
+      toast('Merged #' + x.number, GH.sync ? { label: 'Switch to ' + GH.sync.to, run: ghSync } : undefined);
     }
   } catch (e) {
     GH.actErr = { key, text: e.message };
@@ -645,6 +654,26 @@ async function ghDo(what) {
   if (!ghOn()) return;
   await ghLoadItem(x.number, true);
   ghLoadList(true);
+}
+/** The person's yes to the offer after a merge: switch to the default branch and pull it. */
+async function ghSync() {
+  const x = GH.item;
+  const sy = GH.sync;
+  if (!x || !sy || GH.busy) return;
+  const key = x.kind + x.number;
+  GH.actErr = null;
+  GH.busy = 'sync' + key;
+  ghPaintDetail(true);
+  try {
+    await post('/api/github/sync', { id: GH.id, branch: sy.to });
+    GH.sync = null;
+    toast('Switched to ' + sy.to + ' and pulled it');
+    ghRefreshLocal();
+  } catch (e) {
+    GH.actErr = { key: 'sync' + key, text: e.message };
+  }
+  GH.busy = null;
+  if (ghOn()) ghPaintDetail(true);
 }
 async function ghCreateIssue() {
   const dr = GH.drafts.newIssue || { title: '', body: '' };
@@ -697,6 +726,8 @@ function ghWire() {
     if (d.ghfold === 'checks') { GH.open.checks = !ghChecksOpen(GH.item); return ghPaintDetail(true); }
     if (d.ghfold) { GH.open[d.ghfold] = !GH.open[d.ghfold]; return ghPaintDetail(true); }
     if (d.ghact) return ghDo(d.ghact);
+    if (d.ghsync != null) return ghSync();
+    if (d.ghsyncno != null) { GH.sync = null; GH.actErr = null; return ghPaintDetail(true); }
   });
   root.addEventListener('input', (e) => {
     const t = e.target;

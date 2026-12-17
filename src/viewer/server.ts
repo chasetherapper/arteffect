@@ -68,7 +68,7 @@ import { paneOf, publicPanes, readPanes, remoteReportFile, savePanes, type Workb
 import { paneTouches } from '../pane-env.js';
 import { readRemoteRefs, RemoteViewers, splitPanes } from '../remote-viewer.js';
 import { Thumbs } from '../thumbs.js';
-import { act as githubAct, ghPath, addDashboard, branchAndCommit, localState, suggestText, writerAvailable, createIssue, createPr, newPrState, dashboardFor, dashboardId, dashboardSummary, GhError, githubRepoOf, isDashboardId, listItems, readAction, readDashboards, removeDashboard, viewItem } from '../github.js';
+import { act as githubAct, currentBranch, syncDefaultBranch, syncOffer, ghPath, addDashboard, branchAndCommit, localState, suggestText, writerAvailable, createIssue, createPr, newPrState, dashboardFor, dashboardId, dashboardSummary, GhError, githubRepoOf, isDashboardId, listItems, readAction, readDashboards, removeDashboard, viewItem } from '../github.js';
 
 const INSPECT_VERSION = createHash('sha256').update(INSPECT_JS).digest('hex').slice(0, 12);
 const INSPECT_TAG = `<script src="/__arteffect/inspect.js?v=${INSPECT_VERSION}"></script>`;
@@ -2188,8 +2188,15 @@ const skip = Array.isArray(body.skip) ? body.skip.filter((x: unknown): x is stri
           if (!Number.isInteger(n) || n <= 0) return json(res, 400, { error: 'Which one?' });
           const a = readAction(kind, body);
           if (typeof a === 'string') return json(res, 400, { error: a });
-          await githubAct(slug, kind, n, a);
-          return json(res, 200, { ok: true });
+          const done = await githubAct(slug, kind, n, a);
+          // Merged and its branch deleted while it's checked out here: offer to go to the default branch.
+          const sync = a.action === 'merge' ? syncOffer(done, await currentBranch(repo)) : null;
+          return json(res, 200, { ok: true, ...(sync ? { sync } : {}) });
+        }
+        // After that offer, the person's yes: switch to the default branch and pull it.
+        if (p === '/api/github/sync') {
+          if (typeof body.branch !== 'string' || !body.branch) return json(res, 400, { error: 'Which branch?' });
+          return json(res, 200, await syncDefaultBranch(repo, body.branch));
         }
         return json(res, 404, { error: 'Not found' });
       } catch (e) {
