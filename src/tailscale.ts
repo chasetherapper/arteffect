@@ -154,10 +154,19 @@ export interface Serve {
  * serves end with their process, so stopping (or the viewer exiting) takes the viewer
  * off the tailnet; `stop` also turns both ports off in case a process outlived its kill.
  */
+/** Tries and back-off (times the try number) when the port or config is busy: about 6s in all. */
+const RETRIES = 5;
+const RETRY_MS = 400;
 /** How long to wait for one Serve to say it's up before starting the next. */
 const SERVE_READY_MS = 5_000;
 /** What Serve says when another client changed the serve config under it. */
 const CONFIG_BUSY = /etag mismatch|another client is changing the serve config/i;
+/**
+ * What Serve says when the port is still held. Right after a restart that's usually the
+ * previous viewer's Serve, which was told to stop but hasn't let go yet, so it's worth
+ * waiting for; a Serve that really keeps the port still ends in an error after the tries.
+ */
+const PORT_HELD = /listener already exists/i;
 
 export async function startServe(bin: string, ports: { app: number; content: number }, log: (line: string) => void = (l) => console.error(l), onExit?: (why: string) => void): Promise<Serve> {
   const children: ChildProcess[] = [];
@@ -196,7 +205,7 @@ export async function startServe(bin: string, ports: { app: number; content: num
         for (const line of String(b).split('\n')) {
           if (!line.trim()) continue;
           said = line.trim();
-          if (CONFIG_BUSY.test(said)) busy = true;
+          if (CONFIG_BUSY.test(said) || PORT_HELD.test(said)) busy = true;
           log(`tailscale: ${said}`);
           if (/available (within|on) your tailnet/i.test(said) || TS_LINK.test(said)) done();
         }
@@ -207,11 +216,12 @@ export async function startServe(bin: string, ports: { app: number; content: num
       child.on('close', (code, signal) => {
         children.splice(children.indexOf(child), 1);
         if (stopping) return done();
-        // Another client was changing the config at the same moment: wait and go again.
-        if (busy && tries < 4) {
-          log(`tailscale serve on :${https}: the serve config was busy, trying again`);
+        // Another client was changing the config at the same moment, or an old Serve hasn't
+        // let go of the port yet: wait and go again.
+        if (busy && tries < RETRIES) {
+          log(`tailscale serve on :${https}: the port or serve config was busy, trying again`);
           clearTimeout(settled);
-          setTimeout(() => void serveOne(https, local, tries + 1).then(ready), 400 * (tries + 1));
+          setTimeout(() => void serveOne(https, local, tries + 1).then(ready), RETRY_MS * (tries + 1));
           return;
         }
         // A foreground serve only ends on its own when something went wrong.
@@ -231,7 +241,11 @@ export async function startServe(bin: string, ports: { app: number; content: num
     async stop() {
       if (stopping) return;
       stopping = true;
+      // Wait for them to go: a viewer that exits right after (a restart) would otherwise leave
+      // its Serves still holding the ports while the next viewer starts its own.
+      const gone = children.map((c) => new Promise<void>((r) => (c.exitCode !== null || c.signalCode !== null ? r() : c.once('close', () => r()))));
       for (const c of children) killGroup(c);
+      await Promise.race([Promise.all(gone), new Promise((r) => setTimeout(r, 3_000))]);
       await Promise.all(pairs.map(([https]) => run(bin, ['serve', `--https=${https}`, 'off']).catch(() => undefined)));
     },
   };
@@ -277,7 +291,17 @@ async function stopLeftoverServes(pairs: [number, number][], log: (line: string)
       // Gone, or not ours to stop.
     }
   }
-  if (pids.length) await new Promise((r) => setTimeout(r, 500));
+  // Wait until they've gone (up to 3s), so the new Serves don't find the ports still held.
+  const alive = (pid: number) => {
+    try {
+      process.kill(pid, 0);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  for (let i = 0; i < 30 && pids.some(alive); i++) await new Promise((r) => setTimeout(r, 100));
+  if (pids.length) await new Promise((r) => setTimeout(r, 300));
 }
 
 /** What Settings shows about sharing on the tailnet. */
