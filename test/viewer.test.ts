@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { existsSync, mkdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { execFileSync } from 'node:child_process';
 import { readConfig } from '../src/config.js';
 import { DEFAULT_GITHUB, DEFAULT_TERMINAL } from '../src/settings.js';
 import { Workspace } from '../src/workspace.js';
@@ -233,6 +234,23 @@ describe('viewer', () => {
     const full = await make({ name: 'full', parent });
     expect(full.status).toBe(400);
     expect((await full.json()).error).toMatch(/isn’t empty/);
+  });
+
+  it('offers the repo of a shell as a New exhibit folder before it has exhibits', async () => {
+    const repo = join(home.dir, 'phoenix');
+    mkdirSync(repo);
+    execFileSync('git', ['init', '-q'], { cwd: repo });
+    const top = realpathSync(repo);
+    const folders = async () => ((await (await fetch(`${viewer.url}/api/new`)).json()).folders as { path: string }[]).map((f) => f.path);
+    expect(await folders()).not.toContain(top);
+    const res = await fetch(`${viewer.url}/api/workbench/panes`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-arteffect': '1' }, body: JSON.stringify({ panes: [{ pane: 1, title: 'fish', pids: [], repo: top }, { pane: 2, title: 'ssh', pids: [], repo: '/srv/elsewhere', host: 'box' }] }) });
+    expect(res.status).toBe(200);
+    const after = await folders();
+    expect(after).toContain(top);
+    // A shell on an SSH host is in a repo over there, not here.
+    expect(after).not.toContain('/srv/elsewhere');
+    // Loose stays last.
+    expect(after[after.length - 1]).toBe('');
   });
 
   it('pushes a change event when an exhibit is edited', async () => {

@@ -2807,7 +2807,7 @@ if (LIST) {
   const reportPanes = (items) => {
     // A remote shell's pids are its host's: the server sends them on to that host's viewer
     // (D77), with its repo there so that viewer shows the repo's exhibits at once.
-    const panes = items.map((t) => ({ pane: t.pane, title: t.title || '', pids: Array.isArray(t.pids) ? t.pids : [], agent: t.agent && t.agent.name ? t.agent.name : undefined, status: t.status || undefined, ...(t.host ? { host: String(t.host), repo: t.repo || undefined } : {}) }));
+    const panes = items.map((t) => ({ pane: t.pane, title: t.title || '', pids: Array.isArray(t.pids) ? t.pids : [], agent: t.agent && t.agent.name ? t.agent.name : undefined, status: t.status || undefined, repo: t.repo || undefined, ...(t.host ? { host: String(t.host) } : {}) }));
     const remotes = (state.machines || []).filter((m) => m.viewer && m.viewer.state === 'ready' && m.viewer.url).map((m) => ({ alias: m.alias, url: m.viewer.url }));
     const said = JSON.stringify([panes, remotes]);
     if (said === panesSaid) return;
