@@ -85,19 +85,74 @@ fn ensure_daemon() -> Result<(), String> {
     arteffect_session::ensure_daemon(&bin).map_err(|e| format!("session daemon: {e:#}"))
 }
 
-/// The shell to start: `$SHELL` when it names a file (D21). Left to itself the daemon
-/// picks the passwd login shell, which isn't always the one people use (tty7 users pick
-/// theirs in tty7's settings, which our session dir doesn't have). None: daemon default.
+/// The shell picked in Settings > Terminal (settings.json `terminal.shell` and `shellArgs`):
+/// the terminal page passes it in with `term_set_shell` when it loads and when it changes, so
+/// a change applies to the next shell opened. None: automatic.
+static SHELL_SETTING: Mutex<Option<(String, Vec<String>)>> = Mutex::new(None);
+
+/// The shell to start (D21): the one picked in Settings when it names a file, else `$SHELL`
+/// when it names one. `$SHELL` is only the shell of whatever launched the app, which isn't
+/// always the one people use: a tty7 pane exports its own shell there, but the Dock, or a
+/// terminal that starts fish through its own setting (Ghostty's `command`), pass the login
+/// shell, often zsh (#237). Hence the setting. None: the daemon's default, the passwd login shell.
 fn user_shell() -> Option<ShellSpec> {
-    let shell = std::env::var("SHELL").ok().filter(|s| std::path::Path::new(s).is_file())?;
-    Some(ShellSpec { program: shell, args: vec![], args_are_tty7_defaults: false })
+    let (program, args) = preferred_shell()?;
+    Some(ShellSpec { program, args, args_are_tty7_defaults: false })
+}
+
+fn preferred_shell() -> Option<(String, Vec<String>)> {
+    let setting = SHELL_SETTING.lock().ok().and_then(|s| s.clone());
+    let (shell, missing) = pick_shell(setting, std::env::var("SHELL").ok(), |p| p.is_file());
+    if let Some(m) = missing {
+        eprintln!("terminal: the shell in Settings, {m}, isn't a file here; starting the automatic one");
+    }
+    shell
+}
+
+/// The setting's program with its args when it names a file, else `env_shell` with none.
+/// Also the setting's program when it names no file (to say so).
+fn pick_shell(setting: Option<(String, Vec<String>)>, env_shell: Option<String>, exists: impl Fn(&Path) -> bool) -> (Option<(String, Vec<String>)>, Option<String>) {
+    let mut missing = None;
+    if let Some((program, args)) = setting.filter(|(p, _)| !p.is_empty()) {
+        if exists(Path::new(&program)) {
+            return (Some((program, args)), None);
+        }
+        missing = Some(program);
+    }
+    (env_shell.filter(|s| exists(Path::new(s))).map(|s| (s, vec![])), missing)
+}
+
+/// A shell path as typed in Settings: trimmed, with a leading `~/` for the home folder.
+fn shell_path(typed: &str, home: Option<&Path>) -> String {
+    let t = typed.trim();
+    match (t.strip_prefix("~/"), home) {
+        (Some(rest), Some(h)) => h.join(rest).to_string_lossy().into_owned(),
+        _ => t.to_string(),
+    }
+}
+
+/// Settings > Terminal's shell (`program` empty for automatic; `args` split on spaces), for the
+/// shells opened from now on. Answers with the automatic shell (`$SHELL` when it names a file,
+/// else the login shell) for the setting's placeholder, and whether the picked one is missing.
+#[tauri::command]
+pub fn term_set_shell(window: tauri::WebviewWindow, program: String, args: String) -> Result<serde_json::Value, String> {
+    check(&window)?;
+    let program = shell_path(&program, home().as_deref());
+    let missing = !program.is_empty() && !Path::new(&program).is_file();
+    if missing {
+        eprintln!("terminal: the shell in Settings, {program}, isn't a file here; starting the automatic one");
+    }
+    let args: Vec<String> = args.split_whitespace().map(String::from).collect();
+    *SHELL_SETTING.lock().map_err(|e| e.to_string())? = (!program.is_empty()).then_some((program, args));
+    let auto = std::env::var("SHELL").ok().filter(|s| Path::new(s).is_file()).unwrap_or_else(tty7_core::core::shells::login_shell);
+    Ok(serde_json::json!({ "auto": auto, "missing": missing }))
 }
 
 /// A shell that runs `line` and then stays open as a login shell: what an external terminal
 /// runs for Reconnect and visible wakes (src/reconnect.ts terminalArgv), so PATH, quoting
 /// and the shell left afterwards are the same in a pane (D38).
 fn command_shell(line: &str) -> ShellSpec {
-    let shell = std::env::var("SHELL").ok().filter(|s| std::path::Path::new(s).is_file()).unwrap_or_else(|| "/bin/sh".into());
+    let shell = preferred_shell().map(|(program, _)| program).unwrap_or_else(|| "/bin/sh".into());
     let quoted = format!("'{}'", shell.replace('\'', r"'\''"));
     ShellSpec { program: shell, args: vec!["-lc".into(), format!("{line}; exec {quoted} -l")], args_are_tty7_defaults: false }
 }
@@ -1010,6 +1065,44 @@ pub fn term_bench_report(app: AppHandle, window: tauri::WebviewWindow, report: s
     }
     app.exit(0);
     Ok(())
+}
+
+#[cfg(test)]
+mod shell_tests {
+    use super::{pick_shell, shell_path};
+    use std::path::Path;
+
+    fn exists(p: &Path) -> bool {
+        matches!(p.to_str(), Some("/opt/local/bin/fish" | "/bin/zsh"))
+    }
+    fn set(p: &str, args: &[&str]) -> Option<(String, Vec<String>)> {
+        Some((p.into(), args.iter().map(|a| a.to_string()).collect()))
+    }
+
+    #[test]
+    fn the_setting_beats_shell_env() {
+        assert_eq!(pick_shell(set("/opt/local/bin/fish", &["-l"]), Some("/bin/zsh".into()), exists), (set("/opt/local/bin/fish", &["-l"]), None));
+    }
+
+    #[test]
+    fn falls_back_to_shell_env() {
+        let zsh = set("/bin/zsh", &[]);
+        assert_eq!(pick_shell(None, Some("/bin/zsh".into()), exists), (zsh.clone(), None));
+        assert_eq!(pick_shell(set("", &["-l"]), Some("/bin/zsh".into()), exists), (zsh.clone(), None));
+        // A picked shell that isn't there: the automatic one, and say which was missing.
+        assert_eq!(pick_shell(set("/nope/fish", &["-l"]), Some("/bin/zsh".into()), exists), (zsh, Some("/nope/fish".into())));
+        assert_eq!(pick_shell(None, Some("/nope/sh".into()), exists), (None, None));
+        assert_eq!(pick_shell(None, None, exists), (None, None));
+    }
+
+    #[test]
+    fn a_typed_path_expands_home() {
+        let home = Path::new("/Users/me");
+        assert_eq!(shell_path("  ~/bin/fish ", Some(home)), "/Users/me/bin/fish");
+        assert_eq!(shell_path("/opt/local/bin/fish", Some(home)), "/opt/local/bin/fish");
+        assert_eq!(shell_path("~/x", None), "~/x");
+        assert_eq!(shell_path("", Some(home)), "");
+    }
 }
 
 #[cfg(test)]

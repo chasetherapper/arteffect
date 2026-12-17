@@ -19,6 +19,7 @@ fn main() {
         "term_spawn",
         "term_links",
         "term_open_link",
+        "term_set_shell",
         "term_primary_set",
         "term_primary_get",
         "term_close_window",

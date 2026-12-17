@@ -236,6 +236,7 @@ export async function viewItem(slug: string, kind: 'pr' | 'issue', number: numbe
     labels: labels(it.labels),
     canUpdate: !!it.viewerCanUpdate,
     canWrite: ['ADMIN', 'MAINTAIN', 'WRITE'].includes(r.viewerPermission),
+    canLabel: ['ADMIN', 'MAINTAIN', 'WRITE', 'TRIAGE'].includes(r.viewerPermission),
     timeline,
   };
   if (kind === 'issue') return { ...base, assignees: (it.assignees?.nodes ?? []).map((a: any) => a.login) };
@@ -268,6 +269,24 @@ export async function viewItem(slug: string, kind: 'pr' | 'issue', number: numbe
   };
 }
 
+/** The repo's labels, by name: what can be put on an issue or pull request, and whether the person may. */
+export async function listLabels(slug: string): Promise<{ labels: { name: string; color: string; description: string }[]; canLabel: boolean }> {
+  const d = await graphql<any>('query($owner:String!,$name:String!){repository(owner:$owner,name:$name){viewerPermission labels(first:100,orderBy:{field:NAME,direction:ASC}){nodes{name color description}}}}', split(slug));
+  const r = d.repository;
+  if (!r) throw new GhError(`${slug} was not found`, 404);
+  const nodes = r.labels?.nodes ?? [];
+  return {
+    labels: labels({ nodes }).map((l, i) => ({ ...l, description: nodes[i].description ?? '' })),
+    canLabel: ['ADMIN', 'MAINTAIN', 'WRITE', 'TRIAGE'].includes(r.viewerPermission),
+  };
+}
+
+/** Label names from a request body: strings, trimmed, at most 100 of them. */
+export function readLabels(v: unknown): string[] {
+  if (!Array.isArray(v)) return [];
+  return [...new Set(v.filter((x): x is string => typeof x === 'string').map((x) => x.trim()).filter((x) => x && x.length <= 100))].slice(0, 100);
+}
+
 /** A check run or status as one word: passed, failed, skipped, pending or neutral. */
 export function checkResult(status: string, conclusion: string | null): 'passed' | 'failed' | 'skipped' | 'pending' | 'neutral' {
   if (status !== 'COMPLETED') return 'pending';
@@ -297,7 +316,8 @@ export type GithubAction =
   | { action: 'close'; reason?: 'completed' | 'not planned' }
   | { action: 'reopen' }
   | { action: 'merge'; method: 'merge' | 'squash' | 'rebase'; deleteBranch?: boolean }
-  | { action: 'ready' };
+  | { action: 'ready' }
+  | { action: 'labels'; add: string[]; remove: string[] };
 
 /** Reads an action from a request body, or says what's wrong with it. */
 export function readAction(kind: 'pr' | 'issue', b: any): GithubAction | string {
@@ -313,6 +333,11 @@ export function readAction(kind: 'pr' | 'issue', b: any): GithubAction | string 
       return ['merge', 'squash', 'rebase'].includes(b.method) ? { action: 'merge', method: b.method, deleteBranch: b.deleteBranch === true } : 'Choose how to merge it';
     case 'ready':
       return kind === 'pr' ? { action: 'ready' } : 'Only a pull request can be marked ready';
+    case 'labels': {
+      const add = readLabels(b.add);
+      const remove = readLabels(b.remove).filter((l) => !add.includes(l));
+      return add.length || remove.length ? { action: 'labels', add, remove } : 'No labels to add or remove';
+    }
     default:
       return 'Unknown action';
   }
@@ -341,6 +366,11 @@ export async function act(slug: string, kind: 'pr' | 'issue', number: number, a:
       return;
     case 'ready':
       await gh(['pr', 'ready', n, '-R', slug]);
+      return;
+    case 'labels':
+      // Through the issues API (pull requests are issues there too): gh's --add-label splits names at commas.
+      if (a.add.length) await gh(['api', '-X', 'POST', `repos/${slug}/issues/${n}/labels`, '--input', '-'], JSON.stringify({ labels: a.add }));
+      for (const l of a.remove) await gh(['api', '-X', 'DELETE', `repos/${slug}/issues/${n}/labels/${encodeURIComponent(l)}`]);
       return;
     case 'merge': {
       // Never gh's --delete-branch: from inside a checkout it also switches and deletes local branches.
@@ -401,8 +431,14 @@ export async function syncDefaultBranch(repo: string, branch: string): Promise<{
   return switchAndPull(repo, gr.remote, branch);
 }
 
-/** Opens a new issue; its number and address. */
-export async function createIssue(slug: string, title: string, body: string): Promise<{ number: number; url: string }> {
+/** Opens a new issue, with the repo's labels picked; its number and address. */
+export async function createIssue(slug: string, title: string, body: string, labelNames: string[] = []): Promise<{ number: number; url: string }> {
+  if (labelNames.length) {
+    // One call, so the issue is never made without its labels.
+    const r = JSON.parse(await gh(['api', '-X', 'POST', `repos/${slug}/issues`, '--input', '-'], JSON.stringify({ title, body, labels: labelNames })));
+    if (!Number.isInteger(r?.number)) throw new GhError('GitHub did not say which issue it made');
+    return { number: r.number, url: String(r.html_url ?? '') };
+  }
   const url = (await gh(['issue', 'create', '-R', slug, '--title', title, '--body-file', '-'], body)).trim().split('\n').pop() ?? '';
   const m = /\/issues\/(\d+)$/.exec(url);
   if (!m) throw new GhError('GitHub did not say which issue it made');

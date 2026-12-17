@@ -30,6 +30,14 @@ describe('settings', () => {
     expect(a.terminal.colors.dark).toEqual({ background: '#000000' });
   });
 
+  it('keeps the terminal shell and its args, empty for automatic', () => {
+    expect(DEFAULT_TERMINAL).toMatchObject({ shell: '', shellArgs: '-l' });
+    const a = mergeSettings(DEFAULT_SETTINGS, { terminal: { shell: ' /opt/local/bin/fish ', shellArgs: ' -l -i ' } });
+    expect(a.terminal).toMatchObject({ shell: '/opt/local/bin/fish', shellArgs: '-l -i' });
+    expect(mergeSettings(a, { terminal: { shell: 'fish\nrm -rf', shellArgs: 7 } }).terminal).toMatchObject({ shell: '/opt/local/bin/fish', shellArgs: '-l -i' });
+    expect(mergeSettings(a, { terminal: { shell: '', shellArgs: '' } }).terminal).toMatchObject({ shell: '', shellArgs: '' });
+  });
+
   it('keeps the GitHub Dashboard prompts, and goes back to the defaults on null or empty', () => {
     const a = mergeSettings(DEFAULT_SETTINGS, { github: { commitPrompt: '  No attribution lines.  ', prPrompt: 7 } });
     expect(a.github).toEqual({ commitPrompt: 'No attribution lines.', prPrompt: DEFAULT_GITHUB.prPrompt });
