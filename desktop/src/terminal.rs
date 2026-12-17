@@ -85,19 +85,49 @@ fn ensure_daemon() -> Result<(), String> {
     arteffect_session::ensure_daemon(&bin).map_err(|e| format!("session daemon: {e:#}"))
 }
 
-/// The shell to start: `$SHELL` when it names a file (D21). Left to itself the daemon
-/// picks the passwd login shell, which isn't always the one people use (tty7 users pick
-/// theirs in tty7's settings, which our session dir doesn't have). None: daemon default.
+/// The shell to start (D21): the one picked in tty7's settings (`shell` in its
+/// config.json), else `$SHELL` when it names a file. Left to itself the daemon picks the
+/// passwd login shell, which isn't always the one people use, and `$SHELL` is only the
+/// shell of whatever launched the app: a tty7 pane exports its configured shell there,
+/// but the Dock and a terminal that runs fish via its own setting (Ghostty's `command`)
+/// pass the login shell, often zsh (#237). None: daemon default.
 fn user_shell() -> Option<ShellSpec> {
-    let shell = std::env::var("SHELL").ok().filter(|s| std::path::Path::new(s).is_file())?;
-    Some(ShellSpec { program: shell, args: vec![], args_are_tty7_defaults: false })
+    let (program, args) = preferred_shell()?;
+    Some(ShellSpec { program, args, args_are_tty7_defaults: false })
+}
+
+fn preferred_shell() -> Option<(String, Vec<String>)> {
+    let config = tty7_core::core::config::machine_config_dir().and_then(|d| std::fs::read_to_string(d.join("config.json")).ok());
+    let path = std::env::var("PATH").unwrap_or_default();
+    pick_shell(config.as_deref(), std::env::var("SHELL").ok(), &path, |p| p.is_file())
+}
+
+/// tty7's configured shell (an absolute path, or a bare name found on `path`) with its
+/// args, else `env_shell` with none. Only programs that exist count.
+fn pick_shell(tty7_config: Option<&str>, env_shell: Option<String>, path: &str, exists: impl Fn(&Path) -> bool) -> Option<(String, Vec<String>)> {
+    let configured = tty7_config
+        .and_then(|text| serde_json::from_str::<serde_json::Value>(text.trim_start_matches('\u{feff}')).ok())
+        .and_then(|v| {
+            let shell = v.get("shell")?;
+            let program = shell.get("program")?.as_str()?.trim().to_string();
+            let args = shell.get("args").and_then(|a| a.as_array()).map(|a| a.iter().filter_map(|s| s.as_str().map(String::from)).collect()).unwrap_or_default();
+            let program = if program.contains('/') {
+                Some(program).filter(|p| Path::new(p).is_absolute() && exists(Path::new(p)))
+            } else if program.is_empty() {
+                None
+            } else {
+                std::env::split_paths(path).map(|d| d.join(&program)).find(|p| exists(p)).map(|p| p.to_string_lossy().into_owned())
+            }?;
+            Some((program, args))
+        });
+    configured.or_else(|| env_shell.filter(|s| exists(Path::new(s))).map(|s| (s, vec![])))
 }
 
 /// A shell that runs `line` and then stays open as a login shell: what an external terminal
 /// runs for Reconnect and visible wakes (src/reconnect.ts terminalArgv), so PATH, quoting
 /// and the shell left afterwards are the same in a pane (D38).
 fn command_shell(line: &str) -> ShellSpec {
-    let shell = std::env::var("SHELL").ok().filter(|s| std::path::Path::new(s).is_file()).unwrap_or_else(|| "/bin/sh".into());
+    let shell = preferred_shell().map(|(program, _)| program).unwrap_or_else(|| "/bin/sh".into());
     let quoted = format!("'{}'", shell.replace('\'', r"'\''"));
     ShellSpec { program: shell, args: vec!["-lc".into(), format!("{line}; exec {quoted} -l")], args_are_tty7_defaults: false }
 }
@@ -1010,6 +1040,41 @@ pub fn term_bench_report(app: AppHandle, window: tauri::WebviewWindow, report: s
     }
     app.exit(0);
     Ok(())
+}
+
+#[cfg(test)]
+mod shell_tests {
+    use super::pick_shell;
+    use std::path::Path;
+
+    fn exists(p: &Path) -> bool {
+        matches!(p.to_str(), Some("/opt/local/bin/fish" | "/bin/zsh"))
+    }
+    fn s(p: &str, args: &[&str]) -> Option<(String, Vec<String>)> {
+        Some((p.into(), args.iter().map(|a| a.to_string()).collect()))
+    }
+
+    #[test]
+    fn tty7s_shell_beats_a_login_shell_in_shell() {
+        let config = r#"{"theme":"light","shell":{"program":"/opt/local/bin/fish","args":["-l"]}}"#;
+        assert_eq!(pick_shell(Some(config), Some("/bin/zsh".into()), "", exists), s("/opt/local/bin/fish", &["-l"]));
+        // A bare name is looked up on PATH.
+        let bare = r#"{"shell":{"program":"fish"}}"#;
+        assert_eq!(pick_shell(Some(bare), Some("/bin/zsh".into()), "/usr/bin:/opt/local/bin", exists), s("/opt/local/bin/fish", &[]));
+    }
+
+    #[test]
+    fn falls_back_to_shell_env() {
+        let zsh = s("/bin/zsh", &[]);
+        assert_eq!(pick_shell(None, Some("/bin/zsh".into()), "", exists), zsh);
+        assert_eq!(pick_shell(Some("not json"), Some("/bin/zsh".into()), "", exists), zsh);
+        assert_eq!(pick_shell(Some(r#"{"shell":null}"#), Some("/bin/zsh".into()), "", exists), zsh);
+        // A configured shell that isn't installed here is skipped.
+        assert_eq!(pick_shell(Some(r#"{"shell":{"program":"/nope/fish"}}"#), Some("/bin/zsh".into()), "/usr/bin", exists), zsh);
+        assert_eq!(pick_shell(Some(r#"{"shell":{"program":"nu"}}"#), Some("/bin/zsh".into()), "/usr/bin", exists), zsh);
+        assert_eq!(pick_shell(None, Some("/nope/sh".into()), "", exists), None);
+        assert_eq!(pick_shell(None, None, "", exists), None);
+    }
 }
 
 #[cfg(test)]
