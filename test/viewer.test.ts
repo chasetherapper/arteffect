@@ -24,13 +24,31 @@ describe('viewer', () => {
 
   it('serves the app and lists exhibits with the content origin', async () => {
     const a = await ws.create({ name: 'Page', type: 'html', files: { 'index.html': '<h1>Hi</h1>' } });
-    const html = await (await fetch(viewer.url)).text();
+    const html = await (await fetch(`${viewer.url}/?view=classic`)).text();
     expect(html).toContain('<title>arteffect</title>');
     const list = await (await fetch(`${viewer.url}/api/exhibits`)).json();
     expect(list.contentOrigin).toBe(viewer.contentOrigin);
     expect(list.exhibits.map((x: { id: string }) => x.id)).toEqual([a.manifest.id]);
     const detail = await (await fetch(`${viewer.url}/api/exhibits/${a.manifest.id}`)).json();
     expect(detail.history).toHaveLength(1);
+  });
+
+  it('serves the desktop app\'s workbench page to browsers, and the single-page viewer to its frames', async () => {
+    const res = await fetch(viewer.url + '/');
+    const html = await res.text();
+    expect(html).toContain('<iframe id="sidebar"');
+    expect(html).toContain('src="terminal/terminal.js"');
+    expect(res.headers.get('content-security-policy')).toContain("script-src 'self'");
+    expect(res.headers.get('content-security-policy')).toContain("frame-ancestors 'none'");
+    const js = await fetch(viewer.url + '/terminal/terminal.js');
+    expect(js.status).toBe(200);
+    expect(js.headers.get('content-type')).toContain('javascript');
+    expect((await fetch(viewer.url + '/terminal/fonts/Hack-Regular.ttf')).status).toBe(200);
+    expect((await fetch(viewer.url + '/terminal/../package.json')).status).toBe(404);
+    expect((await fetch(viewer.url + '/terminal/nope.js')).status).toBe(404);
+    for (const q of ['?app=desktop&embed=1&host=browser', '?app=desktop&embed=list', '?view=classic']) {
+      expect(await (await fetch(viewer.url + '/' + q)).text()).toContain('<title>arteffect</title>');
+    }
   });
 
   it('shows Markdown, data and SVG the way the exhibit bar asks', async () => {

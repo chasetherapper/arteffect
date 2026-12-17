@@ -1244,6 +1244,8 @@ export const APP_HTML = /* html */ `<!doctype html>
   /* The project switcher (?embed=switcher): projects on the left, the picked one's items on the right. */
   html:has(body.swonly), body.swonly { background: transparent; }
   body.swonly > :not(#modal) { display: none !important; }
+  /* The workbench page in a browser (&host=browser): no shells, so nothing that opens one. */
+  body.noterm [data-newterm-top], body.noterm #swnew, body.noterm .swnp, body.noterm [data-a="term"], body.noterm .nt-hosts { display: none !important; }
   .modal-bg.sw-bg { padding-top: 9vh; align-items: flex-start; }
   .finder.sw { position: relative; width: clamp(720px, 76vw, 1000px); height: min(600px, 76vh); max-width: 100%; display: flex; flex-direction: column; }
   /* New project, under the projects: a sheet over the switcher names it and picks where it goes. */
@@ -1789,8 +1791,13 @@ const SETTINGS = APP && QS.get('embed') === 'settings';
 // project button), like Settings: projects on the left, the picked one's shells and exhibits
 // on the right. Picking tells the app, which takes it away.
 const SWITCHER = APP && QS.get('embed') === 'switcher';
+/** Framed by the workbench page: the desktop app's, or the same page in a browser. */
+const FRAMED = (EMBED || LIST || SETTINGS || SWITCHER) && window.parent !== window;
+// &host=browser: that page in a plain browser (the viewer serves it at /, e.g. over
+// Tailscale), with no app around it: the same layout, but no shells to open or show.
+const BROWSER = FRAMED && QS.get('host') === 'browser';
 /** Framed by the desktop app's workbench, which can open agent sessions in its panes. */
-const WORKBENCH = (EMBED || LIST || SETTINGS || SWITCHER) && window.parent !== window;
+const WORKBENCH = FRAMED && !BROWSER;
 let paneVisible = true;
 /** Agents put a status mark before their terminal title (Claude Code's ✳ when idle, a braille
  * spinner while working). The tab already shows the agent's logo and status, so drop the mark. */
@@ -1859,6 +1866,7 @@ function applyLayout() {
   document.body.classList.toggle('sidelist', LIST);
   document.body.classList.toggle('setonly', SETTINGS);
   document.body.classList.toggle('swonly', SWITCHER);
+  document.body.classList.toggle('noterm', BROWSER);
 }
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const short = (v) => (v || '').slice(0, 7);
@@ -8120,7 +8128,8 @@ function connect(resuming = false) {
   if (!paneVisible || stream) return;
   const conn = $('#conn');
   // The workbench's sidebar is where in-app wakes arrive (D38).
-  const es = stream = new EventSource('/api/events' + (LIST ? '?workbench=1' : ''));
+  // Only the app's sidebar registers as a workbench: comment shells can run there, not in a browser.
+  const es = stream = new EventSource('/api/events' + (WORKBENCH && LIST ? '?workbench=1' : ''));
   if (LIST) es.addEventListener('launch', (e) => { const d = JSON.parse(e.data); toHost({ type: 'launch', cwd: d.cwd, command: d.command, title: d.title, background: !!d.background, ...(typeof d.host === 'string' && d.host ? { host: d.host } : {}) }); });
   let dropped = resuming, firstPresence = true;
   es.onopen = () => {
@@ -8163,7 +8172,7 @@ document.addEventListener('visibilitychange', () => { if (stream && !document.hi
 
 // Keep warm panes and their drafts in memory, but release their HTTP connections.
 // Otherwise a few offscreen event streams can block the next pane from loading.
-if (EMBED && WORKBENCH) window.addEventListener('message', (e) => {
+if (EMBED && FRAMED) window.addEventListener('message', (e) => {
   const m = e.data;
   if (e.source !== window.parent || !m || m.arteffectHost !== 1 || m.type !== 'pane-visible' || typeof m.visible !== 'boolean' || m.visible === paneVisible) return;
   paneVisible = m.visible;
@@ -8970,10 +8979,12 @@ async function openPlus(anchor = $('[data-wnew]'), at = null) {
       '<button role="menuitem" data-pnew="ntp">' + PLUS_TAB_ICON + '<span>New tab</span>' + (BAR() ? plusKey('newExhibit') : '') + '</button><div class="sepl" role="separator"></div>' +
       '<div class="mhead">Exhibits' + (BAR() ? '' : plusKey('newExhibit')) + '</div>' +
       nxKinds().filter((k) => k !== 'live').map((k) => '<button role="menuitem" data-pnew="exhibit" data-pkind="' + k + '"><span class="pi">' + nxKindIcon(k) + '</span><span>New ' + esc(PLUS_KIND_NAME[k] || NX_KINDS[k].name.toLowerCase()) + '</span></button>').join('') +
+      (BROWSER ? '' :
       '<div class="sepl" role="separator"></div><div class="mhead">Agents' + (where ? ' in ' + esc(where.name) : '') + '</div>' +
       (plusAgents === null ? '<div class="anote">Looking…</div>' : ags.length ? ags.map((a, i) => '<button role="menuitem" data-pagent="' + esc(a.agent) + '"><span class="pi"><span class="av av-agent av-sm">' + agentMark(a.agent) + '</span></span><span>' + esc(a.name) + '</span>' + (i < 9 ? plusKey('agent' + (i + 1)) : '') + '</button>').join('') : '<div class="anote">No agent is installed that can be started here.</div>') +
       '<div class="sepl" role="separator"></div><div class="mhead">Workflow</div>' +
-      '<button role="menuitem" data-pnew="term">' + TERM_ICON + '<span>New terminal</span>' + plusKey('newTab') + '</button>' +
+      '<button role="menuitem" data-pnew="term">' + TERM_ICON + '<span>New terminal</span>' + plusKey('newTab') + '</button>') +
+      (BROWSER && gh && gh.available ? '<div class="sepl" role="separator"></div><div class="mhead">Workflow</div>' : '') +
       (gh && gh.available ? '<button role="menuitem" data-pnew="github" title="' + esc(gh.slug) + '’s pull requests and issues">' + GH_I.mark.replace('width="16" height="16"', 'width="15" height="15"') + '<span>GitHub Dashboard</span>' + plusKey('githubDashboard') + '</button>' : '') +
       remote();
   };

@@ -15,7 +15,7 @@ import { startViewer } from '../dist/viewer/server.js';
 // Exercise incremental table changes, including undoing edits and accepting a conflict.
 async function checkTable(page, ws, url) {
   await ws.create({ id: 'table', name: 'Table', files: { 'data.csv': 'col\nfirst\n' } });
-  await page.goto(url + '/#/table');
+  await page.goto(url + '/?view=classic#/table');
   const edit = () => page.locator('[data-mode="edit"]').click();
   const save = page.locator('[data-edsave]');
   await edit();
@@ -92,6 +92,34 @@ try {
       },
     };
   }, viewer.url + '/?app=desktop&embed=1');
+  // First, as the rest needs the app's stub.
+  // A plain browser at / gets the same workbench page, exhibits only: the New tab page first,
+  // the sidebar's exhibits open in a pane, and nothing offers a shell.
+  const web = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+  web.setDefaultTimeout(10000);
+  web.on('pageerror', (e) => errors.push(e.message));
+  await web.goto(viewer.url + '/');
+  const webSide = web.frameLocator('#sidebar');
+  await web.frameLocator('.exhibit-pane iframe').locator('#ntp').waitFor();
+  assert.equal(await web.frameLocator('.exhibit-pane iframe').locator('[data-ntact="term"]').count(), 0);
+  // The first row: rows past the sixth fold under "Show more", in an order of equal times.
+  const row = webSide.locator('#list a[data-id^="demo-"]').first();
+  const shown = (await row.getAttribute('data-id')).replace('demo-', 'Demo ');
+  await row.click();
+  await web.frameLocator('.exhibit-pane:not(.off):not(.booting) iframe').locator(`#frame[title="${shown}"]`).waitFor();
+  await webSide.locator('[data-wnew]').first().click();
+  await webSide.locator('.pmenu [data-pnew="ntp"]').waitFor();
+  assert.equal(await webSide.locator('.pmenu [data-pnew="term"]').count(), 0);
+  assert.equal(await web.locator('.pane.term').count(), 0);
+  // A link to an exhibit opens it; a phone gets the single-page viewer.
+  await web.goto(viewer.url + '/#/demo-5');
+  await web.reload();
+  await web.frameLocator('.exhibit-pane:not(.off):not(.booting) iframe').locator('#frame[title="Demo 5"]').waitFor();
+  const phone = await browser.newPage({ viewport: { width: 390, height: 800 } });
+  await phone.goto(viewer.url + '/#/demo-1');
+  await phone.waitForURL(/view=classic#\/demo-1$/);
+  await phone.close();
+  await web.close();
   await page.goto(host + '/terminal.html');
   const sidebar = page.frameLocator('#sidebar');
   const active = page.frameLocator('.exhibit-pane:not(.off):not(.booting) iframe');
@@ -148,7 +176,7 @@ try {
   await tab.locator('#frame[title="Demo 0"]').waitFor();
   await checkTable(tab, ws, viewer.url);
   assert.deepEqual(errors, []);
-  console.log('Workbench navigation, warm panes, draft conflicts, live catch-up, project switching, thumbnail loading and table editing passed.');
+  console.log('Workbench navigation, warm panes, draft conflicts, live catch-up, project switching, thumbnail loading, table editing and the browser workbench passed.');
 } finally {
   await browser?.close();
   desktop?.close();

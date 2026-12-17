@@ -405,13 +405,14 @@ function ntpPaint(focus) {
   const remoteMake = !!(mk && mk.repo && ntp.target === at);
   const head = mk && !mk.repo ? 'What should we do on <span class="q">' + esc(mk.alias) + '</span>?'
     : at ? 'What should we make in <span class="q">' + esc(ntName(at)) + '</span>?' : 'What should we make?';
-  const agents = mk ? [] : (nxO() && nxO().agents) || [];
+  // In a browser (no app around it) there are no shells to start agents or terminals in.
+  const agents = mk || BROWSER ? [] : (nxO() && nxO().agents) || [];
   const where = ntFolder();
   const wname = mk ? ntName(at) : where ? ntName(where) : 'your home folder';
   const acts = '<div class="nt-acts">' +
-    '<button type="button" class="nt-act" data-ntact="term" title="' + esc(mk && !mk.repo ? 'A shell on ' + mk.alias : 'A shell in ' + wname) + '"><span class="ti">' + TERM_ICON + '</span>Terminal</button>' +
+    (BROWSER ? '' : '<button type="button" class="nt-act" data-ntact="term" title="' + esc(mk && !mk.repo ? 'A shell on ' + mk.alias : 'A shell in ' + wname) + '"><span class="ti">' + TERM_ICON + '</span>Terminal</button>') +
     agents.map((a) => '<button type="button" class="nt-act" data-ntagent="' + esc(a.agent) + '" title="Start a ' + esc(a.name) + ' session in ' + esc(wname) + '"><span class="lg">' + nxLogo(a.agent) + '</span>' + esc(a.name) + '</button>').join('') +
-    (!mk && (ntLiveOk() || ntGh()) ? '<span class="vs" aria-hidden="true"></span>' : '') +
+    (!mk && !BROWSER && (ntLiveOk() || ntGh()) ? '<span class="vs" aria-hidden="true"></span>' : '') +
     (!mk && ntLiveOk() ? '<button type="button" class="nt-act" data-ntact="live" aria-pressed="' + (nxKind(NX.draft) === 'live') + '" title="A live board of a page of your running app"><span class="ti">' + NT_I.live + '</span>Live app</button>' : '') +
     // The project's GitHub Dashboard (github-dash.ts), when it's on GitHub and gh is installed.
     (!mk && ntGh() ? '<button type="button" class="nt-act" data-ntact="github" title="' + esc(ntGh().slug + '’s pull requests and issues') + '"><span class="ti">' + GH_I.mark + '</span>GitHub</button>' : '') +

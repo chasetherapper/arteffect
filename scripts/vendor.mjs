@@ -44,3 +44,12 @@ for (const name of Object.keys(VENDOR)) {
   if (!readdirSync(join(BUNDLED_VENDOR_DIR, name), { recursive: true }).length) throw new Error(`No files copied for ${name}`);
 }
 console.error(`vendored viewer assets: ${(total / 1e6).toFixed(1)} MB in ${relative(process.cwd(), BUNDLED_VENDOR_DIR)}`);
+
+// The workbench page (the desktop app's window: desktop/dist/terminal.html and its committed
+// bundle), which the viewer also serves at / for browsers.
+const WORKBENCH_DIR = join(dirname(BUNDLED_VENDOR_DIR), 'workbench');
+rmSync(WORKBENCH_DIR, { recursive: true, force: true });
+for (const f of ['terminal.html', 'terminal/terminal.js', 'terminal/terminal.js.LEGAL.txt', 'terminal/xterm.css', 'terminal/fonts']) {
+  cpSync(join('desktop/dist', f), join(WORKBENCH_DIR, f), { recursive: true });
+}
+console.error(`copied the workbench page into ${relative(process.cwd(), WORKBENCH_DIR)}`);

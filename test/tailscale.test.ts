@@ -102,7 +102,9 @@ describe('viewer on the tailnet', () => {
     const remote = await get(viewer.appPort, '/api/exhibits', owner);
     expect(remote.status).toBe(200);
     expect(JSON.parse(remote.text).contentOrigin).toBe(tailnet.contentOrigin);
-    const page = await get(viewer.appPort, '/', owner);
+    const page = await get(viewer.appPort, '/?view=classic', owner);
+    // The workbench page frames only its own origin, the viewer's single-page frames.
+    expect((await get(viewer.appPort, '/', owner)).text).toContain('<iframe id="sidebar"');
     expect(page.headers['content-security-policy']).toContain(`frame-src ${tailnet.contentOrigin};`);
     const local = await (await fetch(`${viewer.url}/api/exhibits`)).json();
     expect(local.contentOrigin).toBe(viewer.contentOrigin);
