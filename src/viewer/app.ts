@@ -2,6 +2,7 @@
 import { ONBOARDING_CSS, ONBOARDING_HTML, ONBOARDING_JS } from './onboarding.js';
 import { LAST_PAGE_JS } from './last-page.js';
 import { ORDER_JS } from './order.js';
+import { ZOOM_RECT_JS } from './zoom-rect.js';
 import { NEW_CSS, NEW_JS } from './create.js';
 import { NTP_CSS, NTP_JS } from './newtab.js';
 import { GH_CSS, GH_JS } from './github-dash.js';
@@ -583,6 +584,11 @@ export const APP_HTML = /* html */ `<!doctype html>
   /* canvas */
   .cv { position: relative; flex: 1; min-width: 0; overflow: hidden; background: var(--bg); touch-action: none; -webkit-user-select: none; user-select: none; outline: none; }
   .cv.space, .cv.panning { cursor: grabbing; }
+  /* Hold Z: drag a box to zoom to it (a click zooms in, ⌥-click out). */
+  .cv.zoomkey, .cv.zoomkey * { cursor: zoom-in !important; }
+  .cv.zoomkey.zoomout, .cv.zoomkey.zoomout * { cursor: zoom-out !important; }
+  .cv.zoomkey iframe, .cv.zooming iframe { pointer-events: none; }
+  .cv .zmarq { position: absolute; z-index: 7; pointer-events: none; border: 1px solid var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); }
   .cv.tool-comment .ab-hit, .cv.tool-play .ab-hit { display: none; }
   .cv.tool-play .ab-label { cursor: default; }
   /* A board that a prototype link just jumped to. */
@@ -1640,6 +1646,7 @@ ${ONBOARDING_HTML}
 <script>
 ${ORDER_JS}
 ${LAST_PAGE_JS}
+${ZOOM_RECT_JS}
 ${NEW_JS}
 const I = {
   back: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>',
@@ -5887,7 +5894,7 @@ async function setStatus(id, status) {
 }
 
 // ---- canvas -------------------------------------------------------------------
-const cv = { id: null, page: null, z: 1, tx: 0, ty: 0, tool: 'select', fitted: {}, act: null, stale: false, space: false, sel: null, live: null, pop: null, menu: null, located: {}, asked: {}, plans: {}, ctl: {}, inter: {}, ctlMenu: null, focus: null };
+const cv = { id: null, page: null, z: 1, tx: 0, ty: 0, tool: 'select', fitted: {}, act: null, stale: false, space: false, zkey: false, sel: null, live: null, pop: null, menu: null, located: {}, asked: {}, plans: {}, ctl: {}, inter: {}, ctlMenu: null, focus: null };
 /** Where a pin sits on its artboard: its stored point, else where its element was found in the board (see locatePins). */
 function pinAt(a) {
   if (typeof a.x === 'number' && typeof a.y === 'number') return { x: a.x, y: a.y };
@@ -7739,6 +7746,52 @@ function zoomAt(factor, cx, cy) {
   applyTransform();
 }
 
+/** Zoom to selection: with Z held, a drag draws a box and letting go zooms the view to it.
+ * A click without a drag zooms in there (out with ⌥). Esc while dragging cancels. */
+function zoomBoxDown(e) {
+  const el = $('#cv');
+  e.preventDefault();
+  closePop();
+  const r = el.getBoundingClientRect();
+  cv.act = { kind: 'zoom', x0: e.clientX - r.left, y0: e.clientY - r.top, x1: e.clientX - r.left, y1: e.clientY - r.top, out: e.altKey, moved: false };
+  el.classList.add('zooming');
+  el.setPointerCapture(e.pointerId);
+}
+function zoomBoxMove(e, a) {
+  const el = $('#cv');
+  const r = el.getBoundingClientRect();
+  a.x1 = e.clientX - r.left; a.y1 = e.clientY - r.top;
+  if (Math.abs(a.x1 - a.x0) + Math.abs(a.y1 - a.y0) > 4) a.moved = true;
+  if (!a.moved) return;
+  let m = el.querySelector(':scope > .zmarq');
+  if (!m) { m = document.createElement('div'); m.className = 'zmarq'; el.appendChild(m); }
+  m.style.left = Math.min(a.x0, a.x1) + 'px'; m.style.top = Math.min(a.y0, a.y1) + 'px';
+  m.style.width = Math.abs(a.x1 - a.x0) + 'px'; m.style.height = Math.abs(a.y1 - a.y0) + 'px';
+}
+function zoomBoxEnd() {
+  const el = $('#cv');
+  if (!el) return;
+  el.classList.remove('zooming');
+  const m = el.querySelector(':scope > .zmarq');
+  if (m) m.remove();
+}
+function zoomBoxUp(a) {
+  zoomBoxEnd();
+  if (cv.focus) return;
+  if (!a.moved) return zoomAt(a.out ? 0.5 : 2, a.x0, a.y0);
+  const r = $('#cv').getBoundingClientRect();
+  animateView(zoomToRect(cv, a.x0, a.y0, a.x1, a.y1, r.width, r.height, 0.05, 4));
+}
+function zoomBoxCancel() {
+  cv.act = null;
+  zoomBoxEnd();
+}
+function setZoomKey(on) {
+  cv.zkey = on;
+  const el = $('#cv');
+  if (el) el.classList.toggle('zoomkey', on);
+}
+
 /** Esc on a Board, innermost first: a menu, the comment popover, a control's menu, the comment
  * tool (back to select and move), an expanded board, Interact, then the selection. */
 function canvasEscape() {
@@ -7763,7 +7816,7 @@ function setTool(t, keepLive) {
   if (!cv.focus && !keepLive) cv.live = null;
   const el = $('#cv');
   if (!el) return;
-  el.className = 'cv tool-' + t + (cv.space ? ' space' : '');
+  el.className = 'cv tool-' + t + (cv.space ? ' space' : '') + (cv.zkey ? ' zoomkey' : '');
   paintDock();
   syncInspect();
   if (cv.pop && !cv.pop.thread) closePop();
@@ -7829,6 +7882,7 @@ function boardAt(target) {
 function onDown(e) {
   const el = $('#cv');
   if (e.target.closest('.cv-ui, .fb')) return;
+  if (cv.zkey && !cv.focus && e.button === 0) return zoomBoxDown(e);
   if (cv.tool !== 'play' && cv.tool !== 'comment' && noteDown(e)) return;
   if (cv.tool !== 'play' && imageDown(e)) return;
   if (!e.target.closest('.snote.sn-editing')) el.focus({ preventScroll: true });
@@ -7880,6 +7934,7 @@ function onMove(e) {
   if (a && (a.kind === 'img' || a.kind === 'ires' || a.kind === 'ibox')) return imageMove(e, a);
   // The canvas only sees moves outside the boards' frames, so no board is under the pointer.
   if (!a) { if (cv.tool === 'comment') { clearHovers(null); paintSlot(e); } return; }
+  if (a.kind === 'zoom') return zoomBoxMove(e, a);
   if (a.kind === 'pan') {
     if (Math.abs(e.clientX - a.sx) + Math.abs(e.clientY - a.sy) > 4) a.moved = true;
     cv.tx = a.tx + e.clientX - a.sx; cv.ty = a.ty + e.clientY - a.sy; applyTransform(); return;
@@ -7901,6 +7956,7 @@ async function onUp() {
   cv.act = null;
   const el = $('#cv');
   if (el) el.classList.remove('panning', 'dragging');
+  if (a && a.kind === 'zoom') return zoomBoxUp(a);
   if (a && (a.kind === 'note' || a.kind === 'nres')) return noteUp(a);
   if (a && (a.kind === 'img' || a.kind === 'ires' || a.kind === 'ibox')) return imageUp(a);
   if (cv.stale) { cv.stale = false; if (!(a && a.kind === 'drag' && a.moved)) refresh([]); }
@@ -8134,6 +8190,8 @@ document.addEventListener('keydown', (e) => {
   if (cv.focus && k !== 'escape' && (k === ' ' || k === '=' || k === '+' || k === '-' || (e.shiftKey && (k === ')' || k === '0')))) { e.preventDefault(); return; }
   if (cv.focus && e.shiftKey && (k === '!' || k === '1')) return expandBoard(cv.focus.board, false);
   if (k === ' ') { if (!cv.space) { cv.space = true; $('#cv').classList.add('space'); } e.preventDefault(); return; }
+  if (k === 'escape' && cv.act && cv.act.kind === 'zoom') { e.preventDefault(); return zoomBoxCancel(); }
+  if ((k === 'z' || e.code === 'KeyZ') && !e.metaKey && !e.ctrlKey && !cv.focus && !editable(e.target)) { e.preventDefault(); if (!cv.zkey) setZoomKey(true); return; }
   if (e.shiftKey && (k === '!' || k === '1')) return fit();
   if (e.shiftKey && (k === ')' || k === '0')) return zoomCmd('100');
   if (k === '=' || k === '+') return zoomCmd('in');
@@ -8149,7 +8207,14 @@ document.addEventListener('keydown', (e) => {
   if ((k === 'backspace' || k === 'delete') && cv.isel && !readOnly()) { e.preventDefault(); return deleteImage(cv.isel); }
   if (k === 'enter' && cv.nsel && !readOnly()) { e.preventDefault(); return editNote(cv.nsel); }
 });
-document.addEventListener('keyup', (e) => { if (e.key === ' ' && $('#cv')) { cv.space = false; $('#cv').classList.remove('space'); } });
+document.addEventListener('keyup', (e) => {
+  if (e.key === ' ' && $('#cv')) { cv.space = false; $('#cv').classList.remove('space'); }
+  if (((e.key || '').toLowerCase() === 'z' || e.code === 'KeyZ') && cv.zkey) setZoomKey(false);
+  if (e.key === 'Alt' && $('#cv')) $('#cv').classList.remove('zoomout');
+});
+document.addEventListener('keydown', (e) => { if (e.key === 'Alt' && cv.zkey && $('#cv')) $('#cv').classList.add('zoomout'); });
+// Letting go of Z in another window would leave it held.
+window.addEventListener('blur', () => { if (cv.zkey) setZoomKey(false); });
 document.addEventListener('pointerdown', (e) => {
   if (cv.menu && !e.target.closest('.menuwrap')) { cv.menu = null; paintMenus(); }
 });
