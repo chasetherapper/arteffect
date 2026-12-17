@@ -48,7 +48,21 @@ export const NEW_CSS = /* css */ `
   .nx-ta textarea::selection { background: color-mix(in srgb, var(--accent) 22%, transparent); color: transparent; }
   .nx-hl { position: absolute; inset: 0; white-space: pre-wrap; overflow-wrap: break-word; color: var(--fg); pointer-events: none; overflow: hidden; }
   .nx-chip { color: var(--accent); background: var(--accent-soft); border-radius: 5px; box-shadow: 0 0 0 2px var(--accent-soft); }
-  .nx-send { display: flex; justify-content: flex-end; }
+  .nx-send { display: flex; justify-content: flex-end; align-items: center; gap: 4px; }
+  .nx-att { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; border-radius: 8px; color: var(--muted); transition: background-color 120ms var(--fade), color 120ms var(--fade); }
+  .nx-att:hover { background: var(--tint); color: var(--fg); }
+  .nx-att:focus-visible { box-shadow: 0 0 0 1.5px var(--accent); }
+  /* screenshots attached to the prompt */
+  .nx-ims { display: flex; flex-wrap: wrap; gap: 8px; padding: 2px 0 10px; }
+  .nx-im { position: relative; width: 64px; height: 48px; border-radius: 8px; background: var(--ghost); box-shadow: inset 0 0 0 0.5px var(--sep); animation: nx-pop 180ms var(--move); }
+  .nx-im img { width: 100%; height: 100%; object-fit: cover; border-radius: inherit; display: block; }
+  .nx-im::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 0.5px var(--sep); pointer-events: none; }
+  .nx-im button { all: unset; box-sizing: border-box; position: absolute; top: -6px; right: -6px; z-index: 1; width: 18px; height: 18px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; background: var(--ink); color: var(--on-ink); box-shadow: 0 0 0 2px var(--panel); opacity: 0; transform: scale(.8); transition: opacity 120ms var(--fade), transform 160ms var(--move); }
+  .nx-im button svg { width: 9px; height: 9px; }
+  .nx-im:hover button, .nx-im button:focus-visible { opacity: 1; transform: none; }
+  @media (hover: none) { .nx-im button { opacity: 1; transform: none; } }
+  /* a picture dragged over the composer */
+  .nx-dropping .nx-comp, #ntp #nxroot.nx-dropping { box-shadow: inset 0 0 0 1.5px var(--accent), 0 0 0 3px color-mix(in srgb, var(--accent) 14%, transparent); }
   .nx-go { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; border-radius: 8px; background: var(--ink); color: var(--on-ink); transition: opacity 160ms var(--fade); }
   .nx-go:disabled { opacity: .28; }
   .nx-go:focus-visible { box-shadow: 0 0 0 2px var(--panel), 0 0 0 3.5px var(--accent); }
@@ -150,6 +164,7 @@ const NX_I = {
   check: NX_SV('<path d="M5 12l5 5 9-10"/>', 14),
   grid: NX_SV('<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>', 26),
   deck: NX_SV('<rect x="3" y="4" width="18" height="12" rx="1.5"/><path d="M12 16v4M8 20h8"/>', 14),
+  image: NX_SV('<rect x="3" y="4" width="18" height="16" rx="2.5"/><circle cx="9" cy="10" r="1.6"/><path d="M21 16l-5-5-9 9"/>', 17),
 };
 const NX_KINDS = {
   page: { name: 'Page', type: 'markdown', verbs: ['Outlining', 'Writing'] },
@@ -327,7 +342,7 @@ function nxDefaultFolder() {
 function nxNewDraft(prompt) {
   const agents = (nxO() && nxO().agents) || [];
   const agent = agents.some((a) => a.agent === prefs.nxAgent) ? prefs.nxAgent : agents[0] ? agents[0].agent : null;
-  return { prompt: prompt || '', kind: null, folder: nxDefaultFolder(), agent, dd: null, at: null, busy: false, err: '' };
+  return { prompt: prompt || '', kind: null, folder: nxDefaultFolder(), agent, dd: null, at: null, busy: false, err: '', images: [] };
 }
 const nxKind = (d) => d.kind || nxMentioned(d.prompt);
 function nxOptsHtml(d) {
@@ -364,11 +379,68 @@ function nxComposerHtml(d, rows, ph) {
   const agents = (nxO() && nxO().agents) || [];
   const can = d.prompt.trim() && d.agent && !d.busy;
   return '<div class="nx-comp"><div class="nx-ta"><div class="nx-hl" aria-hidden="true">' + nxHl(d.prompt) + '</div>' +
-    '<textarea id="nxq" rows="' + rows + '" placeholder="' + esc(ph) + '" aria-label="What do you want to create?" spellcheck="true">' + esc(d.prompt) + '</textarea></div>' + nxAtMenu(d) +
-    '<div class="nx-send"><button type="button" class="nx-go" data-nx-go' + (can ? '' : ' disabled') + ' title="Create   ↩" aria-label="Create">' + NX_I.up + '</button></div></div>' +
+    '<textarea id="nxq" rows="' + rows + '" placeholder="' + esc(ph) + '" aria-label="What do you want to create?" spellcheck="true">' + esc(d.prompt) + '</textarea></div>' + nxAtMenu(d) + nxImsHtml(d) +
+    '<div class="nx-send">' + (nxAttachOk(d) ? '<button type="button" class="nx-att" data-nx-attach title="Attach screenshots" aria-label="Attach screenshots">' + NX_I.image + '</button>' : '') +
+    '<button type="button" class="nx-go" data-nx-go' + (can ? '' : ' disabled') + ' title="Create   ↩" aria-label="Create">' + NX_I.up + '</button></div></div>' +
     nxOptsHtml(d) + (nxLiveOk() && (nxKind(d) || (d.prompt.trim() && nxGuess(d.prompt))) === 'live' ? ntLiveRow() : '') +
     (!agents.length && nxO() ? '<p class="nx-err">' + (NX.remote ? 'No agent can be started on ' + esc(NX.remote.alias) + ' yet: connect one to arteffect there (arteffect setup on ' + esc(NX.remote.alias) + ').' : 'No agent can be started from here yet. Connect one in Settings › Agents.') + '</p>' : d.err ? '<p class="nx-err">' + esc(d.err) + '</p>' : '');
 }
+// ---- screenshots attached to the prompt --------------------------------------------------------------
+/** Pasted, dropped or picked pictures go to the agent with the prompt (saved next to the request). */
+const NX_MAX_IMS = 8;
+const NX_IM_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'];
+/** A live board starts from a route, not a picture, so its composer takes none. */
+const nxAttachOk = (d) => !(nxLiveOk() && (nxKind(d) || (d.prompt.trim() && nxGuess(d.prompt))) === 'live');
+function nxImsHtml(d) {
+  if (!d.images || !d.images.length || !nxAttachOk(d)) return '';
+  return '<div class="nx-ims">' + d.images.map((im, i) => '<span class="nx-im" title="' + esc(im.name) + '"><img src="' + im.url + '" alt="' + esc(im.name) + '">' +
+    '<button type="button" data-nx-unattach="' + i + '" aria-label="Remove ' + esc(im.name) + '" title="Remove">' + NX_I.x + '</button></span>').join('') + '</div>';
+}
+/** The picture files among a paste's or a drop's items. */
+function nxImageFiles(dt) {
+  if (!dt) return [];
+  const files = Array.from(dt.files || []);
+  if (!files.length && dt.items) for (const it of Array.from(dt.items)) { if (it.kind === 'file') { const f = it.getAsFile(); if (f) files.push(f); } }
+  return files.filter((f) => NX_IM_TYPES.includes(f.type));
+}
+const nxHasFiles = (dt) => !!dt && Array.from(dt.types || []).includes('Files');
+function nxAttach(files) {
+  const d = NX.draft;
+  if (!d || d.busy || !files.length) return;
+  d.images = d.images || [];
+  let skipped = 0;
+  for (const f of files) {
+    if (d.images.length >= NX_MAX_IMS) { skipped++; continue; }
+    if (f.size > 20 * 1048576) { d.err = (f.name || 'That picture') + ' is over 20 MB.'; continue; }
+    d.images.push({ file: f, name: f.name && !/^image\.\w+$/.test(f.name) ? f.name : 'Screenshot ' + (d.images.length + 1), url: URL.createObjectURL(f) });
+  }
+  if (skipped) d.err = 'At most ' + NX_MAX_IMS + ' screenshots.';
+  nxPaintComposer();
+  const t = $('#nxq');
+  if (t) t.focus({ preventScroll: true });
+}
+function nxUnattach(i) {
+  const d = NX.draft;
+  const im = d && d.images && d.images[i];
+  if (!im) return;
+  URL.revokeObjectURL(im.url);
+  d.images.splice(i, 1);
+  d.err = '';
+  nxPaintComposer();
+  const t = $('#nxq');
+  if (t) t.focus({ preventScroll: true });
+}
+function nxPickFiles() {
+  const inp = document.createElement('input');
+  inp.type = 'file'; inp.accept = NX_IM_TYPES.join(','); inp.multiple = true;
+  inp.style.display = 'none';
+  inp.onchange = () => { nxAttach(Array.from(inp.files || []).filter((f) => NX_IM_TYPES.includes(f.type))); inp.remove(); };
+  document.body.appendChild(inp);
+  inp.click();
+}
+const nxDataUrl = (f) => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = () => no(new Error('Couldn’t read ' + (f.name || 'a picture'))); r.readAsDataURL(f); });
+function nxDropImages(d) { for (const im of (d && d.images) || []) URL.revokeObjectURL(im.url); }
+
 /** Repaints the composer where it is (dialog or empty state), keeping the caret. */
 function nxPaintComposer() {
   const root = $('#nxroot');
@@ -451,6 +523,28 @@ function nxWire(root) {
   root.addEventListener('input', (e) => { if (e.target.id === 'nxq') nxOnInput(e.target); });
   root.addEventListener('keydown', (e) => { if (e.target.id === 'nxq') nxKey(e); else if (e.key === 'Escape' && NX.draft.dd) { e.stopPropagation(); NX.draft.dd = null; nxPaintComposer(); const q = $('#nxq'); if (q) q.focus(); } });
   root.addEventListener('scroll', (e) => { if (e.target.id === 'nxq') nxSyncScroll(); }, true);
+  // Screenshots: paste in the prompt, drop on the composer, or the picture button. Handled here so a
+  // Board behind the dialog doesn't take the paste as a picture of its own.
+  root.addEventListener('paste', (e) => {
+    const files = nxImageFiles(e.clipboardData);
+    if (!files.length || !nxAttachOk(NX.draft)) return;
+    e.preventDefault(); e.stopPropagation();
+    nxAttach(files);
+  });
+  let over = 0;
+  const dropOn = (on) => root.classList.toggle('nx-dropping', on);
+  root.addEventListener('dragenter', (e) => { if (!nxHasFiles(e.dataTransfer) || !nxAttachOk(NX.draft)) return; e.preventDefault(); over++; dropOn(true); });
+  root.addEventListener('dragover', (e) => { if (!nxHasFiles(e.dataTransfer) || !nxAttachOk(NX.draft)) return; e.preventDefault(); e.stopPropagation(); e.dataTransfer.dropEffect = 'copy'; });
+  root.addEventListener('dragleave', () => { over = Math.max(0, over - 1); if (!over) dropOn(false); });
+  root.addEventListener('drop', (e) => {
+    over = 0; dropOn(false);
+    if (!nxHasFiles(e.dataTransfer)) return;
+    e.preventDefault(); e.stopPropagation();
+    if (!nxAttachOk(NX.draft)) return;
+    const files = nxImageFiles(e.dataTransfer);
+    if (!files.length) { NX.draft.err = 'Only PNG, JPEG, GIF and WebP pictures can be attached.'; return nxPaintComposer(); }
+    nxAttach(files);
+  });
   root.addEventListener('click', (e) => {
     const d = NX.draft;
     const b = e.target.closest('button');
@@ -461,6 +555,8 @@ function nxWire(root) {
     if (ds.nxFolder != null) { d.folder = ds.nxFolder; d.dd = null; nxPaintComposer(); return $('#nxq').focus(); }
     if (ds.nxAgent) { d.agent = ds.nxAgent; prefs.nxAgent = ds.nxAgent; savePrefs(); d.dd = null; nxPaintComposer(); return $('#nxq').focus(); }
     if (ds.nxAt) return nxPickAt(ds.nxAt);
+    if (ds.nxAttach != null) return nxPickFiles();
+    if (ds.nxUnattach != null) return nxUnattach(Number(ds.nxUnattach));
     if (ds.nxGo != null) return nxCreate();
   });
 }
@@ -502,9 +598,10 @@ async function nxCreate() {
   let out;
   const remote = NX.remote;
   try {
+    const images = d.images && d.images.length ? await Promise.all(d.images.map((im) => nxDataUrl(im.file))) : undefined;
     out = remote
-      ? await post('/api/remote/new', { alias: remote.alias, prompt: d.prompt.trim(), kind: nxKind(d), folder: d.folder, agent: d.agent })
-      : await post('/api/new', { prompt: d.prompt.trim(), kind: nxKind(d), folder: d.folder, agent: d.agent, inApp: WORKBENCH });
+      ? await post('/api/remote/new', { alias: remote.alias, prompt: d.prompt.trim(), kind: nxKind(d), folder: d.folder, agent: d.agent, images })
+      : await post('/api/new', { prompt: d.prompt.trim(), kind: nxKind(d), folder: d.folder, agent: d.agent, inApp: WORKBENCH, images });
   } catch (e) {
     d.busy = false; d.err = e.message; if (!$('#nxroot')) toast(d.err); return nxPaintComposer();
   }
@@ -517,6 +614,7 @@ async function nxCreate() {
     return;
   }
   const agentName = nxAgentName(d.agent);
+  nxDropImages(d);
   nxClose();
   if (typeof ntp !== 'undefined' && ntp.open) ntpClose();
   if (remote) {

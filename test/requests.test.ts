@@ -1,9 +1,9 @@
-import { mkdtempSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { idempotencySuffix } from '../src/cli-exhibits.js';
-import { cleanTitle, exhibitFor, isRequestKey, newRequestKey, plainPrompt, QUIET_MS, readRequests, removeRequest, requestPrompt, requestStatuses, saveRequest, STALL_MS, type ExhibitRequest } from '../src/requests.js';
+import { cleanTitle, exhibitFor, isRequestKey, newRequestKey, plainPrompt, QUIET_MS, readRequests, removeRequest, requestPrompt, requestStatuses, saveAttachments, saveRequest, STALL_MS, type ExhibitRequest } from '../src/requests.js';
 import type { ExhibitSummary } from '../src/store.js';
 
 const home = () => mkdtempSync(join(tmpdir(), 'arteffect-req-'));
@@ -67,6 +67,24 @@ describe('new exhibit requests', () => {
     expect(requestPrompt({ ...r, kind: undefined, store: 'home' }, 'arteffect')).toMatch(/Pick the kind[\s\S]*--store home/);
     // A repo request names the repo, so a create run from a scratch folder still lands there.
     expect(requestPrompt({ ...r, store: 'repo', folder: '/w/my repo' }, 'arteffect')).toContain("--store repo --repo '/w/my repo'");
+  });
+
+  it('saves attached screenshots next to the request and tells the agent to look at them', () => {
+    const h = home();
+    const key = 'r_00000000aaaa';
+    const png = new Uint8Array([137, 80, 78, 71]);
+    const paths = saveAttachments(h, key, [{ bytes: png, ext: 'png' }, { bytes: png, ext: 'jpg' }]);
+    expect(paths).toEqual([join(h, 'attachments', key, '1.png'), join(h, 'attachments', key, '2.jpg')]);
+    expect(existsSync(paths[1]!)).toBe(true);
+    expect(readFileSync(paths[0]!)).toEqual(Buffer.from(png));
+    const p = requestPrompt({ ...req(key), images: paths }, 'arteffect');
+    expect(p).toContain('They attached 2 screenshots: ' + paths.join(' '));
+    expect(p).toContain('arteffect board image <id> <file>');
+    expect(requestPrompt({ ...req(key), images: [paths[0]!] }, 'arteffect')).toContain('They attached a screenshot: ' + paths[0]);
+    expect(requestPrompt(req(key), 'arteffect')).not.toContain('screenshot');
+    // Requests still list only their own files, not the attachments folder.
+    saveRequest(h, req(key));
+    expect(readRequests(h, T0).map((r) => r.key)).toEqual([key]);
   });
 
   it('keeps an agent\'s title to one short line', () => {

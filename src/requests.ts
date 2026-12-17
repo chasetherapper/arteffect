@@ -42,6 +42,8 @@ export interface ExhibitRequest {
   doneAt?: string;
   /** A short title the agent gave it early (`arteffect new title`), shown while it's being made. */
   title?: string;
+  /** Screenshots the person attached to the prompt: absolute paths under `<home store>/attachments/<key>/`. */
+  images?: string[];
 }
 
 /** Longest title kept: it's a heading, not a second prompt. */
@@ -87,6 +89,25 @@ export function saveRequest(homeRoot: string, r: ExhibitRequest): void {
   if (!isRequestKey(r.key)) throw new Error('Bad request key');
   mkdirSync(requestsDir(homeRoot), { recursive: true });
   writeFileSync(fileOf(homeRoot, r.key), JSON.stringify(r, null, 2) + '\n');
+}
+
+/** Most screenshots one request takes. */
+export const MAX_ATTACHMENTS = 8;
+
+/**
+ * Saves the screenshots attached to a request under `<home store>/attachments/<key>/` (kept like
+ * comment snapshots, so the agent can look again later) and returns their paths, in order.
+ */
+export function saveAttachments(homeRoot: string, key: string, images: { bytes: Uint8Array; ext: string }[]): string[] {
+  if (!isRequestKey(key)) throw new Error('Bad request key');
+  if (!images.length) return [];
+  const dir = join(homeRoot, 'attachments', key);
+  mkdirSync(dir, { recursive: true });
+  return images.slice(0, MAX_ATTACHMENTS).map((im, i) => {
+    const path = join(dir, `${i + 1}.${im.ext}`);
+    writeFileSync(path, im.bytes);
+    return path;
+  });
 }
 
 export function readRequest(homeRoot: string, key: string): ExhibitRequest | undefined {
@@ -171,6 +192,17 @@ export function plainPrompt(prompt: string): string {
 /** POSIX shell quoting, only where needed. */
 const quote = (arg: string) => (/^[\w@%+=:,./-]+$/.test(arg) ? arg : `'${arg.replace(/'/g, `'\\''`)}'`);
 
+/** The attached screenshots, for the agent to open before it starts. */
+function attachedText(r: ExhibitRequest, cli: string): string {
+  const ims = r.images ?? [];
+  if (!ims.length) return '';
+  const list = ims.map(quote).join(' ');
+  return (
+    (ims.length === 1 ? `They attached a screenshot: ${list}. Look at it` : `They attached ${ims.length} screenshots: ${list}. Look at each of them`) +
+    ` before you start; it's what they mean. If you make a Board and the screenshots help as references, you can put them on it with \`${cli} board image <id> <file>\`. `
+  );
+}
+
 export function requestPrompt(r: ExhibitRequest, cli: string): string {
   const what = r.kind ? `Make it ${KIND_HINT[r.kind]}.` : `Pick the kind that fits (run \`${cli} kinds\` to see them).`;
   // Named outright: the agent may run create from a scratch folder outside the repo, and the
@@ -178,6 +210,7 @@ export function requestPrompt(r: ExhibitRequest, cli: string): string {
   const store = r.store === 'home' ? ' --store home' : ` --store repo --repo ${quote(r.folder)}`;
   return (
     `Make a new arteffect exhibit. The person asked for: "${plainPrompt(r.prompt)}". ${what} ` +
+    attachedText(r, cli) +
     `First, before anything else, give it a short, plain title (2 to 5 words, like "Settings sidebar") and run \`${cli} new title ${r.key} "<title>"\` so the viewer can show it while you work. ` +
     `Create it with that title as its name with \`${cli} create --name "<name>" --idempotency-key ${r.key}${store} <files>\`, ` +
     `then keep working on it with \`${cli} write\` and check how it renders with \`${cli} check <id>\`. ` +
