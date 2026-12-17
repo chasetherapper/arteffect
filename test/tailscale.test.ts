@@ -1,6 +1,10 @@
+import { execFileSync } from 'node:child_process';
+import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { request } from 'node:http';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { parseStatus, serveArgs, TailnetShare, tailnetAccess, tailnetFor, viaTailnet } from '../src/tailscale.js';
+import { leftoverServes, parseStatus, serveArgs, startServe, TailnetShare, tailnetAccess, tailnetFor, viaTailnet } from '../src/tailscale.js';
 import { readConfig, updateConfig } from '../src/config.js';
 import { startViewer, type Viewer } from '../src/viewer/server.js';
 import { Workspace } from '../src/workspace.js';
@@ -118,6 +122,53 @@ describe('viewer on the tailnet', () => {
     expect((await ws.storeFor(a.manifest.id).comments(a.manifest.id)).map((t) => t.messages[0].body)).toEqual(['Looks good']);
     const other = await get(viewer.appPort, `/api/exhibits/${a.manifest.id}/comments`, { ...headers, origin: 'https://evil.example' }, 'POST', JSON.stringify({ body: 'x' }));
     expect(other.status).toBe(403);
+  });
+});
+
+describe('startServe', () => {
+  it('finds Serves an earlier viewer left on the same ports', () => {
+    const ps = [
+      '  101 /Applications/Tailscale.app/Contents/MacOS/Tailscale serve --https=443 http://127.0.0.1:4400',
+      '  102 /bin/sh /usr/local/bin/tailscale serve --https=8443 http://127.0.0.1:4401',
+      '  103 /Applications/Tailscale.app/Contents/MacOS/Tailscale serve --https=443 http://127.0.0.1:4500',
+      '  104 node dist/cli.js dev --port 4400',
+      '  105 vim serve --https=443 http://127.0.0.1:4400',
+    ].join('\n');
+    expect(leftoverServes(ps, [[443, 4400], [8443, 4401]], 1)).toEqual([101, 102]);
+  });
+
+  it.skipIf(process.platform === 'win32')('stops what a wrapper script started, not just the script', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'ts-'));
+    try {
+      const bin = join(dir, 'tailscale');
+      const pids = join(dir, 'pids');
+      // Like the Mac app's PATH shim: runs the real thing as a child, no exec.
+      writeFileSync(bin, `#!/bin/sh\n[ "$3" = off ] && exit 0\nsleep 30 &\necho $! >> ${pids}\nwait\n`);
+      chmodSync(bin, 0o755);
+      const serve = await startServe(bin, { app: 1, content: 2 }, () => {});
+      await new Promise((r) => setTimeout(r, 300));
+      const kids = readFileSync(pids, 'utf8').trim().split('\n').map(Number);
+      expect(kids).toHaveLength(2);
+      await serve.stop();
+      await new Promise((r) => setTimeout(r, 300));
+      const alive = (pid: number) => { try { process.kill(pid, 0); } catch { return false; } return !/^Z/.test(execFileSync("ps", ["-o", "stat=", "-p", String(pid)]).toString().trim()); };
+      for (const pid of kids) expect(alive(pid)).toBe(false);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it.skipIf(process.platform === 'win32')('says why Serve stopped, in its own words', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'ts-'));
+    try {
+      const bin = join(dir, 'tailscale');
+      writeFileSync(bin, '#!/bin/sh\n[ "$3" = off ] && exit 0\necho "error: listener already exists for port 443" >&2\nexit 1\n');
+      chmodSync(bin, 0o755);
+      const why = await new Promise<string>((resolve) => void startServe(bin, { app: 1, content: 2 }, () => {}, resolve));
+      expect(why).toMatch(/^tailscale serve on :(443|8443) stopped \(exit 1\): listener already exists for port 443\.$/);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
 
