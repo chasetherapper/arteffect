@@ -76,7 +76,20 @@ export const GH_CSS = /* css */ `
   .gh-br { margin-top: 10px; display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; color: var(--muted); font-size: 12px; }
   .gh-br code { padding: 1px 6px; border-radius: 5px; background: var(--tint); color: var(--soft); font: 11.5px ui-monospace, SFMono-Regular, Menlo, monospace; word-break: break-all; }
   .gh-add { color: var(--gh-open); font-variant-numeric: tabular-nums; } .gh-del { color: var(--gh-closed); font-variant-numeric: tabular-nums; }
-  .gh-labs { margin-top: 10px; display: flex; flex-wrap: wrap; gap: 6px; }
+  .gh-labs { margin-top: 10px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+  button.gh-lab { border: 0; margin: 0; font-family: inherit; cursor: default; }
+  button.gh-lab:hover { background: color-mix(in srgb, var(--lc) 28%, transparent); }
+  button.gh-lab:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .gh-labs .gh-btn.lb { height: 22px; padding: 0 7px; font-size: 11.5px; color: var(--muted); }
+  .gh-lp { margin-top: 8px; border-radius: 10px; background: var(--panel); box-shadow: inset 0 0 0 1px var(--line); overflow: hidden; }
+  .gh-lp input[type="search"] { display: block; width: 100%; height: 30px; box-sizing: border-box; padding: 0 10px; border: 0; background: transparent; color: var(--fg); font: inherit; font-size: 12.5px; outline: none; box-shadow: inset 0 -1px 0 var(--line); }
+  .gh-lp ul { list-style: none; margin: 0; padding: 4px; max-height: 240px; overflow: auto; scrollbar-width: thin; }
+  .gh-lp li label { display: flex; align-items: center; gap: 8px; padding: 5px 6px; border-radius: 6px; color: var(--fg); font-size: 12.5px; cursor: default; }
+  .gh-lp li label:hover { background: var(--row-hover); }
+  .gh-lp li input { margin: 0; accent-color: var(--accent); }
+  .gh-lp .dot { flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--lc); box-shadow: inset 0 0 0 1px rgba(0,0,0,.15); }
+  .gh-lp .ds { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--faint); font-size: 11.5px; }
+  .gh-lp .gh-load, .gh-lp .gh-err { margin: 0; padding: 10px; font-size: 12px; }
   .gh-sec { margin-top: 22px; }
   .gh-sh { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px; color: var(--muted); font-size: 12px; font-weight: 500; }
   .gh-sum { all: unset; box-sizing: border-box; width: 100%; display: flex; align-items: center; gap: 8px; padding: 7px 8px; margin: 0 -8px; border-radius: 7px; color: var(--soft); font-size: 13px; cursor: default; }
@@ -193,7 +206,7 @@ export const GH_JS = String.raw`
 // GH: the dashboard on screen. kind 'pr' or 'issue', state 'open' or 'closed', q the filter.
 // list: the last list fetched; sel: the number picked; item: it in full. drafts keep what was typed;
 // npSkip, the uncommitted files left unpicked (kept per project in this browser, so they stay out).
-const GH = { id: null, slug: null, repo: null, kind: 'pr', state: 'open', q: '', list: null, listErr: null, listing: false, sel: null, item: null, itemErr: null, seq: 0, iseq: 0, busy: null, drafts: {}, open: { checks: false, body: false }, sure: null, newIssue: false, mergeHow: null, delBranch: false, newPr: false, np: null, npErr: null, npBase: null, npOpen: {}, npSkip: [], addOpen: false };
+const GH = { id: null, slug: null, repo: null, kind: 'pr', state: 'open', q: '', list: null, listErr: null, listing: false, sel: null, item: null, itemErr: null, seq: 0, iseq: 0, busy: null, drafts: {}, open: { checks: false, body: false }, sure: null, newIssue: false, mergeHow: null, delBranch: false, newPr: false, np: null, npErr: null, npBase: null, npOpen: {}, npSkip: [], addOpen: false, labels: null, labelsErr: null, lp: null, lq: '' };
 const isGhDash = (id) => /^gh-dash-[0-9a-f]{12}$/.test(String(id || ''));
 const ghSv = (d, w) => '<svg width="' + (w || 16) + '" height="' + (w || 16) + '" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + '</svg>';
 const GH_I = {
@@ -215,6 +228,7 @@ const GH_I = {
   chev: ghSv('<path d="M4 6l4 4 4-4"/>', 14),
   ext: ghSv('<path d="M9 3h4v4M13 3 7.5 8.5M11.5 9.5V13h-9V4H6"/>', 14),
   plus: ghSv('<path d="M8 3v10M3 8h10"/>', 14),
+  tag: ghSv('<path d="M2.5 2.5h5.2l5.8 5.8-5.2 5.2-5.8-5.8z"/><circle cx="5.4" cy="5.4" r=".9" fill="currentColor"/>', 13),
 };
 /** How a pull request or issue shows: its icon, class and word. */
 function ghLook(x, kind) {
@@ -274,7 +288,7 @@ function ghClean(html) {
 /** select() hands a dashboard's id here: draw it in #main and load its list. */
 function ghShow(id) {
   const a = exBy(id);
-  if (GH.id !== id) Object.assign(GH, { id, slug: null, repo: a ? repoOf(a) : null, kind: 'pr', state: 'open', q: '', list: null, listErr: null, sel: null, item: null, itemErr: null, sure: null, newIssue: false, newPr: false, np: null, npBase: null, addOpen: false, npSkip: ghSkipOf(a ? repoOf(a) : null) });
+  if (GH.id !== id) Object.assign(GH, { id, slug: null, repo: a ? repoOf(a) : null, kind: 'pr', state: 'open', q: '', list: null, listErr: null, sel: null, item: null, itemErr: null, sure: null, newIssue: false, newPr: false, np: null, npBase: null, addOpen: false, npSkip: ghSkipOf(a ? repoOf(a) : null), labels: null, labelsErr: null, lp: null, lq: '' });
   state.detail = null;
   toHost({ type: 'exhibit', id, name: 'GitHub Dashboard' });
   paintTabs();
@@ -303,14 +317,123 @@ function ghPaintFilter() {
   const st = (k, label) => '<button type="button" data-ghstate="' + k + '" aria-pressed="' + (GH.state === k) + '">' + label + '</button>';
   const had = $('#ghQ');
   const focus = had && document.activeElement === had;
-  $('#ghFilter').innerHTML = '<div class="seg sm" role="group" aria-label="State">' + st('open', 'Open') + st('closed', GH.kind === 'pr' ? 'Closed' : 'Closed') + '</div><input id="ghQ" type="search" placeholder="Filter" aria-label="Filter by title, number, author or label" value="' + esc(GH.q) + '">';
+  $('#ghFilter').innerHTML = '<div class="seg sm" role="group" aria-label="State">' + st('open', 'Open') + st('closed', GH.kind === 'pr' ? 'Closed' : 'Closed') + '</div><input id="ghQ" type="search" placeholder="Filter" aria-label="Filter by title, number, author or label (label:name for one label)" title="Words to match, or label:name for one label" value="' + esc(GH.q) + '">';
   if (focus) $('#ghQ').focus();
+}
+/** The filter's words; label:name (or label:"two words") asks for that label exactly. */
+function ghTerms(q) {
+  const out = { words: [], labels: [] };
+  const re = /(label:)?(?:"([^"]*)"?|(\S+))/gi;
+  let m;
+  while ((m = re.exec(String(q || '').toLowerCase()))) {
+    const v = m[2] != null ? m[2].trim() : m[3];
+    if (!v) continue;
+    (m[1] ? out.labels : out.words).push(v);
+  }
+  return out;
 }
 function ghShown() {
   const items = (GH.list && GH.list.items) || [];
-  const words = GH.q.toLowerCase().split(/\s+/).filter(Boolean);
-  if (!words.length) return items;
-  return items.filter((x) => { const t = ('#' + x.number + ' ' + x.title + ' ' + x.author + ' ' + x.labels.map((l) => l.name).join(' ') + ' ' + (x.branch || '')).toLowerCase(); return words.every((w) => t.includes(w)); });
+  const { words, labels } = ghTerms(GH.q);
+  if (!words.length && !labels.length) return items;
+  return items.filter((x) => {
+    const names = x.labels.map((l) => l.name.toLowerCase());
+    if (!labels.every((l) => names.includes(l))) return false;
+    const t = ('#' + x.number + ' ' + x.title + ' ' + x.author + ' ' + names.join(' ') + ' ' + (x.branch || '')).toLowerCase();
+    return words.every((w) => t.includes(w));
+  });
+}
+/** Shows only what has this label (a label clicked in the detail), or no longer, when it already did. */
+function ghFilterLabel(name) {
+  const tok = /\s/.test(name) ? 'label:"' + name + '"' : 'label:' + name;
+  const has = ghTerms(GH.q).labels.includes(name.toLowerCase());
+  const lit = name.replace(/[.*+?^$()|[\]{}\\]/g, '\\$&');
+  GH.q = has ? GH.q.replace(new RegExp('(^|\\s)label:(?:"\\s*' + lit + '\\s*"|' + lit + ')(?=\\s|$)', 'gi'), ' ').replace(/\s+/g, ' ').trim() : (GH.q.trim() + ' ' + tok).trim();
+  ghPaintFilter();
+  ghPaintRows();
+}
+// ---- labels: the repo's, picked for an issue or pull request, or for a new issue ----------------
+async function ghLoadLabels(force) {
+  if (!force && (GH.labels || GH.labelsLoading)) return;
+  const id = GH.id;
+  GH.labelsLoading = true;
+  try {
+    const r = await api('/api/github/labels?id=' + encodeURIComponent(id));
+    if (GH.id !== id) return;
+    GH.labels = r; GH.labelsErr = null;
+  } catch (e) {
+    if (GH.id !== id) return;
+    GH.labelsErr = e.message;
+  } finally {
+    if (GH.id === id) GH.labelsLoading = false;
+  }
+  if (ghOn()) ghPaintLabels();
+}
+/** The labels on what's shown (picked, or the new issue's) and whether they can be changed. */
+function ghLabelsHere() {
+  if (GH.newIssue) { const dr = GH.drafts.newIssue || {}; return { where: 'new', on: dr.labels || [], edit: true }; }
+  const x = GH.item;
+  if (!x || x.number !== GH.sel) return null;
+  return { where: 'item', on: x.labels.map((l) => l.name), edit: !!x.canLabel };
+}
+function ghLabelsHtml() {
+  const h = ghLabelsHere();
+  if (!h) return '';
+  const known = new Map(((GH.labels && GH.labels.labels) || []).concat(GH.item && h.where === 'item' ? GH.item.labels : []).map((l) => [l.name, l]));
+  const chips = h.on.map((n) => known.get(n) || { name: n, color: '888888' }).map((l) => '<button type="button" class="gh-lab" style="--lc:#' + esc(l.color) + '" data-ghlabq="' + esc(l.name) + '" title="Show only what is labeled ' + esc(l.name) + '">' + esc(l.name) + '</button>').join('');
+  if (!h.edit) return chips ? '<div class="gh-labs">' + chips + '</div>' : '';
+  const open = GH.lp === h.where;
+  let out = '<div class="gh-labs">' + chips + '<button type="button" class="gh-btn lb" data-ghlabedit aria-expanded="' + open + '" title="Add or remove labels">' + GH_I.tag + '<span>' + (h.on.length ? 'Edit' : 'Labels') + '</span></button></div>';
+  if (!open) return out;
+  out += '<div class="gh-lp">';
+  if (!GH.labels) return out + (GH.labelsErr ? '<div class="gh-err">' + esc(GH.labelsErr) + '</div>' : '<div class="gh-load">Loading labels…</div>') + '</div>';
+  const q = GH.lq.trim().toLowerCase();
+  const all = GH.labels.labels.filter((l) => !q || l.name.toLowerCase().includes(q) || (l.description || '').toLowerCase().includes(q));
+  out += '<input type="search" id="ghLq" placeholder="Filter labels" aria-label="Filter labels" value="' + esc(GH.lq) + '">';
+  out += all.length
+    ? '<ul>' + all.map((l) => '<li><label title="' + esc(l.description || l.name) + '"><input type="checkbox" data-ghlab="' + esc(l.name) + '"' + (h.on.includes(l.name) ? ' checked' : '') + '><span class="dot" style="--lc:#' + esc(l.color) + '"></span><span>' + esc(l.name) + '</span>' + (l.description ? '<span class="ds">' + esc(l.description) + '</span>' : '') + '</label></li>').join('') + '</ul>'
+    : '<div class="gh-load">' + (GH.labels.labels.length ? 'No label matches.' : 'This repository has no labels.') + '</div>';
+  if (GH.actErr && GH.actErr.key === 'labels') out += '<div class="gh-err">' + esc(GH.actErr.text) + '</div>';
+  return out + '</div>';
+}
+/** Redraws only the labels, keeping the focus (the filter or the checkbox) where it was. */
+function ghPaintLabels() {
+  const box = $('#ghLabs');
+  if (!box) return;
+  const f = document.activeElement;
+  const was = f && box.contains(f) ? (f.id === 'ghLq' ? '#ghLq' : f.dataset && f.dataset.ghlab != null ? '[data-ghlab="' + CSS.escape(f.dataset.ghlab) + '"]' : f.dataset && f.dataset.ghlabedit != null ? '[data-ghlabedit]' : null) : null;
+  const pos = f && f.id === 'ghLq' ? f.selectionStart : null;
+  const sc = box.querySelector('.gh-lp ul');
+  const top = sc ? sc.scrollTop : 0;
+  box.innerHTML = ghLabelsHtml();
+  const ul = box.querySelector('.gh-lp ul');
+  if (ul) ul.scrollTop = top;
+  const back = was && box.querySelector(was);
+  if (back) { back.focus({ preventScroll: true }); if (pos != null && back.setSelectionRange) back.setSelectionRange(pos, pos); }
+}
+/** A label ticked or unticked: on the new issue's draft, or on GitHub straight away (shown before it's done). */
+async function ghToggleLabel(name, on) {
+  const h = ghLabelsHere();
+  if (!h || !h.edit) return;
+  if (h.where === 'new') {
+    const dr = GH.drafts.newIssue || (GH.drafts.newIssue = { title: '', body: '' });
+    const cur = dr.labels || [];
+    dr.labels = on ? (cur.includes(name) ? cur : cur.concat(name)) : cur.filter((n) => n !== name);
+    return ghPaintLabels();
+  }
+  const x = GH.item;
+  const l = (GH.labels && GH.labels.labels || []).find((y) => y.name === name) || { name, color: '888888' };
+  x.labels = on ? (x.labels.some((y) => y.name === name) ? x.labels : x.labels.concat({ name: l.name, color: l.color })) : x.labels.filter((y) => y.name !== name);
+  if (GH.actErr && GH.actErr.key === 'labels') GH.actErr = null;
+  ghPaintLabels();
+  try {
+    await post('/api/github/act', { id: GH.id, kind: x.kind, n: x.number, action: 'labels', add: on ? [name] : [], remove: on ? [] : [name] });
+  } catch (e) {
+    GH.actErr = { key: 'labels', text: e.message };
+    if (ghOn() && GH.sel === x.number) { await ghLoadItem(x.number, true); ghPaintLabels(); }
+    return;
+  }
+  if (ghOn()) ghLoadList(true);
 }
 function ghPaintRows() {
   const ul = $('#ghRows');
@@ -397,7 +520,7 @@ function ghPatchItem(x) {
 }
 function ghPick(n) {
   if (GH.newPr) { GH.newPr = false; ghPaintHead(); }
-  GH.sel = n; GH.sure = null; GH.newIssue = false; GH.open = { checks: null, body: false }; GH.mergeHow = null; GH.delBranch = false;
+  GH.sel = n; GH.sure = null; GH.newIssue = false; GH.lp = null; GH.lq = ''; GH.open = { checks: null, body: false }; GH.mergeHow = null; GH.delBranch = false;
   $('#ghd').classList.add('picked');
   for (const r of document.querySelectorAll('#ghRows .gh-row')) r.setAttribute('aria-current', String(Number(r.dataset.ghn) === n));
   const d = $('#ghDetail');
@@ -414,7 +537,7 @@ function ghPaintDetail(keep) {
   if (GH.newPr) { d.innerHTML = ghNewPrHtml(back); if (keep) d.scrollTop = top; return; }
   if (GH.newIssue) {
     const dr = GH.drafts.newIssue || { title: '', body: '' };
-    d.innerHTML = '<div class="gh-in">' + back + '<h2>New issue</h2><div class="gh-box" style="margin-top:12px"><input type="text" id="ghNiT" placeholder="Title" value="' + esc(dr.title) + '" aria-label="Title"><textarea id="ghNiB" placeholder="Describe it (Markdown)" aria-label="Description" style="min-height:160px">' + esc(dr.body) + '</textarea><div class="row"><span class="grow"></span><button type="button" class="gh-btn" data-ghcancel>Cancel</button><button type="button" class="gh-btn pri" data-ghcreate' + (GH.busy === 'create' ? ' aria-disabled="true"' : '') + '>' + (GH.busy === 'create' ? 'Creating…' : 'Create issue') + '</button></div></div></div>';
+    d.innerHTML = '<div class="gh-in">' + back + '<h2>New issue</h2><div class="gh-box" style="margin-top:12px"><input type="text" id="ghNiT" placeholder="Title" value="' + esc(dr.title) + '" aria-label="Title"><textarea id="ghNiB" placeholder="Describe it (Markdown)" aria-label="Description" style="min-height:160px">' + esc(dr.body) + '</textarea><div id="ghLabs" style="margin:-4px 0 10px">' + ghLabelsHtml() + '</div><div class="row"><span class="grow"></span><button type="button" class="gh-btn" data-ghcancel>Cancel</button><button type="button" class="gh-btn pri" data-ghcreate' + (GH.busy === 'create' ? ' aria-disabled="true"' : '') + '>' + (GH.busy === 'create' ? 'Creating…' : 'Create issue') + '</button></div></div></div>';
     if (!keep) setTimeout(() => { const t = $('#ghNiT'); if (t) t.focus(); }, 0);
     return;
   }
@@ -429,7 +552,7 @@ function ghPaintDetail(keep) {
     '<h2>' + esc(x.title) + ' <span class="num">#' + x.number + '</span></h2>' +
     '<div class="gh-meta"><span class="gh-pill ' + lk.c + '">' + lk.i + lk.w + '</span>' + ghAv(x.author) + '<span>' + (pr && x.state === 'MERGED' && x.mergedBy ? esc(x.mergedBy) + ' merged ' + esc(ghAgo(x.mergedAt)) + ' · opened by ' + esc(x.author.login) : opened) + '</span><span class="grow" style="flex:1"></span><a class="gh-btn" href="' + esc(x.url) + '" target="_blank" rel="noopener noreferrer">' + GH_I.ext + '<span>GitHub</span></a></div>';
   if (pr) h += '<div class="gh-br"><code>' + esc(x.head) + '</code><span>→</span><code>' + esc(x.base) + '</code><span class="gh-add">+' + x.additions + '</span><span class="gh-del">−' + x.deletions + '</span><span>' + x.commits + ' commit' + (x.commits === 1 ? '' : 's') + '</span></div>';
-  if (x.labels.length) h += '<div class="gh-labs">' + x.labels.map(ghLabel).join('') + '</div>';
+  h += '<div id="ghLabs">' + ghLabelsHtml() + '</div>';
   if (pr) { const lh = ghLocalBox(x); h += '<div id="ghLocal" data-h="' + esc(lh) + '">' + lh + '</div>'; }
   if (!pr && x.assignees && x.assignees.length) h += '<div class="gh-br">Assigned to ' + x.assignees.map(esc).join(', ') + '</div>';
   if (pr && x.checks.length) h += '<div class="gh-sec" id="ghChecks" data-k="' + esc(ghChecksKey(x)) + '">' + ghChecksHtml(x) + '</div>';
@@ -653,7 +776,7 @@ async function ghCreateIssue() {
   GH.busy = 'create';
   ghPaintDetail(true);
   try {
-    const r = await post('/api/github/issue', { id: GH.id, title: dr.title, body: dr.body });
+    const r = await post('/api/github/issue', { id: GH.id, title: dr.title, body: dr.body, labels: dr.labels || [] });
     delete GH.drafts.newIssue;
     GH.busy = null;
     GH.newIssue = false;
@@ -681,7 +804,9 @@ function ghWire() {
     if (d.ghreload != null) { ghLoadList(); if (GH.sel) ghLoadItem(GH.sel, true); return; }
     if (d.ghback != null) { GH.sel = null; GH.newIssue = false; GH.newPr = false; GH.item = null; ghPaintHead(); ghPaintDetail(); for (const r of root.querySelectorAll('.gh-row')) r.setAttribute('aria-current', 'false'); return; }
     if (d.ghretry != null) return ghLoadItem(GH.sel);
-    if (d.ghnew != null) { GH.newIssue = true; GH.sel = null; ghPaintHead(); ghPaintDetail(); return; }
+    if (d.ghnew != null) { GH.newIssue = true; GH.sel = null; GH.lp = null; GH.lq = ''; ghPaintHead(); ghPaintDetail(); return; }
+    if (d.ghlabedit != null) { const h = ghLabelsHere(); GH.lp = GH.lp && h && GH.lp === h.where ? null : h && h.where; GH.lq = ''; ghPaintLabels(); if (GH.lp) { ghLoadLabels(); const q = $('#ghLq'); if (q) q.focus(); } return; }
+    if (d.ghlabq != null) return ghFilterLabel(d.ghlabq);
     if (d.ghnewpr != null) { GH.newPr = true; GH.sel = null; GH.item = null; for (const r of root.querySelectorAll('.gh-row')) r.setAttribute('aria-current', 'false'); ghPaintHead(); ghPaintDetail(); return ghLoadNewPr(); }
     if (d.ghnpreload != null) return ghLoadNewPr();
     if (d.ghnpcreate != null) return ghCreatePr();
@@ -708,12 +833,14 @@ function ghWire() {
       if (had !== !!t.value.trim()) { const pos = t.selectionStart; ghPaintDetail(true); const n = $('#ghd [data-ghdraft]'); if (n) { n.focus(); n.setSelectionRange(pos, pos); } }
       return;
     }
-    if (t.id === 'ghNiT' || t.id === 'ghNiB') { GH.drafts.newIssue = { title: $('#ghNiT').value, body: $('#ghNiB').value }; }
+    if (t.id === 'ghNiT' || t.id === 'ghNiB') { GH.drafts.newIssue = { title: $('#ghNiT').value, body: $('#ghNiB').value, labels: (GH.drafts.newIssue || {}).labels || [] }; }
+    if (t.id === 'ghLq') { GH.lq = t.value; return ghPaintLabels(); }
     if (t.id === 'ghNbB' || t.id === 'ghNbM') { GH.drafts.nb = { branch: ($('#ghNbB') || { value: '' }).value, message: ($('#ghNbM') || { value: '' }).value }; }
     if (t.id === 'ghNpT' || t.id === 'ghNpB') { const dr = ghNpDraft(); dr.title = $('#ghNpT').value; dr.body = $('#ghNpB').value; dr.touched = true; }
   });
   root.addEventListener('change', (e) => {
     const t = e.target;
+    if (t.dataset && t.dataset.ghlab != null) return ghToggleLabel(t.dataset.ghlab, t.checked);
     if (t.dataset && t.dataset.ghhow != null) { GH.mergeHow = t.value; GH.sure = null; }
     if (t.dataset && t.dataset.ghdelbr != null) GH.delBranch = t.checked;
     if (t.dataset && t.dataset.ghnpdraft != null) ghNpDraft().draft = t.checked;
@@ -731,6 +858,8 @@ function ghWire() {
     }
     if (e.key === 'Enter' && t.id === 'ghNbB') { e.preventDefault(); return ghBranchGo(); }
     if (e.key === 'Escape' && GH.sure) { GH.sure = null; ghPaintDetail(true); }
+    if (e.key === 'Escape' && GH.lp && t.closest && t.closest('#ghLabs')) { e.preventDefault(); GH.lp = null; GH.lq = ''; ghPaintLabels(); const b = $('#ghLabs [data-ghlabedit]'); if (b) b.focus(); return; }
+    if (e.key === 'Enter' && t.id === 'ghLq') { e.preventDefault(); const c = $('#ghLabs [data-ghlab]'); if (c) { c.checked = !c.checked; ghToggleLabel(c.dataset.ghlab, c.checked); } return; }
     // Up and down move through the list.
     const row = t.closest && t.closest('.gh-row');
     if (row && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {

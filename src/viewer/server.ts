@@ -68,7 +68,7 @@ import { paneOf, publicPanes, readPanes, remoteReportFile, savePanes, type Workb
 import { paneTouches } from '../pane-env.js';
 import { readRemoteRefs, RemoteViewers, splitPanes } from '../remote-viewer.js';
 import { Thumbs } from '../thumbs.js';
-import { act as githubAct, ghPath, addDashboard, branchAndCommit, localState, suggestText, writerAvailable, createIssue, createPr, newPrState, dashboardFor, dashboardId, dashboardSummary, GhError, githubRepoOf, isDashboardId, listItems, readAction, readDashboards, removeDashboard, viewItem } from '../github.js';
+import { act as githubAct, ghPath, addDashboard, branchAndCommit, localState, suggestText, writerAvailable, createIssue, createPr, newPrState, dashboardFor, dashboardId, dashboardSummary, GhError, githubRepoOf, isDashboardId, listItems, listLabels, readAction, readLabels, readDashboards, removeDashboard, viewItem } from '../github.js';
 
 const INSPECT_VERSION = createHash('sha256').update(INSPECT_JS).digest('hex').slice(0, 12);
 const INSPECT_TAG = `<script src="/__arteffect/inspect.js?v=${INSPECT_VERSION}"></script>`;
@@ -1620,6 +1620,7 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
           if (p === '/api/github/newpr') return json(res, 200, { ...(await newPrState(repo, url.searchParams.get('base'))), writer: writerAvailable() });
           if (p === '/api/github/local') return json(res, 200, await localState(repo));
           if (p === '/api/github/list') return json(res, 200, { repo, ...(await listItems(slug, kind, url.searchParams.get('state') ?? 'open')) });
+          if (p === '/api/github/labels') return json(res, 200, await listLabels(slug));
           const n = Number(url.searchParams.get('n'));
           if (p === '/api/github/item' && Number.isInteger(n) && n > 0) return json(res, 200, await viewItem(slug, kind, n));
           return json(res, 404, { error: 'Not found' });
@@ -2180,7 +2181,7 @@ const skip = Array.isArray(body.skip) ? body.skip.filter((x: unknown): x is stri
         if (p === '/api/github/issue') {
           const title = typeof body.title === 'string' ? body.title.trim().slice(0, 256) : '';
           if (!title) return json(res, 400, { error: 'The issue needs a title' });
-          return json(res, 200, await createIssue(slug, title, typeof body.body === 'string' ? body.body.slice(0, 65_000) : ''));
+          return json(res, 200, await createIssue(slug, title, typeof body.body === 'string' ? body.body.slice(0, 65_000) : '', readLabels(body.labels)));
         }
         if (p === '/api/github/act') {
           const kind = body.kind === 'issue' ? 'issue' : 'pr';
