@@ -9097,7 +9097,9 @@ if (!Array.isArray(prefs.barOrder)) prefs.barOrder = [];
 function applyBar() {
   if (!LIST) return;
   document.body.classList.toggle('tbar', BAR());
-  document.body.classList.toggle('wmac', /Mac/.test(navigator.userAgent));
+  // The traffic lights only exist in the Mac app's own window; a browser (even Safari on a Mac,
+  // or an iPad, whose UA says Macintosh) has none, so it gets no space for them.
+  document.body.classList.toggle('wmac', !BROWSER && /Mac/.test(navigator.userAgent));
   if (bar.said !== BAR()) { bar.said = BAR(); toHost({ type: 'layout', tabs: BAR() }); }
   if (BAR()) paintBar();
   else closeBarMore();
