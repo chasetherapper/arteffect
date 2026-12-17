@@ -17,7 +17,11 @@ export const TAILNET_PORTS = { app: 443, content: 8443 } as const;
 /** Where the macOS app keeps its CLI when `tailscale` isn't on PATH. */
 const MAC_APP_CLI = '/Applications/Tailscale.app/Contents/MacOS/Tailscale';
 
-/** The Tailscale CLI: `tailscale` on PATH, else the one inside the macOS app. */
+/**
+ * The Tailscale CLI. On a Mac the app's own binary comes first: the `tailscale` the app
+ * puts on PATH is a shell script that runs it as a child instead of exec'ing it, so
+ * killing the script would leave the real Serve running and holding its port.
+ */
 export function tailscaleBinary(env: NodeJS.ProcessEnv = process.env, platform = process.platform): string | undefined {
   const exe = (p: string) => {
     try {
@@ -27,11 +31,11 @@ export function tailscaleBinary(env: NodeJS.ProcessEnv = process.env, platform =
       return false;
     }
   };
+  if (platform === 'darwin' && exe(MAC_APP_CLI)) return MAC_APP_CLI;
   for (const dir of (env.PATH ?? '').split(delimiter).filter(Boolean)) {
     const p = join(dir, platform === 'win32' ? 'tailscale.exe' : 'tailscale');
     if (exe(p)) return p;
   }
-  if (platform === 'darwin' && exe(MAC_APP_CLI)) return MAC_APP_CLI;
   return undefined;
 }
 
@@ -144,18 +148,30 @@ export async function startServe(bin: string, ports: { app: number; content: num
     [TAILNET_PORTS.app, ports.app],
     [TAILNET_PORTS.content, ports.content],
   ];
+  // A viewer that was killed outright leaves its Serves running, and they keep the ports
+  // ("listener already exists"); `serve --https=N off` can't remove a foreground Serve.
+  await stopLeftoverServes(pairs, log);
   for (const [https, local] of pairs) {
-    const child = spawn(bin, serveArgs(https, local), { stdio: ['ignore', 'pipe', 'pipe'] });
+    // Its own process group, so stopping takes down anything it started too (a wrapper
+    // script's child, say), not just the process we spawned.
+    const child = spawn(bin, serveArgs(https, local), { stdio: ['ignore', 'pipe', 'pipe'], detached: process.platform !== 'win32' });
+    // The last thing Serve said, so an exit can say why instead of only its code.
+    let said = '';
     // Serve prints a link here when the tailnet hasn't enabled it yet; pass that on.
     const relay = (b: Buffer) => {
-      for (const line of String(b).split('\n')) if (line.trim()) log(`tailscale: ${line.trim()}`);
+      for (const line of String(b).split('\n')) {
+        if (!line.trim()) continue;
+        said = line.trim();
+        log(`tailscale: ${said}`);
+      }
     };
     child.stdout?.on('data', relay);
     child.stderr?.on('data', relay);
-    child.on('exit', (code, signal) => {
+    // 'close', not 'exit': it waits for the output, so the reason has arrived.
+    child.on('close', (code, signal) => {
       if (stopping) return;
       // A foreground serve only ends on its own when something went wrong.
-      const why = `tailscale serve on :${https} stopped (${signal ?? `exit ${code}`}).`;
+      const why = `tailscale serve on :${https} stopped (${signal ?? `exit ${code}`})${said ? `: ${said.replace(/^error:\s*/i, '').replace(/\.$/, '')}` : ''}.`;
       if (code || signal) log(why);
       onExit?.(why);
     });
@@ -169,10 +185,53 @@ export async function startServe(bin: string, ports: { app: number; content: num
     async stop() {
       if (stopping) return;
       stopping = true;
-      for (const c of children) if (c.exitCode === null && c.signalCode === null) c.kill('SIGTERM');
+      for (const c of children) killGroup(c);
       await Promise.all(pairs.map(([https]) => run(bin, ['serve', `--https=${https}`, 'off']).catch(() => undefined)));
     },
   };
+}
+
+function killGroup(c: ChildProcess) {
+  if (c.pid === undefined) return;
+  try {
+    if (process.platform === 'win32') c.kill('SIGTERM');
+    else process.kill(-c.pid, 'SIGTERM');
+  } catch {
+    // Already gone.
+  }
+}
+
+/** The pids of `tailscale serve` processes proxying these ports, from `ps -axo pid=,command=` output. */
+export function leftoverServes(ps: string, pairs: [number, number][], self = process.pid): number[] {
+  const wanted = new Set(pairs.map(([https, local]) => serveArgs(https, local).join(' ')));
+  const pids: number[] = [];
+  for (const line of ps.split('\n')) {
+    const m = line.trim().match(/^(\d+)\s+(.*)$/);
+    if (!m) continue;
+    const pid = Number(m[1]);
+    if (pid === self) continue;
+    const words = m[2].trim().split(/\s+/);
+    const at = words.indexOf('serve');
+    if (at < 1 || !/tailscale$/i.test(words[at - 1].split('/').pop() ?? '')) continue;
+    if (wanted.has(words.slice(at, at + 3).join(' '))) pids.push(pid);
+  }
+  return pids;
+}
+
+/** Stops Serves an earlier viewer on these same local ports left running. */
+async function stopLeftoverServes(pairs: [number, number][], log: (line: string) => void): Promise<void> {
+  if (process.platform === 'win32') return;
+  const ps = await new Promise<string>((resolve) => execFile('ps', ['-axo', 'pid=,command='], { timeout: 5_000 }, (err, out) => resolve(err ? '' : String(out))));
+  const pids = leftoverServes(ps, pairs);
+  for (const pid of pids) {
+    try {
+      process.kill(pid, 'SIGTERM');
+      log(`stopped a leftover tailscale serve (pid ${pid})`);
+    } catch {
+      // Gone, or not ours to stop.
+    }
+  }
+  if (pids.length) await new Promise((r) => setTimeout(r, 500));
 }
 
 /** What Settings shows about sharing on the tailnet. */

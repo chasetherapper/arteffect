@@ -68,7 +68,7 @@ import { paneOf, publicPanes, readPanes, remoteReportFile, savePanes, type Workb
 import { paneTouches } from '../pane-env.js';
 import { readRemoteRefs, RemoteViewers, splitPanes } from '../remote-viewer.js';
 import { Thumbs } from '../thumbs.js';
-import { act as githubAct, ghPath, addDashboard, branchAndCommit, localState, suggestText, writerAvailable, createIssue, createPr, newPrState, dashboardFor, dashboardId, dashboardSummary, GhError, githubRepoOf, isDashboardId, listItems, readAction, readDashboards, removeDashboard, viewItem } from '../github.js';
+import { act as githubAct, currentBranch, syncDefaultBranch, syncOffer, ghPath, addDashboard, branchAndCommit, localState, suggestText, writerAvailable, createIssue, createPr, newPrState, dashboardFor, dashboardId, dashboardSummary, GhError, githubRepoOf, isDashboardId, listItems, listLabels, readAction, readLabels, readDashboards, removeDashboard, viewItem } from '../github.js';
 
 const INSPECT_VERSION = createHash('sha256').update(INSPECT_JS).digest('hex').slice(0, 12);
 const INSPECT_TAG = `<script src="/__arteffect/inspect.js?v=${INSPECT_VERSION}"></script>`;
@@ -1171,9 +1171,9 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
   function creationFolders() {
     const folders = workspace.repoStores().flatMap(({ repoRoot }) => repoRoot ? [{ path: repoRoot, name: basename(repoRoot), display: tildify(repoRoot) }] : []);
     folders.push({ path: '', name: 'Loose', display: '' });
-    // Forwarded (D89): the repos of the app's shells here too, exhibits or not, so a repo@host's
-    // New exhibit can make the first one there.
-    if (opts.forwarded) for (const r of shellRepos) if (!folders.some((f) => f.path === r)) folders.splice(folders.length - 1, 0, { path: r, name: basename(r), display: tildePath(r) });
+    // The repos of the app's shells too, exhibits or not, so New exhibit can make the first one
+    // there (forwarded, D89: a repo@host's).
+    for (const r of shellRepos.filter((r) => !projectSettings(r).removed)) if (!folders.some((f) => f.path === r)) folders.splice(folders.length - 1, 0, { path: r, name: basename(r), display: tildePath(r) });
     return folders;
   }
 
@@ -1620,6 +1620,7 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
           if (p === '/api/github/newpr') return json(res, 200, { ...(await newPrState(repo, url.searchParams.get('base'))), writer: writerAvailable() });
           if (p === '/api/github/local') return json(res, 200, await localState(repo));
           if (p === '/api/github/list') return json(res, 200, { repo, ...(await listItems(slug, kind, url.searchParams.get('state') ?? 'open')) });
+          if (p === '/api/github/labels') return json(res, 200, await listLabels(slug));
           const n = Number(url.searchParams.get('n'));
           if (p === '/api/github/item' && Number.isInteger(n) && n > 0) return json(res, 200, await viewItem(slug, kind, n));
           return json(res, 404, { error: 'Not found' });
@@ -1764,8 +1765,11 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
       const panes = readPanes(Array.isArray(body?.panes) ? { panes: local } : body);
       if (!panes) return json(res, 400, { error: 'panes is required' });
       workbenchPanes = panes;
-      if (opts.forwarded && Array.isArray(body.panes)) {
-        shellRepos = [...new Set((body.panes as { repo?: unknown }[]).map((x) => x?.repo).filter((r): r is string => typeof r === 'string' && r.startsWith('/')))];
+      // The repos the shells are in: New exhibit offers them before they have exhibits. Here,
+      // only this machine's shells (an SSH host's repo is over there).
+      if (Array.isArray(body.panes)) {
+        const list = (body.panes as { repo?: unknown; host?: unknown }[]).filter((x) => opts.forwarded || !x?.host);
+        shellRepos = [...new Set(list.map((x) => x?.repo).filter((r): r is string => typeof r === 'string' && r.startsWith('/')))];
         void addShellRepos().catch(() => null);
       }
       // For comment routing in agents' own processes (D43). A forwarded viewer keeps the
@@ -1815,9 +1819,9 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
       if (!prompt) return json(res, 400, { error: 'Say what you want made' });
       const st = await newExhibitState();
       let place = st.folders.find((f) => f.path === (typeof body.folder === 'string' ? body.folder : ''));
-      // Forwarded (D93): the app shows this repo as repo@host, so it is one over here; take any
+      // A repo the app knows only from a shell (forwarded, D93: shown as repo@host): take any
       // folder that is a git repo's top level on this machine, and keep it in the library.
-      if (!place && opts.forwarded && typeof body.folder === 'string' && body.folder.startsWith('/') && (await findRepoRoot(body.folder).catch(() => undefined)) === canonical(body.folder)) {
+      if (!place && typeof body.folder === 'string' && body.folder.startsWith('/') && (await findRepoRoot(body.folder).catch(() => undefined)) === canonical(body.folder)) {
         place = { path: body.folder, name: basename(body.folder), display: tildePath(body.folder) };
         if (!shellRepos.includes(body.folder)) shellRepos = [...shellRepos, body.folder];
       }
@@ -2177,7 +2181,7 @@ const skip = Array.isArray(body.skip) ? body.skip.filter((x: unknown): x is stri
         if (p === '/api/github/issue') {
           const title = typeof body.title === 'string' ? body.title.trim().slice(0, 256) : '';
           if (!title) return json(res, 400, { error: 'The issue needs a title' });
-          return json(res, 200, await createIssue(slug, title, typeof body.body === 'string' ? body.body.slice(0, 65_000) : ''));
+          return json(res, 200, await createIssue(slug, title, typeof body.body === 'string' ? body.body.slice(0, 65_000) : '', readLabels(body.labels)));
         }
         if (p === '/api/github/act') {
           const kind = body.kind === 'issue' ? 'issue' : 'pr';
@@ -2185,8 +2189,15 @@ const skip = Array.isArray(body.skip) ? body.skip.filter((x: unknown): x is stri
           if (!Number.isInteger(n) || n <= 0) return json(res, 400, { error: 'Which one?' });
           const a = readAction(kind, body);
           if (typeof a === 'string') return json(res, 400, { error: a });
-          await githubAct(slug, kind, n, a);
-          return json(res, 200, { ok: true });
+          const done = await githubAct(slug, kind, n, a);
+          // Merged and its branch deleted while it's checked out here: offer to go to the default branch.
+          const sync = a.action === 'merge' ? syncOffer(done, await currentBranch(repo)) : null;
+          return json(res, 200, { ok: true, ...(sync ? { sync } : {}) });
+        }
+        // After that offer, the person's yes: switch to the default branch and pull it.
+        if (p === '/api/github/sync') {
+          if (typeof body.branch !== 'string' || !body.branch) return json(res, 400, { error: 'Which branch?' });
+          return json(res, 200, await syncDefaultBranch(repo, body.branch));
         }
         return json(res, 404, { error: 'Not found' });
       } catch (e) {

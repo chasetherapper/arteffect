@@ -23,6 +23,12 @@ npm run preview   # serves dist/
 | `src/lib/repo-links.mjs` | Turns repo-relative links in `../docs` into `/docs` pages or GitHub links |
 | `public/` | Self-hosted fonts (Schibsted Grotesk, IBM Plex Mono), agent logos and the favicon |
 
+## Docs and releases
+
+Docs come from the README and the code, never invented. `node scripts/docs-check.mjs` (run in CI and on release) fails if a page names a command or flag that `src/cli.ts` doesn't have, or a page is missing from the sidebar.
+
+Each release updates the docs too: Prepare release (`.github/workflows/release-notes.yml`) runs its agent a second time with `releases/DOCS.md`, which edits only the docs pages, `docs/*.md` and `README.md` for what the release changed. The edits land in the release pull request, and the site deploys them when it merges.
+
 ## Deploying
 
 `render.yaml` at the repo root is a Render Blueprint for a static site: root directory `website`, build `npm ci && npm run build`, publish `dist`. It rebuilds only when `website/` or `docs/` change. Put Cloudflare in front as you would for any origin.

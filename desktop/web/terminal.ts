@@ -168,10 +168,30 @@ window.showError = (msg) => {
 interface TermSettings extends Prefs {
   fontSize: number;
   keys: Record<string, string>;
+  /** The shell new panes start (empty: automatic, $SHELL or the login shell) and its args. */
+  shell: string;
+  shellArgs: string;
 }
-let settings: TermSettings = { ...DEFAULT_PREFS, fontSize: DEFAULT_FONT_SIZE, keys: {}, ...loadJson(SETTINGS_KEY) };
+let settings: TermSettings = { ...DEFAULT_PREFS, fontSize: DEFAULT_FONT_SIZE, keys: {}, shell: '', shellArgs: '-l', ...loadJson(SETTINGS_KEY) };
 setPrefs(settings);
 setKeys(settings.keys);
+/** What the app said of the shell setting: the automatic shell (Settings' placeholder) and
+ * whether the picked one is missing. Sent to Settings when it opens. */
+let shellInfo: { auto: string; missing: boolean } | null = null;
+/** Hands the shell setting to the app, for the shells opened from now on (no restart). */
+function syncShell() {
+  invoke<{ auto: string; missing: boolean }>('term_set_shell', { program: settings.shell || '', args: settings.shellArgs ?? '' })
+    .then((r) => {
+      shellInfo = r;
+      if (r.missing) console.warn(`terminal.shell: ${settings.shell} isn't a file; new shells start ${r.auto}`);
+      tellShell();
+    })
+    .catch((e) => console.warn('terminal.shell:', e));
+}
+function tellShell() {
+  if (shellInfo && sidebarOrigin) settingsFrame.contentWindow?.postMessage({ arteffectHost: 1, type: 'termShell', ...shellInfo }, sidebarOrigin);
+}
+syncShell();
 /** The viewer's theme (Settings > General), as its sidebar last said; kept for the next launch's
  * first paint. The window's chrome follows it, as the viewer frames in it do. */
 const THEME_KEY = 'arteffect.terminal.appTheme';
@@ -310,8 +330,10 @@ window.addEventListener('message', (e) => {
   // An exhibit's agents menu (D34, D41): Show session and End shell for an agent in one of our panes.
   else if (m.type === 'showpane' && Number.isInteger(m.pane) && live.some((l) => l.pane === m.pane)) void showTerminal(m.pane);
   else if (m.type === 'endpane' && Number.isInteger(m.pane) && live.some((l) => l.pane === m.pane)) void endShell(m.pane);
-  else if (e.source === settingsFrame.contentWindow && m.type === 'ready')
+  else if (e.source === settingsFrame.contentWindow && m.type === 'ready') {
     settingsFrame.contentWindow!.postMessage({ arteffectHost: 1, type: 'termKeys', actions: defaultKeys() }, sidebarOrigin);
+    tellShell();
+  }
   else if (e.source === settingsFrame.contentWindow && m.type === 'closesettings') closeSettings();
   // The frame's colour scheme must be its page's, or WebKit paints it opaque over the window.
   else if (e.source === settingsFrame.contentWindow && m.type === 'scheme') {
@@ -533,7 +555,9 @@ function applySettings(t: Partial<TermSettings>) {
       localStorage.removeItem(FONT_KEY);
     } catch {}
   }
+  const shellChanged = next.shell !== settings.shell || next.shellArgs !== settings.shellArgs;
   settings = next;
+  if (shellChanged) syncShell();
   try {
     localStorage.setItem(SETTINGS_KEY, said);
   } catch {}

@@ -26,6 +26,7 @@ For UI work, a **board** lays out HTML artboards on an infinite canvas. Instead 
 | Scroll, or drag empty space | Pan |
 | `Cmd/Ctrl` + scroll | Zoom |
 | `Shift+1` / `Shift+0` | Fit everything / reset to 100% |
+| Hold `Z` and drag | Zoom to the box (click to zoom in, `Alt`-click to zoom out, `Esc` cancels) |
 | Double-click an artboard | Focus on just that one |
 | `⇧⌘E` | Export a board or page as a PNG (or `arteffect export`) |
 

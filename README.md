@@ -48,7 +48,7 @@ Every edit your agent makes is saved as a version with who made it, which model 
 For UI work, a **board** lays out HTML artboards on an infinite canvas. Instead of overwriting your favorite pass, your agent adds a new artboard next to the last one so you can compare them. Artboards can be static (to compare) or interactive (to click through like a prototype).
 
 - `V` selects and drags artboards (moving one saves a new version), `C` comments, `P` clicks through.
-- Scroll or drag empty space to pan; `Cmd/Ctrl + scroll` to zoom (`Shift+1` fits, `Shift+0` resets to 100%).
+- Scroll or drag empty space to pan; `Cmd/Ctrl + scroll` to zoom (`Shift+1` fits, `Shift+0` resets to 100%). Hold `Z` and drag a box to zoom to it.
 - Double-click any artboard to use just that one. `⇧⌘E` or `arteffect export` saves a board or page as a PNG.
 
 ![A canvas with three passes at a pricing page laid out side by side](docs/images/canvas.png)

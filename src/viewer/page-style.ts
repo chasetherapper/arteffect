@@ -161,7 +161,22 @@ body.pe-railed .pe-col { margin-left: max(32px, calc((100vw - 1016px) / 2)); }
 .pe-thread .av { width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; font-size: 9.5px; font-weight: 700; color: #fff; flex: none; }
 .pe-thread .av.ag { background: var(--pg-fill2); color: var(--pg-fg); }
 .pe-thread .av img { width: 13px; height: 13px; }
-.pe-thread .msg p { margin: 5px 0 0 27px; font-size: 13.5px; line-height: 1.5; color: var(--pg-soft); white-space: pre-wrap; overflow-wrap: anywhere; }
+.pe-thread .msg .mt { margin: 5px 0 0 27px; font-size: 13.5px; line-height: 1.5; color: var(--pg-soft); overflow-wrap: anywhere; }
+.pe-thread .mt > :first-child { margin-top: 0; }
+.pe-thread .mt > :last-child { margin-bottom: 0; }
+.pe-thread .mt p, .pe-thread .mt ul, .pe-thread .mt ol, .pe-thread .mt pre, .pe-thread .mt blockquote, .pe-thread .mt .md-table { margin: 0 0 6px; }
+.pe-thread .mt h1, .pe-thread .mt h2, .pe-thread .mt h3, .pe-thread .mt h4, .pe-thread .mt h5, .pe-thread .mt h6 { margin: 8px 0 4px; font-size: 1em; font-weight: 600; line-height: inherit; color: var(--pg-fg); }
+.pe-thread .mt ul, .pe-thread .mt ol { padding-left: 18px; }
+.pe-thread .mt li > ul, .pe-thread .mt li > ol { margin: 2px 0 0; }
+.pe-thread .mt code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.88em; padding: 1px 4px; border-radius: 4px; background: var(--pg-code-bg); }
+.pe-thread .mt pre { padding: 7px 9px; border-radius: 7px; background: var(--pg-pre); overflow-x: auto; white-space: pre; overflow-wrap: normal; line-height: 1.4; }
+.pe-thread .mt pre code { padding: 0; background: none; font-size: 12px; }
+.pe-thread .mt blockquote { padding-left: 9px; border-left: 2px solid var(--pg-hair2); }
+.pe-thread .mt hr { margin: 8px 0; border: 0; border-top: 1px solid var(--pg-hair); }
+.pe-thread .mt a { color: var(--pg-link); }
+.pe-thread .mt .md-table { overflow-x: auto; }
+.pe-thread .mt table { border-collapse: collapse; font-size: 0.93em; }
+.pe-thread .mt th, .pe-thread .mt td { padding: 3px 8px; border: 1px solid var(--pg-hair2); text-align: left; vertical-align: top; }
 .pe-thread:not(.on) .msg.mid { display: none; }
 .pe-thread .more { display: none; margin: 8px 0 0 27px; font-size: 12px; color: var(--pg-muted); }
 .pe-thread:not(.on) .more.has { display: block; }

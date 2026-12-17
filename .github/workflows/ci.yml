@@ -80,6 +80,9 @@ jobs:
             website:
               - 'website/**'
               - 'docs/**'
+              - 'README.md'
+              - 'src/cli.ts'
+              - 'scripts/docs-check.mjs'
               - '.github/workflows/ci.yml'
   test:
     needs: changes
@@ -147,6 +150,8 @@ jobs:
           cache: npm
           cache-dependency-path: website/package-lock.json
       - run: npm ci --prefer-offline --no-fund
+      # The docs name only commands and flags src/cli.ts has, and every page is in the sidebar.
+      - run: node ../scripts/docs-check.mjs
       - run: npm run build
   desktop:
     needs: changes

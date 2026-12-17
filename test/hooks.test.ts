@@ -7,7 +7,7 @@ import { Client, InMemoryTransport } from '@modelcontextprotocol/client';
 import { Workspace } from '../src/workspace.js';
 import { addComment, updateThread } from '../src/comments.js';
 import { claimFeedback, noteRepo, peekFeedback } from '../src/delivery.js';
-import { checkHook, daemonBinToAdopt, installHooks, rememberSessionBin, sessionBin, statusHooksState, stopHook, wakeHook, writeStatusHooks, WAKE_HOOK_TIMEOUT_S } from '../src/hooks.js';
+import { checkHook, daemonBinToAdopt, isPrintMode, installHooks, rememberSessionBin, sessionBin, statusHooksState, stopHook, wakeHook, writeStatusHooks, WAKE_HOOK_TIMEOUT_S } from '../src/hooks.js';
 import { createServer } from '../src/mcp.js';
 import { tempHome } from './helpers.js';
 
@@ -81,6 +81,29 @@ describe('handing comments to agents', () => {
     expect(await stopHook('cursor', { conversation_id: 'c', status: 'aborted', workspace_roots: [proj] })).toBe('{}');
     const cursor = JSON.parse(await stopHook('cursor', { conversation_id: 'c', status: 'completed', workspace_roots: [proj] }));
     expect(cursor.followup_message).toContain('For cursor');
+  });
+
+  it('tells claude -p from an interactive claude by its command line', () => {
+    expect(isPrintMode('claude -p say ok')).toBe(true);
+    expect(isPrintMode('/opt/homebrew/bin/claude --model opus --print hi')).toBe(true);
+    expect(isPrintMode('node /usr/lib/node_modules/@anthropic-ai/claude-code/cli.js -p x')).toBe(true);
+    expect(isPrintMode('claude')).toBe(false);
+    expect(isPrintMode('claude --permission-mode auto')).toBe(false);
+    expect(isPrintMode('/bin/zsh -c arteffect hook wake -p')).toBe(false);
+  });
+
+  it("doesn't wait in claude -p or the Agent SDK", async () => {
+    const was = process.env.CLAUDE_CODE_ENTRYPOINT;
+    process.env.CLAUDE_CODE_ENTRYPOINT = 'sdk-cli';
+    try {
+      const t = Date.now();
+      expect(await wakeHook('claude-code', { session_id: 'p1', cwd: proj }, { timeoutMs: 5000, intervalMs: 20 })).toBeUndefined();
+      expect(Date.now() - t).toBeLessThan(1000);
+      expect(existsSync(join(home.dir, 'hooks', 'wake-p1.pid'))).toBe(false);
+    } finally {
+      if (was === undefined) delete process.env.CLAUDE_CODE_ENTRYPOINT;
+      else process.env.CLAUDE_CODE_ENTRYPOINT = was;
+    }
   });
 
   it('wakes on a new comment and gives up quietly on timeout', async () => {

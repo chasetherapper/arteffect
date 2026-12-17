@@ -47,6 +47,11 @@ export interface TerminalSettings {
   /** Colours that differ from the app's, per theme, as #rrggbb: such as
    * "colors": { "dark": { "background": "#000000" } }. Null or empty for the app's again. */
   colors: { light: TerminalColors; dark: TerminalColors };
+  /** The shell new panes start, as a path (a leading ~/ is the home folder). Empty for the
+   * automatic one: $SHELL when the app has it, else the login shell (#237). */
+  shell: string;
+  /** Its arguments, separated by spaces: "-l" for a login shell. Only with `shell`. */
+  shellArgs: string;
 }
 
 export interface TerminalColors {
@@ -64,6 +69,8 @@ export const DEFAULT_TERMINAL: TerminalSettings = {
   copyOnSelect: true,
   keys: {},
   colors: { light: {}, dark: {} },
+  shell: '',
+  shellArgs: '-l',
 };
 
 export const DEFAULT_SETTINGS: Settings = { notify: { replies: true, exhibits: true, badge: true, agents: true }, terminal: DEFAULT_TERMINAL, github: DEFAULT_GITHUB };
@@ -119,6 +126,8 @@ function mergeTerminal(base: TerminalSettings, patch: unknown): TerminalSettings
   if (oneOf(p.cursorStyle, ['block', 'bar', 'underline'] as const)) out.cursorStyle = p.cursorStyle;
   if (typeof p.cursorBlink === 'boolean') out.cursorBlink = p.cursorBlink;
   if (typeof p.copyOnSelect === 'boolean') out.copyOnSelect = p.copyOnSelect;
+  if (typeof p.shell === 'string' && p.shell.length <= 1000 && !/[\0\n\r]/.test(p.shell)) out.shell = p.shell.trim();
+  if (typeof p.shellArgs === 'string' && p.shellArgs.length <= 1000 && !/[\0\n\r]/.test(p.shellArgs)) out.shellArgs = p.shellArgs.trim();
   if (p.keys && typeof p.keys === 'object' && !Array.isArray(p.keys)) {
     for (const [k, v] of Object.entries(p.keys as Record<string, unknown>)) {
       if (!/^[A-Za-z][A-Za-z0-9]{0,39}$/.test(k)) continue;
