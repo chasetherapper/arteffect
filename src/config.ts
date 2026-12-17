@@ -35,9 +35,11 @@ export interface Config {
   agents?: Record<string, { model?: string; effort?: string }>;
   /**
    * Sharing the viewer on the tailnet (Settings > Sharing, or `arteffect dev --tailscale`):
-   * whether it starts on, and tailnet logins let in besides this computer's own. See tailscale.ts.
+   * whether it starts on, the port of the viewer that turned it on (only that viewer starts
+   * shared, so a second viewer on another port never takes the share over; 4400 when
+   * missing), and tailnet logins let in besides this computer's own. See tailscale.ts.
    */
-  tailscale?: { enabled?: boolean; allow?: string[] };
+  tailscale?: { enabled?: boolean; port?: number; allow?: string[] };
   /**
    * Which agent profile (account) to use per folder: [{ folder, "claude-code": dir, codex: dir }].
    * The most specific folder wins. See profiles.ts.
