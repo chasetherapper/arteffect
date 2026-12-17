@@ -84,6 +84,18 @@ export function stalledAfterStart(st: PaneStatus | undefined, startedAt: number,
 }
 
 /**
+ * The agent's command, run as the terminal's foreground job when `arteffect-session` can do it.
+ *
+ * The session daemon names a shell's agent from the foreground process group's leader. Started
+ * plainly, the agent shares this runner's group, whose leader is the shell that started the
+ * runner (`zsh -lc …`): the daemon reads "no agent" on every redraw and drops the status the
+ * agent's hooks just reported, so the shell shows no state while the agent works.
+ */
+export function asForeground(argv: string[], bin: string | undefined): string[] {
+  return bin ? [bin, 'fg', '--', ...argv] : argv;
+}
+
+/**
  * What `arteffect-session agents --json` says about one shell: its agent's state and when it
  * began, straight from the app's session daemon. null when the output isn't that (an older
  * binary prints plain lines), undefined when the shell has no agent in it yet.
@@ -289,6 +301,21 @@ export async function runCommentAgent(opts: { folder: string }): Promise<void> {
     markNeedsYou(`${agentDisplayName(agent) || agent} stopped before answering the comment: see this terminal`);
   };
 
+  /** `arteffect-session`, when it is a build that has `fg`. Asked once. */
+  let fgChecked: string | undefined | null = null;
+  const fgBin = (): string | undefined => {
+    if (fgChecked !== null) return fgChecked;
+    const bin = process.platform !== 'win32' && process.stdin.isTTY ? sessionBin() : undefined;
+    const r = bin ? spawnSync(bin, ['fg', '--check'], { encoding: 'utf8', timeout: 1500, stdio: ['ignore', 'pipe', 'ignore'] }) : undefined;
+    return (fgChecked = bin && r?.status === 0 && r.stdout.trim() === 'fg 1' ? bin : undefined);
+  };
+  let ownGroup = false;
+  const takeTerminalBack = (): boolean => {
+    const bin = fgBin();
+    if (!bin) return true;
+    return spawnSync(bin, ['fg', '--back'], { stdio: 'inherit', timeout: 3000, killSignal: 'SIGKILL' }).status === 0;
+  };
+
   const start = (w: CommentWork) => {
     const agent = w.agent;
     const prev = sessionToResume(home, w.exhibit, agent, folder);
@@ -313,7 +340,9 @@ export async function runCommentAgent(opts: { folder: string }): Promise<void> {
     askedAtStart = false;
     stalledMarked = false;
     statusHooksOn = hooksOn(agent);
-    child = spawn(argv[0], argv.slice(1), { cwd, env, stdio: 'inherit' });
+    const run = asForeground(argv, fgBin());
+    ownGroup = run !== argv;
+    child = spawn(run[0], run.slice(1), { cwd, env, stdio: 'inherit' });
     child.on('error', (e) => say(`\r\nCouldn't start ${argv[0]}: ${e.message}\r\n`));
     record();
   };
@@ -326,9 +355,12 @@ export async function runCommentAgent(opts: { folder: string }): Promise<void> {
       if (child.exitCode !== null || child.signalCode !== null) {
         child = undefined;
         await releaseUnfinished();
+        // The agent had the terminal as its own foreground job: take it back first, or `stty`
+        // below would be stopped as a background job. No terminal left means the shell was closed.
+        if (ownGroup && !takeTerminalBack()) process.exit(129);
         // The agent may leave the terminal in its own modes; put it back.
         say('\x1b[?1049l\x1b[?25h\x1b[0m\r\n');
-        if (process.stdin.isTTY) spawnSync('stty', ['sane'], { stdio: 'inherit' });
+        if (process.stdin.isTTY) spawnSync('stty', ['sane'], { stdio: 'inherit', timeout: 3000, killSignal: 'SIGKILL' });
         say(dim(`Done with ${current?.name ?? 'that exhibit'}. Waiting for comments…\r\n`));
         current = undefined;
         idleTitle();
