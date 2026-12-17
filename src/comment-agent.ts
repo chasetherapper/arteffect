@@ -263,10 +263,17 @@ export function commentPrompt(exhibit: string, name: string, cli: string): strin
 }
 
 /** The command that starts (or resumes) the comment agent for one exhibit, as argv. */
-export function commentAgentArgv(agent: string, prompt: string, resume?: string, fresh?: string): string[] {
+export function commentAgentArgv(agent: string, prompt: string, resume?: string, fresh?: string, openCodeMajor?: number): string[] {
   if (agent === 'codex') return resume ? ['codex', 'resume', resume, prompt] : ['codex', prompt];
   // OpenCode's positional is the project folder, so the prompt goes in a flag; its session ids are its own.
-  if (agent === 'opencode') return resume ? ['opencode', '--session', resume, `--prompt=${prompt}`] : ['opencode', `--prompt=${prompt}`];
+  // OpenCode 2's TUI otherwise attaches to its machine-wide background service, which runs the
+  // tools (and the arteffect plugin) outside this terminal: without this shell's environment
+  // they can't take this exhibit's comments, and its status never reaches the shell (a false
+  // "Needs you", and "No agent" on the exhibit). --standalone runs the server in this terminal.
+  if (agent === 'opencode') {
+    const own = (openCodeMajor ?? 1) >= 2 ? ['--standalone'] : [];
+    return resume ? ['opencode', ...own, '--session', resume, `--prompt=${prompt}`] : ['opencode', ...own, `--prompt=${prompt}`];
+  }
   // Claude Code: a session id we pick, so the next comment can resume it.
   return resume ? ['claude', '--resume', resume, prompt] : ['claude', ...(fresh ? ['--session-id', fresh] : []), prompt];
 }
