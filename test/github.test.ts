@@ -1,9 +1,9 @@
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { addDashboard, answerJson, checkResult, dashboardId, dashboardSummary, githubRepoOf, isDashboardId, parseGithubRemote, readAction, readDashboards, readLabels, removeDashboard } from '../src/github.js';
+import { addDashboard, answerJson, checkResult, dashboardId, dashboardSummary, githubRepoOf, isDashboardId, parseGithubRemote, readAction, readDashboards, readLabels, removeDashboard, switchAndPull, syncOffer } from '../src/github.js';
 
 describe('GitHub Dashboard', () => {
   it('reads owner/name from GitHub remotes only', () => {
@@ -82,5 +82,93 @@ describe('GitHub Dashboard', () => {
     expect(answerJson('{"message":"Fix it"}')).toEqual({ message: 'Fix it' });
     expect(answerJson('Here you go:\n```json\n{"title":"T","body":"a {b}"}\n```')).toEqual({ title: 'T', body: 'a {b}' });
     expect(answerJson('no json here')).toBeNull();
+  });
+
+  it('offers the default branch only after deleting the branch checked out here', () => {
+    const m = { head: 'feat/x', deleted: true, defaultBranch: 'trunk' };
+    expect(syncOffer(m, 'feat/x')).toEqual({ from: 'feat/x', to: 'trunk' });
+    expect(syncOffer(m, 'other')).toBeNull();
+    expect(syncOffer(m, null)).toBeNull();
+    expect(syncOffer({ ...m, deleted: false }, 'feat/x')).toBeNull();
+    expect(syncOffer({ ...m, defaultBranch: null }, 'feat/x')).toBeNull();
+    expect(syncOffer({ ...m, head: 'trunk' }, 'trunk')).toBeNull();
+    expect(syncOffer(undefined, 'feat/x')).toBeNull();
+  });
+
+  describe('switching to the default branch and pulling it', () => {
+    const run = (cwd: string, ...args: string[]) => execFileSync('git', args, { cwd, env: { ...process.env, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@example.com', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@example.com' } }).toString().trim();
+    /** A bare remote with trunk, a clone on feat, and trunk moved on in the remote since. */
+    function setup() {
+      const root = mkdtempSync(join(tmpdir(), 'gh-sync-'));
+      const remote = join(root, 'remote.git');
+      const other = join(root, 'other');
+      const here = join(root, 'here');
+      execFileSync('git', ['init', '-q', '--bare', '-b', 'trunk', remote]);
+      execFileSync('git', ['clone', '-q', remote, other], { stdio: 'ignore' });
+      run(other, 'switch', '-q', '-c', 'trunk');
+      writeFileSync(join(other, 'a.txt'), 'one\n');
+      run(other, 'add', '-A');
+      run(other, 'commit', '-q', '-m', 'one');
+      run(other, 'push', '-q', 'origin', 'trunk');
+      execFileSync('git', ['clone', '-q', remote, here]);
+      run(here, 'switch', '-q', '-c', 'feat');
+      writeFileSync(join(other, 'a.txt'), 'two\n');
+      run(other, 'commit', '-q', '-am', 'two');
+      run(other, 'push', '-q', 'origin', 'trunk');
+      return { root, here };
+    }
+
+    it('switches and fast-forwards', async () => {
+      const { root, here } = setup();
+      try {
+        await switchAndPull(here, 'origin', 'trunk');
+        expect(run(here, 'symbolic-ref', '--short', 'HEAD')).toBe('trunk');
+        expect(readFileSync(join(here, 'a.txt'), 'utf8')).toBe('two\n');
+        // The merged branch stays: nothing local is deleted.
+        expect(run(here, 'branch', '--list', 'feat')).toContain('feat');
+      } finally {
+        rmSync(root, { recursive: true, force: true });
+      }
+    });
+
+    it('makes the local branch when there is none', async () => {
+      const { root, here } = setup();
+      try {
+        run(here, 'branch', '-q', '-D', 'trunk');
+        await switchAndPull(here, 'origin', 'trunk');
+        expect(run(here, 'symbolic-ref', '--short', 'HEAD')).toBe('trunk');
+        expect(readFileSync(join(here, 'a.txt'), 'utf8')).toBe('two\n');
+      } finally {
+        rmSync(root, { recursive: true, force: true });
+      }
+    });
+
+    it('leaves uncommitted changes alone and says why', async () => {
+      const { root, here } = setup();
+      try {
+        writeFileSync(join(here, 'a.txt'), 'mine\n');
+        await expect(switchAndPull(here, 'origin', 'trunk')).rejects.toThrow(/uncommitted changes/);
+        expect(run(here, 'symbolic-ref', '--short', 'HEAD')).toBe('feat');
+        expect(readFileSync(join(here, 'a.txt'), 'utf8')).toBe('mine\n');
+      } finally {
+        rmSync(root, { recursive: true, force: true });
+      }
+    });
+
+    it('stops at a pull that is not a fast-forward', async () => {
+      const { root, here } = setup();
+      try {
+        run(here, 'switch', '-q', 'trunk');
+        writeFileSync(join(here, 'b.txt'), 'local\n');
+        run(here, 'add', '-A');
+        run(here, 'commit', '-q', '-m', 'local');
+        const before = run(here, 'rev-parse', 'HEAD');
+        run(here, 'switch', '-q', 'feat');
+        await expect(switchAndPull(here, 'origin', 'trunk')).rejects.toThrow(/could not pull/);
+        expect(run(here, 'rev-parse', 'trunk')).toBe(before);
+      } finally {
+        rmSync(root, { recursive: true, force: true });
+      }
+    });
   });
 });

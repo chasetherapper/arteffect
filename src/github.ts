@@ -343,8 +343,15 @@ export function readAction(kind: 'pr' | 'issue', b: any): GithubAction | string 
   }
 }
 
-/** Does it on GitHub, as the person signed in to gh. */
-export async function act(slug: string, kind: 'pr' | 'issue', number: number, a: GithubAction): Promise<void> {
+/** What a merge did: the pull request's branch, whether it went on GitHub, and the repo's default branch. */
+export interface Merged {
+  head: string | null;
+  deleted: boolean;
+  defaultBranch: string | null;
+}
+
+/** Does it on GitHub, as the person signed in to gh. A merge says what it did. */
+export async function act(slug: string, kind: 'pr' | 'issue', number: number, a: GithubAction): Promise<Merged | void> {
   const sub = kind === 'pr' ? 'pr' : 'issue';
   const n = String(number);
   switch (a.action) {
@@ -368,15 +375,60 @@ export async function act(slug: string, kind: 'pr' | 'issue', number: number, a:
     case 'merge': {
       // Never gh's --delete-branch: from inside a checkout it also switches and deletes local branches.
       // The branch goes on GitHub only, through the API, and only one in this repository.
-      const head = a.deleteBranch ? await graphql<any>('query($owner:String!,$name:String!,$n:Int!){repository(owner:$owner,name:$name){pullRequest(number:$n){headRefName isCrossRepository}}}', { ...split(slug), n: number }) : null;
+      const q = await graphql<any>('query($owner:String!,$name:String!,$n:Int!){repository(owner:$owner,name:$name){defaultBranchRef{name} pullRequest(number:$n){headRefName isCrossRepository}}}', { ...split(slug), n: number }).catch(() => null);
       await gh(['pr', 'merge', n, '-R', slug, `--${a.method}`]);
-      const pr = head?.repository?.pullRequest;
-      if (pr && !pr.isCrossRepository && pr.headRefName) {
-        await gh(['api', '-X', 'DELETE', `repos/${slug}/git/refs/heads/${pr.headRefName.split('/').map(encodeURIComponent).join('/')}`]).catch(() => undefined);
+      const pr = q?.repository?.pullRequest;
+      const out: Merged = { head: pr && !pr.isCrossRepository ? pr.headRefName ?? null : null, deleted: false, defaultBranch: q?.repository?.defaultBranchRef?.name ?? null };
+      if (a.deleteBranch && out.head) {
+        out.deleted = await gh(['api', '-X', 'DELETE', `repos/${slug}/git/refs/heads/${out.head.split('/').map(encodeURIComponent).join('/')}`]).then(() => true, () => false);
       }
-      return;
+      return out;
     }
   }
+}
+
+/**
+ * After a merge: whether to offer switching to the default branch and pulling it. Only when the
+ * merged branch went on GitHub and is the one checked out here, and there is another branch to go to.
+ */
+export function syncOffer(m: Merged | void, local: string | null): { from: string; to: string } | null {
+  if (!m || !m.deleted || !m.head || !m.defaultBranch || !local) return null;
+  if (local !== m.head || local === m.defaultBranch) return null;
+  return { from: m.head, to: m.defaultBranch };
+}
+
+/** The branch checked out in repo, or null (detached, or not a repo). */
+export async function currentBranch(repo: string): Promise<string | null> {
+  return (await git(repo, ['symbolic-ref', '--short', '-q', 'HEAD'])).trim() || null;
+}
+
+/**
+ * Switches repo to branch and pulls it from remote, fast-forward only, as the person. Nothing local
+ * is thrown away: with uncommitted changes to tracked files it doesn't start, and git itself refuses
+ * to switch over untracked files it would overwrite, or to pull what isn't a fast-forward.
+ */
+export async function switchAndPull(repo: string, remote: string, branch: string): Promise<{ branch: string }> {
+  if (!(await validBranch(repo, branch))) throw new GhError(`“${branch}” isn't a branch name git accepts`, 400);
+  const dirty = (await changesOf(repo)).filter((c) => c.status !== '??');
+  if (dirty.length) throw new GhError(`You have uncommitted changes (${dirty.length} file${dirty.length === 1 ? '' : 's'}). Commit or stash them, then switch to ${branch}.`, 409);
+  const fail = (what: string) => (e: unknown) => {
+    throw new GhError(`${what}: ${(e as Error).message}`, 409);
+  };
+  await userGit(repo, ['fetch', remote, `+refs/heads/${branch}:refs/remotes/${remote}/${branch}`]).catch(fail(`Could not fetch ${branch}`));
+  if ((await git(repo, ['rev-parse', '--verify', '-q', `refs/heads/${branch}`])).trim()) {
+    await userGit(repo, ['switch', branch]).catch(fail(`Could not switch to ${branch}`));
+    await userGit(repo, ['merge', '--ff-only', `refs/remotes/${remote}/${branch}`]).catch(fail(`Switched to ${branch}, but could not pull it (not a fast-forward?)`));
+  } else {
+    await userGit(repo, ['switch', '-c', branch, '--track', `${remote}/${branch}`]).catch(fail(`Could not switch to ${branch}`));
+  }
+  return { branch };
+}
+
+/** switchAndPull with the repo's GitHub remote. */
+export async function syncDefaultBranch(repo: string, branch: string): Promise<{ branch: string }> {
+  const gr = await githubRemoteOf(repo);
+  if (!gr) throw new GhError('This project has no GitHub remote', 404);
+  return switchAndPull(repo, gr.remote, branch);
 }
 
 /** Opens a new issue, with the repo's labels picked; its number and address. */
@@ -407,7 +459,10 @@ function userGit(repo: string, args: string[], input?: string): Promise<string> 
       if (!err) return resolve(stdout);
       reject(new GhError(String(stderr || '').trim().split('\n').filter(Boolean).slice(-2).join(' ') || err.message, 400));
     });
-    child.stdin?.end(input ?? '');
+    // git may exit before reading stdin (a fast failure): that EPIPE is not an error of ours, its exit says what went wrong.
+    child.stdin?.on('error', () => undefined);
+    if (input !== undefined) child.stdin?.end(input);
+    else child.stdin?.end();
   });
 }
 
