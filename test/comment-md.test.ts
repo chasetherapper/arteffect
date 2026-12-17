@@ -33,8 +33,9 @@ describe('comment bodies as Markdown', () => {
   });
 
   it('escapes raw HTML instead of rendering it', () => {
-    const out = md('<script>alert(1)</script> <img src=x onerror=alert(1)> **<b>hi</b>**');
-    expect(out).not.toMatch(/<script|<img|<b>/);
+    const out = md('<script>alert(1)</script> <SCRIPT>alert(2)</SCRIPT> <img src=x onerror=alert(1)> <IMG SRC=x> **<b>hi</b>**');
+    expect(out).not.toMatch(/<\s*(script|img|b)\b/i);
+    expect(out).toContain('&lt;SCRIPT&gt;alert(2)&lt;/SCRIPT&gt;');
     expect(out).toContain('&lt;script&gt;alert(1)&lt;/script&gt;');
     expect(out).toContain('<strong>&lt;b&gt;hi&lt;/b&gt;</strong>');
   });
