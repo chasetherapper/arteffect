@@ -74,6 +74,7 @@ fn main() {
         .manage(update::Updates::new(updates, version))
         .invoke_handler(tauri::generate_handler![
             terminal::term_open,
+            terminal::term_set_shell,
             terminal::term_panes,
             terminal::term_close,
             terminal::term_kill,
