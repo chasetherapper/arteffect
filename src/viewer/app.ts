@@ -1,6 +1,7 @@
 /** The viewer's single-page app. Self-contained: no network access beyond its own API. */
 import { ONBOARDING_CSS, ONBOARDING_HTML, ONBOARDING_JS } from './onboarding.js';
 import { LAST_PAGE_JS } from './last-page.js';
+import { COMMENT_MD_JS } from './comment-md.js';
 import { ORDER_JS } from './order.js';
 import { NEW_CSS, NEW_JS } from './create.js';
 import { NTP_CSS, NTP_JS } from './newtab.js';
@@ -341,7 +342,27 @@ export const APP_HTML = /* html */ `<!doctype html>
   .msg .mh { display: flex; align-items: baseline; gap: 6px; height: 20px; line-height: 20px; }
   .msg .mh b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .msg .mh time { flex: none; color: var(--faint); font-size: 12px; }
-  .msg .mt { white-space: pre-wrap; word-break: break-word; overflow-wrap: anywhere; color: var(--fg); }
+  .msg .mt { word-break: break-word; overflow-wrap: anywhere; color: var(--fg); }
+  /* Comment bodies are Markdown (comment-md.ts): compact spacing to fit a thread. */
+  .mt > :first-child { margin-top: 0; }
+  .mt > :last-child { margin-bottom: 0; }
+  .mt p, .mt ul, .mt ol, .mt pre, .mt blockquote, .mt .md-table { margin: 0 0 6px; }
+  .mt h1, .mt h2, .mt h3, .mt h4, .mt h5, .mt h6 { margin: 8px 0 4px; font-size: 1em; font-weight: 600; line-height: inherit; }
+  .mt ul, .mt ol { padding-left: 18px; }
+  .mt li > ul, .mt li > ol { margin: 2px 0 0; }
+  .mt li + li { margin-top: 2px; }
+  .mt li > input[type=checkbox] { margin: 0 4px 0 0; vertical-align: -1px; }
+  .mt code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.88em; padding: 1px 4px; border-radius: 4px; background: var(--tint); }
+  .mt pre { padding: 7px 9px; border-radius: 7px; background: var(--tint); overflow-x: auto; white-space: pre; word-break: normal; overflow-wrap: normal; line-height: 1.4; }
+  .mt pre code { padding: 0; background: none; font-size: 12px; }
+  .mt blockquote { padding-left: 9px; border-left: 2px solid var(--line); color: var(--soft); }
+  .mt hr { margin: 8px 0; border: 0; border-top: 1px solid var(--line); }
+  .mt a { color: var(--accent); text-decoration: none; }
+  .mt a:hover { text-decoration: underline; }
+  .mt .md-table { overflow-x: auto; }
+  .mt table { border-collapse: collapse; font-size: 0.93em; }
+  .mt th, .mt td { padding: 3px 8px; border: 1px solid var(--line); text-align: left; vertical-align: top; }
+  .mt th { font-weight: 600; background: var(--tint); }
   /* Follow-ups from the same author sit under one name. */
   .msg.cont { margin-top: -8px; }
   .msg.cont .av { visibility: hidden; height: 0; }
@@ -349,7 +370,8 @@ export const APP_HTML = /* html */ `<!doctype html>
   .msg.arrive { animation: msg-in 260ms var(--move); }
   @keyframes msg-in { from { opacity: 0; transform: translateY(4px); } }
   /* Long comments fold at six lines, with Show more. */
-  .msg .mt.fold { display: -webkit-box; -webkit-line-clamp: 6; -webkit-box-orient: vertical; overflow: hidden; -webkit-mask-image: linear-gradient(180deg, #000 calc(100% - 20px), transparent); mask-image: linear-gradient(180deg, #000 calc(100% - 20px), transparent); }
+  /* max-height backs the clamp up when the body is blocks (lists, code) rather than one run of text. */
+  .msg .mt.fold { max-height: 8.7em; display: -webkit-box; -webkit-line-clamp: 6; -webkit-box-orient: vertical; overflow: hidden; -webkit-mask-image: linear-gradient(180deg, #000 calc(100% - 20px), transparent); mask-image: linear-gradient(180deg, #000 calc(100% - 20px), transparent); }
   .msg .more { margin: 1px 0 0 -5px; padding: 1px 5px; border: 0; border-radius: 5px; background: none; color: var(--soft); font-size: 12px; font-weight: 500; transition: background-color 180ms var(--fade), color 180ms var(--fade); }
   .msg .more:hover { background: var(--hover); color: var(--fg); transition-duration: 70ms; }
   .msg .more:focus-visible { outline: none; box-shadow: 0 0 0 1.5px var(--accent); }
@@ -985,7 +1007,7 @@ export const APP_HTML = /* html */ `<!doctype html>
   .tcl .tc .pg { padding: 8px 0 0; }
   .tcl .tc .prop, .tc .decide, .tc .dq { margin-top: 8px; }
   /* A resolved card at rest folds to the ask, the last reply and how it ended. */
-  .tcl .tc.res:not(.on) .msg.lead .mt { color: var(--soft); -webkit-line-clamp: 2; display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; }
+  .tcl .tc.res:not(.on) .msg.lead .mt { color: var(--soft); max-height: 2.9em; -webkit-line-clamp: 2; display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; }
   .tcl .tc.res:not(.on) .msg:not(.lead):not(.last), .tc.res:not(.on) .tc-cmp, .tc.res:not(.on) .tc-cmpl, .tc.res:not(.on) .prop, .tc.res:not(.on) .more { display: none; }
   /* Pins on a page (not a Board): drawn over the frame where the frame says each element is. */
   .ppins { position: absolute; inset: 0; pointer-events: none; z-index: 5; overflow: hidden; }
@@ -1640,6 +1662,7 @@ ${ONBOARDING_HTML}
 <script>
 ${ORDER_JS}
 ${LAST_PAGE_JS}
+${COMMENT_MD_JS}
 ${NEW_JS}
 const I = {
   back: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>',
@@ -5560,7 +5583,7 @@ function msgsHtml(t, from, arriveFrom) {
     const key = t.id + ':' + i, long = isLong(m), open = unfolded.has(key);
     return '<div class="msg by-' + m.author.kind + (i === 0 ? ' lead' : '') + (i === last && i > 0 ? ' last' : '') + (cont ? ' cont' : '') + (arriveFrom != null && i >= arriveFrom ? ' arrive' : '') + '">' + avatarHtml(m.author) +
       '<div class="mb"><div class="mh"><b>' + esc(authorName(m.author)) + '</b><time datetime="' + esc(m.at) + '" title="' + esc(new Date(m.at).toLocaleString()) + '">' + ago(m.at) + '</time></div>' +
-      '<div class="mt' + (long && !open ? ' fold' : '') + '">' + withMentions(esc(m.body)) + '</div>' +
+      '<div class="mt' + (long && !open ? ' fold' : '') + '">' + withMentions(commentMarkdown(m.body)) + '</div>' +
       (long ? '<button class="more" data-more="' + esc(key) + '" aria-expanded="' + open + '">' + (open ? 'Show less' : 'Show more') + '</button>' : '') + shotsHtml(t, i) + '</div></div>';
   }).join('');
 }

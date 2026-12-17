@@ -20,6 +20,7 @@ import CodeBlock from '@tiptap/extension-code-block';
 import { Plugin, PluginKey } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import { splitFrontMatter, spliceMarkdown } from '../page-splice.ts';
+import { commentMarkdown } from '../comment-md.ts';
 
 const data = JSON.parse(document.getElementById('pe-data').textContent);
 const post = (m) => parent.postMessage(Object.assign({ arteffect: 1 }, m), '*');
@@ -287,7 +288,7 @@ function msgHtml(m, mid) {
   const av = m.agent
     ? '<span class="av ag">' + (m.logo ? '<img src="' + esc(m.logo) + '" alt="">' : esc(m.initial || '?')) + '</span>'
     : '<span class="av" style="background:' + esc(m.color || '#3d7be0') + '">' + esc(m.initial || '?') + '</span>';
-  return '<div class="msg' + (mid ? ' mid' : '') + '"><div class="who">' + av + '<b>' + esc(m.name) + '</b><time>' + esc(m.ago || '') + '</time></div><p>' + esc(m.body) + '</p></div>';
+  return '<div class="msg' + (mid ? ' mid' : '') + '"><div class="who">' + av + '<b>' + esc(m.name) + '</b><time>' + esc(m.ago || '') + '</time></div><div class="mt">' + commentMarkdown(m.body) + '</div></div>';
 }
 function cardHtml(t) {
   const hidden = Math.max(0, t.messages.length - 2);
