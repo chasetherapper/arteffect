@@ -65,7 +65,7 @@ describe('remote exhibits (D75-D77)', () => {
     // Reached through a forward listening on another port here (Host says 50123).
     const list = await raw(port, '/api/exhibits', { host: '127.0.0.1:50123' });
     expect(JSON.parse(list.body).contentOrigin).toBe('http://localhost:50123');
-    const page = await raw(port, '/', { host: '127.0.0.1:50123' });
+    const page = await raw(port, '/?view=classic', { host: '127.0.0.1:50123' });
     expect(page.headers['content-security-policy']).toContain('frame-src http://localhost:50123');
     const content = await raw(port, `/a/${a.manifest.id}/latest/`, { host: 'localhost:50123' });
     expect(content.status).toBe(200);

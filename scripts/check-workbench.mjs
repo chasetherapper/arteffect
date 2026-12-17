@@ -15,7 +15,7 @@ import { startViewer } from '../dist/viewer/server.js';
 // Exercise incremental table changes, including undoing edits and accepting a conflict.
 async function checkTable(page, ws, url) {
   await ws.create({ id: 'table', name: 'Table', files: { 'data.csv': 'col\nfirst\n' } });
-  await page.goto(url + '/#/table');
+  await page.goto(url + '/?view=classic#/table');
   const edit = () => page.locator('[data-mode="edit"]').click();
   const save = page.locator('[data-edsave]');
   await edit();

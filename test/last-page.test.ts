@@ -62,7 +62,7 @@ describe('last page per exhibit', () => {
       '#list a[data-id="one"]', '[data-board="second"]',
     ];
     let result: StepsResult | undefined;
-    await screenshotLive(viewer.url + '/#/one', {
+    await screenshotLive(viewer.url + '/?view=classic#/one', {
       width: 1280, height: 800, wait: 0, deadline: 25_000,
       steps: clicks.map((click) => ({ click })), onSteps: (r) => { result = r; },
     });

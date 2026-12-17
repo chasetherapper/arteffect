@@ -59,7 +59,7 @@ try {
       },
     };
   };
-  await page.goto(viewer.url + '/#/alpha');
+  await page.goto(viewer.url + '/?view=classic#/alpha');
   await loaded('Alpha');
 
   // A slow preview or source must never appear under a different exhibit's name.
