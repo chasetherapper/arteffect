@@ -1,5 +1,6 @@
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
-import { basename } from 'node:path';
+import { readFileSync, statSync } from 'node:fs';
+import { basename, join } from 'node:path';
 import { readActivity, isFresh } from './activity.js';
 import { openCodeMajor, readAgentDefaults, withAgentDefaults } from './agent-defaults.js';
 import { agentDisplayName } from './agent-names.js';
@@ -69,6 +70,26 @@ export function agentCpuSeconds(out: string, pid: number): number {
     if (Number.isFinite(secs)) total += Number(days) * 86_400 + secs;
   }
   return total;
+}
+
+/**
+ * The question on a terminal's screen, from the raw bytes last written to it: the last short
+ * piece of text ending in "?" ("Trust this folder?", "Do you trust the files in this folder?").
+ * Escape sequences are taken out and count as breaks, since a full-screen program places each
+ * piece with one. Undefined when nothing reads as a question.
+ */
+export function questionOnScreen(raw: string): string | undefined {
+  const pieces = raw
+    .replace(/\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g, '\n')
+    .replace(/\x1b\[[0-9;:?<=>]*[ -/]*[@-~]/g, '\n')
+    .replace(/\x1b[@-_]/g, '\n')
+    .split(/[\x00-\x1f\x7f]+/)
+    .map((p) => p.replace(/[\u2500-\u259f]/g, ' ').replace(/\s+/g, ' ').trim());
+  for (let i = pieces.length - 1; i >= 0; i--) {
+    const m = /([A-Z][^?.!]{6,110}\?)$/.exec(pieces[i]) ?? /([A-Z][^?.!]{6,110}\?)(?:\s|$)/.exec(pieces[i]);
+    if (m && m[1].split(' ').length >= 2) return m[1];
+  }
+  return undefined;
 }
 
 /**
@@ -297,7 +318,36 @@ export async function runCommentAgent(opts: { folder: string }): Promise<void> {
     // on the next tick, so hooks turned on later (setup, doctor's Fix) still get the mark.
     if (!statusHooksOn) return;
     askedAtStart = true;
-    markNeedsYou(`${agentDisplayName(agent) || agent} hasn’t started: it may be asking something in this terminal`);
+    const name = agentDisplayName(agent) || agent;
+    const asked = screenQuestion();
+    markNeedsYou(asked ? `${name} is asking: ${asked}` : `${name} hasn’t started: it may be asking something in this terminal`);
+    // The daemon saves a shell's screen every 30s: look once more for the question's own words.
+    if (!asked) lookAgainAt = Date.now() + 35_000;
+  };
+  let lookAgainAt = 0;
+  /** What the agent's screen asks, from the daemon's saved copy of this shell (up to 30s old). */
+  const screenQuestion = (): string | undefined => {
+    const dir = process.env.TTY7_CONFIG_DIR;
+    const pane = process.env.TTY7_PANE;
+    if (!dir || !pane) return undefined;
+    try {
+      const file = join(dir, 'scrollback', `${pane}.bin`);
+      // Only a copy written since this agent started shows this agent's screen.
+      if (statSync(file).mtimeMs < startedAt) return undefined;
+      return questionOnScreen(readFileSync(file).subarray(-16_384).toString('utf8'));
+    } catch {
+      return undefined;
+    }
+  };
+  /** Still silent a while after the generic mark: name the question, if the screen shows one now. */
+  const checkQuestionAgain = () => {
+    if (!lookAgainAt || Date.now() < lookAgainAt || !current) return;
+    lookAgainAt = 0;
+    // Only while the generic mark still stands: any report of its own since has replaced it.
+    const st = ownStatus();
+    if (st?.state !== 'waiting' || !st.message?.includes('hasn’t started')) return;
+    const asked = screenQuestion();
+    if (asked) markNeedsYou(`${agentDisplayName(current.agent) || current.agent} is asking: ${asked}`);
   };
 
   /** Marks this shell "Needs you" through the agent's own status hook, as its hooks would. */
@@ -373,6 +423,7 @@ export async function runCommentAgent(opts: { folder: string }): Promise<void> {
     current = w;
     startedAt = Date.now();
     askedAtStart = false;
+    lookAgainAt = 0;
     cpuRead = undefined;
     stalledMarked = false;
     statusHooksOn = hooksOn(agent);
@@ -404,6 +455,7 @@ export async function runCommentAgent(opts: { folder: string }): Promise<void> {
         continue;
       }
       checkFirstReport();
+      checkQuestionAgain();
       await checkStalled();
       if (!commentAgentOn(home)) continue;
       const queue = await commentQueue(ws, { folder }).catch(() => []);
