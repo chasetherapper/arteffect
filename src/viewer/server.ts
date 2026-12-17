@@ -1086,7 +1086,7 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
     const owners = readOwners();
     const commentAgent = commentSettings().agent;
     const folder = commentFolderFor(workspace, id, storeKind, repos);
-    const ctx = { commentAgent, ownerOf: () => undefined, ownerPickedAt: (x: string) => owners[x]?.at, ledger };
+    const ctx = { commentAgent, ownerOf: (x: string) => owners[x]?.agent, ownerPickedAt: (x: string) => owners[x]?.at, ledger };
     return {
       exhibit: id,
       forIt: (t, mid) => forCommentAgent({ ...t, exhibit: { id, name: '', store: storeKind } }, mid, ctx),

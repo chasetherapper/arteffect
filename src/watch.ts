@@ -468,7 +468,7 @@ export function startWatcher(
     // Comments the comment agent takes are its to start, not a stopped session's to wake.
     const commentAgent = commentAgentOn(home) ? commentSettings().agent : undefined;
     const toCommentAgent = (t: FeedbackItem) =>
-      !!commentAgent && t.messages.some((m) => m.author.kind === 'person' && !isHeld(ledger[m.id]) && forCommentAgent(t, m.id, { commentAgent, ownerOf: () => undefined, ownerPickedAt: (id) => owners[id]?.at, ledger }));
+      !!commentAgent && t.messages.some((m) => m.author.kind === 'person' && !isHeld(ledger[m.id]) && forCommentAgent(t, m.id, { commentAgent, ownerOf: (id) => owners[id]?.agent, ownerPickedAt: (id) => owners[id]?.at, ledger }));
     const threads = all.filter((t) => !toCommentAgent(t));
     const ownerKeys = new Map<string, string | undefined>();
     for (const id of new Set(threads.filter((t) => t.messages.some((m) => m.author.kind === 'person' && !isHeld(ledger[m.id]))).map((t) => t.exhibit.id))) {

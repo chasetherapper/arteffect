@@ -3737,9 +3737,9 @@ function setComments() {
   if (!c) return '';
   const on = c.taker === 'comment-agent';
   return setGroup('Comments',
-    setRow('Who takes comments', on ? 'An agent of its own, in a shell per project in the app’s sidebar, so a busy session never gets sidetracked. A comment that @mentions an agent, or an owner you picked, still goes to that agent.' : 'Whichever agent on the project asks first, at the end of its turn.',
+    setRow('Who takes comments', on ? 'An agent of its own, in a shell per project in the app’s sidebar, so a busy session never gets sidetracked. A comment that @mentions an agent, or an exhibit whose owner you picked, gets that agent there instead.' : 'Whichever agent on the project asks first, at the end of its turn.',
       setSeg('cmtaker', [['comment-agent', 'The comment agent'], ['any', 'Any running agent']], c.taker, 'Who takes comments')) +
-    (on ? setRow('Comment agent', 'Its model and effort are the agent’s, above. Each exhibit gets its own session, resumed for a day.', setSeg('cmagent', [['claude-code', 'Claude Code'], ['codex', 'Codex']], c.agent, 'Comment agent')) : ''));
+    (on ? setRow('Comment agent', 'The agent for exhibits with no owner picked. Its model and effort are the agent’s, above. Each exhibit gets its own session, resumed for a day.', setSeg('cmagent', [['claude-code', 'Claude Code'], ['codex', 'Codex'], ['opencode', 'OpenCode']], c.agent, 'Comment agent')) : ''));
 }
 
 // In the workbench, sessions open in its panes unless another terminal is picked (D39);
