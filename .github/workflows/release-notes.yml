@@ -12,7 +12,12 @@ name: Prepare release
 #    (releases/skills/app-pictures); CI's full check fails until they are there.
 # 4. Checks its work (release-notes.mjs check). If it fails, the agent gets one more go with the
 #    problems; if it still fails, the job fails and nothing is opened.
-# 5. Opens a pull request from release/vX.Y.Z with the notes, and a preview of the window as an
+# 5. Runs the agent again with releases/DOCS.md: it updates the docs the website shows
+#    (website/src/content/docs, docs/*.md, README.md) for what this release changed, from the code.
+#    scripts/docs-check.mjs and a website build check its work, with one more go if they fail.
+#    If they still fail, the docs are left as they were and the pull request says so; the notes
+#    still go out. The site deploys the new docs when the release pull request merges.
+# 6. Opens a pull request from release/vX.Y.Z with the notes, and a preview of the window as an
 #    artifact (whats-new-X.Y.Z.html). Review it, merge it, then tag vX.Y.Z (release.yml), which
 #    puts the same notes on the GitHub Release.
 #
@@ -25,7 +30,8 @@ name: Prepare release
 # Any other OpenCode provider/model works too, with that provider's key as a secret here.
 #
 # The agent never sees a GitHub token: checkout keeps no credentials, and the push and the pull
-# request happen after it exits. Only releases/ and CHANGELOG.md (and the version bump) are kept.
+# request happen after it exits. Only releases/ and CHANGELOG.md (and the version bump) are kept
+# from the notes run, and only the docs listed in releases/DOCS.md from the docs run.
 # A pull request opened with GITHUB_TOKEN doesn't start CI; set a RELEASE_PR_TOKEN secret (a
 # fine-grained token with contents and pull requests write) for one that does.
 on:
@@ -44,6 +50,10 @@ on:
         default: opencode/gemini-4-neon
       bump:
         description: Also set the version in package.json, tauri.conf.json and the Cargo files
+        type: boolean
+        default: true
+      docs:
+        description: Also update the docs on the website for what this release changed
         type: boolean
         default: true
 permissions:
@@ -154,6 +164,56 @@ jobs:
           node scripts/release-notes.mjs body "$VERSION" > "$RUNNER_TEMP/body.md"
           cat "$RUNNER_TEMP/body.md" >> "$GITHUB_STEP_SUMMARY"
 
+      - name: The agent updates the docs
+        if: inputs.docs
+        env:
+          OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GOOGLE_GENERATIVE_AI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          OPENCODE_CONFIG_CONTENT: '{"permission":{"edit":"allow","bash":"allow","webfetch":"deny"},"share":"disabled","autoupdate":false}'
+        run: |
+          # The notes are done: keep them out of reach of this run.
+          git add -A
+          run_agent() {
+            if [ "$AGENT" = gemini ]; then
+              gemini --model "$MODEL" --yolo --prompt "$(cat "$1")"
+            else
+              opencode run --model "$MODEL" --auto "$(cat "$1")"
+            fi
+          }
+          # Keep only the docs (releases/DOCS.md says which): put anything else back.
+          keep_docs() {
+            keep='^(website/src/content/docs/[^/]+\.md|website/src/lib/docs-nav\.ts|docs/[^/]+\.md|README\.md)$'
+            git diff --name-only | grep -Ev "$keep" | xargs -r git checkout --
+            git ls-files --others --exclude-standard | grep -Ev "$keep" | xargs -r rm -f --
+          }
+          check_docs() {
+            node scripts/docs-check.mjs && (cd website && npm run build > "$RUNNER_TEMP/site-build.txt" 2>&1 || { tail -40 "$RUNNER_TEMP/site-build.txt"; exit 1; })
+          }
+          (cd website && npm ci --no-fund)
+          sed -e "s|{{VERSION}}|$VERSION|g" -e "s|{{CONTEXT}}|$RUNNER_TEMP/context.md|g" releases/DOCS.md > "$RUNNER_TEMP/docs-prompt.md"
+          run_agent "$RUNNER_TEMP/docs-prompt.md" || true
+          keep_docs
+          if ! check_docs > "$RUNNER_TEMP/docs-problems.txt" 2>&1; then
+            cat "$RUNNER_TEMP/docs-problems.txt"
+            { cat "$RUNNER_TEMP/docs-prompt.md"; echo; echo "You already edited the docs. The checks still report:"; echo; cat "$RUNNER_TEMP/docs-problems.txt"; echo; echo "Fix every one, then run \`node scripts/docs-check.mjs\` again."; } > "$RUNNER_TEMP/docs-retry.md"
+            run_agent "$RUNNER_TEMP/docs-retry.md" || true
+            keep_docs
+          fi
+          if check_docs > "$RUNNER_TEMP/docs-problems.txt" 2>&1; then
+            changed=$(git diff --name-only | wc -l)
+            echo "DOCS_STATUS=updated $changed" >> "$GITHUB_ENV"
+          else
+            cat "$RUNNER_TEMP/docs-problems.txt"
+            echo "::warning::The docs failed their checks twice; leaving them as they were."
+            git diff --name-only | xargs -r git checkout --
+            git ls-files --others --exclude-standard | xargs -r rm -f --
+            echo "DOCS_STATUS=failed" >> "$GITHUB_ENV"
+          fi
+          git diff --stat
+          git reset -q
+
       - uses: actions/upload-artifact@v4
         with:
           name: whats-new-${{ inputs.version }}
@@ -170,11 +230,20 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git checkout -B "$branch"
           git add -A
-          git commit -m "Release prep for $VERSION: notes and changelog (pictures to add)" \
+          what="notes and changelog"
+          case "${DOCS_STATUS:-}" in updated\ 0|"") ;; updated*) what="notes, changelog and docs" ;; esac
+          git commit -m "Release prep for $VERSION: $what (pictures to add)" \
             -m "Written by $AGENT ($MODEL) in $RUN_URL"
           git push --force "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "HEAD:refs/heads/$branch"
           {
             echo "Release notes for **$VERSION**, written by $AGENT on \`$MODEL\` ([run]($RUN_URL)). The What's new window preview is the run's \`whats-new-$VERSION\` artifact; or check out this branch and open \`/whats-new?v=$VERSION\` in the viewer."
+            echo
+            case "${DOCS_STATUS:-}" in
+              "") echo "The docs were not updated in this run (docs: false)." ;;
+              "updated 0") echo "**Docs:** nothing in this release needed a docs change." ;;
+              updated*) echo "**Docs:** $AGENT updated the site's docs for this release (see the files under \`website/src/content/docs\`, \`docs/\` and \`README.md\`). Read them against the code before merging: the site deploys them when this merges." ;;
+              failed) echo "**Docs:** the agent's docs edits failed \`scripts/docs-check.mjs\` or the website build twice, so they were left out. See the run's log; update the docs by hand on this branch if they need it." ;;
+            esac
             echo
             echo "Before merging, take the What's new pictures: one scene per change, then \`node scripts/release-shot.mjs --all $VERSION\` (releases/skills/app-pictures/SKILL.md). CI fails until they are there. After merging, tag \`v$VERSION\` to build the release; its draft gets these notes."
             echo
