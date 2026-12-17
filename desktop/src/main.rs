@@ -432,6 +432,9 @@ fn watch_agents(app: AppHandle) {
     });
 }
 
+/// The online documentation, also linked from Settings > General > About (src/viewer/app.ts DOCS_URL).
+const DOCS_URL: &str = "https://arteffect.dev/docs";
+
 fn tray_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
     let state = app.state::<State>();
     let agents = state.agents.lock().unwrap().clone();
@@ -465,6 +468,7 @@ fn tray_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
     }
     menu.append(&PredefinedMenuItem::separator(app)?)?;
     menu.append(&MenuItem::with_id(app, "whatsnew", "What's new", true, None::<&str>)?)?;
+    menu.append(&MenuItem::with_id(app, "docs", "Documentation", true, None::<&str>)?)?;
     menu.append(&MenuItem::with_id(app, "browser", "Open in browser", true, None::<&str>)?)?;
     let up = update::status(app);
     if up.enabled {
@@ -503,6 +507,10 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
                 if let Some(url) = app.state::<State>().url.lock().unwrap().clone() {
                     let _ = open::that_detached(url);
                 }
+            }
+            // The online docs (website/), in the default browser.
+            "docs" => {
+                let _ = open::that_detached(DOCS_URL);
             }
             "update" => {
                 let app = app.clone();

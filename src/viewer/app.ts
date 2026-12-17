@@ -3591,10 +3591,13 @@ function setPageGeneral() {
   return setGroup('Appearance',
     setRow('Theme', 'Exhibits keep their own colors', setSeg('settheme', [['system', SET_ICON.system + 'System'], ['light', SET_ICON.light + 'Light'], ['dark', SET_ICON.dark + 'Dark']], prefs.theme === 'light' || prefs.theme === 'dark' ? prefs.theme : 'system', 'Theme')) +
     setRow('Exhibit list', 'Where open exhibits sit', setSeg('settabs', [['vertical', 'Sidebar'], ['horizontal', 'Tabs on top']], prefs.tabs, 'Exhibit list'))) +
-    (cfg ? setGroup('About',
-      setAppRow() + setCliRow(cfg) +
-      setRow('Config file', '<span class="set-path">' + esc(cfg.configPath) + '</span>', setBtn('data-setcopy="' + esc(cfg.configPath) + '"', 'Copy path'))) : '');
+    setGroup('About',
+      (cfg ? setAppRow() + setCliRow(cfg) +
+        setRow('Config file', '<span class="set-path">' + esc(cfg.configPath) + '</span>', setBtn('data-setcopy="' + esc(cfg.configPath) + '"', 'Copy path')) : '') +
+      setRow('Documentation', 'Guides and reference at arteffect.dev', '<a class="set-btn" href="' + DOCS_URL + '" target="_blank" rel="noopener">Open docs</a>'));
 }
+/** The online documentation (website/, served at arteffect.dev). Opened with target=_blank, so the app sends it to the default browser. */
+const DOCS_URL = 'https://arteffect.dev/docs';
 
 /** The desktop app's version and updates, in app builds that update themselves. */
 function setAppRow() {
