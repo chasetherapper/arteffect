@@ -149,3 +149,11 @@ describe('the comment agent', () => {
     expect(commentAgentArgv('codex', 'go', 's1')).toEqual(['codex', 'resume', 's1', 'go']);
   });
 });
+
+describe('the comment agent command', () => {
+  it('runs OpenCode 2 with its own server in the shell, so the shell’s environment and status reach it', () => {
+    expect(commentAgentArgv('opencode', 'p', undefined, undefined, 2)).toEqual(['opencode', '--standalone', '--prompt=p']);
+    expect(commentAgentArgv('opencode', 'p', 'ses_1', undefined, 2)).toEqual(['opencode', '--standalone', '--session', 'ses_1', '--prompt=p']);
+    expect(commentAgentArgv('opencode', 'p', undefined, undefined, 1)).toEqual(['opencode', '--prompt=p']);
+  });
+});

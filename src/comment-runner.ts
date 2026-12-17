@@ -1,7 +1,7 @@
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { basename } from 'node:path';
 import { readActivity, isFresh } from './activity.js';
-import { readAgentDefaults, withAgentDefaults } from './agent-defaults.js';
+import { openCodeMajor, readAgentDefaults, withAgentDefaults } from './agent-defaults.js';
 import { agentDisplayName } from './agent-names.js';
 import {
   COMMENT_ENV,
@@ -239,7 +239,7 @@ export async function runCommentAgent(opts: { folder: string }): Promise<void> {
     const prev = sessionToResume(home, w.exhibit, agent, folder);
     const resume = prev && sessionResumable(agent, prev, cwd) ? prev : undefined;
     const fresh = !resume && agent === 'claude-code' ? newSessionId() : undefined;
-    const argv = withAgentDefaults(agent, commentAgentArgv(agent, commentPrompt(w.exhibit, w.name, cli), resume, fresh), readAgentDefaults());
+    const argv = withAgentDefaults(agent, commentAgentArgv(agent, commentPrompt(w.exhibit, w.name, cli), resume, fresh, agent === 'opencode' ? openCodeMajor() : undefined), readAgentDefaults());
     // Picked here, so the exhibit's next comment resumes it even if it never takes one through a hook.
     if (fresh) noteCommentSession(home, w.exhibit, { agent, session: fresh, folder });
     else if (resume) noteCommentSession(home, w.exhibit, { agent, session: resume, folder });
