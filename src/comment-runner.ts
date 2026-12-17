@@ -83,6 +83,35 @@ export function stalledAfterStart(st: PaneStatus | undefined, startedAt: number,
   return (st.state === 'idle' || st.state === 'done') && now - st.since >= STALL_MS;
 }
 
+/**
+ * What `arteffect-session agents --json` says about one shell: its agent's state and when it
+ * began, straight from the app's session daemon. null when the output isn't that (an older
+ * binary prints plain lines), undefined when the shell has no agent in it yet.
+ */
+export function daemonPaneStatus(out: string, pane: number): PaneStatus | undefined | null {
+  const lines = out.split('\n').map((l) => l.trim()).filter(Boolean);
+  let json = false;
+  for (const l of lines) {
+    if (!l.startsWith('{')) continue;
+    let v: { pane?: unknown; state?: unknown; since?: unknown; message?: unknown };
+    try {
+      v = JSON.parse(l);
+    } catch {
+      continue;
+    }
+    json = true;
+    if (v.pane !== pane) continue;
+    if (v.state !== 'idle' && v.state !== 'working' && v.state !== 'waiting' && v.state !== 'done') return null;
+    return {
+      state: v.state,
+      ...(typeof v.since === 'number' && v.since > 0 ? { since: v.since } : {}),
+      ...(typeof v.message === 'string' && v.message ? { message: v.message.slice(0, 200) } : {}),
+    };
+  }
+  // Answered in JSON (or with no shells at all) and this shell isn't among them: no agent seen in it yet.
+  return json || !lines.length ? undefined : null;
+}
+
 export async function runCommentAgent(opts: { folder: string }): Promise<void> {
   const home = homeStorePath();
   const folder = opts.folder;
@@ -174,8 +203,25 @@ export async function runCommentAgent(opts: { folder: string }): Promise<void> {
     if (ids.length) await releaseFeedback(ids).catch(() => undefined);
   };
 
-  /** This shell's status, as the app last reported it. */
+  /**
+   * This shell's status. From the app's session daemon when it can be asked: the app window's
+   * report (below) only moves while the window is painting, so with the app hidden or the
+   * screen locked it goes stale, and a stale status reads as an agent that never started.
+   */
+  let asked: { at: number; st: PaneStatus | undefined | null } | undefined;
+  const fromDaemon = (): PaneStatus | undefined | null => {
+    const bin = sessionBin();
+    const dir = process.env.TTY7_CONFIG_DIR;
+    const mine = Number(process.env.TTY7_PANE);
+    if (!bin || !dir || pane === undefined || !Number.isInteger(mine)) return null;
+    if (asked && Date.now() - asked.at < 1500) return asked.st;
+    const r = spawnSync(bin, ['agents', '--json', '--config-dir', dir], { encoding: 'utf8', timeout: 1500, stdio: ['ignore', 'pipe', 'ignore'] });
+    asked = { at: Date.now(), st: r.status === 0 && typeof r.stdout === 'string' ? daemonPaneStatus(r.stdout, mine) : null };
+    return asked.st;
+  };
   const ownStatus = () => {
+    const direct = fromDaemon();
+    if (direct !== null) return direct;
     const panes = savedPanes();
     // By this process first: on a host the app reaches over SSH, the report names shells by the
     // app's ids, so this server's pane id there can be another shell's.

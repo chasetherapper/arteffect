@@ -230,6 +230,25 @@ fn main() -> ExitCode {
             }
         }
         "agents" => match arteffect_session::agent_states() {
+            // One JSON object a line, with when the state began: for the comment runner, which
+            // asks here instead of waiting on the app window's report (stale while it's hidden).
+            Ok(states) if args.iter().any(|a| a == "--json") => {
+                for s in states {
+                    println!(
+                        "{}",
+                        serde_json::json!({
+                            "pane": s.pane_id,
+                            "agent": s.agent.map(|a| a.slug().to_string()),
+                            "state": format!("{:?}", s.state.status).to_lowercase(),
+                            "since": s.state.since_ms,
+                            "turns": s.state.turns,
+                            "rich": s.state.rich,
+                            "message": s.state.message,
+                        })
+                    );
+                }
+                ExitCode::SUCCESS
+            }
             Ok(states) => {
                 for s in states {
                     let agent = s.agent.map(|a| a.slug().to_string()).unwrap_or_else(|| "?".into());
