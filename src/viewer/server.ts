@@ -30,7 +30,7 @@ import { isWatched, readWatchConfig, setExhibitWatch, setWakeVisible, startWatch
 import { isFresh, readActivity } from '../activity.js';
 import { deliveries, exhibitRepos, isHeld, notedRepos, noteRepo } from '../delivery.js';
 import { detectApp, findPrompt, projectApp, isLiveSize, liveBoards, newLiveBoard, routesOf, routeName, type LiveSize } from '../live-boards.js';
-import { agentOfArgs, forCommentAgent, isStopped, mentionsIn, MENTIONABLE, OWNER_HISTORY, ownerOf, readOwners, placeOf, procTable, readStopped, resumeSession, setOwner, stopSession, focusSession } from '../routing.js';
+import { agentOfArgs, commentAgentFor, forCommentAgent, isStopped, mentionsIn, MENTIONABLE, OWNER_HISTORY, ownerOf, readOwners, placeOf, procTable, readStopped, resumeSession, setOwner, stopSession, focusSession } from '../routing.js';
 import { agentDisplayName, agentKey } from '../agent-names.js';
 import { canonical, libraryRepos, repoHasExhibits } from '../repos.js';
 import { PROJECT_HUES, PROJECT_ICONS, projectKey, projectSettings, updateProject } from '../projects.js';
@@ -930,21 +930,34 @@ export type Progress =
  * A comment waiting for the comment agent (comment-agent.ts): its shell is starting, the
  * agent is on this exhibit (its shell named), or it's busy with another exhibit's comments.
  */
-export type CommentAgentWait = { state: 'starting' } | { state: 'on'; pane?: number } | { state: 'queued'; after: string; pane?: number };
+export type CommentAgentWait =
+  | { state: 'starting' }
+  | { state: 'on'; pane?: number; asking?: string }
+  | { state: 'queued'; after: string; pane?: number; asking?: string };
 
 /** For withProgress: which waiting comments go to the comment agent, and its shell for this exhibit's group. */
 export interface CommentAgentView {
   forIt: (t: CommentThread, messageId: string) => boolean;
+  /** The agent a comment goes to, when known: one for another agent waits behind the running one. */
+  agentFor?: (t: CommentThread, messageId: string) => string | undefined;
   exhibit: string;
   runner?: CommentRunner;
+  /** The running agent's shell says "Needs you": comments wait until the person answers it there. */
+  asking?: boolean;
 }
 
-function commentAgentWait(v: CommentAgentView): CommentAgentWait {
+export function commentAgentWait(v: CommentAgentView, want?: string): CommentAgentWait {
   const r = v.runner;
   const pane = r?.pane !== undefined ? { pane: r.pane } : {};
   if (!r) return { state: 'starting' };
-  if (r.exhibit === v.exhibit) return { state: 'on', ...pane };
-  if (r.exhibit && r.childPid) return { state: 'queued', after: r.exhibitName ?? r.exhibit, ...pane };
+  const running = r.agent ? agentDisplayName(agentKey(r.agent) ?? r.agent) || r.agent : undefined;
+  // The agent stopped at a question: nothing moves until the person answers it in its shell.
+  const asking = v.asking && r.childPid && running ? { asking: running } : {};
+  // This exhibit, but another agent is on it (an @Claude Code while Codex runs): it waits its turn.
+  const other = !!want && !!r.agent && !!r.childPid && (agentKey(r.agent) ?? r.agent) !== want;
+  if (r.exhibit === v.exhibit && !other) return { state: 'on', ...pane, ...asking };
+  if (r.exhibit === v.exhibit && running) return { state: 'queued', after: running, ...pane, ...asking };
+  if (r.exhibit && r.childPid) return { state: 'queued', after: r.exhibitName ?? r.exhibit, ...pane, ...asking };
   return { state: 'starting', ...pane };
 }
 
@@ -970,7 +983,7 @@ export async function withProgress(home: string, threads: CommentThread[], histo
       // Who it waits for, when the comment (or the one that started the thread) @mentions agents.
       const first = t.messages.find((m) => m.author.kind === 'person');
       const want = mentionsIn(last.body).length ? mentionsIn(last.body) : first ? mentionsIn(first.body) : [];
-      if (ca?.forIt(t, last.id)) return { ...t, progress: { state: 'waiting', commentAgent: commentAgentWait(ca) } };
+      if (ca?.forIt(t, last.id)) return { ...t, progress: { state: 'waiting', commentAgent: commentAgentWait(ca, ca.agentFor?.(t, last.id)) } };
       return { ...t, progress: want.length ? { state: 'waiting', for: want } : { state: 'waiting' } };
     }
     // Git dates have one-second precision, so allow a second of slack.
@@ -1112,10 +1125,13 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
     const commentAgent = commentSettings().agent;
     const folder = commentFolderFor(workspace, id, storeKind, repos);
     const ctx = { commentAgent, ownerOf: (x: string) => owners[x]?.agent, ownerPickedAt: (x: string) => owners[x]?.at, ledger };
+    const runner = withAppPane(liveRunners(home).find((r) => r.folder === folder));
     return {
       exhibit: id,
       forIt: (t, mid) => forCommentAgent({ ...t, exhibit: { id, name: '', store: storeKind } }, mid, ctx),
-      runner: withAppPane(liveRunners(home).find((r) => r.folder === folder)),
+      agentFor: (t, mid) => commentAgentFor({ ...t, exhibit: { id, name: '', store: storeKind } }, mid, ctx),
+      runner,
+      asking: runner?.pane !== undefined && workbenchPanes.find((p) => p.pane === runner.pane)?.status?.state === 'waiting',
     };
   }
 

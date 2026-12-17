@@ -5710,6 +5710,8 @@ function showShellButton(sh) {
 /** "Waiting for OpenCode" when the comment @mentions agents, else "Waiting for an agent". */
 function waitingWord(p) {
   const ca = p.commentAgent;
+  // The running agent stopped at a question: say that, it is what the comment waits on.
+  if (ca && ca.asking) return ca.state === 'on' ? ca.asking + ' needs you in its shell first' : 'Waiting: ' + ca.asking + ' needs you in its shell first';
   if (ca) return ca.state === 'on' ? 'With the comment agent' : ca.state === 'queued' ? 'Next for the comment agent, after “' + ca.after + '”' : 'Starting the comment agent';
   return p.for && p.for.length ? 'Waiting for ' + p.for.map(agentLabel).join(' or ') : progressWord('waiting');
 }

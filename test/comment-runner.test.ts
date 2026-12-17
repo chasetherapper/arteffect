@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { daemonPaneStatus, silentSinceStart, stalledAfterStart, asForeground, agentCpuSeconds, stillStarting } from '../src/comment-runner.js';
+import { commentAgentWait } from '../src/viewer/server.js';
+import { daemonPaneStatus, silentSinceStart, stalledAfterStart, asForeground, agentCpuSeconds, stillStarting, questionOnScreen } from '../src/comment-runner.js';
 
 describe('comment shell: an agent stopped at a question before its first report', () => {
   const t0 = 1_000_000;
@@ -65,5 +66,31 @@ describe('comment shell: a silent agent that is still starting, not asking', () 
   it('is busy only when it used real CPU time between two reads', () => {
     expect(stillStarting(10, 12)).toBe(true);
     expect(stillStarting(10, 10.1)).toBe(false);
+  });
+});
+
+describe('comment shell: the question on the agent\'s screen', () => {
+  it('finds the last short question among a full-screen program\'s pieces', () => {
+    const screen = '\x1b[2J\x1b[1;1H\x1b[1mFolder access\x1b[0m\x1b[3;3H/Users/me/Coding/site\x1b[5;3H\x1b[1mTrust this folder?\x1b[0m\x1b[6;3HCodex can read, edit, and run files here.\x1b[9;3H> 1. Trust and continue\x1b[11;3Henter to continue \u00b7 esc to go back';
+    expect(questionOnScreen(screen)).toBe('Trust this folder?');
+    expect(questionOnScreen('\x1b]0;Comments\x07\u2502 Do you trust the files in this folder? \u2502\r\n\u2502 1. Yes, proceed \u2502')).toBe('Do you trust the files in this folder?');
+  });
+  it('says nothing when the screen asks nothing', () => {
+    expect(questionOnScreen('\x1b[1mOpenCode\x1b[0m\r\nloading plugins...\r\nOK?')).toBeUndefined();
+    expect(questionOnScreen('')).toBeUndefined();
+  });
+});
+
+describe('a comment waiting on the comment agent says what it waits on', () => {
+  const runner = { pid: 1, folder: '/r', since: '', pane: 3, exhibit: 'x', exhibitName: 'Test', agent: 'codex', childPid: 2 };
+  const view = { forIt: () => true, exhibit: 'x', runner };
+  it('is with the agent on its exhibit, or behind another agent on the same exhibit', () => {
+    expect(commentAgentWait(view, 'codex')).toEqual({ state: 'on', pane: 3 });
+    expect(commentAgentWait(view, 'claude-code')).toEqual({ state: 'queued', after: 'Codex', pane: 3 });
+    expect(commentAgentWait({ ...view, exhibit: 'y' }, 'codex')).toEqual({ state: 'queued', after: 'Test', pane: 3 });
+  });
+  it('names the agent that stopped at a question', () => {
+    expect(commentAgentWait({ ...view, asking: true }, 'claude-code')).toEqual({ state: 'queued', after: 'Codex', pane: 3, asking: 'Codex' });
+    expect(commentAgentWait({ ...view, asking: true }, 'codex')).toEqual({ state: 'on', pane: 3, asking: 'Codex' });
   });
 });
