@@ -718,8 +718,10 @@ export const APP_HTML = /* html */ `<!doctype html>
   .lvb-card pre { margin: 8px 0 0; max-width: 100%; max-height: 120px; overflow: hidden; text-align: left; font: 11px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--muted); white-space: pre-wrap; word-break: break-all; }
   .lvb-spin { width: 18px; height: 18px; border-radius: 50%; border: 2px solid var(--line); border-top-color: var(--accent); animation: lvb-spin .8s linear infinite; }
   @keyframes lvb-spin { to { transform: rotate(360deg); } }
-  .ab.sel .ab-body { outline: calc(2px * var(--inv, 1)) solid var(--accent); }
-  .ab.live .ab-body { outline: calc(2px * var(--inv, 1)) dashed var(--accent); }
+  /* The selected (or live) board's ring is chrome: drawn over sticky notes on the board, like its name and controls. */
+  .ab.sel::after, .ab.live::after { content: ''; position: absolute; inset: calc(-2px * var(--inv, 1)); z-index: 2; border: calc(2px * var(--inv, 1)) solid var(--accent); border-radius: calc(4px + 2px * var(--inv, 1)); pointer-events: none; }
+  .ab.live::after { border-style: dashed; }
+  .cv.focusing .ab.focus::after { display: none; }
   .ab iframe { border: 0; width: 100%; height: 100%; display: block; }
   .ab-hit { position: absolute; inset: 0; }
   /* Sticky notes: over the boards, under pins, board names and board controls. Text scales with the canvas; their island stays screen size. */
