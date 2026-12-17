@@ -621,14 +621,15 @@ export const APP_HTML = /* html */ `<!doctype html>
   /* Move only the dot background when panning. Inherited variables would restyle the entire canvas. */
   .cv { background-image: radial-gradient(circle, color-mix(in srgb, var(--fg) 13%, transparent) 0.75px, transparent 1.25px); background-size: 16px 16px; }
   .ab { position: absolute; }
-  .ab-label { position: absolute; left: 0; bottom: 100%; padding: 0 0 calc(5px * var(--inv, 1) * var(--lk, 1)); font-size: calc(12px * var(--inv, 1) * var(--lk, 1)); line-height: calc(22px * var(--inv, 1) * var(--lk, 1)); color: var(--muted); white-space: nowrap; cursor: grab; transform-origin: 0 100%; max-width: calc(100% - (var(--tw, 0px) * var(--tk, 1) + 8px) * var(--inv, 1)); overflow: hidden; text-overflow: ellipsis; }
+  /* The name row sits over sticky notes (z-index 2, notes are 1) on a canvas-coloured chip, so a note never hides it. */
+  .ab-label { position: absolute; left: 0; bottom: 100%; z-index: 2; padding: 0 calc(6px * var(--inv, 1) * var(--lk, 1)) calc(5px * var(--inv, 1) * var(--lk, 1)) 0; border-radius: 0 calc(6px * var(--inv, 1)) 0 0; background: var(--bg); font-size: calc(12px * var(--inv, 1) * var(--lk, 1)); line-height: calc(22px * var(--inv, 1) * var(--lk, 1)); color: var(--muted); white-space: nowrap; cursor: grab; transform-origin: 0 100%; max-width: calc(100% - (var(--tw, 0px) * var(--tk, 1) + 8px) * var(--inv, 1)); overflow: hidden; text-overflow: ellipsis; }
   /* An interactive board's mark, before its name. */
   .ab-lv { display: inline-flex; vertical-align: -0.18em; margin-right: 0.35em; color: var(--faint); }
   .ab-lv svg { width: 1.1em; height: 1.1em; }
   .ab.live .ab-lv { color: var(--accent); }
-  /* Board controls: a small island on the right of the name row, always visible, never over the board.
+  /* Board controls: a small island on the right of the name row, always visible, never over the board, over any sticky note.
      Drawn at screen size at any zoom (scaled by --inv), like the name. */
-  .ab-tools { position: absolute; right: 0; bottom: 100%; margin-bottom: calc((5px * var(--lk, 1) + 11px * (var(--lk, 1) - var(--tk, 1))) * var(--inv, 1)); transform: scale(calc(var(--inv, 1) * var(--tk, 1))); transform-origin: 100% 100%; display: flex; align-items: center; gap: 1px; padding: 1px; border-radius: 8px; background: color-mix(in srgb, var(--isle-bg) 82%, transparent); box-shadow: 0 0 0 0.5px var(--hair2); white-space: nowrap; z-index: 4; }
+  .ab-tools { position: absolute; right: 0; bottom: 100%; margin-bottom: calc((5px * var(--lk, 1) + 11px * (var(--lk, 1) - var(--tk, 1))) * var(--inv, 1)); transform: scale(calc(var(--inv, 1) * var(--tk, 1))); transform-origin: 100% 100%; display: flex; align-items: center; gap: 1px; padding: 1px; border-radius: 8px; background: var(--isle-bg); box-shadow: 0 0 0 0.5px var(--hair2); white-space: nowrap; z-index: 4; }
   .ab > .ab-tools .abt { height: 20px; min-width: 20px; padding: 0 4px; border-radius: 6px; font-size: 11.5px; }
   .ab > .ab-tools .abt.txt { padding: 0 6px; }
   .ab > .ab-tools .abt svg { width: 13px; height: 13px; }
@@ -718,9 +719,11 @@ export const APP_HTML = /* html */ `<!doctype html>
   .ab.live .ab-body { outline: calc(2px * var(--inv, 1)) dashed var(--accent); }
   .ab iframe { border: 0; width: 100%; height: 100%; display: block; }
   .ab-hit { position: absolute; inset: 0; }
-  /* Sticky notes: over the boards, under pins and board controls. Text scales with the canvas; their island stays screen size. */
+  /* Sticky notes: over the boards, under pins, board names and board controls. Text scales with the canvas; their island stays screen size. */
   .nlayer { position: absolute; left: 0; top: 0; z-index: 1; }
   .nlayer.hide { display: none; }
+  /* The note being worked on comes over the board names (not the board controls, which stay on top). */
+  .nlayer:has(.sn-sel, .sn-editing, .sn-lift) { z-index: 3; }
   .snote { --nbg: #fbe7a1; --nink: #3b3214; position: absolute; box-sizing: border-box; min-height: 150px; padding: 14px 16px 34px; border-radius: 6px; background: color-mix(in srgb, var(--nbg) var(--note-mix, 100%), #000); color: var(--nink); box-shadow: 0 0 0 0.5px rgb(0 0 0 / 6%), 0 1px 1px rgb(0 0 0 / 5%), 0 8px 18px -8px rgb(0 0 0 / 24%); font: 450 15px/1.42 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; letter-spacing: -0.003em; cursor: default; transition: box-shadow 180ms var(--fade), transform 220ms var(--move), opacity 180ms var(--fade); }
   .snote[data-c="peach"] { --nbg: #f9d4bd; --nink: #43261a; }
   .snote[data-c="rose"] { --nbg: #f6cfdb; --nink: #42202b; }
