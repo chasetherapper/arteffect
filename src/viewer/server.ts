@@ -1171,9 +1171,9 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
   function creationFolders() {
     const folders = workspace.repoStores().flatMap(({ repoRoot }) => repoRoot ? [{ path: repoRoot, name: basename(repoRoot), display: tildify(repoRoot) }] : []);
     folders.push({ path: '', name: 'Loose', display: '' });
-    // Forwarded (D89): the repos of the app's shells here too, exhibits or not, so a repo@host's
-    // New exhibit can make the first one there.
-    if (opts.forwarded) for (const r of shellRepos) if (!folders.some((f) => f.path === r)) folders.splice(folders.length - 1, 0, { path: r, name: basename(r), display: tildePath(r) });
+    // The repos of the app's shells too, exhibits or not, so New exhibit can make the first one
+    // there (forwarded, D89: a repo@host's).
+    for (const r of shellRepos.filter((r) => !projectSettings(r).removed)) if (!folders.some((f) => f.path === r)) folders.splice(folders.length - 1, 0, { path: r, name: basename(r), display: tildePath(r) });
     return folders;
   }
 
@@ -1764,8 +1764,11 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
       const panes = readPanes(Array.isArray(body?.panes) ? { panes: local } : body);
       if (!panes) return json(res, 400, { error: 'panes is required' });
       workbenchPanes = panes;
-      if (opts.forwarded && Array.isArray(body.panes)) {
-        shellRepos = [...new Set((body.panes as { repo?: unknown }[]).map((x) => x?.repo).filter((r): r is string => typeof r === 'string' && r.startsWith('/')))];
+      // The repos the shells are in: New exhibit offers them before they have exhibits. Here,
+      // only this machine's shells (an SSH host's repo is over there).
+      if (Array.isArray(body.panes)) {
+        const list = (body.panes as { repo?: unknown; host?: unknown }[]).filter((x) => opts.forwarded || !x?.host);
+        shellRepos = [...new Set(list.map((x) => x?.repo).filter((r): r is string => typeof r === 'string' && r.startsWith('/')))];
         void addShellRepos().catch(() => null);
       }
       // For comment routing in agents' own processes (D43). A forwarded viewer keeps the
@@ -1815,9 +1818,9 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
       if (!prompt) return json(res, 400, { error: 'Say what you want made' });
       const st = await newExhibitState();
       let place = st.folders.find((f) => f.path === (typeof body.folder === 'string' ? body.folder : ''));
-      // Forwarded (D93): the app shows this repo as repo@host, so it is one over here; take any
+      // A repo the app knows only from a shell (forwarded, D93: shown as repo@host): take any
       // folder that is a git repo's top level on this machine, and keep it in the library.
-      if (!place && opts.forwarded && typeof body.folder === 'string' && body.folder.startsWith('/') && (await findRepoRoot(body.folder).catch(() => undefined)) === canonical(body.folder)) {
+      if (!place && typeof body.folder === 'string' && body.folder.startsWith('/') && (await findRepoRoot(body.folder).catch(() => undefined)) === canonical(body.folder)) {
         place = { path: body.folder, name: basename(body.folder), display: tildePath(body.folder) };
         if (!shellRepos.includes(body.folder)) shellRepos = [...shellRepos, body.folder];
       }

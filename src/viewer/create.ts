@@ -300,11 +300,24 @@ function nxReveal() {
 }
 
 // ---- the composer --------------------------------------------------------------------------------
-/** Where a new exhibit goes by default: the scope card's repo, else the open exhibit's, else the first repo. */
+/**
+ * A repo the app knows only from a shell (no exhibits yet) isn't in the folders the server
+ * listed when the composer first loaded: add it, before Loose, so it can be picked.
+ */
+function nxKeepFolder(path) {
+  if (!path || !NX.opts) return;
+  const fs = NX.opts.folders || (NX.opts.folders = []);
+  if (fs.some((x) => x.path === path)) return;
+  const loose = fs.findIndex((x) => !x.path);
+  fs.splice(loose < 0 ? fs.length : loose, 0, { path, name: (repoAt(path) && repoAt(path).name) || baseName(path), display: swHome(path) });
+}
+/** Where a new exhibit goes by default: the scope card's repo, else the shown shell's or the open exhibit's, else the first repo. */
 function nxDefaultFolder() {
   const f = state.repoFilter;
   if (f === LOOSE) return '';
-  if (f) return f;
+  if (f) { if (f[0] === '/') nxKeepFolder(f); return f; }
+  const t = state.alone && state.alone[0] === 't' ? termBy(Number(state.alone.slice(1))) : null;
+  if (t && !t.host && t.repo) { nxKeepFolder(t.repo); return t.repo; }
   const a = state.exhibits.find((x) => x.id === state.current);
   const r = a && repoOf(a);
   if (r && state.repos.some((x) => x.path === r)) return r;
@@ -467,7 +480,8 @@ async function nxOpen(prompt, folder, host, kind) {
   NX.draft = nxNewDraft(prompt);
   if (kind && nxKinds().includes(kind)) NX.draft.kind = kind;
   if (NX.remote) NX.draft.folder = folder;
-  else if (folder != null && ((NX.opts && NX.opts.folders) || []).some((x) => x.path === folder)) NX.draft.folder = folder;
+  else if (folder) { nxKeepFolder(folder); NX.draft.folder = folder; }
+  else if (folder === '') NX.draft.folder = '';
   $('#modal').innerHTML = '<div class="nx-bg" id="nxbg"><div class="nx-dlg" id="nxdlg" role="dialog" aria-modal="true" aria-labelledby="nxh">' +
     '<div class="nx-dh"><b id="nxh">What do you want to create?</b><button type="button" class="nx-x" data-nx-close aria-label="Close" title="Close   Esc">' + NX_I.x + '</button></div>' +
     '<div id="nxroot" data-rows="4" data-autofocus="1" data-ph="Describe what you want. For example: mock up three directions for the onboarding screen. Type @ to call out a kind"></div></div></div>';
