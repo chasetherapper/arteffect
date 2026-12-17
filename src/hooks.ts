@@ -700,6 +700,9 @@ export function openCodePlugin(cli: string, bin?: string | null): string {
 // reports the session's status to the arteffect app when it runs in one of its shells.
 // Works with OpenCode 2 (default { id, setup }) and OpenCode 1 (default { id, server }).
 import { spawn } from 'node:child_process';
+import { appendFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 const CLI = ${JSON.stringify(cli)};
 const POLL_MS = 3000;
@@ -911,7 +914,15 @@ function presence() {
   // A subagent's child session shares the event stream; only session creation names
   // its parent. Its events must not move the pane.
   const children = new Set();
-  const emit = (event, message) => report(event, sessionId, message);
+  // The last thing told, so the event stream and the poll (OpenCode 2) don't say it twice.
+  let last = '';
+  const emit = (event, message) => {
+    last = event;
+    trace('report ' + event + (sessionId ? ' ' + sessionId : ''));
+    return report(event, sessionId, message);
+  };
+  // For the poll: only what the stream hasn't already said.
+  const once = (event) => (last === event ? undefined : emit(event));
   // The session id is known once OpenCode creates the session; session-start rides on
   // the first event that names one.
   const capture = async (id) => {
@@ -939,7 +950,15 @@ function presence() {
     const action = ACTION[key];
     if (action) await emit(action, action === 'permission-request' ? asks(fields) : undefined);
   };
-  return { emit, capture, observe };
+  return { emit, once, capture, observe };
+}
+
+// ARTEFFECT_HOOK_DEBUG=1 in OpenCode's environment: each step, in the temp folder's arteffect-opencode-status.log.
+function trace(line) {
+  if (!process.env.ARTEFFECT_HOOK_DEBUG) return;
+  try {
+    appendFileSync(join(tmpdir(), 'arteffect-opencode-status.log'), new Date().toISOString() + ' pane ' + process.env.TTY7_PANE + ' ' + line + '\\n');
+  } catch {}
 }
 
 // OpenCode 1: hooks, run in the TUI's own process.
@@ -968,20 +987,63 @@ async function statusServer() {
 // (--service) serves every OpenCode at once, so it reports nothing: only a server the
 // TUI started for itself (--standalone, or opencode serve in the pane) is one pane's.
 async function statusSetup(ctx) {
+  trace('setup inPane=' + inPane() + ' service=' + process.argv.includes('--service') + ' subscribe=' + typeof ctx?.event?.subscribe + ' session=' + typeof ctx?.session?.get);
   if (!inPane()) return;
   if (process.argv.includes('--service')) return;
-  if (typeof ctx?.event?.subscribe !== 'function') return;
   const pane = presence();
   const abort = new AbortController();
   // Not awaited: setup has to return for the plugin to finish loading.
-  (async () => {
-    try {
-      for await (const event of ctx.event.subscribe({ signal: abort.signal })) {
-        if (event?.type) await pane.observe(event.type, event.data ?? {});
+  if (typeof ctx?.event?.subscribe === 'function') {
+    (async () => {
+      try {
+        let n = 0;
+        for await (const event of ctx.event.subscribe({ signal: abort.signal })) {
+          if (!n++) trace('first event ' + event?.type);
+          if (event?.type) await pane.observe(event.type, event.data ?? {});
+        }
+        trace('event stream ended after ' + n);
+      } catch (e) {
+        trace('event stream failed: ' + (e?.message ?? e));
       }
-    } catch {}
-  })();
+    })();
+  }
+  // The stream has gone quiet on real sessions (seen with 2.3.2: turns ran, nothing came),
+  // so the session is also asked once a second whether it is busy, the way comments are
+  // delivered. Whichever notices a turn first says so; the other stays quiet.
+  const directory = ctx.location?.directory ?? process.cwd();
+  let session;
+  let busy;
+  let ticks = 0;
+  let asking = false;
+  const poll = async () => {
+    if (asking || typeof ctx?.session?.get !== 'function') return;
+    asking = true;
+    try {
+      // The newest session the person talks to; looked for again now and then (a /new).
+      if (!session || ticks++ % 10 === 0) {
+        const r = await ctx.session.list({ directory, order: 'desc', limit: 50 }).catch(() => undefined);
+        session = newestRoot(r?.data ?? []) ?? session;
+      }
+      if (!session) return;
+      const s = await ctx.session.get({ sessionID: session }).catch(() => undefined);
+      if (!s) return;
+      const now = !!s.time?.busy && (s.time?.idle ?? 0) < s.time.busy;
+      if (now === busy) return;
+      trace('poll ' + session + ' busy=' + now);
+      await pane.capture(session);
+      // A session found idle at the start has nothing to report yet.
+      if (busy !== undefined || now) await pane.once(now ? 'prompt-submit' : 'stop');
+      busy = now;
+    } catch (e) {
+      trace('poll failed: ' + (e?.message ?? e));
+    } finally {
+      asking = false;
+    }
+  };
+  const timer = setInterval(poll, 1000);
+  timer.unref?.();
   return async () => {
+    clearInterval(timer);
     abort.abort();
     await pane.emit('session-end');
   };
