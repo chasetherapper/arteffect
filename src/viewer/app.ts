@@ -3096,13 +3096,18 @@ function popMenu(e, a, html, act) {
   side.appendChild(m);
   const r = side.getBoundingClientRect();
   const at = e.clientX || e.clientY ? { x: e.clientX, y: e.clientY } : (() => { const b = a.getBoundingClientRect(); return { x: b.left + 12, y: b.bottom + 2 }; })();
-  m.style.left = Math.max(4, Math.min(at.x - r.left, r.width - m.offsetWidth - 4)) + 'px';
-  m.style.top = Math.max(4, Math.min(at.y - r.top, r.height - m.offsetHeight - 4)) + 'px';
+  // Kept inside the sidebar (in the workbench it's its own frame, so past its edge is cut off),
+  // and placed again when an item's label changes, like a delete asking to be sure.
+  const place = () => {
+    m.style.left = Math.max(4, Math.min(at.x - r.left, r.width - m.offsetWidth - 4)) + 'px';
+    m.style.top = Math.max(4, Math.min(at.y - r.top, r.height - m.offsetHeight - 4)) + 'px';
+  };
+  place();
   m.onclick = (ev) => {
     const b = ev.target.closest('[data-act]');
     if (!b) return;
     // An item with data-confirm asks once more, in place, before it acts.
-    if (b.dataset.confirm && !b.dataset.sure) { b.dataset.sure = '1'; b.classList.add('warn'); b.querySelector('span').textContent = b.dataset.confirm; return; }
+    if (b.dataset.confirm && !b.dataset.sure) { b.dataset.sure = '1'; b.classList.add('warn'); b.querySelector('span').textContent = b.dataset.confirm; b.title = b.dataset.confirm; place(); return; }
     closeRowMenu();
     act(b);
   };
@@ -3185,7 +3190,7 @@ function exhibitMenu(e, a) {
   const html = item('pin', PIN, prefs.pinned.includes(id) ? 'Unpin' : 'Pin') +
     (key !== PINNED && prefs.order[key] ? item('reset', '', 'Reset order') : '') +
     (moves ? sep + moves : '') +
-    (ghd ? sep + item('delete', DEL, 'Remove from the sidebar') : ex && !far ? sep + item('delete', DEL, 'Delete', ' data-confirm="' + esc('Delete “' + name + '”? Click again') + '"') : '');
+    (ghd ? sep + item('delete', DEL, 'Remove from the sidebar') : ex && !far ? sep + item('delete', DEL, 'Delete', ' data-confirm="Click again to delete"') : '');
   popMenu(e, a, html, (b) => {
     if (b.dataset.act === 'pin') return togglePin(id);
     if (b.dataset.act === 'reset') { delete prefs.order[key]; savePrefs(); return renderList(); }
