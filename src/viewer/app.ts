@@ -621,8 +621,11 @@ export const APP_HTML = /* html */ `<!doctype html>
   /* Move only the dot background when panning. Inherited variables would restyle the entire canvas. */
   .cv { background-image: radial-gradient(circle, color-mix(in srgb, var(--fg) 13%, transparent) 0.75px, transparent 1.25px); background-size: 16px 16px; }
   .ab { position: absolute; }
-  /* The name row sits over sticky notes (z-index 2, notes are 1) on a canvas-coloured chip, so a note never hides it. */
-  .ab-label { position: absolute; left: 0; bottom: 100%; z-index: 2; padding: 0 calc(6px * var(--inv, 1) * var(--lk, 1)) calc(5px * var(--inv, 1) * var(--lk, 1)) 0; border-radius: 0 calc(6px * var(--inv, 1)) 0 0; background: var(--bg); font-size: calc(12px * var(--inv, 1) * var(--lk, 1)); line-height: calc(22px * var(--inv, 1) * var(--lk, 1)); color: var(--muted); white-space: nowrap; cursor: grab; transform-origin: 0 100%; max-width: calc(100% - (var(--tw, 0px) * var(--tk, 1) + 8px) * var(--inv, 1)); overflow: hidden; text-overflow: ellipsis; }
+  /* The name row sits over sticky notes (z-index 2, notes are 1), so a note never hides it. */
+  .ab-label { position: absolute; left: 0; bottom: 100%; z-index: 2; padding: 0 0 calc(5px * var(--inv, 1) * var(--lk, 1)); font-size: calc(12px * var(--inv, 1) * var(--lk, 1)); line-height: calc(22px * var(--inv, 1) * var(--lk, 1)); color: var(--muted); white-space: nowrap; cursor: grab; transform-origin: 0 100%; max-width: calc(100% - (var(--tw, 0px) * var(--tk, 1) + 8px) * var(--inv, 1)); overflow: hidden; text-overflow: ellipsis; }
+  /* A note under the name: the name becomes a small island, like the controls beside it. It keeps the
+     row's gap below it, so a selected board's outline stays whole. */
+  .ab.crowded > .ab-label { padding: 0 calc(7px * var(--inv, 1) * var(--lk, 1)); margin-bottom: calc(5px * var(--inv, 1) * var(--lk, 1)); border-radius: calc(7px * var(--inv, 1) * var(--lk, 1)); background: var(--isle-bg); box-shadow: 0 0 0 calc(0.5px * var(--inv, 1)) var(--hair2), 0 calc(2px * var(--inv, 1)) calc(8px * var(--inv, 1)) rgb(0 0 0 / 8%); }
   /* An interactive board's mark, before its name. */
   .ab-lv { display: inline-flex; vertical-align: -0.18em; margin-right: 0.35em; color: var(--faint); }
   .ab-lv svg { width: 1.1em; height: 1.1em; }
@@ -6346,7 +6349,7 @@ function paintNotes() {
     layer.id = 'nlayer';
     layer.className = 'nlayer';
     world.appendChild(layer);
-    layer.addEventListener('input', (e) => { const t = e.target.closest('.sn-tx'); if (t) cv.ndraft = t.innerText; });
+    layer.addEventListener('input', (e) => { const t = e.target.closest('.sn-tx'); if (t) { cv.ndraft = t.innerText; crowdSoon(); } });
     layer.addEventListener('keydown', noteKey);
     layer.addEventListener('click', noteBarClick);
   }
@@ -6407,6 +6410,26 @@ function paintNotes() {
     if (nc) { if (c) { nc.innerHTML = '<i></i>' + c; nc.title = c + (c === 1 ? ' note' : ' notes') + ' on this board'; } else nc.remove(); }
   });
   paintNoteEye(notes.length);
+  crowdSoon();
+}
+/** Marks each board whose name has a note under it, so the name shows as an island over the note. Screen rects, so it holds at any zoom. */
+let crowdFrame = 0;
+function crowdSoon() {
+  if (!crowdFrame) crowdFrame = requestAnimationFrame(() => { crowdFrame = 0; markCrowded(); });
+}
+function markCrowded() {
+  const world = $('#world');
+  if (!world) return;
+  const layer = $('#nlayer');
+  const notes = layer && !layer.classList.contains('hide') ? [...layer.querySelectorAll('.snote')].map((el) => el.getBoundingClientRect()) : [];
+  world.querySelectorAll('.ab').forEach((node) => {
+    const lab = node.querySelector('.ab-label');
+    if (!lab) return;
+    // The name's row as drawn without the island, plus the island's few pixels, so it doesn't flicker at the edge.
+    const r = lab.getBoundingClientRect(), pad = 8;
+    const hit = notes.some((n) => n.left < r.right + pad && n.right > r.left - pad && n.top < r.bottom && n.bottom > r.top);
+    node.classList.toggle('crowded', hit);
+  });
 }
 /** The eye in the zoom island: shown when the page has notes (or they're hidden), and saying what a press does. */
 function paintNoteEye(count) {
@@ -6431,6 +6454,7 @@ function positionNotes(boardId) {
     const el = layer.querySelector('[data-note="' + CSS.escape(n.id) + '"]');
     if (el) { const a = noteAbs(n); el.style.left = a.x + 'px'; el.style.top = a.y + 'px'; }
   }
+  crowdSoon();
 }
 function noteKey(e) {
   if (!e.target.closest('.sn-tx')) return;
@@ -6510,6 +6534,7 @@ function noteMove(e, a) {
     a.moved = true; noteSnapshot();
     if (a.kind === 'note') { el.classList.add('sn-lift'); const bar = el.querySelector('.snbar'); if (bar) bar.remove(); $('#cv').classList.add('dragging'); }
   }
+  crowdSoon();
   if (a.kind === 'nres') { n.width = Math.round(Math.max(140, Math.min(600, a.w0 + dx))); el.style.width = n.width + 'px'; return; }
   const x = a.ax + dx, y = a.ay + dy;
   el.style.left = x + 'px'; el.style.top = y + 'px';
@@ -7745,6 +7770,7 @@ function applyTransform() {
   if (world._toolZoom !== cv.z) {
     world._toolZoom = cv.z;
     el.style.setProperty('--inv', 1 / cv.z);
+    crowdSoon();
     for (const b of currentPage().artboards) {
       const node = world._boards.get(b.id);
       if (node) fitTools(node, b);
