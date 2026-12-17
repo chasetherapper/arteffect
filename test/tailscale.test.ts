@@ -143,7 +143,7 @@ describe('startServe', () => {
       const bin = join(dir, 'tailscale');
       const pids = join(dir, 'pids');
       // Like the Mac app's PATH shim: runs the real thing as a child, no exec.
-      writeFileSync(bin, `#!/bin/sh\n[ "$3" = off ] && exit 0\nsleep 30 &\necho $! >> ${pids}\nwait\n`);
+      writeFileSync(bin, `#!/bin/sh\n[ "$3" = off ] && exit 0\nsleep 30 &\necho $! >> ${pids}\necho "Available within your tailnet:"\nwait\n`);
       chmodSync(bin, 0o755);
       const serve = await startServe(bin, { app: 1, content: 2 }, () => {});
       await new Promise((r) => setTimeout(r, 300));
@@ -154,6 +154,27 @@ describe('startServe', () => {
       const alive = (pid: number) => { try { process.kill(pid, 0); } catch { return false; } return !/^Z/.test(execFileSync("ps", ["-o", "stat=", "-p", String(pid)]).toString().trim()); };
       for (const pid of kids) expect(alive(pid)).toBe(false);
     } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it.skipIf(process.platform === 'win32')('starts one Serve at a time, and goes again when the config was busy', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'ts-'));
+    let serve: Awaited<ReturnType<typeof startServe>> | undefined;
+    try {
+      const bin = join(dir, 'tailscale');
+      const busy = join(dir, 'busy');
+      // Like Tailscale: a second client changing the serve config at the same time is refused.
+      writeFileSync(bin, `#!/bin/sh\n[ "$3" = off ] && exit 0\nif [ -e ${busy} ]; then echo "Another client is changing the serve config; please try again." >&2; echo "error: Preconditions failed: etag mismatch" >&2; exit 1; fi\ntouch ${busy}\nsleep 0.2\nrm -f ${busy}\necho "Available within your tailnet:"\nexec sleep 30\n`);
+      chmodSync(bin, 0o755);
+      writeFileSync(busy, ''); // someone else is mid-change when we start
+      setTimeout(() => rmSync(busy, { force: true }), 300);
+      const exits: string[] = [];
+      serve = await startServe(bin, { app: 1, content: 2 }, () => {}, (why) => exits.push(why));
+      await new Promise((r) => setTimeout(r, 300));
+      expect(exits).toEqual([]);
+    } finally {
+      await serve?.stop();
       rmSync(dir, { recursive: true, force: true });
     }
   });
