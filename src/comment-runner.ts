@@ -99,7 +99,7 @@ export async function runCommentAgent(opts: { folder: string }): Promise<void> {
       pid: process.pid,
       folder,
       ...(pane !== undefined ? { pane } : {}),
-      ...(current && child ? { exhibit: current.exhibit, exhibitName: current.name, agent: commentSettings().agent, childPid: child.pid } : {}),
+      ...(current && child ? { exhibit: current.exhibit, exhibitName: current.name, agent: current.agent, childPid: child.pid } : {}),
       since,
     });
   const cleanup = () => dropRunner(home, folder);
@@ -148,7 +148,7 @@ export async function runCommentAgent(opts: { folder: string }): Promise<void> {
    */
   const releaseUnfinished = async () => {
     if (!current) return;
-    const agent = commentSettings().agent;
+    const agent = current.agent;
     const [ledger, threads] = await Promise.all([deliveries(home), listFeedback(ws, { id: current.exhibit, status: 'all' }).catch(() => [])]);
     const ids = threads
       .flatMap((t) => personMessageIds(t))
@@ -176,7 +176,7 @@ export async function runCommentAgent(opts: { folder: string }): Promise<void> {
   const hooksOn = (agent: string) => !!sessionBin() && detectAgents().some((a) => a.kind === agent && a.installed && a.status === 'on');
   const checkFirstReport = () => {
     if (askedAtStart || !current || !silentSinceStart(ownStatus(), startedAt, Date.now())) return;
-    const agent = commentSettings().agent as HookAgent;
+    const agent = (current?.agent ?? commentSettings().agent) as HookAgent;
     const bin = sessionBin();
     const slug = STATUS_SLUG[agent];
     if (!bin || !slug || !process.env.TTY7_PANE) return;
@@ -194,7 +194,7 @@ export async function runCommentAgent(opts: { folder: string }): Promise<void> {
 
   /** Marks this shell "Needs you" through the agent's own status hook, as its hooks would. */
   const markNeedsYou = (message: string) => {
-    const agent = commentSettings().agent as HookAgent;
+    const agent = (current?.agent ?? commentSettings().agent) as HookAgent;
     const bin = sessionBin();
     const slug = STATUS_SLUG[agent];
     if (!bin || !slug || !process.env.TTY7_PANE) return;
@@ -224,12 +224,12 @@ export async function runCommentAgent(opts: { folder: string }): Promise<void> {
     });
     if (!unanswered || threads.some((t) => isFresh(activity[t.id]))) return;
     stalledMarked = true;
-    const agent = commentSettings().agent;
+    const agent = current.agent;
     markNeedsYou(`${agentDisplayName(agent) || agent} stopped before answering the comment: see this terminal`);
   };
 
   const start = (w: CommentWork) => {
-    const agent = commentSettings().agent;
+    const agent = w.agent;
     const prev = sessionToResume(home, w.exhibit, agent, folder);
     const resume = prev && sessionResumable(agent, prev, cwd) ? prev : undefined;
     const fresh = !resume && agent === 'claude-code' ? newSessionId() : undefined;
@@ -278,14 +278,16 @@ export async function runCommentAgent(opts: { folder: string }): Promise<void> {
       await checkStalled();
       if (!commentAgentOn(home)) continue;
       const queue = await commentQueue(ws, { folder }).catch(() => []);
-      const here = queue.find((w) => w.exhibit === current!.exhibit);
-      const other = queue.find((w) => w.exhibit !== current!.exhibit);
+      const mine = (w: CommentWork) => w.exhibit === current!.exhibit && w.agent === current!.agent;
+      const here = queue.find(mine);
+      // Another exhibit's comments, or this one's for another agent (an @OpenCode on a Claude Code run).
+      const other = queue.find((w) => !mine(w));
       // Comments on this exhibit nobody took for a while: the agent's hooks didn't reach it.
       const stuck = here && Date.now() - Date.parse(here.since) > SAME_EXHIBIT_GRACE_MS;
       // Never right after a start: the agent shows as idle until its first turn begins.
       const settled = Date.now() - startedAt > SAME_EXHIBIT_GRACE_MS;
       if ((other || stuck) && settled && (await idle())) {
-        say(dim(`\r\n${other ? `A comment on ${other.name} is waiting: switching to it.` : 'A new comment is waiting: picking it up.'}\r\n`));
+        say(dim(`\r\n${other ? `A comment on ${other.name}${other.exhibit === current!.exhibit ? ` for ${agentDisplayName(other.agent) || other.agent}` : ''} is waiting: switching to it.` : 'A new comment is waiting: picking it up.'}\r\n`));
         const c = child;
         c.kill('SIGTERM');
         // A stubborn agent gets a harder stop.

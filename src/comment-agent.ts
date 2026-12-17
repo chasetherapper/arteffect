@@ -13,8 +13,9 @@ import { readConfig, updateConfig } from './config.js';
  *   It runs `arteffect comment-agent`, which starts the agent for one exhibit at a time.
  * - One agent session per exhibit, so contexts don't mix: a later comment on the same exhibit
  *   within a day resumes that exhibit's session; after that it starts fresh.
- * - Routing (routing.ts) hands a comment that names no agent, on an exhibit whose owner nobody
- *   picked, only to the comment agent for that exhibit. A session knows it is one from
+ * - Routing (routing.ts, commentAgentFor) hands a comment only to the comment agent for its
+ *   exhibit, run as the agent the comment @mentions or the exhibit's picked owner, else as the
+ *   default agent (the setting). So one exhibit can be OpenCode's while the rest are Claude Code's. A session knows it is one from
  *   ARTEFFECT_COMMENT_EXHIBIT, which the runner sets for the agent it starts (its hooks, MCP
  *   server and CLI calls inherit it).
  * - It's on while the desktop app's workbench is open (the viewer server keeps a marker file
@@ -37,12 +38,12 @@ export type CommentTaker = 'comment-agent' | 'any';
 export interface CommentSettings {
   /** Who takes comments that name no agent: the comment agent (default), or any running agent. */
   taker: CommentTaker;
-  /** The agent the comment agent runs (an agent key). Default Claude Code. */
+  /** The agent the comment agent runs unless a comment names one or the exhibit has a picked owner. Default Claude Code. */
   agent: string;
 }
 
 /** Agents the comment agent can be: those with a fresh and a resume command. */
-export const COMMENT_AGENTS = ['claude-code', 'codex'] as const;
+export const COMMENT_AGENTS = ['claude-code', 'codex', 'opencode'] as const;
 
 export function commentSettings(cfg = readConfig()): CommentSettings {
   const c: { taker?: unknown; agent?: unknown } = cfg.comments ?? {};
@@ -214,6 +215,9 @@ export interface CommentSession {
 
 const SESSIONS = 'comment-sessions.json';
 
+/** Sessions are kept per exhibit and agent, so an exhibit can have an OpenCode and a Claude Code one. */
+const sessionKey = (exhibit: string, agent: string) => `${exhibit}@${agent}`;
+
 export function readCommentSessions(home: string): Record<string, CommentSession> {
   return (readJson(join(home, SESSIONS))?.exhibits as Record<string, CommentSession>) ?? {};
 }
@@ -225,7 +229,8 @@ export function noteCommentSession(home: string, exhibit: string, s: Omit<Commen
     const all = readCommentSessions(home);
     const now = Date.now();
     for (const [id, x] of Object.entries(all)) if (now - Date.parse(x.at) > RESUME_WITHIN_MS) delete all[id];
-    all[exhibit] = { ...s, at: new Date(now).toISOString() };
+    if (all[exhibit]?.agent === s.agent) delete all[exhibit];
+    all[sessionKey(exhibit, s.agent)] = { ...s, at: new Date(now).toISOString() };
     mkdirSync(home, { recursive: true });
     writeJson(join(home, SESSIONS), { exhibits: all });
   } catch {
@@ -235,7 +240,9 @@ export function noteCommentSession(home: string, exhibit: string, s: Omit<Commen
 
 /** The exhibit's comment session to resume: same agent, same folder, used within a day. */
 export function sessionToResume(home: string, exhibit: string, agent: string, folder: string, now = Date.now()): string | undefined {
-  const s = readCommentSessions(home)[exhibit];
+  const all = readCommentSessions(home);
+  // Older records are keyed by the exhibit alone.
+  const s = all[sessionKey(exhibit, agent)] ?? all[exhibit];
   if (!s || s.agent !== agent || s.folder !== folder || now - Date.parse(s.at) > RESUME_WITHIN_MS) return undefined;
   return SAFE_ID.test(s.session) ? s.session : undefined;
 }
@@ -258,6 +265,8 @@ export function commentPrompt(exhibit: string, name: string, cli: string): strin
 /** The command that starts (or resumes) the comment agent for one exhibit, as argv. */
 export function commentAgentArgv(agent: string, prompt: string, resume?: string, fresh?: string): string[] {
   if (agent === 'codex') return resume ? ['codex', 'resume', resume, prompt] : ['codex', prompt];
+  // OpenCode's positional is the project folder, so the prompt goes in a flag; its session ids are its own.
+  if (agent === 'opencode') return resume ? ['opencode', '--session', resume, `--prompt=${prompt}`] : ['opencode', `--prompt=${prompt}`];
   // Claude Code: a session id we pick, so the next comment can resume it.
   return resume ? ['claude', '--resume', resume, prompt] : ['claude', ...(fresh ? ['--session-id', fresh] : []), prompt];
 }
