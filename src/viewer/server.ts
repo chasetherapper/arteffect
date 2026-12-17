@@ -41,6 +41,7 @@ import { readSettings, updateSettings } from '../settings.js';
 import type { CommentMessage, CommentThread, HistoryEntry } from '../store.js';
 import type { Workspace } from '../workspace.js';
 import { APP_HTML } from './app.js';
+import { TermBridge, TERM_PATH, type ShellAccess } from '../term-bridge.js';
 import { INSPECT_JS } from './inspect.js';
 import { LiveApps } from '../live.js';
 import { readShot, saveShot, shotsOf, withShots } from '../shots.js';
@@ -58,7 +59,7 @@ import { homedir } from 'node:os';
 import { exportCanvas, exportDeckPdf, findBrowser, screenshotLive } from '../export.js';
 import { EventReader } from '../events.js';
 import { isRequestKey, newRequestKey, NEW_KINDS, readRequest, readRequests, removeRequest, requestPrompt, requestStatuses, saveRequest, type NewKind } from '../requests.js';
-import { cliArgv, cliCommand } from '../hooks.js';
+import { cliArgv, cliCommand, sessionBin } from '../hooks.js';
 import { commentAgentOn, commentSettings, liveRunners, looseFolder, setCommentHost, setCommentSettings, type CommentRunner } from '../comment-agent.js';
 import { commentFolderFor, commentQueue } from '../comment-queue.js';
 import { KINDS } from '../kinds.js';
@@ -1515,6 +1516,22 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
     const t = forwardedTarget(req.headers.host);
     return !!t && !t.content && origin === `http://127.0.0.1:${t.port}`;
   };
+  /** Who may open shells (term-bridge.ts): this computer's own browser, or the tailnet's owner. */
+  const shellAccess = (req: IncomingMessage, upgrade: boolean): ShellAccess => {
+    if (opts.forwarded) return { ok: false, reason: 'Shells aren’t offered through a forwarded viewer.' };
+    const access = gate(req);
+    if (!access.ok) return { ok: false, reason: access.reason };
+    const origin = typeof req.headers.origin === 'string' ? req.headers.origin : undefined;
+    if (access.remote) {
+      const t = tailnet();
+      if (!t?.owner || access.login?.toLowerCase() !== t.owner) return { ok: false, reason: 'Only this computer’s owner can open its shells from another device.' };
+      if ((upgrade || origin) && origin !== t.origin) return { ok: false, reason: 'Not from this viewer’s page.' };
+      return { ok: true };
+    }
+    if ((upgrade || origin) && !(origin && appOrigins.includes(origin))) return { ok: false, reason: 'Not from this viewer’s page.' };
+    return { ok: true };
+  };
+  const terms = new TermBridge({ bin: () => sessionBin(), access: shellAccess });
   const app = createServer(async (req, res) => {
     try {
       const access = gate(req);
@@ -1536,6 +1553,7 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
           });
         }
       }
+      if (p === TERM_PATH + '/status') return json(res, 200, terms.status(req));
       if (p.startsWith('/terminal/')) {
         const name = p.slice('/terminal/'.length);
         const type = WORKBENCH_ASSETS[name] ?? (/^fonts\/Hack-[A-Za-z]+\.ttf$/.test(name) ? 'font/ttf' : null);
@@ -2782,6 +2800,9 @@ const skip = Array.isArray(body.skip) ? body.skip.filter((x: unknown): x is stri
         (t.content ? content : app).emit('request', req, res);
       })
     : undefined;
+  // Shells for the workbench page in a browser (term-bridge.ts): never through a forwarded
+  // viewer (that one is the app's, on another machine).
+  if (!opts.forwarded) terms.attach(app);
   const appPort = await listen(front ?? app, opts.port ?? 4400);
   const contentPort = front ? appPort : await listen(content, opts.contentPort ?? (opts.port === 0 ? 0 : appPort + 1));
   localContentOrigin = front ? `http://localhost:${appPort}` : `http://${host}:${contentPort}`;
@@ -2803,6 +2824,7 @@ const skip = Array.isArray(body.skip) ? body.skip.filter((x: unknown): x is stri
     share,
     async close() {
       await share?.set(false);
+      terms.close();
       await liveApps.close();
       clearInterval(heartbeat);
       clearInterval(presencePoll);

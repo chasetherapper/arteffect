@@ -8,7 +8,7 @@ import { SearchAddon, type ISearchOptions } from '@xterm/addon-search';
 import { WebLinksAddon } from '@xterm/addon-web-links';
 import type { IBufferLine, IDecoration, ILink, IMarker } from '@xterm/xterm';
 import { caseSensitive, pathCandidates } from './links.js';
-import { Channel, invoke } from '@tauri-apps/api/core';
+import { IN_APP, invoke, newChannel } from '../native.js';
 
 export interface PaneHooks {
   /** A key went down in this pane. Return true when it was a binding (xterm then ignores it). */
@@ -287,9 +287,7 @@ export class Pane {
   }
 
   private newChannel() {
-    const chan = new Channel<ArrayBuffer>();
-    chan.onmessage = (buf) => this.message(buf);
-    return chan;
+    return newChannel((buf) => this.message(buf));
   }
 
   /** Attach to `pane`, or spawn a shell in `cwd`, or in `cwdOf`'s directory, if given;
@@ -444,8 +442,9 @@ export class Pane {
         this.term.reset(); // the daemon replays the pane's ring next
         break;
       case 5:
-        // The link ended without an exit: for a remote shell, its host went away (D60).
-        if (!this.exited && isRemote(this.pane)) {
+        // The link ended without an exit: for a remote shell, its host went away (D60); in a
+        // browser, the page's link to this computer's shells dropped.
+        if (!this.exited && (isRemote(this.pane) || !IN_APP)) {
           this.opened = false;
           this.hooks.lost?.(this, new TextDecoder().decode(u8.subarray(1)));
         }

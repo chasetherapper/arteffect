@@ -92,6 +92,8 @@ export interface Tailnet {
   contentOrigin: string;
   /** The tailnet logins let in, lower case. */
   allow: string[];
+  /** This device's owner, lower case: the one login that may open shells here (term-bridge.ts). */
+  owner?: string;
 }
 
 /** The viewer's view of the tailnet: its two origins and who may use them. */
@@ -102,6 +104,7 @@ export function tailnetFor(self: TailnetSelf, extra: string[] = []): Tailnet {
     origin: `https://${self.dnsName}`,
     contentOrigin: `https://${self.dnsName}:${TAILNET_PORTS.content}`,
     allow,
+    ...(self.owner ? { owner: self.owner.trim().toLowerCase() } : {}),
   };
 }
 

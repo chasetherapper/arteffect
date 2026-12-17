@@ -14,12 +14,15 @@ use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
 pub mod hostpkg;
+pub mod mirror;
 pub mod remote;
 pub mod servers;
 pub mod ssh_config;
 pub mod ssh_spec;
 pub mod stdio;
+pub mod term;
 pub mod viewer;
+pub mod web;
 
 /// `--flag value` or `--flag=value` from a command line.
 pub fn flag_value(args: &[String], flag: &str) -> Option<String> {
