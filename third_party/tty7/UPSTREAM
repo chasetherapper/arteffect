@@ -55,6 +55,12 @@ Patches (keep this list small and current):
    other client for the shell. tty7 says this at its workspace level (host/server.rs), which
    arteffect doesn't use. Test: daemon::pane::tests::a_displaced_controller_is_told_it_was_taken_over.
 
+6. daemon/pane.rs `apply_agent`: a session the agent's hooks reported (`rich`) is kept when the
+   foreground names no agent, until the shell is back at its prompt (upstream: dropped at
+   once). An agent run by a wrapper that does not exec it is never the foreground group's
+   leader, so its pane had no state while it worked (arteffect's comment shells, any
+   launcher script). Test: sentinel_events_drive_agent_session_state, changed to match.
+
 Also copied (outside this directory, header kept and marked modified):
 - crates/tty7-server/src/main.rs (run_stdio, bridge_panes, bridge) -> crates/session/src/stdio.rs:
   `arteffect-session --stdio [--pane|--bridge|--serve]`, unix only.

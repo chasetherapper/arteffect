@@ -4135,6 +4135,17 @@ fn apply_agent(
         seed_resumed_session(st);
         return;
     }
+    // arteffect: a session the agent's own hooks reported outlives a foreground
+    // that names no agent, until the shell is back at its prompt. An agent run
+    // by a wrapper (a script that does not exec it, a runner under `zsh -lc`)
+    // is never the foreground group's leader, and dropping its session on
+    // every read left such a pane with no state while its agent worked.
+    if agent.is_none()
+        && st.agent_session.as_ref().is_some_and(|s| s.rich)
+        && !(st.shell.active && st.shell.at_prompt)
+    {
+        return;
+    }
     // The session belongs to whoever was in the foreground. Switching from
     // Claude to omp (or back to the shell) must not keep the previous id.
     if st.agent_session.is_some() {
@@ -6918,6 +6929,14 @@ mod tests {
             rx.try_recv(),
             Ok(DaemonMsg::AgentStatus(Some(s))) if s.message.as_deref().unwrap().contains("permission")
         ));
+
+        // arteffect: a foreground that names no agent keeps the hooks' session
+        // until the shell is back at its prompt.
+        apply_agent(&mut st, None);
+        assert!(st.agent_session.is_some());
+        assert!(rx.try_recv().is_err());
+        st.shell.active = true;
+        st.shell.at_prompt = true;
 
         apply_agent(&mut st, None);
         assert!(st.agent_session.is_none());

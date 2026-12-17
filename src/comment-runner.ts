@@ -50,15 +50,35 @@ const SAME_EXHIBIT_GRACE_MS = 20_000;
  * Those come before its first hook, so nothing else would tell the person.
  */
 const FIRST_REPORT_MS = 20_000;
-/**
- * OpenCode asks nothing before its session begins, and takes a while to get there (its own
- * server, its plugins, its MCP servers): at 12s it was still starting, and the shell said
- * "Needs you" until its first turn began. Only a much longer silence means it's stuck.
- */
-const FIRST_REPORT_SLOW_MS = 90_000;
+/** How often a silent agent's CPU use is read, and how much use in that time means "still starting". */
+const BUSY_WINDOW_MS = 6_000;
+const BUSY_CPU_S = 0.5;
 
-/** How long `agent` may be silent after its start before it counts as stopped at a question. */
-export const firstReportMs = (agent: string | undefined): number => (agent === 'opencode' ? FIRST_REPORT_SLOW_MS : FIRST_REPORT_MS);
+/**
+ * CPU seconds used so far by the agent started as `pid`: that process, its process group (it
+ * leads one when started as the terminal's foreground job) and its direct children (OpenCode's
+ * own server). `out` is `ps -A -o pid=,ppid=,pgid=,time=`; time reads [[dd-]hh:]mm:ss[.cc].
+ */
+export function agentCpuSeconds(out: string, pid: number): number {
+  let total = 0;
+  for (const line of out.split('\n')) {
+    const m = /^\s*(\d+)\s+(\d+)\s+(\d+)\s+(\S+)\s*$/.exec(line);
+    if (!m || ![m[1], m[2], m[3]].includes(String(pid))) continue;
+    const [days, clock] = m[4].includes('-') ? m[4].split('-') : ['0', m[4]];
+    const secs = clock.split(':').reduce((a, part) => a * 60 + Number(part), 0);
+    if (Number.isFinite(secs)) total += Number(days) * 86_400 + secs;
+  }
+  return total;
+}
+
+/**
+ * Whether a silent agent is busy rather than waiting on the person: it used real CPU time
+ * between two reads. A program stopped at a question sits idle; one still starting (its
+ * server, plugins, MCP servers) is working. Slow starters need no longer wait of their own.
+ */
+export function stillStarting(before: number, after: number): boolean {
+  return after - before >= BUSY_CPU_S;
+}
 
 const say = (s: string) => process.stdout.write(s);
 const title = (t: string) => say(`\x1b]0;${t.replace(/[\x00-\x1f\x7f]/g, ' ')}\x07`);
@@ -69,8 +89,8 @@ const dim = (s: string) => `\x1b[2m${s}\x1b[0m`;
  * enough to be stopped at a question. A status from before the start (the last agent's) doesn't
  * count; one without a time might be this agent's, so it does.
  */
-export function silentSinceStart(st: PaneStatus | undefined, startedAt: number, now: number, agent?: string): boolean {
-  if (now - startedAt < firstReportMs(agent)) return false;
+export function silentSinceStart(st: PaneStatus | undefined, startedAt: number, now: number): boolean {
+  if (now - startedAt < FIRST_REPORT_MS) return false;
   return !st || (st.since !== undefined && st.since < startedAt - 1000);
 }
 
@@ -247,8 +267,23 @@ export async function runCommentAgent(opts: { folder: string }): Promise<void> {
    * say so here. Its first real report (answered, session started) replaces the mark.
    */
   const hooksOn = (agent: string) => !!sessionBin() && detectAgents().some((a) => a.kind === agent && a.installed && a.status === 'on');
+  let cpuRead: { at: number; used: number } | undefined;
+  const cpuOf = (pid: number): number | undefined => {
+    if (process.platform === 'win32') return undefined;
+    const r = spawnSync('ps', ['-A', '-o', 'pid=,ppid=,pgid=,time='], { encoding: 'utf8', timeout: 1500, stdio: ['ignore', 'pipe', 'ignore'] });
+    return r.status === 0 && r.stdout ? agentCpuSeconds(r.stdout, pid) : undefined;
+  };
   const checkFirstReport = () => {
-    if (askedAtStart || !current || !silentSinceStart(ownStatus(), startedAt, Date.now(), current.agent)) return;
+    if (askedAtStart || !current || !silentSinceStart(ownStatus(), startedAt, Date.now())) return;
+    // Silent, but is it waiting on the person? Not while it is using the CPU: read its use
+    // twice, a few seconds apart, and say "Needs you" only once it sits idle between the two.
+    const now = Date.now();
+    if (cpuRead && now - cpuRead.at < BUSY_WINDOW_MS) return;
+    const used = child?.pid ? cpuOf(child.pid) : undefined;
+    const last = cpuRead;
+    cpuRead = used === undefined ? undefined : { at: now, used };
+    // No reading on this system: the silence alone has to do, as before.
+    if (used !== undefined && (!last || stillStarting(last.used, used))) return;
     const agent = (current?.agent ?? commentSettings().agent) as HookAgent;
     const bin = sessionBin();
     const slug = STATUS_SLUG[agent];
@@ -338,6 +373,7 @@ export async function runCommentAgent(opts: { folder: string }): Promise<void> {
     current = w;
     startedAt = Date.now();
     askedAtStart = false;
+    cpuRead = undefined;
     stalledMarked = false;
     statusHooksOn = hooksOn(agent);
     const run = asForeground(argv, fgBin());
