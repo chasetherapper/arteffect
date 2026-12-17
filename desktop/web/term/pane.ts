@@ -77,10 +77,11 @@ const theme = () => {
 };
 
 /** xterm's stock 16 colours are made for a dark background: yellow, bright green and white
- * all but vanish on the light one. These are darker, for text on #edf0f4. */
+ * all but vanish on the light one. These come from the app's own light tokens (accent indigo,
+ * live green, warn amber, muted grays), each at 4.5:1 or more on #edf0f4. */
 const LIGHT_ANSI = {
-  black: '#1f1f1e', red: '#c4302b', green: '#1d7a2e', yellow: '#8a6a00', blue: '#1f5fc4', magenta: '#a4329c', cyan: '#0b7285', white: '#5c6370',
-  brightBlack: '#5c6370', brightRed: '#d9383a', brightGreen: '#2a8f3c', brightYellow: '#9a7500', brightBlue: '#2f6fd6', brightMagenta: '#b33fab', brightCyan: '#0e8a9e', brightWhite: '#3a3f48',
+  black: '#1f1f1e', red: '#c0392f', green: '#1b7a42', yellow: '#9a5b06', blue: '#4f5bd5', magenta: '#9a3fb0', cyan: '#0f7584', white: '#5e6772',
+  brightBlack: '#646d79', brightRed: '#c4362b', brightGreen: '#17783f', brightYellow: '#985700', brightBlue: '#4752d4', brightMagenta: '#9536ae', brightCyan: '#0b7280', brightWhite: '#3b424c',
 };
 
 /** Programs often pick their colours for one kind of terminal: Claude Code's dark theme, say,
