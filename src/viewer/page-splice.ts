@@ -97,3 +97,14 @@ export function spliceMarkdown(original: OriginalBlock[], current: string[]): st
   for (const i of tail) pieces.push(original[i].raw.replace(/\s+$/, ''));
   return pieces.length ? pieces.join('\n\n') + '\n' : '';
 }
+
+/** What a blank page is called until it has a title. */
+export const UNTITLED = 'Untitled';
+
+/** A Markdown page's title: its first heading's text when that's the first thing on the page, as plain text. */
+export function pageTitle(markdown: string): string | null {
+  const m = /^#[ \t]+(.+?)[ \t#]*$/m.exec(splitFrontMatter(markdown).body.replace(/^\s+/, ''));
+  if (!m || m.index !== 0) return null;
+  const t = m[1].replace(/\*\*|__|==|~~|`/g, '').replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/\s+/g, ' ').trim();
+  return t ? t.slice(0, 120) : null;
+}

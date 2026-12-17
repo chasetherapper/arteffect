@@ -5,9 +5,9 @@
 // it posts { arteffect: 1, type: 'page-…' } messages to the viewer, which saves and comments.
 // Bundled by page-editor-build.ts; served at /__arteffect/vendor/page-editor/editor.js.
 //
-//   frame -> viewer   page-ready, page-text { text }, page-flush, page-comment { anchor, body },
+//   frame -> viewer   page-ready { blank }, page-text { text }, page-flush, page-comment { anchor, body },
 //                     page-reply { id, body }, page-resolve { id }, page-open { id }, page-key { key }
-//   viewer -> frame   page-threads { threads, agent }, page-show { id }
+//   viewer -> frame   page-threads { threads, agent }, page-show { id }, page-focus
 import { Editor, Extension, InputRule } from '@tiptap/core';
 import StarterKit from '@tiptap/starter-kit';
 import { Markdown } from '@tiptap/markdown';
@@ -483,6 +483,7 @@ document.addEventListener('mousedown', (e) => {
 window.addEventListener('message', (e) => {
   if (e.source !== parent || !e.data || e.data.arteffect !== 1) return;
   const m = e.data;
+  if (m.type === 'page-focus') { ed.commands.focus('start'); return; }
   if (m.type === 'page-threads' && Array.isArray(m.threads)) {
     threads = m.threads.filter((t) => t && typeof t.id === 'string' && Array.isArray(t.messages));
     agent = typeof m.agent === 'string' ? m.agent : '';
@@ -636,6 +637,9 @@ addEventListener('keydown', (e) => {
 
 new ResizeObserver(() => layout()).observe(col);
 addEventListener('resize', layout);
-if (empty && data.writable) ed.commands.focus('start');
-post({ type: 'page-ready' });
+// A new blank page: the caret waits in the title, ready to type. A frame can't take focus on
+// its own, so the viewer focuses it and answers page-focus.
+const blank = !!data.writable && !ed.state.doc.textContent.trim();
+if (blank) ed.commands.focus('start');
+post({ type: 'page-ready', blank });
 window.__pe = { editor: ed, markdownNow, startComment };
