@@ -2113,8 +2113,8 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
       const g = gate(req);
       if (g.ok && g.remote) return json(res, 403, { error: 'Change this on the computer running arteffect.' });
       if (typeof body.on !== 'boolean') return json(res, 400, { error: 'on is required' });
-      const { enabled: _, ...rest } = readConfig().tailscale ?? {};
-      updateConfig({ tailscale: body.on ? { ...rest, enabled: true } : Object.keys(rest).length ? rest : undefined });
+      const { enabled: _, port: __, ...rest } = readConfig().tailscale ?? {};
+      updateConfig({ tailscale: body.on ? { ...rest, enabled: true, port: appPort } : Object.keys(rest).length ? rest : undefined });
       return json(res, 200, await share.set(body.on));
     }
     if (p === '/api/experiments') {
@@ -2757,7 +2757,10 @@ const skip = Array.isArray(body.skip) ? body.skip.filter((x: unknown): x is stri
   if (!opts.forwarded && (opts.tailscale ?? opts.live !== false)) {
     const t = opts.tailscale ?? {};
     share = new TailnetShare({ app: appPort, content: contentPort }, () => [...(t.allow ?? []), ...(readConfig().tailscale?.allow ?? [])], t.deps);
-    if (t.share || readConfig().tailscale?.enabled) await share.set(true);
+    // Saved on: only the viewer that turned it on (by port) comes back shared. Another viewer
+    // (a throwaway one on another port, say) would otherwise fight it for :443 and :8443.
+    const saved = readConfig().tailscale;
+    if (t.share || (saved?.enabled && (saved.port ?? 4400) === appPort)) await share.set(true);
   }
 
   return {

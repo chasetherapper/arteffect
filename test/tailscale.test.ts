@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { request } from 'node:http';
+import { createServer, request } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -197,6 +198,14 @@ describe('startServe', () => {
   });
 });
 
+const freePort = () =>
+  new Promise<number>((resolve) => {
+    const srv = createServer().listen(0, '127.0.0.1', () => {
+      const { port } = srv.address() as AddressInfo;
+      srv.close(() => resolve(port));
+    });
+  });
+
 describe('sharing from Settings', () => {
   const self = async () => ({ dnsName: 'mac.tail1234.ts.net', owner: 'Chase@github' });
   const fakeServe = () => {
@@ -253,7 +262,7 @@ describe('sharing from Settings', () => {
         expect((await get(viewer.appPort, '/api/exhibits', owner)).status).toBe(200); // no tailnet: nothing is checked
         const on = await post(true);
         expect(JSON.parse(on.text)).toMatchObject({ state: 'on', url: 'https://mac.tail1234.ts.net' });
-        expect(readConfig().tailscale).toEqual({ enabled: true });
+        expect(readConfig().tailscale).toEqual({ enabled: true, port: viewer.appPort });
         expect((await get(viewer.appPort, '/api/exhibits', owner)).status).toBe(200);
         expect((await get(viewer.appPort, '/api/exhibits', { ...owner, 'tailscale-user-login': 'someone@else' })).status).toBe(403);
         // Someone on the tailnet can't switch it.
@@ -263,9 +272,15 @@ describe('sharing from Settings', () => {
       } finally {
         await viewer.close();
       }
-      // Saved on: the next viewer starts shared.
-      updateConfig({ tailscale: { enabled: true } });
-      const again = await startViewer(ws, { port: 0, tailscale: { deps: { binary: () => '/bin/tailscale', self, serve: f.serve, log: () => {}, settleMs: 0 } } });
+      const deps = { binary: () => '/bin/tailscale', self, serve: f.serve, log: () => {}, settleMs: 0 };
+      // Saved on: a viewer on another port (a throwaway one) leaves the share alone...
+      const port = await freePort();
+      updateConfig({ tailscale: { enabled: true, port } });
+      const other = await startViewer(ws, { port: 0, tailscale: { deps } });
+      expect(other.share?.status().state).toBe('off');
+      await other.close();
+      // ...and the viewer that turned it on comes back shared.
+      const again = await startViewer(ws, { port, contentPort: 0, tailscale: { deps } });
       expect(again.share?.status().state).toBe('on');
       await again.close();
       expect(f.calls).toEqual({ started: 2, stopped: 2 });
