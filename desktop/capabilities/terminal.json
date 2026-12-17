@@ -19,6 +19,7 @@
     "allow-term-spawn",
     "allow-term-links",
     "allow-term-open-link",
+    "allow-term-set-shell",
     "allow-term-primary-set",
     "allow-term-primary-get",
     "allow-term-close-window",
