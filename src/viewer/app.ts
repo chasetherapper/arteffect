@@ -1836,7 +1836,41 @@ function savePrefs() {
     // Take up what other frames saved, so this copy is current too.
     for (const k of Object.keys(out)) if (k !== 'open' || !(EMBED || LIST)) prefs[k] = out[k];
     prefsSeen = prefsSnapshot(prefs);
+    if (sidebarSync.loaded) pushSidebar();
   } catch {}
+}
+// The sidebar's order and pins also live in the home store (/api/sidebar): the Mac app's
+// WKWebView can lose recent localStorage writes when the app quits, and a browser tab on another
+// port has its own localStorage. A page starts from the server's copy and sends each change back.
+const sidebarSync = { loaded: false, sent: '' };
+const sidebarOf = (p) => JSON.stringify({ order: p.order || {}, pinned: p.pinned || [] });
+function pushSidebar() {
+  const now = sidebarOf(prefs);
+  if (now === sidebarSync.sent) return;
+  sidebarSync.sent = now;
+  post('/api/sidebar', JSON.parse(now)).catch(() => { sidebarSync.sent = ''; });
+}
+let sidebarLoad = null;
+function loadSidebar() {
+  if (!sidebarLoad) sidebarLoad = api('/api/sidebar').then((s) => {
+    sidebarSync.loaded = true;
+    // Nothing kept there yet: hand over what this browser has.
+    if (!s || !s.saved) return pushSidebar();
+    const order = s.order && typeof s.order === 'object' && !Array.isArray(s.order) ? s.order : {};
+    const pinned = Array.isArray(s.pinned) ? s.pinned : [];
+    sidebarSync.sent = sidebarOf({ order, pinned });
+    if (sidebarOf(prefs) === sidebarSync.sent) return;
+    prefs.order = order;
+    prefs.pinned = pinned;
+    // As if another frame had saved them: kept in localStorage, not sent back.
+    try {
+      const stored = JSON.parse(localStorage.getItem('arteffect.prefs') || '{}') || {};
+      localStorage.setItem('arteffect.prefs', JSON.stringify(Object.assign(stored, { order, pinned })));
+    } catch {}
+    prefsSeen.order = JSON.stringify(order);
+    prefsSeen.pinned = JSON.stringify(pinned);
+  }).catch(() => {});
+  return sidebarLoad;
 }
 const horizontal = () => EMBED || (!LIST && prefs.tabs === 'horizontal');
 /** To the app around an embedded viewer. */
@@ -2242,7 +2276,7 @@ async function toggleWatch() {
 let listSeq = 0;
 async function loadList() {
   const seq = ++listSeq;
-  const data = await api('/api/exhibits');
+  const [data] = await Promise.all([api('/api/exhibits'), loadSidebar()]);
   if (seq !== listSeq) return;
   // Remote exhibits (M5, D74-D78): each watched SSH host's own, as <id>@<alias>, in the
   // workbench's sidebar and switcher only (the app shows them through that host's viewer).
