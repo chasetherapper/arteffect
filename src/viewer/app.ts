@@ -2750,6 +2750,11 @@ if (SETTINGS) {
       set.termKeys = m.actions.filter((a) => a && typeof a.name === 'string' && typeof a.label === 'string' && typeof a.keys === 'string');
       setPaint('terminal');
     }
+    // The shell new panes start when Settings > Terminal's is empty, and whether the one picked is missing.
+    if (m.type === 'termShell' && typeof m.auto === 'string') {
+      set.termShell = { auto: m.auto, missing: m.missing === true };
+      setPaint('terminal');
+    }
   });
 }
 if (LIST) {
@@ -3544,7 +3549,7 @@ const SET_PAGES = [['general', 'General', 'How the viewer looks.'], ...(WORKBENC
 const SET_STAGE = { new: ['New', 'new'], experimental: ['Experimental', ''], beta: ['Beta', 'beta'], graduating: ['Graduating', 'grad'] };
 // What the health check looks at, for the all-clear list (src/health.ts).
 const SET_CHECKS = [['Agent hooks and MCP', 'Each connected agent has arteffect’s tools and hooks'], ['OpenCode plugin', 'Loads in OpenCode’s latest session'], ['arteffect build', 'Hooks call a build that starts and is up to date'], ['Comment leases', 'No comment stuck with an agent that went away']];
-const set = { page: 'general', q: '', ag: null, cfg: null, setup: null, busy: null, ts: null, edit: null, pf: null, pfAdd: false, termKeys: null };
+const set = { page: 'general', q: '', ag: null, cfg: null, setup: null, busy: null, ts: null, edit: null, pf: null, pfAdd: false, termKeys: null, termShell: null };
 
 // Theme: System follows the computer; Light or Dark pins the viewer (not the exhibits).
 function applyTheme() {
@@ -3973,6 +3978,7 @@ function setPageTerminal() {
   if (!t) return setGroup('', setRow('Terminals are in the desktop app', ''));
   const inp = (key, v, extra, label) => '<input class="set-pinp" data-tset="' + key + '" value="' + esc(String(v)) + '" aria-label="' + label + '" spellcheck="false" autocomplete="off" ' + extra + '>';
   const keys = set.termKeys;
+  const sh = set.termShell;
   const keyRows = keys
     ? keys.map((a) => {
         const own = Object.prototype.hasOwnProperty.call(t.keys, a.name);
@@ -3990,6 +3996,10 @@ function setPageTerminal() {
       setRow('Colors', '', setSeg('tsettheme', [['system', SET_ICON.system + 'Match app'], ['light', SET_ICON.light + 'Light'], ['dark', SET_ICON.dark + 'Dark']], t.theme, 'Terminal colors')) +
       setRow('Cursor', '', setSeg('tsetcursor', [['block', 'Block'], ['bar', 'Bar'], ['underline', 'Underline']], t.cursorStyle, 'Cursor')) +
       setRow('Blinking cursor', '', setSwitch('data-tset="cursorBlink"', t.cursorBlink, 'Blinking cursor'))) +
+    setGroup('Shell',
+      setRow('Program', sh && sh.missing && t.shell ? '<span class="set-bad">Not found: new shells start ' + esc(sh.auto) + '</span>' : 'For new shells; empty for ' + (sh ? esc(sh.auto) : 'your login shell'),
+        inp('shell', t.shell, 'placeholder="' + esc(sh ? sh.auto : '/bin/zsh') + '" style="width:220px"', 'Shell program')) +
+      setRow('Arguments', 'Separated by spaces; -l starts a login shell', inp('shellArgs', t.shellArgs, 'placeholder="None" style="width:220px"', 'Shell arguments'))) +
     (/Linux/.test(navigator.platform) ? setGroup('Selection', setRow('Copy on select', 'Selected text pastes with a middle click', setSwitch('data-tset="copyOnSelect"', t.copyOnSelect, 'Copy on select'))) : '') +
     setGroup('Keyboard shortcuts', (keys ? setRow('', 'Keys like ctrl+shift+t, several separated by commas; empty to turn one off') : '') + keyRows);
 }
