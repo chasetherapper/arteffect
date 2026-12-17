@@ -241,6 +241,22 @@ describe('repo store (exhibits/ folder + refs/exhibits/history)', () => {
       await rm(root, { recursive: true, force: true });
     }
   });
+
+  it("leaves a repo's linked worktrees out of the scan", async () => {
+    const root = await mkdtemp(join(tmpdir(), 'arteffect-code-'));
+    try {
+      const main = join(root, 'main');
+      execFileSync('git', ['init', '--quiet', main]);
+      await mkdir(join(main, 'exhibits', 'x'), { recursive: true });
+      await writeFile(join(main, 'exhibits', 'x', 'exhibit.json'), '{}');
+      execFileSync('git', ['-C', main, 'add', '.']);
+      execFileSync('git', ['-C', main, '-c', 'user.name=t', '-c', 'user.email=t@example.com', 'commit', '--quiet', '-m', 'x']);
+      execFileSync('git', ['-C', main, 'worktree', 'add', '--quiet', '--detach', join(root, 'review')]);
+      expect(findExhibitRepos([root])).toEqual([main]);
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
 });
 
 /** The working-tree side: the teammate's clone checks out the exhibit files (as if committed). */
