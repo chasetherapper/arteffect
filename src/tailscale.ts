@@ -39,6 +39,16 @@ export function tailscaleBinary(env: NodeJS.ProcessEnv = process.env, platform =
   return undefined;
 }
 
+/**
+ * The environment to run the CLI in. The macOS app's binary decides from its environment
+ * whether to act as the CLI or start the GUI, and with no terminal around (the viewer
+ * started detached, with a clean environment) it tries the GUI, prints "Cannot run
+ * Tailscale GUI" and exits. TAILSCALE_BE_CLI=1 tells it to be the CLI.
+ */
+export function cliEnv(env: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
+  return { ...env, TAILSCALE_BE_CLI: '1' };
+}
+
 export interface TailnetSelf {
   /** This computer's MagicDNS name, e.g. "mac.tail1234.ts.net" (no trailing dot). */
   dnsName: string;
@@ -64,7 +74,7 @@ export function parseStatus(json: string): TailnetSelf {
 
 function run(bin: string, args: string[]): Promise<string> {
   return new Promise((resolve, reject) => {
-    execFile(bin, args, { timeout: 15_000 }, (err, stdout, stderr) => {
+    execFile(bin, args, { timeout: 15_000, env: cliEnv() }, (err, stdout, stderr) => {
       if (err) return reject(new Error(`${['tailscale', ...args].join(' ')} failed: ${(String(stderr).trim() || err.message).split('\n')[0]}`));
       resolve(String(stdout));
     });
@@ -168,7 +178,7 @@ export async function startServe(bin: string, ports: { app: number; content: num
     return new Promise((ready) => {
       // Its own process group, so stopping takes down anything it started too (a wrapper
       // script's child, say), not just the process we spawned.
-      const child = spawn(bin, serveArgs(https, local), { stdio: ['ignore', 'pipe', 'pipe'], detached: process.platform !== 'win32' });
+      const child = spawn(bin, serveArgs(https, local), { env: cliEnv(), stdio: ['ignore', 'pipe', 'pipe'], detached: process.platform !== 'win32' });
       children.push(child);
       const settled = setTimeout(ready, SERVE_READY_MS);
       const done = () => {
