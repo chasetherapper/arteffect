@@ -9351,7 +9351,9 @@ if (LIST) {
   // The frame grows to the window's height while a menu is open (barpop): only a change of
   // width moves the tabs, and only that closes "more".
   let barW = innerWidth;
-  addEventListener('resize', () => { if (!BAR() || innerWidth === barW) return; barW = innerWidth; closeBarMore(); barOverflow(); });
+  // Track the width in sidebar layout too: switching back to tabs paints the bar while the frame
+  // is still the sidebar's width, and the resize to the window's width must measure it again.
+  addEventListener('resize', () => { if (innerWidth === barW) return; barW = innerWidth; if (!BAR()) return; closeBarMore(); barOverflow(); });
   const tabs = $('#wbTabs');
   tabs.addEventListener('click', (e) => {
     const t = e.target;
