@@ -423,7 +423,10 @@ function userGit(repo: string, args: string[], input?: string): Promise<string> 
       if (!err) return resolve(stdout);
       reject(new GhError(String(stderr || '').trim().split('\n').filter(Boolean).slice(-2).join(' ') || err.message, 400));
     });
-    child.stdin?.end(input ?? '');
+    // git may exit before reading stdin (a fast failure): that EPIPE is not an error of ours, its exit says what went wrong.
+    child.stdin?.on('error', () => undefined);
+    if (input !== undefined) child.stdin?.end(input);
+    else child.stdin?.end();
   });
 }
 
