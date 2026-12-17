@@ -8897,7 +8897,15 @@ async function openPlus(anchor = $('[data-wnew]'), at = null) {
   if (ghAsk) gh = await ghAsk;
   if (plusMenu === m) { const f = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.pnew : null; paint(); const again = f && m.querySelector('[data-pnew="' + f + '"]'); if (again) again.focus({ preventScroll: true }); }
 }
-if (LIST) document.addEventListener('mousedown', (e) => { if (plusMenu && !e.target.closest('.pmenu, [data-wnew], [data-gnew], #wbPlus')) closePlus(); }, true);
+// The + menu goes on a click anywhere else, on Esc, and when this frame loses focus. In the
+// bar the frame covers the window while the menu is open, so a click on the panes lands here;
+// in the sidebar the panes are other frames, whose clicks this page never sees, but they take
+// the focus from it (issue #230).
+if (LIST) {
+  document.addEventListener('mousedown', (e) => { if (plusMenu && !e.target.closest('.pmenu, [data-wnew], [data-gnew], #wbPlus')) closePlus(); }, true);
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && plusMenu) { e.preventDefault(); e.stopPropagation(); closePlus(true); } }, true);
+  window.addEventListener('blur', () => closePlus());
+}
 if (LIST) document.addEventListener('scroll', (e) => { if (plusMenu && plusMenu.classList.contains('at') && !plusMenu.contains(e.target)) closePlus(); }, true);
 // ---- The workbench's tabs on top -----------------------------------------------------
 // Settings > Exhibit list > Tabs on top, in the workbench: this frame becomes a 44px bar over
