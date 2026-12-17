@@ -186,14 +186,33 @@ describe('startServe', () => {
     }
   });
 
+  it.skipIf(process.platform === 'win32')('waits for an old Serve to let go of the port after a restart', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'ts-'));
+    let serve: Awaited<ReturnType<typeof startServe>> | undefined;
+    try {
+      const bin = join(dir, 'tailscale');
+      const held = join(dir, 'held');
+      writeFileSync(bin, `#!/bin/sh\n[ "$3" = off ] && exit 0\nif [ -e ${held} ]; then echo "sending serve config: updating config: listener already exists for port 443" >&2; exit 1; fi\necho "Available within your tailnet:"\nexec sleep 30\n`);
+      chmodSync(bin, 0o755);
+      writeFileSync(held, ''); // the previous viewer's Serve is still going away
+      setTimeout(() => rmSync(held, { force: true }), 700);
+      const exits: string[] = [];
+      serve = await startServe(bin, { app: 1, content: 2 }, () => {}, (why) => exits.push(why));
+      expect(exits).toEqual([]);
+    } finally {
+      await serve?.stop();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   it.skipIf(process.platform === 'win32')('says why Serve stopped, in its own words', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'ts-'));
     try {
       const bin = join(dir, 'tailscale');
-      writeFileSync(bin, '#!/bin/sh\n[ "$3" = off ] && exit 0\necho "error: listener already exists for port 443" >&2\nexit 1\n');
+      writeFileSync(bin, '#!/bin/sh\n[ "$3" = off ] && exit 0\necho "error: Access denied: serve config denied" >&2\nexit 1\n');
       chmodSync(bin, 0o755);
       const why = await new Promise<string>((resolve) => void startServe(bin, { app: 1, content: 2 }, () => {}, resolve));
-      expect(why).toMatch(/^tailscale serve on :(443|8443) stopped \(exit 1\): listener already exists for port 443\.$/);
+      expect(why).toMatch(/^tailscale serve on :(443|8443) stopped \(exit 1\): Access denied: serve config denied\.$/);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

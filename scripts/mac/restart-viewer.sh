@@ -6,7 +6,8 @@
 # Stops only a `node dist/cli.js dev` process listening on that port (never anything else that
 # holds it), then starts a fresh one detached from the calling shell, with a clean environment
 # and stdin from /dev/null, so it outlives an agent session. Waits until it answers HTTP 200.
-# Log: /tmp/arteffect-dev.log for 4400, /tmp/arteffect-dev-<port>.log otherwise.
+# Log: /tmp/arteffect-dev.log for 4400, /tmp/arteffect-dev-<port>.log otherwise; the previous
+# viewer's log is kept next to it as <log>.prev.
 set -euo pipefail
 port=${1:-4400}
 case "$port" in ''|*[!0-9]*) echo "restart-viewer: port must be a number" >&2; exit 2 ;; esac
@@ -31,6 +32,8 @@ if lsof -nP -tiTCP:"$port" -sTCP:LISTEN >/dev/null 2>&1; then
   echo "restart-viewer: the old viewer on $port didn't exit" >&2; exit 1
 fi
 
+# Keep the last viewer's log, so a problem at its start (or stop) can still be read.
+[ -f "$log" ] && mv -f "$log" "$log.prev"
 env -i HOME="$HOME" USER="${USER:-}" LOGNAME="${LOGNAME:-}" SHELL="${SHELL:-/bin/zsh}" \
   PATH="$PATH" LANG="${LANG:-en_US.UTF-8}" TMPDIR="${TMPDIR:-/tmp}" \
   nohup node dist/cli.js dev --port "$port" >"$log" 2>&1 </dev/null &
