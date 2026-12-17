@@ -141,6 +141,11 @@ export interface Serve {
  * serves end with their process, so stopping (or the viewer exiting) takes the viewer
  * off the tailnet; `stop` also turns both ports off in case a process outlived its kill.
  */
+/** How long to wait for one Serve to say it's up before starting the next. */
+const SERVE_READY_MS = 5_000;
+/** What Serve says when another client changed the serve config under it. */
+const CONFIG_BUSY = /etag mismatch|another client is changing the serve config/i;
+
 export async function startServe(bin: string, ports: { app: number; content: number }, log: (line: string) => void = (l) => console.error(l), onExit?: (why: string) => void): Promise<Serve> {
   const children: ChildProcess[] = [];
   let stopping = false;
@@ -151,35 +156,63 @@ export async function startServe(bin: string, ports: { app: number; content: num
   // A viewer that was killed outright leaves its Serves running, and they keep the ports
   // ("listener already exists"); `serve --https=N off` can't remove a foreground Serve.
   await stopLeftoverServes(pairs, log);
+  // One at a time: Tailscale lets one client change the serve config at once, and a
+  // second Serve started alongside the first is refused ("etag mismatch") and exits.
   for (const [https, local] of pairs) {
-    // Its own process group, so stopping takes down anything it started too (a wrapper
-    // script's child, say), not just the process we spawned.
-    const child = spawn(bin, serveArgs(https, local), { stdio: ['ignore', 'pipe', 'pipe'], detached: process.platform !== 'win32' });
-    // The last thing Serve said, so an exit can say why instead of only its code.
-    let said = '';
-    // Serve prints a link here when the tailnet hasn't enabled it yet; pass that on.
-    const relay = (b: Buffer) => {
-      for (const line of String(b).split('\n')) {
-        if (!line.trim()) continue;
-        said = line.trim();
-        log(`tailscale: ${said}`);
-      }
-    };
-    child.stdout?.on('data', relay);
-    child.stderr?.on('data', relay);
-    // 'close', not 'exit': it waits for the output, so the reason has arrived.
-    child.on('close', (code, signal) => {
-      if (stopping) return;
-      // A foreground serve only ends on its own when something went wrong.
-      const why = `tailscale serve on :${https} stopped (${signal ?? `exit ${code}`})${said ? `: ${said.replace(/^error:\s*/i, '').replace(/\.$/, '')}` : ''}.`;
-      if (code || signal) log(why);
-      onExit?.(why);
+    if (stopping) break;
+    await serveOne(https, local);
+  }
+
+  /** Starts Serve for one port; resolves once it's up, has given up, or has a link to show. */
+  function serveOne(https: number, local: number, tries = 0): Promise<void> {
+    return new Promise((ready) => {
+      // Its own process group, so stopping takes down anything it started too (a wrapper
+      // script's child, say), not just the process we spawned.
+      const child = spawn(bin, serveArgs(https, local), { stdio: ['ignore', 'pipe', 'pipe'], detached: process.platform !== 'win32' });
+      children.push(child);
+      const settled = setTimeout(ready, SERVE_READY_MS);
+      const done = () => {
+        clearTimeout(settled);
+        ready();
+      };
+      // The last thing Serve said, so an exit can say why instead of only its code.
+      let said = '';
+      let busy = false;
+      // Serve prints a link here when the tailnet hasn't enabled it yet; pass that on.
+      const relay = (b: Buffer) => {
+        for (const line of String(b).split('\n')) {
+          if (!line.trim()) continue;
+          said = line.trim();
+          if (CONFIG_BUSY.test(said)) busy = true;
+          log(`tailscale: ${said}`);
+          if (/available (within|on) your tailnet/i.test(said) || TS_LINK.test(said)) done();
+        }
+      };
+      child.stdout?.on('data', relay);
+      child.stderr?.on('data', relay);
+      // 'close', not 'exit': it waits for the output, so the reason has arrived.
+      child.on('close', (code, signal) => {
+        children.splice(children.indexOf(child), 1);
+        if (stopping) return done();
+        // Another client was changing the config at the same moment: wait and go again.
+        if (busy && tries < 4) {
+          log(`tailscale serve on :${https}: the serve config was busy, trying again`);
+          clearTimeout(settled);
+          setTimeout(() => void serveOne(https, local, tries + 1).then(ready), 400 * (tries + 1));
+          return;
+        }
+        // A foreground serve only ends on its own when something went wrong.
+        const why = `tailscale serve on :${https} stopped (${signal ?? `exit ${code}`})${said ? `: ${said.replace(/^error:\s*/i, '').replace(/\.$/, '')}` : ''}.`;
+        if (code || signal) log(why);
+        onExit?.(why);
+        done();
+      });
+      child.on('error', (e) => {
+        log(`tailscale serve on :${https} failed: ${e.message}`);
+        if (!stopping) onExit?.(`tailscale serve on :${https} failed: ${e.message}`);
+        done();
+      });
     });
-    child.on('error', (e) => {
-      log(`tailscale serve on :${https} failed: ${e.message}`);
-      if (!stopping) onExit?.(`tailscale serve on :${https} failed: ${e.message}`);
-    });
-    children.push(child);
   }
   return {
     async stop() {
