@@ -48,7 +48,7 @@ import { readShot, saveShot, shotsOf, withShots } from '../shots.js';
 import { cleanRegion, saveSnapshot, snapshotBytes } from '../regions.js';
 import { AGENT_LOGOS } from './logos.js';
 import { editorPage, PAGE_STYLE } from './page-style.js';
-import { splitFrontMatter } from './page-splice.js';
+import { pageTitle, splitFrontMatter, UNTITLED } from './page-splice.js';
 import { editTable, tableRows } from './table.js';
 import { configPath, expandHome, readConfig, tildify, updateConfig } from '../config.js';
 import { canPickFolder, connectAgent, detectAgents, doctor, isConnected, pickFolder, scanRoot, suggestRoots } from '../setup.js';
@@ -1893,6 +1893,32 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
       schedule();
       return json(res, 200, { ...out, ok: true, key: r.key, requests: (await newExhibitState()).requests });
     }
+    // + › Page: a blank page to type into now, no agent. It's called Untitled until it gets a
+    // title (the /source save below names it after its first heading).
+    if (p === '/api/blank') {
+      const g = gate(req);
+      if (!g.ok || g.remote || opts.forwarded) return json(res, 403, { error: 'Forbidden' });
+      if (body.kind !== 'page') return json(res, 400, { error: 'Only pages can start blank' });
+      const folder = typeof body.folder === 'string' ? body.folder : '';
+      let store = workspace.home;
+      let root: string | null = null;
+      if (folder) {
+        try { ({ store, root } = await liveStore(folder)); }
+        catch (e) { return json(res, (e as { status?: number }).status ?? 400, { error: (e as Error).message }); }
+      }
+      const snap = await store.create({
+        name: UNTITLED,
+        type: 'markdown',
+        entry: 'index.md',
+        files: { 'index.md': '#\n' },
+        summary: 'New page',
+        provenance: { agent: `person:${person.name}`, task: 'Blank page from the arteffect viewer' },
+      });
+      if (root) await noteRepo(snap.manifest.id, root).catch(() => undefined);
+      pending.add(snap.manifest.id);
+      schedule();
+      return json(res, 200, { id: snap.manifest.id });
+    }
     // The New tab page's Live board kind: a board of a route opens now; a page said in words
     // opens at "/" and the picked agent finds the page and saves the path (and clicks) once.
     if (p === '/api/live/new') {
@@ -2346,7 +2372,13 @@ const skip = Array.isArray(body.skip) ? body.skip.filter((x: unknown): x is stri
       if (typeof body.content !== 'string' || typeof body.baseVersion !== 'string') return json(res, 400, { error: 'content and baseVersion are required' });
       const path = snap.manifest.entry;
       try {
+        // A page is named after its title, like a doc: an Untitled page (or one whose name was
+        // its old title) takes its new first heading as its name.
+        const title = snap.manifest.type === 'markdown' ? pageTitle(body.content) : null;
+        const was = snap.manifest.type === 'markdown' ? pageTitle(textOf(snap.files[path])) : null;
+        const rename = title && title !== snap.manifest.name && (snap.manifest.name === UNTITLED || snap.manifest.name === was) ? { manifest: { name: title } } : {};
         const next = await store.patch(id, {
+          ...rename,
           baseVersion: body.baseVersion,
           writes: [{ path, content: body.content }],
           summary: typeof body.summary === 'string' && body.summary.trim() ? body.summary.trim().slice(0, 200) : `Edit ${path} by hand`,

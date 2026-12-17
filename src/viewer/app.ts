@@ -5789,7 +5789,7 @@ function openThread(id) {
       // A comment on an image or PDF page zooms the picture to the spot it points at.
       if (t.anchor && t.anchor.region) focusRegion(t.anchor.region);
       // On a page you type into, the thread is in the page's own margin.
-      if (writing()) toFrame({ type: 'page-show', id });
+      if (writing()) toFrame({ arteffect: 1, type: 'page-show', id });
       else if (placeable(t)) openPagePop(t);
     }
     paintFeedback();
@@ -8608,7 +8608,12 @@ function sendPageThreads(opened) {
 }
 async function pageMessage(m) {
   const base = '/api/exhibits/' + encodeURIComponent(state.current) + '/comments';
-  if (m.type === 'page-ready') { pwReset(); return sendPageThreads(); }
+  if (m.type === 'page-ready') {
+    pwReset();
+    // A blank page: put the caret in its title (the frame can't take focus itself).
+    if (m.blank === true && writing() && $('#frame')) { $('#frame').focus(); toFrame({ arteffect: 1, type: 'page-focus' }); }
+    return sendPageThreads();
+  }
   if (m.type === 'page-text' && typeof m.text === 'string') return pageText(m.text);
   if (m.type === 'page-flush') return savePage();
   if (m.type === 'page-open' && typeof m.id === 'string') { state.openThread = m.id; if (state.tab === 'comments') paintFeedback(); return; }
@@ -9056,6 +9061,7 @@ async function openPlus(anchor = $('[data-wnew]'), at = null) {
     if (b.dataset.phostForget) { closePlus(); toHost({ type: 'hostforget', alias: b.dataset.phostForget }); return; }
     if (b.dataset.pnew === 'exhibit' && host) { closePlus(); nxOpen(undefined, mk.repo, host); return; }
     if (b.dataset.pfix) { closePlus(); toHost({ type: 'hostfix', alias: host, mode: b.dataset.pfix }); return; }
+    if (b.dataset.pnew === 'exhibit' && b.dataset.pkind === 'page') { closePlus(); nxBlankPage(at ? at.path : undefined); return; }
     if (b.dataset.pnew === 'exhibit') { closePlus(); nxOpen(undefined, at ? at.path : undefined, undefined, b.dataset.pkind); return; }
     const key = b.dataset.pagent;
     if (!key) return;
