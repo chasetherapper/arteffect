@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { silentSinceStart, stalledAfterStart } from '../src/comment-runner.js';
+import { daemonPaneStatus, silentSinceStart, stalledAfterStart } from '../src/comment-runner.js';
 
 describe('comment shell: an agent stopped at a question before its first report', () => {
   const t0 = 1_000_000;
@@ -26,5 +26,19 @@ describe('comment shell: an agent whose session began but stopped without answer
     expect(stalledAfterStart({ state: 'working', since: t0 + 3_000 }, t0, t0 + 20_000)).toBe(false);
     expect(stalledAfterStart({ state: 'idle', since: t0 - 60_000 }, t0, t0 + 20_000)).toBe(false);
     expect(stalledAfterStart(undefined, t0, t0 + 20_000)).toBe(false);
+  });
+});
+
+describe('the session daemon\'s word on a shell', () => {
+  it('reads its own pane from the JSON lines', () => {
+    const out = '{"pane":5,"agent":"claude","state":"idle","since":null,"turns":0,"rich":true,"message":null}\n{"pane":13,"agent":"opencode","state":"waiting","since":1700000000000,"turns":2,"rich":true,"message":"OpenCode needs your permission: bash"}\n';
+    expect(daemonPaneStatus(out, 13)).toEqual({ state: 'waiting', since: 1700000000000, message: 'OpenCode needs your permission: bash' });
+    expect(daemonPaneStatus(out, 5)).toEqual({ state: 'idle' });
+    // No agent seen in this shell yet.
+    expect(daemonPaneStatus(out, 7)).toBeUndefined();
+    expect(daemonPaneStatus('', 7)).toBeUndefined();
+  });
+  it('gives up on an older binary\'s plain lines, so the app\'s report is used', () => {
+    expect(daemonPaneStatus('  pane 13  opencode  working\n', 13)).toBeNull();
   });
 });
