@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { daemonPaneStatus, silentSinceStart, stalledAfterStart, asForeground } from '../src/comment-runner.js';
+import { daemonPaneStatus, silentSinceStart, stalledAfterStart, asForeground, agentCpuSeconds, stillStarting } from '../src/comment-runner.js';
 
 describe('comment shell: an agent stopped at a question before its first report', () => {
   const t0 = 1_000_000;
@@ -11,9 +11,6 @@ describe('comment shell: an agent stopped at a question before its first report'
     expect(silentSinceStart({ state: 'done', since: t0 - 60_000 }, t0, t0 + 21_000)).toBe(true);
     expect(silentSinceStart({ state: 'working', since: t0 + 2_000 }, t0, t0 + 21_000)).toBe(false);
     expect(silentSinceStart({ state: 'idle' }, t0, t0 + 21_000)).toBe(false);
-    // OpenCode asks nothing before its session and starts slowly: only a long silence counts.
-    expect(silentSinceStart(undefined, t0, t0 + 21_000, 'opencode')).toBe(false);
-    expect(silentSinceStart(undefined, t0, t0 + 91_000, 'opencode')).toBe(true);
   });
 });
 
@@ -48,5 +45,25 @@ describe('the agent as the terminal\'s foreground job', () => {
     expect(asForeground(['opencode', '--prompt', 'hi'], '/app/arteffect-session')).toEqual(['/app/arteffect-session', 'fg', '--', 'opencode', '--prompt', 'hi']);
     const argv = ['claude', '--resume', 'x'];
     expect(asForeground(argv, undefined)).toBe(argv);
+  });
+});
+
+describe('comment shell: a silent agent that is still starting, not asking', () => {
+  const ps = [
+    '  100     1   100   0:01.50',
+    '  200   100   200   0:02.25', // the agent, leading its own group
+    '  201   200   200   1:00.00', // in its group
+    '  300   200   300 01:00:05', // its child in another group (Linux form)
+    '  400     1   400 2-00:00:01',
+    'junk',
+  ].join('\n');
+  it("adds up the agent's own, its group's and its children's CPU time", () => {
+    expect(agentCpuSeconds(ps, 200)).toBeCloseTo(2.25 + 60 + 3605);
+    expect(agentCpuSeconds(ps, 400)).toBe(2 * 86_400 + 1);
+    expect(agentCpuSeconds(ps, 999)).toBe(0);
+  });
+  it('is busy only when it used real CPU time between two reads', () => {
+    expect(stillStarting(10, 12)).toBe(true);
+    expect(stillStarting(10, 10.1)).toBe(false);
   });
 });
