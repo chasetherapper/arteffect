@@ -69,6 +69,7 @@ import { paneOf, publicPanes, readPanes, remoteReportFile, savePanes, type Workb
 import { paneTouches } from '../pane-env.js';
 import { readRemoteRefs, RemoteViewers, splitPanes } from '../remote-viewer.js';
 import { Thumbs } from '../thumbs.js';
+import { readSidebar, writeSidebar } from '../sidebar.js';
 import { act as githubAct, currentBranch, syncDefaultBranch, syncOffer, ghPath, addDashboard, branchAndCommit, localState, suggestText, writerAvailable, createIssue, createPr, newPrState, dashboardFor, dashboardId, dashboardSummary, GhError, githubRepoOf, isDashboardId, listItems, listLabels, readAction, readLabels, readDashboards, removeDashboard, viewItem } from '../github.js';
 
 const INSPECT_VERSION = createHash('sha256').update(INSPECT_JS).digest('hex').slice(0, 12);
@@ -1669,6 +1670,8 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
         return json(res, 200, { ...out, agents: out.agents.map(show), last: out.last ? show(out.last) : undefined });
       }
       if (p === '/api/settings') return json(res, 200, await readSettings(workspace.home.root));
+      // The sidebar's dragged order and pins (sidebar.ts).
+      if (p === '/api/sidebar') return json(res, 200, await readSidebar(workspace.home.root));
       if (p === '/api/agent-settings') return json(res, 200, agentSettings());
       if (p === '/api/profiles') return json(res, 200, profileSettings());
       if (p === '/api/projects') return json(res, 200, await projectsState());
@@ -1907,6 +1910,7 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
       return json(res, 200, { requests: (await newExhibitState()).requests });
     }
     if (p === '/api/settings') return json(res, 200, await updateSettings(workspace.home.root, body));
+    if (p === '/api/sidebar') return json(res, 200, await writeSidebar(workspace.home.root, body));
     // Settings › Projects › Add project: a repo by hand, with its name and look, in the library even with no exhibits yet.
     if (p === '/api/projects/add') {
       const g = gate(req);
