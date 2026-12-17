@@ -73,8 +73,21 @@ const theme = () => {
   const own = prefs.colors?.[scheme] ?? {};
   const background = own.background || APP_COLORS[scheme].background;
   const foreground = own.foreground || APP_COLORS[scheme].foreground;
-  return { background, foreground, cursor: foreground, cursorAccent: background, selectionBackground: APP_COLORS[scheme].selection };
+  return { background, foreground, cursor: foreground, cursorAccent: background, selectionBackground: APP_COLORS[scheme].selection, ...(scheme === 'light' ? LIGHT_ANSI : {}) };
 };
+
+/** xterm's stock 16 colours are made for a dark background: yellow, bright green and white
+ * all but vanish on the light one. These are darker, for text on #edf0f4. */
+const LIGHT_ANSI = {
+  black: '#1f1f1e', red: '#c4302b', green: '#1d7a2e', yellow: '#8a6a00', blue: '#1f5fc4', magenta: '#a4329c', cyan: '#0b7285', white: '#5c6370',
+  brightBlack: '#5c6370', brightRed: '#d9383a', brightGreen: '#2a8f3c', brightYellow: '#9a7500', brightBlue: '#2f6fd6', brightMagenta: '#b33fab', brightCyan: '#0e8a9e', brightWhite: '#3a3f48',
+};
+
+/** Programs often pick their colours for one kind of terminal: Claude Code's dark theme, say,
+ * draws pale yellow and white text, which can't be read on the light background. xterm lifts
+ * any text, 24-bit colours too, until it meets this contrast against what's behind it (WCAG AA,
+ * as VS Code's terminal does). */
+const MIN_CONTRAST = 4.5;
 
 // Search matches (#RRGGBB only): every match, and the one the find bar is on.
 const matches = (): ISearchOptions['decorations'] =>
@@ -176,6 +189,7 @@ export class Pane {
       lineHeight: prefs.lineHeight,
       scrollback: 10000,
       theme: theme(),
+      minimumContrastRatio: MIN_CONTRAST,
       // OSC 8 hyperlinks (ls --hyperlink, gcc, delta): open as the plain ones do.
       linkHandler: {
         activate: (e, text) => this.openLink(e, text),
