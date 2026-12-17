@@ -1,7 +1,8 @@
 import { createHash } from 'node:crypto';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { unwatchFile, watch, watchFile, type FSWatcher } from 'node:fs';
-import { basename, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import type { AddressInfo } from 'node:net';
 import { marked } from 'marked';
 import { editDeckText, htmlDeckHtml, markdownDeckHtml } from './deck.js';
@@ -852,6 +853,19 @@ function errorText(e: unknown): string {
   return e instanceof Error ? e.message : 'Something went wrong';
 }
 
+/** The workbench page's files: dist/workbench (scripts/vendor.mjs copies them from desktop/dist),
+ * or desktop/dist itself when running from src in a checkout; null if missing. */
+const HERE = dirname(fileURLToPath(import.meta.url));
+const WORKBENCH_DIR = [join(HERE, '..', 'workbench'), join(HERE, '..', '..', 'desktop', 'dist')].find((d) => existsSync(join(d, 'terminal.html'))) ?? join(HERE, '..', 'workbench');
+const WORKBENCH_ASSETS: Record<string, string> = { 'terminal.js': 'text/javascript; charset=utf-8', 'xterm.css': 'text/css; charset=utf-8', 'terminal.js.LEGAL.txt': 'text/plain; charset=utf-8' };
+function workbenchFile(rel: string): Buffer | null {
+  try {
+    return readFileSync(join(WORKBENCH_DIR, rel));
+  } catch {
+    return null;
+  }
+}
+
 function send(res: ServerResponse, status: number, body: string | Uint8Array, headers: Record<string, string> = {}) {
   res.writeHead(status, { 'cache-control': 'no-store', ...headers });
   res.end(body);
@@ -1511,6 +1525,24 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
       const p = url.pathname;
       if (req.method === 'POST') return await handlePost(req, res, p);
       if (req.method !== 'GET') return send(res, 405, 'Method not allowed');
+      // A browser gets the desktop app's own window, the workbench page (exhibits only, for now),
+      // so the two stay alike. Its frames, and ?view=classic, get the single-page viewer.
+      if (p === '/' && !url.searchParams.has('app') && url.searchParams.get('view') !== 'classic') {
+        const page = workbenchFile('terminal.html');
+        if (page) {
+          return send(res, 200, page, {
+            'content-type': MIME.html,
+            'content-security-policy': "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data:; frame-src 'self'; connect-src 'self'; frame-ancestors 'none'",
+          });
+        }
+      }
+      if (p.startsWith('/terminal/')) {
+        const name = p.slice('/terminal/'.length);
+        const type = WORKBENCH_ASSETS[name] ?? (/^fonts\/Hack-[A-Za-z]+\.ttf$/.test(name) ? 'font/ttf' : null);
+        const file = type ? workbenchFile('terminal/' + name) : null;
+        if (!file || !type) return send(res, 404, 'Not found');
+        return send(res, 200, file, { 'content-type': type, 'cache-control': 'no-cache' });
+      }
       if (p === '/') {
         return send(res, 200, APP_HTML, {
           'content-type': MIME.html,

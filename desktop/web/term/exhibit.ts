@@ -2,7 +2,7 @@
 // in a frame, a leaf of the same split tree as the terminals. The frame tells us which
 // exhibit it shows, when it's clicked into, and the layout keys pressed in it (it's another
 // origin, so its key events never reach this page).
-import { invoke } from '@tauri-apps/api/core';
+import { invoke } from '../native.js';
 
 export interface ExhibitHooks {
   focus(p: ExhibitPane): void;

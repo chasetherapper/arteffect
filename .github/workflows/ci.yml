@@ -38,6 +38,10 @@ jobs:
             package: &package
               - *dependencies
               - 'src/**'
+              # The viewer serves the workbench page at / for browsers (scripts/vendor.mjs).
+              - 'desktop/dist/terminal.html'
+              - 'desktop/dist/terminal/{terminal.js,terminal.js.LEGAL.txt,xterm.css}'
+              - 'desktop/dist/terminal/fonts/**'
               - 'tsconfig*.json'
               - 'scripts/{build-info,vendor,smoke-pack}.mjs'
               - 'schema/**'
