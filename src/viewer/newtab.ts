@@ -46,7 +46,8 @@ export const NTP_CSS = /* css */ `
   #ntp #nxroot:focus-within { box-shadow: var(--isle), 0 0 0 3.5px color-mix(in srgb, var(--accent) 18%, transparent); }
   #ntp .nx-comp, #ntp .nx-comp:focus-within { padding: 0; border-radius: 0; background: none; box-shadow: none; }
   #ntp .nx-send { position: absolute; right: -2px; top: calc(100% + 6px); }
-  #ntp .nx-opts { margin: 6px 40px 0 -6px; }
+  #ntp .nx-opts { margin: 6px 74px 0 -6px; }
+  #ntp .nx-att { border-radius: 50%; }
   #ntp .nx-ta textarea, #ntp .nx-hl { font-size: 15px; }
   #ntp .nx-go { border-radius: 50%; }
   .nt-acts { display: flex; justify-content: center; flex-wrap: wrap; gap: 8px; margin-top: 16px; }

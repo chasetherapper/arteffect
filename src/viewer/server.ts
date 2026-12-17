@@ -11,7 +11,7 @@ import { execFile, execFileSync } from 'node:child_process';
 import { addComment, checkType, decideThread, ProposalConflictError, requestRefresh, updateThread } from '../comments.js';
 import { parseCanvas, textOf, type LiveApp, type Manifest } from '../manifest.js';
 import { saveNotes, type NoteOp } from '../notes.js';
-import { MAX_IMAGE_BYTES, saveImages, type ImageOp } from '../images.js';
+import { MAX_IMAGE_BYTES, saveImages, sniffImage, type ImageOp } from '../images.js';
 import { ArteffectError } from '../errors.js';
 import { CAD_PAGE, vendorFile } from './cad.js';
 import { renderReact } from '../react.js';
@@ -58,7 +58,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { exportCanvas, exportDeckPdf, findBrowser, screenshotLive } from '../export.js';
 import { EventReader } from '../events.js';
-import { isRequestKey, newRequestKey, NEW_KINDS, readRequest, readRequests, removeRequest, requestPrompt, requestStatuses, saveRequest, type NewKind } from '../requests.js';
+import { isRequestKey, MAX_ATTACHMENTS, newRequestKey, NEW_KINDS, saveAttachments, readRequest, readRequests, removeRequest, requestPrompt, requestStatuses, saveRequest, type NewKind } from '../requests.js';
 import { cliArgv, cliCommand, sessionBin } from '../hooks.js';
 import { commentAgentOn, commentSettings, liveRunners, looseFolder, setCommentHost, setCommentSettings, type CommentRunner } from '../comment-agent.js';
 import { commentFolderFor, commentQueue } from '../comment-queue.js';
@@ -734,6 +734,31 @@ function page(title: string, body: string, style = MARKDOWN_STYLE): string {
 
 async function drainBody(req: IncomingMessage): Promise<void> {
   for await (const _ of req) void _;
+}
+
+/** All the screenshots one New exhibit request may carry, together. */
+const MAX_ATTACHMENT_BYTES = 40 * 1024 * 1024;
+
+/** Screenshots attached to a New exhibit prompt (data URLs), checked; a string says what's wrong. */
+function attachedImages(raw: unknown): { bytes: Uint8Array; ext: string }[] | string {
+  if (raw === undefined || raw === null) return [];
+  if (!Array.isArray(raw)) return 'Attached screenshots must be a list';
+  if (raw.length > MAX_ATTACHMENTS) return `Attach at most ${MAX_ATTACHMENTS} screenshots`;
+  const out: { bytes: Uint8Array; ext: string }[] = [];
+  let total = 0;
+  for (const it of raw) {
+    const url = typeof it === 'string' ? it : it && typeof it === 'object' && typeof (it as { data?: unknown }).data === 'string' ? (it as { data: string }).data : '';
+    const m = /^data:image\/[a-z+.-]+;base64,([A-Za-z0-9+/=\s]+)$/.exec(url);
+    if (!m) return 'An attachment isn’t a picture';
+    const bytes = Buffer.from(m[1]!, 'base64');
+    const kind = sniffImage(bytes);
+    if (!kind) return 'Only PNG, JPEG, GIF and WebP pictures can be attached';
+    if (bytes.length > MAX_IMAGE_BYTES) return `A picture is ${(bytes.length / 1048576).toFixed(1)} MB; the limit is ${MAX_IMAGE_BYTES / 1048576} MB`;
+    total += bytes.length;
+    if (total > MAX_ATTACHMENT_BYTES) return `The pictures come to more than ${MAX_ATTACHMENT_BYTES / 1048576} MB together`;
+    out.push({ bytes, ext: kind.ext });
+  }
+  return out;
 }
 
 async function readBody(req: IncomingMessage, limit = 1_000_000): Promise<string> {
@@ -1794,7 +1819,7 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
     try {
       // A new comment may carry a PNG snapshot of the area it points at.
       // A new picture on a Board carries the picture itself.
-      body = JSON.parse(await readBody(req, /^\/api\/exhibits\/[a-z0-9-]+\/comments$/.test(p) ? 8_000_000 : /^\/api\/exhibits\/[a-z0-9-]+\/images$/.test(p) ? Math.ceil(MAX_IMAGE_BYTES * 1.4) + 100_000 : 1_000_000));
+      body = JSON.parse(await readBody(req, /^\/api\/exhibits\/[a-z0-9-]+\/comments$/.test(p) ? 8_000_000 : /^\/api\/exhibits\/[a-z0-9-]+\/images$/.test(p) ? Math.ceil(MAX_IMAGE_BYTES * 1.4) + 100_000 : p === '/api/new' || p === '/api/remote/new' ? Math.ceil(MAX_ATTACHMENT_BYTES * 1.4) + 100_000 : 1_000_000));
     } catch {
       return json(res, 400, { error: 'Invalid JSON' });
     }
@@ -1863,7 +1888,7 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
       const g = gate(req);
       if (!remotes || !g.ok || g.remote) return json(res, 403, { error: 'Forbidden' });
       const alias = typeof body.alias === 'string' ? body.alias : '';
-      const r = await remotes.ask(alias, '/api/new', { prompt: body.prompt, kind: body.kind, folder: body.folder, agent: body.agent, inApp: true });
+      const r = await remotes.ask(alias, '/api/new', { prompt: body.prompt, kind: body.kind, folder: body.folder, agent: body.agent, images: body.images, inApp: true });
       return json(res, r.status, { ...r.json, host: alias });
     }
     // "What do you want to create?": start the picked agent in the picked folder with the prompt.
@@ -1882,8 +1907,12 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
       const pick = st.agents.find((a) => a.agent === body.agent);
       if (!pick) return json(res, 409, { error: 'That agent can’t be started from here. Connect it in Settings › Agents' });
       const kind = typeof body.kind === 'string' && (st.kinds as string[]).includes(body.kind) ? (body.kind as NewKind) : undefined;
+      const shots = attachedImages(body.images);
+      if (typeof shots === 'string') return json(res, 400, { error: shots });
       const folder = place.path || homedir();
-      const r = { key: newRequestKey(), prompt, ...(kind ? { kind } : {}), folder, store: place.path ? ('repo' as const) : ('home' as const), agent: pick.agent, startedAt: new Date().toISOString() };
+      const key = newRequestKey();
+      const images = saveAttachments(workspace.home.root, key, shots);
+      const r = { key, prompt, ...(kind ? { kind } : {}), ...(images.length ? { images } : {}), folder, store: place.path ? ('repo' as const) : ('home' as const), agent: pick.agent, startedAt: new Date().toISOString() };
       // A forwarded viewer serves the app on another computer: it never opens a terminal window
       // over here, the app runs the command in a shell of its own (D89).
       const out = await reconnect({ agent: pick.agent, folder, profile: expectedProfile(pick.agent, folder) }, requestPrompt(r, cliCommand()), { fresh: true, inApp: body.inApp === true || !!opts.forwarded, appOnly: !!opts.forwarded });
