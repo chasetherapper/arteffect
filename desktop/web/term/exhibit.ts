@@ -100,6 +100,10 @@ window.addEventListener('message', (e) => {
     p.hooks.close(p);
   } else if (m.type === 'focus') {
     p.hooks.focus(p);
+  } else if (m.type === 'takefocus') {
+    // A blank page wants the caret in its title: hand the pane keyboard focus too.
+    p.frame.focus();
+    p.hooks.focus(p);
   } else if (m.type === 'key') {
     const k = { key: String(m.key), code: String(m.code), ctrlKey: !!m.ctrlKey, shiftKey: !!m.shiftKey, altKey: !!m.altKey, metaKey: !!m.metaKey };
     p.hooks.focus(p);

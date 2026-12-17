@@ -8611,7 +8611,12 @@ async function pageMessage(m) {
   if (m.type === 'page-ready') {
     pwReset();
     // A blank page: put the caret in its title (the frame can't take focus itself).
-    if (m.blank === true && writing() && $('#frame')) { $('#frame').focus(); toFrame({ arteffect: 1, type: 'page-focus' }); }
+    if (m.blank === true && writing() && $('#frame')) {
+      toHost({ type: 'takefocus' });
+      try { window.focus(); } catch (e) {}
+      $('#frame').focus();
+      toFrame({ arteffect: 1, type: 'page-focus' });
+    }
     return sendPageThreads();
   }
   if (m.type === 'page-text' && typeof m.text === 'string') return pageText(m.text);

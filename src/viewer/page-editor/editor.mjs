@@ -483,7 +483,7 @@ document.addEventListener('mousedown', (e) => {
 window.addEventListener('message', (e) => {
   if (e.source !== parent || !e.data || e.data.arteffect !== 1) return;
   const m = e.data;
-  if (m.type === 'page-focus') { ed.commands.focus('start'); return; }
+  if (m.type === 'page-focus') { takeFocus(); return; }
   if (m.type === 'page-threads' && Array.isArray(m.threads)) {
     threads = m.threads.filter((t) => t && typeof t.id === 'string' && Array.isArray(t.messages));
     agent = typeof m.agent === 'string' ? m.agent : '';
@@ -640,6 +640,23 @@ addEventListener('resize', layout);
 // A new blank page: the caret waits in the title, ready to type. A frame can't take focus on
 // its own, so the viewer focuses it and answers page-focus.
 const blank = !!data.writable && !ed.state.doc.textContent.trim();
-if (blank) ed.commands.focus('start');
+// WebKit can hand focus to this frame late, or to its <body> and not the editor, when it's
+// nested in panes; so keep trying for a moment, and a key typed on the body still lands.
+function takeFocus(tries = 12) {
+  try { window.focus(); } catch {}
+  ed.commands.focus('start');
+  if (tries > 0 && document.activeElement !== ed.view.dom) setTimeout(() => takeFocus(tries - 1), 120);
+}
+if (blank) {
+  takeFocus();
+  addEventListener('keydown', function first(e) {
+    if (ed.view.dom.contains(document.activeElement) || e.target !== document.body) return;
+    removeEventListener('keydown', first, true);
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    e.preventDefault();
+    ed.commands.focus('start');
+    if (e.key.length === 1) ed.commands.insertContent(e.key);
+  }, true);
+}
 post({ type: 'page-ready', blank });
 window.__pe = { editor: ed, markdownNow, startComment };
