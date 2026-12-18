@@ -50,6 +50,9 @@ function gh(args: string[], input?: string): Promise<string> {
       const said = String(stderr || '').trim().split('\n').filter(Boolean).pop() || err.message;
       reject(new GhError(/auth login|not logged/i.test(said) ? 'gh is not signed in to GitHub. Run gh auth login in a terminal' : said.replace(/^(GraphQL|HTTP \d+): /, '')));
     });
+    // gh may exit before reading stdin (a fast failure): its exit says what went wrong, and an
+    // unhandled EPIPE here would take the whole viewer down.
+    child.stdin?.on('error', () => undefined);
     if (input !== undefined) child.stdin?.end(input);
   });
 }
@@ -671,6 +674,7 @@ function runWriter(repo: string, prompt: string): Promise<{ text: string; agent:
       if (err) return reject(new GhError(`${w.name} couldn't write it: ${String(stderr || err.message).trim().split('\n').filter(Boolean).pop() ?? 'it stopped'}`));
       resolve({ text: stdout, agent: w.name });
     });
+    child.stdin?.on('error', () => undefined);
     if (w.stdin) child.stdin?.end(prompt);
     else child.stdin?.end();
   });

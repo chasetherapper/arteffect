@@ -364,9 +364,10 @@ export async function runCommentAgent(opts: { folder: string }): Promise<void> {
     const bin = sessionBin();
     const slug = STATUS_SLUG[agent];
     if (!bin || !slug || !process.env.TTY7_PANE) return;
-    spawn(bin, ['hook', slug, 'permission-request'], { stdio: ['pipe', 'ignore', 'ignore'] })
-      .on('error', () => undefined)
-      .stdin?.end(JSON.stringify({ message }));
+    const p = spawn(bin, ['hook', slug, 'permission-request'], { stdio: ['pipe', 'ignore', 'ignore'] });
+    p.on('error', () => undefined);
+    p.stdin?.on('error', () => undefined);
+    p.stdin?.end(JSON.stringify({ message }));
   };
 
   /**
