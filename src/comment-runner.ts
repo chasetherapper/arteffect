@@ -409,6 +409,10 @@ export async function runCommentAgent(opts: { folder: string }): Promise<void> {
     return spawnSync(bin, ['fg', '--back'], { stdio: 'inherit', timeout: 3000, killSignal: 'SIGKILL' }).status === 0;
   };
 
+  /** When each exhibit's agent last failed to start, so it isn't tried on every look. */
+  const failedStarts = new Map<string, number>();
+  const startKey = (w: CommentWork) => `${w.exhibit}@${w.agent}`;
+  const RETRY_START_MS = 60_000;
   const start = (w: CommentWork) => {
     const agent = w.agent;
     const prev = sessionToResume(home, w.exhibit, agent, folder);
@@ -437,59 +441,84 @@ export async function runCommentAgent(opts: { folder: string }): Promise<void> {
     statusHooksOn = hooksOn(agent);
     const run = asForeground(argv, fgBin());
     ownGroup = run !== argv;
-    child = spawn(run[0], run.slice(1), { cwd, env, stdio: 'inherit' });
-    child.on('error', (e) => say(`\r\nCouldn't start ${argv[0]}: ${e.message}\r\n`));
+    const c = (child = spawn(run[0], run.slice(1), { cwd, env, stdio: 'inherit' }));
+    // It never ran (not on this shell's PATH, its folder is gone): it will never exit either, so
+    // without this the runner would wait on it for good and the comment would sit unanswered
+    // with nothing said. Say so, mark the shell, and try again in a while.
+    c.on('error', (e) => {
+      const name = agentDisplayName(agent) || agent;
+      say(`\r\nCouldn't start ${name} (${argv[0]}): ${e.message}\r\n`);
+      if (child !== c) return;
+      markNeedsYou(`${name} couldn’t start: see this terminal`);
+      failedStarts.set(startKey(w), Date.now());
+      child = undefined;
+      current = undefined;
+      idleTitle();
+      record();
+    });
     record();
   };
 
+  let failed = { text: '', at: 0 };
   banner();
   record();
   for (;;) {
     await new Promise((r) => setTimeout(r, TICK_MS));
-    if (child) {
-      if (child.exitCode !== null || child.signalCode !== null) {
-        child = undefined;
-        await releaseUnfinished();
-        // The agent had the terminal as its own foreground job: take it back first, or `stty`
-        // below would be stopped as a background job. No terminal left means the shell was closed.
-        if (ownGroup && !takeTerminalBack()) process.exit(129);
-        // The agent may leave the terminal in its own modes; put it back.
-        say('\x1b[?1049l\x1b[?25h\x1b[0m\r\n');
-        if (process.stdin.isTTY) spawnSync('stty', ['sane'], { stdio: 'inherit', timeout: 3000, killSignal: 'SIGKILL' });
-        say(dim(`Done with ${current?.name ?? 'that exhibit'}. Waiting for comments…\r\n`));
-        current = undefined;
-        idleTitle();
-        record();
+    // One look failing (a file that can't be read, an agent that can't be started) must not
+    // end the runner: its shell would close under the agent, and the viewer would start another
+    // that fails the same way. Said here, at most once a minute, and tried again on the next look.
+    try {
+      if (child) {
+        if (child.exitCode !== null || child.signalCode !== null) {
+          child = undefined;
+          await releaseUnfinished();
+          // The agent had the terminal as its own foreground job: take it back first, or `stty`
+          // below would be stopped as a background job. No terminal left means the shell was closed.
+          if (ownGroup && !takeTerminalBack()) process.exit(129);
+          // The agent may leave the terminal in its own modes; put it back.
+          say('\x1b[?1049l\x1b[?25h\x1b[0m\r\n');
+          if (process.stdin.isTTY) spawnSync('stty', ['sane'], { stdio: 'inherit', timeout: 3000, killSignal: 'SIGKILL' });
+          say(dim(`Done with ${current?.name ?? 'that exhibit'}. Waiting for comments…\r\n`));
+          current = undefined;
+          idleTitle();
+          record();
+          continue;
+        }
+        checkFirstReport();
+        checkQuestionAgain();
+        await checkStalled();
+        if (!commentAgentOn(home)) continue;
+        const queue = await commentQueue(ws, { folder }).catch(() => []);
+        const mine = (w: CommentWork) => w.exhibit === current!.exhibit && w.agent === current!.agent;
+        const here = queue.find(mine);
+        // Another exhibit's comments, or this one's for another agent (an @OpenCode on a Claude Code run).
+        const other = queue.find((w) => !mine(w));
+        // Comments on this exhibit nobody took for a while: the agent's hooks didn't reach it.
+        const stuck = here && Date.now() - Date.parse(here.since) > SAME_EXHIBIT_GRACE_MS;
+        // Never right after a start: the agent shows as idle until its first turn begins.
+        const settled = Date.now() - startedAt > SAME_EXHIBIT_GRACE_MS;
+        // A rebuild: once the agent is idle, end it so a fresh runner (and the new routing) takes over.
+        const rebuilt = !!builtAt && buildInfo().builtAt !== builtAt;
+        if ((other || stuck || rebuilt) && settled && (await idle())) {
+          say(dim(`\r\n${rebuilt && !other ? 'arteffect was updated: restarting the comment agent.' : other ? `A comment on ${other.name}${other.exhibit === current!.exhibit ? ` for ${agentDisplayName(other.agent) || other.agent}` : ''} is waiting: switching to it.` : 'A new comment is waiting: picking it up.'}\r\n`));
+          const c = child;
+          c.kill('SIGTERM');
+          // A stubborn agent gets a harder stop.
+          setTimeout(() => c.exitCode === null && c.signalCode === null && c.kill('SIGKILL'), 5000).unref();
+        }
         continue;
       }
-      checkFirstReport();
-      checkQuestionAgain();
-      await checkStalled();
+      if (builtAt && buildInfo().builtAt !== builtAt) return handOver();
       if (!commentAgentOn(home)) continue;
       const queue = await commentQueue(ws, { folder }).catch(() => []);
-      const mine = (w: CommentWork) => w.exhibit === current!.exhibit && w.agent === current!.agent;
-      const here = queue.find(mine);
-      // Another exhibit's comments, or this one's for another agent (an @OpenCode on a Claude Code run).
-      const other = queue.find((w) => !mine(w));
-      // Comments on this exhibit nobody took for a while: the agent's hooks didn't reach it.
-      const stuck = here && Date.now() - Date.parse(here.since) > SAME_EXHIBIT_GRACE_MS;
-      // Never right after a start: the agent shows as idle until its first turn begins.
-      const settled = Date.now() - startedAt > SAME_EXHIBIT_GRACE_MS;
-      // A rebuild: once the agent is idle, end it so a fresh runner (and the new routing) takes over.
-      const rebuilt = !!builtAt && buildInfo().builtAt !== builtAt;
-      if ((other || stuck || rebuilt) && settled && (await idle())) {
-        say(dim(`\r\n${rebuilt && !other ? 'arteffect was updated: restarting the comment agent.' : other ? `A comment on ${other.name}${other.exhibit === current!.exhibit ? ` for ${agentDisplayName(other.agent) || other.agent}` : ''} is waiting: switching to it.` : 'A new comment is waiting: picking it up.'}\r\n`));
-        const c = child;
-        c.kill('SIGTERM');
-        // A stubborn agent gets a harder stop.
-        setTimeout(() => c.exitCode === null && c.signalCode === null && c.kill('SIGKILL'), 5000).unref();
-      }
-      continue;
+      const next = queue.find((w) => Date.now() - (failedStarts.get(startKey(w)) ?? 0) > RETRY_START_MS);
+      if (next) start(next);
+  
+    } catch (e) {
+      const text = e instanceof Error ? e.message : String(e);
+      if (text !== failed.text || Date.now() - failed.at > 60_000) say(dim(`\r\nThe comment agent hit a problem and will try again: ${text}\r\n`));
+      failed = { text, at: Date.now() };
     }
-    if (builtAt && buildInfo().builtAt !== builtAt) return handOver();
-    if (!commentAgentOn(home)) continue;
-    const queue = await commentQueue(ws, { folder }).catch(() => []);
-    if (queue.length) start(queue[0]);
   }
 
   /** arteffect was rebuilt: run the new build's runner in this terminal, in this one's place. */

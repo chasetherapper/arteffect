@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { keepRunning } from './keep-running.js';
 import { parseArgs } from 'node:util';
 import { agentDisplayName, agentKey } from './agent-names.js';
 import { commentAgentOn, commentSettings, setCommentSettings } from './comment-agent.js';
@@ -589,6 +590,7 @@ async function main(argv: string[]) {
     const build = buildInfo();
     const state = { pid: process.pid, port: viewer.appPort, version: SERVER_VERSION, forwarded: FORWARDED_PROTOCOL, commit: build.commit, committedAt: build.committedAt, startedAt: new Date().toISOString() };
     if (stateFile) await writeStateFile(stateFile, state);
+    keepRunning('viewer');
     console.log(`arteffect viewer running at ${viewer.url} (for a forwarded port; content at ${viewer.contentOrigin})`);
     const stop = () => {
       if (stateFile) removeStateFile(stateFile, process.pid);
@@ -605,6 +607,7 @@ async function main(argv: string[]) {
     if (values.tailscale && !tailscaleBinary()) throw new Error('The Tailscale CLI was not found. Install Tailscale (https://tailscale.com/download), then try again.');
     for (const id of await refreshStatusHooks().catch(() => [])) console.log(`Pointed ${id}'s status hooks at this app's session binary.`);
     const viewer = await startViewer(ws, { port, tailscale: { share: !!values.tailscale, allow: (values.allow as string[] | undefined) ?? [] } });
+    keepRunning('viewer');
     console.log(`arteffect viewer running at ${viewer.url}`);
     console.log(`Exhibits are sandboxed on ${viewer.contentOrigin}. Press Ctrl+C to stop.`);
     const s = viewer.share?.status();
@@ -613,8 +616,15 @@ async function main(argv: string[]) {
       if (values.tailscale) throw new Error(s.error + (s.link ? ` ${s.link}` : ''));
       console.error(`Not on your tailnet: ${s.error}${s.link ? ` ${s.link}` : ''}`);
     }
-    // Stopping the viewer takes it off the tailnet.
-    for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) process.once(sig, () => void (viewer.share?.set(false) ?? Promise.resolve()).finally(() => process.exit(0)));
+    // Stopping the viewer takes it off the tailnet, and takes back what it told other processes:
+    // that it holds the comment watch, that a workbench is open, which shells it has. Left
+    // behind, those name a process that is gone. Never held up by a connection that won't close.
+    for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) {
+      process.once(sig, () => {
+        setTimeout(() => process.exit(0), 2000).unref();
+        void viewer.close().catch(() => undefined).finally(() => process.exit(0));
+      });
+    }
     return;
   }
 
