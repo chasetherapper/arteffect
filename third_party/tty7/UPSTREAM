@@ -61,6 +61,10 @@ Patches (keep this list small and current):
    leader, so its pane had no state while it worked (arteffect's comment shells, any
    launcher script). Test: sentinel_events_drive_agent_session_state, changed to match.
 
+7. core/agent_hooks.rs: `hook_stdin()` and `run_agent_hook_with(agent, event, input)` split out
+   of `run_agent_hook`, behaviour unchanged, so arteffect-session can read a hook's payload
+   before it is reported (crates/session/src/hook_gate.rs).
+
 Also copied (outside this directory, header kept and marked modified):
 - crates/tty7-server/src/main.rs (run_stdio, bridge_panes, bridge) -> crates/session/src/stdio.rs:
   `arteffect-session --stdio [--pane|--bridge|--serve]`, unix only.

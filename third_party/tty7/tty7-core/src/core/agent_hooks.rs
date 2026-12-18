@@ -12,15 +12,26 @@ const GROK_HOOK_ENV: &str = "GROK_HOOK_EVENT";
 const MAX_STDIN: u64 = 64 * 1024;
 
 pub fn run_agent_hook(agent: &str, event: &str) {
+    run_agent_hook_with(agent, event, hook_stdin());
+}
+
+/// What the agent wrote on the hook's stdin, up to [`MAX_STDIN`]. arteffect: split
+/// out of [`run_agent_hook`] so a caller can read the payload before it is reported.
+pub fn hook_stdin() -> String {
+    let mut input = String::new();
+    if !std::io::stdin().is_terminal() {
+        let _ = std::io::stdin().take(MAX_STDIN).read_to_string(&mut input);
+    }
+    input
+}
+
+/// [`run_agent_hook`] for a payload the caller has already read (arteffect).
+pub fn run_agent_hook_with(agent: &str, event: &str, input: String) {
     detach_console();
     if std::env::var_os(TTY7_ENV_MARKER).is_none() {
         return;
     }
     let agent = effective_agent(agent, std::env::var_os(GROK_HOOK_ENV).is_some());
-    let mut input = String::new();
-    if !std::io::stdin().is_terminal() {
-        let _ = std::io::stdin().take(MAX_STDIN).read_to_string(&mut input);
-    }
     let input = hook_payload(agent, input, |k| std::env::var(k).ok());
     let Some(event) = effective_event(agent, event, &input) else {
         return;
