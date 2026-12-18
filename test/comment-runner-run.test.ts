@@ -64,7 +64,8 @@ describe.skipIf(process.platform === 'win32')('the comment shell\'s runner, end 
     expect(said).not.toContain('Make it blue');
     expect(await until(() => liveRunners(home.dir).some((r) => r.exhibit === id && r.agent === 'claude-code'), 3000)).toBe(true);
     expect(await until(() => /Done with Page\. Waiting for comments/.test(out))).toBe(true);
-    expect(liveRunners(home.dir)[0].exhibit).toBeUndefined();
+    // The record is rewritten just after that line is printed, so wait for it rather than read it once.
+    expect(await until(() => liveRunners(home.dir)[0]?.exhibit === undefined, 3000)).toBe(true);
     expect(runner!.exitCode).toBe(null);
   }, 40_000);
 
