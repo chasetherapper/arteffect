@@ -47,7 +47,9 @@ try {
     }, { times: 1 });
     return {
       async wait() {
-        const timer = setTimeout(() => ready.reject(new Error('Timed out waiting for ' + path)), 10000);
+        // Made here, so a timeout names the step that waited.
+        const late = new Error('Timed out waiting for ' + path);
+        const timer = setTimeout(() => ready.reject(late), 10000);
         try { await ready.promise; } finally { clearTimeout(timer); }
       },
       async finish() {
@@ -166,6 +168,12 @@ try {
   assert.deepEqual(errors, []);
   assert.equal(dialogs, 0, 'the viewer opened a native dialog');
   console.log('Viewer navigation, comments, draft protection, retry, conflict, table and slide saves passed.');
+} catch (e) {
+  // What the page showed when a step failed, for a failure that only happens on CI.
+  const page = browser?.contexts()[0]?.pages()[0];
+  const seen = await page?.evaluate(() => ({ hash: location.hash, toast: document.querySelector('#toast')?.textContent, dock: document.querySelector('.dock')?.outerHTML?.slice(0, 1500), src: document.querySelector('#src')?.value })).catch(() => null);
+  console.error('The page when it failed:', JSON.stringify(seen, null, 2));
+  throw e;
 } finally {
   await browser?.close();
   await viewer?.close();
