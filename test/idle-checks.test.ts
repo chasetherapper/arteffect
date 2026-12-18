@@ -122,4 +122,53 @@ describe.skipIf(process.platform === 'win32')('idle comment checks', () => {
     await writeFile(comments, (await readFile(comments, 'utf8')).replace('Home first', 'Home, edited'));
     expect((await agentInbox(ws)).find((t) => t.exhibit.id === 'at-home')!.messages[0].body).toBe('Home, edited');
   });
+
+  it('reads an unchanged exhibit again without git, in a repo and at home', async () => {
+    const ws = await library();
+    settle();
+    for (const id of ['in-repo', 'at-home']) {
+      const first = await ws.read(id);
+      gits();
+      for (let i = 0; i < 4; i++) expect(await ws.read(id)).toEqual(first);
+      expect(gits()).toBe(0);
+    }
+  });
+
+  it('still saves an edit made outside arteffect as a version on the next read', async () => {
+    const ws = await library();
+    settle();
+    for (const [id, file] of [['in-repo', join(repo.dir, 'exhibits', 'in-the-repo', 'index.md')], ['at-home', join(home.dir, 'exhibits', 'at-home', 'index.md')]] as const) {
+      const before = await ws.read(id);
+      await ws.read(id);
+      await writeFile(file, '# Edited in an editor');
+      const after = await ws.read(id);
+      expect(after.files['index.md']).toBe('# Edited in an editor');
+      expect(after.version).not.toBe(before.version);
+      expect((await ws.storeFor(id).history(id))[0].summary).toBe('Edit outside arteffect');
+      // A new file and a deleted file count too.
+      await writeFile(join(file, '..', 'notes.md'), 'More');
+      expect(Object.keys((await ws.read(id)).files).sort()).toEqual(['index.md', 'notes.md']);
+      await rm(join(file, '..', 'notes.md'));
+      expect(Object.keys((await ws.read(id)).files)).toEqual(['index.md']);
+      // And the folder is in step again: no more git until something changes.
+      await ws.read(id);
+      gits();
+      await ws.read(id);
+      expect(gits()).toBe(0);
+    }
+  });
+
+  it("reads another process's save on the very next read", async () => {
+    const ws = await library();
+    settle();
+    const other = await Workspace.open({ repoPath: repo.dir });
+    for (const id of ['in-repo', 'at-home']) {
+      await ws.read(id);
+      await ws.read(id);
+      const saved = await other.storeFor(id).patch(id, { writes: [{ path: 'index.md', content: '# Saved elsewhere' }], summary: 'Agent save' });
+      const now = await ws.read(id);
+      expect(now.version).toBe(saved.version);
+      expect(now.files['index.md']).toBe('# Saved elsewhere');
+    }
+  });
 });

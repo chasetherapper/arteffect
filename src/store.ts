@@ -357,6 +357,8 @@ const SNAPSHOT_CACHE_COUNT = 32;
 
 /** A file changed this recently isn't trusted as a cache key yet (file times can be as coarse as a second or two). */
 const SETTLE_MS = 2500;
+/** Past this many files an exhibit's folder isn't summarized by its files' stamps; it is checked with git each time. */
+const SIGNATURE_MAX_FILES = 5000;
 
 /**
  * What a file looks like on disk without reading it, for telling whether it changed since it
@@ -396,6 +398,8 @@ export class Store {
   private commentBlobs?: { stamp: string; specs: string; blobs: (Buffer | undefined)[] };
   /** Small files read again and again by listings (manifests, a home store's comments), by path. */
   private textFiles = new Map<string, { stamp: string; text: string }>();
+  /** Exhibits whose folder matched the history when last checked, with what both looked like on disk then. */
+  private inStep = new Map<string, { ref: string; files: string; latest: string }>();
   /**
    * Snapshots by exhibit and full version. A version never changes, so a board whose
    * artboards ask for the same version dozens of times reads it from git once.
@@ -712,13 +716,62 @@ export class Store {
 
   /** Reads an exhibit at its latest version, or at `version` if given. */
   read(id: string, version?: string): Promise<ExhibitSnapshot> {
-    return this.locked(() => this.readUnlocked(id, version));
+    return this.locked(() => this.readUnlocked(id, version, true));
   }
 
-  private async readUnlocked(id: string, version?: string): Promise<ExhibitSnapshot> {
+  /**
+   * What an exhibit's folder and the history ref look like on disk, without reading a file or
+   * starting git. Undefined when that can't vouch for anything: something changed in the last
+   * moments (see SETTLE_MS), the folder is huge, or the ref can't be seen as a file.
+   */
+  private settledSignature(id: string): { ref: string; files: string } | undefined {
+    const ref = this.refStamp();
+    if (!ref) return undefined;
+    const parts: string[] = [];
+    let fresh = false;
+    const walk = (d: string, prefix: string) => {
+      for (const e of readdirSync(d, { withFileTypes: true })) {
+        if (e.name === '.DS_Store' || e.name === 'Thumbs.db' || e.name === '.git') continue;
+        if (e.isDirectory()) {
+          parts.push(`${prefix}${e.name}/`);
+          walk(join(d, e.name), `${prefix}${e.name}/`);
+          continue;
+        }
+        const st = fileStamp(join(d, e.name));
+        if (!st || st.fresh) fresh = true;
+        parts.push(`${prefix}${e.name}=${st?.stamp}`);
+        if (parts.length > SIGNATURE_MAX_FILES) throw new Error('too many files');
+      }
+    };
+    try {
+      walk(this.dir(id), '');
+    } catch {
+      return undefined;
+    }
+    return fresh ? undefined : { ref, files: parts.sort().join('\n') };
+  }
+
+  /**
+   * `settled`: a plain read (the viewer opening an exhibit, serving its files, polling it).
+   * Checking the folder for edits made outside arteffect hashes every file and takes five or
+   * six git processes, so when neither the folder nor the history ref has changed on disk since
+   * the last check found them in step, that check's answer stands. Saves always check.
+   */
+  private async readUnlocked(id: string, version?: string, settled = false): Promise<ExhibitSnapshot> {
     this.mustHave(id);
-    await this.commitExternalEdits(id);
-    const latest = await this.latestVersion(id);
+    const sig = settled ? this.settledSignature(id) : undefined;
+    const known = sig && this.inStep.get(id);
+    let latest: string;
+    if (known && known.ref === sig.ref && known.files === sig.files) {
+      latest = known.latest;
+    } else {
+      this.inStep.delete(id);
+      await this.commitExternalEdits(id);
+      latest = await this.latestVersion(id);
+      // Kept only if nothing moved while it was checked: the files' stamps were taken before
+      // the check (a later edit won't match them), and the ref must look the same after it.
+      if (sig && this.refStamp() === sig.ref) this.inStep.set(id, { ...sig, latest });
+    }
     const ref = version ? await this.resolveVersion(id, version) : latest;
     const cached = this.cachedSnapshot(id, ref);
     if (cached) return cached;

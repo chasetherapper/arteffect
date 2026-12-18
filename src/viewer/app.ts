@@ -8941,11 +8941,13 @@ function hideHealth(id) {
 }
 // Every result repaints all that shows it: the card, and Settings' Health page and its dot.
 let healthSeq = 0;
-async function checkHealth() {
+// soon: a pane opening or the ten-minute timer, where an answer the viewer worked out in the
+// last minute will do. Anything the person did (Settings, Check again, a connect) asks anew.
+async function checkHealth(soon) {
   const seq = ++healthSeq;
   health.checking = true; setPaint('health');
   let r = null;
-  try { r = await api('/api/health'); } catch {}
+  try { r = await api('/api/health' + (soon ? '' : '?fresh=1')); } catch {}
   if (seq !== healthSeq) return; // a newer check is on its way; its answer wins
   if (r) { health.issues = r.issues || []; health.checked = true; }
   health.checking = false;
@@ -9948,8 +9950,8 @@ ${GH_JS}
   // The workbench keeps the pane this one replaces on screen until now.
   if (EMBED) toHost({ type: 'ready' });
   connect();
-  checkHealth();
-  setInterval(() => { if (paneVisible) checkHealth(); }, 10 * 60_000);
+  checkHealth(true);
+  setInterval(() => { if (paneVisible) checkHealth(true); }, 10 * 60_000);
 })();
 </script>
 </body>
