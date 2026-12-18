@@ -156,7 +156,7 @@ jobs:
           node scripts/release-notes.mjs check "$VERSION" --text-only
           node scripts/release-notes.mjs changelog
           # Keep only what the agent may write (and the bump): put anything else back.
-          keep='^(releases/|CHANGELOG\.md$|package\.json$|package-lock\.json$|desktop/tauri\.conf\.json$|desktop/Cargo\.toml$|crates/session/Cargo\.toml$|Cargo\.lock$|src/mcp\.ts$)'
+          keep='^(releases/|CHANGELOG\.md$|package\.json$|package-lock\.json$|desktop/tauri\.conf\.json$|desktop/Cargo\.toml$|crates/session/Cargo\.toml$|Cargo\.lock$|src/version\.ts$)'
           git diff --name-only | grep -Ev "$keep" | xargs -r git checkout --
           git ls-files --others --exclude-standard | grep -Ev "$keep" | xargs -r rm -f --
           git status --short
