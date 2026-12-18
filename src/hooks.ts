@@ -8,6 +8,7 @@ import { formatThread } from './mcp.js';
 import { homeStorePath, Workspace } from './workspace.js';
 import { announceWaiter } from './presence.js';
 import { callerStopped, readStopped } from './routing.js';
+import { commandOf } from './procs.js';
 import { canonical } from './repos.js';
 import { PROFILE_ENV, tildePath } from './profiles.js';
 
@@ -206,7 +207,10 @@ export async function wakeHook(agent: HookAgent, input: HookInput, opts: WakeOpt
   // One waiter per session: each Stop starts a new one, so retire the last.
   try {
     const old = Number(readFileSync(pidFile, 'utf8'));
-    if (old && old !== process.pid) process.kill(old, 'SIGTERM');
+    // Only a waiter is told to end: a waiter that was killed leaves its file behind, and its
+    // pid may belong to any other program by now. (A waiter that isn't signalled ends by itself
+    // on its next look, when the file names this one.)
+    if (old && old !== process.pid && isWaiterCommand(commandOf(old))) process.kill(old, 'SIGTERM');
   } catch {
     // No waiter yet, or it already ended.
   }
@@ -253,12 +257,9 @@ export function isPrintMode(command: string): boolean {
   return i >= 0 && words.slice(i + 1).some((w) => w === '-p' || w === '--print' || w.startsWith('--print='));
 }
 
-function commandOf(pid: number): string {
-  try {
-    return execFileSync('ps', ['-o', 'command=', '-p', String(pid)], { encoding: 'utf8' }).trim();
-  } catch {
-    return '';
-  }
+/** Whether a command line is a waiter's: `arteffect hook wake …`, however arteffect is run. */
+export function isWaiterCommand(command: string): boolean {
+  return /(^|\s)hook\s+wake(\s|$)/.test(command) && /arteffect|cli\.js/.test(command);
 }
 
 /** The hook's parent (a shell) and, where `ps` exists, the agent above it. */

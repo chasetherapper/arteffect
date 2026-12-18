@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { recordAlive } from './procs.js';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { agentKey } from './agent-names.js';
@@ -66,15 +67,6 @@ export function setCommentSettings(patch: Partial<CommentSettings>): CommentSett
 
 const HOST = 'comment-agent.json';
 
-function alive(pid: unknown): boolean {
-  if (typeof pid !== 'number' || pid <= 1) return false;
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch (e) {
-    return (e as NodeJS.ErrnoException).code === 'EPERM';
-  }
-}
 
 function readJson(file: string): Record<string, unknown> | undefined {
   try {
@@ -116,7 +108,9 @@ export function setCommentHost(home: string, on: boolean, forwarded = false): vo
 /** Whether comments go to the comment agent now: the setting says so and a workbench is open to run it. */
 export function commentAgentOn(home: string, cfg = readConfig()): boolean {
   if (commentSettings(cfg).taker !== 'comment-agent') return false;
-  if (alive(readJson(join(home, HOST))?.pid)) return true;
+  // The mark of a viewer from before a restart counts for nothing, even if its pid is in use again:
+  // comments would wait for a comment shell nobody is there to start.
+  if (recordAlive(readJson(join(home, HOST))?.pid, join(home, HOST))) return true;
   let names: string[] = [];
   try {
     names = readdirSync(home).filter((n) => REMOTE_HOST.test(n));
@@ -125,7 +119,7 @@ export function commentAgentOn(home: string, cfg = readConfig()): boolean {
   }
   return names.some((n) => {
     const f = join(home, n);
-    if (alive(readJson(f)?.pid)) return true;
+    if (recordAlive(readJson(f)?.pid, f)) return true;
     rmSync(f, { force: true });
     return false;
   });
@@ -192,7 +186,7 @@ export function liveRunners(home: string): CommentRunner[] {
   for (const n of names) {
     const f = join(home, RUNNERS, n);
     const r = readJson(f) as CommentRunner | undefined;
-    if (!r || !alive(r.pid)) {
+    if (!r || !recordAlive(r.pid, f)) {
       rmSync(f, { force: true });
       continue;
     }

@@ -1,5 +1,6 @@
 import { execFile, execFileSync } from 'node:child_process';
 import { readFileSync, readlinkSync, renameSync, writeFileSync, mkdirSync } from 'node:fs';
+import { recordAlive } from './procs.js';
 import { basename, join } from 'node:path';
 import { agentDisplayName, agentKey } from './agent-names.js';
 import type { FeedbackItem } from './comments.js';
@@ -136,20 +137,19 @@ export interface StoppedSession {
 /** How long a stop on a session that has exited is kept, so a wake doesn't bring it back. */
 const STOP_KEEP_MS = 7 * 24 * 3600_000;
 
-function alive(pid: number | undefined): boolean {
-  if (!pid) return false;
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch (e) {
-    return (e as NodeJS.ErrnoException).code === 'EPERM';
-  }
-}
 
 /** Sessions stopped now. Forgets stops on processes that exited, unless a session id could bring them back. */
 export function readStopped(home = homeStorePath(), now = Date.now()): StoppedSession[] {
   const list = readJson<StoppedSession[]>(join(home, STOPPED), 'sessions') ?? [];
-  return list.filter((s) => alive(stopAgentPid(s) ?? s.pid) || (s.session && now - Date.parse(s.at) < STOP_KEEP_MS));
+  const out: StoppedSession[] = [];
+  for (const s of list) {
+    // A stop from before a restart no longer names that process, whatever has its pid now.
+    if (recordAlive(stopAgentPid(s) ?? s.pid, Date.parse(s.at), now)) out.push(s);
+    // Its session id could still bring it back, so the stop stays, without the pids: after
+    // they're free, another session's processes get those numbers and would count as stopped.
+    else if (s.session && now - Date.parse(s.at) < STOP_KEEP_MS) out.push({ agent: s.agent, session: s.session, at: s.at });
+  }
+  return out;
 }
 
 export function stopSession(s: Omit<StoppedSession, 'at'>): StoppedSession[] {
