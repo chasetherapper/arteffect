@@ -114,12 +114,12 @@ if (cmd === 'check') {
   edit('desktop/tauri.conf.json', /("version":\s*")\d+\.\d+\.\d+(")/, `$1${v}$2`);
   edit('desktop/Cargo.toml', /^(version\s*=\s*")\d+\.\d+\.\d+(")/m, `$1${v}$2`);
   edit('crates/session/Cargo.toml', /^(version\s*=\s*")\d+\.\d+\.\d+(")/m, `$1${v}$2`);
-  edit('src/mcp.ts', /(SERVER_VERSION = ')\d+\.\d+\.\d+(')/, `$1${v}$2`);
+  edit('src/version.ts', /(SERVER_VERSION = ')\d+\.\d+\.\d+(')/, `$1${v}$2`);
   // The lockfiles name our own packages' versions too.
   edit('package-lock.json', /^(\{\s*"name":\s*"arteffect",\s*"version":\s*")\d+\.\d+\.\d+(")/, `$1${v}$2`);
   edit('package-lock.json', /("packages":\s*\{\s*"":\s*\{\s*"name":\s*"arteffect",\s*"version":\s*")\d+\.\d+\.\d+(")/, `$1${v}$2`);
   for (const name of ['arteffect-desktop', 'arteffect-session']) edit('Cargo.lock', new RegExp(`(name = "${name}"\\nversion = ")\\d+\\.\\d+\\.\\d+(")`), `$1${v}$2`);
-  console.log(`Set ${v} in package.json, package-lock.json, desktop/tauri.conf.json, desktop/Cargo.toml, crates/session/Cargo.toml, Cargo.lock and src/mcp.ts`);
+  console.log(`Set ${v} in package.json, package-lock.json, desktop/tauri.conf.json, desktop/Cargo.toml, crates/session/Cargo.toml, Cargo.lock and src/version.ts`);
 } else {
   fail(readFileSync(fileURLToPath(import.meta.url), 'utf8').split('\n').slice(1, 13).map((l) => l.replace(/^\/\/ ?/, '')).join('\n'));
 }

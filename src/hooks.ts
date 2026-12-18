@@ -4,7 +4,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { delimiter, dirname, join } from 'node:path';
 import { claimFeedback, type Handover } from './delivery.js';
-import { formatThread } from './mcp.js';
+import { formatThread } from './thread-text.js';
 import { homeStorePath, Workspace } from './workspace.js';
 import { announceWaiter } from './presence.js';
 import { callerStopped, readStopped } from './routing.js';
