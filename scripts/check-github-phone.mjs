@@ -49,7 +49,6 @@ try {
     const forward = (port) => async (route) => {
       const u = new URL(route.request().url());
       if (u.pathname === '/api/events') return route.abort();
-      if (u.hostname.endsWith('githubusercontent.com')) return route.abort();
       const res = await route.fetch({ url: `http://127.0.0.1:${port}${u.pathname}${u.search}`, headers: { ...route.request().headers(), 'x-forwarded-for': '100.64.0.2', 'x-forwarded-proto': 'https', 'tailscale-user-login': login } });
       await route.fulfill({ response: res });
     };
