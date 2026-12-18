@@ -75,13 +75,21 @@ export function agentCpuSeconds(out: string, pid: number): number {
 /**
  * The question on a terminal's screen, from the raw bytes last written to it: the last short
  * piece of text ending in "?" ("Trust this folder?", "Do you trust the files in this folder?").
- * Escape sequences are taken out and count as breaks, since a full-screen program places each
- * piece with one. Undefined when nothing reads as a question.
+ * Undefined when nothing reads as a question.
  */
 export function questionOnScreen(raw: string): string | undefined {
+  // A full-screen program may place every word with its own cursor move (Codex does): a move
+  // along the same row is a space, a move to another row is a break. Colours and the rest go.
+  let row = -1;
   const pieces = raw
     .replace(/\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g, '\n')
-    .replace(/\x1b\[[0-9;:?<=>]*[ -/]*[@-~]/g, '\n')
+    .replace(/\x1b\[(\d*)(?:;\d*)?[Hf]/g, (_, r: string) => {
+      const same = Number(r || 1) === row;
+      row = Number(r || 1);
+      return same ? ' ' : '\n';
+    })
+    .replace(/\x1b\[\d*C/g, ' ')
+    .replace(/\x1b\[[0-9;:?<=>]*[ -/]*[@-~]/g, '')
     .replace(/\x1b[@-_]/g, '\n')
     .split(/[\x00-\x1f\x7f]+/)
     .map((p) => p.replace(/[\u2500-\u259f]/g, ' ').replace(/\s+/g, ' ').trim());
