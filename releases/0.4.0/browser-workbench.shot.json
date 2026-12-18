@@ -1,0 +1,7 @@
+{
+  "window": [860, 580],
+  "browser": true,
+  "layout": "sidebar",
+  "open": "launch-dashboard-3fa91c",
+  "steps": [{ "wait": 2500 }]
+}

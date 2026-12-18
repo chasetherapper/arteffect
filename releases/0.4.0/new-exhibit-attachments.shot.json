@@ -1,0 +1,14 @@
+{
+  "window": [860, 580],
+  "project": "landing-page",
+  "open": "launch-dashboard-3fa91c",
+  "steps": [
+    { "in": "bar", "click": "#wbPlus" },
+    { "wait": 400 },
+    { "in": "bar", "click": "[data-pnew=ntp]" },
+    { "wait": 3000 },
+    { "in": "bar", "type": ["#nxq", "A pricing page like this sketch, with the signup form working on phones"] },
+    { "in": "bar", "upload": ["[data-nx-attach]", ["releases/kit/stage/landing-page/exhibits/references/images/plans-sketch.png", "releases/kit/stage/landing-page/exhibits/references/images/mobile-signup.png"]] },
+    { "wait": 800 }
+  ]
+}

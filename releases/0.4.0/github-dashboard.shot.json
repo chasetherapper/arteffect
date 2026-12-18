@@ -1,0 +1,205 @@
+{
+  "project": "landing-page",
+  "github": {
+    "project": "landing-page",
+    "prs": [
+      {
+        "title": "Pricing page: three plans side by side",
+        "branch": "pricing-plans",
+        "checks": "PENDING",
+        "minutesAgo": 2,
+        "body": "<p>Shows Starter, Team and Business next to each other, with the yearly price under each.</p>",
+        "ci": [
+          {
+            "name": "build",
+            "seconds": 74
+          },
+          {
+            "name": "lint",
+            "seconds": 21
+          },
+          {
+            "name": "e2e (chromium)",
+            "result": "pending"
+          },
+          {
+            "name": "preview deploy",
+            "workflow": "Preview",
+            "seconds": 48
+          }
+        ],
+        "files": [
+          {
+            "path": "src/pages/pricing.astro",
+            "additions": 86,
+            "deletions": 12
+          },
+          {
+            "path": "src/styles/plans.css",
+            "additions": 41,
+            "deletions": 3
+          }
+        ],
+        "labels": [
+          {
+            "name": "pricing",
+            "color": "0e8a16",
+            "description": "Plans and checkout"
+          },
+          {
+            "name": "design",
+            "color": "a371f7",
+            "description": "Layout and visuals"
+          }
+        ]
+      },
+      {
+        "title": "Add a changelog to the footer",
+        "branch": "footer-changelog",
+        "checks": "SUCCESS",
+        "review": "APPROVED",
+        "minutesAgo": 95,
+        "labels": [
+          {
+            "name": "copy",
+            "color": "fbca04",
+            "description": "Words on the page"
+          }
+        ]
+      },
+      {
+        "title": "Hero: swap the stock photo for the product shot",
+        "branch": "hero-shot",
+        "checks": "FAILURE",
+        "minutesAgo": 300,
+        "labels": [
+          {
+            "name": "design",
+            "color": "a371f7",
+            "description": "Layout and visuals"
+          },
+          {
+            "name": "needs review",
+            "color": "e99695",
+            "description": "Waiting on a reviewer"
+          }
+        ]
+      },
+      {
+        "title": "Fix the signup form on narrow screens",
+        "branch": "signup-narrow",
+        "checks": "SUCCESS",
+        "minutesAgo": 1400,
+        "labels": [
+          {
+            "name": "bug",
+            "color": "d73a4a",
+            "description": "Something is broken"
+          },
+          {
+            "name": "mobile",
+            "color": "1d76db",
+            "description": "Phones and tablets"
+          }
+        ]
+      }
+    ],
+    "issues": [
+      {
+        "title": "Footer links overlap on iPad",
+        "labels": [
+          {
+            "name": "bug",
+            "color": "d73a4a",
+            "description": "Something is broken"
+          },
+          {
+            "name": "mobile",
+            "color": "1d76db",
+            "description": "Phones and tablets"
+          }
+        ]
+      },
+      {
+        "title": "Dark mode logo is too dim",
+        "labels": [
+          {
+            "name": "design",
+            "color": "a371f7",
+            "description": "Layout and visuals"
+          }
+        ]
+      }
+    ],
+    "local": {
+      "branch": "pricing-plans",
+      "uncommitted": 3,
+      "changes": [
+        {
+          "path": "src/pages/pricing.astro",
+          "status": "M"
+        },
+        {
+          "path": "src/styles/plans.css",
+          "status": "M"
+        },
+        {
+          "path": "public/plans.svg",
+          "status": "?"
+        }
+      ]
+    },
+    "labels": [
+      {
+        "name": "design",
+        "color": "a371f7",
+        "description": "Layout and visuals"
+      },
+      {
+        "name": "bug",
+        "color": "d73a4a",
+        "description": "Something is broken"
+      },
+      {
+        "name": "pricing",
+        "color": "0e8a16",
+        "description": "Plans and checkout"
+      },
+      {
+        "name": "mobile",
+        "color": "1d76db",
+        "description": "Phones and tablets"
+      },
+      {
+        "name": "copy",
+        "color": "fbca04",
+        "description": "Words on the page"
+      },
+      {
+        "name": "needs review",
+        "color": "e99695",
+        "description": "Waiting on a reviewer"
+      }
+    ]
+  },
+  "window": [
+    860,
+    580
+  ],
+  "steps": [
+    {
+      "in": "pane",
+      "click": "text=Pricing page: three plans side by side"
+    },
+    {
+      "wait": 1200
+    },
+    {
+      "in": "pane",
+      "click": "[data-ghlabedit]"
+    },
+    {
+      "wait": 800
+    }
+  ]
+}

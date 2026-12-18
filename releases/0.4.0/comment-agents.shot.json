@@ -1,0 +1,27 @@
+{
+  "window": [
+    860,
+    580
+  ],
+  "project": "landing-page",
+  "open": "launch-dashboard-3fa91c",
+  "steps": [
+    {
+      "wait": 1500
+    },
+    {
+      "in": "pane",
+      "click": "#achip [data-menu=agents]"
+    },
+    {
+      "wait": 800
+    },
+    {
+      "in": "pane",
+      "click": "[data-ownermenu]"
+    },
+    {
+      "wait": 600
+    }
+  ]
+}

@@ -1,0 +1,21 @@
+{
+  "window": [860, 580],
+  "project": "landing-page",
+  "open": "launch-dashboard-3fa91c",
+  "steps": [
+    { "in": "bar", "click": "#wbPlus" },
+    { "wait": 400 },
+    { "in": "bar", "click": "[data-pkind=page]" },
+    { "wait": 3000 },
+    { "in": "page", "type": [".pe-doc h1", "Launch day checklist"] },
+    { "press": "Enter" },
+    { "in": "page", "type": [".pe-doc", "Things to check before the pricing page goes live on Thursday."] },
+    { "press": "Enter" },
+    { "in": "page", "type": [".pe-doc", "[ ] Yearly prices match the plans sheet"] },
+    { "press": "Enter" },
+    { "in": "page", "type": [".pe-doc", "Signup form works on narrow screens"] },
+    { "press": "Enter" },
+    { "in": "page", "type": [".pe-doc", "Dark mode logo is bright enough"] },
+    { "wait": 800 }
+  ]
+}

@@ -74,7 +74,7 @@ Before the first shot: `npm run build && node scripts/build-terminal.mjs` (and, 
 - **layout**: `"tabs"` (tabs on top, the default) or `"sidebar"`.
 - **project**: show one staged project (leave out for All projects). **open**: an exhibit id.
 - **steps**, in order. `"in"` picks the frame: `app` (the window), `bar`/`sidebar` (the workbench
-  chrome), `pane` (the exhibit on screen), `settings`, `switcher`, `whatsnew`. Actions: `click`,
+  chrome), `pane` (the exhibit on screen), `settings`, `switcher`, `whatsnew`. Actions: `click`, `upload: [selector, [files from the repo root]]` (the file dialog its click opens),
   `hover`, `fill: [selector, text]`, `type`, `press` (a key), `wait` (ms or a selector such as
   `"text=Saved"`), and `{ "settings": "<page>" }` to open Settings on a page (general, terminal,
   projects, github, agents, exhibits, sharing, notifications, health, experimental). Selectors are

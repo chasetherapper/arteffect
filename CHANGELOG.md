@@ -6,15 +6,15 @@ Every arteffect release, newest first. Made from `releases/<version>.json` by `n
 
 ### Keep dashboards live with MCP servers
 
-Add MCP servers in Settings › Connections, or copy the ones Claude Code and Codex already use, so dashboards update on a schedule without reloading. You approve read-only tools once, save snapshots as versions, and view live dashboards from your phone over Sharing.
+Dashboards can read MCP servers such as Linear or GitHub and update on their own while open. Add servers in Settings › Connections, or copy the ones Claude Code and Codex already use.
 
 ### Use the workbench and shells in a browser
 
-Opening arteffect in a browser now loads the desktop workbench with project switching, splits, and tabs on top. On your own computer or as the tailnet owner over Sharing, you can open and use terminal shells right in the browser.
+Open arteffect in a browser to get the same workbench as the desktop app, with the sidebar, tabs and splits. On your own computer, or as the tailnet owner over Sharing, terminals work there too.
 
-### Route comments to OpenCode or mentioned agents
+### Pick which agent answers comments
 
-Mention an agent in a comment or pick an exhibit owner, and the comment shell runs that agent in its own session. OpenCode now answers comments alongside Claude Code and Codex, with separate sessions kept per exhibit and agent.
+Set an exhibit's owner from its agents button, or mention an agent in a comment, and that agent answers in its own session. Claude Code, Codex and OpenCode can all take comments.
 
 ### Edit GitHub labels and switch after merges
 

@@ -5,17 +5,17 @@
   "changes": [
     {
       "title": "Keep dashboards live with MCP servers",
-      "body": "Add MCP servers in Settings › Connections, or copy the ones Claude Code and Codex already use, so dashboards update on a schedule without reloading. You approve read-only tools once, save snapshots as versions, and view live dashboards from your phone over Sharing.",
+      "body": "Dashboards can read MCP servers such as Linear or GitHub and update on their own while open. Add servers in Settings › Connections, or copy the ones Claude Code and Codex already use.",
       "picture": "0.4.0/live-dashboards.png"
     },
     {
       "title": "Use the workbench and shells in a browser",
-      "body": "Opening arteffect in a browser now loads the desktop workbench with project switching, splits, and tabs on top. On your own computer or as the tailnet owner over Sharing, you can open and use terminal shells right in the browser.",
+      "body": "Open arteffect in a browser to get the same workbench as the desktop app, with the sidebar, tabs and splits. On your own computer, or as the tailnet owner over Sharing, terminals work there too.",
       "picture": "0.4.0/browser-workbench.png"
     },
     {
-      "title": "Route comments to OpenCode or mentioned agents",
-      "body": "Mention an agent in a comment or pick an exhibit owner, and the comment shell runs that agent in its own session. OpenCode now answers comments alongside Claude Code and Codex, with separate sessions kept per exhibit and agent.",
+      "title": "Pick which agent answers comments",
+      "body": "Set an exhibit's owner from its agents button, or mention an agent in a comment, and that agent answers in its own session. Claude Code, Codex and OpenCode can all take comments.",
       "picture": "0.4.0/comment-agents.png"
     },
     {
