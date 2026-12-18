@@ -1,4 +1,4 @@
-import { readdirSync, existsSync, realpathSync, statSync } from 'node:fs';
+import { readdirSync, existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { writeFileAtomic } from './file-lock.js';
 import { mkdir } from 'node:fs/promises';
 import { basename, join } from 'node:path';
@@ -58,6 +58,20 @@ export function repoHasExhibits(repo: string): boolean {
  * folders and dependency folders. Stops at the first repo on each path (repos inside
  * repos are rare and expensive to look for). `budget` caps the folders read.
  */
+/**
+ * A linked worktree (`git worktree add`): its `.git` is a file pointing into the main
+ * checkout's `.git/worktrees/`. It holds the same committed exhibits as that checkout, so
+ * the scan leaves it out rather than list the repo twice. Submodules (`.git/modules/`) stay.
+ */
+export function isLinkedWorktree(dir: string): boolean {
+  try {
+    const git = readFileSync(join(dir, '.git'), 'utf8');
+    return /^gitdir:.*[\\/]worktrees[\\/][^\\/]+\s*$/m.test(git);
+  } catch {
+    return false; // a .git folder (or unreadable): a normal checkout
+  }
+}
+
 export function findExhibitRepos(roots: string[], depth = 4, budget = 20_000): string[] {
   const found: string[] = [];
   let left = budget;
@@ -70,7 +84,7 @@ export function findExhibitRepos(roots: string[], depth = 4, budget = 20_000): s
       return;
     }
     if (entries.includes('.git')) {
-      if (repoHasExhibits(dir)) found.push(dir);
+      if (!isLinkedWorktree(dir) && repoHasExhibits(dir)) found.push(dir);
       return;
     }
     if (d >= depth) return;
