@@ -186,8 +186,11 @@ describe('the one comment watcher per machine', () => {
       expect(existsSync(lock)).toBe(true);
     }
     // An older build never renews: its lock stays its own however old, while it runs.
+    // Old, but since this machine started (a CI runner may have booted under 2 minutes ago,
+    // and a lock from before the boot is rightly taken).
+    const old = new Date(Math.max(Date.now() - 120_000, Date.now() - uptime() * 1000 + 15_000));
     writeFileSync(lock, String(stranger.pid));
-    utimesSync(lock, new Date(Date.now() - 120_000), new Date(Date.now() - 120_000));
+    utimesSync(lock, old, old);
     const w = watcher();
     await w.tick();
     expect(holder()).toBe(stranger.pid);
