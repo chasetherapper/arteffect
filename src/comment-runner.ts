@@ -442,9 +442,10 @@ export async function runCommentAgent(opts: { folder: string }): Promise<void> {
     const run = asForeground(argv, fgBin());
     ownGroup = run !== argv;
     const c = (child = spawn(run[0], run.slice(1), { cwd, env, stdio: 'inherit' }));
-    // It never ran (not on this shell's PATH, its folder is gone): it will never exit either, so
-    // without this the runner would wait on it for good and the comment would sit unanswered
-    // with nothing said. Say so, mark the shell, and try again in a while.
+    // It never ran (not on this shell's PATH, its folder is gone). Node reports that as an exit
+    // too, so the runner used to say "Done with <exhibit>" and start it again on every look, for
+    // as long as the comment waited, with nothing marking the shell. Say so once, mark the shell
+    // "Needs you", and try again in a while.
     c.on('error', (e) => {
       const name = agentDisplayName(agent) || agent;
       say(`\r\nCouldn't start ${name} (${argv[0]}): ${e.message}\r\n`);

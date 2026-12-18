@@ -212,6 +212,8 @@ export async function startServe(bin: string, ports: { app: number; content: num
       };
       child.stdout?.on('data', relay);
       child.stderr?.on('data', relay);
+      // The CLI couldn't be run at all: 'close' follows and says so.
+      child.on('error', (e) => { said = e.message; });
       // 'close', not 'exit': it waits for the output, so the reason has arrived.
       child.on('close', (code, signal) => {
         children.splice(children.indexOf(child), 1);
