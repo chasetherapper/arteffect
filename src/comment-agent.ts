@@ -247,11 +247,14 @@ export const newSessionId = () => randomUUID();
 // ---- what the agent runs -------------------------------------------------------
 
 /** What the comment agent is told: which exhibit, and how to take its comments. Never the comments themselves. */
-export function commentPrompt(exhibit: string, name: string, cli: string): string {
+export function commentPrompt(exhibit: string, name: string, cli: string, agent?: string): string {
   const safeName = name.replace(/["`\\\n\r]/g, ' ').slice(0, 80);
+  // Codex, resuming a thread where it once had to leave its sandbox for these, asks again out of
+  // habit; the sandbox it is started with now lets them run (see codexWritable).
+  const inSandbox = agent === 'codex' ? `arteffect's commands work inside your sandbox as it is set up here: run them as they are and do not ask to run them outside it. ` : '';
   return (
     `You are the comment agent for arteffect exhibit ${exhibit} ("${safeName}"): people's comments on it come to you here. ` +
-    `Run \`${cli} feedback check\` to read the waiting ones and do what it says. Change only this exhibit. ` +
+    `Run \`${cli} feedback check\` to read the waiting ones and do what it says. ${inSandbox}Change only this exhibit. ` +
     `If a comment is unclear, ask the person here before guessing. When you're done, stop: the next comment on this exhibit comes to you here.`
   );
 }

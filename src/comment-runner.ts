@@ -429,7 +429,7 @@ export async function runCommentAgent(opts: { folder: string }): Promise<void> {
     const prev = sessionToResume(home, w.exhibit, agent, folder);
     const resume = prev && sessionResumable(agent, prev, cwd) ? prev : undefined;
     const fresh = !resume && agent === 'claude-code' ? newSessionId() : undefined;
-    const argv = withAgentDefaults(agent, commentAgentArgv(agent, commentPrompt(w.exhibit, w.name, cli), resume, fresh, agent === 'opencode' ? openCodeMajor() : undefined, agent === 'codex' ? ownWritable() : []), readAgentDefaults());
+    const argv = withAgentDefaults(agent, commentAgentArgv(agent, commentPrompt(w.exhibit, w.name, cli, agent), resume, fresh, agent === 'opencode' ? openCodeMajor() : undefined, agent === 'codex' ? ownWritable() : []), readAgentDefaults());
     // Picked here, so the exhibit's next comment resumes it even if it never takes one through a hook.
     if (fresh) noteCommentSession(home, w.exhibit, { agent, session: fresh, folder });
     else if (resume) noteCommentSession(home, w.exhibit, { agent, session: resume, folder });
