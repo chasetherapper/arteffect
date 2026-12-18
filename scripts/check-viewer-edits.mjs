@@ -13,6 +13,7 @@ import { startViewer } from '../dist/viewer/server.js';
 
 const home = await mkdtemp(join(tmpdir(), 'arteffect-edits-'));
 let viewer, browser;
+const trail = [];
 try {
   process.env.ARTEFFECT_HOME = home;
   process.env.ARTEFFECT_CONFIG = join(home, 'config.json');
@@ -37,10 +38,18 @@ try {
   const save = page.locator('[data-edsave]');
   const src = page.locator('#src');
   const url = (path) => viewer.url + '/api/exhibits/' + path;
+  // Every request and answer for an exhibit, printed when a step fails.
+  const began = Date.now(), stamp = () => String(Date.now() - began).padStart(6);
+  const short = (u) => u.replace(viewer.url, '');
+  page.on('request', (r) => { if (r.url().includes('/api/exhibits/')) trail.push(stamp() + ' > ' + r.method() + ' ' + short(r.url())); });
+  page.on('response', (r) => { if (r.url().includes('/api/exhibits/')) trail.push(stamp() + ' < ' + r.status() + ' ' + short(r.url())); });
+  page.on('requestfailed', (r) => { if (r.url().includes('/api/exhibits/')) trail.push(stamp() + ' x ' + short(r.url()) + ' ' + (r.failure()?.errorText || '')); });
   const hold = async (path) => {
     const ready = Promise.withResolvers(), release = Promise.withResolvers();
     await page.route(url(path), async (route) => {
+      trail.push(stamp() + ' held ' + route.request().method() + ' ' + path);
       const response = await route.fetch();
+      trail.push(stamp() + ' answered ' + response.status() + ' ' + path);
       ready.resolve();
       await release.promise;
       await route.fulfill({ response });
@@ -167,12 +176,14 @@ try {
   assert.equal((await ws.read('deck')).files['slides.md'], '# Updated slide\n');
   assert.deepEqual(errors, []);
   assert.equal(dialogs, 0, 'the viewer opened a native dialog');
+  if (process.env.TRAIL) console.log(trail.join('\n'));
   console.log('Viewer navigation, comments, draft protection, retry, conflict, table and slide saves passed.');
 } catch (e) {
   // What the page showed when a step failed, for a failure that only happens on CI.
   const page = browser?.contexts()[0]?.pages()[0];
   const seen = await page?.evaluate(() => ({ hash: location.hash, toast: document.querySelector('#toast')?.textContent, dock: document.querySelector('.dock')?.outerHTML?.slice(0, 1500), src: document.querySelector('#src')?.value })).catch(() => null);
   console.error('The page when it failed:', JSON.stringify(seen, null, 2));
+  console.error('Browser ' + (browser?.version() || '?') + '. Requests (ms since start):\n' + trail.slice(-60).join('\n'));
   throw e;
 } finally {
   await browser?.close();
