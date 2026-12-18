@@ -7,6 +7,8 @@
  *    be shown whole (its own frame loaded), never a blank pane, "Loading…" or an empty page;
  *  - the project switcher is loaded ahead, shows without loading a page, takes what is typed
  *    straight after it is asked for, and knows what changed since it loaded;
+ *  - an exhibit picked on the New tab page keeps that page up until it arrives ("Loading…" only
+ *    when it is slow), and the sidebar marks its row at once;
  *  - the sidebar is laid out as a sidebar from its first paint (no layout shift while it loads).
  */
 import assert from 'node:assert/strict';
@@ -154,8 +156,35 @@ try {
   await page.keyboard.press('Escape');
   await page.waitForFunction(() => document.querySelector('#switcher').hidden);
   page.off('request', count);
+
+  // ---- an exhibit picked on the New tab page ----------------------------------------------
+  // The page stays (taking no input) while the exhibit is asked for, the sidebar marks the row at
+  // once, and "Loading…" only takes over when the answer is slow.
+  const tab = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+  tab.setDefaultTimeout(10000);
+  tab.on('pageerror', (e) => errors.push(e.message));
+  await tab.goto(viewer.url + '/');
+  const tside = tab.frameLocator('#sidebar');
+  const tpane = tab.frameLocator('.exhibit-pane' + onScreen + ' iframe');
+  const card = tpane.locator('#ntp a[data-ntopen]').first();
+  const cid = await card.getAttribute('data-ntopen');
+  let release;
+  const held = new Promise((r) => tab.route(viewer.url + '/api/exhibits/' + cid, async (route) => { r(); await new Promise((go) => (release = go)); await route.continue(); }, { times: 1 }));
+  await card.click();
+  await held;
+  await tside.locator('#list a[data-id="' + cid + '"][aria-current="true"]').waitFor();
+  assert.equal(await tpane.locator('#ntp a[data-ntopen]').count() > 0, true, 'the New tab page stays while the exhibit is asked for');
+  assert.equal(await tpane.locator('#ntp').evaluate((el) => el.inert), true, 'and takes no input meanwhile');
+  assert.equal(await tpane.locator('#main [role="status"]').count(), 0, 'no "Loading…" yet');
+  // Slow: "Loading…" after a moment, as before.
+  await tpane.locator('#main [role="status"]', { hasText: 'Loading' }).waitFor();
+  assert.equal(await tpane.locator('#ntp a[data-ntopen]').count(), 0);
+  release();
+  await tpane.locator('#frame').waitFor();
+  assert.equal(await tpane.locator('#ntp').evaluate((el) => el.inert), false);
+  await tab.close();
   assert.deepEqual(errors, []);
-  console.log('Sidebar first paint, New tab page to exhibit in one swap, and the switcher loaded ahead passed (' + values.browser + ').');
+  console.log('Sidebar first paint, New tab page to exhibit in one swap, the switcher loaded ahead, and picking on the New tab page passed (' + values.browser + ').');
 } finally {
   await browser?.close();
   await viewer?.close();

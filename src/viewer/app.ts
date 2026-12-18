@@ -4753,6 +4753,8 @@ function relayout() {
 
 // ---- detail -------------------------------------------------------------------
 const READY_FRAME_WAIT = 400;
+/** How long a New tab page stays before "Loading…" takes its place, when an exhibit is slow to come. */
+const LOADING_AFTER = 250;
 /** Resolves when the exhibit's frame (#frame) has loaded and had a frame to paint, or after ms milliseconds. */
 function frameLoaded(ms) {
   const f = $('#frame');
@@ -4792,7 +4794,12 @@ async function select(id, version, tab) {
   if (id !== state.current) { if (state.presenting) { state.presenting = false; document.body.classList.remove('presenting'); } state.deckAt = 0; state.openThread = null; cv.pop = null; pp.thread = null; pp.at = null; pp.els = {}; state.pick = null; state.pdf = null; state.onEx = null; if (cv.menu === 'agents') cv.menu = null; }
   if (id && id.startsWith('new:')) { const r = nxReqFor(id); if (r && r.exhibit) { id = r.exhibit.id; history.replaceState(null, '', '#/' + id); } }
   state.current = id;
-  if (EMBED) { prefs.open = id ? [id] : []; if (id && $('#finder')) closeSettings(); if (id && ntp.on) ntpClose(); }
+  // A pane's New tab page stays on screen (taking no input) while the exhibit picked on it is
+  // asked for: closing it first showed a white "Loading…" for a moment before every exhibit.
+  const keepNtp = EMBED && !!id && ntp.on && /^[a-z0-9-]+$/.test(id) && !isGhDash(id) && !nxReqFor(id);
+  const ntpEl = $('#ntp');
+  if (ntpEl) ntpEl.inert = false;
+  if (EMBED) { prefs.open = id ? [id] : []; if (id && $('#finder')) closeSettings(); if (id && ntp.on && !keepNtp) ntpClose(); }
   else if (id && !id.startsWith('new:') && !prefs.open.includes(id)) {
     const at = prefs.open.indexOf(from);
     prefs.open.splice(at < 0 ? prefs.open.length : at + 1, 0, id);
@@ -4810,7 +4817,16 @@ async function select(id, version, tab) {
   if (nxPaint()) return;
   // Never leave the previous exhibit's controls active under a new id.
   state.detail = null;
-  $('#main').innerHTML = '<div class="card"><div class="empty" role="status">Loading…</div></div>';
+  const showLoading = () => { $('#main').innerHTML = '<div class="card"><div class="empty" role="status">Loading…</div></div>'; };
+  let slow = 0;
+  const ntpDone = () => { clearTimeout(slow); if (here !== visit) return; if (ntpEl) ntpEl.inert = false; if (ntp.on) ntpClose(); };
+  if (keepNtp) {
+    // The app marks the row in its sidebar now, not when the answer is back.
+    const known = exBy(id);
+    if (known) toHost({ type: 'exhibit', id, name: known.name });
+    ntpEl.inert = true;
+    slow = setTimeout(() => { if (here === visit && !state.detail) { ntpDone(); showLoading(); } }, LOADING_AFTER);
+  } else showLoading();
   paintTabs();
   try {
     const t = performance.now();
@@ -4819,11 +4835,13 @@ async function select(id, version, tab) {
     early = null;
     const detail = await opening;
     if (here !== visit) return;
+    ntpDone();
     state.detail = detail;
     toHost({ type: 'exhibit', id, name: state.detail.manifest.name });
     state.fetched = { id, ms: performance.now() - t };
   } catch (e) {
     if (here !== visit) return;
+    ntpDone();
     state.detail = null;
     toHost({ type: 'exhibit', id, name: null, missing: true });
     paintTabs();
