@@ -238,6 +238,8 @@ class Browser {
     ], { stdio: ['ignore', 'ignore', 'pipe'] });
     let err = '';
     child.stderr?.on('data', (d) => { err = (err + d).slice(-2000); });
+    // A browser that can't be run at all: said below as a failed start, not as a crash here.
+    child.on('error', (e) => { err = e.message; });
     try {
       // Chrome writes the port it picked, and the browser's endpoint, to this file.
       const portFile = join(dir, 'profile', 'DevToolsActivePort');

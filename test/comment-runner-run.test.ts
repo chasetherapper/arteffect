@@ -69,7 +69,7 @@ describe.skipIf(process.platform === 'win32')('the comment shell\'s runner, end 
   }, 40_000);
 
   it.skipIf(spawnSync('/bin/sh', ['-c', 'PATH=/usr/bin:/bin command -v claude']).status === 0)(
-    'says so and goes back to waiting when the agent can\'t be started, instead of waiting on it for good',
+    'says so once and goes back to waiting when the agent can\'t be started, instead of starting it over and over',
     async () => {
       await addComment(ws, id, { body: 'Make it blue', author: chase });
       run();
@@ -78,6 +78,8 @@ describe.skipIf(process.platform === 'win32')('the comment shell\'s runner, end 
       expect(await until(() => liveRunners(home.dir).length === 1 && liveRunners(home.dir)[0].exhibit === undefined, 3000)).toBe(true);
       await new Promise((r) => setTimeout(r, 5000));
       expect(out.match(/Couldn't start/g)).toHaveLength(1);
+      // And never "Done with Page": nothing was done.
+      expect(out).not.toMatch(/Done with/);
       expect(runner!.exitCode).toBe(null);
     },
     40_000,
