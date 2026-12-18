@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { marked } from 'marked';
 import { Workspace } from '../src/workspace.js';
-import { splitFrontMatter, spliceMarkdown, type OriginalBlock } from '../src/viewer/page-splice.js';
+import { pageTitle, splitFrontMatter, spliceMarkdown, type OriginalBlock } from '../src/viewer/page-splice.js';
 import { startViewer, type Viewer } from '../src/viewer/server.js';
 import { tempHome, tempRepo } from './helpers.js';
 
@@ -103,4 +103,33 @@ describe('typing on a page in the viewer', () => {
     }).then((x) => x.json());
     expect(r.thread.anchor.element.quote).toEqual({ exact: 'there', prefix: 'Hello ' });
   }, 60_000);
+  it('starts a blank page and names it after the title typed into it', async () => {
+    const ws = await Workspace.open();
+    viewer = await startViewer(ws, { port: 0 });
+    const post = (path: string, body: unknown) => fetch(`${viewer!.url}${path}`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-arteffect': '1' }, body: JSON.stringify(body) });
+    const made = await (await post('/api/blank', { kind: 'page', folder: '' })).json();
+    const snap = await ws.read(made.id);
+    expect(snap.manifest.name).toBe('Untitled');
+    expect(snap.manifest.type).toBe('markdown');
+    const page = await (await fetch(`${(await (await fetch(`${viewer.url}/api/exhibits`)).json()).contentOrigin}/a/${made.id}/latest/?write=1`)).text();
+    expect(page).toContain('id="pe-data"');
+    const v1 = await (await post(`/api/exhibits/${made.id}/source`, { content: '# Launch **notes**\n\nFirst line.\n', baseVersion: snap.version, sitting: true })).json();
+    expect((await ws.read(made.id)).manifest.name).toBe('Launch notes');
+    // Renaming the title renames the page; a name of its own (not its title) is kept.
+    await post(`/api/exhibits/${made.id}/source`, { content: '# Launch plan\n\nFirst line.\n', baseVersion: v1.version, sitting: true });
+    expect((await ws.read(made.id)).manifest.name).toBe('Launch plan');
+    const other = await ws.create({ name: 'Kept name', type: 'markdown', files: { 'index.md': '# Heading\n' } });
+    await post(`/api/exhibits/${other.manifest.id}/source`, { content: '# Changed\n', baseVersion: other.version });
+    expect((await ws.read(other.manifest.id)).manifest.name).toBe('Kept name');
+    const board = await (await post('/api/blank', { kind: 'board', folder: '' })).json();
+    const bs = await ws.read(board.id);
+    expect([bs.manifest.type, bs.manifest.name]).toEqual(['canvas', 'Untitled board']);
+    expect((await post('/api/blank', { kind: 'picture', folder: '' })).status).toBe(400);
+  }, 60_000);
+
+  it('reads a page title from its first heading', () => {
+    expect(pageTitle('#\n')).toBeNull();
+    expect(pageTitle('---\na: 1\n---\n\n# A [link](x) and `code`\n')).toBe('A link and code');
+    expect(pageTitle('Intro\n\n# Later\n')).toBeNull();
+  });
 });

@@ -154,7 +154,9 @@ dependencies = [
 name = "arteffect-session"
 version = "0.3.0"
 dependencies = [
+ "alacritty_terminal",
  "anyhow",
+ "libc",
  "log",
  "serde",
  "serde_json",

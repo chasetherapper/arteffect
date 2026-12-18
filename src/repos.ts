@@ -1,5 +1,6 @@
 import { readdirSync, existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
-import { mkdir, rename, writeFile } from 'node:fs/promises';
+import { writeFileAtomic } from './file-lock.js';
+import { mkdir } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { expandHome, readConfig } from './config.js';
 import { notedRepos } from './delivery.js';
@@ -121,9 +122,7 @@ export async function libraryRepos(home: string): Promise<LibraryRepo[]> {
   try {
     await mkdir(home, { recursive: true });
     const file = join(home, 'repos.json');
-    const tmp = `${file}.${process.pid}.tmp`;
-    await writeFile(tmp, JSON.stringify({ scannedAt: new Date().toISOString(), roots, repos: all }, null, 2) + '\n');
-    await rename(tmp, file);
+    await writeFileAtomic(file, JSON.stringify({ scannedAt: new Date().toISOString(), roots, repos: all }, null, 2) + '\n');
   } catch {
     // The cache is a convenience.
   }

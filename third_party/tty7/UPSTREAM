@@ -55,13 +55,19 @@ Patches (keep this list small and current):
    other client for the shell. tty7 says this at its workspace level (host/server.rs), which
    arteffect doesn't use. Test: daemon::pane::tests::a_displaced_controller_is_told_it_was_taken_over.
 
+6. daemon/pane.rs `apply_agent`: a session the agent's hooks reported (`rich`) is kept when the
+   foreground names no agent, until the shell is back at its prompt (upstream: dropped at
+   once). An agent run by a wrapper that does not exec it is never the foreground group's
+   leader, so its pane had no state while it worked (arteffect's comment shells, any
+   launcher script). Test: sentinel_events_drive_agent_session_state, changed to match.
+
 Also copied (outside this directory, header kept and marked modified):
 - crates/tty7-server/src/main.rs (run_stdio, bridge_panes, bridge) -> crates/session/src/stdio.rs:
   `arteffect-session --stdio [--pane|--bridge|--serve]`, unix only.
 - src/core/ssh_config.rs -> crates/session/src/ssh_config.rs (tests left out).
 - src/ui/ssh_connect.rs (build_native_ssh_spec, the jump chain, field mappings) ->
   crates/session/src/ssh_spec.rs, without the credential store.
-- crates/tty7-gateway/src/mirror.rs -> desktop/src/mirror.rs (the alacritty Term mirror
+- crates/tty7-gateway/src/mirror.rs -> crates/session/src/mirror.rs (the alacritty Term mirror
   that redraws a pane for xterm.js). Change: HISTORY 5000 -> 10000 to match the desktop
   page's scrollback; a listener collects the Term's answers to
   queries (take_replies) so the desktop can answer what the page never sees; resize

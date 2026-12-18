@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { Workspace } from '../src/workspace.js';
 import { addComment } from '../src/comments.js';
 import { claimFeedback, noteRepo } from '../src/delivery.js';
-import { mayTake, setOwner, type RouteContext } from '../src/routing.js';
+import { commentAgentFor, mayTake, setOwner, type RouteContext } from '../src/routing.js';
 import {
   COMMENT_ENV,
   commentAgentArgv,
@@ -53,14 +53,24 @@ describe('routing to the comment agent', () => {
     expect(mayTake(t, 'm1', { agent: 'claude-code' }, ctx({ commentAgent: undefined }))).toBe(true);
   });
 
-  it('still honours a mention of another agent, and an owner the person picked', () => {
-    expect(mayTake(thread('ex-a', '@Codex fix it'), 'm1', { agent: 'codex' }, ctx())).toBe(true);
-    expect(mayTake(thread('ex-a', '@Codex fix it'), 'm1', { agent: 'claude-code', commentFor: 'ex-a' }, ctx())).toBe(false);
-    // A mention of the comment agent's own kind is still its.
-    expect(mayTake(thread('ex-a', '@Claude Code fix it'), 'm1', { agent: 'claude-code' }, ctx())).toBe(false);
+  it('runs the comment agent as the agent a comment names, or the owner the person picked', () => {
+    // A mention: that exhibit's comment agent, run as the named agent; no busy session.
+    expect(mayTake(thread('ex-a', '@OpenCode fix it'), 'm1', { agent: 'opencode' }, ctx())).toBe(false);
+    expect(mayTake(thread('ex-a', '@OpenCode fix it'), 'm1', { agent: 'opencode', commentFor: 'ex-a' }, ctx())).toBe(true);
+    expect(mayTake(thread('ex-a', '@OpenCode fix it'), 'm1', { agent: 'claude-code', commentFor: 'ex-a' }, ctx())).toBe(false);
     expect(mayTake(thread('ex-a', '@Claude Code fix it'), 'm1', { agent: 'claude-code', commentFor: 'ex-a' }, ctx())).toBe(true);
-    const picked = ctx({ ownerOf: () => 'codex', ownerPickedAt: () => new Date().toISOString() });
-    expect(mayTake(thread('ex-a', 'Fix it'), 'm1', { agent: 'codex' }, picked)).toBe(true);
+    // A picked owner: the comment agent runs as the owner on that exhibit only.
+    const picked = ctx({ ownerOf: (id) => (id === 'ex-a' ? 'opencode' : 'claude-code'), ownerPickedAt: (id) => (id === 'ex-a' ? new Date().toISOString() : undefined) });
+    expect(commentAgentFor(thread('ex-a', 'Fix it'), 'm1', picked)).toBe('opencode');
+    expect(commentAgentFor(thread('ex-b', 'Fix it'), 'm1', picked)).toBe('claude-code');
+    expect(mayTake(thread('ex-a', 'Fix it'), 'm1', { agent: 'opencode', commentFor: 'ex-a' }, picked)).toBe(true);
+    expect(mayTake(thread('ex-a', 'Fix it'), 'm1', { agent: 'claude-code', commentFor: 'ex-a' }, picked)).toBe(false);
+    // An agent the comment agent can't be, or several, route as before.
+    expect(commentAgentFor(thread('ex-a', '@Cursor fix it'), 'm1', ctx())).toBeUndefined();
+    expect(mayTake(thread('ex-a', '@Cursor fix it'), 'm1', { agent: 'cursor' }, ctx())).toBe(true);
+    expect(commentAgentFor(thread('ex-a', '@Codex @OpenCode fix it'), 'm1', ctx())).toBeUndefined();
+    const cursorOwner = ctx({ ownerOf: () => 'cursor', ownerPickedAt: () => new Date().toISOString() });
+    expect(commentAgentFor(thread('ex-a', 'Fix it'), 'm1', cursorOwner)).toBeUndefined();
   });
 });
 
@@ -88,6 +98,7 @@ describe('the comment agent', () => {
     setCommentSettings({ taker: 'any' });
     expect(commentAgentOn(home.dir)).toBe(false);
     expect(() => setCommentSettings({ agent: 'cursor' })).toThrow();
+    expect(setCommentSettings({ agent: 'opencode' }).agent).toBe('opencode');
   });
 
   it('keeps comments from other sessions and hands them to the exhibit’s comment agent', async () => {
@@ -107,21 +118,42 @@ describe('the comment agent', () => {
     const h = await claimFeedback(ws, { agent: 'claude-code' });
     expect(h.threads.map((t) => t.exhibit.id)).toEqual([a]);
     expect((await commentQueue(ws)).map((w) => w.exhibit)).toEqual([b]);
-    // Picking an owner sends B's comment to that agent instead.
+    // Picking an owner runs B's comment agent as that agent; A stays Claude Code's.
     delete process.env[COMMENT_ENV];
-    setOwner(b, 'codex');
+    setOwner(b, 'opencode');
+    expect((await commentQueue(ws)).map((w) => [w.exhibit, w.agent])).toEqual([[b, 'opencode']]);
+    expect((await claimFeedback(ws, { agent: 'opencode', session: 's-oc' })).count).toBe(0);
+    process.env[COMMENT_ENV] = b;
+    expect((await claimFeedback(ws, { agent: 'claude-code' })).count).toBe(0);
+    expect((await claimFeedback(ws, { agent: 'opencode' })).count).toBe(1);
+    // An owner it can't run (Cursor) goes to that agent, as before.
+    delete process.env[COMMENT_ENV];
+    await addComment(ws, a, { body: 'And the footer', author: person });
+    setOwner(a, 'cursor');
     expect(await commentQueue(ws)).toEqual([]);
-    expect((await claimFeedback(ws, { agent: 'codex' })).count).toBe(1);
+    expect((await claimFeedback(ws, { agent: 'cursor' })).count).toBe(1);
   });
 
   it('resumes an exhibit’s session within a day, then starts fresh', () => {
     noteCommentSession(home.dir, 'ex-a', { agent: 'claude-code', session: 'abc-123', folder: proj });
     expect(sessionToResume(home.dir, 'ex-a', 'claude-code', proj)).toBe('abc-123');
     expect(sessionToResume(home.dir, 'ex-a', 'codex', proj)).toBeUndefined();
+    // Kept per agent: an OpenCode session on the same exhibit doesn't replace it.
+    noteCommentSession(home.dir, 'ex-a', { agent: 'opencode', session: 'ses_1', folder: proj });
+    expect(sessionToResume(home.dir, 'ex-a', 'opencode', proj)).toBe('ses_1');
+    expect(sessionToResume(home.dir, 'ex-a', 'claude-code', proj)).toBe('abc-123');
     expect(sessionToResume(home.dir, 'ex-a', 'claude-code', '/elsewhere')).toBeUndefined();
     expect(sessionToResume(home.dir, 'ex-a', 'claude-code', proj, Date.now() + RESUME_WITHIN_MS + 1000)).toBeUndefined();
     expect(commentAgentArgv('claude-code', 'go', 'abc-123')).toEqual(['claude', '--resume', 'abc-123', 'go']);
     expect(commentAgentArgv('claude-code', 'go', undefined, 'new-id')).toEqual(['claude', '--session-id', 'new-id', 'go']);
     expect(commentAgentArgv('codex', 'go', 's1')).toEqual(['codex', 'resume', 's1', 'go']);
+  });
+});
+
+describe('the comment agent command', () => {
+  it('runs OpenCode 2 with its own server in the shell, so the shell’s environment and status reach it', () => {
+    expect(commentAgentArgv('opencode', 'p', undefined, undefined, 2)).toEqual(['opencode', '--standalone', '--prompt=p']);
+    expect(commentAgentArgv('opencode', 'p', 'ses_1', undefined, 2)).toEqual(['opencode', '--standalone', '--session', 'ses_1', '--prompt=p']);
+    expect(commentAgentArgv('opencode', 'p', undefined, undefined, 1)).toEqual(['opencode', '--prompt=p']);
   });
 });

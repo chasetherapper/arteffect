@@ -46,7 +46,8 @@ export const NTP_CSS = /* css */ `
   #ntp #nxroot:focus-within { box-shadow: var(--isle), 0 0 0 3.5px color-mix(in srgb, var(--accent) 18%, transparent); }
   #ntp .nx-comp, #ntp .nx-comp:focus-within { padding: 0; border-radius: 0; background: none; box-shadow: none; }
   #ntp .nx-send { position: absolute; right: -2px; top: calc(100% + 6px); }
-  #ntp .nx-opts { margin: 6px 40px 0 -6px; }
+  #ntp .nx-opts { margin: 6px 74px 0 -6px; }
+  #ntp .nx-att { border-radius: 50%; }
   #ntp .nx-ta textarea, #ntp .nx-hl { font-size: 15px; }
   #ntp .nx-go { border-radius: 50%; }
   .nt-acts { display: flex; justify-content: center; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
@@ -405,13 +406,14 @@ function ntpPaint(focus) {
   const remoteMake = !!(mk && mk.repo && ntp.target === at);
   const head = mk && !mk.repo ? 'What should we do on <span class="q">' + esc(mk.alias) + '</span>?'
     : at ? 'What should we make in <span class="q">' + esc(ntName(at)) + '</span>?' : 'What should we make?';
-  const agents = mk ? [] : (nxO() && nxO().agents) || [];
+  // In a browser (no app around it) there are no shells to start agents or terminals in.
+  const agents = mk || BROWSER ? [] : (nxO() && nxO().agents) || [];
   const where = ntFolder();
   const wname = mk ? ntName(at) : where ? ntName(where) : 'your home folder';
   const acts = '<div class="nt-acts">' +
-    '<button type="button" class="nt-act" data-ntact="term" title="' + esc(mk && !mk.repo ? 'A shell on ' + mk.alias : 'A shell in ' + wname) + '"><span class="ti">' + TERM_ICON + '</span>Terminal</button>' +
+    (NOTERM ? '' : '<button type="button" class="nt-act" data-ntact="term" title="' + esc(mk && !mk.repo ? 'A shell on ' + mk.alias : 'A shell in ' + wname) + '"><span class="ti">' + TERM_ICON + '</span>Terminal</button>') +
     agents.map((a) => '<button type="button" class="nt-act" data-ntagent="' + esc(a.agent) + '" title="Start a ' + esc(a.name) + ' session in ' + esc(wname) + '"><span class="lg">' + nxLogo(a.agent) + '</span>' + esc(a.name) + '</button>').join('') +
-    (!mk && (ntLiveOk() || ntGh()) ? '<span class="vs" aria-hidden="true"></span>' : '') +
+    (!mk && !NOTERM && (ntLiveOk() || ntGh()) ? '<span class="vs" aria-hidden="true"></span>' : '') +
     (!mk && ntLiveOk() ? '<button type="button" class="nt-act" data-ntact="live" aria-pressed="' + (nxKind(NX.draft) === 'live') + '" title="A live board of a page of your running app"><span class="ti">' + NT_I.live + '</span>Live app</button>' : '') +
     // The project's GitHub Dashboard (github-dash.ts), when it's on GitHub and gh is installed.
     (!mk && ntGh() ? '<button type="button" class="nt-act" data-ntact="github" title="' + esc(ntGh().slug + '’s pull requests and issues') + '"><span class="ti">' + GH_I.mark + '</span>GitHub</button>' : '') +

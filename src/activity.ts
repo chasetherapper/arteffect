@@ -1,4 +1,5 @@
-import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
+import { mkdir, readFile } from 'node:fs/promises';
+import { serial, writeFileAtomic } from './file-lock.js';
 import { join } from 'node:path';
 import { homeStorePath } from './workspace.js';
 import { myPane } from './pane-env.js';
@@ -33,14 +34,14 @@ export async function readActivity(home = homeStorePath()): Promise<Record<strin
 
 async function update(fn: (all: Record<string, Activity>) => boolean, home = homeStorePath()): Promise<void> {
   // Last write wins: heartbeats are small and renewed often, so a lost one costs nothing.
-  const all = await readActivity(home);
-  if (!fn(all)) return;
-  const now = Date.now();
-  for (const [id, a] of Object.entries(all)) if (now - Date.parse(a.at) > ACTIVITY_TTL_MS) delete all[id];
-  await mkdir(home, { recursive: true });
-  const tmp = `${file(home)}.${process.pid}.tmp`;
-  await writeFile(tmp, JSON.stringify({ threads: all }, null, 2) + '\n');
-  await rename(tmp, file(home));
+  await serial(file(home), async () => {
+    const all = await readActivity(home);
+    if (!fn(all)) return;
+    const now = Date.now();
+    for (const [id, a] of Object.entries(all)) if (now - Date.parse(a.at) > ACTIVITY_TTL_MS) delete all[id];
+    await mkdir(home, { recursive: true });
+    await writeFileAtomic(file(home), JSON.stringify({ threads: all }, null, 2) + '\n');
+  });
 }
 
 /** Records (or renews) that `agent` is working on a thread, with an optional short note. */

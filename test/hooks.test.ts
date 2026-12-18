@@ -559,4 +559,38 @@ describe('OpenCode status (D52)', () => {
     }
     expect(await reports()).toEqual([]);
   });
+
+  it('OpenCode 2: a silent event stream still reports turns, by asking the session', async () => {
+    const plugin = await load((await install()).file);
+    setEnv(PANE);
+    // The session as OpenCode keeps it: busy while time.busy is newer than time.idle.
+    const time: { busy?: number; idle?: number; updated: number } = { updated: 1 };
+    const ctx = {
+      location: { directory: dir },
+      // Subscribes and never yields, like the live 2.3.2 server did.
+      event: { subscribe: async function* ({ signal }: { signal: AbortSignal }) { await new Promise((r) => signal.addEventListener('abort', r)); } },
+      session: {
+        get: async () => ({ id: 'main', time: { ...time } }),
+        list: async () => ({ data: [{ id: 'main', time: { ...time } }, { id: 'kid', parentID: 'main', time: { updated: 9 } }] }),
+        prompt: async () => {},
+        hook: async () => ({ dispose: async () => {} }),
+      },
+    };
+    const cleanup = await plugin.setup(ctx);
+    // Idle when found: the session has started, and no turn is told.
+    await settle(1);
+    await new Promise((r) => setTimeout(r, 1200));
+    expect(await reports()).toEqual(['hook opencode session-start {"session_id":"main"}']);
+    time.busy = 10;
+    await settle(2);
+    time.idle = 11;
+    await settle(3);
+    await cleanup();
+    expect(await reports()).toEqual([
+      'hook opencode session-start {"session_id":"main"}',
+      'hook opencode prompt-submit {"session_id":"main"}',
+      'hook opencode stop {"session_id":"main"}',
+      'hook opencode session-end {"session_id":"main"}',
+    ]);
+  }, 15_000);
 });

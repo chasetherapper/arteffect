@@ -14,7 +14,7 @@
 // The page owns the layout (TTY7-ARCH §3). The split views and what shows are saved in
 // localStorage as split trees of daemon pane ids and exhibit ids; on open, shells still
 // alive are reattached. Ctrl+Shift+W ends a pane's shell; closing the window only detaches.
-import { invoke } from '@tauri-apps/api/core';
+import { IN_APP, hasShells, invoke } from './native.js';
 import { getCurrentWebview } from '@tauri-apps/api/webview';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { Pane, isRemote, DEFAULT_FONT_SIZE, DEFAULT_PREFS, appDark, fontFamily, setAppTheme, setPrefs, type Prefs } from './term/pane.js';
@@ -490,6 +490,7 @@ window.addEventListener('message', (e) => {
 /** Empty space in the sidebar (and the bar over the panes with it hidden) drags the window,
  * as a browser's tab strip does; a double click zooms it. */
 function dragWindow(zoom: boolean) {
+  if (!IN_APP) return;
   const w = getCurrentWindow();
   (zoom ? w.toggleMaximize() : w.startDragging()).catch((err) => console.error('window drag', err));
 }
@@ -810,6 +811,8 @@ function emptyState(): HTMLElement {
 
 /** Nothing left to show: the empty state, the window stays (D88). */
 function showEmpty() {
+  // A browser with no shells to offer: the New tab page instead.
+  if (!hasShells()) return showAlone(new ExhibitPane(exhibitHooks, null));
   L.root = null!;
   L.active = null!;
   L.zoomed = false;
@@ -1249,6 +1252,8 @@ function place(p: Leaf, dir: Dir, before: boolean, ratio = 0.5) {
 }
 
 function split(dir: Dir, before = false) {
+  // A browser with no shells: the new pane beside is a New tab page.
+  if (!hasShells()) return void splitExhibit(dir, before);
   const from = termNow()?.pane || undefined;
   const p = new Pane(hooks, fontSize);
   place(p, dir, before);
@@ -1258,6 +1263,8 @@ function split(dir: Dir, before = false) {
 /** Ctrl+Shift+T, or a repo's + in the sidebar: a new shell, alone, in `cwd` or where the
  * terminal in use is. */
 function newTerminal(cwd?: string, command?: string, host?: string) {
+  // A browser with no shells: a new tab is the New tab page, as a browser's is.
+  if (!hasShells()) return showAlone(new ExhibitPane(exhibitHooks, null));
   const from = cwd || host ? undefined : termNow()?.pane || undefined;
   const p = new Pane(hooks, fontSize);
   showAlone(p, () => openPane(p, undefined, from, cwd, command, host));
@@ -1687,7 +1694,7 @@ function reconnect(p: Pane, why: string) {
   const was = lostPanes.get(p);
   if (was) clearTimeout(was.timer);
   const n = (was?.n ?? 0) + 1;
-  const name = p.host ?? hostOf(p.pane)?.alias ?? 'the host';
+  const name = p.host ?? hostOf(p.pane)?.alias ?? (IN_APP ? 'the host' : 'this computer');
   if (n > RECONNECTS) {
     lostPanes.set(p, { n, timer: 0 });
     p.setStrip(`Disconnected from ${name}${why ? `: ${why}` : ''}`, true, { label: 'Retry', run: () => retryHost(p) });
@@ -2157,9 +2164,16 @@ function offerArteffectUpdate(alias: string, older: Older) {
 }
 
 async function main() {
-  acceptDrops();
+  if (!IN_APP) {
+    // Phones: the single-page viewer has a layout for small screens; this window doesn't.
+    if (matchMedia('(max-width: 700px)').matches) return location.replace('/?view=classic' + location.hash);
+    document.title = 'arteffect';
+  }
+  // In a browser (no app): exhibits only. The page and the viewer frames hide what needs a shell.
+  document.body.classList.toggle('browser', !IN_APP);
+  if (IN_APP) acceptDrops();
   // macOS: the window has no title bar (main.rs); its buttons sit over the sidebar's top row.
-  document.body.classList.toggle('overlay', navigator.userAgent.includes('Mac'));
+  document.body.classList.toggle('overlay', IN_APP && navigator.userAgent.includes('Mac'));
   // Ways back to a hidden sidebar: the bar over the panes on macOS, a strip at their left edge
   // elsewhere; each names the key.
   const k = boundKeys().sidebar;
@@ -2184,7 +2198,10 @@ async function main() {
   else if (first && typeof first.alone === 'number') showTerminal(first.alone);
   else if (first && first.alone && typeof first.alone !== 'number' && first.alone.exhibit) openExhibit(first.alone.exhibit);
   else if (live[0]) showTerminal(live[0].pane);
-  else newTerminal();
+  // In a browser, a link to an exhibit (just below) is the first thing shown.
+  else if (IN_APP) newTerminal();
+  // A browser starts on the New tab page rather than leaving a new shell behind every visit.
+  else if (!v.open) showAlone(new ExhibitPane(exhibitHooks, null));
   if (v.open) openExhibit(v.open, true);
   if (v.url) {
     viewerUrl = v.url;
@@ -2200,7 +2217,8 @@ async function main() {
   } else {
     document.body.classList.add('no-sidebar', 'no-viewer');
   }
-  setInterval(() => void refreshLive(), 2000);
+  if (hasShells()) setInterval(() => void refreshLive(), 2000);
+  if (!IN_APP) return;
   // The SSH hosts watched last time, and ~/.ssh/config's hosts for the + menu (M5).
   for (const alias of savedHosts()) {
     // Watched again for its shells: if none are left over there, it goes (D63).

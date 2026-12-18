@@ -8,7 +8,7 @@ import { SearchAddon, type ISearchOptions } from '@xterm/addon-search';
 import { WebLinksAddon } from '@xterm/addon-web-links';
 import type { IBufferLine, IDecoration, ILink, IMarker } from '@xterm/xterm';
 import { caseSensitive, pathCandidates } from './links.js';
-import { Channel, invoke } from '@tauri-apps/api/core';
+import { IN_APP, invoke, newChannel } from '../native.js';
 
 export interface PaneHooks {
   /** A key went down in this pane. Return true when it was a binding (xterm then ignores it). */
@@ -73,8 +73,22 @@ const theme = () => {
   const own = prefs.colors?.[scheme] ?? {};
   const background = own.background || APP_COLORS[scheme].background;
   const foreground = own.foreground || APP_COLORS[scheme].foreground;
-  return { background, foreground, cursor: foreground, cursorAccent: background, selectionBackground: APP_COLORS[scheme].selection };
+  return { background, foreground, cursor: foreground, cursorAccent: background, selectionBackground: APP_COLORS[scheme].selection, ...(scheme === 'light' ? LIGHT_ANSI : {}) };
 };
+
+/** xterm's stock 16 colours are made for a dark background: yellow, bright green and white
+ * all but vanish on the light one. These come from the app's own light tokens (accent indigo,
+ * live green, warn amber, muted grays), each at 4.5:1 or more on #edf0f4. */
+const LIGHT_ANSI = {
+  black: '#1f1f1e', red: '#c0392f', green: '#1b7a42', yellow: '#9a5b06', blue: '#4f5bd5', magenta: '#9a3fb0', cyan: '#0f7584', white: '#5e6772',
+  brightBlack: '#646d79', brightRed: '#c4362b', brightGreen: '#17783f', brightYellow: '#985700', brightBlue: '#4752d4', brightMagenta: '#9536ae', brightCyan: '#0b7280', brightWhite: '#3b424c',
+};
+
+/** Programs often pick their colours for one kind of terminal: Claude Code's dark theme, say,
+ * draws pale yellow and white text, which can't be read on the light background. xterm lifts
+ * any text, 24-bit colours too, until it meets this contrast against what's behind it (WCAG AA,
+ * as VS Code's terminal does). */
+const MIN_CONTRAST = 4.5;
 
 // Search matches (#RRGGBB only): every match, and the one the find bar is on.
 const matches = (): ISearchOptions['decorations'] =>
@@ -176,6 +190,7 @@ export class Pane {
       lineHeight: prefs.lineHeight,
       scrollback: 10000,
       theme: theme(),
+      minimumContrastRatio: MIN_CONTRAST,
       // OSC 8 hyperlinks (ls --hyperlink, gcc, delta): open as the plain ones do.
       linkHandler: {
         activate: (e, text) => this.openLink(e, text),
@@ -272,9 +287,7 @@ export class Pane {
   }
 
   private newChannel() {
-    const chan = new Channel<ArrayBuffer>();
-    chan.onmessage = (buf) => this.message(buf);
-    return chan;
+    return newChannel((buf) => this.message(buf));
   }
 
   /** Attach to `pane`, or spawn a shell in `cwd`, or in `cwdOf`'s directory, if given;
@@ -429,8 +442,9 @@ export class Pane {
         this.term.reset(); // the daemon replays the pane's ring next
         break;
       case 5:
-        // The link ended without an exit: for a remote shell, its host went away (D60).
-        if (!this.exited && isRemote(this.pane)) {
+        // The link ended without an exit: for a remote shell, its host went away (D60); in a
+        // browser, the page's link to this computer's shells dropped.
+        if (!this.exited && (isRemote(this.pane) || !IN_APP)) {
           this.opened = false;
           this.hooks.lost?.(this, new TextDecoder().decode(u8.subarray(1)));
         }

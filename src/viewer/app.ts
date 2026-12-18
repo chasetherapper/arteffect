@@ -621,14 +621,18 @@ export const APP_HTML = /* html */ `<!doctype html>
   /* Move only the dot background when panning. Inherited variables would restyle the entire canvas. */
   .cv { background-image: radial-gradient(circle, color-mix(in srgb, var(--fg) 13%, transparent) 0.75px, transparent 1.25px); background-size: 16px 16px; }
   .ab { position: absolute; }
-  .ab-label { position: absolute; left: 0; bottom: 100%; padding: 0 0 calc(5px * var(--inv, 1) * var(--lk, 1)); font-size: calc(12px * var(--inv, 1) * var(--lk, 1)); line-height: calc(22px * var(--inv, 1) * var(--lk, 1)); color: var(--muted); white-space: nowrap; cursor: grab; transform-origin: 0 100%; max-width: calc(100% - (var(--tw, 0px) * var(--tk, 1) + 8px) * var(--inv, 1)); overflow: hidden; text-overflow: ellipsis; }
+  /* The name row sits over sticky notes (z-index 2, notes are 1), so a note never hides it. */
+  .ab-label { position: absolute; left: 0; bottom: 100%; z-index: 2; padding: 0 0 calc(5px * var(--inv, 1) * var(--lk, 1)); font-size: calc(12px * var(--inv, 1) * var(--lk, 1)); line-height: calc(22px * var(--inv, 1) * var(--lk, 1)); color: var(--muted); white-space: nowrap; cursor: grab; transform-origin: 0 100%; max-width: calc(100% - (var(--tw, 0px) * var(--tk, 1) + 8px) * var(--inv, 1)); overflow: hidden; text-overflow: ellipsis; }
+  /* A note under the name: the name becomes a small island, like the controls beside it. It keeps the
+     row's gap below it, so a selected board's outline stays whole. */
+  .ab.crowded > .ab-label { padding: 0 calc(7px * var(--inv, 1) * var(--lk, 1)); margin-bottom: calc(5px * var(--inv, 1) * var(--lk, 1)); border-radius: calc(7px * var(--inv, 1) * var(--lk, 1)); background: var(--isle-bg); box-shadow: 0 0 0 calc(0.5px * var(--inv, 1)) var(--hair2), 0 calc(2px * var(--inv, 1)) calc(8px * var(--inv, 1)) rgb(0 0 0 / 8%); }
   /* An interactive board's mark, before its name. */
   .ab-lv { display: inline-flex; vertical-align: -0.18em; margin-right: 0.35em; color: var(--faint); }
   .ab-lv svg { width: 1.1em; height: 1.1em; }
   .ab.live .ab-lv { color: var(--accent); }
-  /* Board controls: a small island on the right of the name row, always visible, never over the board.
+  /* Board controls: a small island on the right of the name row, always visible, never over the board, over any sticky note.
      Drawn at screen size at any zoom (scaled by --inv), like the name. */
-  .ab-tools { position: absolute; right: 0; bottom: 100%; margin-bottom: calc((5px * var(--lk, 1) + 11px * (var(--lk, 1) - var(--tk, 1))) * var(--inv, 1)); transform: scale(calc(var(--inv, 1) * var(--tk, 1))); transform-origin: 100% 100%; display: flex; align-items: center; gap: 1px; padding: 1px; border-radius: 8px; background: color-mix(in srgb, var(--isle-bg) 82%, transparent); box-shadow: 0 0 0 0.5px var(--hair2); white-space: nowrap; z-index: 4; }
+  .ab-tools { position: absolute; right: 0; bottom: 100%; margin-bottom: calc((5px * var(--lk, 1) + 11px * (var(--lk, 1) - var(--tk, 1))) * var(--inv, 1)); transform: scale(calc(var(--inv, 1) * var(--tk, 1))); transform-origin: 100% 100%; display: flex; align-items: center; gap: 1px; padding: 1px; border-radius: 8px; background: var(--isle-bg); box-shadow: 0 0 0 0.5px var(--hair2); white-space: nowrap; z-index: 4; }
   .ab > .ab-tools .abt { height: 20px; min-width: 20px; padding: 0 4px; border-radius: 6px; font-size: 11.5px; }
   .ab > .ab-tools .abt.txt { padding: 0 6px; }
   .ab > .ab-tools .abt svg { width: 13px; height: 13px; }
@@ -714,13 +718,17 @@ export const APP_HTML = /* html */ `<!doctype html>
   .lvb-card pre { margin: 8px 0 0; max-width: 100%; max-height: 120px; overflow: hidden; text-align: left; font: 11px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--muted); white-space: pre-wrap; word-break: break-all; }
   .lvb-spin { width: 18px; height: 18px; border-radius: 50%; border: 2px solid var(--line); border-top-color: var(--accent); animation: lvb-spin .8s linear infinite; }
   @keyframes lvb-spin { to { transform: rotate(360deg); } }
-  .ab.sel .ab-body { outline: calc(2px * var(--inv, 1)) solid var(--accent); }
-  .ab.live .ab-body { outline: calc(2px * var(--inv, 1)) dashed var(--accent); }
+  /* The selected (or live) board's ring is chrome: drawn over sticky notes on the board, like its name and controls. */
+  .ab.sel::after, .ab.live::after { content: ''; position: absolute; inset: calc(-2px * var(--inv, 1)); z-index: 2; border: calc(2px * var(--inv, 1)) solid var(--accent); border-radius: calc(4px + 2px * var(--inv, 1)); pointer-events: none; }
+  .ab.live::after { border-style: dashed; }
+  .cv.focusing .ab.focus::after { display: none; }
   .ab iframe { border: 0; width: 100%; height: 100%; display: block; }
   .ab-hit { position: absolute; inset: 0; }
-  /* Sticky notes: over the boards, under pins and board controls. Text scales with the canvas; their island stays screen size. */
+  /* Sticky notes: over the boards, under pins, board names and board controls. Text scales with the canvas; their island stays screen size. */
   .nlayer { position: absolute; left: 0; top: 0; z-index: 1; }
   .nlayer.hide { display: none; }
+  /* The note being worked on comes over the board names (not the board controls, which stay on top). */
+  .nlayer:has(.sn-sel, .sn-editing, .sn-lift) { z-index: 3; }
   .snote { --nbg: #fbe7a1; --nink: #3b3214; position: absolute; box-sizing: border-box; min-height: 150px; padding: 14px 16px 34px; border-radius: 6px; background: color-mix(in srgb, var(--nbg) var(--note-mix, 100%), #000); color: var(--nink); box-shadow: 0 0 0 0.5px rgb(0 0 0 / 6%), 0 1px 1px rgb(0 0 0 / 5%), 0 8px 18px -8px rgb(0 0 0 / 24%); font: 450 15px/1.42 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; letter-spacing: -0.003em; cursor: default; transition: box-shadow 180ms var(--fade), transform 220ms var(--move), opacity 180ms var(--fade); }
   .snote[data-c="peach"] { --nbg: #f9d4bd; --nink: #43261a; }
   .snote[data-c="rose"] { --nbg: #f6cfdb; --nink: #42202b; }
@@ -1238,6 +1246,8 @@ export const APP_HTML = /* html */ `<!doctype html>
   /* The project switcher (?embed=switcher): projects on the left, the picked one's items on the right. */
   html:has(body.swonly), body.swonly { background: transparent; }
   body.swonly > :not(#modal) { display: none !important; }
+  /* The workbench page in a browser (&host=browser): no shells, so nothing that opens one. */
+  body.noterm [data-newterm-top], body.noterm #swnew, body.noterm .swnp, body.noterm [data-a="term"], body.noterm .nt-hosts { display: none !important; }
   .modal-bg.sw-bg { padding-top: 9vh; align-items: flex-start; }
   .finder.sw { position: relative; width: clamp(720px, 76vw, 1000px); height: min(600px, 76vh); max-width: 100%; display: flex; flex-direction: column; }
   /* New project, under the projects: a sheet over the switcher names it and picks where it goes. */
@@ -1783,8 +1793,15 @@ const SETTINGS = APP && QS.get('embed') === 'settings';
 // project button), like Settings: projects on the left, the picked one's shells and exhibits
 // on the right. Picking tells the app, which takes it away.
 const SWITCHER = APP && QS.get('embed') === 'switcher';
+/** Framed by the workbench page: the desktop app's, or the same page in a browser. */
+const FRAMED = (EMBED || LIST || SETTINGS || SWITCHER) && window.parent !== window;
+// &host=browser: that page in a plain browser (the viewer serves it at /, e.g. over
+// Tailscale), with no app around it: the same layout, but no shells to open or show.
+const BROWSER = FRAMED && QS.get('host') === 'browser';
+/** In a browser, the viewer may still offer this computer's shells (&shells=1, term-bridge.ts). */
+const NOTERM = BROWSER && QS.get('shells') !== '1';
 /** Framed by the desktop app's workbench, which can open agent sessions in its panes. */
-const WORKBENCH = (EMBED || LIST || SETTINGS || SWITCHER) && window.parent !== window;
+const WORKBENCH = FRAMED && !BROWSER;
 let paneVisible = true;
 /** Agents put a status mark before their terminal title (Claude Code's ✳ when idle, a braille
  * spinner while working). The tab already shows the agent's logo and status, so drop the mark. */
@@ -1833,7 +1850,41 @@ function savePrefs() {
     // Take up what other frames saved, so this copy is current too.
     for (const k of Object.keys(out)) if (k !== 'open' || !(EMBED || LIST)) prefs[k] = out[k];
     prefsSeen = prefsSnapshot(prefs);
+    if (sidebarSync.loaded) pushSidebar();
   } catch {}
+}
+// The sidebar's order and pins also live in the home store (/api/sidebar): the Mac app's
+// WKWebView can lose recent localStorage writes when the app quits, and a browser tab on another
+// port has its own localStorage. A page starts from the server's copy and sends each change back.
+const sidebarSync = { loaded: false, sent: '' };
+const sidebarOf = (p) => JSON.stringify({ order: p.order || {}, pinned: p.pinned || [] });
+function pushSidebar() {
+  const now = sidebarOf(prefs);
+  if (now === sidebarSync.sent) return;
+  sidebarSync.sent = now;
+  post('/api/sidebar', JSON.parse(now)).catch(() => { sidebarSync.sent = ''; });
+}
+let sidebarLoad = null;
+function loadSidebar() {
+  if (!sidebarLoad) sidebarLoad = api('/api/sidebar').then((s) => {
+    sidebarSync.loaded = true;
+    // Nothing kept there yet: hand over what this browser has.
+    if (!s || !s.saved) return pushSidebar();
+    const order = s.order && typeof s.order === 'object' && !Array.isArray(s.order) ? s.order : {};
+    const pinned = Array.isArray(s.pinned) ? s.pinned : [];
+    sidebarSync.sent = sidebarOf({ order, pinned });
+    if (sidebarOf(prefs) === sidebarSync.sent) return;
+    prefs.order = order;
+    prefs.pinned = pinned;
+    // As if another frame had saved them: kept in localStorage, not sent back.
+    try {
+      const stored = JSON.parse(localStorage.getItem('arteffect.prefs') || '{}') || {};
+      localStorage.setItem('arteffect.prefs', JSON.stringify(Object.assign(stored, { order, pinned })));
+    } catch {}
+    prefsSeen.order = JSON.stringify(order);
+    prefsSeen.pinned = JSON.stringify(pinned);
+  }).catch(() => {});
+  return sidebarLoad;
 }
 const horizontal = () => EMBED || (!LIST && prefs.tabs === 'horizontal');
 /** To the app around an embedded viewer. */
@@ -1853,6 +1904,7 @@ function applyLayout() {
   document.body.classList.toggle('sidelist', LIST);
   document.body.classList.toggle('setonly', SETTINGS);
   document.body.classList.toggle('swonly', SWITCHER);
+  document.body.classList.toggle('noterm', NOTERM);
 }
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const short = (v) => (v || '').slice(0, 7);
@@ -1983,6 +2035,16 @@ function agentsChipHtml() {
   const o = state.onEx;
   const live = o ? onAgents() : [];
   if (!o) return '<span id="achip" hidden></span>';
+  // Comments here go to the comment agent and no session is on the exhibit: show who answers
+  // (with a live dot while it does), never "No agent" or an old session.
+  if (!live.length && o.comments) {
+    const c = o.comments;
+    const pst = c.running && Number.isInteger(c.pane) ? termStatus(termBy(c.pane)) : null;
+    const tip = c.running ? c.name + (pst ? ': ' + pst.text : ' is on a comment here') : c.name + ' answers comments here';
+    return '<span class="menuwrap" id="achip"><button class="tb achip tip-end' + (c.running ? ' on' : '') + '" data-menu="agents" aria-haspopup="menu" aria-expanded="' + (cv.menu === 'agents') + '" aria-label="' + esc(tip) + '" data-tip="' + esc(tip) + '">' +
+      '<span class="alogos"><span class="av av-agent av-sm">' + agentMark(c.agent) + '</span></span>' + (c.running ? '<span class="dot ' + (pst && pst.cls === 'needs' ? 'warn' : 'on') + '" aria-hidden="true"></span>' : '') +
+      '</button><div id="agentsmenu"></div><span class="sep"></span></span>';
+  }
   if (!o.agents.length && !o.last) {
     const tip = 'No agent yet. Start one on this exhibit';
     return '<span class="menuwrap" id="achip"><button class="tb achip none tip-end" data-menu="agents" aria-haspopup="menu" aria-expanded="' + (cv.menu === 'agents') + '" aria-label="' + esc(tip) + '" data-tip="' + esc(tip) + '">' +
@@ -2079,6 +2141,7 @@ function agentGroups(list) {
 function agentsMenu() {
   const o = state.onEx;
   if (!o) return '';
+  if (!onAgents().length && o.comments) return commentsMenu(o);
   if (!o.agents.length && !o.last) return startMenu(o.start || { agents: [] });
   const last = o.last;
   const who = last ? last.name : 'the last agent';
@@ -2095,6 +2158,21 @@ function agentsMenu() {
     '<button role="menuitemcheckbox" aria-checked="' + !!o.watching + '" data-watch class="awatch"><span><b>Wake on new comments</b><span class="sub">' +
       (on.length ? 'When no agent is here, a comment resumes ' + esc((o.owner && o.owner.name) || on[0].name) : last && !last.canReconnect ? 'Starts working once an agent takes a comment here' : 'A comment resumes ' + esc(who) + ' in the background') +
     '</span></span><span class="tgl" aria-hidden="true"></span></button>' +
+    '</div>';
+}
+/** Comments here go to the comment agent: who that is, what it's doing, and its shell while it runs. */
+function commentsMenu(o) {
+  const c = o.comments;
+  const pst = c.running && Number.isInteger(c.pane) ? termStatus(termBy(c.pane)) : null;
+  const what = c.running ? (pst ? pst.text : 'On a comment here') : 'Starts in the app when you comment';
+  return '<div class="menu r amenu" role="menu">' +
+    '<div class="mhead">Comments here go to</div>' +
+    '<div class="arow"><span class="av av-agent">' + agentMark(c.agent) + '</span><span class="at"><b>' + esc(c.name) + '</b><span>' + esc(what) + '</span></span>' +
+    (c.running ? '<span class="dot ' + (pst && pst.cls === 'needs' ? 'warn' : 'on') + '" aria-hidden="true"></span>' : '') +
+    (c.running && WORKBENCH && Number.isInteger(c.pane) ? '<div class="aacts"><button role="menuitem" data-showpane="' + Number(c.pane) + '">Show its shell</button></div>' : '') + '</div>' +
+    '<div class="msep"></div>' + ownerHtml(o) +
+    '<div class="msep"></div>' +
+    '<button role="menuitem" data-setagents><span>Agent settings</span></button>' +
     '</div>';
 }
 /** No agent has been on this exhibit: start one in its folder, or hand any agent the prompt. */
@@ -2239,7 +2317,7 @@ async function toggleWatch() {
 let listSeq = 0;
 async function loadList() {
   const seq = ++listSeq;
-  const data = await api('/api/exhibits');
+  const [data] = await Promise.all([api('/api/exhibits'), loadSidebar()]);
   if (seq !== listSeq) return;
   // Remote exhibits (M5, D74-D78): each watched SSH host's own, as <id>@<alias>, in the
   // workbench's sidebar and switcher only (the app shows them through that host's viewer).
@@ -2280,9 +2358,23 @@ function groups(items) {
   const loose = { key: '', repo: null, items: [] };
   for (const a of items) (by.get(repoOf(a)) || loose).items.push(a);
   const latest = (g) => g.items.reduce((m, a) => (a.updatedAt > m ? a.updatedAt : m), '');
-  const out = [...by.values()].filter((g) => g.items.length || (!state.q && g.repo && g.key === state.repoFilter)).sort((x, y) => latest(y).localeCompare(latest(x)));
+  const out = inGroupOrder([...by.values()].filter((g) => g.items.length || (!state.q && g.repo && g.key === state.repoFilter)).sort((x, y) => latest(y).localeCompare(latest(x))));
   if (loose.items.length) out.push(loose);
   return out;
+}
+/** The groups' own order, kept with the rows' (prefs.order) under a key no group has. */
+const GROUPS = '#groups';
+/**
+ * Groups stay where they are: nothing an agent or a comment does moves a project. One the
+ * list hasn't shown before joins at the bottom (the first time, in the order given), and
+ * dragging its name moves it.
+ */
+function inGroupOrder(gs) {
+  const saved = Array.isArray(prefs.order[GROUPS]) ? prefs.order[GROUPS] : [];
+  const next = keepOrder(saved, gs.map((g) => g.key));
+  if (next.length !== saved.length) { prefs.order[GROUPS] = next; savePrefs(); }
+  const at = new Map(next.map((k, i) => [k, i]));
+  return gs.slice().sort((x, y) => at.get(x.key) - at.get(y.key));
 }
 /** Pinned exhibits get their own group, above the repos (repo groups are keyed by path, Loose and the flat list by ''). */
 const PINNED = '#pinned';
@@ -2517,9 +2609,10 @@ function paintSide(items, list) {
   const pins = arrange(pinRows, prefs.pinned);
   for (const a of free) if (!pinnedIds.has(a.id)) grp(exKey(a)).items.push(a);
   const latest = (g) => g.items.reduce((m, a) => (a.updatedAt > m ? a.updatedAt : m), '');
-  // Repos with shells first (where you're working), then by their latest exhibit; Loose last.
-  let gs = [...by.values()].filter((g) => g.key && (g.items.length || g.lead.length || g.machine || (!state.q && g.key === state.repoFilter)))
-    .sort((x, y) => (y.lead.length ? 1 : 0) - (x.lead.length ? 1 : 0) || latest(y).localeCompare(latest(x)));
+  // Each repo where it was last seen or dragged to (inGroupOrder); Loose last. The first time,
+  // repos with shells come first, then by their latest exhibit.
+  let gs = inGroupOrder([...by.values()].filter((g) => g.key && (g.items.length || g.lead.length || g.machine || (!state.q && g.key === state.repoFilter)))
+    .sort((x, y) => (y.lead.length ? 1 : 0) - (x.lead.length ? 1 : 0) || latest(y).localeCompare(latest(x))));
   const loose = by.get('');
   if (loose && (loose.items.length || loose.lead.length)) gs.push(loose);
   // Shells and split views first, then exhibits, unless rows were dragged into another order.
@@ -2867,7 +2960,7 @@ if (LIST) {
       state.alone = typeof m.alone === 'string' ? m.alone : null;
       state.current = state.alone && state.alone[0] === 'e' ? state.alone.slice(1) : null;
       if (m.keys && typeof m.keys === 'object') plusKeys = m.keys;
-      if (!sideDrag) renderList();
+      if (!sideDrag && !grpDrag) renderList();
     }
   });
   // A file dragged in from outside (a screenshot's thumbnail, a file from Finder): held over a
@@ -3005,8 +3098,60 @@ if (LIST) {
   };
   document.addEventListener('pointerup', end);
   document.addEventListener('pointercancel', end);
+  // Drag a group's name to move the whole project up or down. It stays where it's put.
+  const grpKey = (li) => { const b = li.querySelector(':scope > .gh > .gn'); return (b && b.dataset.collapse) || ''; };
+  const grpLis = () => [...$('#list').children].filter((li) => li.classList.contains('grp') && !li.classList.contains('pinned') && !li.classList.contains('queue') && grpKey(li));
+  $('#list').addEventListener('pointerdown', (e) => {
+    const b = e.target.closest('.gh > .gn');
+    if (!b || e.button !== 0 || !b.dataset.collapse || b.dataset.collapse === PINNED || state.q || state.repoFilter || grpDrag) return;
+    grpDrag = { key: b.dataset.collapse, li: b.closest('li.grp'), y0: e.clientY, on: false, before: null };
+  });
+  document.addEventListener('pointermove', (e) => {
+    const d = grpDrag;
+    if (!d) return;
+    const list = $('#list');
+    if (!d.on) {
+      if (Math.abs(e.clientY - d.y0) < 5) return;
+      d.on = true;
+      closeRowMenu();
+      d.line = document.createElement('li');
+      d.line.className = 'dropline on';
+      d.line.setAttribute('aria-hidden', 'true');
+      list.appendChild(d.line);
+    }
+    if (d.li.isConnected) d.li.style.opacity = '.45';
+    // The gap it would land in: above the first group whose middle is below the pointer, else after the last.
+    const lis = grpLis();
+    const next = lis.find((li) => { const r = li.getBoundingClientRect(); return e.clientY < (r.top + r.bottom) / 2; });
+    const last = lis[lis.length - 1];
+    d.before = next ? grpKey(next) : null;
+    const y = next ? next.getBoundingClientRect().top - 1 : last ? last.getBoundingClientRect().bottom + 1 : 0;
+    if (!d.line.isConnected) list.appendChild(d.line);
+    d.line.style.top = (y - list.getBoundingClientRect().top + list.scrollTop) + 'px';
+  });
+  const grpEnd = (e) => {
+    const d = grpDrag;
+    if (!d) return;
+    grpDrag = null;
+    if (!d.on) return;
+    const list = $('#list');
+    // The drag isn't a click on the name (which folds the group).
+    const stop = (ev) => { ev.preventDefault(); ev.stopPropagation(); };
+    list.addEventListener('click', stop, { capture: true, once: true });
+    setTimeout(() => list.removeEventListener('click', stop, { capture: true }), 0);
+    d.line.remove();
+    d.li.style.opacity = '';
+    if (e.type !== 'pointercancel' && d.before !== d.key) {
+      prefs.order[GROUPS] = putBefore(keepOrder(prefs.order[GROUPS], grpLis().map(grpKey)), d.key, d.before);
+      savePrefs();
+    }
+    renderList();
+  };
+  document.addEventListener('pointerup', grpEnd);
+  document.addEventListener('pointercancel', grpEnd);
 }
 let sideDrag = null;
+let grpDrag = null;
 
 // ---- pinning: the pin at a row's end, or the row's context menu
 function togglePin(id) {
@@ -3044,13 +3189,18 @@ function popMenu(e, a, html, act) {
   side.appendChild(m);
   const r = side.getBoundingClientRect();
   const at = e.clientX || e.clientY ? { x: e.clientX, y: e.clientY } : (() => { const b = a.getBoundingClientRect(); return { x: b.left + 12, y: b.bottom + 2 }; })();
-  m.style.left = Math.max(4, Math.min(at.x - r.left, r.width - m.offsetWidth - 4)) + 'px';
-  m.style.top = Math.max(4, Math.min(at.y - r.top, r.height - m.offsetHeight - 4)) + 'px';
+  // Kept inside the sidebar (in the workbench it's its own frame, so past its edge is cut off),
+  // and placed again when an item's label changes, like a delete asking to be sure.
+  const place = () => {
+    m.style.left = Math.max(4, Math.min(at.x - r.left, r.width - m.offsetWidth - 4)) + 'px';
+    m.style.top = Math.max(4, Math.min(at.y - r.top, r.height - m.offsetHeight - 4)) + 'px';
+  };
+  place();
   m.onclick = (ev) => {
     const b = ev.target.closest('[data-act]');
     if (!b) return;
     // An item with data-confirm asks once more, in place, before it acts.
-    if (b.dataset.confirm && !b.dataset.sure) { b.dataset.sure = '1'; b.classList.add('warn'); b.querySelector('span').textContent = b.dataset.confirm; return; }
+    if (b.dataset.confirm && !b.dataset.sure) { b.dataset.sure = '1'; b.classList.add('warn'); b.querySelector('span').textContent = b.dataset.confirm; b.title = b.dataset.confirm; place(); return; }
     closeRowMenu();
     act(b);
   };
@@ -3133,7 +3283,7 @@ function exhibitMenu(e, a) {
   const html = item('pin', PIN, prefs.pinned.includes(id) ? 'Unpin' : 'Pin') +
     (key !== PINNED && prefs.order[key] ? item('reset', '', 'Reset order') : '') +
     (moves ? sep + moves : '') +
-    (ghd ? sep + item('delete', DEL, 'Remove from the sidebar') : ex && !far ? sep + item('delete', DEL, 'Delete', ' data-confirm="' + esc('Delete “' + name + '”? Click again') + '"') : '');
+    (ghd ? sep + item('delete', DEL, 'Remove from the sidebar') : ex && !far ? sep + item('delete', DEL, 'Delete', ' data-confirm="Click again to delete"') : '');
   popMenu(e, a, html, (b) => {
     if (b.dataset.act === 'pin') return togglePin(id);
     if (b.dataset.act === 'reset') { delete prefs.order[key]; savePrefs(); return renderList(); }
@@ -3575,7 +3725,7 @@ const SET_ICON = {
   light: SV('<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>', 13),
   dark: SV('<path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/>', 13),
 };
-const SET_PAGES = [['general', 'General', 'How the viewer looks.'], ...(WORKBENCH ? [['terminal', 'Terminal', 'The app’s terminals: text, colors, cursor and keyboard shortcuts.']] : []), ['projects', 'Projects', 'Each repo’s icon and color, the agent profiles it starts on, its dev server and where its comments go.'], ['github', 'GitHub', 'The GitHub Dashboard: what ❇️ asks an agent to write.'], ['agents', 'Agents', 'Who arteffect works with, and how it starts them when a comment wakes one or you reconnect.'], ['exhibits', 'Exhibits', 'Where exhibits are saved and found.'], ['share', 'Sharing', 'Open this viewer on your phone or another computer, over Tailscale.'], ['notify', 'Notifications', 'While the window is in the background.'], ['health', 'Health', 'Checks that your agents can reach arteffect. Same as arteffect doctor.'], ['labs', 'Experimental', 'Early features. Try them, and they may change or go away.']];
+const SET_PAGES = [['general', 'General', 'How the viewer looks.'], ...(WORKBENCH || (BROWSER && !NOTERM) ? [['terminal', 'Terminal', 'The app’s terminals: text, colors, cursor and keyboard shortcuts.']] : []), ['projects', 'Projects', 'Each repo’s icon and color, the agent profiles it starts on, its dev server and where its comments go.'], ['github', 'GitHub', 'The GitHub Dashboard: what ❇️ asks an agent to write.'], ['agents', 'Agents', 'Who arteffect works with, and how it starts them when a comment wakes one or you reconnect.'], ['exhibits', 'Exhibits', 'Where exhibits are saved and found.'], ['share', 'Sharing', 'Open this viewer on your phone or another computer, over Tailscale.'], ['notify', 'Notifications', 'While the window is in the background.'], ['health', 'Health', 'Checks that your agents can reach arteffect. Same as arteffect doctor.'], ['labs', 'Experimental', 'Early features. Try them, and they may change or go away.']];
 const SET_STAGE = { new: ['New', 'new'], experimental: ['Experimental', ''], beta: ['Beta', 'beta'], graduating: ['Graduating', 'grad'] };
 // What the health check looks at, for the all-clear list (src/health.ts).
 const SET_CHECKS = [['Agent hooks and MCP', 'Each connected agent has arteffect’s tools and hooks'], ['OpenCode plugin', 'Loads in OpenCode’s latest session'], ['arteffect build', 'Hooks call a build that starts and is up to date'], ['Comment leases', 'No comment stuck with an agent that went away']];
@@ -3687,9 +3837,9 @@ function setComments() {
   if (!c) return '';
   const on = c.taker === 'comment-agent';
   return setGroup('Comments',
-    setRow('Who takes comments', on ? 'An agent of its own, in a shell per project in the app’s sidebar, so a busy session never gets sidetracked. A comment that @mentions an agent, or an owner you picked, still goes to that agent.' : 'Whichever agent on the project asks first, at the end of its turn.',
+    setRow('Who takes comments', on ? 'An agent of its own, in a shell per project in the app’s sidebar, so a busy session never gets sidetracked. A comment that @mentions an agent, or an exhibit whose owner you picked, gets that agent there instead.' : 'Whichever agent on the project asks first, at the end of its turn.',
       setSeg('cmtaker', [['comment-agent', 'The comment agent'], ['any', 'Any running agent']], c.taker, 'Who takes comments')) +
-    (on ? setRow('Comment agent', 'Its model and effort are the agent’s, above. Each exhibit gets its own session, resumed for a day.', setSeg('cmagent', [['claude-code', 'Claude Code'], ['codex', 'Codex']], c.agent, 'Comment agent')) : ''));
+    (on ? setRow('Comment agent', 'The agent for exhibits with no owner picked. Its model and effort are the agent’s, above. Each exhibit gets its own session, resumed for a day.', setSeg('cmagent', [['claude-code', 'Claude Code'], ['codex', 'Codex'], ['opencode', 'OpenCode']], c.agent, 'Comment agent')) : ''));
 }
 
 // In the workbench, sessions open in its panes unless another terminal is picked (D39);
@@ -5560,6 +5710,8 @@ function showShellButton(sh) {
 /** "Waiting for OpenCode" when the comment @mentions agents, else "Waiting for an agent". */
 function waitingWord(p) {
   const ca = p.commentAgent;
+  // The running agent stopped at a question: say that, it is what the comment waits on.
+  if (ca && ca.asking) return ca.state === 'on' ? ca.asking + ' needs you in its shell first' : 'Waiting: ' + ca.asking + ' needs you in its shell first';
   if (ca) return ca.state === 'on' ? 'With the comment agent' : ca.state === 'queued' ? 'Next for the comment agent, after “' + ca.after + '”' : 'Starting the comment agent';
   return p.for && p.for.length ? 'Waiting for ' + p.for.map(agentLabel).join(' or ') : progressWord('waiting');
 }
@@ -5737,7 +5889,7 @@ function openThread(id) {
       // A comment on an image or PDF page zooms the picture to the spot it points at.
       if (t.anchor && t.anchor.region) focusRegion(t.anchor.region);
       // On a page you type into, the thread is in the page's own margin.
-      if (writing()) toFrame({ type: 'page-show', id });
+      if (writing()) toFrame({ arteffect: 1, type: 'page-show', id });
       else if (placeable(t)) openPagePop(t);
     }
     paintFeedback();
@@ -6343,7 +6495,7 @@ function paintNotes() {
     layer.id = 'nlayer';
     layer.className = 'nlayer';
     world.appendChild(layer);
-    layer.addEventListener('input', (e) => { const t = e.target.closest('.sn-tx'); if (t) cv.ndraft = t.innerText; });
+    layer.addEventListener('input', (e) => { const t = e.target.closest('.sn-tx'); if (t) { cv.ndraft = t.innerText; crowdSoon(); } });
     layer.addEventListener('keydown', noteKey);
     layer.addEventListener('click', noteBarClick);
   }
@@ -6404,6 +6556,26 @@ function paintNotes() {
     if (nc) { if (c) { nc.innerHTML = '<i></i>' + c; nc.title = c + (c === 1 ? ' note' : ' notes') + ' on this board'; } else nc.remove(); }
   });
   paintNoteEye(notes.length);
+  crowdSoon();
+}
+/** Marks each board whose name has a note under it, so the name shows as an island over the note. Screen rects, so it holds at any zoom. */
+let crowdFrame = 0;
+function crowdSoon() {
+  if (!crowdFrame) crowdFrame = requestAnimationFrame(() => { crowdFrame = 0; markCrowded(); });
+}
+function markCrowded() {
+  const world = $('#world');
+  if (!world) return;
+  const layer = $('#nlayer');
+  const notes = layer && !layer.classList.contains('hide') ? [...layer.querySelectorAll('.snote')].map((el) => el.getBoundingClientRect()) : [];
+  world.querySelectorAll('.ab').forEach((node) => {
+    const lab = node.querySelector('.ab-label');
+    if (!lab) return;
+    // The name's row as drawn without the island, plus the island's few pixels, so it doesn't flicker at the edge.
+    const r = lab.getBoundingClientRect(), pad = 8;
+    const hit = notes.some((n) => n.left < r.right + pad && n.right > r.left - pad && n.top < r.bottom && n.bottom > r.top);
+    node.classList.toggle('crowded', hit);
+  });
 }
 /** The eye in the zoom island: shown when the page has notes (or they're hidden), and saying what a press does. */
 function paintNoteEye(count) {
@@ -6428,6 +6600,7 @@ function positionNotes(boardId) {
     const el = layer.querySelector('[data-note="' + CSS.escape(n.id) + '"]');
     if (el) { const a = noteAbs(n); el.style.left = a.x + 'px'; el.style.top = a.y + 'px'; }
   }
+  crowdSoon();
 }
 function noteKey(e) {
   if (!e.target.closest('.sn-tx')) return;
@@ -6507,6 +6680,7 @@ function noteMove(e, a) {
     a.moved = true; noteSnapshot();
     if (a.kind === 'note') { el.classList.add('sn-lift'); const bar = el.querySelector('.snbar'); if (bar) bar.remove(); $('#cv').classList.add('dragging'); }
   }
+  crowdSoon();
   if (a.kind === 'nres') { n.width = Math.round(Math.max(140, Math.min(600, a.w0 + dx))); el.style.width = n.width + 'px'; return; }
   const x = a.ax + dx, y = a.ay + dy;
   el.style.left = x + 'px'; el.style.top = y + 'px';
@@ -7742,6 +7916,7 @@ function applyTransform() {
   if (world._toolZoom !== cv.z) {
     world._toolZoom = cv.z;
     el.style.setProperty('--inv', 1 / cv.z);
+    crowdSoon();
     for (const b of currentPage().artboards) {
       const node = world._boards.get(b.id);
       if (node) fitTools(node, b);
@@ -8091,7 +8266,8 @@ function connect(resuming = false) {
   if (!paneVisible || stream) return;
   const conn = $('#conn');
   // The workbench's sidebar is where in-app wakes arrive (D38).
-  const es = stream = new EventSource('/api/events' + (LIST ? '?workbench=1' : ''));
+  // Only the app's sidebar registers as a workbench: comment shells can run there, not in a browser.
+  const es = stream = new EventSource('/api/events' + (WORKBENCH && LIST ? '?workbench=1' : ''));
   if (LIST) es.addEventListener('launch', (e) => { const d = JSON.parse(e.data); toHost({ type: 'launch', cwd: d.cwd, command: d.command, title: d.title, background: !!d.background, ...(typeof d.host === 'string' && d.host ? { host: d.host } : {}) }); });
   let dropped = resuming, firstPresence = true;
   es.onopen = () => {
@@ -8134,7 +8310,7 @@ document.addEventListener('visibilitychange', () => { if (stream && !document.hi
 
 // Keep warm panes and their drafts in memory, but release their HTTP connections.
 // Otherwise a few offscreen event streams can block the next pane from loading.
-if (EMBED && WORKBENCH) window.addEventListener('message', (e) => {
+if (EMBED && FRAMED) window.addEventListener('message', (e) => {
   const m = e.data;
   if (e.source !== window.parent || !m || m.arteffectHost !== 1 || m.type !== 'pane-visible' || typeof m.visible !== 'boolean' || m.visible === paneVisible) return;
   paneVisible = m.visible;
@@ -8532,7 +8708,17 @@ function sendPageThreads(opened) {
 }
 async function pageMessage(m) {
   const base = '/api/exhibits/' + encodeURIComponent(state.current) + '/comments';
-  if (m.type === 'page-ready') { pwReset(); return sendPageThreads(); }
+  if (m.type === 'page-ready') {
+    pwReset();
+    // A blank page: put the caret in its title (the frame can't take focus itself).
+    if (m.blank === true && writing() && $('#frame')) {
+      toHost({ type: 'takefocus' });
+      try { window.focus(); } catch (e) {}
+      $('#frame').focus();
+      toFrame({ arteffect: 1, type: 'page-focus' });
+    }
+    return sendPageThreads();
+  }
   if (m.type === 'page-text' && typeof m.text === 'string') return pageText(m.text);
   if (m.type === 'page-flush') return savePage();
   if (m.type === 'page-open' && typeof m.id === 'string') { state.openThread = m.id; if (state.tab === 'comments') paintFeedback(); return; }
@@ -8941,10 +9127,12 @@ async function openPlus(anchor = $('[data-wnew]'), at = null) {
       '<button role="menuitem" data-pnew="ntp">' + PLUS_TAB_ICON + '<span>New tab</span>' + (BAR() ? plusKey('newExhibit') : '') + '</button><div class="sepl" role="separator"></div>' +
       '<div class="mhead">Exhibits' + (BAR() ? '' : plusKey('newExhibit')) + '</div>' +
       nxKinds().filter((k) => k !== 'live').map((k) => '<button role="menuitem" data-pnew="exhibit" data-pkind="' + k + '"><span class="pi">' + nxKindIcon(k) + '</span><span>New ' + esc(PLUS_KIND_NAME[k] || NX_KINDS[k].name.toLowerCase()) + '</span></button>').join('') +
+      (NOTERM ? '' : BROWSER ? '<div class="sepl" role="separator"></div><div class="mhead">Workflow</div><button role="menuitem" data-pnew="term">' + TERM_ICON + '<span>New terminal</span>' + plusKey('newTab') + '</button>' :
       '<div class="sepl" role="separator"></div><div class="mhead">Agents' + (where ? ' in ' + esc(where.name) : '') + '</div>' +
       (plusAgents === null ? '<div class="anote">Looking…</div>' : ags.length ? ags.map((a, i) => '<button role="menuitem" data-pagent="' + esc(a.agent) + '"><span class="pi"><span class="av av-agent av-sm">' + agentMark(a.agent) + '</span></span><span>' + esc(a.name) + '</span>' + (i < 9 ? plusKey('agent' + (i + 1)) : '') + '</button>').join('') : '<div class="anote">No agent is installed that can be started here.</div>') +
       '<div class="sepl" role="separator"></div><div class="mhead">Workflow</div>' +
-      '<button role="menuitem" data-pnew="term">' + TERM_ICON + '<span>New terminal</span>' + plusKey('newTab') + '</button>' +
+      '<button role="menuitem" data-pnew="term">' + TERM_ICON + '<span>New terminal</span>' + plusKey('newTab') + '</button>') +
+      (NOTERM && gh && gh.available ? '<div class="sepl" role="separator"></div><div class="mhead">Workflow</div>' : '') +
       (gh && gh.available ? '<button role="menuitem" data-pnew="github" title="' + esc(gh.slug) + '’s pull requests and issues">' + GH_I.mark.replace('width="16" height="16"', 'width="15" height="15"') + '<span>GitHub Dashboard</span>' + plusKey('githubDashboard') + '</button>' : '') +
       remote();
   };
@@ -8978,6 +9166,7 @@ async function openPlus(anchor = $('[data-wnew]'), at = null) {
     if (b.dataset.phostForget) { closePlus(); toHost({ type: 'hostforget', alias: b.dataset.phostForget }); return; }
     if (b.dataset.pnew === 'exhibit' && host) { closePlus(); nxOpen(undefined, mk.repo, host); return; }
     if (b.dataset.pfix) { closePlus(); toHost({ type: 'hostfix', alias: host, mode: b.dataset.pfix }); return; }
+    if (b.dataset.pnew === 'exhibit' && NX_BLANK.includes(b.dataset.pkind)) { closePlus(); nxBlank(b.dataset.pkind, at ? at.path : undefined); return; }
     if (b.dataset.pnew === 'exhibit') { closePlus(); nxOpen(undefined, at ? at.path : undefined, undefined, b.dataset.pkind); return; }
     const key = b.dataset.pagent;
     if (!key) return;
@@ -9021,7 +9210,9 @@ if (!Array.isArray(prefs.barOrder)) prefs.barOrder = [];
 function applyBar() {
   if (!LIST) return;
   document.body.classList.toggle('tbar', BAR());
-  document.body.classList.toggle('wmac', /Mac/.test(navigator.userAgent));
+  // The traffic lights only exist in the Mac app's own window; a browser (even Safari on a Mac,
+  // or an iPad, whose UA says Macintosh) has none, so it gets no space for them.
+  document.body.classList.toggle('wmac', !BROWSER && /Mac/.test(navigator.userAgent));
   if (bar.said !== BAR()) { bar.said = BAR(); toHost({ type: 'layout', tabs: BAR() }); }
   if (BAR()) paintBar();
   else closeBarMore();
@@ -9265,7 +9456,9 @@ if (LIST) {
   // The frame grows to the window's height while a menu is open (barpop): only a change of
   // width moves the tabs, and only that closes "more".
   let barW = innerWidth;
-  addEventListener('resize', () => { if (!BAR() || innerWidth === barW) return; barW = innerWidth; closeBarMore(); barOverflow(); });
+  // Track the width in sidebar layout too: switching back to tabs paints the bar while the frame
+  // is still the sidebar's width, and the resize to the window's width must measure it again.
+  addEventListener('resize', () => { if (innerWidth === barW) return; barW = innerWidth; if (!BAR()) return; closeBarMore(); barOverflow(); });
   const tabs = $('#wbTabs');
   tabs.addEventListener('click', (e) => {
     const t = e.target;

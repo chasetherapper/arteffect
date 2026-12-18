@@ -1,7 +1,7 @@
 // Bench mode (ARTEFFECT_TERM_BENCH=<file>, TTY7-ARCH §10): measures what can be measured
 // without a person, on one pane. Frame timing comes from requestAnimationFrame gaps while
 // output floods in; latency is input → shell echo → parsed by xterm → next frame.
-import { invoke } from '@tauri-apps/api/core';
+import { invoke } from '../native.js';
 import type { Pane } from './pane.js';
 
 const enc = new TextEncoder();

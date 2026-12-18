@@ -1,5 +1,6 @@
 import { execFile, execFileSync } from 'node:child_process';
 import { readFileSync, readlinkSync, renameSync, writeFileSync, mkdirSync } from 'node:fs';
+import { recordAlive } from './procs.js';
 import { basename, join } from 'node:path';
 import { agentDisplayName, agentKey } from './agent-names.js';
 import type { FeedbackItem } from './comments.js';
@@ -9,6 +10,7 @@ import { canonical } from './repos.js';
 import { homeStorePath } from './workspace.js';
 import { readConfig, type Config } from './config.js';
 import { heldForProfile } from './profiles.js';
+import { COMMENT_AGENTS } from './comment-agent.js';
 
 /**
  * Which agent a comment goes to. Several agents can be running on the same project (a
@@ -135,20 +137,19 @@ export interface StoppedSession {
 /** How long a stop on a session that has exited is kept, so a wake doesn't bring it back. */
 const STOP_KEEP_MS = 7 * 24 * 3600_000;
 
-function alive(pid: number | undefined): boolean {
-  if (!pid) return false;
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch (e) {
-    return (e as NodeJS.ErrnoException).code === 'EPERM';
-  }
-}
 
 /** Sessions stopped now. Forgets stops on processes that exited, unless a session id could bring them back. */
 export function readStopped(home = homeStorePath(), now = Date.now()): StoppedSession[] {
   const list = readJson<StoppedSession[]>(join(home, STOPPED), 'sessions') ?? [];
-  return list.filter((s) => alive(stopAgentPid(s) ?? s.pid) || (s.session && now - Date.parse(s.at) < STOP_KEEP_MS));
+  const out: StoppedSession[] = [];
+  for (const s of list) {
+    // A stop from before a restart no longer names that process, whatever has its pid now.
+    if (recordAlive(stopAgentPid(s) ?? s.pid, Date.parse(s.at), now)) out.push(s);
+    // Its session id could still bring it back, so the stop stays, without the pids: after
+    // they're free, another session's processes get those numbers and would count as stopped.
+    else if (s.session && now - Date.parse(s.at) < STOP_KEEP_MS) out.push({ agent: s.agent, session: s.session, at: s.at });
+  }
+  return out;
 }
 
 export function stopSession(s: Omit<StoppedSession, 'at'>): StoppedSession[] {
@@ -493,8 +494,9 @@ export interface RouteContext {
   /** Agent keys running on each exhibit in one of the workbench's shells (D43). */
   inPaneOn?: (exhibit: string) => Set<string>;
   /**
-   * The comment agent's key while comments go to it (comment-agent.ts): a comment that names
-   * no other agent, on an exhibit whose owner nobody picked, goes only to that exhibit's comment agent.
+   * The default comment agent's key while comments go to the comment agent (comment-agent.ts).
+   * Each comment then goes only to its exhibit's comment agent, run as the agent it names or
+   * the exhibit's picked owner, else as this one (commentAgentFor).
    */
   commentAgent?: string;
 }
@@ -540,7 +542,8 @@ export function mayTake(t: FeedbackItem, messageId: string, me: Claimer, ctx: Ro
   const key = agentKey(me.agent);
   // A comment agent works on its own exhibit only, so contexts never mix.
   if (me.commentFor && me.commentFor !== t.exhibit.id) return false;
-  if (ctx.commentAgent && forCommentAgent(t, messageId, ctx)) return !!me.commentFor && key === ctx.commentAgent;
+  const ca = commentAgentFor(t, messageId, ctx);
+  if (ca) return !!me.commentFor && key === ca;
   const { mentions, preferred } = targetOf(t, messageId, ctx);
   const m = t.messages.find((x) => x.id === messageId);
   const inGrace = () => !m || (ctx.now ?? Date.now()) - Date.parse(m.at) < OWNER_GRACE_MS;
@@ -556,16 +559,29 @@ export function mayTake(t: FeedbackItem, messageId: string, me: Claimer, ctx: Ro
   return !yieldToPane(() => true);
 }
 
+/** Agents the comment agent can run as. */
+const runnable = (k: string | undefined): k is string => !!k && (COMMENT_AGENTS as readonly string[]).includes(k);
+
 /**
- * Whether a comment goes to the comment agent (while ctx.commentAgent is set): it names no
- * agent, or only the comment agent's kind, and nobody picked the exhibit's owner. A mention of
- * another agent, or a picked owner, routes as before.
+ * Which agent the comment agent runs as for a comment (while ctx.commentAgent is set), or
+ * undefined when the comment isn't the comment agent's:
+ * - it @mentions one agent the comment agent can be (`@OpenCode`): that agent;
+ * - it names none and the person picked the exhibit's owner: the owner, if it can be one;
+ * - it names none and nobody picked an owner: the default (ctx.commentAgent).
+ * Mentions of several agents, or of one it can't run (Cursor), route as before.
  */
-export function forCommentAgent(t: FeedbackItem, messageId: string, ctx: Pick<RouteContext, 'ownerOf' | 'ownerPickedAt' | 'ledger' | 'commentAgent'>): boolean {
-  if (!ctx.commentAgent) return false;
+export function commentAgentFor(t: FeedbackItem, messageId: string, ctx: Pick<RouteContext, 'ownerOf' | 'ownerPickedAt' | 'ledger' | 'commentAgent'>): string | undefined {
+  if (!ctx.commentAgent) return undefined;
   const { mentions } = targetOf(t, messageId, { ...ctx, ownerOf: () => undefined, ledger: {} });
-  if (mentions.length) return mentions.every((k) => k === ctx.commentAgent);
-  return !ctx.ownerPickedAt?.(t.exhibit.id);
+  if (mentions.length) return mentions.length === 1 && runnable(mentions[0]) ? mentions[0] : undefined;
+  if (!ctx.ownerPickedAt?.(t.exhibit.id)) return ctx.commentAgent;
+  const owner = agentKey(ctx.ownerOf(t.exhibit.id));
+  return runnable(owner) ? owner : undefined;
+}
+
+/** Whether a comment goes to the comment agent (see commentAgentFor). */
+export function forCommentAgent(t: FeedbackItem, messageId: string, ctx: Pick<RouteContext, 'ownerOf' | 'ownerPickedAt' | 'ledger' | 'commentAgent'>): boolean {
+  return !!commentAgentFor(t, messageId, ctx);
 }
 
 /** Agent keys live on a set of folders, leaving out stopped sessions. */

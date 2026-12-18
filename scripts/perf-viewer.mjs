@@ -72,7 +72,7 @@ try {
       return { keys: performance.now() - t, retained: first.isConnected, selected: Number(document.querySelector('.swi.on').dataset.i) };
     });
     assert.equal(nav.selected, 20 % size);
-    await page.goto(viewer.url + '/#/page-0');
+    await page.goto(viewer.url + '/?view=classic#/page-0');
     const preview = await (await page.waitForFunction(() => window.previewAt)).jsonValue();
     const next = await page.evaluate(() => {
       const t = performance.now();

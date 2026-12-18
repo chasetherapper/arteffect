@@ -1,6 +1,11 @@
-import { request } from 'node:http';
+import { execFileSync } from 'node:child_process';
+import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createServer, request } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { parseStatus, serveArgs, TailnetShare, tailnetAccess, tailnetFor, viaTailnet } from '../src/tailscale.js';
+import { cliEnv, leftoverServes, parseStatus, serveArgs, startServe, TailnetShare, tailnetAccess, tailnetFor, viaTailnet } from '../src/tailscale.js';
 import { readConfig, updateConfig } from '../src/config.js';
 import { startViewer, type Viewer } from '../src/viewer/server.js';
 import { Workspace } from '../src/workspace.js';
@@ -25,8 +30,12 @@ describe('tailscale status', () => {
 
   it('lets in the owner by default, plus logins named, case-insensitively', () => {
     const t = tailnetFor(parseStatus(STATUS), ['Friend@github', 'chase@github']);
-    expect(t).toEqual({ origin: 'https://mac.tail1234.ts.net', contentOrigin: 'https://mac.tail1234.ts.net:8443', allow: ['chase@github', 'friend@github'] });
+    expect(t).toEqual({ origin: 'https://mac.tail1234.ts.net', contentOrigin: 'https://mac.tail1234.ts.net:8443', allow: ['chase@github', 'friend@github'], owner: 'chase@github' });
     expect(() => tailnetFor({ dnsName: 'mac.ts.net' })).toThrow(/--allow/);
+  });
+
+  it('runs the CLI as the CLI, even with no terminal around', () => {
+    expect(cliEnv({ HOME: '/h' })).toEqual({ HOME: '/h', TAILSCALE_BE_CLI: '1' });
   });
 
   it('proxies each tailnet port to the local one', () => {
@@ -93,7 +102,9 @@ describe('viewer on the tailnet', () => {
     const remote = await get(viewer.appPort, '/api/exhibits', owner);
     expect(remote.status).toBe(200);
     expect(JSON.parse(remote.text).contentOrigin).toBe(tailnet.contentOrigin);
-    const page = await get(viewer.appPort, '/', owner);
+    const page = await get(viewer.appPort, '/?view=classic', owner);
+    // The workbench page frames only its own origin, the viewer's single-page frames.
+    expect((await get(viewer.appPort, '/', owner)).text).toContain('<iframe id="sidebar"');
     expect(page.headers['content-security-policy']).toContain(`frame-src ${tailnet.contentOrigin};`);
     const local = await (await fetch(`${viewer.url}/api/exhibits`)).json();
     expect(local.contentOrigin).toBe(viewer.contentOrigin);
@@ -120,6 +131,101 @@ describe('viewer on the tailnet', () => {
     expect(other.status).toBe(403);
   });
 });
+
+describe('startServe', () => {
+  it('finds Serves an earlier viewer left on the same ports', () => {
+    const ps = [
+      '  101 /Applications/Tailscale.app/Contents/MacOS/Tailscale serve --https=443 http://127.0.0.1:4400',
+      '  102 /bin/sh /usr/local/bin/tailscale serve --https=8443 http://127.0.0.1:4401',
+      '  103 /Applications/Tailscale.app/Contents/MacOS/Tailscale serve --https=443 http://127.0.0.1:4500',
+      '  104 node dist/cli.js dev --port 4400',
+      '  105 vim serve --https=443 http://127.0.0.1:4400',
+    ].join('\n');
+    expect(leftoverServes(ps, [[443, 4400], [8443, 4401]], 1)).toEqual([101, 102]);
+  });
+
+  it.skipIf(process.platform === 'win32')('stops what a wrapper script started, not just the script', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'ts-'));
+    try {
+      const bin = join(dir, 'tailscale');
+      const pids = join(dir, 'pids');
+      // Like the Mac app's PATH shim: runs the real thing as a child, no exec.
+      writeFileSync(bin, `#!/bin/sh\n[ "$3" = off ] && exit 0\nsleep 30 &\necho $! >> ${pids}\necho "Available within your tailnet:"\nwait\n`);
+      chmodSync(bin, 0o755);
+      const serve = await startServe(bin, { app: 1, content: 2 }, () => {});
+      await new Promise((r) => setTimeout(r, 300));
+      const kids = readFileSync(pids, 'utf8').trim().split('\n').map(Number);
+      expect(kids).toHaveLength(2);
+      await serve.stop();
+      await new Promise((r) => setTimeout(r, 300));
+      const alive = (pid: number) => { try { process.kill(pid, 0); } catch { return false; } return !/^Z/.test(execFileSync("ps", ["-o", "stat=", "-p", String(pid)]).toString().trim()); };
+      for (const pid of kids) expect(alive(pid)).toBe(false);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it.skipIf(process.platform === 'win32')('starts one Serve at a time, and goes again when the config was busy', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'ts-'));
+    let serve: Awaited<ReturnType<typeof startServe>> | undefined;
+    try {
+      const bin = join(dir, 'tailscale');
+      const busy = join(dir, 'busy');
+      // Like Tailscale: a second client changing the serve config at the same time is refused.
+      writeFileSync(bin, `#!/bin/sh\n[ "$3" = off ] && exit 0\nif [ -e ${busy} ]; then echo "Another client is changing the serve config; please try again." >&2; echo "error: Preconditions failed: etag mismatch" >&2; exit 1; fi\ntouch ${busy}\nsleep 0.2\nrm -f ${busy}\necho "Available within your tailnet:"\nexec sleep 30\n`);
+      chmodSync(bin, 0o755);
+      writeFileSync(busy, ''); // someone else is mid-change when we start
+      setTimeout(() => rmSync(busy, { force: true }), 300);
+      const exits: string[] = [];
+      serve = await startServe(bin, { app: 1, content: 2 }, () => {}, (why) => exits.push(why));
+      await new Promise((r) => setTimeout(r, 300));
+      expect(exits).toEqual([]);
+    } finally {
+      await serve?.stop();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it.skipIf(process.platform === 'win32')('waits for an old Serve to let go of the port after a restart', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'ts-'));
+    let serve: Awaited<ReturnType<typeof startServe>> | undefined;
+    try {
+      const bin = join(dir, 'tailscale');
+      const held = join(dir, 'held');
+      writeFileSync(bin, `#!/bin/sh\n[ "$3" = off ] && exit 0\nif [ -e ${held} ]; then echo "sending serve config: updating config: listener already exists for port 443" >&2; exit 1; fi\necho "Available within your tailnet:"\nexec sleep 30\n`);
+      chmodSync(bin, 0o755);
+      writeFileSync(held, ''); // the previous viewer's Serve is still going away
+      setTimeout(() => rmSync(held, { force: true }), 700);
+      const exits: string[] = [];
+      serve = await startServe(bin, { app: 1, content: 2 }, () => {}, (why) => exits.push(why));
+      expect(exits).toEqual([]);
+    } finally {
+      await serve?.stop();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it.skipIf(process.platform === 'win32')('says why Serve stopped, in its own words', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'ts-'));
+    try {
+      const bin = join(dir, 'tailscale');
+      writeFileSync(bin, '#!/bin/sh\n[ "$3" = off ] && exit 0\necho "error: Access denied: serve config denied" >&2\nexit 1\n');
+      chmodSync(bin, 0o755);
+      const why = await new Promise<string>((resolve) => void startServe(bin, { app: 1, content: 2 }, () => {}, resolve));
+      expect(why).toMatch(/^tailscale serve on :(443|8443) stopped \(exit 1\): Access denied: serve config denied\.$/);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+const freePort = () =>
+  new Promise<number>((resolve) => {
+    const srv = createServer().listen(0, '127.0.0.1', () => {
+      const { port } = srv.address() as AddressInfo;
+      srv.close(() => resolve(port));
+    });
+  });
 
 describe('sharing from Settings', () => {
   const self = async () => ({ dnsName: 'mac.tail1234.ts.net', owner: 'Chase@github' });
@@ -177,7 +283,7 @@ describe('sharing from Settings', () => {
         expect((await get(viewer.appPort, '/api/exhibits', owner)).status).toBe(200); // no tailnet: nothing is checked
         const on = await post(true);
         expect(JSON.parse(on.text)).toMatchObject({ state: 'on', url: 'https://mac.tail1234.ts.net' });
-        expect(readConfig().tailscale).toEqual({ enabled: true });
+        expect(readConfig().tailscale).toEqual({ enabled: true, port: viewer.appPort });
         expect((await get(viewer.appPort, '/api/exhibits', owner)).status).toBe(200);
         expect((await get(viewer.appPort, '/api/exhibits', { ...owner, 'tailscale-user-login': 'someone@else' })).status).toBe(403);
         // Someone on the tailnet can't switch it.
@@ -187,9 +293,15 @@ describe('sharing from Settings', () => {
       } finally {
         await viewer.close();
       }
-      // Saved on: the next viewer starts shared.
-      updateConfig({ tailscale: { enabled: true } });
-      const again = await startViewer(ws, { port: 0, tailscale: { deps: { binary: () => '/bin/tailscale', self, serve: f.serve, log: () => {}, settleMs: 0 } } });
+      const deps = { binary: () => '/bin/tailscale', self, serve: f.serve, log: () => {}, settleMs: 0 };
+      // Saved on: a viewer on another port (a throwaway one) leaves the share alone...
+      const port = await freePort();
+      updateConfig({ tailscale: { enabled: true, port } });
+      const other = await startViewer(ws, { port: 0, tailscale: { deps } });
+      expect(other.share?.status().state).toBe('off');
+      await other.close();
+      // ...and the viewer that turned it on comes back shared.
+      const again = await startViewer(ws, { port, contentPort: 0, tailscale: { deps } });
       expect(again.share?.status().state).toBe('on');
       await again.close();
       expect(f.calls).toEqual({ started: 2, stopped: 2 });

@@ -1,7 +1,8 @@
 import { createHash } from 'node:crypto';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { unwatchFile, watch, watchFile, type FSWatcher } from 'node:fs';
-import { basename, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import type { AddressInfo } from 'node:net';
 import { marked } from 'marked';
 import { editDeckText, htmlDeckHtml, markdownDeckHtml } from './deck.js';
@@ -10,7 +11,7 @@ import { execFile, execFileSync } from 'node:child_process';
 import { addComment, checkType, decideThread, ProposalConflictError, requestRefresh, updateThread } from '../comments.js';
 import { parseCanvas, textOf, type LiveApp, type Manifest } from '../manifest.js';
 import { saveNotes, type NoteOp } from '../notes.js';
-import { MAX_IMAGE_BYTES, saveImages, type ImageOp } from '../images.js';
+import { MAX_IMAGE_BYTES, saveImages, sniffImage, type ImageOp } from '../images.js';
 import { ArteffectError } from '../errors.js';
 import { CAD_PAGE, vendorFile } from './cad.js';
 import { renderReact } from '../react.js';
@@ -29,7 +30,7 @@ import { isWatched, readWatchConfig, setExhibitWatch, setWakeVisible, startWatch
 import { isFresh, readActivity } from '../activity.js';
 import { deliveries, exhibitRepos, isHeld, notedRepos, noteRepo } from '../delivery.js';
 import { detectApp, findPrompt, projectApp, isLiveSize, liveBoards, newLiveBoard, routesOf, routeName, type LiveSize } from '../live-boards.js';
-import { agentOfArgs, forCommentAgent, isStopped, mentionsIn, MENTIONABLE, OWNER_HISTORY, ownerOf, readOwners, placeOf, procTable, readStopped, resumeSession, setOwner, stopSession, focusSession } from '../routing.js';
+import { agentOfArgs, commentAgentFor, forCommentAgent, isStopped, mentionsIn, MENTIONABLE, OWNER_HISTORY, ownerOf, readOwners, placeOf, procTable, readStopped, resumeSession, setOwner, stopSession, focusSession } from '../routing.js';
 import { agentDisplayName, agentKey } from '../agent-names.js';
 import { canonical, libraryRepos, repoHasExhibits } from '../repos.js';
 import { PROJECT_HUES, PROJECT_ICONS, projectKey, projectSettings, updateProject } from '../projects.js';
@@ -40,13 +41,14 @@ import { readSettings, updateSettings } from '../settings.js';
 import type { CommentMessage, CommentThread, HistoryEntry } from '../store.js';
 import type { Workspace } from '../workspace.js';
 import { APP_HTML } from './app.js';
+import { TermBridge, TERM_PATH, type ShellAccess } from '../term-bridge.js';
 import { INSPECT_JS } from './inspect.js';
 import { LiveApps } from '../live.js';
 import { readShot, saveShot, shotsOf, withShots } from '../shots.js';
 import { cleanRegion, saveSnapshot, snapshotBytes } from '../regions.js';
 import { AGENT_LOGOS } from './logos.js';
 import { editorPage, PAGE_STYLE } from './page-style.js';
-import { splitFrontMatter } from './page-splice.js';
+import { pageTitle, splitFrontMatter, UNTITLED } from './page-splice.js';
 import { editTable, tableRows } from './table.js';
 import { configPath, expandHome, readConfig, tildify, updateConfig } from '../config.js';
 import { canPickFolder, connectAgent, detectAgents, doctor, isConnected, pickFolder, scanRoot, suggestRoots } from '../setup.js';
@@ -56,9 +58,9 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { exportCanvas, exportDeckPdf, findBrowser, screenshotLive } from '../export.js';
 import { EventReader } from '../events.js';
-import { isRequestKey, newRequestKey, NEW_KINDS, readRequest, readRequests, removeRequest, requestPrompt, requestStatuses, saveRequest, type NewKind } from '../requests.js';
-import { cliArgv, cliCommand } from '../hooks.js';
-import { commentAgentOn, commentSettings, liveRunners, looseFolder, setCommentHost, setCommentSettings, type CommentRunner } from '../comment-agent.js';
+import { isRequestKey, MAX_ATTACHMENTS, newRequestKey, NEW_KINDS, saveAttachments, readRequest, readRequests, removeRequest, requestPrompt, requestStatuses, saveRequest, type NewKind } from '../requests.js';
+import { cliArgv, cliCommand, sessionBin } from '../hooks.js';
+import { COMMENT_AGENTS, commentAgentOn, commentSettings, liveRunners, looseFolder, setCommentHost, setCommentSettings, type CommentRunner } from '../comment-agent.js';
 import { commentFolderFor, commentQueue } from '../comment-queue.js';
 import { KINDS } from '../kinds.js';
 import { listPlans, removeFrame, reshapeFrame, resumePlan, retryFrame, stopPlan } from '../plans.js';
@@ -68,6 +70,7 @@ import { paneOf, publicPanes, readPanes, remoteReportFile, savePanes, type Workb
 import { paneTouches } from '../pane-env.js';
 import { readRemoteRefs, RemoteViewers, splitPanes } from '../remote-viewer.js';
 import { Thumbs } from '../thumbs.js';
+import { readSidebar, writeSidebar } from '../sidebar.js';
 import { act as githubAct, currentBranch, syncDefaultBranch, syncOffer, ghPath, addDashboard, branchAndCommit, localState, suggestText, writerAvailable, createIssue, createPr, newPrState, dashboardFor, dashboardId, dashboardSummary, GhError, githubRepoOf, isDashboardId, listItems, listLabels, readAction, readLabels, readDashboards, removeDashboard, viewItem } from '../github.js';
 
 const INSPECT_VERSION = createHash('sha256').update(INSPECT_JS).digest('hex').slice(0, 12);
@@ -733,6 +736,31 @@ async function drainBody(req: IncomingMessage): Promise<void> {
   for await (const _ of req) void _;
 }
 
+/** All the screenshots one New exhibit request may carry, together. */
+const MAX_ATTACHMENT_BYTES = 40 * 1024 * 1024;
+
+/** Screenshots attached to a New exhibit prompt (data URLs), checked; a string says what's wrong. */
+function attachedImages(raw: unknown): { bytes: Uint8Array; ext: string }[] | string {
+  if (raw === undefined || raw === null) return [];
+  if (!Array.isArray(raw)) return 'Attached screenshots must be a list';
+  if (raw.length > MAX_ATTACHMENTS) return `Attach at most ${MAX_ATTACHMENTS} screenshots`;
+  const out: { bytes: Uint8Array; ext: string }[] = [];
+  let total = 0;
+  for (const it of raw) {
+    const url = typeof it === 'string' ? it : it && typeof it === 'object' && typeof (it as { data?: unknown }).data === 'string' ? (it as { data: string }).data : '';
+    const m = /^data:image\/[a-z+.-]+;base64,([A-Za-z0-9+/=\s]+)$/.exec(url);
+    if (!m) return 'An attachment isn’t a picture';
+    const bytes = Buffer.from(m[1]!, 'base64');
+    const kind = sniffImage(bytes);
+    if (!kind) return 'Only PNG, JPEG, GIF and WebP pictures can be attached';
+    if (bytes.length > MAX_IMAGE_BYTES) return `A picture is ${(bytes.length / 1048576).toFixed(1)} MB; the limit is ${MAX_IMAGE_BYTES / 1048576} MB`;
+    total += bytes.length;
+    if (total > MAX_ATTACHMENT_BYTES) return `The pictures come to more than ${MAX_ATTACHMENT_BYTES / 1048576} MB together`;
+    out.push({ bytes, ext: kind.ext });
+  }
+  return out;
+}
+
 async function readBody(req: IncomingMessage, limit = 1_000_000): Promise<string> {
   let size = 0;
   const chunks: Buffer[] = [];
@@ -852,6 +880,19 @@ function errorText(e: unknown): string {
   return e instanceof Error ? e.message : 'Something went wrong';
 }
 
+/** The workbench page's files: dist/workbench (scripts/vendor.mjs copies them from desktop/dist),
+ * or desktop/dist itself when running from src in a checkout; null if missing. */
+const HERE = dirname(fileURLToPath(import.meta.url));
+const WORKBENCH_DIR = [join(HERE, '..', 'workbench'), join(HERE, '..', '..', 'desktop', 'dist')].find((d) => existsSync(join(d, 'terminal.html'))) ?? join(HERE, '..', 'workbench');
+const WORKBENCH_ASSETS: Record<string, string> = { 'terminal.js': 'text/javascript; charset=utf-8', 'xterm.css': 'text/css; charset=utf-8', 'terminal.js.LEGAL.txt': 'text/plain; charset=utf-8' };
+function workbenchFile(rel: string): Buffer | null {
+  try {
+    return readFileSync(join(WORKBENCH_DIR, rel));
+  } catch {
+    return null;
+  }
+}
+
 function send(res: ServerResponse, status: number, body: string | Uint8Array, headers: Record<string, string> = {}) {
   res.writeHead(status, { 'cache-control': 'no-store', ...headers });
   res.end(body);
@@ -889,21 +930,34 @@ export type Progress =
  * A comment waiting for the comment agent (comment-agent.ts): its shell is starting, the
  * agent is on this exhibit (its shell named), or it's busy with another exhibit's comments.
  */
-export type CommentAgentWait = { state: 'starting' } | { state: 'on'; pane?: number } | { state: 'queued'; after: string; pane?: number };
+export type CommentAgentWait =
+  | { state: 'starting' }
+  | { state: 'on'; pane?: number; asking?: string }
+  | { state: 'queued'; after: string; pane?: number; asking?: string };
 
 /** For withProgress: which waiting comments go to the comment agent, and its shell for this exhibit's group. */
 export interface CommentAgentView {
   forIt: (t: CommentThread, messageId: string) => boolean;
+  /** The agent a comment goes to, when known: one for another agent waits behind the running one. */
+  agentFor?: (t: CommentThread, messageId: string) => string | undefined;
   exhibit: string;
   runner?: CommentRunner;
+  /** The running agent's shell says "Needs you": comments wait until the person answers it there. */
+  asking?: boolean;
 }
 
-function commentAgentWait(v: CommentAgentView): CommentAgentWait {
+export function commentAgentWait(v: CommentAgentView, want?: string): CommentAgentWait {
   const r = v.runner;
   const pane = r?.pane !== undefined ? { pane: r.pane } : {};
   if (!r) return { state: 'starting' };
-  if (r.exhibit === v.exhibit) return { state: 'on', ...pane };
-  if (r.exhibit && r.childPid) return { state: 'queued', after: r.exhibitName ?? r.exhibit, ...pane };
+  const running = r.agent ? agentDisplayName(agentKey(r.agent) ?? r.agent) || r.agent : undefined;
+  // The agent stopped at a question: nothing moves until the person answers it in its shell.
+  const asking = v.asking && r.childPid && running ? { asking: running } : {};
+  // This exhibit, but another agent is on it (an @Claude Code while Codex runs): it waits its turn.
+  const other = !!want && !!r.agent && !!r.childPid && (agentKey(r.agent) ?? r.agent) !== want;
+  if (r.exhibit === v.exhibit && !other) return { state: 'on', ...pane, ...asking };
+  if (r.exhibit === v.exhibit && running) return { state: 'queued', after: running, ...pane, ...asking };
+  if (r.exhibit && r.childPid) return { state: 'queued', after: r.exhibitName ?? r.exhibit, ...pane, ...asking };
   return { state: 'starting', ...pane };
 }
 
@@ -929,7 +983,7 @@ export async function withProgress(home: string, threads: CommentThread[], histo
       // Who it waits for, when the comment (or the one that started the thread) @mentions agents.
       const first = t.messages.find((m) => m.author.kind === 'person');
       const want = mentionsIn(last.body).length ? mentionsIn(last.body) : first ? mentionsIn(first.body) : [];
-      if (ca?.forIt(t, last.id)) return { ...t, progress: { state: 'waiting', commentAgent: commentAgentWait(ca) } };
+      if (ca?.forIt(t, last.id)) return { ...t, progress: { state: 'waiting', commentAgent: commentAgentWait(ca, ca.agentFor?.(t, last.id)) } };
       return { ...t, progress: want.length ? { state: 'waiting', for: want } : { state: 'waiting' } };
     }
     // Git dates have one-second precision, so allow a second of slack.
@@ -1070,12 +1124,34 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
     const owners = readOwners();
     const commentAgent = commentSettings().agent;
     const folder = commentFolderFor(workspace, id, storeKind, repos);
-    const ctx = { commentAgent, ownerOf: () => undefined, ownerPickedAt: (x: string) => owners[x]?.at, ledger };
+    const ctx = { commentAgent, ownerOf: (x: string) => owners[x]?.agent, ownerPickedAt: (x: string) => owners[x]?.at, ledger };
+    const runner = withAppPane(liveRunners(home).find((r) => r.folder === folder));
     return {
       exhibit: id,
       forIt: (t, mid) => forCommentAgent({ ...t, exhibit: { id, name: '', store: storeKind } }, mid, ctx),
-      runner: withAppPane(liveRunners(home).find((r) => r.folder === folder)),
+      agentFor: (t, mid) => commentAgentFor({ ...t, exhibit: { id, name: '', store: storeKind } }, mid, ctx),
+      runner,
+      asking: runner?.pane !== undefined && workbenchPanes.find((p) => p.pane === runner.pane)?.status?.state === 'waiting',
     };
+  }
+
+  /**
+   * While the comment agent takes comments: the agent this exhibit's comments go to (the one
+   * working on it now, else its picked owner, else the default), and its shell while it runs.
+   * So the exhibit never says "No agent" while one is about to answer, or is answering.
+   */
+  function commentsGoTo(id: string, storeKind: string, repos: Record<string, string[]>) {
+    const home = workspace.home.root;
+    if (!commentAgentOn(home)) return undefined;
+    const folder = commentFolderFor(workspace, id, storeKind, repos);
+    const runner = withAppPane(liveRunners(home).find((r) => r.folder === folder));
+    const running = !!runner && runner.exhibit === id && !!runner.childPid && !!runner.agent;
+    const own = readOwners()[id];
+    const picked = own?.at ? agentKey(own.agent) : undefined;
+    // An owner the comment agent can't be (Cursor) gets its comments the old way.
+    if (!running && picked && !(COMMENT_AGENTS as readonly string[]).includes(picked)) return undefined;
+    const agent = running ? agentKey(runner!.agent) ?? runner!.agent! : picked ?? commentSettings().agent;
+    return { agent, name: agentDisplayName(agent) || agent, running, ...(running && runner!.pane !== undefined ? { pane: runner!.pane } : {}) };
   }
 
   /** Who is on one exhibit now, or who was last, plus its waiting comments and Watch state. */
@@ -1137,6 +1213,7 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
       agents,
       waiting,
       watching: isWatched(readWatchConfig(), id),
+      comments: commentsGoTo(id, store.kind, repos),
       owner: owner ? { agent: owner.agent, name: agentDisplayName(owner.agent), picked: owner.picked } : null,
       // inApp: running in one of the workbench's shells, which comments go to first (D43).
       mentionable: MENTIONABLE.map((m) => ({ ...m, live: live.has(m.key), ...(inApp.has(m.key) ? { inApp: true } : {}) })),
@@ -1501,6 +1578,22 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
     const t = forwardedTarget(req.headers.host);
     return !!t && !t.content && origin === `http://127.0.0.1:${t.port}`;
   };
+  /** Who may open shells (term-bridge.ts): this computer's own browser, or the tailnet's owner. */
+  const shellAccess = (req: IncomingMessage, upgrade: boolean): ShellAccess => {
+    if (opts.forwarded) return { ok: false, reason: 'Shells aren’t offered through a forwarded viewer.' };
+    const access = gate(req);
+    if (!access.ok) return { ok: false, reason: access.reason };
+    const origin = typeof req.headers.origin === 'string' ? req.headers.origin : undefined;
+    if (access.remote) {
+      const t = tailnet();
+      if (!t?.owner || access.login?.toLowerCase() !== t.owner) return { ok: false, reason: 'Only this computer’s owner can open its shells from another device.' };
+      if ((upgrade || origin) && origin !== t.origin) return { ok: false, reason: 'Not from this viewer’s page.' };
+      return { ok: true };
+    }
+    if ((upgrade || origin) && !(origin && appOrigins.includes(origin))) return { ok: false, reason: 'Not from this viewer’s page.' };
+    return { ok: true };
+  };
+  const terms = new TermBridge({ bin: () => sessionBin(), access: shellAccess });
   const app = createServer(async (req, res) => {
     try {
       const access = gate(req);
@@ -1511,6 +1604,25 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
       const p = url.pathname;
       if (req.method === 'POST') return await handlePost(req, res, p);
       if (req.method !== 'GET') return send(res, 405, 'Method not allowed');
+      // A browser gets the desktop app's own window, the workbench page (exhibits only, for now),
+      // so the two stay alike. Its frames, and ?view=classic, get the single-page viewer.
+      if (p === '/' && !url.searchParams.has('app') && url.searchParams.get('view') !== 'classic') {
+        const page = workbenchFile('terminal.html');
+        if (page) {
+          return send(res, 200, page, {
+            'content-type': MIME.html,
+            'content-security-policy': "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data:; frame-src 'self'; connect-src 'self'; frame-ancestors 'none'",
+          });
+        }
+      }
+      if (p === TERM_PATH + '/status') return json(res, 200, terms.status(req));
+      if (p.startsWith('/terminal/')) {
+        const name = p.slice('/terminal/'.length);
+        const type = WORKBENCH_ASSETS[name] ?? (/^fonts\/Hack-[A-Za-z]+\.ttf$/.test(name) ? 'font/ttf' : null);
+        const file = type ? workbenchFile('terminal/' + name) : null;
+        if (!file || !type) return send(res, 404, 'Not found');
+        return send(res, 200, file, { 'content-type': type, 'cache-control': 'no-cache' });
+      }
       if (p === '/') {
         return send(res, 200, APP_HTML, {
           'content-type': MIME.html,
@@ -1637,6 +1749,8 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
         return json(res, 200, { ...out, agents: out.agents.map(show), last: out.last ? show(out.last) : undefined });
       }
       if (p === '/api/settings') return json(res, 200, await readSettings(workspace.home.root));
+      // The sidebar's dragged order and pins (sidebar.ts).
+      if (p === '/api/sidebar') return json(res, 200, await readSidebar(workspace.home.root));
       if (p === '/api/agent-settings') return json(res, 200, agentSettings());
       if (p === '/api/profiles') return json(res, 200, profileSettings());
       if (p === '/api/projects') return json(res, 200, await projectsState());
@@ -1741,7 +1855,7 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
     try {
       // A new comment may carry a PNG snapshot of the area it points at.
       // A new picture on a Board carries the picture itself.
-      body = JSON.parse(await readBody(req, /^\/api\/exhibits\/[a-z0-9-]+\/comments$/.test(p) ? 8_000_000 : /^\/api\/exhibits\/[a-z0-9-]+\/images$/.test(p) ? Math.ceil(MAX_IMAGE_BYTES * 1.4) + 100_000 : 1_000_000));
+      body = JSON.parse(await readBody(req, /^\/api\/exhibits\/[a-z0-9-]+\/comments$/.test(p) ? 8_000_000 : /^\/api\/exhibits\/[a-z0-9-]+\/images$/.test(p) ? Math.ceil(MAX_IMAGE_BYTES * 1.4) + 100_000 : p === '/api/new' || p === '/api/remote/new' ? Math.ceil(MAX_ATTACHMENT_BYTES * 1.4) + 100_000 : 1_000_000));
     } catch {
       return json(res, 400, { error: 'Invalid JSON' });
     }
@@ -1810,7 +1924,7 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
       const g = gate(req);
       if (!remotes || !g.ok || g.remote) return json(res, 403, { error: 'Forbidden' });
       const alias = typeof body.alias === 'string' ? body.alias : '';
-      const r = await remotes.ask(alias, '/api/new', { prompt: body.prompt, kind: body.kind, folder: body.folder, agent: body.agent, inApp: true });
+      const r = await remotes.ask(alias, '/api/new', { prompt: body.prompt, kind: body.kind, folder: body.folder, agent: body.agent, images: body.images, inApp: true });
       return json(res, r.status, { ...r.json, host: alias });
     }
     // "What do you want to create?": start the picked agent in the picked folder with the prompt.
@@ -1829,8 +1943,12 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
       const pick = st.agents.find((a) => a.agent === body.agent);
       if (!pick) return json(res, 409, { error: 'That agent can’t be started from here. Connect it in Settings › Agents' });
       const kind = typeof body.kind === 'string' && (st.kinds as string[]).includes(body.kind) ? (body.kind as NewKind) : undefined;
+      const shots = attachedImages(body.images);
+      if (typeof shots === 'string') return json(res, 400, { error: shots });
       const folder = place.path || homedir();
-      const r = { key: newRequestKey(), prompt, ...(kind ? { kind } : {}), folder, store: place.path ? ('repo' as const) : ('home' as const), agent: pick.agent, startedAt: new Date().toISOString() };
+      const key = newRequestKey();
+      const images = saveAttachments(workspace.home.root, key, shots);
+      const r = { key, prompt, ...(kind ? { kind } : {}), ...(images.length ? { images } : {}), folder, store: place.path ? ('repo' as const) : ('home' as const), agent: pick.agent, startedAt: new Date().toISOString() };
       // A forwarded viewer serves the app on another computer: it never opens a terminal window
       // over here, the app runs the command in a shell of its own (D89).
       const out = await reconnect({ agent: pick.agent, folder, profile: expectedProfile(pick.agent, folder) }, requestPrompt(r, cliCommand()), { fresh: true, inApp: body.inApp === true || !!opts.forwarded, appOnly: !!opts.forwarded });
@@ -1839,6 +1957,33 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
       requestsChanged();
       schedule();
       return json(res, 200, { ...out, ok: true, key: r.key, requests: (await newExhibitState()).requests });
+    }
+    // + › Page or Board: a blank one to work in now, no agent. A page is called Untitled until it
+    // gets a title (the /source save below names it after its first heading).
+    if (p === '/api/blank') {
+      const g = gate(req);
+      if (!g.ok || g.remote || opts.forwarded) return json(res, 403, { error: 'Forbidden' });
+      if (body.kind !== 'page' && body.kind !== 'board') return json(res, 400, { error: 'Only pages and boards can start blank' });
+      const folder = typeof body.folder === 'string' ? body.folder : '';
+      let store = workspace.home;
+      let root: string | null = null;
+      if (folder) {
+        try { ({ store, root } = await liveStore(folder)); }
+        catch (e) { return json(res, (e as { status?: number }).status ?? 400, { error: (e as Error).message }); }
+      }
+      const board = body.kind === 'board';
+      const snap = await store.create({
+        name: board ? 'Untitled board' : UNTITLED,
+        ...(board
+          ? { type: 'canvas' as const, entry: 'canvas.json', files: { 'canvas.json': JSON.stringify({ pages: [{ id: 'page-1', name: 'Page 1', artboards: [] }] }, null, 2) + '\n' } }
+          : { type: 'markdown' as const, entry: 'index.md', files: { 'index.md': '#\n' } }),
+        summary: board ? 'New board' : 'New page',
+        provenance: { agent: `person:${person.name}`, task: `Blank ${board ? 'board' : 'page'} from the arteffect viewer` },
+      });
+      if (root) await noteRepo(snap.manifest.id, root).catch(() => undefined);
+      pending.add(snap.manifest.id);
+      schedule();
+      return json(res, 200, { id: snap.manifest.id });
     }
     // The New tab page's Live board kind: a board of a route opens now; a page said in words
     // opens at "/" and the picked agent finds the page and saves the path (and clicks) once.
@@ -1875,6 +2020,7 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
       return json(res, 200, { requests: (await newExhibitState()).requests });
     }
     if (p === '/api/settings') return json(res, 200, await updateSettings(workspace.home.root, body));
+    if (p === '/api/sidebar') return json(res, 200, await writeSidebar(workspace.home.root, body));
     // Settings › Projects › Add project: a repo by hand, with its name and look, in the library even with no exhibits yet.
     if (p === '/api/projects/add') {
       const g = gate(req);
@@ -2113,8 +2259,8 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
       const g = gate(req);
       if (g.ok && g.remote) return json(res, 403, { error: 'Change this on the computer running arteffect.' });
       if (typeof body.on !== 'boolean') return json(res, 400, { error: 'on is required' });
-      const { enabled: _, ...rest } = readConfig().tailscale ?? {};
-      updateConfig({ tailscale: body.on ? { ...rest, enabled: true } : Object.keys(rest).length ? rest : undefined });
+      const { enabled: _, port: __, ...rest } = readConfig().tailscale ?? {};
+      updateConfig({ tailscale: body.on ? { ...rest, enabled: true, port: appPort } : Object.keys(rest).length ? rest : undefined });
       return json(res, 200, await share.set(body.on));
     }
     if (p === '/api/experiments') {
@@ -2292,7 +2438,13 @@ const skip = Array.isArray(body.skip) ? body.skip.filter((x: unknown): x is stri
       if (typeof body.content !== 'string' || typeof body.baseVersion !== 'string') return json(res, 400, { error: 'content and baseVersion are required' });
       const path = snap.manifest.entry;
       try {
+        // A page is named after its title, like a doc: an Untitled page (or one whose name was
+        // its old title) takes its new first heading as its name.
+        const title = snap.manifest.type === 'markdown' ? pageTitle(body.content) : null;
+        const was = snap.manifest.type === 'markdown' ? pageTitle(textOf(snap.files[path])) : null;
+        const rename = title && title !== snap.manifest.name && (snap.manifest.name === UNTITLED || snap.manifest.name === was) ? { manifest: { name: title } } : {};
         const next = await store.patch(id, {
+          ...rename,
           baseVersion: body.baseVersion,
           writes: [{ path, content: body.content }],
           summary: typeof body.summary === 'string' && body.summary.trim() ? body.summary.trim().slice(0, 200) : `Edit ${path} by hand`,
@@ -2750,6 +2902,9 @@ const skip = Array.isArray(body.skip) ? body.skip.filter((x: unknown): x is stri
         (t.content ? content : app).emit('request', req, res);
       })
     : undefined;
+  // Shells for the workbench page in a browser (term-bridge.ts): never through a forwarded
+  // viewer (that one is the app's, on another machine).
+  if (!opts.forwarded) terms.attach(app);
   const appPort = await listen(front ?? app, opts.port ?? 4400);
   const contentPort = front ? appPort : await listen(content, opts.contentPort ?? (opts.port === 0 ? 0 : appPort + 1));
   localContentOrigin = front ? `http://localhost:${appPort}` : `http://${host}:${contentPort}`;
@@ -2757,7 +2912,10 @@ const skip = Array.isArray(body.skip) ? body.skip.filter((x: unknown): x is stri
   if (!opts.forwarded && (opts.tailscale ?? opts.live !== false)) {
     const t = opts.tailscale ?? {};
     share = new TailnetShare({ app: appPort, content: contentPort }, () => [...(t.allow ?? []), ...(readConfig().tailscale?.allow ?? [])], t.deps);
-    if (t.share || readConfig().tailscale?.enabled) await share.set(true);
+    // Saved on: only the viewer that turned it on (by port) comes back shared. Another viewer
+    // (a throwaway one on another port, say) would otherwise fight it for :443 and :8443.
+    const saved = readConfig().tailscale;
+    if (t.share || (saved?.enabled && (saved.port ?? 4400) === appPort)) await share.set(true);
   }
 
   return {
@@ -2768,6 +2926,7 @@ const skip = Array.isArray(body.skip) ? body.skip.filter((x: unknown): x is stri
     share,
     async close() {
       await share?.set(false);
+      terms.close();
       await liveApps.close();
       clearInterval(heartbeat);
       clearInterval(presencePoll);

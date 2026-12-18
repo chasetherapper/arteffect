@@ -1,6 +1,8 @@
 import { execFile } from 'node:child_process';
-import { readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
-import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
+import { serial, writeFileAtomic } from './file-lock.js';
+import { readFileSync, realpathSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
+import { commandOf, recordAlive } from './procs.js';
+import { mkdir, readFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { listFeedback, reachesAgent, type FeedbackItem } from './comments.js';
 import { readConfig, updateConfig } from './config.js';
@@ -339,17 +341,18 @@ export async function watchStatus(home = homeStorePath()): Promise<WakeStatus[]>
 
 async function recordStatus(s: WakeStatus, home = homeStorePath()): Promise<void> {
   const file = join(home, STATUS);
-  let wakes: Record<string, WakeStatus> = {};
-  try {
-    wakes = JSON.parse(await readFile(file, 'utf8')).wakes ?? {};
-  } catch {
-    // First one.
-  }
-  wakes[s.exhibit] = s;
-  await mkdir(home, { recursive: true });
-  const tmp = `${file}.${process.pid}.tmp`;
-  await writeFile(tmp, JSON.stringify({ wakes }, null, 2) + '\n');
-  await rename(tmp, file);
+  // Wakes for several exhibits run at once: one record at a time, or one's would be written away.
+  await serial(file, async () => {
+    let wakes: Record<string, WakeStatus> = {};
+    try {
+      wakes = JSON.parse(await readFile(file, 'utf8')).wakes ?? {};
+    } catch {
+      // First one.
+    }
+    wakes[s.exhibit] = s;
+    await mkdir(home, { recursive: true });
+    await writeFileAtomic(file, JSON.stringify({ wakes }, null, 2) + '\n');
+  });
 }
 
 // ---- running ---------------------------------------------------------------------------
@@ -407,6 +410,14 @@ export async function runWake(
   return s;
 }
 
+/**
+ * Whether a process could be an older build's watcher (a viewer, the app, `arteffect watch`),
+ * from its command line. One that can't be read gets the benefit of the doubt.
+ */
+export function couldBeWatcher(command: string): boolean {
+  return !command || /arteffect|art\.fact|(^|[\/\s])node(\s|$)|cli\.js/i.test(command);
+}
+
 export interface Watcher {
   /** Looks once and starts any wakes due. Resolves when they have started, not finished. */
   tick(): Promise<WakePlan[]>;
@@ -430,23 +441,41 @@ export function startWatcher(
   let owner = false;
   let stopped = false;
 
+  // The lock names its holder and says the holder renews it ("<pid> beat"): each look of the
+  // holder touches the file, so a lock left by a watcher that was killed, or by one from before
+  // a restart whose pid now belongs to another program, is taken over instead of leaving the
+  // machine with no watcher. A lock with the pid alone is an older build's, which never renews.
+  const staleMs = Math.max(6 * (opts.intervalMs ?? 5000), 30_000);
   const holdLock = (): boolean => {
-    if (owner) return true;
+    let text: string | undefined;
+    let mtimeMs = 0;
     try {
-      const pid = Number(readFileSync(lock, 'utf8'));
-      if (pid && pid !== process.pid) {
-        try {
-          process.kill(pid, 0);
-          return false;
-        } catch (e) {
-          if ((e as NodeJS.ErrnoException).code === 'EPERM') return false;
-        }
-      }
+      text = readFileSync(lock, 'utf8');
+      mtimeMs = statSync(lock).mtimeMs;
     } catch {
       // No watcher yet.
     }
+    const [pidText, beats] = (text ?? '').trim().split(' ');
+    const pid = Number(pidText);
+    if (pid === process.pid && owner) {
+      try {
+        const now = new Date();
+        utimesSync(lock, now, now);
+      } catch {
+        // Renewed on the next look.
+      }
+      return true;
+    }
+    // Another watcher took the lock (this one was held up past the limit): it has the watch now.
+    owner = false;
+    if (pid && pid !== process.pid && recordAlive(pid, mtimeMs)) {
+      if (beats === 'beat' ? Date.now() - mtimeMs < staleMs : couldBeWatcher(commandOf(pid))) return false;
+    }
     try {
-      writeFileSync(lock, String(process.pid));
+      // Removed, then made anew only if nobody else made it first: two watchers that find the
+      // same dead lock don't both take it.
+      if (text !== undefined) rmSync(lock, { force: true });
+      writeFileSync(lock, `${process.pid} beat`, { flag: 'wx' });
       owner = true;
     } catch {
       return false;
@@ -468,7 +497,7 @@ export function startWatcher(
     // Comments the comment agent takes are its to start, not a stopped session's to wake.
     const commentAgent = commentAgentOn(home) ? commentSettings().agent : undefined;
     const toCommentAgent = (t: FeedbackItem) =>
-      !!commentAgent && t.messages.some((m) => m.author.kind === 'person' && !isHeld(ledger[m.id]) && forCommentAgent(t, m.id, { commentAgent, ownerOf: () => undefined, ownerPickedAt: (id) => owners[id]?.at, ledger }));
+      !!commentAgent && t.messages.some((m) => m.author.kind === 'person' && !isHeld(ledger[m.id]) && forCommentAgent(t, m.id, { commentAgent, ownerOf: (id) => owners[id]?.agent, ownerPickedAt: (id) => owners[id]?.at, ledger }));
     const threads = all.filter((t) => !toCommentAgent(t));
     const ownerKeys = new Map<string, string | undefined>();
     for (const id of new Set(threads.filter((t) => t.messages.some((m) => m.author.kind === 'person' && !isHeld(ledger[m.id]))).map((t) => t.exhibit.id))) {
@@ -521,7 +550,7 @@ export function startWatcher(
       if (timer) clearInterval(timer);
       if (owner) {
         try {
-          if (Number(readFileSync(lock, 'utf8')) === process.pid) rmSync(lock, { force: true });
+          if (Number(readFileSync(lock, 'utf8').split(' ')[0]) === process.pid) rmSync(lock, { force: true });
         } catch {
           // Already gone.
         }

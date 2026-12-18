@@ -38,6 +38,10 @@ jobs:
             package: &package
               - *dependencies
               - 'src/**'
+              # The viewer serves the workbench page at / for browsers (scripts/vendor.mjs).
+              - 'desktop/dist/terminal.html'
+              - 'desktop/dist/terminal/{terminal.js,terminal.js.LEGAL.txt,xterm.css}'
+              - 'desktop/dist/terminal/fonts/**'
               - 'tsconfig*.json'
               - 'scripts/{build-info,vendor,smoke-pack}.mjs'
               - 'schema/**'
@@ -80,6 +84,9 @@ jobs:
             website:
               - 'website/**'
               - 'docs/**'
+              - 'README.md'
+              - 'src/cli.ts'
+              - 'scripts/docs-check.mjs'
               - '.github/workflows/ci.yml'
   test:
     needs: changes
@@ -147,6 +154,8 @@ jobs:
           cache: npm
           cache-dependency-path: website/package-lock.json
       - run: npm ci --prefer-offline --no-fund
+      # The docs name only commands and flags src/cli.ts has, and every page is in the sidebar.
+      - run: node ../scripts/docs-check.mjs
       - run: npm run build
   desktop:
     needs: changes
