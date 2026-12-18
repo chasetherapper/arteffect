@@ -66,8 +66,15 @@ try {
   await frame.locator('#calls', { hasText: /^[1-9]/ }).waitFor();
   await page.locator('#dashpill', { hasText: 'Live' }).waitFor();
   assert.equal(await frame.locator('#items li').count(), 3);
-  const before = Number(await frame.locator('#calls').textContent());
-  const loads = await page.frame({ url: /\/a\/queue\// }).evaluate(() => window.loads);
+  // Allow can call the tool twice (its own call, then the page's follow-up fetch), and the page
+  // hears about new answers on a 3 s poll. Wait for both to settle, so the count Update now
+  // starts from is the server's last answer and the page shows it.
+  const dashState = () => fetch(`http://127.0.0.1:${port}/api/dashboards/queue`).then((r) => r.json());
+  for (let i = 0; i < 200 && (await dashState()).fetching; i++) await new Promise((r) => setTimeout(r, 50));
+  const live = page.frame({ url: /\/a\/queue\// });
+  const before = (await live.evaluate(() => fetch('data/queue.json', { cache: 'no-store' }).then((r) => r.json()))).calls;
+  await frame.locator('#calls', { hasText: new RegExp(`^${before}$`) }).waitFor();
+  const loads = await live.evaluate(() => window.loads);
   if (shots) await page.screenshot({ path: join(shots, 'dash-live.png') });
 
   // Sources menu: what it calls, and Update now.
@@ -78,9 +85,9 @@ try {
   assert.match(await menu.textContent(), /data\/queue\.json/);
   if (shots) await page.screenshot({ path: join(shots, 'dash-sources.png') });
   await menu.locator('[data-dashfetch]').click();
-  // At least one more call: the fetch Allow started can still land after `before` was read (seen on CI).
-  await page.frame({ url: /\/a\/queue\// }).waitForFunction((n) => Number(document.getElementById('calls').textContent) > n, before, { timeout: 15000 });
-  assert.equal(await page.frame({ url: /\/a\/queue\// }).evaluate(() => window.loads), loads, 'new data without reloading the page');
+  // At least one more call: a timer can land one too, and the page's poll may skip a number.
+  await live.waitForFunction((b) => Number(document.getElementById('calls').textContent) > b, before);
+  assert.equal(await live.evaluate(() => window.loads), loads, 'new data without reloading the page');
 
   // Interval: pick another, and pause.
   await page.locator('#dashevery').click();

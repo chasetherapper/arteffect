@@ -9,10 +9,10 @@ export default defineConfig({
     exclude: [...configDefaults.exclude, '.claude/**'],
     // Many integration tests launch real git processes. On busy Macs, running
     // one worker per core makes even a single history check take over 5s.
-    ...(process.platform === 'darwin' && {
-      maxWorkers: Math.min(4, availableParallelism()),
-      testTimeout: 15_000,
-    }),
+    ...(process.platform === 'darwin' && { maxWorkers: Math.min(4, availableParallelism()) }),
+    // Linux CI runners are slow too: a git-heavy test (two clones, a bare remote) has run past
+    // the default 5s there and failed main for no reason.
+    testTimeout: 15_000,
     env: {
       // Tests which cover branch comments explicitly turn them back on.
       ARTEFFECT_COMMENTS_ON_BRANCH: '0',
