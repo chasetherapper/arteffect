@@ -1,0 +1,34 @@
+{
+  "window": [860, 580],
+  "project": "landing-page",
+  "open": "launch-dashboard-3fa91c",
+  "api": {
+    "/api/connections": {
+      "found": 0,
+      "servers": [
+        { "name": "linear", "url": "https://mcp.linear.app/mcp", "remote": true, "status": { "state": "ok", "ms": 140 } },
+        { "name": "github", "command": "npx", "args": ["-y", "@modelcontextprotocol/server-github"], "from": "Claude Code", "status": { "state": "ok", "ms": 85 } },
+        { "name": "stripe", "url": "https://mcp.stripe.com", "remote": true, "status": { "state": "signin" } }
+      ]
+    },
+    "/api/connections?server=linear": {
+      "name": "linear",
+      "status": { "state": "ok", "ms": 140 },
+      "signedIn": true,
+      "env": [],
+      "headers": [],
+      "tools": [
+        { "name": "list_issues", "description": "List issues in a team, filtered by state, label or assignee.", "readOnly": true, "allowed": true, "usedBy": 2 },
+        { "name": "list_cycles", "description": "List a team's cycles with their dates and progress.", "readOnly": true, "allowed": true, "usedBy": 1 },
+        { "name": "get_project", "description": "Read one project with its milestones.", "readOnly": true, "allowed": false },
+        { "name": "save_issue", "description": "Create or update an issue.", "readOnly": false, "allowed": false }
+      ],
+      "dashboards": [
+        { "name": "Launch dashboard", "id": "launch-dashboard-3fa91c", "tools": ["list_issues", "list_cycles"], "every": "1m" },
+        { "name": "Bugs this week", "id": "bugs-week-91ac20", "tools": ["list_issues"], "every": "5m" }
+      ]
+    }
+  },
+  "steps": [{ "settings": "connections" }, { "wait": 1500 }],
+  "clip": { "in": "settings", "selector": "#modalbg [role=dialog]", "pad": 20 }
+}

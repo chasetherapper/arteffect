@@ -188,13 +188,15 @@ async function stageScene(scene, scheme) {
       const runs = (x.ci ?? []).map((c, k) => ({ name: c.name, workflow: c.workflow ?? 'CI', result: c.result ?? 'passed', queued: false, url: `https://github.com/${slug}/actions/runs/${9000 + k}`, startedAt: at((x.minutesAgo ?? 5) - 0.2), completedAt: c.result === 'pending' ? null : new Date(now - (x.minutesAgo ?? 5) * 60e3 + (c.seconds ?? 60) * 1e3).toISOString() }));
       const files = (x.files ?? []).map((f) => ({ changeType: 'MODIFIED', additions: 0, deletions: 0, ...f }));
       api[`/api/github/item?id=${encodeURIComponent(id)}&kind=pr&n=${n}`] = {
-        ...item(x, i), kind: 'pr', slug, html: x.body ?? '', closedAt: null, canUpdate: true, canWrite: true, timeline: [],
+        ...item(x, i), kind: 'pr', slug, html: x.body ?? '', closedAt: null, canUpdate: true, canWrite: true, canLabel: true, timeline: [],
         labels: x.labels ?? [], mergedAt: null, mergedBy: null, head: x.branch ?? 'feature', base: 'main', fork: false,
         additions: files.reduce((a, f) => a + f.additions, 0), deletions: files.reduce((a, f) => a + f.deletions, 0), changedFiles: files.length,
         commits: x.commits ?? 3, files, mergeable: 'MERGEABLE', mergeState: x.checks === 'FAILURE' ? 'UNSTABLE' : 'CLEAN', review: x.review ?? null,
         methods: ['squash', 'merge'], checkState: x.checks ?? 'SUCCESS', checks: runs,
       };
     });
+    // The repo's labels, for the label picker: [{name, color, description}].
+    api['/api/github/labels?id=' + encodeURIComponent(id)] = { labels: g.labels ?? [] };
     api['/api/github/local'] = { branch: 'main', uncommitted: 0, changes: [], pushed: true, unpushed: 0, writer: null, ...(g.local ?? {}) };
     dashboards.push({ repo, openedAt: new Date(now).toISOString() });
     scene = { ...scene, open: scene.open ?? id };
@@ -205,7 +207,7 @@ async function stageScene(scene, scheme) {
   }
   const prefs = { tabs: scene.layout === 'sidebar' ? 'vertical' : 'horizontal', theme: scheme, ...(scene.project ? { scope: join(coding, scene.project) } : {}) };
   await page.addInitScript(
-    ({ url, prefs, open, native }) => {
+    ({ url, prefs, open, native, browser }) => {
       try {
         localStorage.setItem('arteffect.prefs', JSON.stringify(prefs));
         localStorage.setItem('arteffect.terminal.appTheme', prefs.theme);
@@ -215,6 +217,7 @@ async function stageScene(scene, scheme) {
       }
       if (window !== window.top) return;
       if (open) localStorage.setItem('arteffect.terminal.layout.v1:shot', JSON.stringify({ v: 2, current: { alone: { exhibit: open } } }));
+      if (browser) return; // the browser workbench: the viewer serves it, no desktop shell
       window.__TAURI_INTERNALS__ = {
         metadata: { currentWebview: { label: 'main' }, currentWindow: { label: 'main' } },
         transformCallback: () => 1,
@@ -228,9 +231,10 @@ async function stageScene(scene, scheme) {
         },
       };
     },
-    { url: `${viewer.url}/?app=desktop&embed=1`, prefs, open: scene.open ?? firstExhibit(scene.project), native: scene.native ?? null },
+    { url: `${viewer.url}/?app=desktop&embed=1`, prefs, open: scene.open ?? firstExhibit(scene.project), native: scene.native ?? null, browser: !!scene.browser },
   );
-  await page.goto(`${host}/terminal.html`);
+  // "browser": true shows the workbench a browser gets from the viewer itself (no desktop shell).
+  await page.goto(scene.browser ? `${viewer.url}/` : `${host}/terminal.html`);
   await page.frameLocator('#sidebar').locator('body').waitFor();
   await page.waitForTimeout(1200);
   for (const step of scene.steps ?? []) await runStep(page, step);
@@ -268,6 +272,11 @@ async function runStep(page, s) {
     await page.mouse.down();
     await page.mouse.move(box.x + box.width - 2, box.y + box.height / 2, { steps: 8 });
     await page.mouse.up();
+  }
+  if (s.upload) {
+    // Pick files in the file dialog a click opens: ["selector", ["path from the repo root", ...]].
+    const [chooser] = await Promise.all([page.waitForEvent('filechooser'), f.locator(s.upload[0]).first().click()]);
+    await chooser.setFiles(s.upload[1].map((p) => join(root, p)));
   }
   if (s.hover) await f.locator(s.hover).first().hover();
   if (s.fill) await f.locator(s.fill[0]).first().fill(s.fill[1]);

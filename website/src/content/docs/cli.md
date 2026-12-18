@@ -20,6 +20,7 @@ arteffect comment add <id> "message"    # Leave the person a comment (agents)
 arteffect feedback check | wait | working | reply  # Pick up and answer comments (agents)
 arteffect tail                          # Print comments, replies, and saves as they happen
 arteffect watch enable | disable | status   # Wake stopped agents on new comments
+arteffect comment-agent status | on | off | use <agent>  # Pick who takes comments and the default comment agent
 arteffect hooks install                 # Add comment hooks to this repo's agents
 arteffect history share | unshare       # Push the repo's exhibit history with the repo
 arteffect conformance [dir]             # Check a folder against the exhibits/ spec

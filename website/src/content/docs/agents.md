@@ -36,6 +36,15 @@ npx arteffect hooks install --user       # every repo
 npx arteffect hooks install --remove     # take them out
 ```
 
+## The comment agent
+
+While the desktop app is open and **Settings > Agents > Who takes comments** is set to **The comment agent** (the default), each project runs a comment shell (`arteffect comment-agent`) so comments do not interrupt a busy session.
+
+- Supported comment agents are Claude Code, Codex and OpenCode.
+- A comment that `@mentions` an agent runs that agent; otherwise the exhibit's picked **Owner** runs, else the default comment agent (set in Settings or with `arteffect comment-agent use claude-code|codex|opencode`).
+- Separate sessions are kept per exhibit and agent, and resumed within 24 hours.
+- For Codex, the comment shell adds the home store and the repo's `.git` folder to Codex's workspace sandbox writable roots (`-c sandbox_workspace_write.writable_roots`) for that run so arteffect commands run inside the sandbox. For OpenCode 2 and later, it passes `--standalone` so the server stays inside the comment shell.
+
 ## Waking stopped agents
 
 Off by default. Turn on **Wake on new comments** for an exhibit in the viewer, or for everything:
@@ -44,7 +53,7 @@ Off by default. Turn on **Wake on new comments** for an exhibit in the viewer, o
 arteffect watch enable
 ```
 
-A comment with no agent connected then resumes the session of the mentioned agent or the exhibit's owner (Claude Code or Codex), in the background or in a terminal window you can watch. It runs `claude --resume {session} -p {prompt}` or `codex exec resume {session} {prompt}`. Set your own command with:
+A comment with no agent connected then resumes the session of the mentioned agent or the exhibit's owner (Claude Code, Codex or OpenCode), in the background or in a terminal window you can watch. It runs `claude --resume {session} -p {prompt}`, `codex exec resume {session} {prompt}` or `opencode run -s {session} {prompt}`. Set your own command with:
 
 ```sh
 arteffect watch enable --agent <agent> --command "..."
