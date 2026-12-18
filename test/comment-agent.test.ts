@@ -147,6 +147,13 @@ describe('the comment agent', () => {
     expect(commentAgentArgv('claude-code', 'go', 'abc-123')).toEqual(['claude', '--resume', 'abc-123', 'go']);
     expect(commentAgentArgv('claude-code', 'go', undefined, 'new-id')).toEqual(['claude', '--session-id', 'new-id', 'go']);
     expect(commentAgentArgv('codex', 'go', 's1')).toEqual(['codex', 'resume', 's1', 'go']);
+    // Codex gets the folders arteffect's own commands write to, so it needn't ask to leave its sandbox.
+    const roots = '-c';
+    expect(commentAgentArgv('codex', 'go', undefined, undefined, undefined, ['/h/.arteffect', '/r/.git'])).toEqual(['codex', roots, 'sandbox_workspace_write.writable_roots=["/h/.arteffect", "/r/.git"]', 'go']);
+    expect(commentAgentArgv('codex', 'go', 's1', undefined, undefined, ['/h/.arteffect'])).toEqual(['codex', 'resume', roots, 'sandbox_workspace_write.writable_roots=["/h/.arteffect"]', 's1', 'go']);
+    // A path that could break out of the value is left out; other agents take none.
+    expect(commentAgentArgv('codex', 'go', undefined, undefined, undefined, ['/a"]\nx', 'relative'])).toEqual(['codex', 'go']);
+    expect(commentAgentArgv('claude-code', 'go', 'abc-123', undefined, undefined, ['/h/.arteffect'])).toEqual(['claude', '--resume', 'abc-123', 'go']);
   });
 });
 

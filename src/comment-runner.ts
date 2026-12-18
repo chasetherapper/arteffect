@@ -414,12 +414,22 @@ export async function runCommentAgent(opts: { folder: string }): Promise<void> {
   const failedStarts = new Map<string, number>();
   const startKey = (w: CommentWork) => `${w.exhibit}@${w.agent}`;
   const RETRY_START_MS = 60_000;
+  /** Where arteffect's commands write besides the folder itself: the home store, and the repo's .git. */
+  const ownWritable = (): string[] => {
+    const git = join(cwd, '.git');
+    let repo = false;
+    try {
+      repo = statSync(git).isDirectory();
+    } catch {}
+    return [homeStorePath(), ...(repo ? [git] : [])];
+  };
+
   const start = (w: CommentWork) => {
     const agent = w.agent;
     const prev = sessionToResume(home, w.exhibit, agent, folder);
     const resume = prev && sessionResumable(agent, prev, cwd) ? prev : undefined;
     const fresh = !resume && agent === 'claude-code' ? newSessionId() : undefined;
-    const argv = withAgentDefaults(agent, commentAgentArgv(agent, commentPrompt(w.exhibit, w.name, cli), resume, fresh, agent === 'opencode' ? openCodeMajor() : undefined), readAgentDefaults());
+    const argv = withAgentDefaults(agent, commentAgentArgv(agent, commentPrompt(w.exhibit, w.name, cli), resume, fresh, agent === 'opencode' ? openCodeMajor() : undefined, agent === 'codex' ? ownWritable() : []), readAgentDefaults());
     // Picked here, so the exhibit's next comment resumes it even if it never takes one through a hook.
     if (fresh) noteCommentSession(home, w.exhibit, { agent, session: fresh, folder });
     else if (resume) noteCommentSession(home, w.exhibit, { agent, session: resume, folder });

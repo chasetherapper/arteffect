@@ -98,3 +98,12 @@ describe('a comment waiting on the comment agent says what it waits on', () => {
     expect(commentAgentWait({ ...view, asking: true }, 'codex')).toEqual({ state: 'on', pane: 3, asking: 'Codex' });
   });
 });
+
+describe('when this machine started', () => {
+  it("is unknown, not fatal, where a sandbox won't say", async () => {
+    const { bootedAt, fromEarlierBoot } = await import('../src/procs.js');
+    expect(bootedAt(10_000, () => 4)).toBe(6_000);
+    expect(bootedAt(10_000, () => { throw new Error('uv_uptime returned EPERM'); })).toBe(0);
+    expect(fromEarlierBoot(Date.now() - 1000)).toBe(false);
+  });
+});

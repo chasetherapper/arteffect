@@ -256,9 +256,25 @@ export function commentPrompt(exhibit: string, name: string, cli: string): strin
   );
 }
 
+/**
+ * Codex: the folders arteffect's own commands write to, added to its sandbox for this run
+ * (`-c sandbox_workspace_write.writable_roots=[…]`). Taking a comment, replying and marking it
+ * done write the home store and the repo's .git (the store's lock and history); neither is in
+ * Codex's workspace sandbox, so without this it asks the person to run each one outside it.
+ * Nothing is approved for it and its network stays as it was. Replaces a `writable_roots` of
+ * the person's own for this run.
+ */
+export function codexWritable(roots: string[]): string[] {
+  const list = roots.filter((r) => r.startsWith('/') && !/["\\\n]/.test(r));
+  return list.length ? ['-c', `sandbox_workspace_write.writable_roots=[${list.map((r) => `"${r}"`).join(', ')}]`] : [];
+}
+
 /** The command that starts (or resumes) the comment agent for one exhibit, as argv. */
-export function commentAgentArgv(agent: string, prompt: string, resume?: string, fresh?: string, openCodeMajor?: number): string[] {
-  if (agent === 'codex') return resume ? ['codex', 'resume', resume, prompt] : ['codex', prompt];
+export function commentAgentArgv(agent: string, prompt: string, resume?: string, fresh?: string, openCodeMajor?: number, writable: string[] = []): string[] {
+  if (agent === 'codex') {
+    const own = codexWritable(writable);
+    return resume ? ['codex', 'resume', ...own, resume, prompt] : ['codex', ...own, prompt];
+  }
   // OpenCode's positional is the project folder, so the prompt goes in a flag; its session ids are its own.
   // OpenCode 2's TUI otherwise attaches to its machine-wide background service, which runs the
   // tools (and the arteffect plugin) outside this terminal: without this shell's environment
