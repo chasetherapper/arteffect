@@ -356,6 +356,25 @@ export type StoreLayout = 'store' | 'repo';
 const SNAPSHOT_CACHE_BYTES = 64 * 1024 * 1024;
 const SNAPSHOT_CACHE_COUNT = 32;
 
+/** A file changed this recently isn't trusted as a cache key yet (file times can be as coarse as a second or two). */
+const SETTLE_MS = 2500;
+/** Past this many files an exhibit's folder isn't summarized by its files' stamps; it is checked with git each time. */
+const SIGNATURE_MAX_FILES = 5000;
+
+/**
+ * What a file looks like on disk without reading it, for telling whether it changed since it
+ * was read. `fresh` means it changed so recently that a coarse clock could hide one more
+ * change, so nothing read now should be kept. Undefined when the file isn't there.
+ */
+function fileStamp(file: string): { stamp: string; fresh: boolean } | undefined {
+  try {
+    const st = statSync(file);
+    return { stamp: `${st.ino}:${st.size}:${st.mtimeMs}:${st.ctimeMs}`, fresh: Date.now() - Math.max(st.mtimeMs, st.ctimeMs) < SETTLE_MS };
+  } catch {
+    return undefined;
+  }
+}
+
 /**
  * A folder of exhibits with its own version history.
  */
@@ -376,6 +395,12 @@ export class Store {
   private branchCommentsChecked = new Map<string, number>();
   private folderCache = new Map<string, { mtime: number; id?: string }>();
   private listedVersions?: { head: string; versions: Map<string, ListedVersion> };
+  /** The comment files as last read from the history ref, and what the ref looked like on disk then (see refStamp). */
+  private commentBlobs?: { stamp: string; specs: string; blobs: (Buffer | undefined)[] };
+  /** Small files read again and again by listings (manifests, a home store's comments), by path. */
+  private textFiles = new Map<string, { stamp: string; text: string }>();
+  /** Exhibits whose folder matched the history when last checked, with what both looked like on disk then. */
+  private inStep = new Map<string, { ref: string; files: string; latest: string }>();
   /**
    * Snapshots by exhibit and full version. A version never changes, so a board whose
    * artboards ask for the same version dozens of times reads it from git once.
@@ -462,6 +487,36 @@ export class Store {
 
   private gitBytes(args: string[], opts?: GitInOptions): Promise<Buffer> {
     return this.layout === 'repo' ? gitInBytes(this.root, args, opts) : gitBytes(this.gitDir, this.root, args, opts);
+  }
+
+  /**
+   * What the history ref looks like on disk, without starting git: the loose ref file and
+   * packed-refs (where git moves it when it packs refs). Git replaces either file to change a
+   * ref, so the same stamp means the same history. Undefined when it can't be told that way:
+   * no history yet, a ref backend that keeps refs elsewhere, or a file changed so recently that
+   * a coarse clock could hide another change. Callers then ask git as before.
+   */
+  private refStamp(): string | undefined {
+    const loose = fileStamp(this.refFile);
+    const packed = fileStamp(join(this.gitDir, 'packed-refs'));
+    if (!loose && !packed) return undefined;
+    if (loose?.fresh || packed?.fresh) return undefined;
+    return `${loose?.stamp ?? ''}|${packed?.stamp ?? ''}`;
+  }
+
+  /**
+   * A small text file's content, read again only when the file changed on disk. Listings read
+   * every manifest (and a home store's comment files) each time, and idle agents list every
+   * couple of seconds. Fails like readFile when the file is gone.
+   */
+  private async readText(file: string): Promise<string> {
+    const st = fileStamp(file);
+    const cached = this.textFiles.get(file);
+    if (st && !st.fresh && cached?.stamp === st.stamp) return cached.text;
+    this.textFiles.delete(file);
+    const text = await readFile(file, 'utf8');
+    if (st && !st.fresh) this.textFiles.set(file, { stamp: st.stamp, text });
+    return text;
   }
 
   /** Several blobs in one git process (`cat-file --batch`), in the order asked; undefined for a missing one. */
@@ -576,7 +631,7 @@ export class Store {
     for (const id of ids) {
       const file = join(this.exhibitsDir, folders?.get(id) ?? id, MANIFEST_FILE);
       try {
-        const manifest = withFormat(JSON.parse(await readFile(file, 'utf8')));
+        const manifest = withFormat(JSON.parse(await this.readText(file)));
         items.push({ id, file, manifest });
       } catch {
         continue;
@@ -662,13 +717,62 @@ export class Store {
 
   /** Reads an exhibit at its latest version, or at `version` if given. */
   read(id: string, version?: string): Promise<ExhibitSnapshot> {
-    return this.locked(() => this.readUnlocked(id, version));
+    return this.locked(() => this.readUnlocked(id, version, true));
   }
 
-  private async readUnlocked(id: string, version?: string): Promise<ExhibitSnapshot> {
+  /**
+   * What an exhibit's folder and the history ref look like on disk, without reading a file or
+   * starting git. Undefined when that can't vouch for anything: something changed in the last
+   * moments (see SETTLE_MS), the folder is huge, or the ref can't be seen as a file.
+   */
+  private settledSignature(id: string): { ref: string; files: string } | undefined {
+    const ref = this.refStamp();
+    if (!ref) return undefined;
+    const parts: string[] = [];
+    let fresh = false;
+    const walk = (d: string, prefix: string) => {
+      for (const e of readdirSync(d, { withFileTypes: true })) {
+        if (e.name === '.DS_Store' || e.name === 'Thumbs.db' || e.name === '.git') continue;
+        if (e.isDirectory()) {
+          parts.push(`${prefix}${e.name}/`);
+          walk(join(d, e.name), `${prefix}${e.name}/`);
+          continue;
+        }
+        const st = fileStamp(join(d, e.name));
+        if (!st || st.fresh) fresh = true;
+        parts.push(`${prefix}${e.name}=${st?.stamp}`);
+        if (parts.length > SIGNATURE_MAX_FILES) throw new Error('too many files');
+      }
+    };
+    try {
+      walk(this.dir(id), '');
+    } catch {
+      return undefined;
+    }
+    return fresh ? undefined : { ref, files: parts.sort().join('\n') };
+  }
+
+  /**
+   * `settled`: a plain read (the viewer opening an exhibit, serving its files, polling it).
+   * Checking the folder for edits made outside arteffect hashes every file and takes five or
+   * six git processes, so when neither the folder nor the history ref has changed on disk since
+   * the last check found them in step, that check's answer stands. Saves always check.
+   */
+  private async readUnlocked(id: string, version?: string, settled = false): Promise<ExhibitSnapshot> {
     this.mustHave(id);
-    await this.commitExternalEdits(id);
-    const latest = await this.latestVersion(id);
+    const sig = settled ? this.settledSignature(id) : undefined;
+    const known = sig && this.inStep.get(id);
+    let latest: string;
+    if (known && known.ref === sig.ref && known.files === sig.files) {
+      latest = known.latest;
+    } else {
+      this.inStep.delete(id);
+      await this.commitExternalEdits(id);
+      latest = await this.latestVersion(id);
+      // Kept only if nothing moved while it was checked: the files' stamps were taken before
+      // the check (a later edit won't match them), and the ref must look the same after it.
+      if (sig && this.refStamp() === sig.ref) this.inStep.set(id, { ...sig, latest });
+    }
     const ref = version ? await this.resolveVersion(id, version) : latest;
     const cached = this.cachedSnapshot(id, ref);
     if (cached) return cached;
@@ -937,15 +1041,30 @@ export class Store {
     await this.importBranchComments(only);
     // Missing blobs are normal: many exhibits have never had a comment. If the batch
     // fails, fall back to reading each independently as for a home store.
-    const blobs = this.layout === 'repo'
-      ? await this.blobs(items.map(({ id }) => `${this.ref}:${this.commentsRel(id)}`)).catch(() => undefined)
-      : undefined;
+    const blobs = this.layout === 'repo' ? await this.commentFiles(items.map(({ id }) => id)).catch(() => undefined) : undefined;
     const out: { id: string; name: string; threads: CommentThread[] }[] = [];
     for (const [i, { id, manifest }] of items.entries()) {
       const threads = blobs ? parseThreads(blobs[i]?.toString('utf8')) : await this.readComments(id);
       out.push({ id, name: manifest.name ?? id, threads });
     }
     return out;
+  }
+
+  /**
+   * Each exhibit's comments file on the history ref. Every idle agent asks for these every
+   * couple of seconds (the MCP server's comment push, a waiting hook), so while the ref is
+   * unchanged on disk the last answer is used again and no git process starts.
+   */
+  private async commentFiles(ids: string[]): Promise<(Buffer | undefined)[]> {
+    const specs = ids.map((id) => `${this.ref}:${this.commentsRel(id)}`);
+    const key = specs.join('\n');
+    // Read the stamp first: a save that lands while git runs leaves it older than the ref, never newer.
+    const stamp = this.refStamp();
+    const cached = this.commentBlobs;
+    if (stamp && cached?.stamp === stamp && cached.specs === key) return cached.blobs;
+    const blobs = await this.blobs(specs);
+    this.commentBlobs = stamp ? { stamp, specs: key, blobs } : undefined;
+    return blobs;
   }
 
   /** exhibits/.comments/<id>.json: an exhibit's threads as they travel with the branch. */
@@ -1069,7 +1188,7 @@ export class Store {
       const raw =
         this.layout === 'repo'
           ? await this.git(['show', `${this.ref}:${this.commentsRel(id)}`])
-          : await readFile(join(this.root, this.commentsRel(id)), 'utf8');
+          : await this.readText(join(this.root, this.commentsRel(id)));
       return parseThreads(raw);
     } catch {
       return [];

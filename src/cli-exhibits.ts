@@ -5,7 +5,7 @@ import { DataSourceSchema, ExhibitTypeSchema, type Provenance } from './manifest
 import { FORMATS, KINDS } from './kinds.js';
 import { VersionConflictError, type Edit, type ExhibitSnapshot, type HandEditNotice, type PatchInput } from './store.js';
 import type { ListFilter, Workspace } from './workspace.js';
-import { formatHandEdits } from './mcp.js';
+import { formatHandEdits } from './thread-text.js';
 import { usage } from './errors.js';
 
 /**

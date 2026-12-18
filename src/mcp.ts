@@ -21,9 +21,13 @@ import { readFile } from 'node:fs/promises';
 import { basename, resolve as resolvePath } from 'node:path';
 import { SUPPORTED_PROTOCOL_VERSIONS } from '@modelcontextprotocol/server';
 import type { FeedbackEvent } from './channel.js';
+import { formatHandEdits, formatThread, short, tagOf } from './thread-text.js';
+import { SERVER_NAME, SERVER_VERSION } from './version.js';
 
-export const SERVER_NAME = 'arteffect';
-export const SERVER_VERSION = '0.3.0';
+// Light helpers live in their own modules so the CLI's hooks don't load the MCP server to use them.
+export { formatHandEdits, formatThread, tagOf } from './thread-text.js';
+export { SERVER_NAME, SERVER_VERSION } from './version.js';
+
 
 /** What every agent is told on connect. skills/arteffect/SKILL.md teaches the same loop over the CLI (test/skill.test.ts keeps them in step). */
 export const INSTRUCTIONS = `arteffect keeps exhibits: pages, dashboards, documents, diagrams and data files that you make for the user, saved locally with full version history and viewable in the arteffect viewer.
@@ -70,51 +74,11 @@ export interface ServerOptions {
   channel?: boolean;
 }
 
-/** One feedback thread as plain text for an agent: where it is pinned and what was said. */
 /** For a React exhibit that doesn't compile, what's wrong (it's saved either way). */
 async function buildProblems(snap: ExhibitSnapshot): Promise<string | undefined> {
   return snap.manifest.type === 'react' ? reactProblems(snap.files, snap.manifest.entry) : undefined;
 }
 
-export function formatThread(t: FeedbackItem): string {
-  const where = [t.anchor?.page && `page ${t.anchor.page}`, t.anchor?.artboard && `artboard ${t.anchor.artboard}`, t.anchor?.image && `image ${t.anchor.image}`].filter(Boolean).join(', ');
-  const el = t.anchor?.element;
-  const target = el
-    ? `\n    On ${el.tag}${el.text ? ` "${el.text}"` : ''}${el.url ? ` on the running app at ${el.url} (a live board: change the app's source, its hot reload updates the board)` : el.file ? ` in ${el.file}` : ''}\n    Selector: ${el.selector}${el.html ? `\n    HTML: ${el.html}` : ''}`
-    : '';
-  const sp = t.anchor?.at;
-  const onImage = t.anchor?.image
-    ? `\n    On picture ${t.anchor.image}, a screenshot or reference image on the board${t.anchor.region?.file ? ` (${t.anchor.region.file} in the exhibit)` : ''}. Open the snapshot (and the whole picture if you need more) to see it.`
-    : '';
-  const space = sp
-    ? (onImage || `\n    On empty canvas space at (${sp.x}, ${sp.y})${t.anchor?.near ? `, near artboard ${t.anchor.near} ("this" means that artboard)` : ''}.`) +
-      `\n    To make new artboards here, plan them first so the person sees placeholders at their final size:` +
-      `\n      arteffect board plan ${t.exhibit.id} --thread ${t.id}${t.anchor?.page ? ` --page ${t.anchor.page}` : ''} --near ${t.anchor?.near ?? '<artboard>'} --count <n> [--size WxH] [--name "Variation {n}"]` +
-      `\n    then land each one as soon as it is done: arteffect board ready ${t.exhibit.id} <frame> --file boards/<frame>.html` +
-      `\n    (MCP: exhibit_board with action "plan", then "ready"). Reply with --status addressed when they are all in.`
-    : '';
-  const md = t.anchor?.model;
-  const xyz = (v: number[]) => `(${v.join(', ')})`;
-  const on3d = md
-    ? `\n    On ${md.edge ? 'an edge' : md.face ? `face ${md.face}` : 'the surface'} of part "${md.part}"${md.file ? ` in ${md.file}` : ''}` +
-      `\n    Point: ${xyz(md.point)}${md.normal ? `, normal ${xyz(md.normal)}` : ''}${md.edge ? `\n    Edge: ${xyz(md.edge[0])} to ${xyz(md.edge[1])}` : ''}` +
-      `\n    If the model is built from a script (its manifest has a "source"), change the script and run: arteffect build ${t.exhibit.id}`
-    : '';
-  const rg = t.anchor?.region;
-  const onRegion = rg ? `\n    ${regionText(rg)}` : '';
-  const thread = t.messages.map((m) => `    ${m.author.kind === 'agent' ? agentDisplayName(m.author.name) : m.author.name}: ${m.body}`).join('\n');
-  const type = commentType(t);
-  const kind = t.anchor?.refresh ? ' · data refresh request' : type !== 'comment' ? ` · ${type}` : '';
-  const sev = t.severity ? ` · ${t.severity} severity` : '';
-  const about = t.target ? `\n    About: ${t.target}` : '';
-  const p = t.proposal;
-  const edit = p ? `\n    Proposed edit to ${p.path}${p.replaceAll ? ' (every match)' : ''}:\n      find: ${JSON.stringify(p.oldText)}\n      replace with: ${JSON.stringify(p.newText)}` : '';
-  const d = t.decision;
-  const decided = d ? `\n    ${d.outcome === 'approved' ? 'Approved' : 'Rejected'} by ${d.by.name}${d.version ? `, applied as ${short(d.version)}` : ''}` : '';
-  const by = t.messages[0]?.author.kind === 'agent' ? ' · started by an agent' : '';
-  const last = t.messages.length ? ` · last message ${t.messages[t.messages.length - 1].id}` : '';
-  return `${t.exhibit.id} · thread ${t.id} · ${t.status}${kind}${sev}${by}${where ? ` · ${where}` : ''} · on ${short(t.version)}${last}${about}${target}${space}${sp ? '' : onImage}${on3d}${onRegion}${edit}${decided}\n${thread}`;
-}
 
 export const FEEDBACK_URI = 'arteffect://feedback';
 const live = new WeakMap<McpServer, { subscriptions: Set<string>; channel: boolean }>();
@@ -745,19 +709,11 @@ export function createServer(opts: ServerOptions = {}): McpServer {
 /** Screenshots attached to one exhibit_check result, to keep it a reasonable size. */
 const MAX_CHECK_IMAGES = 6;
 
-/** A short element name from a selector: "main > h1.title" -> "h1.title". */
-export function tagOf(selector: string): string {
-  const last = selector.trim().split(/\s*[>+~\s]\s*/).filter(Boolean).pop() ?? selector;
-  return last.slice(0, 60);
-}
 
 function text(t: string) {
   return { type: 'text' as const, text: t };
 }
 
-function short(v: string) {
-  return v.slice(0, 12);
-}
 
 function brief(s: ExhibitSnapshot) {
   return { id: s.manifest.id, name: s.manifest.name, kind: kindOf(s.manifest.type), type: s.manifest.type, version: s.version, store: s.store, files: Object.keys(s.files) };
@@ -767,18 +723,6 @@ function full(s: ExhibitSnapshot) {
   return { version: s.version, store: s.store, manifest: s.manifest, files: describeFiles(s.files) };
 }
 
-/**
- * Tells the agent that people changed an exhibit by hand since its last save: who, which
- * files, and how to see the change. Empty when there were no hand edits.
- */
-export function formatHandEdits(id: string, notice: HandEditNotice | undefined, diffHint?: string): string {
-  if (!notice) return '';
-  const lines = notice.edits.map((e) => `- ${short(e.version)} by ${e.by}: ${e.files.length ? e.files.join(', ') : 'no file changes'} ("${e.summary}")`);
-  return (
-    `Edited by hand: since your last save (${short(notice.since)}), ${notice.edits.length === 1 ? 'a person changed' : 'people changed'} exhibit ${id}:\n${lines.join('\n')}\n` +
-    `${diffHint ?? `Call exhibit_diff with id "${id}" and from "${notice.since}"`} to see what they changed, and keep their changes when you edit.`
-  );
-}
 
 function noticeContent(id: string, notice: HandEditNotice | undefined) {
   return notice ? [text(formatHandEdits(id, notice))] : [];
