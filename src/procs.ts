@@ -21,8 +21,15 @@ export function pidAlive(pid: unknown): pid is number {
 }
 
 /** When this machine started, in ms. */
-export function bootedAt(now = Date.now()): number {
-  return now - uptime() * 1000;
+export function bootedAt(now = Date.now(), up: () => number = uptime): number {
+  try {
+    return now - up() * 1000;
+  } catch {
+    // An agent's sandbox may not let a program ask (Codex's on macOS refuses kern.boottime, and
+    // the whole CLI died on it, so Codex asked to run every command outside its sandbox).
+    // Unknown start: nothing counts as written before it.
+    return 0;
+  }
 }
 
 /** Clocks get set and uptime is rounded: a record this close to the start may be from either side of it. */
