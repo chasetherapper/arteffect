@@ -1,9 +1,8 @@
 #!/usr/bin/env node
+import { keepRunning } from './keep-running.js';
 import { parseArgs } from 'node:util';
 import { agentDisplayName, agentKey } from './agent-names.js';
 import { commentAgentOn, commentSettings, setCommentSettings } from './comment-agent.js';
-import { runCommentAgent } from './comment-runner.js';
-import { runDoctor, runSetup } from './setup-cli.js';
 import { refreshStatusHooks } from './setup.js';
 import { buildInfo } from './health.js';
 import { profilesCommand } from './profiles-cli.js';
@@ -11,8 +10,7 @@ import { projectsCommand } from './projects-cli.js';
 import { EXPERIMENT_STAGES, EXPERIMENTS, listExperiments, setExperiment } from './experiments.js';
 import { mkdir, readFile, readdir, stat, writeFile } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
-import { StdioServerTransport } from '@modelcontextprotocol/server/stdio';
-import { createServer, notifyFeedback, SERVER_VERSION } from './mcp.js';
+import { SERVER_VERSION } from './version.js';
 import { watchFeedback } from './channel.js';
 import { findRepoRoot } from './git.js';
 import { homeStorePath, STORE_DIR, Workspace } from './workspace.js';
@@ -23,7 +21,6 @@ import { HISTORY_REF, REPO_README } from './store.js';
 import { migrateRepo, share, shareStatus, unshare } from './repo-history.js';
 import { existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { startViewer } from './viewer/server.js';
 import { FORWARDED_PROTOCOL, removeStateFile, writeStateFile } from './remote-viewer.js';
 import { tailscaleBinary } from './tailscale.js';
 import { readConfig } from './config.js';
@@ -31,7 +28,7 @@ import { DEFAULT_RESUME, readWatchConfig, setExhibitWatch, setWatch, startWatche
 import { addComment, checkType, listFeedback, ThreadNotFoundError, updateThread } from './comments.js';
 import { ArteffectError, closest, describeError, exitCodeFor, EXIT, formatError, step, usage } from './errors.js';
 import { claimFeedback, isFor, noteRepo, personMessageIds, releaseFeedback, renewLease } from './delivery.js';
-import { formatThread, tagOf } from './mcp.js';
+import { formatThread, tagOf } from './thread-text.js';
 import { matchExisting } from './paths.js';
 import { eventFilter, eventSources, formatEvent, tail } from './tail.js';
 import { EventReader, formatCursor, parseCursor, waitForEvent } from './events.js';
@@ -39,12 +36,7 @@ import { markWorking } from './activity.js';
 import { formatNotes, saveNotes, type NoteOp } from './notes.js';
 import { formatImages, saveImages, type ImageOp } from './images.js';
 import { failFrame, focusFrame, formatPlan, frameReady, listPlans, postPlan, stopPlan, type Plan } from './plans.js';
-import { buildModel } from './build.js';
-import { exportCanvas, exportDeckPdf } from './export.js';
-import { checkExhibit, formatReport } from './check.js';
-import { checkConformance, formatConformance } from './conformance.js';
 import { FORMATS, KIND_INFO, resolveFormat } from './kinds.js';
-import { reactProblems } from './react.js';
 import { GUIDES, KIND_ENTRIES, catalogOverview, formatEntry, formatSearch, lookupEntry, searchCatalog } from './catalog.js';
 import { DEFAULT_ENTRY, ExhibitTypeSchema, decodeFile, describeFiles, parseCanvas, slugify, textOf, type FileContent, type Provenance } from './manifest.js';
 import {
@@ -73,6 +65,22 @@ import {
   wakeHook,
   type InstallTarget,
 } from './hooks.js';
+
+// Loaded when a command needs them, not at startup: every `arteffect hook ...` an agent runs
+// (each turn, each tool call) pays for whatever this file imports up top. The MCP server, the
+// viewer, the browser checks and esbuild are most of that (test/cli-startup.test.ts keeps them out).
+const lazy = {
+  mcp: () => import('./mcp.js'),
+  stdio: () => import('@modelcontextprotocol/server/stdio'),
+  viewer: () => import('./viewer/server.js'),
+  setup: () => import('./setup-cli.js'),
+  runner: () => import('./comment-runner.js'),
+  build: () => import('./build.js'),
+  exports: () => import('./export.js'),
+  check: () => import('./check.js'),
+  conformance: () => import('./conformance.js'),
+  react: () => import('./react.js'),
+};
 
 const HELP = `arteffect ${SERVER_VERSION}: version and review exhibits made by any agent
 
@@ -413,10 +421,8 @@ async function main(argv: string[]) {
   if (!cmd || values.help) return console.log(HELP);
 
   const str = (k: keyof typeof values) => (typeof values[k] === 'string' ? (values[k] as string) : undefined);
-  // Outside a git repo, the current folder stands in for the project (it routes comments).
-  const repoPath = str('repo') ?? (await findRepoRoot(process.cwd())) ?? process.cwd();
-
-  // Hooks read the agent's JSON on stdin and must answer in that agent's format, fast.
+  // Hooks read the agent's JSON on stdin and must answer in that agent's format, fast:
+  // they run before anything here asks git where the repo is (the hook's input says).
   if (cmd === 'hook') {
     const event = rest[0];
     const agent = parseAgent(str('agent'));
@@ -441,11 +447,15 @@ async function main(argv: string[]) {
     throw usage('Usage: arteffect hook stop|check|wake --agent <agent>');
   }
 
-  if (cmd === 'setup') return runSetup({ yes: !!values.yes, agent: str('agent'), remove: !!values.remove, json: !!values.json, home: str('home'), watch: !!values.watch });
+  // Outside a git repo, the current folder stands in for the project (it routes comments).
+  const repoPath = str('repo') ?? (await findRepoRoot(process.cwd())) ?? process.cwd();
+
+
+  if (cmd === 'setup') return (await lazy.setup()).runSetup({ yes: !!values.yes, agent: str('agent'), remove: !!values.remove, json: !!values.json, home: str('home'), watch: !!values.watch });
   if (cmd === 'comment-agent') return commentAgentCommand(rest, { folder: values.loose ? '' : resolve(str('folder') ?? repoPath), json: !!values.json });
   if (cmd === 'watch' && rest[0]) return watchCommand(rest[0], { agent: str('agent'), command: str('command'), json: !!values.json, exhibit: str('exhibit') });
   if (cmd === 'doctor') {
-    if (!(await runDoctor({ fix: values.fix ? (rest[0] ?? true) : undefined, json: !!values.json }))) process.exitCode = 1;
+    if (!(await (await lazy.setup()).runDoctor({ fix: values.fix ? (rest[0] ?? true) : undefined, json: !!values.json }))) process.exitCode = 1;
     return;
   }
   if (cmd === 'projects') return projectsCommand(rest, { name: str('name'), icon: str('icon'), hue: str('hue'), url: str('url'), start: str('start'), hide: !!values.hide, show: !!values.show, gitInit: !!values['git-init'], commentsOnBranch: str('comments-on-branch'), agent: str('agent'), profile: str('profile'), port: str('port'), json: !!values.json });
@@ -482,8 +492,8 @@ async function main(argv: string[]) {
   }
   if (cmd === 'conformance') {
     // Reads files and git only: no store is opened or created.
-    const report = await checkConformance(rest[0] ?? '.');
-    console.log(values.json ? JSON.stringify(report, null, 2) : formatConformance(report));
+    const report = await (await lazy.conformance()).checkConformance(rest[0] ?? '.');
+    console.log(values.json ? JSON.stringify(report, null, 2) : (await lazy.conformance()).formatConformance(report));
     if (!report.ok) process.exitCode = 1;
     return;
   }
@@ -544,6 +554,7 @@ async function main(argv: string[]) {
     case 'mcp': {
       // A plain stdio connection on the 2025 handshake, not serveStdio: Claude Code only
       // delivers channel events on that era, and serveStdio would accept a 2026 opening.
+      const [{ createServer, notifyFeedback }, { StdioServerTransport }] = await Promise.all([lazy.mcp(), lazy.stdio()]);
       const current = createServer({ repoPath, channel: true });
       await current.connect(new StdioServerTransport());
       // Push new comments to the agent while it is connected (MCP resource updates, plus a
@@ -585,10 +596,11 @@ async function main(argv: string[]) {
     if (adopt) for (const id of await refreshStatusHooks(adopt).catch(() => [])) console.log(`Pointed ${id}'s status hooks at ${adopt}.`);
     const port = typeof values.port === 'string' ? Number(values.port) : 0;
     const stateFile = typeof values['state-file'] === 'string' ? values['state-file'] : undefined;
-    const viewer = await startViewer(ws, { port, forwarded: true });
+    const viewer = await (await lazy.viewer()).startViewer(ws, { port, forwarded: true });
     const build = buildInfo();
     const state = { pid: process.pid, port: viewer.appPort, version: SERVER_VERSION, forwarded: FORWARDED_PROTOCOL, commit: build.commit, committedAt: build.committedAt, startedAt: new Date().toISOString() };
     if (stateFile) await writeStateFile(stateFile, state);
+    keepRunning('viewer');
     console.log(`arteffect viewer running at ${viewer.url} (for a forwarded port; content at ${viewer.contentOrigin})`);
     const stop = () => {
       if (stateFile) removeStateFile(stateFile, process.pid);
@@ -604,7 +616,8 @@ async function main(argv: string[]) {
     // Settings > Sharing does the same while it runs, and remembers it for the next start.
     if (values.tailscale && !tailscaleBinary()) throw new Error('The Tailscale CLI was not found. Install Tailscale (https://tailscale.com/download), then try again.');
     for (const id of await refreshStatusHooks().catch(() => [])) console.log(`Pointed ${id}'s status hooks at this app's session binary.`);
-    const viewer = await startViewer(ws, { port, tailscale: { share: !!values.tailscale, allow: (values.allow as string[] | undefined) ?? [] } });
+    const viewer = await (await lazy.viewer()).startViewer(ws, { port, tailscale: { share: !!values.tailscale, allow: (values.allow as string[] | undefined) ?? [] } });
+    keepRunning('viewer');
     console.log(`arteffect viewer running at ${viewer.url}`);
     console.log(`Exhibits are sandboxed on ${viewer.contentOrigin}. Press Ctrl+C to stop.`);
     const s = viewer.share?.status();
@@ -613,8 +626,15 @@ async function main(argv: string[]) {
       if (values.tailscale) throw new Error(s.error + (s.link ? ` ${s.link}` : ''));
       console.error(`Not on your tailnet: ${s.error}${s.link ? ` ${s.link}` : ''}`);
     }
-    // Stopping the viewer takes it off the tailnet.
-    for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) process.once(sig, () => void (viewer.share?.set(false) ?? Promise.resolve()).finally(() => process.exit(0)));
+    // Stopping the viewer takes it off the tailnet, and takes back what it told other processes:
+    // that it holds the comment watch, that a workbench is open, which shells it has. Left
+    // behind, those name a process that is gone. Never held up by a connection that won't close.
+    for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) {
+      process.once(sig, () => {
+        setTimeout(() => process.exit(0), 2000).unref();
+        void viewer.close().catch(() => undefined).finally(() => process.exit(0));
+      });
+    }
     return;
   }
 
@@ -708,7 +728,7 @@ async function main(argv: string[]) {
       if (source) {
         if (!(entry in files)) {
           console.log(`Building ${entry} from ${source}...`);
-          files[entry] = (await buildModel(files, source, entry, { python: str('python') })).content;
+          files[entry] = (await (await lazy.build()).buildModel(files, source, entry, { python: str('python') })).content;
         }
       }
       const snap = await ws.create({
@@ -728,7 +748,7 @@ async function main(argv: string[]) {
         provenance: provenance(),
       });
       await noteRepo(snap.manifest.id, ws.repoPath);
-      const broken = snap.manifest.type === 'react' ? await reactProblems(snap.files, snap.manifest.entry) : undefined;
+      const broken = snap.manifest.type === 'react' ? await (await lazy.react()).reactProblems(snap.files, snap.manifest.entry) : undefined;
       if (broken) console.error(broken.replace('with exhibit_patch', `and run "arteffect write ${snap.manifest.id} <dir>"`));
       return console.log(`Created ${snap.manifest.id} at version ${snap.version.slice(0, 12)} in the ${snap.store} store. View it with "arteffect dev".`);
     }
@@ -757,7 +777,7 @@ async function main(argv: string[]) {
         console.log(`Building ${entry} from ${source}...`);
         const merged = { ...current.files, ...files };
         for (const d of deletes) delete merged[d];
-        files[entry] = (await buildModel(merged, source, entry, { python: str('python') })).content;
+        files[entry] = (await (await lazy.build()).buildModel(merged, source, entry, { python: str('python') })).content;
         built = true;
       }
       // --base: the version the files were based on; otherwise the one just read.
@@ -823,7 +843,7 @@ async function main(argv: string[]) {
       // --source points an existing exhibit at a script already in it (arteffect write <id> model.py first).
       const source = str('source') ?? snap.manifest.source;
       if (!source) throw new Error(`${id} has no source script. Save one into it (arteffect write ${id} model.py), then run: arteffect build ${id} --source model.py`);
-      const built = await buildModel(snap.files, source, entry, { python: str('python') });
+      const built = await (await lazy.build()).buildModel(snap.files, source, entry, { python: str('python') });
       if (built.log.trim()) process.stdout.write(built.log.endsWith('\n') ? built.log : built.log + '\n');
       const old = snap.files[entry];
       const same = old !== undefined && Buffer.from(old as string | Uint8Array).equals(Buffer.from(built.content as string | Uint8Array));
@@ -1076,13 +1096,13 @@ async function main(argv: string[]) {
       const scale = str('scale') ? Number(str('scale')) : undefined;
       if (scale !== undefined && !(scale > 0)) throw usage('--scale must be a positive number');
       if (snap.manifest.type === 'slides') {
-        const deck = await exportDeckPdf(snap);
+        const deck = await (await lazy.exports()).exportDeckPdf(snap);
         const out = resolve(str('out') ?? deck.name);
         await mkdir(dirname(out), { recursive: true });
         await writeFile(out, deck.pdf);
         return console.log(`Wrote ${out} (one page per slide).`);
       }
-      const img = await exportCanvas(snap, { board: str('board'), page: str('page'), scale });
+      const img = await (await lazy.exports()).exportCanvas(snap, { board: str('board'), page: str('page'), scale });
       const out = resolve(str('out') ?? img.name);
       await mkdir(dirname(out), { recursive: true });
       await writeFile(out, img.png);
@@ -1094,7 +1114,7 @@ async function main(argv: string[]) {
       if (widths?.some((w) => !Number.isFinite(w))) throw usage('--width takes pixel widths, e.g. --width 1280,390');
       const scale = str('scale') ? Number(str('scale')) : undefined;
       if (scale !== undefined && !(scale > 0 && scale <= 4)) throw usage('--scale must be a number from 0 to 4');
-      const report = await checkExhibit(ws, rest[0], { version: str('version'), widths, board: str('board'), page: str('page'), scale });
+      const report = await (await lazy.check()).checkExhibit(ws, rest[0], { version: str('version'), widths, board: str('board'), page: str('page'), scale });
       // Screenshots go to files so an agent can open them with its image reader.
       const out = resolve(str('out') ?? join(tmpdir(), `arteffect-check-${report.id}`));
       const shots: string[] = [];
@@ -1106,7 +1126,7 @@ async function main(argv: string[]) {
         shots[i] = file;
       }
       if (values.json) console.log(JSON.stringify({ ...report, views: report.views.map(({ png: _, ...v }, i) => ({ ...v, screenshot: shots[i] })) }, null, 2));
-      else console.log(formatReport(report, shots));
+      else console.log((await lazy.check()).formatReport(report, shots));
       if (!report.ok) process.exitCode = 1;
       return;
     }
@@ -1268,7 +1288,7 @@ function asUsage<T>(fn: () => T): T {
 
 async function commentAgentCommand(rest: string[], f: { folder: string; json: boolean }) {
   const [sub, arg] = rest;
-  if (!sub) return runCommentAgent({ folder: f.folder });
+  if (!sub) return (await lazy.runner()).runCommentAgent({ folder: f.folder });
   if (sub === 'on' || sub === 'off') setCommentSettings({ taker: sub === 'on' ? 'comment-agent' : 'any' });
   else if (sub === 'use') {
     const k = agentKey(arg);

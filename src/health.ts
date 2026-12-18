@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { tildify } from './config.js';
 import { deliveries, LEASE_MS, releaseFeedback } from './delivery.js';
 import { cliArgv, cliCommand, installHooks, openCodePluginBin, openCodePluginCli, shellJoin, writeStatusHooks } from './hooks.js';
-import { SERVER_VERSION } from './mcp.js';
+import { SERVER_VERSION } from './version.js';
 import { livePresence, liveWaiters } from './presence.js';
 import { configuredArgv, connectAgent, detectAgents, type AgentInstall } from './setup.js';
 import { homeStorePath } from './workspace.js';

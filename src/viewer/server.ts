@@ -18,7 +18,7 @@ import { renderReact } from '../react.js';
 import { FORMAT_INFO, capabilitiesOf, isHtmlDeck, kindOf } from '../kinds.js';
 import { NotFoundError, VersionConflictError, type ElementAnchor, type ModelAnchor, type Vec3 } from '../store.js';
 import { livePresence, liveWaiters } from '../presence.js';
-import { buildInfo, fixIssue, healthCheck } from '../health.js';
+import { buildInfo, fixIssue, healthCheck, type Issue } from '../health.js';
 import { compareVersions, listReleases, opensWindow, readRelease, RELEASES_DIR, renderWindow } from '../releases.js';
 import { packSelf, selfWithNpm } from '../self-package.js';
 import { setExperiment, listExperiments } from '../experiments.js';
@@ -130,6 +130,9 @@ export interface Viewer {
   close(): Promise<void>;
 }
 
+/** How long a health answer is shared between panes, and how long a live board's app is remembered without a change event. */
+const HEALTH_KEEP_MS = 60_000;
+const LIVE_APP_KEEP_MS = 15_000;
 /** Changes every time the viewer starts, so open tabs can tell they are running old page code. */
 const BOOT_ID = `${process.pid}-${Date.now()}`;
 
@@ -1018,10 +1021,26 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
   const host = opts.host ?? '127.0.0.1';
   const liveApps = new LiveApps({ host, inspectJs: INSPECT_JS, inspectTag: INSPECT_TAG });
   /** The canvas "app" of an exhibit's latest version, if it has live boards. */
-  const liveAppOf = async (id: string): Promise<LiveApp | undefined> => {
-    const snap = await workspace.read(id);
-    if (snap.manifest.type !== 'canvas') return undefined;
-    return parseCanvas(textOf(snap.files[snap.manifest.entry]), snap.files).app;
+  // An open live board asks for its app's state every two seconds. Which app that is comes
+  // from the exhibit's files, and reading those starts several git processes, so the answer is
+  // kept until something changes (changed() drops it) or a few seconds pass.
+  const liveAppsKnown = new Map<string, { at: number; app: Promise<LiveApp | undefined> }>();
+  const liveAppOf = (id: string): Promise<LiveApp | undefined> => {
+    const hit = liveAppsKnown.get(id);
+    if (hit && Date.now() - hit.at < LIVE_APP_KEEP_MS) return hit.app;
+    const app = workspace.read(id).then((snap) => (snap.manifest.type !== 'canvas' ? undefined : parseCanvas(textOf(snap.files[snap.manifest.entry]), snap.files).app));
+    liveAppsKnown.set(id, { at: Date.now(), app });
+    // A failed read (the exhibit went away) is asked again next time.
+    app.catch(() => liveAppsKnown.get(id)?.app === app && liveAppsKnown.delete(id));
+    return app;
+  };
+  let healthSaid: { at: number; issues: Promise<Issue[]> } | undefined;
+  const healthIssues = (fresh: boolean): Promise<Issue[]> => {
+    if (!fresh && healthSaid && Date.now() - healthSaid.at < HEALTH_KEEP_MS) return healthSaid.issues;
+    const issues = healthCheck().then((all) => all.filter((i) => i.level === 'problem'));
+    const said = (healthSaid = { at: Date.now(), issues });
+    issues.catch(() => healthSaid === said && (healthSaid = undefined));
+    return issues;
   };
   const clients = new Set<ServerResponse>();
   /** Event streams from desktop workbenches (the sidebar, ?workbench=1), newest last: an
@@ -1698,7 +1717,10 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
         });
       }
       // The startup health check: only problems, each with a one-line fix. Empty when all is well.
-      if (p === '/api/health') return json(res, 200, { issues: (await healthCheck()).filter((i) => i.level === 'problem') });
+      // Every pane asks as it opens (and again every ten minutes), and one check reads each
+      // agent's config and runs their CLIs: a recent answer is shared unless ?fresh=1 asks anew
+      // (Settings, Check again, after a fix or a connect).
+      if (p === '/api/health') return json(res, 200, { issues: await healthIssues(url.searchParams.get('fresh') === '1') });
       if (p === '/api/presence') return json(res, 200, { agents: agents() });
       // This build, for the desktop app to install it on an SSH host (D83-D86). Not over the tailnet.
       if (p === '/api/self') return access.remote ? json(res, 403, { error: 'Forbidden' }) : json(res, 200, await selfWithNpm());
@@ -2423,7 +2445,9 @@ const skip = Array.isArray(body.skip) ? body.skip.filter((x: unknown): x is stri
     // Runs one fix from the health check, then checks again.
     if (p === '/api/health/fix') {
       if (typeof body.id !== 'string') return json(res, 400, { error: 'Which fix? Pass an id' });
+      healthSaid = undefined;
       const r = await fixIssue(body.id);
+      healthSaid = undefined;
       return json(res, 200, { ...r, issues: r.issues.filter((i) => i.level === 'problem') });
     }
     if (p === '/api/setup/finish') {
@@ -2720,6 +2744,7 @@ const skip = Array.isArray(body.skip) ? body.skip.filter((x: unknown): x is stri
   const flush = () => {
     const ids = [...pending];
     pending.clear();
+    liveAppsKnown.clear();
     const msg = `event: changed\ndata: ${JSON.stringify({ ids })}\n\n`;
     for (const c of clients) c.write(msg);
   };
