@@ -27,6 +27,7 @@
     "test": "vitest run",
     "prepare": "npm run build",
     "smoke:pack": "node scripts/smoke-pack.mjs",
+    "check:browser": "node scripts/check-viewer-edits.mjs && node scripts/check-workbench.mjs && node scripts/check-viewer-restart.mjs",
     "release-notes": "node scripts/release-notes.mjs"
   },
   "repository": {
@@ -79,6 +80,7 @@
     "mermaid": "11.17.2",
     "occt-import-js": "0.0.23",
     "pdfjs-dist": "6.4.299",
+    "playwright": "1.63.0",
     "three": "0.187.0",
     "typescript": "^7.0.2",
     "vitest": "^5.1.0"

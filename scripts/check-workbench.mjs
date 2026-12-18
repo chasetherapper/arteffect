@@ -1,14 +1,14 @@
 #!/usr/bin/env node
 /**
- * Run after npm run build && node scripts/build-terminal.mjs, with Playwright and Chromium.
+ * Run after npm run build && node scripts/build-terminal.mjs (CI does, on every PR). Headless; see check-browser.mjs.
  * Exercise the bundled workbench against a disposable viewer. Stub the native shell only.
  */
 import assert from 'node:assert/strict';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
-import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { launchBrowser } from './check-browser.mjs';
 import { Workspace } from '../dist/workspace.js';
 import { startViewer } from '../dist/viewer/server.js';
 
@@ -47,7 +47,6 @@ async function checkTable(page, ws, url) {
   assert(await save.isDisabled());
 }
 
-const { chromium } = createRequire(import.meta.url)('playwright');
 const home = await mkdtemp(join(tmpdir(), 'arteffect-workbench-'));
 let viewer, browser, desktop;
 try {
@@ -56,10 +55,10 @@ try {
   await writeFile(process.env.ARTEFFECT_CONFIG, JSON.stringify({ onboarded: true, scanRoots: [] }));
   const ws = await Workspace.open();
   for (let i = 0; i < 8; i++) {
-    await ws.create({ id: 'demo-' + i, name: 'Demo ' + i, files: { 'index.md': '# Page ' + i } });
+    await ws.create({ id: 'demo-' + i, name: 'Demo ' + i, files: { 'diagram.mmd': 'graph TD; Page' + i } });
   }
   viewer = await startViewer(ws, { port: 0, live: false });
-  browser = await chromium.launch({ executablePath: process.env.CHROMIUM_EXECUTABLE });
+  browser = await launchBrowser();
   const page = await browser.newPage();
   page.setDefaultTimeout(10000);
   const errors = [];
@@ -134,17 +133,17 @@ try {
   for (let i = 1; i <= 7; i++) await show(i);
   assert.equal(await page.locator('.exhibit-pane.off').count(), 6);
   await active.locator('[data-mode="edit"]').click();
-  await active.locator('#src').fill('Unsaved draft');
+  await active.locator('#src').fill('graph TD; Draft');
   await show(6);
-  await ws.home.patch('demo-7', { writes: [{ path: 'index.md', content: '# Changed while away' }] });
+  await ws.home.patch('demo-7', { writes: [{ path: 'diagram.mmd', content: 'graph TD; Away' }] });
   const caughtUp = page.waitForResponse(viewer.url + '/api/exhibits/demo-7');
   await sidebar.locator('#list a[data-id="demo-7"]').click();
   await (await caughtUp).finished();
-  assert.equal(await active.locator('#src').inputValue(), 'Unsaved draft');
+  assert.equal(await active.locator('#src').inputValue(), 'graph TD; Draft');
   await active.locator('[data-edsave]').click();
   await active.locator('[data-edtheirs]').click();
-  assert.equal(await active.locator('#src').inputValue(), '# Changed while away');
-  await ws.home.patch('demo-6', { writes: [{ path: 'index.md', content: '# Latest' }] });
+  assert.equal(await active.locator('#src').inputValue(), 'graph TD; Away');
+  await ws.home.patch('demo-6', { writes: [{ path: 'diagram.mmd', content: 'graph TD; Latest' }] });
   await show(6);
   await active.frameLocator('#frame').getByText('Latest', { exact: true }).waitFor();
   await sidebar.locator('#scopeBtn').click();

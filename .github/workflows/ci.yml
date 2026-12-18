@@ -113,6 +113,13 @@ jobs:
             exit 1
           fi
       - run: npm test
+      # The viewer and workbench pages in a real (headless) browser: navigation, drafts, save
+      # conflicts, warm panes, a viewer restart under an open page. One Node version is enough:
+      # the page code is the same. Uses the runner's own Chrome, so nothing is downloaded.
+      - name: Browser checks
+        if: matrix.node == 24
+        timeout-minutes: 5
+        run: npm run check:browser
       # Release notes (releases/WRITING.md): every file follows the rules and CHANGELOG.md is current.
       - name: Check the release notes
         if: matrix.node == 22

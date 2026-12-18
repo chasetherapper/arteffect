@@ -1,20 +1,19 @@
 #!/usr/bin/env node
 /**
- * Run after npm run build, with Playwright and Chromium (headless). A real viewer process is
+ * Run after npm run build (CI does, on every PR). Headless; see check-browser.mjs. A real viewer process is
  * stopped and started again, as after every rebuild: the open page must pick up the new
  * viewer's code, but never by reloading over something being typed.
  */
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { createRequire } from 'node:module';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { engineName, launchBrowser } from './check-browser.mjs';
 import { Workspace } from '../dist/workspace.js';
 
-const { chromium, webkit } = createRequire(import.meta.url)('playwright');
 const cli = fileURLToPath(new URL('../dist/cli.js', import.meta.url));
 const home = await mkdtemp(join(tmpdir(), 'arteffect-restart-'));
 const freePort = () => new Promise((done) => { const s = createServer(); s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => done(p)); }); });
@@ -36,8 +35,7 @@ try {
   await ws.create({ id: 'alpha', name: 'Alpha', type: 'html', files: { 'index.html': '<h1>Alpha</h1>' } });
   const port = await freePort();
   await start(port);
-  const engine = process.env.ENGINE === 'webkit' ? webkit : chromium;
-  browser = await engine.launch({ headless: true, executablePath: process.env.CHROMIUM_EXECUTABLE });
+  browser = await launchBrowser();
   const page = await browser.newPage();
   page.setDefaultTimeout(15000);
   const errors = [];
@@ -77,7 +75,7 @@ try {
   assert.equal(threads.length, 1);
   assert.equal(threads[0].messages[0].body, 'Half a thought, not sent yet');
   assert.deepEqual(errors, []);
-  console.log(`viewer restart check passed (${process.env.ENGINE === 'webkit' ? 'WebKit' : 'Chromium'})`);
+  console.log(`Viewer restart check passed (${engineName}).`);
 } finally {
   await browser?.close();
   if (viewer && viewer.exitCode === null) await stop();
