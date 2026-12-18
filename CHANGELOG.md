@@ -31,7 +31,7 @@ Pick a color and icon for each repo in Settings › Projects so projects stand o
 ### Also in this release
 
 - **Comment threads beside their pin.** Threads open next to their pin and stay beside it as you scroll.
-- **Remote workspaces in top tabs.** Tabs on an SSH host show @host, and comments go to an agent there.
+- **Remote workspaces in top tabs.** Tabs on an SSH host show `@host`, and comments go to an agent there.
 - **New projects from the switcher.** Create a new Git project from the switcher and open a terminal in it.
 - **Faster startup and canvas panning.** The app opens sooner, and large Boards pan more smoothly.
 - **Safer unsaved edits.** Leaving an exhibit with unsaved changes asks before discarding them.

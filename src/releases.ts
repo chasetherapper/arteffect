@@ -287,6 +287,11 @@ document.querySelector('.scrim').addEventListener('click',(e)=>{if(e.target===e.
 addEventListener('keydown',e=>{if(e.key==='Escape'){close();e.preventDefault();return;}if(e.target&&e.target.closest&&e.target.closest('.chk'))return;if(/Arrow(Down|Right)/.test(e.key)){go(cur+1);e.preventDefault()}if(/Arrow(Up|Left)/.test(e.key)){go(cur-1);e.preventDefault()}});
 go(0);say({type:'scheme'});})();`;
 
+/** Puts a bare @word in code, so GitHub doesn't read it as a mention (the release would list that user as a contributor). */
+export function noMentions(s: string): string {
+  return s.replace(/(^|[^\w`/.@-])@([A-Za-z0-9][\w-]*)/g, '$1`@$2`');
+}
+
 /** The release's notes in Markdown: the GitHub Release text, and its section of CHANGELOG.md. */
 export function releaseMarkdown(r: Release, level = 2): string {
   const h = (n: number) => '#'.repeat(level + n);
@@ -295,7 +300,7 @@ export function releaseMarkdown(r: Release, level = 2): string {
   if (r.also?.length) out.push(`${h(0)} Also in this release\n\n${r.also.map((a) => `- **${a.title}.** ${a.body}`).join('\n')}`);
   if (r.cli?.length) out.push(`${h(0)} CLI\n\n${r.cli.map((s) => `- ${s}`).join('\n')}`);
   if (r.fixes?.length) out.push(`${h(0)} Fixes\n\n${r.fixes.map((s) => `- ${s}`).join('\n')}`);
-  return out.join('\n\n') + '\n';
+  return noMentions(out.join('\n\n')) + '\n';
 }
 
 /** CHANGELOG.md: every release, newest first. Made, never edited by hand. */
