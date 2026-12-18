@@ -44,16 +44,25 @@ try {
   page.on('request', (r) => { if (r.url().includes('/api/exhibits/')) trail.push(stamp() + ' > ' + r.method() + ' ' + short(r.url())); });
   page.on('response', (r) => { if (r.url().includes('/api/exhibits/')) trail.push(stamp() + ' < ' + r.status() + ' ' + short(r.url())); });
   page.on('requestfailed', (r) => { if (r.url().includes('/api/exhibits/')) trail.push(stamp() + ' x ' + short(r.url()) + ' ' + (r.failure()?.errorText || '')); });
+  // One route for the whole run, and each step names the next request it wants. Adding and
+  // removing a route per step turns the browser's interception off and on, and Chrome 159
+  // let a request through unheld right after it came back on.
+  const next = [];
+  const once = (path, handler) => { next.push({ url: url(path), handler }); };
+  await page.route(viewer.url + '/api/exhibits/**', (route) => {
+    const at = next.findLastIndex((n) => n.url === route.request().url());
+    return at < 0 ? route.continue() : next.splice(at, 1)[0].handler(route);
+  });
   const hold = async (path) => {
     const ready = Promise.withResolvers(), release = Promise.withResolvers();
-    await page.route(url(path), async (route) => {
+    once(path, async (route) => {
       trail.push(stamp() + ' held ' + route.request().method() + ' ' + path);
       const response = await route.fetch();
       trail.push(stamp() + ' answered ' + response.status() + ' ' + path);
       ready.resolve();
       await release.promise;
       await route.fulfill({ response });
-    }, { times: 1 });
+    });
     return {
       async wait() {
         // Made here, so a timeout names the step that waited.
@@ -111,7 +120,7 @@ try {
   // An interrupted save, a cancelled navigation and a failed live refresh all keep the draft.
   await edit();
   await src.fill('graph TD; Revised');
-  await page.route(url('alpha/source'), (r) => r.abort(), { times: 1 });
+  once('alpha/source', (r) => r.abort());
   await save.click();
   await page.locator('#toast').filter({ hasText: 'Could not save' }).waitFor();
   assert(await save.isEnabled());
@@ -124,7 +133,7 @@ try {
   await src.fill('graph TD; Revised');
   await page.locator('[data-edcancel]', { hasText: /^Cancel$/ }).waitFor();
   assert.equal(await page.locator('.dock .lbl.warn').count(), 0);
-  await page.route(url('alpha'), (r) => r.fulfill({ status: 500, json: { error: 'Temporary failure' } }), { times: 1 });
+  once('alpha', (r) => r.fulfill({ status: 500, json: { error: 'Temporary failure' } }));
   const refreshed = page.waitForResponse(url('alpha'));
   await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
   await (await refreshed).finished();
