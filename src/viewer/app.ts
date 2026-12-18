@@ -447,7 +447,8 @@ export const APP_HTML = /* html */ `<!doctype html>
   .isles .ld-src .st { display: none; position: absolute; top: 5px; right: 5px; width: 6px; height: 6px; border-radius: 50%; background: var(--warn); box-shadow: 0 0 0 1.5px var(--isle-bg); }
   .isles .ld-src.warn .st { display: block; }
   @media (prefers-reduced-motion: reduce) { .isles .ld-pill.fetching .dot { animation: none; } }
-  .ld-menu { width: 380px; padding: 8px; white-space: normal; }
+  .ld-menu { width: min(380px, calc(100vw - 48px)); padding: 8px; white-space: normal; }
+  .ld-narrow { display: none; }
   .ld-sh { display: flex; align-items: center; gap: 10px; padding: 4px 6px 8px; }
   .ld-sh > div { display: flex; flex-direction: column; min-width: 0; }
   .ld-sh b { font-size: 13.5px; font-weight: 600; }
@@ -1504,6 +1505,7 @@ export const APP_HTML = /* html */ `<!doctype html>
   .tool-n { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; }
   .cn-used { margin-left: 8px; padding: 1px 7px; border-radius: 9px; background: var(--hover); color: var(--muted); font-size: 11.5px; font-weight: 500; }
   .cn-every { color: var(--muted); font-size: 13px; white-space: nowrap; margin-right: 4px; }
+  .cn-away { margin: 8px 10px 0; font-size: 12.5px; }
   .cn-found { display: flex; align-items: center; gap: 10px; padding: 9px 2px; font-size: 13.5px; }
   .cn-found + .cn-found { box-shadow: 0 -0.5px 0 var(--hair); }
   .cn-found .grow { flex: 1; min-width: 0; }
@@ -1607,6 +1609,15 @@ export const APP_HTML = /* html */ `<!doctype html>
   .set-aname .set-t > span:first-child { white-space: nowrap; }
   .set-aname .set-stat { white-space: normal; }
   /* Too narrow for name, model and effort side by side: each agent's controls go under its name. */
+  /* A phone: the list of projects or servers runs across the top, the picked one below. */
+  @media (max-width: 560px) {
+    .set-pj { flex-direction: column; }
+    .set-pjl { flex: none; flex-direction: row; gap: 4px; padding: 8px 10px; overflow-x: auto; overflow-y: hidden; border-right: 0; border-bottom: 0.5px solid var(--sep); }
+    .set-pjr { width: auto; flex: none; }
+    .set-pjr.add .n { white-space: nowrap; }
+    .cn-away { flex: 1 0 150px; margin: 0 6px; align-self: center; font-size: 12px; }
+    .set-pjd { padding: 20px 16px 28px; }
+  }
   @media (max-width: 740px) {
     .set-agrid:not(.set-pfgrid) { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
     .set-agrid:not(.set-pfgrid) .set-hd:first-child { grid-column: span 2; }
@@ -1694,6 +1705,10 @@ export const APP_HTML = /* html */ `<!doctype html>
     .stage.sheet, .editor, .body.hist { padding-top: 98px; }
     .isl .rs, .isl .rf span { display: none; }
     .isles .tb.rf { padding: 0 6px; }
+    .isles .ld-wide, .isles .ld-src, .isles .ld-pill span { display: none; }
+    .isles .ld-wrap { position: static; }
+    .ld-narrow { display: block; }
+    .ld-note { top: 98px; }
     .float .title, .float .agent { display: none; }
     body.h #top { flex-wrap: wrap; height: auto; row-gap: 6px; padding-top: 6px; }
     body.h #top .grow { display: none; }
@@ -4091,7 +4106,7 @@ function setPageConnections() {
   const tag = (s) => s.off ? '<span class="h">Off</span>' : s.status && s.status.state === 'signin' ? '<span class="h warn">Sign in</span>' : s.status && s.status.state === 'down' ? '<span class="h warn">Not answering</span>' : '';
   const list = cn.servers.map((s) => '<button type="button" class="set-pjr' + (pick && s.name === pick.name ? ' on' : '') + (s.off ? ' off' : '') + '" data-setconn="' + esc(s.name) + '"' + (pick && s.name === pick.name ? ' aria-current="true"' : '') + '>' +
     srvMark(s.name) + '<span class="n">' + esc(s.name) + '</span>' + tag(s) + '</button>').join('') +
-    '<button type="button" class="set-pjr add" data-cnadd><span class="set-pm add" aria-hidden="true">' + J.plus + '</span><span class="n">Add server…</span>' + (cn.found ? '<span class="h">' + cn.found + ' found</span>' : '') + '</button>';
+    (cn.away ? '<p class="set-m cn-away">Add servers on the computer running arteffect.</p>' : '<button type="button" class="set-pjr add" data-cnadd><span class="set-pm add" aria-hidden="true">' + J.plus + '</span><span class="n">Add server…</span>' + (cn.found ? '<span class="h">' + cn.found + ' found</span>' : '') + '</button>');
   return '<div class="set-pj"><div class="set-pjl" role="list">' + list + '</div><div class="set-pjd">' +
     (pick ? setConn(pick) : '<p class="set-m">No servers yet. Add one, or copy the ones your agents already use. Dashboards read from them.</p>') + '</div></div>' +
     (set.cnAdd ? setConnAdd() : '');
@@ -4100,7 +4115,7 @@ function setConn(s) {
   const d = set.cnd[s.name];
   const st = d && d.status ? d.status : s.off ? { state: 'off' } : null;
   const top = '<div class="set-pjtop"><span class="set-pjdw" style="cursor:default">' + srvMark(s.name, 'big') + '</span><span class="set-t"><span class="set-pjn">' + esc(s.name) + '</span><span class="set-path">' + esc(cnWhere(s)) + '</span></span>' +
-    (st && st.state === 'signin' ? setBtn('data-cnsignin', 'Sign in…', true) : '') + '</div>';
+    (st && st.state === 'signin' && !set.cn.away ? setBtn('data-cnsignin', 'Sign in…', true) : '') + '</div>';
   if (d && d.error) return top + '<p class="set-m">' + esc(d.error) + '</p>';
   const keep = /Mac/.test(navigator.platform || '') ? 'this Mac’s Keychain' : 'arteffect’s settings folder, readable only by you';
   let conn = setRow('Status', st && st.state === 'down' && st.error ? esc(st.error.slice(0, 200)) : '', cnStat(st, s.off) + (st && st.state === 'down' ? setBtn('data-cnretry', 'Try again') : ''));
@@ -4108,7 +4123,7 @@ function setConn(s) {
     conn += d.signedIn
       ? setRow('Account', 'Signed in. The token is kept in ' + keep + '.', setBtn('data-cnsignout', 'Sign out'))
       : st && st.state === 'signin'
-      ? setRow('Account', 'Sign in once. Sign-ins aren’t copied from your agents.', setBtn('data-cnsignin', 'Sign in…'))
+      ? setRow('Account', set.cn.away ? 'Sign in on the computer running arteffect: its browser gets the sign-in page.' : 'Sign in once. Sign-ins aren’t copied from your agents.', set.cn.away ? '' : setBtn('data-cnsignin', 'Sign in…'))
       : '';
   }
   if (d && (d.env.length || d.headers.length)) conn += setRow(d.env.length ? 'Environment' : 'Headers', '<span class="tool-n">' + esc(d.env.concat(d.headers).join(', ')) + '</span>. Kept in ' + keep + '.', '');
@@ -4134,7 +4149,7 @@ function setConn(s) {
     setGroup('Dashboards', used) +
     setGroup('', removing
       ? setRow('<span class="set-bad">Remove ' + esc(s.name) + '?</span>', 'Its dashboards keep their last numbers.', '<span class="set-ts-btns">' + setBtn('data-cnremoveno', 'Cancel') + setBtn('data-cnremoveok', 'Remove', true) + '</span>')
-      : setRow('<span class="set-bad">Remove server</span>', 'Its dashboards keep their last numbers.', setBtn('data-cnremove', 'Remove…')));
+      : set.cn.away ? '' : setRow('<span class="set-bad">Remove server</span>', 'Its dashboards keep their last numbers.', setBtn('data-cnremove', 'Remove…')));
 }
 function setConnAdd() {
   const a = set.cnAdd;
@@ -5389,8 +5404,8 @@ function dashHtml() {
   const saved = st.sources.some((s) => s.updatedAt);
   return SEP + '<div class="menuwrap ld-wrap"><button class="ld-pill ' + sum.cls + '" id="dashpill" data-menu="dsrc" aria-haspopup="menu" aria-expanded="false">' + dashPillInner(sum) + '</button>' +
     '<button class="ib ld-src' + (warn ? ' warn' : off ? ' off' : '') + '" id="dashsrc" data-menu="dsrc" aria-haspopup="menu" aria-expanded="false" aria-label="Sources" data-tip="Sources">' + DJ.plug + '<span class="st"></span></button><div id="dsrcmenu"></div></div>' +
-    '<div class="menuwrap"><button class="ib" id="dashevery" data-menu="devery" aria-haspopup="menu" aria-expanded="false" aria-label="Update interval" data-tip="' + esc(st.paused ? 'Paused' : 'Updates ' + dashEveryLabel(st.every).toLowerCase()) + '">' + (st.paused ? DJ.pause : J.clock) + '</button><div id="deverymenu"></div></div>' +
-    '<button class="ib" data-dashsnap aria-label="Save snapshot" data-tip="Save snapshot"' + (saved ? '' : ' disabled') + '>' + DJ.snapshot + '</button>';
+    '<div class="menuwrap ld-wide"><button class="ib" id="dashevery" data-menu="devery" aria-haspopup="menu" aria-expanded="false" aria-label="Update interval" data-tip="' + esc(st.paused ? 'Paused' : 'Updates ' + dashEveryLabel(st.every).toLowerCase()) + '">' + (st.paused ? DJ.pause : J.clock) + '</button><div id="deverymenu"></div></div>' +
+    '<button class="ib ld-wide" data-dashsnap aria-label="Save snapshot" data-tip="Save snapshot"' + (saved ? '' : ' disabled') + '>' + DJ.snapshot + '</button>';
 }
 function dashPillInner(sum) {
   return '<i class="dot" aria-hidden="true"></i><b>' + esc(sum.label) + '</b>' + (sum.sub ? '<span> · ' + esc(sum.sub) + '</span>' : '');
@@ -5423,7 +5438,7 @@ function dashNoteHtml() {
   const s = sum && sum.src;
   if (!s || st.paused) return '<div id="dashnote" hidden></div>';
   const n = esc(s.server);
-  const [msg, btn] = s.state === 'signin' ? ['<b>' + n + ' needs you to sign in.</b> <span>Showing the last numbers until then.</span>', '<button class="ld-btn pri" data-dashsignin="' + esc(s.server) + '">Sign in to ' + n + '</button>']
+  const [msg, btn] = s.state === 'signin' ? ['<b>' + n + ' needs you to sign in.</b> <span>' + (st.away ? 'Sign in on the computer running arteffect.' : 'Showing the last numbers until then.') + '</span>', st.away ? '' : '<button class="ld-btn pri" data-dashsignin="' + esc(s.server) + '">Sign in to ' + n + '</button>']
     : s.state === 'down' ? ['<b>' + n + ' isn’t answering.</b> <span>' + esc((s.error || 'Trying again soon.').slice(0, 140)) + '</span>', '<button class="ld-btn" data-dashfetch>Try now</button>']
     : s.state === 'missing' ? ['<b>No server named “' + n + '” in Connections.</b> <span>Add it to keep this dashboard live.</span>', '<button class="ld-btn pri" data-dashset>Open Connections</button>']
     : s.state === 'off' ? ['<b>' + n + ' is turned off.</b> <span>Turn it on in Connections.</span>', '<button class="ld-btn" data-dashset="' + esc(s.server) + '">Open Connections</button>']
@@ -5455,15 +5470,21 @@ function dashSrcMenu() {
     '<dt>Fills</dt><dd class="mono">' + esc(s.file) + '</dd><dt>Last call</dt><dd>' + (last(s) || '—') + '</dd></dl>').join('<div class="msep"></div>');
   const signin = st.sources.find((s) => s.state === 'signin');
   const allow = st.sources.some((s) => s.state === 'allow');
-  return '<div class="menu l ld-menu" role="menu">' + blocks + '<div class="ld-ft"><button class="ld-btn" data-dashset="' + esc((st.sources[0] || {}).server || '') + '">Manage in Settings</button>' +
-    (signin ? '<button class="ld-btn pri" data-dashsignin="' + esc(signin.server) + '">Sign in to ' + esc(signin.server) + '</button>' : allow ? '<button class="ld-btn pri" data-dashallow>Allow…</button>' : '<button class="ld-btn" data-dashfetch' + (st.paused ? ' disabled' : '') + '>' + J.reload + 'Update now</button>') + '</div></div>';
+  // On a narrow screen the interval and snapshot buttons fold into this menu.
+  const narrow = '<div class="ld-narrow"><div class="msep"></div><div class="mhead">Updates</div>' + dashEveryItems(st) +
+    '<div class="msep"></div><button role="menuitem" data-dashsnap' + (st.sources.some((s) => s.updatedAt) ? '' : ' disabled') + '><span>Save snapshot</span></button></div>';
+  return '<div class="menu l ld-menu" role="menu">' + blocks + narrow + '<div class="ld-ft"><button class="ld-btn" data-dashset="' + esc((st.sources[0] || {}).server || '') + '">Manage in Settings</button>' +
+    (signin && !st.away ? '<button class="ld-btn pri" data-dashsignin="' + esc(signin.server) + '">Sign in to ' + esc(signin.server) + '</button>' : allow ? '<button class="ld-btn pri" data-dashallow>Allow…</button>' : '<button class="ld-btn" data-dashfetch' + (st.paused ? ' disabled' : '') + '>' + J.reload + 'Update now</button>') + '</div></div>';
 }
 function dashEveryMenu() {
   const st = dash.st;
   if (!st) return '';
+  return '<div class="menu l" role="menu">' + dashEveryItems(st) + '</div>';
+}
+function dashEveryItems(st) {
   const list = DASH_EVERY.some((i) => i[0] === st.every) ? DASH_EVERY : [[st.every, dashEveryLabel(st.every)]].concat(DASH_EVERY);
-  return '<div class="menu l" role="menu">' + list.map((i) => '<button role="menuitemradio" aria-checked="' + (!st.paused && st.every === i[0]) + '" data-dashevery="' + esc(i[0]) + '"><span>' + esc(i[1]) + '</span>' + (i[0] === st.defaultEvery ? '<span class="k">Default</span>' : '') + '</button>').join('') +
-    '<div class="msep"></div><button role="menuitem" data-dashpause><span>' + (st.paused ? 'Resume' : 'Pause') + '</span></button></div>';
+  return list.map((i) => '<button role="menuitemradio" aria-checked="' + (!st.paused && st.every === i[0]) + '" data-dashevery="' + esc(i[0]) + '"><span>' + esc(i[1]) + '</span>' + (i[0] === st.defaultEvery ? '<span class="k">Default</span>' : '') + '</button>').join('') +
+    '<div class="msep"></div><button role="menuitem" data-dashpause><span>' + (st.paused ? 'Resume' : 'Pause') + '</span></button>';
 }
 async function dashAct(what, body, quiet) {
   const id = dash.id;
@@ -5512,10 +5533,11 @@ function paintDashMenus() {
     sm.innerHTML = cv.menu === 'dsrc' ? dashSrcMenu() : '';
   }
   const em = $('#deverymenu');
-  if (em) {
-    em.innerHTML = cv.menu === 'devery' ? dashEveryMenu() : '';
-    em.querySelectorAll('[data-dashevery]').forEach((b) => (b.onclick = () => { cv.menu = null; paintMenus(); dashAct('every', { every: b.dataset.dashevery }).then((st) => st && toast('Updates ' + dashEveryLabel(st.every).toLowerCase())); }));
-    em.querySelectorAll('[data-dashpause]').forEach((b) => (b.onclick = () => { cv.menu = null; paintMenus(); dashAct('pause', { paused: !dash.st.paused }); }));
+  if (em) em.innerHTML = cv.menu === 'devery' ? dashEveryMenu() : '';
+  for (const box of [sm, em]) {
+    if (!box) continue;
+    box.querySelectorAll('[data-dashevery]').forEach((b) => (b.onclick = () => { cv.menu = null; paintMenus(); dashAct('every', { every: b.dataset.dashevery }).then((st) => st && toast('Updates ' + dashEveryLabel(st.every).toLowerCase())); }));
+    box.querySelectorAll('[data-dashpause]').forEach((b) => (b.onclick = () => { cv.menu = null; paintMenus(); dashAct('pause', { paused: !dash.st.paused }); }));
   }
   wireDash();
 }
