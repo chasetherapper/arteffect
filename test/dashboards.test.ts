@@ -213,11 +213,11 @@ describe('live dashboards from a phone (Sharing over Tailscale)', () => {
   let home: Awaited<ReturnType<typeof tempHome>>;
   let ws: Workspace;
   let viewer: Viewer;
-  const tailnet = { origin: 'https://mac.tail1234.ts.net', contentOrigin: 'https://mac.tail1234.ts.net:8443', allow: ['chase@github'] };
+  const tailnet = { origin: 'https://mac.tail1234.ts.net', contentOrigin: 'https://mac.tail1234.ts.net:8443', allow: ['chase@github', 'guest@github'], owner: 'chase@github' };
   const owner = { host: 'mac.tail1234.ts.net', 'x-forwarded-for': '100.64.0.2', 'x-forwarded-proto': 'https', 'tailscale-user-login': 'chase@github' };
-  const send = (path: string, body?: unknown) =>
+  const send = (path: string, body?: unknown, login = 'chase@github') =>
     new Promise<{ status: number; json: any }>((resolve, reject) => {
-      const headers: Record<string, string> = { ...owner, ...(body ? { origin: tailnet.origin, 'x-arteffect': '1', 'content-type': 'application/json' } : {}) };
+      const headers: Record<string, string> = { ...owner, 'tailscale-user-login': login, ...(body ? { origin: tailnet.origin, 'x-arteffect': '1', 'content-type': 'application/json' } : {}) };
       const r = request({ host: '127.0.0.1', port: viewer.appPort, path, method: body ? 'POST' : 'GET', headers }, (res) => {
         let text = '';
         res.setEncoding('utf8');
@@ -264,4 +264,16 @@ describe('live dashboards from a phone (Sharing over Tailscale)', () => {
     expect((await send('/api/connections/found')).status).toBe(403);
     expect(listServers().map((s) => s.name)).toEqual(['queue']);
   }, 30_000);
+
+  // Chase's phone: the GitHub Dashboard acts through this computer's gh, so it opens for the
+  // tailnet's owner, like their shells, and never for another Sharing login.
+  it('opens the GitHub Dashboard for the owner only', async () => {
+    const mine = await send('/api/github/status');
+    expect(mine.status).toBe(200);
+    expect(mine.json).toHaveProperty('installed');
+    expect((await send('/api/github/list?id=gh-dash-000000000000')).status).toBe(404);
+    expect((await send('/api/github/open', { repo: '/nowhere' })).status).toBe(404);
+    expect((await send('/api/github/status', undefined, 'guest@github')).status).toBe(403);
+    expect((await send('/api/github/open', { repo: '/nowhere' }, 'guest@github')).status).toBe(403);
+  });
 });

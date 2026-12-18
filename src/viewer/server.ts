@@ -1641,6 +1641,16 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
     const t = forwardedTarget(req.headers.host);
     return !!t && !t.content && origin === `http://127.0.0.1:${t.port}`;
   };
+  /**
+   * The tailnet's owner on another device (their phone over Sharing), never another Sharing login.
+   * The GitHub Dashboard acts through this computer's gh, as its owner, so it opens for them alone,
+   * like their shells do.
+   */
+  const ownerAway = (access: ReturnType<typeof gate>): boolean => {
+    const owner = tailnet()?.owner;
+    return access.ok && access.remote && !!owner && access.login?.toLowerCase() === owner;
+  };
+  const GH_AWAY = 'Only this computer’s owner can open its GitHub Dashboard from another device';
   /** Who may open shells (term-bridge.ts): this computer's own browser, or the tailnet's owner. */
   const shellAccess = (req: IncomingMessage, upgrade: boolean): ShellAccess => {
     if (opts.forwarded) return { ok: false, reason: 'Shells aren’t offered through a forwarded viewer.' };
@@ -1688,7 +1698,7 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
       }
       if (p === '/') {
         // Live boards frame the repo's running app through a proxy on a port of its own (see live.ts).
-        const csp = `default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; frame-src ${contentOrigin}${access.remote ? '' : ' http://localhost:* http://127.0.0.1:*'}; img-src 'self' data: blob: ${contentOrigin}${access.remote ? '' : ' https://*.githubusercontent.com https://github.com'}`;
+        const csp = `default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; frame-src ${contentOrigin}${access.remote ? '' : ' http://localhost:* http://127.0.0.1:*'}; img-src 'self' data: blob: ${contentOrigin}${access.remote && !ownerAway(access) ? '' : ' https://*.githubusercontent.com https://github.com'}`;
         // Every pane, the sidebar, the switcher and Settings load this same page, about a megabyte.
         // The browser keeps it and asks only whether it changed: the tag names this build's page
         // and the policy it came with, so a rebuilt viewer or another content origin sends it anew.
@@ -1790,9 +1800,9 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
         return json(res, r.status, r.json);
       }
       if (p === '/api/workbench/agents') return json(res, 200, { agents: startableAgents() });
-      // The GitHub Dashboard (github.ts): through this computer's gh, so never over the tailnet.
+      // The GitHub Dashboard (github.ts): through this computer's gh, so over the tailnet only for its owner.
       if (p.startsWith('/api/github/')) {
-        if (access.remote) return json(res, 403, { error: 'The GitHub Dashboard opens only on the computer running arteffect' });
+        if (access.remote && !ownerAway(access)) return json(res, 403, { error: GH_AWAY });
         try {
           if (p === '/api/github/status') {
             // Without a repo, only whether gh is installed (Settings > GitHub), looked up afresh.
@@ -2462,7 +2472,7 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
     // The GitHub Dashboard (github.ts): open one, and act on a pull request or issue through gh.
     if (p.startsWith('/api/github/')) {
       const g = gate(req);
-      if (!g.ok || g.remote) return json(res, 403, { error: 'The GitHub Dashboard opens only on the computer running arteffect' });
+      if (!g.ok || (g.remote && !ownerAway(g))) return json(res, 403, { error: GH_AWAY });
       try {
         if (p === '/api/github/open') {
           if (!isLibraryRepo(body?.repo)) return json(res, 404, { error: 'Unknown project' });
