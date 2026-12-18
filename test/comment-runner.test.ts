@@ -75,6 +75,10 @@ describe('comment shell: the question on the agent\'s screen', () => {
     expect(questionOnScreen(screen)).toBe('Trust this folder?');
     expect(questionOnScreen('\x1b]0;Comments\x07\u2502 Do you trust the files in this folder? \u2502\r\n\u2502 1. Yes, proceed \u2502')).toBe('Do you trust the files in this folder?');
   });
+  it('reads words placed one by one along a row as one line (Codex)', () => {
+    const codex = 'channel13      \x1b[5;3H\x1b[22mTrust\x1b[5;9Hthis\x1b[5;14Hfolder?\x1b[5;22HCodex\x1b[5;28Hcan\x1b[5;32Hread,\x1b[5;38Hedit\x1b[9;3H\x1b[1m> 1. Trust\x1b[9;14Hand\x1b[9;18Hcontinue';
+    expect(questionOnScreen(codex)).toBe('Trust this folder?');
+  });
   it('says nothing when the screen asks nothing', () => {
     expect(questionOnScreen('\x1b[1mOpenCode\x1b[0m\r\nloading plugins...\r\nOK?')).toBeUndefined();
     expect(questionOnScreen('')).toBeUndefined();
