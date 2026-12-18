@@ -245,7 +245,9 @@ jobs:
               failed) echo "**Docs:** the agent's docs edits failed \`scripts/docs-check.mjs\` or the website build twice, so they were left out. See the run's log; update the docs by hand on this branch if they need it." ;;
             esac
             echo
-            echo "Before merging, take the What's new pictures: one scene per change, then \`node scripts/release-shot.mjs --all $VERSION\` (releases/skills/app-pictures/SKILL.md). CI fails until they are there. After merging, tag \`v$VERSION\` to build the release; its draft gets these notes."
+            echo "Before merging, take the What's new pictures: one scene per change, then \`node scripts/release-shot.mjs --all $VERSION\` (releases/skills/app-pictures/SKILL.md), and put them in this description with \`node scripts/release-notes.mjs review $VERSION --ref $branch\` for review. CI fails until they are there. After merging, tag \`v$VERSION\` to build the release; its draft gets these notes."
+            echo
+            node scripts/release-notes.mjs review "$VERSION" --ref "$branch"
             echo
             echo "---"
             echo

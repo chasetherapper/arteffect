@@ -46,7 +46,11 @@ Before the first shot: `npm run build && node scripts/build-terminal.mjs` (and, 
    **Budget:** take each scene at most 3 times. After the third, keep the best one and move on;
    a good-enough picture of the real screen beats an hour of retakes. Write the release text
    before the pictures, so the words are done even if a picture is hard.
-6. Point the change at it: `"picture": "X.Y.Z/<name>.png"`.
+6. On the release pull request, commit the scenes and pictures, then put them in its description
+   so Chase can review them there (he approves the release from it):
+   `node scripts/release-notes.mjs review X.Y.Z --ref release/vX.Y.Z` prints the section; replace
+   the PR's "What's new pictures" section with it.
+7. Point the change at it: `"picture": "X.Y.Z/<name>.png"`.
 
 ## The scene
 
