@@ -78,7 +78,8 @@ try {
   assert.match(await menu.textContent(), /data\/queue\.json/);
   if (shots) await page.screenshot({ path: join(shots, 'dash-sources.png') });
   await menu.locator('[data-dashfetch]').click();
-  await frame.locator('#calls', { hasText: String(before + 1) }).waitFor();
+  // At least one more call: the fetch Allow started can still land after `before` was read (seen on CI).
+  await page.frame({ url: /\/a\/queue\// }).waitForFunction((n) => Number(document.getElementById('calls').textContent) > n, before, { timeout: 15000 });
   assert.equal(await page.frame({ url: /\/a\/queue\// }).evaluate(() => window.loads), loads, 'new data without reloading the page');
 
   // Interval: pick another, and pause.
