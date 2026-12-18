@@ -74,6 +74,9 @@ import { readSidebar, writeSidebar } from '../sidebar.js';
 import { act as githubAct, currentBranch, syncDefaultBranch, syncOffer, ghPath, addDashboard, branchAndCommit, localState, suggestText, writerAvailable, createIssue, createPr, newPrState, dashboardFor, dashboardId, dashboardSummary, GhError, githubRepoOf, isDashboardId, listItems, listLabels, readAction, readLabels, readDashboards, removeDashboard, viewItem } from '../github.js';
 
 const INSPECT_VERSION = createHash('sha256').update(INSPECT_JS).digest('hex').slice(0, 12);
+/** The viewer's page as sent, and a tag that changes when a build changes it. */
+const APP_BYTES = Buffer.from(APP_HTML);
+const APP_TAG = createHash('sha256').update(APP_BYTES).digest('hex').slice(0, 16);
 const INSPECT_TAG = `<script src="/__arteffect/inspect.js?v=${INSPECT_VERSION}"></script>`;
 
 export interface ViewerOptions {
@@ -1624,11 +1627,18 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
         return send(res, 200, file, { 'content-type': type, 'cache-control': 'no-cache' });
       }
       if (p === '/') {
-        return send(res, 200, APP_HTML, {
-          'content-type': MIME.html,
-          // Live boards frame the repo's running app through a proxy on a port of its own (see live.ts).
-          'content-security-policy': `default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; frame-src ${contentOrigin}${access.remote ? '' : ' http://localhost:* http://127.0.0.1:*'}; img-src 'self' data: blob: ${contentOrigin}${access.remote ? '' : ' https://*.githubusercontent.com https://github.com'}`,
-        });
+        // Live boards frame the repo's running app through a proxy on a port of its own (see live.ts).
+        const csp = `default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; frame-src ${contentOrigin}${access.remote ? '' : ' http://localhost:* http://127.0.0.1:*'}; img-src 'self' data: blob: ${contentOrigin}${access.remote ? '' : ' https://*.githubusercontent.com https://github.com'}`;
+        // Every pane, the sidebar, the switcher and Settings load this same page, about a megabyte.
+        // The browser keeps it and asks only whether it changed: the tag names this build's page
+        // and the policy it came with, so a rebuilt viewer or another content origin sends it anew.
+        const tag = `"${APP_TAG}-${createHash('sha256').update(csp).digest('hex').slice(0, 12)}"`;
+        const headers = { 'content-type': MIME.html, 'content-security-policy': csp, 'cache-control': 'no-cache', etag: tag };
+        if (req.headers['if-none-match'] === tag) {
+          res.writeHead(304, headers);
+          return res.end();
+        }
+        return send(res, 200, APP_BYTES, headers);
       }
       if (p === '/api/events') {
         res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive' });

@@ -376,19 +376,43 @@ function closeSettings() {
 /** The project switcher (the sidebar's project button, or ⌘K there): the viewer over the whole
  * window, like Settings, with the projects on the left and the shells and exhibits of the
  * one picked on the right. It shows them, or scopes the sidebar to a project. */
+/** The switcher's page, loaded ahead and waiting unseen (&standby=1). Opening it is then one
+ * message: it shows in the same turn as the key, and what's typed straight after lands in its
+ * search box, not in the shell that had the keyboard while a new page loaded. A fresh page after
+ * every close, so nothing of the last visit is left in it. */
+let switcherStandby = false;
+function warmSwitcher() {
+  if (!viewerUrl || !switcherFrame.hidden) return;
+  switcherStandby = false;
+  const u = new URL(viewerUrl);
+  u.searchParams.set('embed', 'switcher');
+  u.searchParams.set('standby', '1');
+  switcherFrame.classList.remove('loading');
+  switcherFrame.src = u.toString();
+}
 function openSwitcher(look = false) {
   if (!viewerUrl) return;
+  if (switcherStandby && switcherFrame.hidden && switcherFrame.contentWindow) {
+    switcherStandby = false;
+    clearTimeout(revealTimers.get(switcherFrame));
+    frameScheme(switcherFrame);
+    switcherFrame.hidden = false;
+    switcherFrame.focus();
+    if (sidebarSaid) switcherFrame.contentWindow.postMessage(JSON.parse(sidebarSaid), sidebarOrigin);
+    switcherFrame.contentWindow.postMessage({ arteffectHost: 1, type: 'switcher-open', look }, sidebarOrigin);
+    return;
+  }
+  switcherStandby = false;
   const u = new URL(viewerUrl);
   u.searchParams.set('embed', 'switcher');
   // From the disc on the sidebar's project button: open on that project's icon and color.
   if (look) u.searchParams.set('look', '1');
   loadOver(switcherFrame, u.toString());
 }
-
 function closeSwitcher() {
   if (switcherFrame.hidden) return;
   switcherFrame.hidden = true;
-  switcherFrame.src = 'about:blank';
+  warmSwitcher();
   (L.active ?? termNow())?.focus();
 }
 
@@ -401,6 +425,11 @@ window.addEventListener('message', (e) => {
     return;
   }
   if (m.type === 'ready') {
+    // Loaded ahead (warmSwitcher): it waits, unseen, for the next open.
+    if (m.standby === true) {
+      switcherStandby = !!switcherFrame.hidden;
+      return;
+    }
     if (sidebarSaid) switcherFrame.contentWindow!.postMessage(JSON.parse(sidebarSaid), sidebarOrigin);
     return;
   }
@@ -829,10 +858,19 @@ function showEmpty() {
 /** The pane that stays on screen over a new exhibit pane's place while it boots (present()). */
 let standIn: { for: ExhibitPane; by: Leaf } | null = null;
 
+/** The new pane is ready (or another view took over): the stand-in has done its part. One that
+ * can't come back (an empty pane's New tab page, an exited shell) was only kept for this. */
+function releaseStandIn() {
+  const s = standIn;
+  standIn = null;
+  if (s && !keepable(s.by) && !warm.includes(s.by) && !onScreen().includes(s.by)) drop(s.by);
+}
+
 function layout() {
   const base = panesEl.getBoundingClientRect();
   const on = new Set<Element>();
-  const hold = standIn && standIn.for.ready ? (standIn = null) : standIn;
+  if (standIn?.for.ready) releaseStandIn();
+  const hold = standIn;
   for (const [slot, p] of slots) {
     if (p.el.parentElement !== layerEl) layerEl.append(p.el);
     const r = slot.getBoundingClientRect();
@@ -959,11 +997,14 @@ let warm: Leaf[] = [];
 const WARM_TERMS = 8;
 const WARM_EXHIBITS = 6;
 
+/** Whether a pane off screen can come back: not an exited shell, nor an exhibit pane still asking which. */
+const keepable = (p: Leaf) => (p.kind === 'term' ? !p.exited && !!p.pane : !!p.exhibit);
+
 /** Take `p` off screen but keep it, unless it can't come back (an exited shell, an exhibit
  * pane still asking which). The least recent go past the limits. */
 function park(p: Leaf) {
   warm = warm.filter((x) => x !== p);
-  if (p.kind === 'term' ? p.exited || !p.pane : !p.exhibit) return drop(p);
+  if (!keepable(p)) return drop(p);
   warm.push(p);
   const n = { term: 0, exhibit: 0 };
   for (const x of [...warm].reverse()) if (++n[x.kind] > (x.kind === 'term' ? WARM_TERMS : WARM_EXHIBITS)) drop(x);
@@ -1011,9 +1052,12 @@ function present(root: Node<Leaf>, active: Leaf, split: number | null, hidden: b
   // which stays on screen until it's ready (no blank or "Choose an exhibit" flash).
   const was = onScreen();
   const solo = was.length === 1 && keep.size === 1 && !L.zoomed ? was[0] : null;
-  standIn = null;
+  releaseStandIn();
   if (solo && !keep.has(solo) && active.kind === 'exhibit' && !active.ready) standIn = { for: active, by: solo };
-  for (const p of was) if (!keep.has(p)) park(p);
+  // A stand-in that park() would close (the New tab page, an exited shell) stays until the new
+  // pane is ready, like any other: closing it now would show the new pane's blank frame, then
+  // its "Loading…", then its empty page.
+  for (const p of was) if (!keep.has(p) && !(standIn?.by === p && !keepable(p))) park(p);
   L.root = root;
   L.active = active;
   L.zoomed = false;
@@ -2214,6 +2258,8 @@ async function main() {
     } catch {}
     toggleSidebar(!hidden);
     void whatsNewAfterUpdate();
+    // Once the window has settled: the switcher's page, ready for its first open.
+    setTimeout(warmSwitcher, 1200);
   } else {
     document.body.classList.add('no-sidebar', 'no-viewer');
   }
