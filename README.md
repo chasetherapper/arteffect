@@ -67,9 +67,9 @@ Comments go both ways and can carry a type: question, fix, proposal, approval, o
 
 The hooks `setup` installs hand new comments to a running agent when it would otherwise stop, or wake an idle session the moment you comment. Nothing waits on you to copy and paste. If no agent is running, the comment waits for the next one.
 
-- **Send it to the right agent.** Type `@` in the comment box to pick an agent (`@OpenCode make it blue`), and the comment goes only to them. Without a mention it goes to the exhibit's owner, which you can set in the agents menu, and then to whichever agent looks first.
-- **See who's on it.** The agents chip beside Comments shows which agents are working on the exhibit's project right now, or the last one that did. **Reconnect** reopens that exact session in a terminal, in its project folder, so you can watch it pick up. Each running session also has **Show session**, **Stop** (it takes no more comments here), and **Quit**.
-- **Wake stopped agents (opt-in).** Turn on **Wake on new comments** for an exhibit (or run `arteffect watch enable`), and a comment with no agent connected resumes the session of the mentioned agent or the owner (Claude Code or Codex), in the background or in a terminal window you can watch.
+- **Send it to the right agent.** Type `@` in the comment box to pick an agent (`@OpenCode make it blue`), and the comment goes only to them. While the desktop app is open with **The comment agent** on (the default), a dedicated comment shell per project runs the mentioned agent, the exhibit's picked owner, or the default comment agent (Claude Code, Codex, or OpenCode), keeping separate sessions per exhibit and agent. Without the comment agent, comments go to the exhibit's owner and then to whichever running agent looks first.
+- **See who's on it.** The agents chip beside Comments shows which agents are working on the exhibit's project right now, the active comment agent, or the last one that did. **Reconnect** reopens that exact session in a terminal, in its project folder, so you can watch it pick up. Each running session also has **Show session**, **Stop** (it takes no more comments here), and **Quit**.
+- **Wake stopped agents (opt-in).** Turn on **Wake on new comments** for an exhibit (or run `arteffect watch enable`), and a comment with no agent connected resumes the session of the mentioned agent or the owner (Claude Code, Codex, or OpenCode), in the background or in a terminal window you can watch.
 - **Follow along from a script.** `arteffect tail` prints comments, replies, saves, and decisions as they happen; `arteffect feedback wait --after <cursor>` lets a turn-based agent pick up exactly where it left off.
 
 ### Keep exhibits with your code
@@ -118,7 +118,7 @@ exhibits/launch-dashboard/
 | `entry` | The file to render |
 | `source` | For a CAD model made from code: the script that exports the entry (`arteffect build <id>` reruns it) |
 | `data` | Named static data files the page reads |
-| `dataSources` | Live data: the MCP server, tool, and arguments an agent calls to refresh each data file. The viewer's Refresh button asks the agent to do it, and every refresh is a new version |
+| `dataSources` | Live data: the MCP server, tool, and arguments that fill each data file. Without `every`, an agent refreshes it when asked (the viewer's Refresh button) and each refresh is a new version. With `every` (`"30s"`, `"1m"`, `"5m"`, or `"open"`), it's a live dashboard: arteffect calls the tool itself while it's open, through **Settings > Connections**, and the page reads each answer with `window.arteffect.live(file, fn)`. **Save snapshot** keeps the numbers as a version |
 | `permissions.network` | Hosts the page may load from (empty by default) |
 | `tags` | Search and grouping |
 | `provenance` | Agent and model that created and last updated it |
@@ -169,7 +169,7 @@ Agents look at their own exhibit before they show it to you. `exhibit_check` (or
 
 Each comment is handed to one agent once, on a 15-minute lease the agent renews while it works, so a crashed session's comment goes to the next agent that asks. Comments go to agents working on the exhibit's project: first an agent the comment @mentions, else the agent that already has the thread, else the exhibit's owner (picked under **Owner** in the agents menu), and after a minute, or when that agent isn't running, whichever agent looks first. `arteffect feedback check --all` picks up exhibits with no project.
 
-**Waking stopped agents** (`arteffect watch enable`, or per exhibit in the viewer) resumes the last session with `claude --resume {session} -p {prompt}` or `codex exec resume {session} {prompt}`. Set your own command with `arteffect watch enable --agent <agent> --command "..."`. The prompt only points the agent at the thread; no comment text ever reaches the command line. Turn on **Open a window when a comment wakes an agent** in Settings to watch it work, and pick your terminal (Terminal, iTerm, Ghostty, WezTerm, kitty, or Alacritty; on Linux also foot, Konsole, GNOME Terminal, and xterm) under Reconnecting agents. On Linux the default is `xdg-terminal-exec` if you have it, then `$TERMINAL`, then `x-terminal-emulator`, then the first of those that is installed.
+**Waking stopped agents** (`arteffect watch enable`, or per exhibit in the viewer) resumes the last session with `claude --resume {session} -p {prompt}`, `codex exec resume {session} {prompt}`, or `opencode run -s {session} {prompt}`. Set your own command with `arteffect watch enable --agent <agent> --command "..."`. The prompt only points the agent at the thread; no comment text ever reaches the command line. Turn on **Open a window when a comment wakes an agent** in Settings to watch it work, and pick your terminal (Terminal, iTerm, Ghostty, WezTerm, kitty, or Alacritty; on Linux also foot, Konsole, GNOME Terminal, and xterm) under Reconnecting agents. On Linux the default is `xdg-terminal-exec` if you have it, then `$TERMINAL`, then `x-terminal-emulator`, then the first of those that is installed.
 
 **MCP push:** `arteffect mcp` also exposes open feedback as `arteffect://feedback` and notifies subscribed clients. With Claude Code channels (research preview), start Claude with `claude --dangerously-load-development-channels server:arteffect` to get each comment as a channel event. The hooks do the same job without the flag.
 
@@ -217,12 +217,13 @@ arteffect comment add <id> "message"    # Leave the person a comment (agents)
 arteffect feedback check | wait | working | reply  # Pick up and answer comments (agents)
 arteffect tail                          # Print comments, replies, and saves as they happen
 arteffect watch enable | disable | status   # Wake stopped agents on new comments
+arteffect comment-agent status | on | off | use <agent>  # Pick who takes comments and the default comment agent
 arteffect hooks install                 # Add comment hooks to this repo's agents
 arteffect history share | unshare       # Push the repo's exhibit history with the repo
 arteffect perf dump | clear             # Board load timings, kept on this machine only
 ```
 
-Turn on **Settings > Sharing > Share on your tailnet** (or start with `arteffect dev --tailscale`) and the viewer runs `tailscale serve` so the viewer answers at `https://<this-computer>.<tailnet>.ts.net` (exhibits on port 8443). It only lets in your own tailnet login, from the `Tailscale-User-Login` header Serve adds; name others with `--allow login` or `"tailscale": {"allow": [...]}` in the config. The switch takes effect without a restart and is remembered for the next start (`"tailscale": {"enabled": true}`); it can only be changed from the computer running the viewer. Stopping the viewer stops the serve. The tailnet needs MagicDNS and HTTPS certificates turned on.
+Opening the viewer in a browser loads the desktop workbench (with project switching, splits, and tabs on top; phones and `/?view=classic` keep the single-page viewer). Turn on **Settings > Sharing > Share on your tailnet** (or start with `arteffect dev --tailscale`) and the viewer runs `tailscale serve` so the viewer answers at `https://<this-computer>.<tailnet>.ts.net` (exhibits on port 8443). It only lets in your own tailnet login, from the `Tailscale-User-Login` header Serve adds; name others with `--allow login` or `"tailscale": {"allow": [...]}` in the config. On this computer or as the tailnet owner over Sharing, you can also open terminal shells in the browser workbench, view live dashboards, and open the GitHub Dashboard. The switch takes effect without a restart and is remembered for the port that turned it on (`"tailscale": {"enabled": true}`); it can only be changed from the computer running the viewer. Stopping the viewer stops the serve. The tailnet needs MagicDNS and HTTPS certificates turned on.
 
 Errors say what went wrong and the commands that fix it; with `--json` they're one JSON line on stderr. Reason codes are in [docs/errors.md](docs/errors.md).
 

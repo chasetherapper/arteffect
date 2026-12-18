@@ -51,7 +51,7 @@ A value that starts with `-` needs the `=` form: `--find=-1px`.
 
 ## Writing on Markdown pages
 
-The newest version of a Markdown page opens ready to type: there's no edit mode. The page is edited as it reads (headings, lists, to-dos, tables, code and mermaid diagrams), Markdown shortcuts work as you type, `/` inserts a block, and **More → Edit as Markdown** opens the file's source instead. Typing saves on its own a moment later; saves within 5 minutes of each other fold into one version credited to you, so a sitting of writing is one version. Only the blocks you changed are rewritten: the rest of the file stays byte for byte as it was.
+The newest version of a Markdown page opens ready to type: there's no edit mode. The page is edited as it reads (headings, lists, to-dos, tables, code and mermaid diagrams), Markdown shortcuts work as you type, `/` inserts a block, and **More → Edit as Markdown** opens the file's source instead. Typing saves on its own a moment later; saves within 5 minutes of each other fold into one version credited to you, so a sitting of writing is one version. Only the blocks you changed are rewritten: the rest of the file stays byte for byte as it was. A blank page named `Untitled` (or named after its old title) takes its first heading as its name when saved.
 
 To comment, drag across any words and press Comment. The thread sits in the page's margin beside them. The comment's `anchor.element.quote` holds the words (`exact`) with a little context (`prefix`, `suffix`), so it finds its text again after edits.
 
@@ -82,7 +82,7 @@ A plan is review state, kept next to the comments, not in `canvas.json`: a frame
 
 ## New exhibits asked for from the viewer
 
-When a person asks for a new exhibit from the viewer ("What do you want to create?"), the viewer starts their agent in the chosen folder with a prompt that carries a request key such as `r_1a2b3c4d5e6f`. First give it a short title (2 to 5 words), which the viewer shows in place of the person's prompt while you work. Create the exhibit with that key so the viewer knows which exhibit answers the request, keep saving as you go (the viewer shows Making, then Polishing), and say when it's finished:
+When a person asks for a new exhibit from the viewer ("What do you want to create?"), the viewer starts their agent in the chosen folder with a prompt that carries a request key such as `r_1a2b3c4d5e6f`. If they attached screenshots in the composer, those files are saved under `<home store>/attachments/<key>/` and their paths are included in the prompt (for a Board, you can place them on the canvas with `arteffect board image <id> <file>`). First give it a short title (2 to 5 words), which the viewer shows in place of the person's prompt while you work. Create the exhibit with that key so the viewer knows which exhibit answers the request, keep saving as you go (the viewer shows Making, then Polishing), and say when it's finished:
 
 ```sh
 arteffect new title r_1a2b3c4d5e6f "Pricing page"
