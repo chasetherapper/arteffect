@@ -70,6 +70,10 @@ import { paneOf, publicPanes, readPanes, remoteReportFile, savePanes, type Workb
 import { paneTouches } from '../pane-env.js';
 import { readRemoteRefs, RemoteViewers, splitPanes } from '../remote-viewer.js';
 import { Thumbs } from '../thumbs.js';
+import { ConnectionPool } from '../mcp-client.js';
+import { Dashboards, isDashboard } from '../dashboards.js';
+import { connectionsState, connectionDetail, foundState, addConnection, signInDone } from '../connections-api.js';
+import { readConnections, removeServer, setDashboardPrefs, updateServer } from '../connections.js';
 import { readSidebar, writeSidebar } from '../sidebar.js';
 import { act as githubAct, currentBranch, syncDefaultBranch, syncOffer, ghPath, addDashboard, branchAndCommit, localState, suggestText, writerAvailable, createIssue, createPr, newPrState, dashboardFor, dashboardId, dashboardSummary, GhError, githubRepoOf, isDashboardId, listItems, listLabels, readAction, readLabels, readDashboards, removeDashboard, viewItem } from '../github.js';
 
@@ -79,6 +83,24 @@ const APP_BYTES = Buffer.from(APP_HTML);
 const APP_TAG = createHash('sha256').update(APP_BYTES).digest('hex').slice(0, 16);
 const INSPECT_TAG = `<script src="/__arteffect/inspect.js?v=${INSPECT_VERSION}"></script>`;
 
+/**
+ * In a live dashboard's page: window.arteffect.live(file, fn) reads a data file now and again
+ * each time arteffect has a new answer for it (the viewer says so). A page that doesn't use it
+ * is reloaded instead.
+ */
+const LIVE_TAG = `<script>(function(){if(window.arteffect&&window.arteffect.live)return;var subs=[];window.arteffect=window.arteffect||{};` +
+  `function load(s){fetch(s.file,{cache:'no-store'}).then(function(r){if(!r.ok)throw 0;return /\\.json$/i.test(s.file)?r.json():r.text()}).then(function(v){s.fn(v)}).catch(function(){})}` +
+  `window.arteffect.live=function(file,fn){var s={file:file,fn:fn};subs.push(s);load(s);return function(){subs=subs.filter(function(x){return x!==s})}};` +
+  `addEventListener('message',function(e){var d=e.data;if(!d||d.arteffect!==1||d.type!=='live')return;` +
+  `if(!subs.length){location.reload();return}subs.forEach(function(s){if(!d.files||d.files.indexOf(s.file)>=0)load(s)});` +
+  `dispatchEvent(new CustomEvent('arteffect:live',{detail:{files:d.files}}))})})();</script>`;
+/** Puts the live helper first in the page's head, so the page's own scripts can use it. */
+function withLiveTag(html: string): string {
+  const head = /<head[^>]*>/i.exec(html) ?? /<html[^>]*>/i.exec(html);
+  if (head) return html.slice(0, head.index + head[0].length) + LIVE_TAG + html.slice(head.index + head[0].length);
+  const doctype = /^\s*<!doctype[^>]*>/i.exec(html);
+  return doctype ? doctype[0] + LIVE_TAG + html.slice(doctype[0].length) : LIVE_TAG + html;
+}
 export interface ViewerOptions {
   /** Port for the app. The sandboxed content is served on its own port. 0 picks free ports. */
   port?: number;
@@ -1020,6 +1042,19 @@ export { editTable, tableRows };
 export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}): Promise<Viewer> {
   const host = opts.host ?? '127.0.0.1';
   const liveApps = new LiveApps({ host, inspectJs: INSPECT_JS, inspectTag: INSPECT_TAG });
+  // Live dashboards: arteffect calls MCP servers itself (Settings › Connections). Sign-ins come
+  // back to this viewer, at the port it ends up on.
+  let callbackPort = opts.port ?? 4400;
+  const pool = new ConnectionPool({ callbackUrl: () => `http://localhost:${callbackPort}/api/connections/callback` });
+  const dashboards = new Dashboards(pool, (id) => workspace.read(id));
+  /** Every live dashboard in the library, for Settings › Connections' "Dashboards" list. */
+  const liveDashboards = async () => {
+    const out: { id: string; name: string; manifest: Manifest }[] = [];
+    for (const a of (await workspace.list()).filter((x) => x.live)) {
+      try { out.push({ id: a.id, name: a.name, manifest: (await workspace.read(a.id)).manifest }); } catch {}
+    }
+    return out;
+  };
   /** The canvas "app" of an exhibit's latest version, if it has live boards. */
   // An open live board asks for its app's state every two seconds. Which app that is comes
   // from the exhibit's files, and reading those starts several git processes, so the answer is
@@ -1485,7 +1520,13 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
       const file = isEntry ? snap.manifest.entry : path;
       if (!(file in snap.files)) return send(res, 404, 'Not found', headers);
       const type = mimeFor(file);
+      // A live dashboard's data file, as arteffect last read it from the MCP server (latest version only).
+      // A version by id gets it only while that version is still the latest.
+      let liveBody = !isEntry ? dashboards.fileFor(id, file) : undefined;
+      if (liveBody !== undefined && versionParam !== 'latest' && (await workspace.read(id)).version !== snap.version) liveBody = undefined;
+      if (liveBody !== undefined) return send(res, 200, liveBody, { ...headers, 'cache-control': 'no-store', 'content-type': type });
       const body = snap.files[file];
+      if (type === MIME.html && isEntry && isDashboard(snap.manifest)) return send(res, 200, html(withLiveTag(textOf(body))), { ...headers, 'cache-control': 'no-store', 'content-type': type });
       return send(res, 200, type === MIME.html ? html(textOf(body)) : body, { ...headers, 'content-type': type });
     } catch (err) {
       return send(res, err instanceof NotFoundError ? 404 : 500, err instanceof Error ? err.message : 'Error');
@@ -1786,6 +1827,37 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
       if (p === '/api/agent-settings') return json(res, 200, agentSettings());
       if (p === '/api/profiles') return json(res, 200, profileSettings());
       if (p === '/api/projects') return json(res, 200, await projectsState());
+      // Live dashboards: how one is (and, asked every few seconds by an open viewer, keep it live).
+      const dash = p.match(/^\/api\/dashboards\/([a-z0-9-]+)$/);
+      if (dash) {
+        if (access.remote) return json(res, 200, { live: false });
+        return json(res, 200, (await dashboards.touch(dash[1])) ?? { live: false });
+      }
+      // Settings › Connections.
+      if (p === '/api/connections') {
+        if (access.remote) return json(res, 403, { error: 'Connections are set up on the computer running arteffect' });
+        const name = url.searchParams.get('server');
+        if (name) return json(res, 200, await connectionDetail(pool, name, liveDashboards));
+        return json(res, 200, connectionsState(pool));
+      }
+      if (p === '/api/connections/found') {
+        if (access.remote) return json(res, 403, { error: 'Connections are set up on the computer running arteffect' });
+        return json(res, 200, foundState());
+      }
+      // A server's sign-in page sends the browser back here.
+      if (p === '/api/connections/callback') {
+        if (access.remote) return send(res, 403, 'Forbidden');
+        const code = url.searchParams.get('code');
+        const st = url.searchParams.get('state');
+        const err = url.searchParams.get('error_description') ?? url.searchParams.get('error');
+        if (err || !code || !st) return send(res, 400, signInDone(undefined, err ?? 'The sign-in page sent no code back.'), { 'content-type': MIME.html });
+        try {
+          const server = await pool.finish(st, code);
+          return send(res, 200, signInDone(server), { 'content-type': MIME.html });
+        } catch (e) {
+          return send(res, 400, signInDone(undefined, e instanceof Error ? e.message : String(e)), { 'content-type': MIME.html });
+        }
+      }
       const am = p.match(/^\/api\/agent-models\/([a-z-]+)$/);
       if (am) return json(res, 200, DEFAULTS_AGENTS.includes(am[1]) ? { models: await agentModels(am[1]), version: am[1] === 'opencode' ? (openCodeMajor() ?? null) : null } : { models: [], version: null });
       // The folder picker opens on this computer, so not for a page opened over the tailnet.
@@ -2112,6 +2184,66 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
       await refreshRepos();
       schedule();
       return json(res, 200, await projectsState());
+    }
+    // Live dashboards: allow the tools, pause, pick the interval, update now, save a snapshot.
+    const dact = p.match(/^\/api\/dashboards\/([a-z0-9-]+)\/(allow|pause|every|fetch|snapshot)$/);
+    if (dact) {
+      const g = gate(req);
+      if (!g.ok || g.remote) return json(res, 403, { error: 'Only on the computer running arteffect' });
+      const [, id, what] = dact;
+      if (what === 'allow') return json(res, 200, (await dashboards.allowAll(id)) ?? { live: false });
+      if (what === 'pause') { dashboards.setPaused(id, body.paused !== false); return json(res, 200, (await dashboards.touch(id)) ?? { live: false }); }
+      if (what === 'every') {
+        try { dashboards.setEvery(id, typeof body.every === 'string' ? body.every : null); } catch (e) { return json(res, 400, { error: e instanceof Error ? e.message : String(e) }); }
+        return json(res, 200, (await dashboards.touch(id)) ?? { live: false });
+      }
+      if (what === 'fetch') return json(res, 200, (await dashboards.fetchNow(id)) ?? { live: false });
+      const writes = dashboards.answers(id);
+      if (!writes.length) return json(res, 409, { error: 'No live data yet to save' });
+      const store = workspace.storeFor(id);
+      const before = await store.read(id);
+      const changed = writes.filter((w) => textOf(before.files[w.path]) !== w.content);
+      if (!changed.length) return json(res, 200, { version: before.version, unchanged: true });
+      const r = await store.patch(id, { writes: changed, provenance: { agent: `person:${person.name}`, task: 'Snapshot of live data in the arteffect viewer' }, summary: 'Snapshot of live data' });
+      return json(res, 200, { version: r.version });
+    }
+    // Settings › Connections: add (typed or found in the agents' settings), change, remove, sign in.
+    if (p.startsWith('/api/connections')) {
+      const g = gate(req);
+      if (!g.ok || g.remote) return json(res, 403, { error: 'Connections are set up on the computer running arteffect' });
+      const name = typeof body.name === 'string' ? body.name : '';
+      try {
+        if (p === '/api/connections') {
+          const added = addConnection(body);
+          return json(res, 200, { ...connectionsState(pool), added });
+        }
+        if (p === '/api/connections/update') {
+          if (typeof body.off === 'boolean') updateServer(name, { off: body.off });
+          if (typeof body.tool === 'string' && typeof body.on === 'boolean') updateServer(name, { tools: { [body.tool]: body.on } });
+          await pool.forget(name);
+          return json(res, 200, await connectionDetail(pool, name, liveDashboards));
+        }
+        if (p === '/api/connections/remove') {
+          await pool.forget(name);
+          removeServer(name);
+          return json(res, 200, connectionsState(pool));
+        }
+        if (p === '/api/connections/signin') {
+          const out = await pool.signIn(name);
+          // The browser on this computer opens the server's page; it comes back to /api/connections/callback.
+          if (out.url) {
+            const [cmd, args] = process.platform === 'darwin' ? ['open', [out.url]] : process.platform === 'win32' ? ['cmd', ['/c', 'start', '', out.url]] : ['xdg-open', [out.url]];
+            if (body.open !== false) execFile(cmd, args as string[], { timeout: 10_000 }, () => undefined);
+          }
+          return json(res, 200, out);
+        }
+        if (p === '/api/connections/signout') {
+          pool.signOut(name);
+          return json(res, 200, await connectionDetail(pool, name, liveDashboards));
+        }
+      } catch (e) {
+        return json(res, 400, { error: e instanceof Error ? e.message : String(e) });
+      }
     }
     // Show in Finder (or the file manager elsewhere).
     if (p === '/api/projects/reveal') {
@@ -2941,6 +3073,7 @@ const skip = Array.isArray(body.skip) ? body.skip.filter((x: unknown): x is stri
   // viewer (that one is the app's, on another machine).
   if (!opts.forwarded) terms.attach(app);
   const appPort = await listen(front ?? app, opts.port ?? 4400);
+  callbackPort = appPort;
   const contentPort = front ? appPort : await listen(content, opts.contentPort ?? (opts.port === 0 ? 0 : appPort + 1));
   localContentOrigin = front ? `http://localhost:${appPort}` : `http://${host}:${contentPort}`;
   appOrigins = [`http://${host}:${appPort}`, `http://localhost:${appPort}`, `http://127.0.0.1:${appPort}`];
@@ -2960,6 +3093,8 @@ const skip = Array.isArray(body.skip) ? body.skip.filter((x: unknown): x is stri
     contentPort,
     share,
     async close() {
+      dashboards.close();
+      await pool.close();
       await share?.set(false);
       terms.close();
       await liveApps.close();

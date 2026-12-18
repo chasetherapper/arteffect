@@ -23,7 +23,7 @@ The manifest is validated by [`schema/exhibit.schema.json`](https://github.com/c
 | `entry` | The file to render |
 | `source` | For a CAD model made from code: the script that exports the entry (`arteffect build <id>` reruns it) |
 | `data` | Named static data files the page reads |
-| `dataSources` | Live data: the MCP server, tool and arguments an agent calls to refresh each data file. The viewer's Refresh button asks the agent to do it, and every refresh is a new version |
+| `dataSources` | Live data: the MCP server, tool and arguments that fill each data file. Without `every`, an agent refreshes it when asked (the viewer's Refresh button) and each refresh is a new version. With `every` (`"30s"`, `"1m"`, `"5m"`, or `"open"`), it's a live dashboard: arteffect calls the tool itself while it's open, through Settings › Connections, and the page reads each answer with `window.arteffect.live(file, fn)`. Save snapshot keeps the numbers as a version |
 | `permissions.network` | Hosts the page may load from (empty by default) |
 | `tags` | Search and grouping |
 | `provenance` | Agent and model that created and last updated it |
@@ -53,6 +53,24 @@ A board's entry is a `canvas.json`: pages of artboards, each an HTML file placed
 ```
 
 Add `"mode": "static"` to an artboard to show it as a picture of a screen (its scripts don't run), which suits comparing options. Use `"mode": "interactive"` for any artboard that animates or has working buttons.
+
+## Live dashboards
+
+A dashboard is a Page whose data files arteffect keeps live. Give each data source an interval:
+
+```json
+"dataSources": [
+  { "file": "data/issues.json", "server": "linear", "tool": "list_issues", "arguments": { "state": "open" }, "every": "1m" }
+]
+```
+
+While the dashboard is open, arteffect calls the tool itself through the servers in **Settings › Connections** (add one by URL or command, or copy the ones Claude Code and Codex already use). The page reads each answer without reloading:
+
+```html
+<script>arteffect.live('data/issues.json', (issues) => render(issues));</script>
+```
+
+The file holds the tool's answer as is: its structured content, or its text parsed as JSON. The first time a dashboard opens, the viewer asks before it calls anything, and only tools a server marks read-only are called unless you turn one on. Sign-ins and keys stay on your computer (the Keychain on a Mac). Live answers aren't versions; **Save snapshot** keeps the current numbers as one.
 
 ## Sandboxing
 
