@@ -1,4 +1,5 @@
-import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
+import { mkdir, readFile } from 'node:fs/promises';
+import { serial, writeFileAtomic } from './file-lock.js';
 import { join } from 'node:path';
 
 /** App settings shared by every viewer of a home store, and read by the desktop app. */
@@ -150,10 +151,12 @@ function mergeTerminal(base: TerminalSettings, patch: unknown): TerminalSettings
 }
 
 export async function updateSettings(home: string, patch: unknown): Promise<Settings> {
-  const next = mergeSettings(await readSettings(home), patch);
-  await mkdir(home, { recursive: true });
-  const tmp = file(home) + '.' + process.pid + '.tmp';
-  await writeFile(tmp, JSON.stringify(next, null, 2) + '\n');
-  await rename(tmp, file(home));
-  return next;
+  // One at a time: two frames saving at once would each start from the same file and the
+  // second would write the first one's change away.
+  return serial(file(home), async () => {
+    const next = mergeSettings(await readSettings(home), patch);
+    await mkdir(home, { recursive: true });
+    await writeFileAtomic(file(home), JSON.stringify(next, null, 2) + '\n');
+    return next;
+  });
 }

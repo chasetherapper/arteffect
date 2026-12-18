@@ -1,4 +1,5 @@
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { recordAlive } from './procs.js';
 import { join } from 'node:path';
 import { profileOf } from './profiles.js';
 
@@ -157,7 +158,8 @@ export function liveWaiters(homeRoot: string): Waiter[] {
     const path = join(dir, name);
     try {
       const w = JSON.parse(readFileSync(path, 'utf8')) as Waiter;
-      if (!alive(w.pid)) {
+      // A waiter from before a restart is gone, even if its pid is in use again.
+      if (!recordAlive(w.pid, path)) {
         rmSync(path, { force: true });
         continue;
       }

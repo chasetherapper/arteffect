@@ -140,3 +140,19 @@ export async function writeFileAtomic(file: string, content: string | Uint8Array
     throw err;
   }
 }
+
+const chains = new Map<string, Promise<unknown>>();
+
+/**
+ * Runs `fn` after every earlier `serial` call with the same key in this process has finished:
+ * for read-change-write on one file, so two requests at once don't each write over the other's change.
+ */
+export function serial<T>(key: string, fn: () => Promise<T>): Promise<T> {
+  const run = (chains.get(key) ?? Promise.resolve()).then(fn, fn);
+  const tail = run.catch(() => undefined);
+  chains.set(key, tail);
+  void tail.then(() => {
+    if (chains.get(key) === tail) chains.delete(key);
+  });
+  return run;
+}

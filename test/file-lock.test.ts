@@ -110,3 +110,55 @@ describe('a store whose last writer crashed', () => {
     expect((await readdir(join(ws.home.root, 'comments'))).filter((n) => n.endsWith('.tmp'))).toEqual([]);
   });
 });
+
+describe('state files saved by several requests at once', () => {
+  let home: Awaited<ReturnType<typeof tempHome>>;
+  beforeEach(async () => {
+    home = await tempHome();
+  });
+  afterEach(() => home.cleanup());
+
+  it('keeps every Settings change when frames save together', async () => {
+    const { readSettings, updateSettings } = await import('../src/settings.js');
+    await Promise.all([
+      updateSettings(home.dir, { terminal: { fontSize: 15 } }),
+      updateSettings(home.dir, { terminal: { shellArgs: '-l' } }),
+      updateSettings(home.dir, { terminal: { cursorBlink: false } }),
+      updateSettings(home.dir, { notify: { badge: false } }),
+    ]);
+    const s = await readSettings(home.dir);
+    expect([s.terminal.fontSize, s.terminal.shellArgs, s.terminal.cursorBlink, s.notify.badge]).toEqual([15, '-l', false, false]);
+    expect((await readdir(home.dir)).filter((n) => n.endsWith('.tmp'))).toEqual([]);
+  });
+
+  it('saves the sidebar layout asked for last, and fails none', async () => {
+    const { readSidebar, writeSidebar } = await import('../src/sidebar.js');
+    const saves = await Promise.allSettled(['a', 'b', 'c', 'd'].map((x) => writeSidebar(home.dir, { order: { '#groups': [x] }, pinned: [] })));
+    expect(saves.map((r) => r.status)).toEqual(['fulfilled', 'fulfilled', 'fulfilled', 'fulfilled']);
+    expect((await readSidebar(home.dir)).order['#groups']).toEqual(['d']);
+  });
+
+  it('keeps every thread\'s "working" mark and every wake\'s status', async () => {
+    const { markWorking, readActivity } = await import('../src/activity.js');
+    await Promise.all(['t1', 't2', 't3', 't4', 't5'].map((t) => markWorking(t, 'codex')));
+    expect(Object.keys(await readActivity()).sort()).toEqual(['t1', 't2', 't3', 't4', 't5']);
+    const { runWake, watchStatus } = await import('../src/watch.js');
+    const plan = (exhibit: string) => ({ exhibit, threads: ['t'], messageIds: ['m'], agent: 'codex', session: 's-' + exhibit, repo: home.dir, argv: ['true'], env: {} });
+    await Promise.all(['e1', 'e2', 'e3', 'e4'].map((e) => runWake(plan(e) as never, { run: async () => ({ ok: true }) })));
+    expect((await watchStatus()).map((w) => w.exhibit).sort()).toEqual(['e1', 'e2', 'e3', 'e4']);
+  });
+
+  it('runs serial work in order, and goes on after one fails', async () => {
+    const { serial } = await import('../src/file-lock.js');
+    const seen: number[] = [];
+    const slow = (n: number, ms: number) => serial('k', async () => {
+      await new Promise((r) => setTimeout(r, ms));
+      seen.push(n);
+      if (n === 2) throw new Error('two');
+      return n;
+    });
+    const out = await Promise.allSettled([slow(1, 30), slow(2, 1), slow(3, 1)]);
+    expect(seen).toEqual([1, 2, 3]);
+    expect(out.map((r) => r.status)).toEqual(['fulfilled', 'rejected', 'fulfilled']);
+  });
+});
