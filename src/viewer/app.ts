@@ -433,6 +433,54 @@ export const APP_HTML = /* html */ `<!doctype html>
   .isl .pdfp .lbl { padding: 0 4px; min-width: 44px; text-align: center; line-height: 1; }
   .isl .live { display: inline-flex; align-items: center; gap: 6px; padding-left: 6px; font-variant-numeric: tabular-nums; }
   .isl .live .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--live); }
+  /* Live dashboards: the pill and buttons in the version island, the notice under it, the allow sheet. */
+  .isles .ld-wrap { display: flex; align-items: center; gap: 2px; }
+  .isles .ld-pill { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 9px 0 8px; border: 0; border-radius: 8px; background: transparent; color: var(--muted); font: inherit; font-size: 12.5px; font-variant-numeric: tabular-nums; cursor: pointer; }
+  .isles .ld-pill:hover, .isles .ld-pill[aria-expanded="true"] { background: var(--hover); }
+  .isles .ld-pill b { color: var(--fg); font-weight: 600; }
+  .isles .ld-pill .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--live); box-shadow: 0 0 0 3px color-mix(in srgb, var(--live) 18%, transparent); }
+  .isles .ld-pill.fetching .dot { animation: ld-pulse 1s var(--fade) infinite alternate; }
+  @keyframes ld-pulse { to { opacity: .35; } }
+  .isles .ld-pill.off .dot { background: var(--done); box-shadow: none; }
+  .isles .ld-pill.warn .dot { background: var(--warn); box-shadow: 0 0 0 3px color-mix(in srgb, var(--warn) 18%, transparent); }
+  .isles .ld-pill.warn b { color: var(--warn); }
+  .isles .ld-src .st { display: none; position: absolute; top: 5px; right: 5px; width: 6px; height: 6px; border-radius: 50%; background: var(--warn); box-shadow: 0 0 0 1.5px var(--isle-bg); }
+  .isles .ld-src.warn .st { display: block; }
+  @media (prefers-reduced-motion: reduce) { .isles .ld-pill.fetching .dot { animation: none; } }
+  .ld-menu { width: 380px; padding: 8px; white-space: normal; }
+  .ld-sh { display: flex; align-items: center; gap: 10px; padding: 4px 6px 8px; }
+  .ld-sh > div { display: flex; flex-direction: column; min-width: 0; }
+  .ld-sh b { font-size: 13.5px; font-weight: 600; }
+  .ld-sh span:not(.srv-m) { color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ld-kv { display: grid; grid-template-columns: 86px 1fr; gap: 5px 10px; margin: 0; padding: 0 6px 6px; font-size: 12.5px; }
+  .ld-kv dt { color: var(--muted); }
+  .ld-kv dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+  .ld-kv .w, .ld-note .w { color: var(--warn); }
+  .ld-menu .mono, .ld-sheet .mono { font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; }
+  .ld-ft { display: flex; justify-content: flex-end; gap: 8px; padding: 8px 6px 2px; border-top: 1px solid var(--line); margin-top: 4px; }
+  .isles .ld-btn, .ld-btn { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 11px; border: 0; border-radius: 8px; background: var(--hover); color: var(--fg); font: inherit; font-size: 12.5px; font-weight: 500; cursor: pointer; white-space: nowrap; }
+  .ld-btn:hover { background: var(--tint2); }
+  .ld-btn.pri { background: var(--accent); color: #fff; }
+  .ld-btn.pri:hover { filter: brightness(1.06); }
+  .ld-btn:disabled { opacity: .5; cursor: default; }
+  .ld-btn svg { width: 13px; height: 13px; }
+  .srv-m { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 7px; background: oklch(.56 .13 var(--ph)); color: #fff; font-size: 11.5px; font-weight: 700; }
+  .srv-m.big { width: 52px; height: 52px; border-radius: 14px; font-size: 21px; }
+  .srv-m.sm { width: 20px; height: 20px; border-radius: 6px; font-size: 10px; }
+  .ld-note { position: absolute; top: 56px; left: 12px; max-width: min(560px, calc(100% - 24px)); display: flex; align-items: center; gap: 10px; padding: 8px 8px 8px 10px; border-radius: 12px; background: var(--isle-bg); box-shadow: var(--isle); font-size: 12.5px; }
+  .ld-note .t { flex: 1; min-width: 0; line-height: 1.4; }
+  .ld-note .t span { color: var(--muted); }
+  .ld-scrim { position: absolute; inset: 0; display: flex; align-items: flex-start; justify-content: center; padding-top: 72px; background: rgb(0 0 0 / 14%); }
+  .ld-sheet { width: min(440px, calc(100% - 32px)); padding: 20px; border-radius: 14px; background: var(--panel); box-shadow: var(--pop); white-space: normal; }
+  .ld-sheet .hd .ic { display: flex; gap: 6px; margin-bottom: 12px; }
+  .ld-sheet h4 { margin: 0 0 6px; font-size: 15.5px; font-weight: 600; }
+  .ld-sheet p { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.45; }
+  .ld-sheet .calls { margin: 14px 0 0; border-radius: 10px; background: var(--hover); }
+  .ld-sheet .call { display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px; font-size: 13px; }
+  .ld-sheet .call + .call { border-top: 1px solid var(--line); }
+  .ld-sheet .call .grow { flex: 1; min-width: 0; }
+  .ld-sheet .call small { display: block; margin-top: 2px; color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+  .ld-sheet .ft { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; }
   .isles .ib, .isles .tb, .isles .vm { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 28px; border: 0; border-radius: 8px; background: transparent; color: var(--soft); font-size: 13px; font-weight: 500; letter-spacing: -0.005em; white-space: nowrap; cursor: default; transition: background-color 180ms var(--fade), color 180ms var(--fade), transform 90ms var(--fade), opacity 160ms var(--fade); }
   .isles .ib { width: 28px; padding: 0; }
   .isles .tb, .isles .vm { padding: 0 10px; color: var(--fg); }
@@ -1445,8 +1493,25 @@ export const APP_HTML = /* html */ `<!doctype html>
   .set-pm.add { background: var(--row-hover); color: var(--muted); }
   .set-pm.add svg { width: 12px; height: 12px; }
   .set-main.pj-on { padding: 0; overflow: hidden; }
-  .set-main.pj-on .set-pages, .set-main.pj-on section[data-setsec="projects"] { position: relative; height: 100%; }
-  .set-main.pj-on section[data-setsec="projects"] > h3, .set-main.pj-on section[data-setsec="projects"] > .set-sub { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .set-main.pj-on .set-pages, .set-main.pj-on section[data-setsec="projects"], .set-main.pj-on section[data-setsec="connections"] { position: relative; height: 100%; }
+  .set-main.pj-on section[data-setsec="projects"] > h3, .set-main.pj-on section[data-setsec="projects"] > .set-sub,
+  .set-main.pj-on section[data-setsec="connections"] > h3, .set-main.pj-on section[data-setsec="connections"] > .set-sub { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  /* Settings › Connections: the same layout, servers as squares (projects are circles). */
+  .set-pjr .h.warn { color: var(--warn); }
+  .set-pjr.off .n { color: var(--muted); }
+  .set-stat.warn i { background: var(--warn); }
+  .set-stat.warn { color: var(--warn); }
+  .tool-n { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; }
+  .cn-used { margin-left: 8px; padding: 1px 7px; border-radius: 9px; background: var(--hover); color: var(--muted); font-size: 11.5px; font-weight: 500; }
+  .cn-every { color: var(--muted); font-size: 13px; white-space: nowrap; margin-right: 4px; }
+  .cn-found { display: flex; align-items: center; gap: 10px; padding: 9px 2px; font-size: 13.5px; }
+  .cn-found + .cn-found { box-shadow: 0 -0.5px 0 var(--hair); }
+  .cn-found .grow { flex: 1; min-width: 0; }
+  .cn-found .set-m { display: block; font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .cn-found input { margin: 0; accent-color: var(--accent); }
+  .cn-or { display: flex; align-items: center; gap: 10px; margin: 16px 0 14px; color: var(--faint); font-size: 12px; }
+  .cn-or::before, .cn-or::after { content: ""; flex: 1; height: 0.5px; background: var(--sep); }
+  .set-sheet.cn-sheet { width: 460px; max-height: calc(100% - 96px); overflow: auto; }
   .set-pj { display: flex; height: 100%; }
   .set-pjl { flex: 0 0 clamp(176px, 20vw, 240px); display: flex; flex-direction: column; gap: 2px; padding: 16px 10px; overflow: auto; border-right: 0.5px solid var(--sep); }
   .set-pjd { flex: 1; min-width: 0; overflow: auto; padding: 30px clamp(20px, 3vw, 36px) 36px; container-type: inline-size; }
@@ -1770,7 +1835,10 @@ const KIND = { page: 'Page', picture: 'Picture', '3d': '3D', board: 'Board', dec
 const KIND_OF = { html: 'page', markdown: 'page', data: 'page', svg: 'picture', mermaid: 'picture', image: 'picture', pdf: 'picture', cad: '3d', canvas: 'board', slides: 'deck' };
 const kindOf = (a) => a.kind || KIND_OF[a.type] || 'page';
 /** "Picture · PDF": the kind first, then the file format. */
-const typeLabel = (a) => (KIND[kindOf(a)] || '') + (TYPE[a.type] && TYPE[a.type] !== KIND[kindOf(a)] ? ' · ' + TYPE[a.type] : '');
+/** A Page whose data arteffect keeps live (an interval on a data source) is a Dashboard. */
+const isLiveEx = (a) => !!(a.live || (a.dataSources || []).some((s) => s.every));
+const typeIcon = (a) => (a ? TYPE_ICON[isLiveEx(a) ? 'dashboard' : a.type] || '' : '');
+const typeLabel = (a) => (isLiveEx(a) ? 'Dashboard' : KIND[kindOf(a)] || '') + (TYPE[a.type] && TYPE[a.type] !== KIND[kindOf(a)] ? ' · ' + TYPE[a.type] : '');
 const ti = (d) => '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + '</svg>';
 /** Small type icons for the tabs. */
 const TYPE_ICON = {
@@ -1784,6 +1852,8 @@ const TYPE_ICON = {
   image: ti('<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 17l-5-5-9 8"/>'),
   pdf: ti('<path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5"/><path d="M9 13h1.5a1.5 1.5 0 0 1 0 3H9v-3zM9 16v2"/>'),
   slides: ti('<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M12 16v4M8 20h8"/>'),
+  // A live dashboard (a Page whose data arteffect keeps live).
+  dashboard: ti('<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 15l3-3 3 2 4-5"/>'),
   // The GitHub Dashboard (github-dash.ts): a pull request's branches.
   github: ti('<circle cx="6" cy="5" r="2.2"/><circle cx="6" cy="19" r="2.2"/><circle cx="18" cy="19" r="2.2"/><path d="M6 7.2v9.6M18 16.8V10a3 3 0 0 0-3-3h-4M13 4.5 10.5 7 13 9.5"/>'),
 };
@@ -2364,7 +2434,7 @@ function repoName(path) { const r = state.repos.find((x) => x.path === path); re
 // A library refresh supplies new summary objects, so it also refreshes the search text.
 const searchText = new WeakMap();
 function searchable(a) {
-  if (!searchText.has(a)) searchText.set(a, [a.id, a.name, a.description, a.type, TYPE[a.type], KIND[kindOf(a)], a.store, repoName(repoOf(a)), ...(a.tags || [])].join(' ').toLowerCase());
+  if (!searchText.has(a)) searchText.set(a, [a.id, a.name, a.description, a.type, TYPE[a.type], KIND[kindOf(a)], isLiveEx(a) ? 'dashboard live' : '', a.store, repoName(repoOf(a)), ...(a.tags || [])].join(' ').toLowerCase());
   return searchText.get(a);
 }
 function visible() {
@@ -2410,7 +2480,7 @@ function row(a) {
   const t = a.pane != null ? termBy(a.pane) : null;
   const s = t && t.agent ? termStatus(t) : null;
   const tip = s ? (t.agent.name || 'Agent') + ' in “' + (t.title || 'shell') + '”: ' + s.text : '';
-  return '<li><a href="#/' + esc(a.id) + '" data-id="' + esc(a.id) + '" draggable="false" aria-current="' + (a.id === state.current) + '" title="' + esc(a.nx ? 'Being made by ' + nxAgentName(a.nx.agent) : tip ? title + ' · ' + tip : title) + '"' + (cls ? ' class="' + cls + '"' : '') + '><span class="ti' + (s ? ' st' : '') + '">' + (TYPE_ICON[a.type] || '') + (s ? '<i class="sd ' + s.cls + '" aria-hidden="true"></i>' : '') + '</span><span class="name">' + esc(a.name) + (s ? '<span class="sr">, ' + esc(tip) + '</span>' : '') + '</span>' + nxMark(a.id) +
+  return '<li><a href="#/' + esc(a.id) + '" data-id="' + esc(a.id) + '" draggable="false" aria-current="' + (a.id === state.current) + '" title="' + esc(a.nx ? 'Being made by ' + nxAgentName(a.nx.agent) : tip ? title + ' · ' + tip : title) + '"' + (cls ? ' class="' + cls + '"' : '') + '><span class="ti' + (s ? ' st' : '') + '">' + typeIcon(a) + (s ? '<i class="sd ' + s.cls + '" aria-hidden="true"></i>' : '') + '</span><span class="name">' + esc(a.name) + (s ? '<span class="sr">, ' + esc(tip) + '</span>' : '') + '</span>' + nxMark(a.id) +
     '<button class="rpin tip-l" data-pin="' + esc(a.id) + '" aria-label="' + (pinned ? 'Unpin ' : 'Pin ') + esc(a.name) + '" data-tip="' + (pinned ? 'Unpin' : 'Pin') + '" title="">' + (pinned ? I.pinned : I.pin) + '</button></a></li>';
 }
 /** Long groups show their first rows and a "Show N more" row, until it's clicked (remembered per group). */
@@ -2576,7 +2646,7 @@ function splitRow(v) {
     const t = m.term != null ? termBy(m.term) : null;
     const a = m.exhibit ? exBy(m.exhibit) : null;
     const name = m.term != null ? (t ? t.title || 'shell' : 'shell') : a ? a.name : m.exhibit || 'Choose an exhibit';
-    const icon = m.term != null ? termIcon(t) : '<span class="ti">' + (a ? TYPE_ICON[a.type] || '' : '') + '</span>';
+    const icon = m.term != null ? termIcon(t) : '<span class="ti">' + typeIcon(a) + '</span>';
     const st = t ? termStatus(t) : null;
     return '<a href="#" class="chip" data-split="' + Number(v.id) + '" data-at="' + i + '"' + (k ? ' data-key="' + esc(k) + '"' : '') + ' draggable="false" aria-current="' + !!(v.current && m.active) + '" title="' + esc(t && t.agent ? termTip(t) : name) + '">' + icon + '<span class="name">' + esc(name) + (st ? '<span class="sr">, ' + esc(st.text) + '</span>' : '') + '</span>' +
       (k ? '<button class="cx" data-unsplit="' + esc(k) + '" aria-label="Show ' + esc(name) + ' on its own" title="Show on its own">' + I.popout + '</button>' : '') + '</a>';
@@ -3474,7 +3544,7 @@ function paintTabs() {
   $('#xtabs').innerHTML = prefs.open.map((id, i) => {
     const a = known.get(id);
     const name = a ? a.name : id;
-    return '<a class="xtab' + (fresh(id) ? ' new' : '') + '" href="#/' + esc(id) + '" data-id="' + esc(id) + '" draggable="false" aria-current="' + (id === state.current) + '" title="' + esc(name) + '">' + numBadge(i, prefs.open.length) + '<span class="ti" aria-hidden="true">' + (a ? TYPE_ICON[a.type] || '' : '') + '</span><span class="n">' + esc(name) + '</span><button class="x" data-close="' + esc(id) + '" aria-label="Close ' + esc(name) + '" title="Close">' + I.x + '</button></a>';
+    return '<a class="xtab' + (fresh(id) ? ' new' : '') + '" href="#/' + esc(id) + '" data-id="' + esc(id) + '" draggable="false" aria-current="' + (id === state.current) + '" title="' + esc(name) + '">' + numBadge(i, prefs.open.length) + '<span class="ti" aria-hidden="true">' + typeIcon(a) + '</span><span class="n">' + esc(name) + '</span><button class="x" data-close="' + esc(id) + '" aria-label="Close ' + esc(name) + '" title="Close">' + I.x + '</button></a>';
   }).join('') + (EMBED && !prefs.open.length ? '<a class="xtab" href="#/" data-id="" draggable="false" aria-current="true"><span class="n">Choose an exhibit</span><button class="x" data-close="" aria-label="Close this pane" title="Close this pane">' + I.x + '</button></a>' : '');
   if (state.exhibits.length) paintedTabs = new Set(prefs.open);
   if (EMBED) document.body.classList.toggle('choosing', !prefs.open.length);
@@ -3644,7 +3714,7 @@ function togglePicker(on) {
   finder.sel = 0;
   const tip = (a) => EMBED ? (a.id === state.current ? 'Shown here' : 'Show here') : !horizontal() ? 'Open' : a.id === state.current ? 'Current tab' : prefs.open.includes(a.id) ? 'Switch to tab' : 'Open in a new tab';
   const row = (a, i, words, dot) => '<li role="option" id="fo' + i + '" aria-selected="' + (i === finder.sel) + '"><button class="fi' + (i === finder.sel ? ' on' : '') + '" data-i="' + i + '" tabindex="-1" title="' + esc(tip(a)) + '">' +
-    '<span class="ti" aria-label="' + esc(typeLabel(a)) + '">' + (TYPE_ICON[a.type] || '') + '</span><span class="name">' + markMatch(a.name, words) + '</span>' +
+    '<span class="ti" aria-label="' + esc(typeLabel(a)) + '">' + typeIcon(a) + '</span><span class="name">' + markMatch(a.name, words) + '</span>' +
     (dot ? '<span class="dot" aria-hidden="true"></span>' : '') + '<span class="ret">' + RET + '</span></button></li>';
   const pick = (still) => {
     const el = list.querySelector('.fi.on'), hl = list.querySelector('.fpick');
@@ -3739,6 +3809,7 @@ const SET_ICON = {
   notify: SV('<path d="M6 16V11a6 6 0 1 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/>'),
   health: SV('<path d="M3 12h4l2.5-6 5 12 2.5-6h4"/>'),
   share: SV('<rect x="2.5" y="5" width="12" height="9" rx="1.6"/><path d="M5.5 17.5h6"/><rect x="16.5" y="8" width="5" height="10.5" rx="1.3"/><path d="M14.5 9.5h2"/>'),
+  connections: SV('<path d="M9 2.5v4.5M15 2.5v4.5M6.5 7h11v4a5.5 5.5 0 0 1-11 0z"/><path d="M12 16.5V21.5"/>'),
   labs: SV('<path d="M9 3h6M10 3v6.5L4.6 18.4A1.7 1.7 0 0 0 6 21h12a1.7 1.7 0 0 0 1.4-2.6L14 9.5V3"/><path d="M7.5 14h9"/>'),
   search: SV('<circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/>', 13),
   ok: SV('<path d="M5 12l5 5 9-10"/>', 14),
@@ -3747,7 +3818,7 @@ const SET_ICON = {
   light: SV('<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>', 13),
   dark: SV('<path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/>', 13),
 };
-const SET_PAGES = [['general', 'General', 'How the viewer looks.'], ...(WORKBENCH || (BROWSER && !NOTERM) ? [['terminal', 'Terminal', 'The app’s terminals: text, colors, cursor and keyboard shortcuts.']] : []), ['projects', 'Projects', 'Each repo’s icon and color, the agent profiles it starts on, its dev server and where its comments go.'], ['github', 'GitHub', 'The GitHub Dashboard: what ❇️ asks an agent to write.'], ['agents', 'Agents', 'Who arteffect works with, and how it starts them when a comment wakes one or you reconnect.'], ['exhibits', 'Exhibits', 'Where exhibits are saved and found.'], ['share', 'Sharing', 'Open this viewer on your phone or another computer, over Tailscale.'], ['notify', 'Notifications', 'While the window is in the background.'], ['health', 'Health', 'Checks that your agents can reach arteffect. Same as arteffect doctor.'], ['labs', 'Experimental', 'Early features. Try them, and they may change or go away.']];
+const SET_PAGES = [['general', 'General', 'How the viewer looks.'], ...(WORKBENCH || (BROWSER && !NOTERM) ? [['terminal', 'Terminal', 'The app’s terminals: text, colors, cursor and keyboard shortcuts.']] : []), ['projects', 'Projects', 'Each repo’s icon and color, the agent profiles it starts on, its dev server and where its comments go.'], ['github', 'GitHub', 'The GitHub Dashboard: what ❇️ asks an agent to write.'], ['agents', 'Agents', 'Who arteffect works with, and how it starts them when a comment wakes one or you reconnect.'], ['connections', 'Connections', 'MCP servers that live dashboards read from.'], ['exhibits', 'Exhibits', 'Where exhibits are saved and found.'], ['share', 'Sharing', 'Open this viewer on your phone or another computer, over Tailscale.'], ['notify', 'Notifications', 'While the window is in the background.'], ['health', 'Health', 'Checks that your agents can reach arteffect. Same as arteffect doctor.'], ['labs', 'Experimental', 'Early features. Try them, and they may change or go away.']];
 const SET_STAGE = { new: ['New', 'new'], experimental: ['Experimental', ''], beta: ['Beta', 'beta'], graduating: ['Graduating', 'grad'] };
 // What the health check looks at, for the all-clear list (src/health.ts).
 const SET_CHECKS = [['Agent hooks and MCP', 'Each connected agent has arteffect’s tools and hooks'], ['OpenCode plugin', 'Loads in OpenCode’s latest session'], ['arteffect build', 'Hooks call a build that starts and is up to date'], ['Comment leases', 'No comment stuck with an agent that went away']];
@@ -3980,6 +4051,191 @@ function setProject(p) {
       (removing
         ? setRow('<span class="set-bad">Remove ' + esc(p.name) + '?</span>', 'Removes it from this list. Its exhibits stay in the repo.', '<span class="set-ts-btns">' + setBtn('data-pjremoveno', 'Cancel') + setBtn('data-pjremoveok', 'Remove', true) + '</span>')
         : setRow('<span class="set-bad">Remove project</span>', 'Removes from this list. Exhibits stay in the repo.', setBtn('data-pjremove', 'Remove…'))));
+}
+// ---- Settings › Connections: the MCP servers live dashboards read from. Laid out like Projects:
+// the servers down the left, the picked one on the right. Servers are added by hand or copied from
+// Claude Code's and Codex's own settings (read only). Secrets stay out of config.json.
+async function setLoadConns() {
+  try { set.cn = await api('/api/connections'); } catch (err) { set.cn = { error: err.message, servers: [], found: 0 }; }
+  setPaint('connections');
+}
+async function setLoadConn(name, quiet) {
+  if (!name) return;
+  set.cnLoading = name;
+  if (!quiet) setPaint('connections');
+  try { set.cnd[name] = await api('/api/connections?server=' + encodeURIComponent(name)); }
+  catch (err) { set.cnd[name] = { name, error: err.message }; }
+  if (set.cnLoading === name) set.cnLoading = null;
+  // The list shows what connecting found (signed out, not answering).
+  const d = set.cnd[name], r = set.cn && set.cn.servers.find((x) => x.name === name);
+  if (r && d && d.status) r.status = d.status;
+  setPaint('connections');
+}
+function cnWhere(s) {
+  return s.url ? s.url : [s.command].concat(s.args || []).join(' ');
+}
+function cnStat(st, off) {
+  if (off || (st && st.state === 'off')) return '<span class="set-stat off"><i></i>Off</span>';
+  if (!st) return '<span class="set-stat off"><i></i>Checking…</span>';
+  if (st.state === 'signin') return '<span class="set-stat warn"><i></i>Needs sign-in</span>';
+  if (st.state === 'down') return '<span class="set-stat warn" title="' + esc(st.error || '') + '"><i></i>Not answering</span>';
+  return '<span class="set-stat"><i></i>Connected' + (st.ms != null ? ' · ' + st.ms + ' ms' : '') + '</span>';
+}
+function setPageConnections() {
+  const cn = set.cn;
+  if (!cn) return '<p class="set-m">Loading…</p>';
+  if (cn.error) return '<p class="set-m">Could not load your connections: ' + esc(cn.error) + '</p>';
+  if (!cn.servers.some((x) => x.name === set.conn)) set.conn = cn.servers.length ? cn.servers[0].name : null;
+  const pick = cn.servers.find((x) => x.name === set.conn);
+  if (pick && !set.cnd[pick.name] && set.cnLoading !== pick.name) setTimeout(() => setLoadConn(pick.name, true));
+  const tag = (s) => s.off ? '<span class="h">Off</span>' : s.status && s.status.state === 'signin' ? '<span class="h warn">Sign in</span>' : s.status && s.status.state === 'down' ? '<span class="h warn">Not answering</span>' : '';
+  const list = cn.servers.map((s) => '<button type="button" class="set-pjr' + (pick && s.name === pick.name ? ' on' : '') + (s.off ? ' off' : '') + '" data-setconn="' + esc(s.name) + '"' + (pick && s.name === pick.name ? ' aria-current="true"' : '') + '>' +
+    srvMark(s.name) + '<span class="n">' + esc(s.name) + '</span>' + tag(s) + '</button>').join('') +
+    '<button type="button" class="set-pjr add" data-cnadd><span class="set-pm add" aria-hidden="true">' + J.plus + '</span><span class="n">Add server…</span>' + (cn.found ? '<span class="h">' + cn.found + ' found</span>' : '') + '</button>';
+  return '<div class="set-pj"><div class="set-pjl" role="list">' + list + '</div><div class="set-pjd">' +
+    (pick ? setConn(pick) : '<p class="set-m">No servers yet. Add one, or copy the ones your agents already use. Dashboards read from them.</p>') + '</div></div>' +
+    (set.cnAdd ? setConnAdd() : '');
+}
+function setConn(s) {
+  const d = set.cnd[s.name];
+  const st = d && d.status ? d.status : s.off ? { state: 'off' } : null;
+  const top = '<div class="set-pjtop"><span class="set-pjdw" style="cursor:default">' + srvMark(s.name, 'big') + '</span><span class="set-t"><span class="set-pjn">' + esc(s.name) + '</span><span class="set-path">' + esc(cnWhere(s)) + '</span></span>' +
+    (st && st.state === 'signin' ? setBtn('data-cnsignin', 'Sign in…', true) : '') + '</div>';
+  if (d && d.error) return top + '<p class="set-m">' + esc(d.error) + '</p>';
+  const keep = /Mac/.test(navigator.platform || '') ? 'this Mac’s Keychain' : 'arteffect’s settings folder, readable only by you';
+  let conn = setRow('Status', st && st.state === 'down' && st.error ? esc(st.error.slice(0, 200)) : '', cnStat(st, s.off) + (st && st.state === 'down' ? setBtn('data-cnretry', 'Try again') : ''));
+  if (s.remote && d) {
+    conn += d.signedIn
+      ? setRow('Account', 'Signed in. The token is kept in ' + keep + '.', setBtn('data-cnsignout', 'Sign out'))
+      : st && st.state === 'signin'
+      ? setRow('Account', 'Sign in once. Sign-ins aren’t copied from your agents.', setBtn('data-cnsignin', 'Sign in…'))
+      : '';
+  }
+  if (d && (d.env.length || d.headers.length)) conn += setRow(d.env.length ? 'Environment' : 'Headers', '<span class="tool-n">' + esc(d.env.concat(d.headers).join(', ')) + '</span>. Kept in ' + keep + '.', '');
+  if (s.from) conn += setRow('Copied from', esc(s.from) + '. Changes there don’t carry over.', '');
+  conn += setRow('On', 'Off stops every dashboard reading from it.', setSwitch('data-cnon', !s.off, 'On'));
+  let tools;
+  if (!d) tools = setRow('Checking its tools…', '', '');
+  else if (!d.tools) tools = setRow('Its tools show here once it connects.', '', '');
+  else if (!d.tools.length) tools = setRow('This server has no tools.', '', '');
+  else {
+    const sorted = d.tools.slice().sort((a, b) => (b.readOnly ? 1 : 0) - (a.readOnly ? 1 : 0) || a.name.localeCompare(b.name));
+    tools = sorted.map((t) => setRow('<span class="tool-n">' + esc(t.name) + '</span>' + (t.usedBy ? '<span class="cn-used">' + t.usedBy + (t.usedBy === 1 ? ' dashboard' : ' dashboards') + '</span>' : ''),
+      esc((t.description || '').split('. ')[0].slice(0, 140)) + (t.readOnly ? '' : (t.description ? '. ' : '') + 'Not marked read-only, so it stays off unless you turn it on.'),
+      setSwitch('data-cntool="' + esc(t.name) + '"', t.allowed, t.name))).join('');
+  }
+  const used = d && d.dashboards.length
+    ? d.dashboards.map((u) => setRow(esc(u.name), '<span class="tool-n">' + esc(u.tools.join(', ')) + '</span>', '<span class="cn-every">' + esc(dashEveryLabel(u.every)) + '</span>' + setBtn('data-cnopen="' + esc(u.id) + '"', 'Open'))).join('')
+    : setRow('No dashboards yet', 'Ask an agent for one, like “a live dashboard of my open issues”.', '');
+  const removing = set.cnRemove === s.name;
+  return top +
+    setGroup('Connection', conn) +
+    setGroup('Tools dashboards can use', tools) +
+    setGroup('Dashboards', used) +
+    setGroup('', removing
+      ? setRow('<span class="set-bad">Remove ' + esc(s.name) + '?</span>', 'Its dashboards keep their last numbers.', '<span class="set-ts-btns">' + setBtn('data-cnremoveno', 'Cancel') + setBtn('data-cnremoveok', 'Remove', true) + '</span>')
+      : setRow('<span class="set-bad">Remove server</span>', 'Its dashboards keep their last numbers.', setBtn('data-cnremove', 'Remove…')));
+}
+function setConnAdd() {
+  const a = set.cnAdd;
+  const found = a.found || [];
+  const n = found.filter((f) => a.picked[f.name] && !f.added).length;
+  return '<div class="set-sheetbg" data-cnaddbg><div class="set-sheet cn-sheet" role="dialog" aria-modal="true" aria-label="Add server"><h4>Add server</h4>' +
+    (a.found === null ? '<p class="set-m">Looking in your agents’ settings…</p>' : found.length
+      ? '<label class="set-fl">Found in your agents</label>' + found.map((f) => '<label class="cn-found"><input type="checkbox" ' + (f.added ? 'disabled checked' : (a.picked[f.name] ? 'checked ' : '') + 'data-cnpick="' + esc(f.name) + '"') + '>' + srvMark(f.name, 'sm') +
+        '<span class="grow">' + esc(f.name) + '<span class="set-m">' + (f.added ? 'Already added' : 'From ' + esc(f.from) + ' · ' + esc(cnWhere(f))) + '</span></span></label>').join('') + '<div class="cn-or">or</div>'
+      : '') +
+    '<label class="set-fl">URL or command</label><div class="set-fin">' + DJ.plug + '<input data-cnline value="' + esc(a.line) + '" placeholder="https://… or npx -y some-mcp-server" spellcheck="false" autocomplete="off" aria-label="URL or command"></div>' +
+    (a.error ? '<p class="set-m set-bad">' + esc(a.error) + '</p>' : '') +
+    '<div class="set-sheetacts">' + setBtn('data-cnaddno', 'Cancel') + setBtn('data-cnaddok' + (a.busy ? ' disabled' : ''), a.busy ? 'Adding…' : a.line.trim() ? 'Add' : n ? 'Add ' + n + (n === 1 ? ' server' : ' servers') : 'Add', true) + '</div></div></div>';
+}
+async function setConnAddOpen() {
+  set.cnAdd = { found: null, picked: {}, line: '', busy: false, error: '' };
+  setPaint('connections');
+  let found = [];
+  try { found = (await api('/api/connections/found')).found; } catch {}
+  if (!set.cnAdd) return;
+  set.cnAdd.found = found;
+  for (const f of found) if (!f.added) set.cnAdd.picked[f.name] = true;
+  setPaint('connections');
+}
+async function setConnAddSave() {
+  const a = set.cnAdd;
+  if (!a || a.busy) return;
+  const pick = (a.found || []).filter((f) => a.picked[f.name] && !f.added).map((f) => f.name);
+  a.busy = true; a.error = '';
+  setPaint('connections');
+  try {
+    const out = await post('/api/connections', a.line.trim() ? { line: a.line.trim(), import: pick } : { import: pick });
+    set.cn = out;
+    set.cnAdd = null;
+    set.conn = out.added[out.added.length - 1] || set.conn;
+    toast(out.added.length === 1 ? 'Added ' + out.added[0] : 'Added ' + out.added.length + ' servers');
+  } catch (err) { a.busy = false; a.error = err.message; }
+  setPaint('connections');
+}
+async function setConnPost(path, body) {
+  const name = set.conn;
+  try {
+    const out = await post('/api/connections/' + path, Object.assign({ name }, body || {}));
+    if (out && out.status) { set.cnd[name] = out; const r = set.cn.servers.find((x) => x.name === name); if (r) { r.status = out.status; r.off = out.off; } }
+    return out;
+  } catch (err) { toast('Could not save: ' + err.message); }
+  finally { setPaint('connections'); }
+}
+async function setConnSignIn() {
+  const name = set.conn;
+  try {
+    const out = await post('/api/connections/signin', { name });
+    if (!out.url) { toast('Signed in to ' + name); return setLoadConn(name); }
+    toast('Finish signing in to ' + name + ' in your browser');
+    // The browser comes back to arteffect; check until the sign-in lands (two minutes at most).
+    for (let i = 0; i < 60 && $('#modalbg'); i++) {
+      await new Promise((r) => setTimeout(r, 2000));
+      const d = await api('/api/connections?server=' + encodeURIComponent(name)).catch(() => null);
+      if (d && d.signedIn) { set.cnd[name] = d; toast('Signed in to ' + name); return setLoadConns(); }
+    }
+  } catch (err) { toast('Could not sign in: ' + err.message); }
+}
+/** Clicks on the Connections page; true when it was one of them. */
+function setConnClick(b) {
+  const d = b.dataset;
+  if ('setconn' in d) { set.conn = d.setconn; set.cnRemove = null; setPaint('connections'); return true; }
+  if ('cnadd' in d) { setConnAddOpen(); return true; }
+  if ('cnaddno' in d) { set.cnAdd = null; setPaint('connections'); return true; }
+  if ('cnaddok' in d) { setConnAddSave(); return true; }
+  if ('cnretry' in d) { delete set.cnd[set.conn]; setLoadConn(set.conn); return true; }
+  if ('cnsignin' in d) { setConnSignIn(); return true; }
+  if ('cnsignout' in d) { setConnPost('signout'); return true; }
+  if ('cnremove' in d) { set.cnRemove = set.conn; setPaint('connections'); return true; }
+  if ('cnremoveno' in d) { set.cnRemove = null; setPaint('connections'); return true; }
+  if ('cnremoveok' in d) {
+    const name = set.conn;
+    post('/api/connections/remove', { name }).then((out) => { set.cn = out; set.cnRemove = null; delete set.cnd[name]; set.conn = null; toast('Removed ' + name); setPaint('connections'); }, (err) => toast('Could not remove: ' + err.message));
+    return true;
+  }
+  if ('cnopen' in d) {
+    const id = d.cnopen;
+    closeSettings();
+    if (EMBED || SETTINGS) toHost({ type: 'open', id }); else select(id);
+    return true;
+  }
+  return false;
+}
+function setConnChange(t) {
+  const d = t.dataset;
+  if ('cnpick' in d) { set.cnAdd.picked[d.cnpick] = t.checked; setPaint('connections'); return true; }
+  if ('cnon' in d) { setConnPost('update', { off: !t.checked }); return true; }
+  if ('cntool' in d) { setConnPost('update', { tool: d.cntool, on: t.checked }); return true; }
+  return false;
+}
+function setConnInput(t) {
+  if (!('cnline' in t.dataset) || !set.cnAdd) return false;
+  set.cnAdd.line = t.value;
+  const ok = t.closest('.set-sheet').querySelector('[data-cnaddok]');
+  const n = (set.cnAdd.found || []).filter((f) => set.cnAdd.picked[f.name] && !f.added).length;
+  if (ok && !set.cnAdd.busy) ok.textContent = t.value.trim() ? 'Add' : n ? 'Add ' + n + (n === 1 ? ' server' : ' servers') : 'Add';
+  return true;
 }
 /** Add project: pick a folder; the name comes from it and the look is already the random one. */
 function setProjectAdd() {
@@ -4294,11 +4550,14 @@ async function setPick(which) {
   if (which === 'home') await setSaveHome(r.path); else await setAddRoot(r.path);
 }
 
-const SET_BODY = { general: setPageGeneral, terminal: setPageTerminal, projects: setPageProjects, agents: setPageAgents, exhibits: setPageExhibits, share: setPageShare, notify: setPageNotify, github: setPageGithub, health: setPageHealth, labs: setPageLabs };
+const SET_BODY = { general: setPageGeneral, terminal: setPageTerminal, projects: setPageProjects, agents: setPageAgents, connections: setPageConnections, exhibits: setPageExhibits, share: setPageShare, notify: setPageNotify, github: setPageGithub, health: setPageHealth, labs: setPageLabs };
 
 async function openSettings(page) {
   // In the workbench, Settings opens over the whole window (the host makes a SETTINGS frame).
   if ((EMBED || LIST) && window.parent !== window) return toHost({ type: 'settings', page: page || null });
+  // connections/<server> opens that server's page.
+  if (page && page.startsWith('connections/')) { set.conn = page.slice(12); page = 'connections'; }
+  if (page && !SET_PAGES.some(([k]) => k === page)) page = null;
   if (page) set.page = page;
   const [as, ag, cfg, setup, ts, pf, pj, gh] = await Promise.all([
     APP && !appSettings ? api('/api/settings').catch(() => null) : Promise.resolve(appSettings),
@@ -4306,6 +4565,8 @@ async function openSettings(page) {
     api('/api/profiles').catch(() => null), api('/api/projects').catch(() => null), api('/api/github/status').catch(() => null),
   ]);
   set.gh = gh;
+  set.cn = null; set.cnd = {}; set.cnAdd = null; set.cnRemove = null; set.cnLoading = null;
+  setLoadConns();
   appSettings = as; set.ag = ag; set.cfg = cfg; set.setup = setup; set.ts = ts; set.pf = pf; set.pj = pj; set.proj = null; set.pjAdd = null; set.pjRemove = null; set.pjDev = null; set.pfAdd = false; set.q = ''; set.edit = null;
   $('#modal').innerHTML = '<div class="modal-bg" id="modalbg"><div class="set-dlg" role="dialog" aria-modal="true" aria-labelledby="set-h">' +
     '<nav class="set-nav"><h2 id="set-h">Settings</h2><label class="set-find">' + SET_ICON.search + '<input type="search" data-setq placeholder="Search settings" aria-label="Search settings" autocomplete="off" spellcheck="false"></label>' +
@@ -4407,7 +4668,7 @@ function setShow() {
   if (!q) bg.querySelectorAll('.set-g[hidden]').forEach((g) => (g.hidden = false));
   bg.querySelector('.set-main').classList.toggle('searching', !!q);
   // Projects fills the pane: its list down the left, as a column of its own.
-  bg.querySelector('.set-main').classList.toggle('pj-on', !q && set.page === 'projects');
+  bg.querySelector('.set-main').classList.toggle('pj-on', !q && (set.page === 'projects' || set.page === 'connections'));
   bg.querySelector('.set-none').hidden = !q || any;
   bg.querySelectorAll('.set-ni').forEach((b) => {
     const k = b.dataset.setpage;
@@ -4421,6 +4682,7 @@ async function setClick(e) {
   const b = e.target.closest('button');
   if (!b) return;
   const d = b.dataset;
+  if (setConnClick(b)) return;
   // Settings › Projects
   if ('setproj' in d) { set.proj = d.setproj || null; set.pjRemove = null; set.pjDev = null; setPaint('projects'); return; }
   if ('pjlook' in d) {
@@ -4581,6 +4843,7 @@ async function setShare(on) {
 
 // Add project: typing the folder names the project after it (until a name is typed); the disc follows.
 function setInput(e) {
+  if (setConnInput(e.target)) return;
   const t = e.target, a = set.pjAdd;
   if (!a || !('pjaddpath' in t.dataset || 'pjaddname' in t.dataset)) return;
   const base = (v) => v.split('/').filter(Boolean).pop() || '';
@@ -4599,6 +4862,7 @@ async function setChange(e) {
   const t = e.target;
   const d = t.dataset;
   if ('pjaddpath' in d || 'pjaddname' in d) return;
+  if (setConnChange(t)) return;
   if (d.pjprof) return setProjectProfile(d.pjprof, t.value);
   if ('pjcob' in d) return setSaveProject({ commentsOnBranch: t.value === 'same' ? null : t.value === 'on' });
   if ('pjshow' in d) return setSaveProject({ hidden: !t.checked });
@@ -5006,6 +5270,7 @@ function openRefresh() {
 }
 /** Live data: when the numbers were last saved, and a Refresh button that asks an agent for new ones. */
 function liveHtml() {
+  if (liveDash()) return dashHtml();
   const live = state.detail.liveData;
   if (!live) return '';
   const files = live.sources.map((s) => s.file + ' from ' + s.server + ' ' + s.tool + (s.updatedAt ? ', ' + new Date(s.updatedAt).toLocaleString() : '')).join('; ');
@@ -5031,6 +5296,228 @@ async function requestRefresh(b) {
     toast('Could not ask for a refresh: ' + e.message);
     if (b) b.disabled = false;
   }
+}
+// ---- Live dashboards: arteffect calls each data source's MCP tool on a timer while the
+// dashboard is open (dashboards.ts). Asking /api/dashboards/<id> every few seconds keeps it
+// live; a new answer is sent to the page, which reads its data file again.
+const sv16 = (d, n) => '<svg width="' + (n || 15) + '" height="' + (n || 15) + '" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + '</svg>';
+const DJ = {
+  plug: sv16('<path d="M6 1.75v3M10 1.75v3M4.25 4.75h7.5V7.5a3.75 3.75 0 0 1-7.5 0zM8 11.25v3"/>'),
+  pause: sv16('<path d="M5.5 3.5v9M10.5 3.5v9"/>'),
+  snapshot: sv16('<path d="M4 2.25h8v11.5L8 10.9l-4 2.85z"/><path d="M8 4.6v3.6M6.2 6.4h3.6"/>'),
+  eye: sv16('<path d="M1.5 8S4 3.5 8 3.5 14.5 8 14.5 8 12 12.5 8 12.5 1.5 8 1.5 8z"/><circle cx="8" cy="8" r="2"/>', 12),
+};
+const DASH_EVERY = [['10s', 'Every 10 seconds'], ['30s', 'Every 30 seconds'], ['1m', 'Every minute'], ['5m', 'Every 5 minutes'], ['open', 'Only when opened']];
+const dash = { id: null, st: null, timer: 0, seqs: null, notNow: {}, busy: false };
+/** An open dashboard's latest version: the one arteffect keeps live. */
+function liveDash() {
+  const d = state.detail;
+  return !!(d && !readOnly() && state.tab !== 'history' && (d.manifest.dataSources || []).some((s) => s.every));
+}
+/** Starts or stops asking about the open dashboard, as the exhibit shown changes. */
+function dashSync() {
+  const want = liveDash() ? state.current : null;
+  if (want === dash.id) return;
+  clearTimeout(dash.timer);
+  Object.assign(dash, { id: want, st: null, seqs: null, busy: false });
+  if (want) dashPoll();
+}
+async function dashPoll() {
+  const id = dash.id;
+  clearTimeout(dash.timer);
+  let st = dash.st;
+  try { st = await api('/api/dashboards/' + encodeURIComponent(id)); } catch {}
+  if (dash.id !== id) return;
+  if (state.current !== id || !liveDash()) return dashSync();
+  dashTake(st);
+  dash.timer = setTimeout(dashPoll, document.hidden ? 15000 : 3000);
+}
+function dashTake(st) {
+  if (!st || !st.live) {
+    const had = !!dash.st;
+    dash.st = null;
+    if (had && liveDash()) repaintBar();
+    return;
+  }
+  // A new answer: the page reads its file again (or reloads, if it doesn't use arteffect.live).
+  const seqs = {};
+  for (const s of st.sources) seqs[s.file] = s.seq;
+  if (dash.seqs) {
+    const files = st.sources.filter((s) => s.seq && s.seq !== dash.seqs[s.file]).map((s) => s.file);
+    if (files.length) toFrame({ arteffect: 1, type: 'live', files });
+  }
+  dash.seqs = seqs;
+  const first = !dash.st;
+  dash.st = st;
+  if (!liveDash()) return;
+  if (first) repaintBar(); else dashPaint();
+}
+/** How the dashboard is as a whole, for the pill: the most pressing source first. */
+function dashSum(st) {
+  const one = (k) => st.sources.find((s) => s.state === k);
+  const from = st.updatedAt || (state.detail.liveData && state.detail.liveData.updatedAt);
+  const old = from ? 'data from ' + dashWhen(from) : '';
+  if (st.paused) return { cls: 'off', label: 'Paused', sub: old };
+  if (one('allow')) return { cls: 'off', label: 'Not connected', sub: '' };
+  if (one('signin')) return { cls: 'warn', label: 'Sign in', sub: old, src: one('signin') };
+  if (one('missing')) return { cls: 'warn', label: 'Not set up', sub: old, src: one('missing') };
+  if (one('off')) return { cls: 'off', label: 'Server off', sub: old, src: one('off') };
+  if (one('down')) return { cls: 'warn', label: 'Not answering', sub: old, src: one('down') };
+  if (one('blocked')) return { cls: 'warn', label: 'Can’t read', sub: old, src: one('blocked') };
+  if (st.fetching) return { cls: 'fetching', label: 'Live', sub: st.updatedAt ? 'updating…' : 'connecting…' };
+  return { cls: '', label: 'Live', sub: st.updatedAt ? 'updated ' + dashAgo(st.updatedAt) : 'connecting…' };
+}
+function dashAgo(iso) {
+  const s = (Date.now() - new Date(iso).getTime()) / 1000;
+  return s < 5 ? 'just now' : s < 60 ? Math.floor(s) + 's ago' : agoLong(iso);
+}
+function dashWhen(iso) {
+  const d = new Date(iso);
+  return Date.now() - d.getTime() < 86400000 ? d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }) : agoLong(iso);
+}
+const dashEveryLabel = (e) => { const x = DASH_EVERY.find((i) => i[0] === e); return x ? x[1] : 'Every ' + e; };
+/** A server's mark: a square in a color of its own (projects are circles). */
+function srvMark(name, cls) {
+  return '<span class="srv-m' + (cls ? ' ' + cls : '') + '" style="--ph:' + projectHue(name) + '" aria-hidden="true">' + esc((String(name || '?').trim().charAt(0) || '?').toUpperCase()) + '</span>';
+}
+/** The pill and the dashboard's buttons, in the version island. */
+function dashHtml() {
+  const st = dash.st;
+  if (!st) return '';
+  const sum = dashSum(st);
+  const warn = sum.cls === 'warn', off = sum.cls === 'off';
+  const saved = st.sources.some((s) => s.updatedAt);
+  return SEP + '<div class="menuwrap ld-wrap"><button class="ld-pill ' + sum.cls + '" id="dashpill" data-menu="dsrc" aria-haspopup="menu" aria-expanded="false">' + dashPillInner(sum) + '</button>' +
+    '<button class="ib ld-src' + (warn ? ' warn' : off ? ' off' : '') + '" id="dashsrc" data-menu="dsrc" aria-haspopup="menu" aria-expanded="false" aria-label="Sources" data-tip="Sources">' + DJ.plug + '<span class="st"></span></button><div id="dsrcmenu"></div></div>' +
+    '<div class="menuwrap"><button class="ib" id="dashevery" data-menu="devery" aria-haspopup="menu" aria-expanded="false" aria-label="Update interval" data-tip="' + esc(st.paused ? 'Paused' : 'Updates ' + dashEveryLabel(st.every).toLowerCase()) + '">' + (st.paused ? DJ.pause : J.clock) + '</button><div id="deverymenu"></div></div>' +
+    '<button class="ib" data-dashsnap aria-label="Save snapshot" data-tip="Save snapshot"' + (saved ? '' : ' disabled') + '>' + DJ.snapshot + '</button>';
+}
+function dashPillInner(sum) {
+  return '<i class="dot" aria-hidden="true"></i><b>' + esc(sum.label) + '</b>' + (sum.sub ? '<span> · ' + esc(sum.sub) + '</span>' : '');
+}
+/** Updates the pill, buttons, notice and sheet in place, so focus and open menus stay put. */
+function dashPaint() {
+  const st = dash.st;
+  if (!st || !liveDash()) return;
+  const sum = dashSum(st);
+  const pill = $('#dashpill');
+  if (!pill) return repaintBar();
+  pill.className = 'ld-pill ' + sum.cls;
+  pill.innerHTML = dashPillInner(sum);
+  const src = $('#dashsrc');
+  if (src) src.className = 'ib ld-src' + (sum.cls === 'warn' ? ' warn' : sum.cls === 'off' ? ' off' : '');
+  const ev = $('#dashevery');
+  if (ev) { ev.innerHTML = st.paused ? DJ.pause : J.clock; ev.dataset.tip = st.paused ? 'Paused' : 'Updates ' + dashEveryLabel(st.every).toLowerCase(); }
+  const snap = $('[data-dashsnap]');
+  if (snap) snap.disabled = !st.sources.some((s) => s.updatedAt);
+  const note = $('#dashnote'), sheet = $('#dashsheet');
+  if (note) { note.outerHTML = dashNoteHtml(); }
+  if (sheet) { sheet.outerHTML = dashSheetHtml(); }
+  wireDash();
+  if (cv.menu === 'dsrc' || cv.menu === 'devery') paintMenus();
+}
+/** A server that needs something from you, under the islands. */
+function dashNoteHtml() {
+  const st = dash.st;
+  const sum = st && dashSum(st);
+  const s = sum && sum.src;
+  if (!s || st.paused) return '<div id="dashnote" hidden></div>';
+  const n = esc(s.server);
+  const [msg, btn] = s.state === 'signin' ? ['<b>' + n + ' needs you to sign in.</b> <span>Showing the last numbers until then.</span>', '<button class="ld-btn pri" data-dashsignin="' + esc(s.server) + '">Sign in to ' + n + '</button>']
+    : s.state === 'down' ? ['<b>' + n + ' isn’t answering.</b> <span>' + esc((s.error || 'Trying again soon.').slice(0, 140)) + '</span>', '<button class="ld-btn" data-dashfetch>Try now</button>']
+    : s.state === 'missing' ? ['<b>No server named “' + n + '” in Connections.</b> <span>Add it to keep this dashboard live.</span>', '<button class="ld-btn pri" data-dashset>Open Connections</button>']
+    : s.state === 'off' ? ['<b>' + n + ' is turned off.</b> <span>Turn it on in Connections.</span>', '<button class="ld-btn" data-dashset="' + esc(s.server) + '">Open Connections</button>']
+    : ['<b>' + n + ' won’t let dashboards call ' + esc(s.tool) + '.</b> <span>' + esc((s.error || 'It isn’t marked read-only, or it’s turned off.').slice(0, 140)) + '</span>', '<button class="ld-btn" data-dashset="' + esc(s.server) + '">Open Connections</button>'];
+  return '<div id="dashnote" class="ld-note" role="status">' + srvMark(s.server, 'sm') + '<span class="t">' + msg + '</span>' + btn + '</div>';
+}
+/** Asked once per dashboard: may arteffect call these tools? */
+function dashSheetHtml() {
+  const st = dash.st;
+  const ask = st && !st.paused && !dash.notNow[dash.id] ? st.sources.filter((s) => s.state === 'allow') : [];
+  if (!ask.length) return '<div id="dashsheet" hidden></div>';
+  const servers = [...new Set(ask.map((s) => s.server))];
+  const args = (a) => a && Object.keys(a).length ? Object.entries(a).map(([k, v]) => k + ': ' + JSON.stringify(v)).join(', ') : '';
+  return '<div id="dashsheet" class="ld-scrim"><div class="ld-sheet" role="dialog" aria-modal="true" aria-labelledby="ld-sh"><div class="hd"><span class="ic">' + servers.slice(0, 3).map((n) => srvMark(n)).join('') + '</span>' +
+    '<h4 id="ld-sh">Let “' + esc(state.detail.manifest.name) + '” read live data?</h4><p>arteffect calls ' + (ask.length > 1 ? 'these tools' : 'this tool') + ' ' + esc(dashEveryLabel(st.every).toLowerCase()) + ' while it’s open. It only calls tools that read.</p></div>' +
+    '<div class="calls">' + ask.map((s) => '<div class="call">' + srvMark(s.server, 'sm') + '<div class="grow"><span>' + esc(s.server) + '</span> <span class="mono">' + esc(s.tool) + '</span>' + (args(s.arguments) ? '<small>' + esc(args(s.arguments).slice(0, 160)) + '</small>' : '') + '</div></div>').join('') + '</div>' +
+    '<div class="ft"><button class="ld-btn" data-dashnotnow>Not now</button><button class="ld-btn pri" data-dashallow>Allow</button></div></div></div>';
+}
+/** The pill's menu: each source, how its last call went, and what you can do. */
+function dashSrcMenu() {
+  const st = dash.st;
+  if (!st) return '';
+  const last = (s) => s.state === 'live' ? (s.updatedAt ? dashAgo(s.updatedAt) : '') + (s.ms != null ? ' · ' + s.ms + ' ms' : '') + (s.count != null ? ' · ' + s.count + ' items' : '')
+    : s.state === 'waiting' ? 'Not called yet' : s.state === 'allow' ? 'Waiting for you to allow it' : s.state === 'signin' ? '<span class="w">Needs sign-in</span>'
+    : s.state === 'missing' ? '<span class="w">No server by this name</span>' : s.state === 'off' ? 'Server turned off' : '<span class="w">' + esc((s.error || (s.state === 'blocked' ? 'Not allowed' : 'No answer')).slice(0, 120)) + '</span>';
+  const blocks = st.sources.map((s) => '<div class="ld-sh">' + srvMark(s.server) + '<div><b>' + esc(s.server) + '</b><span>' + esc(s.where ? (s.remote ? 'Remote · ' + s.where.replace(/^https?:[/][/]/, '') : 'On this computer · ' + s.where) : 'Not in Connections') + '</span></div></div>' +
+    '<dl class="ld-kv"><dt>Tool</dt><dd class="mono">' + esc(s.tool) + '</dd>' +
+    (s.arguments && Object.keys(s.arguments).length ? '<dt>Arguments</dt><dd class="mono">' + esc(JSON.stringify(s.arguments).slice(0, 200)) + '</dd>' : '') +
+    '<dt>Fills</dt><dd class="mono">' + esc(s.file) + '</dd><dt>Last call</dt><dd>' + (last(s) || '—') + '</dd></dl>').join('<div class="msep"></div>');
+  const signin = st.sources.find((s) => s.state === 'signin');
+  const allow = st.sources.some((s) => s.state === 'allow');
+  return '<div class="menu l ld-menu" role="menu">' + blocks + '<div class="ld-ft"><button class="ld-btn" data-dashset="' + esc((st.sources[0] || {}).server || '') + '">Manage in Settings</button>' +
+    (signin ? '<button class="ld-btn pri" data-dashsignin="' + esc(signin.server) + '">Sign in to ' + esc(signin.server) + '</button>' : allow ? '<button class="ld-btn pri" data-dashallow>Allow…</button>' : '<button class="ld-btn" data-dashfetch' + (st.paused ? ' disabled' : '') + '>' + J.reload + 'Update now</button>') + '</div></div>';
+}
+function dashEveryMenu() {
+  const st = dash.st;
+  if (!st) return '';
+  const list = DASH_EVERY.some((i) => i[0] === st.every) ? DASH_EVERY : [[st.every, dashEveryLabel(st.every)]].concat(DASH_EVERY);
+  return '<div class="menu l" role="menu">' + list.map((i) => '<button role="menuitemradio" aria-checked="' + (!st.paused && st.every === i[0]) + '" data-dashevery="' + esc(i[0]) + '"><span>' + esc(i[1]) + '</span>' + (i[0] === st.defaultEvery ? '<span class="k">Default</span>' : '') + '</button>').join('') +
+    '<div class="msep"></div><button role="menuitem" data-dashpause><span>' + (st.paused ? 'Resume' : 'Pause') + '</span></button></div>';
+}
+async function dashAct(what, body, quiet) {
+  const id = dash.id;
+  if (!id) return;
+  try {
+    const st = await post('/api/dashboards/' + encodeURIComponent(id) + '/' + what, body || {});
+    if (dash.id !== id) return st;
+    if (st && st.live) dashTake(st);
+    return st;
+  } catch (e) {
+    if (!quiet) toast('Could not ' + (what === 'snapshot' ? 'save the snapshot' : 'update the dashboard') + ': ' + e.message);
+  }
+}
+async function dashSignIn(name) {
+  cv.menu = null; paintMenus();
+  try {
+    const out = await post('/api/connections/signin', { name });
+    if (out.url) toast('Finish signing in to ' + name + ' in your browser');
+    else { toast('Signed in to ' + name); dashAct('fetch', {}, true); }
+  } catch (e) { toast('Could not sign in: ' + e.message); }
+}
+function dashSettings(server) {
+  cv.menu = null; paintMenus();
+  openSettings('connections' + (server ? '/' + server : ''));
+}
+function wireDash() {
+  const root = $('#isles');
+  if (!root) return;
+  root.querySelectorAll('[data-dashallow]').forEach((b) => (b.onclick = async () => { cv.menu = null; paintMenus(); b.disabled = true; await dashAct('allow'); dashAct('fetch', {}, true); }));
+  root.querySelectorAll('[data-dashnotnow]').forEach((b) => (b.onclick = () => { dash.notNow[dash.id] = true; dashPaint(); toast('Showing the numbers saved with it. Open the pill to connect.'); }));
+  root.querySelectorAll('[data-dashfetch]').forEach((b) => (b.onclick = () => { cv.menu = null; paintMenus(); dashAct('fetch'); }));
+  root.querySelectorAll('[data-dashsignin]').forEach((b) => (b.onclick = () => dashSignIn(b.dataset.dashsignin)));
+  root.querySelectorAll('[data-dashset]').forEach((b) => (b.onclick = () => dashSettings(b.dataset.dashset)));
+  root.querySelectorAll('[data-dashsnap]').forEach((b) => (b.onclick = async () => {
+    b.disabled = true;
+    const out = await dashAct('snapshot');
+    b.disabled = false;
+    if (out) toast(out.unchanged ? 'The saved version already has these numbers' : 'Saved the live data as a new version');
+  }));
+}
+function paintDashMenus() {
+  const sm = $('#dsrcmenu');
+  if (sm) {
+    // Not connected yet: the pill brings the question back instead.
+    if (cv.menu === 'dsrc' && dash.st && dash.notNow[dash.id] && dash.st.sources.some((s) => s.state === 'allow')) { cv.menu = null; dash.notNow[dash.id] = false; dashPaint(); }
+    sm.innerHTML = cv.menu === 'dsrc' ? dashSrcMenu() : '';
+  }
+  const em = $('#deverymenu');
+  if (em) {
+    em.innerHTML = cv.menu === 'devery' ? dashEveryMenu() : '';
+    em.querySelectorAll('[data-dashevery]').forEach((b) => (b.onclick = () => { cv.menu = null; paintMenus(); dashAct('every', { every: b.dataset.dashevery }).then((st) => st && toast('Updates ' + dashEveryLabel(st.every).toLowerCase())); }));
+    em.querySelectorAll('[data-dashpause]').forEach((b) => (b.onclick = () => { cv.menu = null; paintMenus(); dashAct('pause', { paused: !dash.st.paused }); }));
+  }
+  wireDash();
 }
 /** A PDF's page arrows and "3 of 12", once the frame has counted its pages. */
 function pdfPagesHtml() {
@@ -5142,7 +5629,7 @@ function barHtml() {
   const fb = state.tab === 'comments';
   return '<div class="isles cv-ui' + (fb ? ' fbon' : '') + '" id="isles">' +
     isle('tl', whereHtml(), 'Version') + isle('tc', showHtml(), 'Show') + (fb ? '' : isle('tr' + (state.edit ? ' dim' : ''), talkHtml(), 'Comments')) + isle('br', viewHtml(), 'View') +
-    dockHtml() + '</div>';
+    dockHtml() + (liveDash() && dash.st && !state.edit ? dashNoteHtml() + dashSheetHtml() : '') + '</div>';
 }
 /** Agent replies in open threads that came in since you last had the comments open. */
 let seen = {};
@@ -5432,6 +5919,7 @@ function setView(key, val) {
 }
 /** Repaints the bar in place, leaving the exhibit frame alone. */
 function repaintBar() {
+  dashSync();
   const bar = $('#isles');
   if (!bar) return;
   bar.outerHTML = barHtml();
@@ -5462,6 +5950,7 @@ function render() {
         ? '<div class="editor"><textarea id="src" spellcheck="false" aria-label="' + esc(m.entry) + ' source"></textarea><div class="stage w-desktop"><iframe class="page" id="frame" title="Preview" sandbox="allow-scripts allow-popups allow-forms" src="' + frameSrc() + frameQuery() + '&edit=1"></iframe></div></div>'
         : '<div class="stage' + (onSheet() ? ' sheet' : '') + ' w-' + (m.type === 'html' || (m.type === 'react' && state.view.md !== 'source') ? state.view.width : 'desktop') + '"><iframe class="page" id="frame" title="' + esc(m.name) + '" sandbox="allow-scripts allow-popups allow-forms" src="' + frameSrc() + frameQuery() + '"></iframe></div><div id="ppop"></div>' + (state.tab === 'comments' ? fbHtml() : '')) +
       barHtml() + '</div></div>';
+    dashSync();
     wireEditor();
     if (state.tab === 'history') renderHistory();
     if (state.tab === 'comments') paintFeedback();
@@ -6248,6 +6737,7 @@ function paintMenus() {
     am.querySelectorAll('[data-ownermenu]').forEach((b) => (b.onclick = (e) => { e.stopPropagation(); cv.ownerOpen = !cv.ownerOpen; paintMenus(); }));
     am.querySelectorAll('[data-owner]').forEach((b) => (b.onclick = (e) => { e.stopPropagation(); pickOwner(b.dataset.owner); }));
   }
+  paintDashMenus();
   document.querySelectorAll('[data-menu]').forEach((b) => b.setAttribute('aria-expanded', String(cv.menu === b.dataset.menu)));
   if (!$('#cv')) return;
   const pages = state.detail.canvas.pages;
@@ -9335,7 +9825,7 @@ function barTab(x) {
       const t = m.term != null ? termBy(m.term) : null;
       const a = m.exhibit ? exBy(m.exhibit) : null;
       const name = m.term != null ? (t ? t.title || 'shell' : 'shell') : a ? a.name : m.exhibit || 'Choose an exhibit';
-      const icon = m.term != null ? termIcon(t) : '<span class="ti">' + (a ? TYPE_ICON[a.type] || '' : '') + '</span>';
+      const icon = m.term != null ? termIcon(t) : '<span class="ti">' + typeIcon(a) + '</span>';
       const st = t ? termStatus(t) : null;
       const far = t ? t.host : a ? a.host : null;
       return '<a href="#" class="wchip" data-split="' + Number(v.id) + '" data-at="' + i + '"' + (k ? ' data-key="' + esc(k) + '"' : '') + ' draggable="false" aria-current="' + !!(v.current && m.active) + '" title="' + esc((t && t.agent ? termTip(t) : name) + barHostTip(far)) + '">' + icon +
@@ -9353,7 +9843,7 @@ function barTab(x) {
       '<button class="wx' + (sure ? ' sure' : '') + '" data-wend="' + Number(t.pane) + '" aria-label="End ' + esc(t.title || 'shell') + '" title="' + (sure ? 'Click again to end it' : 'End shell') + '">' + (sure ? 'End' : BAR_X) + '</button></a>';
   }
   const a = x.a;
-  return '<a href="#" class="wtab" role="tab" data-bkey="' + x.key + '" data-id="' + esc(a.id) + '" data-key="' + x.key + '" draggable="false" aria-current="' + (state.alone === x.key) + '" title="' + esc(a.name + (a.host ? ' · ' + machineLabel(parseMachineKey(remoteKey(a))) : '')) + '"><span class="ti">' + (TYPE_ICON[a.type] || '') + '</span>' +
+  return '<a href="#" class="wtab" role="tab" data-bkey="' + x.key + '" data-id="' + esc(a.id) + '" data-key="' + x.key + '" draggable="false" aria-current="' + (state.alone === x.key) + '" title="' + esc(a.name + (a.host ? ' · ' + machineLabel(parseMachineKey(remoteKey(a))) : '')) + '"><span class="ti">' + typeIcon(a) + '</span>' +
     '<span class="name">' + esc(a.name) + '</span>' + barHost(a.host) + '<button class="wx" data-wclose="' + esc(a.id) + '" aria-label="Close ' + esc(a.name) + '" title="Close">' + BAR_X + '</button></a>';
 }
 function paintBar() {
@@ -9465,7 +9955,7 @@ function openBarMore() {
     const x = by.get(k);
     if (!x) return '';
     const name = x.v ? x.v.members.map((mm) => (mm.term != null ? (termBy(mm.term) || {}).title || 'shell' : (exBy(mm.exhibit) || {}).name || 'exhibit')).join(' + ') : x.t ? x.t.title || 'shell' : x.a.name;
-    const icon = x.v ? (x.v.members[0].term != null ? termIcon(termBy(x.v.members[0].term)) : '<span class="ti">' + (TYPE_ICON[(exBy(x.v.members[0].exhibit) || {}).type] || '') + '</span>') : x.t ? termIcon(x.t) : '<span class="ti">' + (TYPE_ICON[x.a.type] || '') + '</span>';
+    const icon = x.v ? (x.v.members[0].term != null ? termIcon(termBy(x.v.members[0].term)) : '<span class="ti">' + typeIcon(exBy(x.v.members[0].exhibit)) + '</span>') : x.t ? termIcon(x.t) : '<span class="ti">' + typeIcon(x.a) + '</span>';
     const far = x.t ? x.t.host : x.a ? x.a.host : null;
     return '<button role="menuitem" data-bgo="' + esc(k) + '">' + icon + '<span class="name">' + esc(name) + '</span>' + barHost(far) + '</button>';
   }).join('');
@@ -9756,7 +10246,7 @@ function swPaintItems() {
       icon = termIcon(x.t); name = x.t.title || 'shell';
       sub = '';
     } else {
-      icon = '<span class="ti">' + (TYPE_ICON[x.a.type] || '') + '</span>'; name = x.a.name;
+      icon = '<span class="ti">' + typeIcon(x.a) + '</span>'; name = x.a.name;
       sub = '';
     }
     if (cur && cur.all) sub = [x.p.name, sub].filter(Boolean).join(' · ');

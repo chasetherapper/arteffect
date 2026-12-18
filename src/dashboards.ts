@@ -14,6 +14,9 @@ export interface SourceState {
   server: string;
   tool: string;
   arguments?: Record<string, unknown>;
+  /** Where the server is: its address, or the command that starts it on this computer. */
+  where?: string;
+  remote?: boolean;
   /**
    * live: called and answered. waiting: not called yet. allow: needs the person's OK. signin,
    * down: the server needs a sign-in or didn't answer. off: the server is turned off. missing:
@@ -117,7 +120,9 @@ export class Dashboards {
     const cached = this.cache.get(id);
     const rows: SourceState[] = sources.map((s) => {
       const c = cached?.get(s.file);
-      const base = { file: s.file, server: s.server, tool: s.tool, ...(s.arguments ? { arguments: s.arguments } : {}), seq: c?.seq ?? 0, ...(c ? { updatedAt: new Date(c.at).toISOString(), ms: c.ms, count: c.count } : {}) };
+      const entry = serverNamed(s.server);
+      const where = entry ? (entry.url ? { where: entry.url, remote: true } : { where: [entry.command, ...(entry.args ?? [])].join(' '), remote: false }) : {};
+      const base = { file: s.file, server: entry?.name ?? s.server, tool: s.tool, ...(s.arguments ? { arguments: s.arguments } : {}), ...where, seq: c?.seq ?? 0, ...(c ? { updatedAt: new Date(c.at).toISOString(), ms: c.ms, count: c.count } : {}) };
       const st = this.blockedBy(s, allowed);
       if (st) return { ...base, state: st };
       const e = w.errors.get(s.file);

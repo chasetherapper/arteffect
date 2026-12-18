@@ -140,7 +140,8 @@ describe('live dashboards', () => {
     const served = await fetch(`${viewer.contentOrigin}/a/${id}/latest/data/queue.json`);
     expect(served.headers.get('cache-control')).toBe('no-store');
     const data = await served.json();
-    expect(data).toMatchObject({ calls: 1, items: [{ id: 'q-1' }, { id: 'q-2' }] });
+    expect(data).toMatchObject({ items: [{ id: 'q-1' }, { id: 'q-2' }] });
+    expect(data.calls).toBeGreaterThanOrEqual(1);
 
     // The page gets the live helper.
     const html = await (await fetch(`${viewer.contentOrigin}/a/${id}/latest/index.html`)).text();

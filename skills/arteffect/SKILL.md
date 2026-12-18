@@ -197,6 +197,15 @@ contact anyone): ask the user first.
   it in the manifest's `dataSources`. When the user asks to refresh it, or a
   "data refresh request" comment arrives, fetch new numbers, `write` them into the same
   files, then reply `addressed`.
+- A **live dashboard** keeps itself up to date: add `"every": "30s"` (or `"1m"`, `"5m"`,
+  `"open"` for once each time it's opened; at least 10s) to each data source. arteffect then
+  calls the tool itself while the dashboard is open, through the servers in its
+  Settings › Connections (use the server's name as you know it; people copy their agents'
+  servers there in one step). The file gets the tool's answer as is: its
+  `structuredContent`, or its text parsed as JSON (else `{"text": ...}`). So write the page
+  to read that shape, and save one real answer as the file to start with. In the page, read it
+  with `window.arteffect.live('data/issues.json', render)`: `render` gets each new answer
+  without a reload. Only tools that only read are called, and the person allows them once.
 
 ## Board controls
 

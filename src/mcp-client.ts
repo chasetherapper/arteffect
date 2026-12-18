@@ -271,7 +271,11 @@ export class ConnectionPool {
         return { client_name: 'arteffect', redirect_uris: [pool.opts.callbackUrl()], grant_types: ['authorization_code', 'refresh_token'], response_types: ['code'], token_endpoint_auth_method: 'none' };
       },
       state: () => state,
-      clientInformation: () => store.get(server).client as never,
+      // A client registered for another callback (the viewer moved to another port) is registered again.
+      clientInformation: () => {
+        const c = store.get(server).client as { redirect_uris?: unknown } | undefined;
+        return (c && (!Array.isArray(c.redirect_uris) || c.redirect_uris.includes(pool.opts.callbackUrl())) ? c : undefined) as never;
+      },
       saveClientInformation: (info) => store.update(server, (s) => ({ ...s, client: info as Record<string, unknown> })),
       tokens: () => store.get(server).tokens as never,
       saveTokens: (tokens) => store.update(server, (s) => ({ ...s, tokens: tokens as Record<string, unknown> })),

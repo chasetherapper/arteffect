@@ -27,7 +27,7 @@
     "test": "vitest run",
     "prepare": "npm run build",
     "smoke:pack": "node scripts/smoke-pack.mjs",
-    "check:browser": "node scripts/check-viewer-edits.mjs && node scripts/check-workbench.mjs && node scripts/check-viewer-restart.mjs",
+    "check:browser": "node scripts/check-viewer-edits.mjs && node scripts/check-workbench.mjs && node scripts/check-viewer-restart.mjs && node scripts/check-dashboards.mjs",
     "release-notes": "node scripts/release-notes.mjs"
   },
   "repository": {
