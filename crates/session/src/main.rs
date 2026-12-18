@@ -85,7 +85,35 @@ fn status_hook(agent: &str, event: &str) {
         std::env::set_var("TTY7", marker);
         std::env::set_var("TTY7_PANE", pane);
     }
-    tty7_core::core::agent_hooks::run_agent_hook(agent, event);
+    let input = tty7_core::core::agent_hooks::hook_stdin();
+    let payload: serde_json::Value = serde_json::from_str(&input).unwrap_or(serde_json::Value::Null);
+    let skipped = arteffect_session::hook_gate::not_the_shells(event, &payload);
+    trace_hook(agent, event, skipped, &input);
+    // A sub-agent's turns are not this shell's: its prompt would read as "working" here while
+    // the shell's own agent waits on the person. What it asks the person still counts.
+    if skipped {
+        return;
+    }
+    let input = arteffect_session::hook_gate::with_question(event, input);
+    tty7_core::core::agent_hooks::run_agent_hook_with(agent, event, input);
+}
+
+/// One line per status hook in `<tmp>/arteffect-status-hooks.log`, while the file
+/// `<tmp>/arteffect-status-hooks.debug` exists or ARTEFFECT_HOOK_DEBUG is set: when, which
+/// agent and event, this shell, whether it was skipped, and the start of what the agent sent.
+fn trace_hook(agent: &str, event: &str, skipped: bool, input: &str) {
+    use std::io::Write;
+    let tmp = std::env::temp_dir();
+    if std::env::var_os("ARTEFFECT_HOOK_DEBUG").is_none() && !tmp.join("arteffect-status-hooks.debug").exists() {
+        return;
+    }
+    let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(tmp.join("arteffect-status-hooks.log")) else {
+        return;
+    };
+    let ms = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis());
+    let pane = std::env::var("TTY7_PANE").unwrap_or_default();
+    let start: String = input.chars().take(2000).collect();
+    let _ = writeln!(f, "{ms} pane={pane} {agent} {event}{} {}", if skipped { " SKIPPED" } else { "" }, start.replace('\n', " "));
 }
 
 fn main() -> ExitCode {

@@ -13,6 +13,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
+pub mod hook_gate;
 pub mod hostpkg;
 pub mod mirror;
 pub mod remote;
