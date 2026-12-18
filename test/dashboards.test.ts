@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
+import { request } from 'node:http';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Workspace } from '../src/workspace.js';
@@ -206,4 +207,61 @@ describe('live dashboards', () => {
     const html = await (await fetch(`${viewer.contentOrigin}/a/${a.manifest.id}/latest/index.html`)).text();
     expect(html).not.toContain('window.arteffect.live');
   });
+});
+
+describe('live dashboards from a phone (Sharing over Tailscale)', () => {
+  let home: Awaited<ReturnType<typeof tempHome>>;
+  let ws: Workspace;
+  let viewer: Viewer;
+  const tailnet = { origin: 'https://mac.tail1234.ts.net', contentOrigin: 'https://mac.tail1234.ts.net:8443', allow: ['chase@github'] };
+  const owner = { host: 'mac.tail1234.ts.net', 'x-forwarded-for': '100.64.0.2', 'x-forwarded-proto': 'https', 'tailscale-user-login': 'chase@github' };
+  const send = (path: string, body?: unknown) =>
+    new Promise<{ status: number; json: any }>((resolve, reject) => {
+      const headers: Record<string, string> = { ...owner, ...(body ? { origin: tailnet.origin, 'x-arteffect': '1', 'content-type': 'application/json' } : {}) };
+      const r = request({ host: '127.0.0.1', port: viewer.appPort, path, method: body ? 'POST' : 'GET', headers }, (res) => {
+        let text = '';
+        res.setEncoding('utf8');
+        res.on('data', (c) => (text += c));
+        res.on('end', () => { try { resolve({ status: res.statusCode ?? 0, json: JSON.parse(text) }); } catch { resolve({ status: res.statusCode ?? 0, json: text }); } });
+      });
+      r.on('error', reject);
+      r.end(body ? JSON.stringify(body) : undefined);
+    });
+  beforeEach(async () => {
+    home = await tempHome();
+    resetSecretStore(fileSecretStore(join(home.dir, 'secrets.json')));
+    ws = await Workspace.open();
+    viewer = await startViewer(ws, { port: 0, live: false, tailnet });
+  });
+  afterEach(async () => {
+    await viewer.close();
+    resetSecretStore();
+    await home.cleanup();
+  });
+
+  it('goes live and is managed from the phone, but servers are added and signed in to on the computer', async () => {
+    saveServer({ name: 'queue', command: process.execPath, args: [FAKE] });
+    const id = (await ws.create({ name: 'Queue', files: { 'index.html': PAGE, 'data/queue.json': '{}' }, dataSources: [source()] })).manifest.id;
+
+    const first = await send(`/api/dashboards/${id}`);
+    expect(first.json).toMatchObject({ live: true, away: true, sources: [{ state: 'allow' }] });
+    expect((await send(`/api/dashboards/${id}/allow`, {})).status).toBe(200);
+    const st = await send(`/api/dashboards/${id}/fetch`, {});
+    expect(st.json.sources[0].state).toBe('live');
+    expect((await send(`/api/dashboards/${id}/pause`, { paused: true })).json.paused).toBe(true);
+
+    const list = await send('/api/connections');
+    expect(list.json).toMatchObject({ away: true, found: 0, servers: [{ name: 'queue' }] });
+    const detail = await send('/api/connections?server=queue');
+    expect(detail.json).toMatchObject({ away: true, name: 'queue' });
+    expect((await send('/api/connections/update', { name: 'queue', tool: 'list_items', on: false })).status).toBe(200);
+    expect(readConnections().servers[0].tools).toEqual({ list_items: false });
+
+    // Running a command, opening a browser, or forgetting a server's secrets: only on the computer.
+    expect((await send('/api/connections', { line: 'touch /tmp/x' })).status).toBe(403);
+    expect((await send('/api/connections/signin', { name: 'queue' })).status).toBe(403);
+    expect((await send('/api/connections/remove', { name: 'queue' })).status).toBe(403);
+    expect((await send('/api/connections/found')).status).toBe(403);
+    expect(listServers().map((s) => s.name)).toEqual(['queue']);
+  }, 30_000);
 });

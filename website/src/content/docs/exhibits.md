@@ -70,7 +70,7 @@ While the dashboard is open, arteffect calls the tool itself through the servers
 <script>arteffect.live('data/issues.json', (issues) => render(issues));</script>
 ```
 
-The file holds the tool's answer as is: its structured content, or its text parsed as JSON. The first time a dashboard opens, the viewer asks before it calls anything, and only tools a server marks read-only are called unless you turn one on. Sign-ins and keys stay on your computer (the Keychain on a Mac). Live answers aren't versions; **Save snapshot** keeps the current numbers as one.
+The file holds the tool's answer as is: its structured content, or its text parsed as JSON. The first time a dashboard opens, the viewer asks before it calls anything, and only tools a server marks read-only are called unless you turn one on. Sign-ins and keys stay on your computer (the Keychain on a Mac). Live answers aren't versions; **Save snapshot** keeps the current numbers as one. Opened from your phone over Sharing, a dashboard stays live and its servers can be switched on or off; adding a server and signing in happen on the computer running arteffect.
 
 ## Sandboxing
 

@@ -1829,16 +1829,18 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
       if (p === '/api/projects') return json(res, 200, await projectsState());
       // Live dashboards: how one is (and, asked every few seconds by an open viewer, keep it live).
       const dash = p.match(/^\/api\/dashboards\/([a-z0-9-]+)$/);
+      // Also from a phone over Sharing: the tools were allowed on this computer, and only read.
       if (dash) {
-        if (access.remote) return json(res, 200, { live: false });
-        return json(res, 200, (await dashboards.touch(dash[1])) ?? { live: false });
+        const st = await dashboards.touch(dash[1]);
+        return json(res, 200, st ? { ...st, ...(access.remote ? { away: true } : {}) } : { live: false });
       }
       // Settings › Connections.
+      // Seen and managed from a phone too; adding servers and signing in stay on this computer.
       if (p === '/api/connections') {
-        if (access.remote) return json(res, 403, { error: 'Connections are set up on the computer running arteffect' });
+        const away = access.remote ? { away: true } : {};
         const name = url.searchParams.get('server');
-        if (name) return json(res, 200, await connectionDetail(pool, name, liveDashboards));
-        return json(res, 200, connectionsState(pool));
+        if (name) return json(res, 200, { ...(await connectionDetail(pool, name, liveDashboards)), ...away });
+        return json(res, 200, { ...connectionsState(pool), ...(access.remote ? { found: 0, away: true } : {}) });
       }
       if (p === '/api/connections/found') {
         if (access.remote) return json(res, 403, { error: 'Connections are set up on the computer running arteffect' });
@@ -2189,7 +2191,7 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
     const dact = p.match(/^\/api\/dashboards\/([a-z0-9-]+)\/(allow|pause|every|fetch|snapshot)$/);
     if (dact) {
       const g = gate(req);
-      if (!g.ok || g.remote) return json(res, 403, { error: 'Only on the computer running arteffect' });
+      if (!g.ok) return json(res, 403, { error: 'Forbidden' });
       const [, id, what] = dact;
       if (what === 'allow') return json(res, 200, (await dashboards.allowAll(id)) ?? { live: false });
       if (what === 'pause') { dashboards.setPaused(id, body.paused !== false); return json(res, 200, (await dashboards.touch(id)) ?? { live: false }); }
@@ -2210,7 +2212,10 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
     // Settings › Connections: add (typed or found in the agents' settings), change, remove, sign in.
     if (p.startsWith('/api/connections')) {
       const g = gate(req);
-      if (!g.ok || g.remote) return json(res, 403, { error: 'Connections are set up on the computer running arteffect' });
+      if (!g.ok) return json(res, 403, { error: 'Forbidden' });
+      // From a phone: turn servers and tools on or off, and sign out. Adding one (which can run a
+      // command here), signing in (the browser opens here) and removing one stay on this computer.
+      if (g.remote && p !== '/api/connections/update' && p !== '/api/connections/signout') return json(res, 403, { error: 'Do this on the computer running arteffect' });
       const name = typeof body.name === 'string' ? body.name : '';
       try {
         if (p === '/api/connections') {
