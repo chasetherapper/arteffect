@@ -33,6 +33,29 @@ describe('viewer', () => {
     expect(detail.history).toHaveLength(1);
   });
 
+  it('lets a browser keep the viewer page: a pane, the sidebar and the switcher ask only whether it changed', async () => {
+    const url = viewer.url + '/?app=desktop&embed=1';
+    const first = await fetch(url);
+    const tag = first.headers.get('etag')!;
+    expect(first.status).toBe(200);
+    expect(tag).toMatch(/^"[0-9a-f]{16}-[0-9a-f]{12}"$/);
+    expect(first.headers.get('cache-control')).toBe('no-cache');
+    expect(await first.text()).toContain('<title>arteffect</title>');
+    const again = await fetch(url, { headers: { 'if-none-match': tag } });
+    expect(again.status).toBe(304);
+    expect(await again.text()).toBe('');
+    // The policy still comes with it: the kept page must not be shown under an older one.
+    expect(again.headers.get('content-security-policy')).toBe(first.headers.get('content-security-policy'));
+    expect(again.headers.get('etag')).toBe(tag);
+    // Another frame of the same build is the same page; a page from another build is sent whole.
+    expect((await fetch(viewer.url + '/?app=desktop&embed=list', { headers: { 'if-none-match': tag } })).status).toBe(304);
+    const stale = await fetch(url, { headers: { 'if-none-match': '"0000000000000000-000000000000"' } });
+    expect(stale.status).toBe(200);
+    expect(await stale.text()).toContain('<title>arteffect</title>');
+    // The API is never kept.
+    expect((await fetch(viewer.url + '/api/exhibits')).headers.get('cache-control')).toBe('no-store');
+  });
+
   it('serves the desktop app\'s workbench page to browsers, and the single-page viewer to its frames', async () => {
     const res = await fetch(viewer.url + '/');
     const html = await res.text();

@@ -1129,6 +1129,8 @@ export const APP_HTML = /* html */ `<!doctype html>
   body.sidelist .wtop { flex: none; display: flex; align-items: center; justify-content: flex-end; gap: 2px; height: 44px; margin: 0 -4px 0 0; }
   body.sidelist .wtop .ib { width: 28px; height: 28px; color: var(--muted); }
   body.sidelist .sscope { margin: 2px 0 8px; }
+  /* Its place is kept while the library loads, so the filter below doesn't jump down when it fills in. */
+  body.sidelist:not(.tbar) .sscope[hidden] { display: block; visibility: hidden; height: 40px; }
   body.sidelist .scope { height: 40px; padding: 0 8px; }
   body.sidelist .scope .t { font-weight: 600; font-size: 15px; }
   .scope .av { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 50%; background: var(--row-hover); color: var(--soft); font-size: 11.5px; font-weight: 600; text-transform: uppercase; }
@@ -1643,6 +1645,26 @@ ${GH_CSS}
 </style>
 </head>
 <body>
+<script>
+// Before anything paints: which frame of the workbench this is, and the theme. The page's own
+// script is long and comes last, so without this the browser can first draw the full viewer's
+// chrome (and the system's theme) in a frame that is only a sidebar, a pane or a dialog.
+(() => {
+  const q = new URLSearchParams(location.search);
+  const embed = q.get('app') === 'desktop' ? q.get('embed') : null;
+  let p = {};
+  try { p = JSON.parse(localStorage.getItem('arteffect.prefs') || '{}') || {}; } catch {}
+  if (p.theme === 'light' || p.theme === 'dark') document.documentElement.dataset.theme = p.theme;
+  const tabs = p.tabs === 'horizontal' || p.tabs === 'vertical' ? p.tabs : q.get('app') === 'desktop' && !embed ? 'horizontal' : 'vertical';
+  const c = document.body.classList;
+  c.toggle('h', embed === '1' || (embed !== 'list' && tabs === 'horizontal'));
+  c.toggle('embed', embed === '1');
+  c.toggle('sidelist', embed === 'list');
+  c.toggle('setonly', embed === 'settings');
+  c.toggle('swonly', embed === 'switcher');
+  c.toggle('tbar', embed === 'list' && tabs === 'horizontal');
+})();
+</script>
 <div class="dragstrip" data-tauri-drag-region></div>
 <header id="top" data-tauri-drag-region>
   <div class="xstrip"><span class="xind" id="xind" aria-hidden="true"></span><nav class="xtabs" id="xtabs" aria-label="Open exhibits"></nav></div>
@@ -4730,6 +4752,16 @@ function relayout() {
 }
 
 // ---- detail -------------------------------------------------------------------
+const READY_FRAME_WAIT = 400;
+/** Resolves when the exhibit's frame (#frame) has loaded and had a frame to paint, or after ms milliseconds. */
+function frameLoaded(ms) {
+  const f = $('#frame');
+  if (!f) return Promise.resolve();
+  return new Promise((done) => {
+    const t = setTimeout(done, ms);
+    f.addEventListener('load', () => requestAnimationFrame(() => { clearTimeout(t); done(); }), { once: true });
+  });
+}
 function detailUrl() { return '/api/exhibits/' + encodeURIComponent(state.current) + (state.version ? '?version=' + encodeURIComponent(state.version) : ''); }
 function isCanvas() { return !!state.detail && state.detail.manifest.type === 'canvas'; }
 function readOnly() { return !!state.version && state.version !== state.detail.version; }
@@ -4737,6 +4769,16 @@ function readOnly() { return !!state.version && state.version !== state.detail.v
 // A visit can change even when the id ends up the same (Back, or a different version).
 let visit = 0;
 let opening = null;
+/** A pane's exhibit, asked for as the page starts rather than after the library list arrives:
+ * the two requests don't depend on each other, and the list is the slower to matter. */
+let early = null;
+function fetchEarly() {
+  const h = readHash();
+  if (!EMBED || !h.id || !/^[a-z0-9-]+$/.test(h.id) || isGhDash(h.id)) return;
+  const url = '/api/exhibits/' + encodeURIComponent(h.id) + (h.version ? '?version=' + encodeURIComponent(h.version) : '');
+  early = { url, p: api(url) };
+  early.p.catch(() => {});
+}
 async function select(id, version, tab) {
   flushPage();
   if (!leaveEditor(false)) {
@@ -4772,7 +4814,9 @@ async function select(id, version, tab) {
   paintTabs();
   try {
     const t = performance.now();
-    opening = api(detailUrl());
+    const url = detailUrl();
+    opening = early && early.url === url ? early.p : api(url);
+    early = null;
     const detail = await opening;
     if (here !== visit) return;
     state.detail = detail;
@@ -9919,12 +9963,39 @@ if (SWITCHER) {
   state.alone = null;
   window.addEventListener('message', (e) => {
     const m = e.data;
-    if (e.source !== window.parent || !m || m.arteffectHost !== 1 || m.type !== 'terminals') return;
+    if (e.source !== window.parent || !m || m.arteffectHost !== 1) return;
+    if (m.type === 'switcher-open') return swWake(m.look === true);
+    if (m.type !== 'terminals') return;
     state.terms = Array.isArray(m.items) ? m.items.map(cleanTermTitle) : [];
     state.splits = Array.isArray(m.splits) ? m.splits : [];
     state.alone = typeof m.alone === 'string' ? m.alone : null;
     swPaint();
   });
+}
+/** Opened from the disc on the sidebar's project button: straight to that project's look. */
+function swLookShown() {
+  const i = sw.projects.findIndex((p) => !p.all && swCurrent(p.key) && p.repo && !p.host);
+  const row = i >= 0 && document.querySelector('#swl .swp[data-p="' + i + '"]');
+  if (row) swLook(row, sw.projects[i]);
+}
+/** A switcher page loaded ahead (&standby=1) is asked to show. It paints at once from what it
+ * has, takes up the settings other frames saved since it loaded (the sidebar's project, the
+ * theme), and reads the library again: it paints again only if that changed. */
+function swWake(look) {
+  try {
+    const st = JSON.parse(localStorage.getItem('arteffect.prefs') || '{}') || {};
+    for (const k of Object.keys(st)) prefs[k] = st[k];
+    if (typeof st.scope !== 'string') prefs.scope = null;
+    if (st.theme !== 'light' && st.theme !== 'dark') delete prefs.theme;
+    prefsSeen = prefsSnapshot(prefs);
+  } catch {}
+  state.repoFilter = typeof prefs.scope === 'string' && prefs.scope ? prefs.scope : null;
+  applyTheme();
+  window.focus();
+  openSwitcher();
+  if (look) swLookShown();
+  const had = JSON.stringify([state.exhibits, state.repos]);
+  loadList().then(() => { if (!look && JSON.stringify([state.exhibits, state.repos]) !== had) swPaint(); }).catch(() => {});
 }
 ${ONBOARDING_JS}
 
@@ -9938,14 +10009,11 @@ ${GH_JS}
   applyBar();
   if (SWITCHER) {
     await loadList();
+    // Loaded ahead by the workbench: wait, unseen, for its switcher-open (swWake).
+    if (QS.get('standby') === '1') { toHost({ type: 'ready', standby: true }); return; }
     openSwitcher();
     toHost({ type: 'ready' });
-    // Opened from the disc on the sidebar's project button: straight to that project's look.
-    if (QS.get('look') === '1') {
-      const i = sw.projects.findIndex((p) => !p.all && swCurrent(p.key) && p.repo && !p.host);
-      const row = i >= 0 && document.querySelector('#swl .swp[data-p="' + i + '"]');
-      if (row) swLook(row, sw.projects[i]);
-    }
+    if (QS.get('look') === '1') swLookShown();
     return;
   }
   if (SETTINGS) {
@@ -9953,6 +10021,7 @@ ${GH_JS}
     await openSettings(QS.get('page') || undefined);
     return;
   }
+  fetchEarly();
   const libraryReady = loadList();
   await Promise.all([libraryReady, nxLoad(libraryReady), !EMBED && !LIST && maybeOnboard()]);
   if (LIST) {
@@ -9965,8 +10034,10 @@ ${GH_JS}
   // With tabs along the top, come back to the last open tab. A new pane shows the New tab page.
   const last = horizontal() && prefs.open.find((id) => state.exhibits.some((a) => a.id === id));
   await select(h.id || (EMBED ? null : last || (state.exhibits[0] && state.exhibits[0].id)) || null, h.version, h.tab);
-  // The workbench keeps the pane this one replaces on screen until now.
-  if (EMBED) toHost({ type: 'ready' });
+  // The workbench keeps the pane this one replaces on screen until now: once the exhibit's own
+  // frame has loaded too (or shortly after, for a slow one), so the swap goes from one exhibit
+  // straight to the next and not through an empty page.
+  if (EMBED) frameLoaded(READY_FRAME_WAIT).then(() => toHost({ type: 'ready' }));
   connect();
   checkHealth(true);
   setInterval(() => { if (paneVisible) checkHealth(true); }, 10 * 60_000);
