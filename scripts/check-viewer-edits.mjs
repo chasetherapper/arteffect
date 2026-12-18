@@ -1,17 +1,16 @@
 #!/usr/bin/env node
 /**
- * Run after npm run build with Playwright and Chromium installed, as for perf-board.mjs.
+ * Run after npm run build (CI does, on every PR). Headless; see check-browser.mjs.
  * A disposable viewer with real saves. Hold individual HTTP responses to force races.
  */
 import assert from 'node:assert/strict';
-import { createRequire } from 'node:module';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { launchBrowser } from './check-browser.mjs';
 import { Workspace } from '../dist/workspace.js';
 import { startViewer } from '../dist/viewer/server.js';
 
-const { chromium } = createRequire(import.meta.url)('playwright');
 const home = await mkdtemp(join(tmpdir(), 'arteffect-edits-'));
 let viewer, browser;
 try {
@@ -20,12 +19,12 @@ try {
   await writeFile(process.env.ARTEFFECT_CONFIG, JSON.stringify({ onboarded: true, scanRoots: [] }));
   const ws = await Workspace.open();
   for (const name of ['Alpha', 'Bravo', 'Charlie']) {
-    await ws.create({ id: name.toLowerCase(), name, files: { 'index.md': '# ' + name } });
+    await ws.create({ id: name.toLowerCase(), name, files: { 'diagram.mmd': 'graph TD; ' + name } });
   }
   await ws.create({ id: 'table', name: 'Table', files: { 'data.csv': 'col\nfirst\n' } });
   await ws.create({ id: 'deck', name: 'Deck', type: 'slides', files: { 'slides.md': '# First slide\n' } });
   viewer = await startViewer(ws, { port: 0, live: false });
-  browser = await chromium.launch({ executablePath: process.env.CHROMIUM_EXECUTABLE });
+  browser = await launchBrowser();
   const page = await browser.newPage();
   let dialogs = 0;
   page.on('dialog', (dialog) => { dialogs++; dialog.dismiss(); });
@@ -100,25 +99,25 @@ try {
 
   // An interrupted save, a cancelled navigation and a failed live refresh all keep the draft.
   await edit();
-  await src.fill('# Revised');
+  await src.fill('graph TD; Revised');
   await page.route(url('alpha/source'), (r) => r.abort(), { times: 1 });
   await save.click();
   await page.locator('#toast').filter({ hasText: 'Could not save' }).waitFor();
   assert(await save.isEnabled());
   // Leaving with unsaved changes asks in the app (no native dialog) and stays put.
   await pick('bravo');
-  await page.waitForURL('**/#/alpha');
+  await page.waitForFunction(() => location.hash === '#/alpha');
   await page.locator('.dock .lbl.warn', { hasText: 'try again to discard' }).waitFor();
   await page.locator('[data-edcancel]', { hasText: 'Discard changes?' }).waitFor();
   // Typing disarms it, and the dock says so.
-  await src.fill('# Revised');
+  await src.fill('graph TD; Revised');
   await page.locator('[data-edcancel]', { hasText: /^Cancel$/ }).waitFor();
   assert.equal(await page.locator('.dock .lbl.warn').count(), 0);
   await page.route(url('alpha'), (r) => r.fulfill({ status: 500, json: { error: 'Temporary failure' } }), { times: 1 });
   const refreshed = page.waitForResponse(url('alpha'));
   await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
   await (await refreshed).finished();
-  assert.equal(await src.inputValue(), '# Revised');
+  assert.equal(await src.inputValue(), 'graph TD; Revised');
 
   // While saving there is only one writable version. Repeated shortcuts cannot resubmit.
   let saves = 0;
@@ -132,25 +131,25 @@ try {
   await page.keyboard.press('Control+s');
   await page.keyboard.press('Meta+s');
   await pick('bravo');
-  await page.waitForURL('**/#/alpha');
+  await page.waitForFunction(() => location.hash === '#/alpha');
   await saving.finish();
   await loaded('Alpha');
   assert.equal(saves, 1);
-  assert.equal((await ws.read('alpha')).files['index.md'], '# Revised');
+  assert.equal((await ws.read('alpha')).files['diagram.mmd'], 'graph TD; Revised');
 
   // The conflict prompt still offers the agent's edit, and discarding explicitly still works.
   await edit();
   await src.fill('my changes');
-  await ws.home.patch('alpha', { writes: [{ path: 'index.md', content: 'agent changes' }] });
+  await ws.home.patch('alpha', { writes: [{ path: 'diagram.mmd', content: 'graph TD; Agent' }] });
   await save.click();
   await page.locator('[data-edtheirs]').click();
-  assert.equal(await src.inputValue(), 'agent changes');
+  assert.equal(await src.inputValue(), 'graph TD; Agent');
   await src.fill('discard this');
   await pick('table');
-  await page.waitForURL('**/#/alpha');
+  await page.waitForFunction(() => location.hash === '#/alpha');
   await pick('table');
   await loaded('Table');
-  assert.equal((await ws.read('alpha')).files['index.md'], 'agent changes');
+  assert.equal((await ws.read('alpha')).files['diagram.mmd'], 'graph TD; Agent');
 
   await edit();
   await page.locator('#grid input[data-r="0"]').fill('second');
