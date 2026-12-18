@@ -8262,6 +8262,23 @@ async function refresh(ids, catchUp = false) {
 }
 
 let stream = null, serverBoot = null;
+/** Whether a reload now would lose something being typed here: an edit, a page, a note, a comment. */
+function typingHere() {
+  if (state.edit && (state.edit.saving || editDirty(state.edit))) return true;
+  if (pw.text !== null || pw.saving) return true;
+  if (cv.nedit || (cv.nl && (cv.nl.dirty || cv.nl.flight))) return true;
+  // Any text box whose text isn't what it was made with (the source editor is state.edit's).
+  for (const t of document.querySelectorAll('textarea')) if (t.id !== 'src' && t.value !== t.defaultValue && t.value.trim()) return true;
+  return false;
+}
+let reloadDue = 0;
+/** Reloads now, or as soon as nothing typed would be lost. */
+function reloadWhenSafe() {
+  if (reloadDue) return;
+  if (!typingHere()) return location.reload();
+  toast('arteffect was updated. This page reloads once what you are typing is sent or saved.');
+  reloadDue = setInterval(() => { if (!typingHere()) { clearInterval(reloadDue); location.reload(); } }, 1000);
+}
 function connect(resuming = false) {
   if (!paneVisible || stream) return;
   const conn = $('#conn');
@@ -8280,8 +8297,9 @@ function connect(resuming = false) {
   es.onerror = () => { dropped = true; conn.className = 'conn'; conn.title = 'Reconnecting to the viewer'; };
   es.addEventListener('hello', (e) => {
     const id = JSON.parse(e.data).boot;
-    // The viewer restarted, possibly with a newer build: reload to get its page code.
-    if (serverBoot && serverBoot !== id) return location.reload();
+    // The viewer restarted, possibly with a newer build: reload to get its page code, but
+    // never over something being typed (a restart follows every rebuild).
+    if (serverBoot && serverBoot !== id) return reloadWhenSafe();
     serverBoot = id;
   });
   // Every connection starts with a presence snapshot. select/refresh already
