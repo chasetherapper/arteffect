@@ -1,3 +1,4 @@
+import { parseEvery } from './every.js';
 import { z } from 'zod';
 import { CAD_FORMATS, FORMATS, FORMAT_INFO, SLIDE_EXTENSIONS, formatFromPath, type ExhibitFormat } from './kinds.js';
 
@@ -46,6 +47,11 @@ export const DataSourceSchema = z.object({
     .max(2000)
     .optional()
     .describe('How to turn the tool\'s result into the file, e.g. "count open issues by state, as [{state, count}]"'),
+  every: z
+    .string()
+    .regex(/^(open|\d+(\.\d+)?\s*(s|sec|secs|seconds?|m|min|mins|minutes?|h|hr|hours?))$/i, 'an interval like "30s", "1m", "5m" or "open"')
+    .optional()
+    .describe('Keep the file live: arteffect itself calls the tool this often while the dashboard is open ("30s", "1m", "5m", at least 10s; "open" = once each time it is opened) and the page gets the tool\'s answer as is (its structuredContent, or its text as JSON). Needs the server in Settings › Connections under the same name. Leave out to have an agent refresh the file on request instead.'),
 });
 export type DataSource = z.infer<typeof DataSourceSchema>;
 
@@ -154,6 +160,7 @@ export function validateManifest(input: unknown, files: Record<string, FileConte
     if (file !== src.file) throw new Error(`Data source file "${src.file}" should be written "${file}"`);
     if (!(file in files)) throw new Error(`Data source points at missing file "${file}"`);
     if (sourced.has(file)) throw new Error(`Two data sources fill "${file}"`);
+    if (src.every !== undefined && parseEvery(src.every) === undefined) throw new Error(`Data source "${file}": every "${src.every}" must be "open" or from 10s to 24h, like "30s", "1m" or "5m"`);
     sourced.add(file);
   }
   if (manifest.type === 'canvas') parseCanvas(textOf(files[manifest.entry]), files);

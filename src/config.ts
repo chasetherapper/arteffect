@@ -53,6 +53,8 @@ export interface Config {
   comments?: { taker?: 'comment-agent' | 'any'; agent?: string };
   /** Per project (repo path): its colour and icon, switcher visibility, dev server and comments-on-branch. See projects.ts. */
   projects?: Record<string, unknown>;
+  /** MCP servers live dashboards read from, which tools each dashboard may call, and its timer. See connections.ts. */
+  connections?: import('./connections.js').ConnectionsConfig;
 }
 
 /** `$ARTEFFECT_CONFIG`, else `$XDG_CONFIG_HOME/arteffect/config.json` (~/.config by default). */

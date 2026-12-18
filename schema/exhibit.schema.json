@@ -96,6 +96,11 @@
             "description": "How to turn the tool's result into the file, e.g. \"count open issues by state, as [{state, count}]\"",
             "type": "string",
             "maxLength": 2000
+          },
+          "every": {
+            "description": "Keep the file live: arteffect itself calls the tool this often while the dashboard is open (\"30s\", \"1m\", \"5m\", at least 10s; \"open\" = once each time it is opened) and the page gets the tool's answer as is (its structuredContent, or its text as JSON). Needs the server in Settings › Connections under the same name. Leave out to have an agent refresh the file on request instead.",
+            "type": "string",
+            "pattern": "^(open|\\d+(\\.\\d+)?\\s*(s|sec|secs|seconds?|m|min|mins|minutes?|h|hr|hours?))$"
           }
         },
         "required": [

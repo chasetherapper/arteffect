@@ -44,6 +44,8 @@ export interface ExhibitSummary {
   store: StoreKind;
   /** For an exhibit in a repo: the repo's top folder. */
   repo?: string;
+  /** A live dashboard: arteffect keeps some of its data files live (dataSources with `every`). */
+  live?: true;
 }
 
 type ListedVersion = Pick<ExhibitSummary, 'version' | 'updatedAt'>;
@@ -702,6 +704,7 @@ export class Store {
         updatedAt: updatedAt || (await this.mtime(file)),
         store: this.kind,
         ...(this.repoRoot ? { repo: this.repoRoot } : {}),
+        ...((manifest.dataSources ?? []).some((d) => d.every) ? { live: true as const } : {}),
       });
     }
     return out;
