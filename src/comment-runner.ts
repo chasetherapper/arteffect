@@ -173,7 +173,40 @@ export function daemonPaneStatus(out: string, pane: number): PaneStatus | undefi
   return json || !lines.length ? undefined : null;
 }
 
+/** A worker's exit code for "arteffect was rebuilt: start me again from the new build". */
+const RESTART_CODE = 75;
+const WORKER_ENV = 'ARTEFFECT_COMMENT_WORKER';
+
+/**
+ * What a comment shell runs: a small keeper that runs the real runner as a child, and starts
+ * it again when it ends asking for that (after a rebuild). The runner used to start its own
+ * successor and wait on it, so every rebuild left one more idle process in the shell.
+ */
 export async function runCommentAgent(opts: { folder: string }): Promise<void> {
+  if (process.env[WORKER_ENV]) return runCommentWorker(opts);
+  let child: ChildProcess | undefined;
+  let ending = false;
+  const pass = (signal: NodeJS.Signals, code: number) => {
+    ending = true;
+    if (!child || child.exitCode !== null || child.signalCode !== null) process.exit(code);
+    child.kill(signal);
+    setTimeout(() => process.exit(code), 5000).unref();
+  };
+  process.on('SIGTERM', () => pass('SIGTERM', 143));
+  process.on('SIGHUP', () => pass('SIGHUP', 129));
+  // Ctrl+C reaches the worker and its agent from the terminal itself.
+  process.on('SIGINT', () => undefined);
+  for (;;) {
+    child = spawn(process.execPath, process.argv.slice(1), { stdio: 'inherit', env: { ...process.env, [WORKER_ENV]: '1' } });
+    const code = await new Promise<number>((r) => {
+      child!.on('exit', (c, sig) => r(c ?? (sig ? 128 : 1)));
+      child!.on('error', () => r(1));
+    });
+    if (ending || code !== RESTART_CODE) process.exit(code);
+  }
+}
+
+async function runCommentWorker(opts: { folder: string }): Promise<void> {
   const home = homeStorePath();
   const folder = opts.folder;
   const cwd = folder || looseFolder();
@@ -187,7 +220,6 @@ export async function runCommentAgent(opts: { folder: string }): Promise<void> {
   /** The build this runner loaded: after a rebuild it hands over to a fresh runner, or it'd keep the old routing in memory. */
   const builtAt = buildInfo().builtAt;
   /** That fresh runner, once handed over. */
-  let next: ChildProcess | undefined;
   let startedAt = 0;
   /** Whether this start was already reported as waiting on the person in the terminal. */
   let askedAtStart = false;
@@ -214,7 +246,6 @@ export async function runCommentAgent(opts: { folder: string }): Promise<void> {
   });
   // Ended with the agent mid-comment: the comment goes back in the queue, not held for 15 min.
   const endWith = (signal: NodeJS.Signals, code: number) => {
-    next?.kill(signal);
     const had = !!child;
     child?.kill(signal);
     const done = had ? releaseUnfinished() : Promise.resolve();
@@ -429,7 +460,7 @@ export async function runCommentAgent(opts: { folder: string }): Promise<void> {
     const prev = sessionToResume(home, w.exhibit, agent, folder);
     const resume = prev && sessionResumable(agent, prev, cwd) ? prev : undefined;
     const fresh = !resume && agent === 'claude-code' ? newSessionId() : undefined;
-    const argv = withAgentDefaults(agent, commentAgentArgv(agent, commentPrompt(w.exhibit, w.name, cli), resume, fresh, agent === 'opencode' ? openCodeMajor() : undefined, agent === 'codex' ? ownWritable() : []), readAgentDefaults());
+    const argv = withAgentDefaults(agent, commentAgentArgv(agent, commentPrompt(w.exhibit, w.name, cli, agent), resume, fresh, agent === 'opencode' ? openCodeMajor() : undefined, agent === 'codex' ? ownWritable() : []), readAgentDefaults());
     // Picked here, so the exhibit's next comment resumes it even if it never takes one through a hook.
     if (fresh) noteCommentSession(home, w.exhibit, { agent, session: fresh, folder });
     else if (resume) noteCommentSession(home, w.exhibit, { agent, session: resume, folder });
@@ -537,11 +568,6 @@ export async function runCommentAgent(opts: { folder: string }): Promise<void> {
   async function handOver(): Promise<void> {
     say(dim('\r\narteffect was updated: restarting the comment agent…\r\n'));
     cleanup();
-    next = spawn(process.execPath, process.argv.slice(1), { stdio: 'inherit', env: process.env });
-    const code = await new Promise<number>((r) => {
-      next!.on('exit', (c, sig) => r(c ?? (sig ? 128 : 1)));
-      next!.on('error', () => r(1));
-    });
-    process.exit(code);
+    process.exit(RESTART_CODE);
   }
 }

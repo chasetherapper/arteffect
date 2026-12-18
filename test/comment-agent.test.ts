@@ -164,3 +164,12 @@ describe('the comment agent command', () => {
     expect(commentAgentArgv('opencode', 'p', undefined, undefined, 1)).toEqual(['opencode', '--prompt=p']);
   });
 });
+
+describe('what the comment agent is told', () => {
+  it('tells Codex, and only Codex, that arteffect commands run inside its sandbox', async () => {
+    const { commentPrompt } = await import('../src/comment-agent.js');
+    expect(commentPrompt('x', 'Test', 'arteffect', 'codex')).toContain('do not ask to run them outside it');
+    expect(commentPrompt('x', 'Test', 'arteffect', 'claude-code')).not.toContain('sandbox');
+    expect(commentPrompt('x', 'Test', 'arteffect')).toBe(commentPrompt('x', 'Test', 'arteffect', 'opencode'));
+  });
+});
