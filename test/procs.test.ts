@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, statSync, utimesSync, writeFileSync } from 'node:fs';
+import { createServer, type AddressInfo } from 'node:net';
 import { uptime } from 'node:os';
+import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
 import { commentAgentOn, liveRunners, setCommentSettings } from '../src/comment-agent.js';
 import { isWaiterCommand, wakeHook } from '../src/hooks.js';
@@ -228,4 +230,44 @@ describe('the one comment watcher per machine', () => {
     w.stop();
     expect(holder()).toBe(stranger.pid);
   });
+});
+
+describe('a viewer that is stopped', () => {
+  let home: Awaited<ReturnType<typeof tempHome>>;
+  beforeEach(async () => {
+    home = await tempHome();
+  });
+  afterEach(() => home.cleanup());
+
+  it('gives up the comment watch and ends promptly, even with a page still connected', async () => {
+    setWatch(true);
+    const cli = fileURLToPath(new URL('../dist/cli.js', import.meta.url));
+    const port = await new Promise<number>((done) => {
+      const s = createServer();
+      s.listen(0, '127.0.0.1', () => {
+        const p = (s.address() as AddressInfo).port;
+        s.close(() => done(p));
+      });
+    });
+    const viewer = spawn(process.execPath, [cli, 'dev', '--port', String(port)], { env: process.env, stdio: 'ignore' });
+    const lock = join(home.dir, 'watch.pid');
+    try {
+      const exited = new Promise<number | null>((r) => viewer.on('exit', (code) => r(code)));
+      // Its watcher takes the watch on its first look.
+      for (let i = 0; i < 150 && !existsSync(lock); i++) await new Promise((r) => setTimeout(r, 100));
+      expect(readFileSync(lock, 'utf8')).toBe(`${viewer.pid} beat`);
+      // An open page holds an event stream, which never ends by itself.
+      const page = new AbortController();
+      const stream = await fetch(`http://127.0.0.1:${port}/api/events`, { signal: page.signal });
+      expect(stream.status).toBe(200);
+      const t = Date.now();
+      viewer.kill('SIGTERM');
+      expect(await exited).toBe(0);
+      expect(Date.now() - t).toBeLessThan(4000);
+      expect(existsSync(lock)).toBe(false);
+      page.abort();
+    } finally {
+      viewer.kill('SIGKILL');
+    }
+  }, 30_000);
 });
