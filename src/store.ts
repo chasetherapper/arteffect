@@ -1,6 +1,7 @@
-import { mkdir, open, readFile, readdir, rm, stat, unlink, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
+import { acquireFileLock, writeFileAtomic } from './file-lock.js';
 import { createHash } from 'node:crypto';
 import { dirname, join, resolve } from 'node:path';
 import { kindOf, resolveFormat, type ExhibitKind } from './kinds.js';
@@ -1213,7 +1214,7 @@ export class Store {
         if (this.commentsOnBranch && opts.mirror !== false) await this.writeBranchComments(id, threads);
       } else {
         await mkdir(join(this.root, 'comments'), { recursive: true });
-        await writeFile(join(this.root, this.commentsRel(id)), json);
+        await writeFileAtomic(join(this.root, this.commentsRel(id)), json);
         await this.commit(id, summary, provenance, [this.commentsRel(id)]);
       }
       if (opts.log !== false) await this.logEvents(commentEvents(id, version, before, threads));
@@ -1642,30 +1643,6 @@ export function applyEdit(content: string, edit: Edit): string {
     throw new Error(`Edit to ${edit.path}: oldText matches ${count} times; include more context or set replaceAll`);
   }
   return edit.replaceAll ? content.split(edit.oldText).join(edit.newText) : content.replace(edit.oldText, () => edit.newText);
-}
-
-const LOCK_STALE_MS = 30_000;
-const LOCK_TIMEOUT_MS = 10_000;
-
-async function acquireFileLock(path: string): Promise<() => Promise<void>> {
-  const started = Date.now();
-  for (;;) {
-    try {
-      const handle = await open(path, 'wx');
-      await handle.writeFile(String(process.pid));
-      await handle.close();
-      return () => unlink(path).catch(() => undefined);
-    } catch (err) {
-      if ((err as NodeJS.ErrnoException).code !== 'EEXIST') throw err;
-      const info = await stat(path).catch(() => undefined);
-      if (info && Date.now() - info.mtimeMs > LOCK_STALE_MS) {
-        await unlink(path).catch(() => undefined);
-        continue;
-      }
-      if (Date.now() - started > LOCK_TIMEOUT_MS) throw new Error(`Timed out waiting for the store lock at ${path}`);
-      await new Promise((r) => setTimeout(r, 25 + Math.random() * 50));
-    }
-  }
 }
 
 /**

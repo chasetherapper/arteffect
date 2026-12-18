@@ -3,6 +3,7 @@
 // them runs in that pane, so the viewer can show it there instead of in another terminal.
 
 import { mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { recordAlive } from './procs.js';
 import { join } from 'node:path';
 import { ancestorsOf, type ProcTable } from './routing.js';
 import { homeStorePath } from './workspace.js';
@@ -121,7 +122,8 @@ export function savedPanes(home = homeStorePath()): WorkbenchPane[] {
   }
   for (const name of [FILE, ...names]) {
     const f = readFile(join(home, name));
-    if (!f || typeof f.pid !== 'number' || !alive(f.pid)) {
+    // A report from before a restart names a viewer that is gone, even if its pid is in use again.
+    if (!f || !recordAlive(f.pid, join(home, name))) {
       // A remote viewer that died without cleaning up: its report is no one's.
       if (name !== FILE && f && typeof f.pid === 'number') rmSync(join(home, name), { force: true });
       continue;
@@ -139,14 +141,6 @@ function readFile(file: string): { pid?: number; panes?: unknown } | undefined {
   }
 }
 
-function alive(pid: number): boolean {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch (e) {
-    return (e as NodeJS.ErrnoException).code === 'EPERM';
-  }
-}
 
 /**
  * Whether a process runs in one of the panes: it, or a parent (the agent above an MCP

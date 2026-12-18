@@ -106,6 +106,8 @@ export class TermBridge {
       if (ws.readyState === ws.OPEN) ws.close(1011, (code === 0 ? 'The shell bridge ended' : err.trim().split('\n').pop() || 'The shell bridge stopped').slice(0, 120));
     });
     child.stdin!.on('error', () => {});
+    // A bad frame or a dropped connection is that page's problem, never the viewer's.
+    ws.on('error', () => ws.terminate());
     ws.on('message', (data, binary) => {
       if (binary) return;
       const line = data.toString().replace(/\n/g, ' ');

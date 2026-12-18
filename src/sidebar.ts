@@ -1,4 +1,5 @@
-import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
+import { mkdir, readFile } from 'node:fs/promises';
+import { serial, writeFileAtomic } from './file-lock.js';
 import { join } from 'node:path';
 
 /**
@@ -41,9 +42,10 @@ export async function readSidebar(home: string): Promise<SidebarLayout> {
 
 export async function writeSidebar(home: string, patch: unknown): Promise<SidebarLayout> {
   const next = cleanLayout(patch);
-  await mkdir(home, { recursive: true });
-  const tmp = file(home) + '.' + process.pid + '.tmp';
-  await writeFile(tmp, JSON.stringify(next, null, 2) + '\n');
-  await rename(tmp, file(home));
-  return { ...next, saved: true };
+  // In the order they were asked for, so the layout saved last is the one kept.
+  return serial(file(home), async () => {
+    await mkdir(home, { recursive: true });
+    await writeFileAtomic(file(home), JSON.stringify(next, null, 2) + '\n');
+    return { ...next, saved: true };
+  });
 }
