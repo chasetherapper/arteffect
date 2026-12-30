@@ -65,6 +65,12 @@ function startServer() {
     app.on('error', failed);
     app.on('exit', (code) => {
       if (code !== 0) return console.error('Building arteffect-session failed; the in-app terminal will not work.');
+      // On a Mac, the same signing identifier each time, so macOS keeps its Local Network
+      // permission across rebuilds.
+      if (process.platform === 'darwin') {
+        const signed = spawnSync(node, ['scripts/sign-session-mac.mjs'], { stdio: 'inherit' });
+        if (signed.status !== 0) console.error('Signing arteffect-session failed; macOS may block it from SSH hosts on your network.');
+      }
       buildServers();
       run();
     });
