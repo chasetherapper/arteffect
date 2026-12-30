@@ -68,7 +68,7 @@ import { listPlans, removeFrame, reshapeFrame, resumePlan, retryFrame, stopPlan 
 import { TailnetShare, tailnetAccess, type ShareDeps, type Tailnet } from '../tailscale.js';
 import { paneOf, publicPanes, readPanes, remoteReportFile, savePanes, type WorkbenchPane } from '../workbench.js';
 import { paneTouches } from '../pane-env.js';
-import { readRemoteRefs, RemoteViewers, splitPanes } from '../remote-viewer.js';
+import { readRemoteRefs, remoteId, RemoteViewers, splitPanes } from '../remote-viewer.js';
 import { Thumbs } from '../thumbs.js';
 import { ConnectionPool } from '../mcp-client.js';
 import { Dashboards, isDashboard } from '../dashboards.js';
@@ -1587,7 +1587,10 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
     );
     // GitHub Dashboards opened in the projects listed here (github.ts), listed as exhibits of their project.
     const listed = new Set(stores.map((s) => s.repoRoot!));
-    const dashboards = readDashboards(workspace.home.root).filter((d) => listed.has(d.repo)).map(dashboardSummary);
+    // Forwarded, also in repos without exhibits: the app shows those as repo@host from their shells.
+    const dashboards = readDashboards(workspace.home.root)
+      .filter((d) => listed.has(d.repo) || (opts.forwarded && existsSync(d.repo) && !projectSettings(d.repo).removed))
+      .map(dashboardSummary);
     return { repos, exhibits: [...out, ...dashboards] };
   }
 
@@ -1601,6 +1604,14 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
   }
   const ghFail = (res: ServerResponse, e: unknown) => json(res, e instanceof GhError ? e.status : 500, { error: errorText(e) });
   const isLibraryRepo = (repo: unknown): repo is string => typeof repo === 'string' && workspace.repoStores().some((s) => s.repoRoot === repo && !projectSettings(repo).removed);
+
+  /**
+   * A repo that can have a GitHub Dashboard: one in the library or, forwarded, any git repo's top
+   * level here (the app knows it as repo@host from a shell, with or without exhibits, as D93).
+   */
+  const isDashboardRepo = async (repo: unknown): Promise<boolean> =>
+    isLibraryRepo(repo) ||
+    (!!opts.forwarded && typeof repo === 'string' && repo.startsWith('/') && !projectSettings(repo).removed && (await findRepoRoot(repo).catch(() => undefined)) === canonical(repo));
 
   /** Finds repos with exhibits under the scan roots (and ones agents worked in) and adds them. */
   /** Also drops repos that are gone (deleted, or their folder was removed from the library). */
@@ -1799,7 +1810,14 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
         const r = await remotes.ask(alias, '/api/new');
         return json(res, r.status, r.json);
       }
-      if (p === '/api/workbench/agents') return json(res, 200, { agents: startableAgents() });
+      if (p === '/api/workbench/agents') {
+        // On a host the workbench watches: the ones its viewer can start there.
+        const alias = url.searchParams.get('alias');
+        if (!alias) return json(res, 200, { agents: startableAgents() });
+        if (!remotes || access.remote) return json(res, 403, { error: 'Forbidden' });
+        const r = await remotes.ask(alias, '/api/workbench/agents');
+        return json(res, r.status, r.json);
+      }
       // The GitHub Dashboard (github.ts): through this computer's gh, so over the tailnet only for its owner.
       if (p.startsWith('/api/github/')) {
         if (access.remote && !ownerAway(access)) return json(res, 403, { error: GH_AWAY });
@@ -1807,8 +1825,15 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
           if (p === '/api/github/status') {
             // Without a repo, only whether gh is installed (Settings > GitHub), looked up afresh.
             const repo = url.searchParams.get('repo');
+            // A repo@host's: that host's viewer says, from its own gh and checkout.
+            const alias = url.searchParams.get('alias');
+            if (alias) {
+              if (!remotes || access.remote) return json(res, 403, { error: 'Forbidden' });
+              const r = await remotes.ask(alias, `/api/github/status?repo=${encodeURIComponent(repo ?? '')}`);
+              return json(res, r.status, r.json);
+            }
             const installed = !!ghPath(!repo);
-            return json(res, 200, { installed, ...(isLibraryRepo(repo) ? await dashboardFor(repo) : { available: false, slug: null, id: null }) });
+            return json(res, 200, { installed, ...(repo && (await isDashboardRepo(repo)) ? await dashboardFor(repo) : { available: false, slug: null, id: null }) });
           }
           const { slug, repo } = await dashboardRepo(url.searchParams.get('id'));
           const kind = url.searchParams.get('kind') === 'issue' ? 'issue' : 'pr';
@@ -2017,10 +2042,16 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
     if (p === '/api/workbench/agent') {
       const g = gate(req);
       if (!g.ok || g.remote) return json(res, 403, { error: 'Forbidden' });
+      // On a host: its viewer answers with the command, which the app runs in a new shell there.
+      if (typeof body.alias === 'string') {
+        if (!remotes) return json(res, 403, { error: 'Forbidden' });
+        const r = await remotes.ask(body.alias, '/api/workbench/agent', { agent: body.agent, folder: body.folder });
+        return json(res, r.status, { ...r.json, host: body.alias });
+      }
       const pick = startableAgents().find((a) => a.agent === body.agent);
       if (!pick) return json(res, 409, { error: 'That agent can’t be started from here' });
       const folder = typeof body.folder === 'string' && body.folder ? body.folder : homedir();
-      const out = await reconnect({ agent: pick.agent, folder, profile: expectedProfile(pick.agent, folder) }, '', { fresh: true, inApp: true });
+      const out = await reconnect({ agent: pick.agent, folder, profile: expectedProfile(pick.agent, folder) }, '', { fresh: true, inApp: true, appOnly: !!opts.forwarded });
       return json(res, out.ok ? 200 : 400, out);
     }
     // Load timings for a Board, kept on this machine only (`arteffect perf dump`).
@@ -2078,7 +2109,17 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
     // gets a title (the /source save below names it after its first heading).
     if (p === '/api/blank') {
       const g = gate(req);
-      if (!g.ok || g.remote || opts.forwarded) return json(res, 403, { error: 'Forbidden' });
+      if (!g.ok || g.remote) return json(res, 403, { error: 'Forbidden' });
+      // In a repo@host: made there by its viewer, and opened here as that host's exhibit.
+      if (typeof body.alias === 'string') {
+        if (!remotes) return json(res, 403, { error: 'Forbidden' });
+        const r = await remotes.ask(body.alias, '/api/blank', { kind: body.kind, folder: body.folder, name: body.name });
+        // An older arteffect there refuses these in a forwarded viewer.
+        if (r.status === 403) return json(res, 409, { error: `Needs a newer arteffect on ${body.alias}` });
+        if (r.status !== 200 || typeof r.json.id !== 'string') return json(res, r.status === 200 ? 502 : r.status, r.json);
+        await remotes.refresh(body.alias);
+        return json(res, 200, { id: remoteId(r.json.id, body.alias) });
+      }
       if (body.kind !== 'page' && body.kind !== 'board') return json(res, 400, { error: 'Only pages and boards can start blank' });
       const folder = typeof body.folder === 'string' ? body.folder : '';
       let store = workspace.home;
@@ -2475,7 +2516,15 @@ export async function startViewer(workspace: Workspace, opts: ViewerOptions = {}
       if (!g.ok || (g.remote && !ownerAway(g))) return json(res, 403, { error: GH_AWAY });
       try {
         if (p === '/api/github/open') {
-          if (!isLibraryRepo(body?.repo)) return json(res, 404, { error: 'Unknown project' });
+          // A repo@host's opens on that host, whose viewer shows it.
+          if (typeof body?.alias === 'string') {
+            if (!remotes || g.remote) return json(res, 403, { error: 'Forbidden' });
+            const r = await remotes.ask(body.alias, '/api/github/open', { repo: body.repo });
+            if (r.status !== 200 || typeof r.json.id !== 'string') return json(res, r.status === 200 ? 502 : r.status, r.json);
+            await remotes.refresh(body.alias);
+            return json(res, 200, { ...r.json, id: remoteId(r.json.id, body.alias) });
+          }
+          if (!(await isDashboardRepo(body?.repo))) return json(res, 404, { error: 'Unknown project' });
           const st = await dashboardFor(body.repo);
           if (!st.available) return json(res, 404, { error: 'This project has no GitHub remote, or gh is not installed' });
           addDashboard(workspace.home.root, body.repo);
@@ -2530,6 +2579,15 @@ const skip = Array.isArray(body.skip) ? body.skip.filter((x: unknown): x is stri
       }
     }
 
+    // A host's GitHub Dashboard (<id>@<alias>), out of the sidebar: that host keeps the list.
+    const farDash = p.match(/^\/api\/exhibits\/(gh-dash-[0-9a-f]{12})(?:@|%40)([A-Za-z0-9._-]+)\/delete$/);
+    if (farDash) {
+      const g = gate(req);
+      if (!remotes || !g.ok || g.remote) return json(res, 403, { error: 'Forbidden' });
+      const r = await remotes.ask(farDash[2], `/api/exhibits/${farDash[1]}/delete`, {});
+      if (r.status === 200) await remotes.refresh(farDash[2]);
+      return json(res, r.status, r.json);
+    }
     const del = p.match(/^\/api\/exhibits\/([a-z0-9-]+)\/delete$/);
     // A GitHub Dashboard isn't kept in a store: deleting it takes it out of the sidebar.
     if (del && isDashboardId(del[1])) {

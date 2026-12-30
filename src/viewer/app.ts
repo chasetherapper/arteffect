@@ -2439,11 +2439,11 @@ async function loadList() {
   paintTabs();
 }
 function repoOf(a) { return a.repo || a.madeIn || null; }
-/** A remote exhibit's group: repo@alias when its repo is one that host's viewer lists, else the host (D64's keys). */
+/** A remote exhibit's group: repo@alias when its repo is one that host's viewer lists, else the host (D64's keys). A GitHub Dashboard is always its repo's, listed there or not. */
 function remoteKey(a) {
   const lib = (state.remote || []).find((r) => r.alias === a.host);
   const r = repoOf(a);
-  return machineKey(String(a.host), r && lib && (lib.repos || []).some((x) => x.path === r) ? r : null);
+  return machineKey(String(a.host), r && (a.type === 'github' || (lib && (lib.repos || []).some((x) => x.path === r))) ? r : null);
 }
 function repoName(path) { const r = state.repos.find((x) => x.path === path); return r ? r.name : ''; }
 // A library refresh supplies new summary objects, so it also refreshes the search text.
@@ -3411,7 +3411,7 @@ async function deleteExhibit(id, name) {
   if (state.current === id && !leaveEditor()) return;
   try {
     await post('/api/exhibits/' + encodeURIComponent(id) + '/delete', {});
-    toast(isGhDash(id) ? 'Removed the GitHub Dashboard. The + menu opens it again' : 'Deleted ' + name + '. Its history is kept.');
+    toast(isGhDash(String(id).split('@')[0]) ? 'Removed the GitHub Dashboard. The + menu opens it again' : 'Deleted ' + name + '. Its history is kept.');
     if (state.current === id) location.hash = '#/';
     await loadList();
   } catch (err) { toast('Could not delete it: ' + err.message); }
@@ -9616,6 +9616,18 @@ let plusMenu = null;
 /** The button the + menu hangs from: the sidebar's top +, or a project's. */
 let plusAnchor = null;
 let plusAgents = null;
+/** The same on each watched host, by alias. */
+const plusHostAgents = new Map();
+/** The agents to start here, or on host, asked afresh; the last answer when that fails. */
+async function loadPlusAgents(host) {
+  try {
+    const got = (await api('/api/workbench/agents' + (host ? '?alias=' + encodeURIComponent(host) : ''))).agents || [];
+    if (host) plusHostAgents.set(host, got); else plusAgents = got;
+  } catch {
+    if (host) { if (!plusHostAgents.has(host)) plusHostAgents.set(host, []); } else plusAgents = plusAgents || [];
+  }
+  return host ? plusHostAgents.get(host) : plusAgents;
+}
 /** The app's keys for the menu's items ({ newTab, newExhibit, agent1… }), as it binds them now. */
 let plusKeys = {};
 /** "ctrl+shift+e" as macOS writes it (⌃⇧E), or "Ctrl+Shift+N" elsewhere. */
@@ -9631,9 +9643,10 @@ function keyLabel(k) {
 const plusKey = (name) => (plusKeys[name] ? '<span class="k">' + esc(keyLabel(plusKeys[name])) + '</span>' : '');
 /** Start a session of an agent in the + menu's folder; the app opens it in a new shell. */
 async function startPlusAgent(key, where = plusFolder()) {
+  const mk = where && parseMachineKey(where.path);
   try {
-    const r = await post('/api/workbench/agent', { agent: key, folder: where ? where.path : '' });
-    if (r.ok && r.inApp) launchInApp(r);
+    const r = await post('/api/workbench/agent', mk ? { agent: key, folder: mk.repo || '', alias: mk.alias } : { agent: key, folder: where ? where.path : '' });
+    if (r.ok && r.inApp) launchInApp(r, mk ? mk.alias : undefined);
     else if (r.ok) toast('Started it in a new terminal window');
     else toast((r.error || 'Could not start it') + '.', r.command ? { label: 'Copy command', run: () => copyText(r.command) } : undefined);
   } catch (e) {
@@ -9642,10 +9655,12 @@ async function startPlusAgent(key, where = plusFolder()) {
 }
 /** The index'th agent in the + menu (its keys, Ctrl+Shift+1…). */
 async function startAgentAt(i) {
-  if (!plusAgents) { try { plusAgents = (await api('/api/workbench/agents')).agents || []; } catch { return; } }
-  const a = plusAgents[i];
-  if (a) startPlusAgent(a.agent);
-  else toast(plusAgents.length ? 'There ' + (plusAgents.length === 1 ? 'is one agent' : 'are ' + plusAgents.length + ' agents') + ' in the + menu' : 'No agent is installed that can be started here');
+  const where = plusFolder();
+  const mk = where && parseMachineKey(where.path);
+  const ags = (mk ? plusHostAgents.get(mk.alias) : plusAgents) || (await loadPlusAgents(mk ? mk.alias : null));
+  const a = ags[i];
+  if (a) startPlusAgent(a.agent, where);
+  else toast(ags.length ? 'There ' + (ags.length === 1 ? 'is one agent' : 'are ' + ags.length + ' agents') + ' in the + menu' : 'No agent is installed that can be started ' + (mk ? 'on ' + mk.alias : 'here'));
 }
 function closePlus(focus) {
   if (!plusMenu) return;
@@ -9669,12 +9684,12 @@ const NEW_EXHIBIT_ICON = '<svg width="16" height="16" viewBox="0 0 24 24" fill="
 /**
  * A repo@host's New exhibit (D89): made on that host by its own viewer, so only while that
  * viewer runs. Otherwise the item stays, off, saying why, with the Install / Update action
- * when the app can do it (D83-D86).
+ * when the app can do it (D83-D86). '' while it runs: the menu lists each kind.
  */
 function remoteNewExhibit(host, mk) {
   const mc = machineOf(MACHINE + host);
   const v = mc && mc.link.state === 'connected' ? mc.viewer : null;
-  if (v && v.state === 'ready') return '<button role="menuitem" data-pnew="exhibit" title="New exhibit in ' + esc(machineLabel(mk)) + ', made on ' + esc(host) + '">' + NEW_EXHIBIT_ICON + '<span>New exhibit</span></button>';
+  if (v && v.state === 'ready') return '';
   const why = !v ? (mc && mc.link.state !== 'connected' ? host + ' isn’t connected' : 'arteffect isn’t running on ' + host + ' yet')
     : v.state === 'failed' ? (v.fix === 'install' ? 'Needs arteffect on ' + host : v.fix === 'update' ? 'Needs a newer arteffect on ' + host : 'arteffect can’t run on ' + host)
     : 'Starting arteffect on ' + host + '…';
@@ -9705,29 +9720,30 @@ async function openPlus(anchor = $('[data-wnew]'), at = null) {
       ? '<div class="sepl" role="separator"></div><div class="mhead">Shell on another machine</div>' + state.sshHosts.map((h) => '<button role="menuitem" data-phost="' + esc(h.alias) + '" title="' + esc(h.label) + ' (from ~/.ssh/config)">' + TERM_ICON + '<span>' + esc(h.alias) + '</span></button>').join('')
       : '';
   // The project's GitHub Dashboard (github-dash.ts), when it's on GitHub and gh is installed.
-  const ghRepo = !host && where ? where.path : null;
+  // A repo@host's is that host's, from its gh.
+  const ghRepo = where && (!mk || mk.repo) ? where.path : null;
   let gh = ghRepo ? ghStatusCache.get(ghRepo) || null : null;
+  const ghOk = () => !!(gh && gh.available && !(host && remoteNewExhibit(host, mk)));
+  const ghItem = () => (ghOk() ? '<button role="menuitem" data-pnew="github" title="' + esc(gh.slug) + '’s pull requests and issues">' + GH_I.mark.replace('width="16" height="16"', 'width="15" height="15"') + '<span>GitHub Dashboard</span>' + plusKey('githubDashboard') + '</button>' : '');
   const paint = () => {
-    const ags = plusAgents || [];
-    if (host) {
-      // Short: the group it opens from already names repo@host (the tooltip says it in full).
-      m.innerHTML = (mk.repo ? remoteNewExhibit(host, mk) : '') + '<button role="menuitem" data-pnew="term" title="' + (mk.repo ? 'New terminal in ' + esc(machineLabel(mk)) : 'New terminal on ' + esc(host)) + '">' + TERM_ICON + '<span>New terminal</span></button>' + remote();
-      return;
-    }
+    const ags = (host ? plusHostAgents.get(host) : plusAgents) || null;
+    // A host's exhibits and agents are its own viewer's to make and start, so only while it runs.
+    const off = host ? remoteNewExhibit(host, mk) : '';
     // Three sections: an exhibit of each kind (the dialog opens with it picked; the New exhibit
     // key, shown on the heading, opens it with none), the agents, then shells and the dashboard.
     // The New tab page comes first; with tabs on top the key is its (it opens that page there).
-    m.innerHTML =
-      '<button role="menuitem" data-pnew="ntp">' + PLUS_TAB_ICON + '<span>New tab</span>' + (BAR() ? plusKey('newExhibit') : '') + '</button><div class="sepl" role="separator"></div>' +
-      '<div class="mhead">Exhibits' + (BAR() ? '' : plusKey('newExhibit')) + '</div>' +
-      nxKinds().filter((k) => k !== 'live').map((k) => '<button role="menuitem" data-pnew="exhibit" data-pkind="' + k + '"><span class="pi">' + nxKindIcon(k) + '</span><span>New ' + esc(PLUS_KIND_NAME[k] || NX_KINDS[k].name.toLowerCase()) + '</span></button>').join('') +
-      (NOTERM ? '' : BROWSER ? '<div class="sepl" role="separator"></div><div class="mhead">Workflow</div><button role="menuitem" data-pnew="term">' + TERM_ICON + '<span>New terminal</span>' + plusKey('newTab') + '</button>' :
-      '<div class="sepl" role="separator"></div><div class="mhead">Agents' + (where ? ' in ' + esc(where.name) : '') + '</div>' +
-      (plusAgents === null ? '<div class="anote">Looking…</div>' : ags.length ? ags.map((a, i) => '<button role="menuitem" data-pagent="' + esc(a.agent) + '"><span class="pi"><span class="av av-agent av-sm">' + agentMark(a.agent) + '</span></span><span>' + esc(a.name) + '</span>' + (i < 9 ? plusKey('agent' + (i + 1)) : '') + '</button>').join('') : '<div class="anote">No agent is installed that can be started here.</div>') +
-      '<div class="sepl" role="separator"></div><div class="mhead">Workflow</div>' +
-      '<button role="menuitem" data-pnew="term">' + TERM_ICON + '<span>New terminal</span>' + plusKey('newTab') + '</button>') +
-      (NOTERM && gh && gh.available ? '<div class="sepl" role="separator"></div><div class="mhead">Workflow</div>' : '') +
-      (gh && gh.available ? '<button role="menuitem" data-pnew="github" title="' + esc(gh.slug) + '’s pull requests and issues">' + GH_I.mark.replace('width="16" height="16"', 'width="15" height="15"') + '<span>GitHub Dashboard</span>' + plusKey('githubDashboard') + '</button>' : '') +
+    // Not in the sidebar layout for a host: a New tab there is a pane, which knows no other machine (D95).
+    const newTab = !host || (BAR() && state.repoFilter === where.path);
+    const kinds = host && !mk.repo ? '' : off || (nxKinds().filter((k) => k !== 'live').map((k) => '<button role="menuitem" data-pnew="exhibit" data-pkind="' + k + '"><span class="pi">' + nxKindIcon(k) + '</span><span>New ' + esc(PLUS_KIND_NAME[k] || NX_KINDS[k].name.toLowerCase()) + '</span></button>').join(''));
+    const agents = NOTERM || BROWSER || off ? '' : '<div class="mhead">Agents' + (where ? (host && !mk.repo ? ' on ' : ' in ') + esc(host ? machineLabel(mk) : where.name) : '') + '</div>' +
+      (ags === null ? '<div class="anote">Looking…</div>' : ags.length ? ags.map((a, i) => '<button role="menuitem" data-pagent="' + esc(a.agent) + '"><span class="pi"><span class="av av-agent av-sm">' + agentMark(a.agent) + '</span></span><span>' + esc(a.name) + '</span>' + (i < 9 ? plusKey('agent' + (i + 1)) : '') + '</button>').join('') : '<div class="anote">No agent is installed that can be started ' + (host ? 'on ' + esc(host) : 'here') + '.</div>');
+    const term = NOTERM ? '' : '<button role="menuitem" data-pnew="term"' + (host ? ' title="New terminal ' + esc((mk.repo ? 'in ' : 'on ') + machineLabel(mk)) + '"' : '') + '>' + TERM_ICON + '<span>New terminal</span>' + plusKey('newTab') + '</button>';
+    m.innerHTML = [
+      newTab ? '<button role="menuitem" data-pnew="ntp">' + PLUS_TAB_ICON + '<span>New tab</span>' + (BAR() ? plusKey('newExhibit') : '') + '</button>' : '',
+      kinds ? '<div class="mhead">Exhibits' + (BAR() ? '' : plusKey('newExhibit')) + '</div>' + kinds : '',
+      agents,
+      term || ghOk() ? '<div class="mhead">Workflow</div>' + term + ghItem() : '',
+    ].filter(Boolean).join('<div class="sepl" role="separator"></div>') +
       remote();
   };
   paint();
@@ -9758,7 +9774,7 @@ async function openPlus(anchor = $('[data-wnew]'), at = null) {
     if (b.dataset.phost) { closePlus(); toHost({ type: 'hostconnect', alias: b.dataset.phost }); toHost({ type: 'newterm', cwd: null, host: b.dataset.phost }); return; }
     if (b.dataset.phostRetry) { closePlus(); toHost({ type: 'hostconnect', alias: b.dataset.phostRetry }); return; }
     if (b.dataset.phostForget) { closePlus(); toHost({ type: 'hostforget', alias: b.dataset.phostForget }); return; }
-    if (b.dataset.pnew === 'exhibit' && host) { closePlus(); nxOpen(undefined, mk.repo, host); return; }
+    if (b.dataset.pnew === 'exhibit' && host) { closePlus(); NX_BLANK.includes(b.dataset.pkind) ? nxBlank(b.dataset.pkind, mk.repo, host) : nxOpen(undefined, mk.repo, host, b.dataset.pkind); return; }
     if (b.dataset.pfix) { closePlus(); toHost({ type: 'hostfix', alias: host, mode: b.dataset.pfix }); return; }
     if (b.dataset.pnew === 'exhibit' && NX_BLANK.includes(b.dataset.pkind)) { closePlus(); nxBlank(b.dataset.pkind, at ? at.path : undefined); return; }
     if (b.dataset.pnew === 'exhibit') { closePlus(); nxOpen(undefined, at ? at.path : undefined, undefined, b.dataset.pkind); return; }
@@ -9777,7 +9793,7 @@ async function openPlus(anchor = $('[data-wnew]'), at = null) {
   // The agents that can be started, fresh each time (one may have been installed since); and
   // whether the project is on GitHub.
   const ghAsk = ghRepo ? ghStatusOf(ghRepo) : null;
-  try { plusAgents = (await api('/api/workbench/agents')).agents || []; } catch { plusAgents = plusAgents || []; }
+  await loadPlusAgents(host);
   if (ghAsk) gh = await ghAsk;
   if (plusMenu === m) { const f = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.pnew : null; paint(); const again = f && m.querySelector('[data-pnew="' + f + '"]'); if (again) again.focus({ preventScroll: true }); }
 }

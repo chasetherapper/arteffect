@@ -1132,20 +1132,29 @@ async function ghCreatePr() {
 
 /** The + menu's GitHub Dashboard: the project's, opened in the workbench (made the first time). */
 const ghStatusCache = new Map();
+/** What the viewer is asked about a project: its path or, for a repo@host (a machine key), the path there and the host. */
+function ghWhere(key) {
+  const mk = parseMachineKey(key);
+  return mk ? (mk.repo ? { repo: mk.repo, alias: mk.alias } : null) : key ? { repo: key } : null;
+}
 async function ghStatusOf(repo) {
-  if (!repo || parseMachineKey(repo)) return null;
-  try { const r = await api('/api/github/status?repo=' + encodeURIComponent(repo)); ghStatusCache.set(repo, r); return r; } catch { return ghStatusCache.get(repo) || null; }
+  const w = ghWhere(repo);
+  if (!w) return null;
+  try { const r = await api('/api/github/status?repo=' + encodeURIComponent(w.repo) + (w.alias ? '&alias=' + encodeURIComponent(w.alias) : '')); ghStatusCache.set(repo, r); return r; } catch { return ghStatusCache.get(repo) || null; }
 }
 /** The GitHub Dashboard key (Ctrl+Shift+G): the + menu's project's, when it's on GitHub. */
 async function ghOpenHere() {
-  const where = plusFolder();
+  // A remote shell's project is its repo@host.
+  const t = state.alone && state.alone[0] === 't' ? termBy(Number(state.alone.slice(1))) : null;
+  const where = plusFolder() || (t && t.host && t.repo ? { path: machineKey(t.host, t.repo), name: machineLabel({ alias: t.host, repo: t.repo }) } : null);
+  const far = where && parseMachineKey(where.path);
   const st = where ? await ghStatusOf(where.path) : null;
   if (st && st.available) return ghOpenFor(where.path);
-  toast(!where ? 'Pick a project first: the GitHub Dashboard is a project’s' : 'No GitHub Dashboard for ' + where.name + ': it has no GitHub remote, or gh isn’t installed');
+  toast(!where ? 'Pick a project first: the GitHub Dashboard is a project’s' : 'No GitHub Dashboard for ' + where.name + ': it has no GitHub remote, or gh isn’t installed' + (far ? ' on ' + far.alias + ', or arteffect isn’t running there' : ''));
 }
 async function ghOpenFor(repo) {
   try {
-    const r = await post('/api/github/open', { repo });
+    const r = await post('/api/github/open', ghWhere(repo));
     await loadList();
     toHost({ type: 'open', id: r.id });
   } catch (e) {

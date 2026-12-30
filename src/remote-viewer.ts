@@ -200,6 +200,12 @@ export class RemoteViewers {
     }
   }
 
+  /** Read a host's exhibits again now, not at its next change event (a dashboard just opened there). */
+  async refresh(alias: string): Promise<void> {
+    const r = this.remotes.get(alias);
+    if (r) await this.load(r).catch(() => undefined);
+  }
+
   /** Every followed host's exhibits, for /api/exhibits. */
   libraries(): RemoteLibrary[] {
     return [...this.remotes.values()].map((r) => r.lib);

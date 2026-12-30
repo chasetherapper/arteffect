@@ -377,7 +377,7 @@ function nxAtMenu(d) {
 /** The composer, in the dialog or as the empty state. */
 function nxComposerHtml(d, rows, ph) {
   const agents = (nxO() && nxO().agents) || [];
-  const blank = !d.prompt.trim() && !(d.images && d.images.length) && !NX.remote && NX_BLANK.includes(nxKind(d));
+  const blank = !d.prompt.trim() && !(d.images && d.images.length) && NX_BLANK.includes(nxKind(d));
   const can = ((d.prompt.trim() && d.agent) || blank) && !d.busy;
   return '<div class="nx-comp"><div class="nx-ta"><div class="nx-hl" aria-hidden="true">' + nxHl(d.prompt) + '</div>' +
     '<textarea id="nxq" rows="' + rows + '" placeholder="' + esc(ph) + '" aria-label="What do you want to create?" spellcheck="true">' + esc(d.prompt) + '</textarea></div>' + nxAtMenu(d) + nxImsHtml(d) +
@@ -604,15 +604,16 @@ function nxClose() { if ($('#nxdlg')) $('#modal').innerHTML = ''; NX.remote = nu
 /** The kinds that can start empty, made by you rather than an agent. */
 const NX_BLANK = ['page', 'board'];
 /** + › Page or Board: a blank one, open and ready to work in. No agent and no prompt. */
-async function nxBlank(kind, folder) {
+async function nxBlank(kind, folder, host) {
   const where = folder === undefined ? nxDefaultFolder() : folder;
   let out;
-  try { out = await post('/api/blank', { kind, folder: where }); }
+  try { out = await post('/api/blank', { kind, folder: where, ...(host ? { alias: host } : {}) }); }
   catch (e) { return toast('Couldn’t make a ' + kind + ': ' + e.message); }
   if (typeof ntp !== 'undefined' && ntp.open) ntpClose();
   nxClose();
   await loadList();
-  if (state.repoFilter && state.repoFilter !== (where || LOOSE)) setScope(where || LOOSE);
+  const scope = host ? machineKey(host, where) : where || LOOSE;
+  if (state.repoFilter && state.repoFilter !== scope) setScope(scope);
   if (EMBED || window.parent === window) location.hash = '#/' + encodeURIComponent(out.id);
   else toHost({ type: 'open', id: out.id });
 }
@@ -621,7 +622,7 @@ async function nxCreate() {
   const d = NX.draft;
   if (d && !d.busy && d.prompt.trim() && nxLiveOk() && (nxKind(d) || nxGuess(d.prompt)) === 'live') return ntLiveCreate();
   // Page or Board picked and nothing said: a blank one to work in yourself.
-  if (d && !d.busy && !d.prompt.trim() && !(d.images && d.images.length) && !NX.remote && NX_BLANK.includes(nxKind(d))) return nxBlank(nxKind(d), d.folder);
+  if (d && !d.busy && !d.prompt.trim() && !(d.images && d.images.length) && NX_BLANK.includes(nxKind(d))) return nxBlank(nxKind(d), d.folder, NX.remote ? NX.remote.alias : undefined);
   if (!d || d.busy || !d.prompt.trim() || !d.agent) return;
   d.busy = true; d.dd = null; d.at = null;
   nxPaintComposer();

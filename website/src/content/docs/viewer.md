@@ -51,7 +51,7 @@ The agents chip beside Comments shows which agents are working on the exhibit's 
 
 ## GitHub Dashboard
 
-Repositories on GitHub have a **GitHub Dashboard** in the `+` menu (requires the GitHub CLI, `gh`).
+Repositories on GitHub have a **GitHub Dashboard** in the `+` menu (requires the GitHub CLI, `gh`). For a repository on an SSH host, the dashboard runs on that host, so `gh` must be installed and signed in there.
 
 - **Labels.** Click **Edit** (or **Labels**) on an issue or pull request to add or remove repository labels, or pick labels when opening a new issue. Click a label in the detail view to filter the list by it, or filter with `label:name` or `label:"two words"`.
 - **Merge and switch.** When merging a pull request, **Delete the branch** is checked by default. If the deleted branch is checked out locally, the dashboard offers to switch to the repository's default branch and pull fast-forward only, refusing if there are uncommitted changes to tracked files.
