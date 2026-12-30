@@ -1,10 +1,12 @@
 import { request } from 'node:http';
-import { existsSync, mkdirSync, readFileSync, symlinkSync } from 'node:fs';
-import { join } from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
+import { delimiter, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { Workspace } from '../src/workspace.js';
 import { forwardedTarget, startViewer, type Viewer } from '../src/viewer/server.js';
 import { readRemoteLaunch, readRemoteRefs, RemoteViewers, splitPanes } from '../src/remote-viewer.js';
+import { ghPath } from '../src/github.js';
 import { addComment } from '../src/comments.js';
 import { commentAgentOn } from '../src/comment-agent.js';
 import { remoteReportFile, savedPanes } from '../src/workbench.js';
@@ -206,6 +208,64 @@ describe('remote exhibits (D75-D77)', () => {
       await local.close();
       await repo.cleanup();
       await other.cleanup();
+    }
+  });
+
+  it('opens, lists and removes the GitHub Dashboard of a repo on a host, with or without exhibits there', async () => {
+    const repo = await tempRepo();
+    const bin = join(home.dir, 'fake-bin');
+    mkdirSync(bin);
+    writeFileSync(join(bin, process.platform === 'win32' ? 'gh.exe' : 'gh'), '');
+    const path = process.env.PATH;
+    process.env.PATH = bin + delimiter + path;
+    ghPath(true);
+    execFileSync('git', ['remote', 'add', 'origin', 'git@github.com:acme/site.git'], { cwd: repo.dir });
+    const local = await startViewer(ws, { port: 0, watch: false });
+    const post = (p: string, body: unknown) => fetch(`${local.url}${p}`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-arteffect': '1' }, body: JSON.stringify(body) });
+    try {
+      const q = `/api/github/status?repo=${encodeURIComponent(repo.dir)}`;
+      // Not followed yet, and here the path means nothing.
+      expect((await fetch(`${local.url}${q}&alias=work`)).status).toBe(409);
+      expect((await (await fetch(`${local.url}${q}`)).json()).available).toBe(false);
+      await post('/api/workbench/panes', { remotes: [{ alias: 'work', url: `http://127.0.0.1:${remote.appPort}` }], panes: [] });
+      expect(await (await fetch(`${local.url}${q}&alias=work`)).json()).toMatchObject({ available: true, slug: 'acme/site' });
+      const opened = await (await post('/api/github/open', { repo: repo.dir, alias: 'work' })).json();
+      expect(opened.id).toMatch(/^gh-dash-[0-9a-f]{12}@work$/);
+      const listed = async () => (await (await fetch(`${local.url}/api/exhibits`)).json()).remote[0].exhibits.find((a: { id: string }) => a.id === opened.id);
+      expect(await listed()).toMatchObject({ type: 'github', host: 'work', repo: repo.dir });
+      // Not a repo's top level: refused by the host.
+      expect((await post('/api/github/open', { repo: home.dir, alias: 'work' })).status).toBe(404);
+      expect((await post(`/api/exhibits/${encodeURIComponent(opened.id)}/delete`, {})).status).toBe(200);
+      expect(await listed()).toBeUndefined();
+    } finally {
+      process.env.PATH = path;
+      ghPath(true);
+      await local.close();
+      await repo.cleanup();
+    }
+  });
+
+  it('makes a blank page and starts agents in a repo on a host, for its + menu', async () => {
+    const repo = await tempRepo();
+    const local = await startViewer(ws, { port: 0, watch: false });
+    const post = (p: string, body: unknown) => fetch(`${local.url}${p}`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-arteffect': '1' }, body: JSON.stringify(body) });
+    try {
+      expect((await post('/api/blank', { kind: 'page', folder: repo.dir, alias: 'work' })).status).toBe(409);
+      await post('/api/workbench/panes', { remotes: [{ alias: 'work', url: `http://127.0.0.1:${remote.appPort}` }], panes: [{ pane: 1, host: 'work', title: 'bash', pids: [], repo: repo.dir }] });
+      const made = await until(async () => {
+        const r = await post('/api/blank', { kind: 'page', folder: repo.dir, alias: 'work' });
+        return r.status === 200 ? ((await r.json()) as { id: string }) : undefined;
+      });
+      expect(made.id).toMatch(/^[a-z0-9-]+@work$/);
+      const lib = (await (await fetch(`${local.url}/api/exhibits`)).json()).remote[0];
+      expect(lib.exhibits.find((a: { id: string }) => a.id === made.id)).toMatchObject({ host: 'work', type: 'markdown' });
+      expect(Array.isArray((await (await fetch(`${local.url}/api/workbench/agents?alias=work`)).json()).agents)).toBe(true);
+      // The host's own answer comes back, marked with the host.
+      const no = await post('/api/workbench/agent', { agent: 'nope', folder: repo.dir, alias: 'work' });
+      expect([no.status, await no.json()]).toEqual([409, { error: 'That agent can’t be started from here', host: 'work' }]);
+    } finally {
+      await local.close();
+      await repo.cleanup();
     }
   });
 

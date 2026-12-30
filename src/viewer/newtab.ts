@@ -407,16 +407,16 @@ function ntpPaint(focus) {
   const head = mk && !mk.repo ? 'What should we do on <span class="q">' + esc(mk.alias) + '</span>?'
     : at ? 'What should we make in <span class="q">' + esc(ntName(at)) + '</span>?' : 'What should we make?';
   // In a browser (no app around it) there are no shells to start agents or terminals in.
-  const agents = mk || BROWSER ? [] : (nxO() && nxO().agents) || [];
+  const agents = (mk && !remoteMake) || BROWSER ? [] : (nxO() && nxO().agents) || [];
   const where = ntFolder();
   const wname = mk ? ntName(at) : where ? ntName(where) : 'your home folder';
   const acts = '<div class="nt-acts">' +
     (NOTERM ? '' : '<button type="button" class="nt-act" data-ntact="term" title="' + esc(mk && !mk.repo ? 'A shell on ' + mk.alias : 'A shell in ' + wname) + '"><span class="ti">' + TERM_ICON + '</span>Terminal</button>') +
     agents.map((a) => '<button type="button" class="nt-act" data-ntagent="' + esc(a.agent) + '" title="Start a ' + esc(a.name) + ' session in ' + esc(wname) + '"><span class="lg">' + nxLogo(a.agent) + '</span>' + esc(a.name) + '</button>').join('') +
-    (!mk && !NOTERM && (ntLiveOk() || ntGh()) ? '<span class="vs" aria-hidden="true"></span>' : '') +
+    (!NOTERM && ((!mk && ntLiveOk()) || ntGh()) ? '<span class="vs" aria-hidden="true"></span>' : '') +
     (!mk && ntLiveOk() ? '<button type="button" class="nt-act" data-ntact="live" aria-pressed="' + (nxKind(NX.draft) === 'live') + '" title="A live board of a page of your running app"><span class="ti">' + NT_I.live + '</span>Live app</button>' : '') +
     // The project's GitHub Dashboard (github-dash.ts), when it's on GitHub and gh is installed.
-    (!mk && ntGh() ? '<button type="button" class="nt-act" data-ntact="github" title="' + esc(ntGh().slug + '’s pull requests and issues') + '"><span class="ti">' + GH_I.mark + '</span>GitHub</button>' : '') +
+    (ntGh() ? '<button type="button" class="nt-act" data-ntact="github" title="' + esc(ntGh().slug + '’s pull requests and issues') + '"><span class="ti">' + GH_I.mark + '</span>GitHub</button>' : '') +
     '</div>' +
     // Shell on another machine: the SSH hosts of ~/.ssh/config, as the sidebar's top + lists them (D66).
     (!mk && state.sshHosts.length ? '<div class="nt-hosts"><span>Shell on another machine</span>' + state.sshHosts.map((h) => '<button type="button" class="nt-act" data-nthost="' + esc(h.alias) + '" title="' + esc('A shell on ' + h.label + ' (from ~/.ssh/config)') + '"><span class="ti">' + TERM_ICON + '</span>' + esc(h.alias) + '</button>').join('') + '</div>' : '');
@@ -472,7 +472,7 @@ function ntpPaint(focus) {
 function ntMachineCounts() {
   const m = new Map();
   for (const t of state.terms) if (t.host) { const k = barKeyOfTerm(t); if (!m.has(k)) m.set(k, 0); }
-  for (const a of state.exhibits) if (a.host) { const k = barKeyOfEx(a); m.set(k, (m.get(k) || 0) + 1); }
+  for (const a of state.exhibits) if (a.host) { const k = barKeyOfEx(a); m.set(k, (m.get(k) || 0) + (a.type === 'github' ? 0 : 1)); }
   for (const mc of state.machines) if (![...m.keys()].some((k) => parseMachineKey(k).alias === mc.alias)) m.set(machineKey(mc.alias), 0);
   return m;
 }
@@ -541,14 +541,14 @@ function ntCards(title, list, withProj, total, seg) {
 /** The page's project when it has a GitHub Dashboard to open (on GitHub, gh installed): its status, else null. */
 function ntGh() {
   const at = ntp.at;
-  if (!at || at === LOOSE || parseMachineKey(at)) return null;
+  if (!at || at === LOOSE) return null;
   const st = ghStatusCache.get(at);
   return st && st.available ? st : null;
 }
 /** Asks once per project whether it has one, and paints the button when it does. */
 async function ntGhLoad() {
   const at = ntp.at;
-  if (!at || at === LOOSE || parseMachineKey(at) || ghStatusCache.has(at)) return;
+  if (!at || at === LOOSE || ghStatusCache.has(at)) return;
   const st = await ghStatusOf(at);
   if (ntp.on && ntp.at === at && st && st.available) ntpPaint();
 }
@@ -659,7 +659,7 @@ if (LIST || EMBED) {
     }
     if (ds.ntact === 'github') {
       const repo = ntp.at;
-      if (EMBED) {
+      if (EMBED && !ntMk()) {
         // The pane shows the dashboard itself, as it shows an exhibit picked here.
         post('/api/github/open', { repo }).then((r) => loadList().then(() => { location.hash = '#/' + encodeURIComponent(r.id); }), (err) => toast('Could not open the GitHub Dashboard: ' + err.message));
         return;
@@ -672,6 +672,7 @@ if (LIST || EMBED) {
     const mk = ntMk();
     // A shell on the page's machine, in its repo there (the sidebar's repo@host + › New terminal).
     if (mk && ds.ntact === 'term' && !EMBED) { ntpClose(); toHost({ type: 'newterm', cwd: mk.repo, host: mk.alias }); return; }
+    if (mk && ds.ntagent && !EMBED) { const at = ntp.at; ntpClose(); startPlusAgent(ds.ntagent, { path: at, name: ntName(at) }); return; }
     if (EMBED) {
       // The pane keeps its New tab: a shell or an agent opens in a pane of its own, an exhibit here.
       if (ds.ntact === 'term') return toHost({ type: 'newterm', cwd: where || null });
