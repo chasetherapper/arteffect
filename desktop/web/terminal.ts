@@ -217,9 +217,9 @@ const faces = ['', 'bold ', 'italic ', 'italic bold '].map((f) => document.fonts
 await Promise.race([Promise.all(faces), new Promise((r) => setTimeout(r, 1500))]).catch(() => {});
 
 const hooks = {
-  key: (e: KeyboardEvent) => {
+  key: (e: KeyboardEvent, p?: Pane) => {
     const a = binding(e);
-    if (!a) return false;
+    if (!a) return !!p && imageKey(e, p);
     e.preventDefault();
     run(a);
     return true;
@@ -650,13 +650,64 @@ function toggleSidebar(on = document.body.classList.contains('no-sidebar')) {
 /**
  * Paste the clipboard into a shell. When it holds an image and no text (a screenshot),
  * send Ctrl+V instead: that is the key agents like Claude Code read an image from the
- * clipboard on, and a text paste of nothing would send them nothing.
+ * clipboard on, and a text paste of nothing would send them nothing. An agent on an SSH host
+ * would look at that host's clipboard, so there the image is copied over and its path pasted.
  */
 async function pasteInto(p: Pane) {
   const text = await navigator.clipboard.readText().catch(() => '');
   if (text) return p.term.paste(text);
-  const items = await navigator.clipboard.read().catch(() => [] as ClipboardItem[]);
-  if (items.some((i) => i.types.some((t) => t.startsWith('image/')))) p.send('\x16');
+  const image = await clipboardImage();
+  if (!image) return;
+  if (isRemote(p.pane)) await pasteImage(p, image);
+  else p.send('\x16');
+}
+
+async function clipboardImage(): Promise<Blob | null> {
+  for (const item of await navigator.clipboard.read().catch(() => [] as ClipboardItem[])) {
+    const type = item.types.find((t) => t === 'image/png') ?? item.types.find((t) => t.startsWith('image/'));
+    if (type) return item.getType(type);
+  }
+  return null;
+}
+
+/** Paste an image into a remote shell, as the path of a copy on its host. */
+async function pasteImage(p: Pane, image: Blob) {
+  const ext = /^image\/(\w+)/.exec(image.type)?.[1] ?? 'png';
+  await pastePaths(p, [await saveDrop(image, `pasted-image.${ext}`)]);
+}
+
+/** Ctrl+V itself, which agents read an image from the clipboard on: at an agent on an SSH
+ * host, an image on this computer's clipboard goes over as pasteInto's does. */
+function imageKey(e: KeyboardEvent, p: Pane): boolean {
+  if (e.code !== 'KeyV' || !e.ctrlKey || e.shiftKey || e.altKey || e.metaKey) return false;
+  if (!isRemote(p.pane) || !live.find((l) => l.pane === p.pane)?.agent) return false;
+  e.preventDefault();
+  clipboardImage()
+    .catch(() => null)
+    .then((image) => (image ? pasteImage(p, image) : p.send('\x16')))
+    .catch((err) => console.error('image paste failed', err));
+  return true;
+}
+
+/** Save bytes that have no file yet to a temp file on this computer; its path. */
+const saveDrop = async (b: Blob, name: string) =>
+  invoke<string>('term_drop_save', new Uint8Array(await b.arrayBuffer()), { headers: { name: encodeURIComponent(name) } });
+
+/** Paste files' paths into a shell. A remote one can't read this computer's files, so they are
+ * copied to its host first and the copies' paths pasted. */
+async function pastePaths(p: Pane, paths: string[]) {
+  if (!paths.length) return;
+  if (isRemote(p.pane)) {
+    p.notice(`Copying to ${p.host ?? 'the host'}…`, 180_000);
+    try {
+      paths = await invoke<string[]>('term_send_files', { pane: p.pane, paths });
+      p.notice(`Copied to ${p.host ?? 'the host'}`, 1500);
+    } catch (e) {
+      p.notice(`Couldn't copy it over: ${e instanceof Error ? e.message : String(e)}`, 8000);
+      return;
+    }
+  }
+  p.term.paste(paths.map(shellPath).join(' ') + ' ');
 }
 
 /** A path as a shell reads it, escaped the way Terminal.app escapes a dropped file: a
@@ -681,9 +732,8 @@ function acceptDrops() {
     over?.el.classList.add('drop-target');
   };
   const paste = (p: Pane, paths: string[]) => {
-    if (!paths.length) return;
-    p.term.paste(paths.map(shellPath).join(' ') + ' ');
     p.focus();
+    pastePaths(p, paths).catch((err) => console.error('drop failed', err));
   };
   if (navigator.userAgent.includes('Mac')) {
     const files = (e: DragEvent) => !!e.dataTransfer?.types.includes('Files');
@@ -706,12 +756,7 @@ function acceptDrops() {
       (async () => {
         const paths = await invoke<string[]>('term_drop_paths');
         if (paths.length) return paste(p, paths);
-        const saved = await Promise.all(
-          dropped.map(async (f) =>
-            invoke<string>('term_drop_save', new Uint8Array(await f.arrayBuffer()), { headers: { name: encodeURIComponent(f.name) } }),
-          ),
-        );
-        paste(p, saved);
+        paste(p, await Promise.all(dropped.map((f) => saveDrop(f, f.name))));
       })().catch((err) => console.error('drop failed', err));
     });
     return;

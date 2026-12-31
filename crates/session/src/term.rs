@@ -5,7 +5,8 @@
 //! `0` output bytes, `1` size echo (`cols:u16 rows:u16` LE), `2` exited
 //! (`code:i32` LE), `3` attached (`pane:u64` LE; the page resets before replay),
 //! `4` a fresh drawing from the mirror (reset + history + screen; the page shows its end),
-//! `5` the link ended without an exit (text: why), `6` another client took the shell over (D97).
+//! `5` the link ended without an exit (text: why), `6` another client took the shell over (D97),
+//! `7` a program copied this text (OSC 52), for the clipboard of the computer showing the page.
 
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
@@ -101,12 +102,20 @@ pub fn forward(orx: mpsc::Receiver<DaemonMsg>, send: impl Fn(Vec<u8>) -> bool, a
                 DaemonMsg::Snapshot(b) => {
                     mirror.feed(&b);
                     mirror.take_replies();
+                    mirror.take_copied(); // An old copy, replayed: leave the clipboard alone.
                     stale.get_or_insert_with(Instant::now);
                 }
                 DaemonMsg::Output(b) => {
                     replaying = false;
                     if mirror.feed(&b) {
                         stale.get_or_insert_with(Instant::now);
+                    }
+                    if let Some(text) = mirror.take_copied() {
+                        let mut m = vec![7u8];
+                        m.extend_from_slice(text.as_bytes());
+                        if !send(m) {
+                            return;
+                        }
                     }
                     let answers = mirror.take_replies();
                     if stale.is_some() && !answers.is_empty() && !reply(answers) {
@@ -168,3 +177,20 @@ pub fn forward(orx: mpsc::Receiver<DaemonMsg>, send: impl Fn(Vec<u8>) -> bool, a
     }
 }
 
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A live copy reaches the page, held-back output or not; one in the replayed history doesn't.
+    #[test]
+    fn copies_reach_the_page_but_replayed_ones_do_not() {
+        let (tx, rx) = mpsc::channel();
+        let sent = std::sync::Mutex::new(Vec::new());
+        tx.send(DaemonMsg::Snapshot(b"\x1b]52;c;b2xk\x07".to_vec())).unwrap();
+        tx.send(DaemonMsg::Output(b"\x1b]52;c;bmV3\x07".to_vec())).unwrap();
+        drop(tx);
+        forward(rx, |m| { sent.lock().unwrap().push(m); true }, WinSize { cols: 20, rows: 4, cell_w: 0, cell_h: 0 }, |_| true);
+        let copies: Vec<_> = sent.into_inner().unwrap().into_iter().filter(|m| m[0] == 7).collect();
+        assert_eq!(copies, [b"\x07new".to_vec()]);
+    }
+}

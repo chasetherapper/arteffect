@@ -31,6 +31,7 @@ pub mod transport;
 pub(crate) const DETECTED_SHELL_ENV: &str = "TTY7_DETECTED_SHELL";
 
 pub(crate) mod shell_integration;
+pub use shell_integration::{FISH_INTEGRATION, remote as remote_shell};
 
 #[cfg(windows)]
 pub(crate) mod winproc;

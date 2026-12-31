@@ -13,7 +13,8 @@
 //! `0` output bytes, `1` size echo (`cols:u16 rows:u16` LE), `2` exited
 //! (`code:i32` LE), `3` attached (`pane:u64` LE; the page resets before replay),
 //! `4` a fresh drawing from the mirror (reset + history + screen; the page shows its end),
-//! `5` the link ended without an exit (text: why), `6` another client took the shell over (D97).
+//! `5` the link ended without an exit (text: why), `6` another client took the shell over (D97),
+//! `7` a program copied this text (OSC 52; the page puts it on the clipboard).
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -96,8 +97,13 @@ fn user_shell() -> Option<ShellSpec> {
     Some(ShellSpec { program, args, args_are_tty7_defaults: false })
 }
 
+/// The shell picked in Settings and its args, None for automatic.
+pub fn shell_setting() -> Option<(String, Vec<String>)> {
+    SHELL_SETTING.lock().ok().and_then(|s| s.clone())
+}
+
 fn preferred_shell() -> Option<(String, Vec<String>)> {
-    let setting = SHELL_SETTING.lock().ok().and_then(|s| s.clone());
+    let setting = shell_setting();
     let (shell, missing) = pick_shell(setting, std::env::var("SHELL").ok(), |p| p.is_file());
     if let Some(m) = missing {
         eprintln!("terminal: the shell in Settings, {m}, isn't a file here; starting the automatic one");
@@ -316,8 +322,9 @@ fn connect(pane: Option<u64>, cwd: Option<PathBuf>, cwd_of: Option<u64>, command
     if let Some(alias) = host.or_else(|| beside.as_ref().map(|(a, _)| a.clone())) {
         let client = crate::remote::client(&alias)?;
         let cwd = cwd.filter(|d| d.is_absolute()).or_else(|| beside.and_then(|(a, p)| crate::remote::cached_pane(&a, p)?.cwd));
-        // The remote's own login shell (its $SHELL is unknown here); a command runs first in sh.
-        let shell = command.as_deref().map(|line| ShellSpec { program: "/bin/sh".into(), args: vec!["-lc".into(), format!("{line}; exec \"${{SHELL:-/bin/sh}}\" -l")], args_are_tty7_defaults: false });
+        // The shell picked in Settings, where the host has it; else the host's own login shell,
+        // and a command runs first in sh.
+        let shell = crate::remote::picked_shell(&alias, command.as_deref()).or_else(|| command.as_deref().map(|line| ShellSpec { program: "/bin/sh".into(), args: vec!["-lc".into(), format!("{line}; exec \"${{SHELL:-/bin/sh}}\" -l")], args_are_tty7_defaults: false }));
         let s = client.spawn(cwd, at, shell, Some(OWNER.into()), None).map_err(|e| format!("spawn on {alias}: {e}"))?;
         let (i, o) = s.split();
         return Ok((i, o, false, Some(alias)));
@@ -703,6 +710,46 @@ pub async fn term_primary_get(app: AppHandle, window: tauri::WebviewWindow) -> R
         let _ = app;
         Ok(String::new())
     }
+}
+
+/// Put text a program copied (OSC 52, tag 7) on the clipboard. Not the page's own
+/// `navigator.clipboard`, which WebKit allows only during a click or key press.
+#[tauri::command]
+pub fn term_clipboard_set(app: AppHandle, window: tauri::WebviewWindow, text: String) -> Result<(), String> {
+    check(&window)?;
+    #[cfg(target_os = "macos")]
+    {
+        use objc2_app_kit::{NSPasteboard, NSPasteboardTypeString};
+        let _ = app;
+        // SAFETY: plain AppKit calls on the general pasteboard.
+        let ok = unsafe {
+            let pb = NSPasteboard::generalPasteboard();
+            pb.clearContents();
+            pb.setString_forType(&objc2_foundation::NSString::from_str(&text), NSPasteboardTypeString)
+        };
+        ok.then_some(()).ok_or_else(|| "the pasteboard refused the text".into())
+    }
+    #[cfg(target_os = "linux")]
+    return app.run_on_main_thread(move || gtk::Clipboard::get(&gtk::gdk::SELECTION_CLIPBOARD).set_text(&text)).map_err(|e| e.to_string());
+    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
+    {
+        let _ = (app, text);
+        Err("not here".into()) // The page tries its own clipboard.
+    }
+}
+
+/// Copy files on this computer to the host `pane` runs on, for a program there to read (an
+/// image pasted or dropped on Claude Code). Their paths there, in order.
+#[tauri::command]
+pub async fn term_send_files(window: tauri::WebviewWindow, pane: u64, paths: Vec<PathBuf>) -> Result<Vec<String>, String> {
+    check(&window)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let (slot, _) = crate::remote::split(pane).ok_or("that shell is on this computer")?;
+        let alias = crate::remote::alias_of(slot).ok_or("its host is not in ~/.ssh/config")?;
+        crate::remote::send_files(&alias, &paths)
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 /// The last pane closed: close the window (the page has no window permissions).

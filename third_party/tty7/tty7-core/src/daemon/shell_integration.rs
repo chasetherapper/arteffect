@@ -153,7 +153,7 @@ fi
 # --- end tty7 shell integration ---
 "#;
 
-const FISH_INTEGRATION: &str = r#"
+pub const FISH_INTEGRATION: &str = r#"
 # --- tty7 shell integration (fish) ---
 # Guard on *emptiness* (`test -z`), not definedness (`set -q`): `setup()` resets the
 # sentinel to an empty-but-exported "" at each spawn boundary, and fish reports an

@@ -65,6 +65,11 @@ Patches (keep this list small and current):
    of `run_agent_hook`, behaviour unchanged, so arteffect-session can read a hook's payload
    before it is reported (crates/session/src/hook_gate.rs).
 
+8. daemon/mod.rs: `shell_integration::remote` re-exported as `daemon::remote_shell`, and
+   `FISH_INTEGRATION` (made pub in daemon/shell_integration.rs) as `daemon::FISH_INTEGRATION`, so
+   arteffect can start the shell picked in Settings, with its integration, from a host's
+   login shell (crates/session/src/remote.rs `shell_on_host`).
+
 Also copied (outside this directory, header kept and marked modified):
 - crates/tty7-server/src/main.rs (run_stdio, bridge_panes, bridge) -> crates/session/src/stdio.rs:
   `arteffect-session --stdio [--pane|--bridge|--serve]`, unix only.
@@ -74,7 +79,8 @@ Also copied (outside this directory, header kept and marked modified):
 - crates/tty7-gateway/src/mirror.rs -> crates/session/src/mirror.rs (the alacritty Term mirror
   that redraws a pane for xterm.js). Change: HISTORY 5000 -> 10000 to match the desktop
   page's scrollback; a listener collects the Term's answers to
-  queries (take_replies) so the desktop can answer what the page never sees; resize
+  queries (take_replies) so the desktop can answer what the page never sees, and the text
+  programs copy with OSC 52 (take_copied); resize
   brings back lines a narrowing pushed into history when blank rows sit under the cursor;
   OSC 133 prompt marks are kept on the cells (as an internal hyperlink) and drawn back,
   and OSC 8 hyperlinks are drawn back too. Depends on l0ng-ai/alacritty at fe249ca (the rev tty7 pins).

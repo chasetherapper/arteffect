@@ -1,6 +1,7 @@
 // Copied from tty7 (https://github.com/l0ng-ai/tty7, Apache-2.0), crates/tty7-gateway/src/mirror.rs
 // at 5cc39fd4. Modified by arteffect contributors: HISTORY matches the desktop page's
-// scrollback, the mirror collects its answers to terminal queries (`take_replies`), a
+// scrollback, the mirror collects its answers to terminal queries (`take_replies`) and the
+// text programs copy (`take_copied`), a
 // narrowing resize brings lines it pushed into history back when there's room below, and
 // prompt marks (OSC 133) and hyperlinks (OSC 8) survive a drawing; see third_party/tty7/UPSTREAM.
 
@@ -26,7 +27,7 @@ use alacritty_terminal::event::{Event, EventListener};
 use alacritty_terminal::grid::Dimensions;
 use alacritty_terminal::index::{Column, Line};
 use alacritty_terminal::term::cell::{Cell, Flags};
-use alacritty_terminal::term::{Config, Term, TermMode};
+use alacritty_terminal::term::{ClipboardType, Config, Term, TermMode};
 use alacritty_terminal::term::cell::Hyperlink;
 use alacritty_terminal::vte::ansi::{Color, Handler, Hyperlink as VteHyperlink, NamedColor, Processor};
 use std::fmt::Write as _;
@@ -54,14 +55,20 @@ impl Dimensions for Size {
 }
 
 /// Collects what the Term would write back to the pty: answers to queries
-/// such as device attributes (`CSI c`) and cursor position (`CSI 6n`).
+/// such as device attributes (`CSI c`) and cursor position (`CSI 6n`). And the
+/// text a program put on the clipboard (OSC 52).
 #[derive(Clone, Default)]
-struct Replies(Arc<Mutex<Vec<u8>>>);
+struct Replies {
+    pty: Arc<Mutex<Vec<u8>>>,
+    copied: Arc<Mutex<Option<String>>>,
+}
 
 impl EventListener for Replies {
     fn send_event(&self, event: Event) {
-        if let Event::PtyWrite(text) = event {
-            self.0.lock().unwrap().extend_from_slice(text.as_bytes());
+        match event {
+            Event::PtyWrite(text) => self.pty.lock().unwrap().extend_from_slice(text.as_bytes()),
+            Event::ClipboardStore(ClipboardType::Clipboard, text) => *self.copied.lock().unwrap() = Some(text),
+            _ => {}
         }
     }
 }
@@ -250,7 +257,13 @@ impl Mirror {
     /// pane instead, or a program that waits for an answer (fish waits for
     /// `CSI c` at every prompt) hangs.
     pub fn take_replies(&mut self) -> Vec<u8> {
-        std::mem::take(&mut *self.replies.0.lock().unwrap())
+        std::mem::take(&mut *self.replies.pty.lock().unwrap())
+    }
+
+    /// The text a program last copied (OSC 52) in the output fed since the last call.
+    /// Programs on another machine have no other way to this one's clipboard.
+    pub fn take_copied(&mut self) -> Option<String> {
+        self.replies.copied.lock().unwrap().take().filter(|t| !t.is_empty())
     }
 
     fn alt(&self) -> bool {
@@ -492,6 +505,21 @@ fn colour(color: Color, bg: bool, out: &mut String) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_copy_is_taken_once_even_split_across_reads() {
+        let mut m = Mirror::new(20, 4);
+        m.feed(b"a\x1b]52;c;aGVs");
+        assert_eq!(m.take_copied(), None);
+        m.feed(b"bG8=\x07b");
+        assert_eq!(m.take_copied().as_deref(), Some("hello"));
+        assert_eq!(m.take_copied(), None);
+        // tmux leaves the target empty; asking to read the clipboard gets no answer.
+        m.feed(b"\x1b]52;;aGk=\x1b\\\x1b]52;c;?\x07");
+        assert_eq!(m.take_copied().as_deref(), Some("hi"));
+        assert!(m.take_replies().is_empty());
+        assert_eq!(screen(&m)[0], "ab");
+    }
 
     /// What a terminal shows after reading `bytes`, as text, through the same
     /// emulator: the drawing has to read back as the screen it was made from.
