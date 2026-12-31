@@ -98,6 +98,8 @@ fn main() {
             terminal::term_resize,
             terminal::term_drop_paths,
             terminal::term_drop_save,
+            terminal::term_send_files,
+            terminal::term_clipboard_set,
             terminal::term_bench_config,
             terminal::term_bench_report,
             update::update_status,

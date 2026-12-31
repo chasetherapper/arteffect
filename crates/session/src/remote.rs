@@ -16,7 +16,11 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use tty7_core::client::ShellSpec;
+use tty7_core::core::shells::ShellInventory;
 use tty7_core::daemon::install::{asset, InstallError, LoadedBinary, ServerBinarySource};
+use tty7_core::daemon::remote_shell::{bootstrap_command, RemoteShell};
+use tty7_core::daemon::FISH_INTEGRATION;
 
 /// A directory of prebuilt servers named by asset (`arteffect-session-linux-x86_64`, ...),
 /// e.g. static release builds; checked before this build's own binary.
@@ -240,6 +244,43 @@ pub fn pane_places(
     out
 }
 
+/// How to start, on a host with the shells `there`, the shell picked in Settings on this
+/// computer. It is found by name: `/opt/local/bin/fish` here is `/usr/bin/fish` there. None
+/// when the host has no such shell, or when it is what the host's daemon starts anyway.
+///
+/// When it isn't the host's login shell, that one starts first and execs it, as someone
+/// typing `fish` after `ssh` gets: PATH is often set only in the login shell's files (nvm in
+/// `.bashrc`), and sshd's own is bare. With a `command`, the shell runs that line first and
+/// stays, as on this computer.
+pub fn shell_on_host(there: &ShellInventory, program: &str, args: &[String], command: Option<&str>) -> Option<ShellSpec> {
+    let name = |p: &str| p.rsplit('/').next().unwrap_or(p).to_string();
+    let quote = |s: &str| format!("'{}'", s.replace('\'', r"'\''"));
+    let shells = || there.shells.iter().filter(|s| !s.user_authored);
+    let pick = shells().find(|s| s.program == program).or_else(|| shells().find(|s| name(&s.program) == name(program)))?.program.clone();
+    if let Some(line) = command {
+        return Some(ShellSpec { args: vec!["-lc".into(), format!("{line}; exec {} -l", quote(&pick))], program: pick, args_are_tty7_defaults: false });
+    }
+    // Both ways below give a login shell's environment already.
+    let own: Vec<&String> = args.iter().filter(|a| *a != "-l").collect();
+    let login = shells().find(|s| s.label == there.default_name).map(|s| s.program.clone()).unwrap_or_default();
+    if pick == login {
+        return (!own.is_empty()).then(|| ShellSpec { program: pick, args: args.to_vec(), args_are_tty7_defaults: false });
+    }
+    if !["sh", "bash", "zsh", "dash", "ksh"].contains(&name(&login).as_str()) {
+        let args = if args.is_empty() { vec!["-l".to_string()] } else { args.to_vec() };
+        return Some(ShellSpec { program: pick, args, args_are_tty7_defaults: own.is_empty() });
+    }
+    let start = match name(&pick).as_str() {
+        // Not `bootstrap_command`: its fish line is quoted for fish to read, and this is for sh.
+        "fish" if own.is_empty() => format!("exec {} -C {}", quote(&pick), quote(FISH_INTEGRATION)),
+        "zsh" if own.is_empty() => bootstrap_command(RemoteShell::Zsh, &pick, None),
+        "bash" if own.is_empty() => bootstrap_command(RemoteShell::Bash, &pick, None),
+        _ => own.iter().fold(format!("exec {}", quote(&pick)), |line, a| format!("{line} {}", quote(a))),
+    };
+    let script = format!("SHELL={}; export SHELL\n{start}", quote(&pick));
+    Some(ShellSpec { program: login, args: vec!["-l".into(), "-i".into(), "-c".into(), script], args_are_tty7_defaults: false })
+}
+
 /// Where our server lives on a remote with home `home`, and the check the isolation
 /// rule makes of it: under an `arteffect` directory, named `arteffect-session-*`, and
 /// nowhere near tty7's `.local/share/tty7`, `.config/tty7` or `tty7-server-*`.
@@ -266,6 +307,34 @@ pub fn check_remote_paths(home: &str) -> Result<asset::RemotePaths, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn host(login: &str, programs: &[&str]) -> ShellInventory {
+        let shells = programs.iter().map(|p| serde_json::from_value(serde_json::json!({ "label": p.rsplit('/').next(), "program": p, "args": [] })).unwrap()).collect();
+        ShellInventory { shells, default_name: login.into() }
+    }
+
+    #[test]
+    fn the_shell_picked_here_is_found_by_name_on_a_host() {
+        let h = host("bash", &["/bin/bash", "/usr/bin/fish", "/usr/bin/nu"]);
+        let fish = shell_on_host(&h, "/opt/local/bin/fish", &[], None).unwrap();
+        assert_eq!((fish.program.as_str(), &fish.args[..3]), ("/bin/bash", &["-l".to_string(), "-i".into(), "-c".into()][..]));
+        assert!(fish.args[3].starts_with("SHELL='/usr/bin/fish'; export SHELL\nexec '/usr/bin/fish' -C '"), "{}", fish.args[3]);
+        // The login shell hands the integration over whole.
+        let argv = std::process::Command::new("/bin/sh").args(["-c", &fish.args[3].replace("exec '/usr/bin/fish'", "printf %s")]).output().unwrap();
+        assert_eq!(String::from_utf8(argv.stdout).unwrap(), format!("-C{FISH_INTEGRATION}"));
+        // Its own arguments, and a shell with no integration.
+        let own = shell_on_host(&h, "fish", &["-l".into(), "--private".into()], None).unwrap();
+        assert!(own.args[3].ends_with("\nexec '/usr/bin/fish' '--private'"), "{}", own.args[3]);
+        assert!(shell_on_host(&h, "/x/nu", &[], None).unwrap().args[3].ends_with("\nexec '/usr/bin/nu'"));
+        let cmd = shell_on_host(&h, "/opt/local/bin/fish", &[], Some("claude")).unwrap();
+        assert_eq!((cmd.program.as_str(), cmd.args.as_slice()), ("/usr/bin/fish", &["-lc".to_string(), "claude; exec '/usr/bin/fish' -l".into()][..]));
+        // Not there, or already the login shell: the host's own default.
+        assert_eq!(shell_on_host(&h, "/bin/zsh", &[], None), None);
+        assert_eq!(shell_on_host(&h, "/opt/homebrew/bin/bash", &["-l".into()], None), None);
+        // A login shell that can't read the script: started directly, as a login shell.
+        let direct = shell_on_host(&host("nu", &["/usr/bin/nu", "/usr/bin/fish"]), "fish", &[], None).unwrap();
+        assert_eq!((direct.program.as_str(), direct.args.as_slice(), direct.args_are_tty7_defaults), ("/usr/bin/fish", &["-l".to_string()][..], true));
+    }
 
     /// A host whose daemon still lists a pane in its old folder (no shell integration), while
     /// /proc already has the new one: the fresh folder wins, and its repo is asked every time,

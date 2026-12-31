@@ -4473,7 +4473,7 @@ function setPageTerminal() {
       setRow('Cursor', '', setSeg('tsetcursor', [['block', 'Block'], ['bar', 'Bar'], ['underline', 'Underline']], t.cursorStyle, 'Cursor')) +
       setRow('Blinking cursor', '', setSwitch('data-tset="cursorBlink"', t.cursorBlink, 'Blinking cursor'))) +
     setGroup('Shell',
-      setRow('Program', sh && sh.missing && t.shell ? '<span class="set-bad">Not found: new shells start ' + esc(sh.auto) + '</span>' : 'For new shells; empty for ' + (sh ? esc(sh.auto) : 'your login shell'),
+      setRow('Program', sh && sh.missing && t.shell ? '<span class="set-bad">Not found: new shells start ' + esc(sh.auto) + '</span>' : 'For new shells, here and on SSH hosts that have it; empty for ' + (sh ? esc(sh.auto) : 'your login shell'),
         inp('shell', t.shell, 'placeholder="' + esc(sh ? sh.auto : '/bin/zsh') + '" style="width:220px"', 'Shell program')) +
       setRow('Arguments', 'Separated by spaces; -l starts a login shell', inp('shellArgs', t.shellArgs, 'placeholder="None" style="width:220px"', 'Shell arguments'))) +
     (/Linux/.test(navigator.platform) ? setGroup('Selection', setRow('Copy on select', 'Selected text pastes with a middle click', setSwitch('data-tset="copyOnSelect"', t.copyOnSelect, 'Copy on select'))) : '') +

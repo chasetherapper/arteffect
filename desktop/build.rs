@@ -30,6 +30,8 @@ fn main() {
         "term_resize",
         "term_drop_paths",
         "term_drop_save",
+        "term_send_files",
+        "term_clipboard_set",
         "term_bench_config",
         "term_bench_report",
         "update_status",

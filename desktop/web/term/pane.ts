@@ -457,6 +457,15 @@ export class Pane {
           this.hooks.takenOver?.(this);
         }
         break;
+      case 7: {
+        // A program copied text (OSC 52), maybe on another machine: it goes on this one's
+        // clipboard. A browser allows that only while its page has focus, some only on a click.
+        const text = new TextDecoder().decode(u8.subarray(1));
+        invoke('term_clipboard_set', { text })
+          .catch(() => navigator.clipboard.writeText(text))
+          .catch(() => this.notice("A program here copied text, but the browser didn't allow it onto the clipboard."));
+        break;
+      }
     }
   }
 

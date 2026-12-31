@@ -18,7 +18,9 @@ use std::sync::mpsc;
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
-use tty7_core::client::{ControlClient, ControlHello, ControlRequest, PaneClient, PaneInfo, ReplyOk};
+use tty7_core::client::{ControlClient, ControlHello, ControlRequest, PaneClient, PaneInfo, ReplyOk, ShellSpec};
+use tty7_core::core::shells::ShellInventory;
+use arteffect_session::remote::shell_on_host;
 use tty7_core::core::cli_agent::{AgentSessionState, CLIAgent};
 use tty7_core::daemon::install::{InstallConfirm, InstallDecision, InstallPhase, InstallProgress, InstallRequest};
 use tty7_core::daemon::protocol::{AuthPromptKind, AuthResponse, NativeSshSpec};
@@ -69,6 +71,98 @@ pub fn target(alias: &str) -> Result<RouteTarget, String> {
 pub fn client(alias: &str) -> Result<PaneClient, String> {
     arteffect_session::remote::daemon_serves_remote()?;
     Ok(PaneClient::routed(target(alias)?))
+}
+
+/// A control link to `alias`'s daemon.
+fn control(alias: &str) -> Result<ControlClient, String> {
+    arteffect_session::remote::daemon_serves_remote()?;
+    let hello = ControlHello::host_rpc(tty7_core::daemon::protocol::process_instance(), "arteffect workbench");
+    ControlClient::routed(target(alias)?, &hello).map_err(|e| e.to_string())
+}
+
+/// How to start the shell picked in Settings on `alias` (`shell_on_host`); None for the host's
+/// own default: nothing picked, the host has no such shell, or it couldn't say.
+pub fn picked_shell(alias: &str, command: Option<&str>) -> Option<ShellSpec> {
+    // What each host has, once asked. Asked again while the picked shell isn't among them.
+    static SEEN: Mutex<Option<HashMap<String, ShellInventory>>> = Mutex::new(None);
+    let (program, args) = crate::terminal::shell_setting()?;
+    let has = |inv: &ShellInventory| shell_on_host(inv, &program, &args, Some("")).is_some();
+    let seen = SEEN.lock().unwrap().as_ref().and_then(|m| m.get(alias).cloned()).filter(has);
+    let there = match seen {
+        Some(inv) => inv,
+        None => {
+            let asked = control(alias).and_then(|c| {
+                let r = c.request(ControlRequest::Shells).map_err(|e| e.to_string());
+                c.close();
+                r
+            });
+            match asked {
+                Ok(ReplyOk::Shells(inv)) => {
+                    SEEN.lock().unwrap().get_or_insert_default().insert(alias.to_string(), inv.clone());
+                    inv
+                }
+                other => {
+                    eprintln!("terminal: {alias} didn't say which shells it has ({other:?}); starting its login shell");
+                    return None;
+                }
+            }
+        }
+    };
+    if !has(&there) {
+        eprintln!("terminal: {alias} has no {program}; starting its login shell");
+    }
+    shell_on_host(&there, &program, &args, command)
+}
+
+/// The most one file sent to a host may weigh (a daemon message holds 64 MB).
+const SEND_MAX: u64 = 50 << 20;
+/// How long a sent file stays on the host: cleared by a later send.
+const SENT_KEPT: Duration = Duration::from_secs(7 * 24 * 3600);
+
+/// Whether the folder `name` (`<unix ms>-<n>`) of an earlier send is old enough to clear.
+fn sent_long_ago(name: &str, now_ms: u128) -> bool {
+    name.split_once('-').and_then(|(t, _)| t.parse::<u128>().ok()).is_some_and(|t| t + SENT_KEPT.as_millis() < now_ms)
+}
+
+/// Copy `paths` to `~/.local/share/arteffect/drops` on `alias`; their paths there.
+pub fn send_files(alias: &str, paths: &[std::path::PathBuf]) -> Result<Vec<String>, String> {
+    // Every file is checked before any is sent.
+    let mut files = Vec::new();
+    for p in paths {
+        let name = p.file_name().map(|n| n.to_string_lossy().into_owned()).ok_or_else(|| format!("{} has no name", p.display()))?;
+        let meta = std::fs::metadata(p).map_err(|e| format!("{name}: {e}"))?;
+        if !meta.is_file() {
+            return Err(format!("{name} is a folder; only files can be copied to {alias}"));
+        }
+        if meta.len() > SEND_MAX {
+            return Err(format!("{name} is over {} MB; copy it to {alias} another way", SEND_MAX >> 20));
+        }
+        files.push((name, p));
+    }
+    let ctl = control(alias)?;
+    let base = format!("{}/.local/share/arteffect/drops", ctl.hello().home.trim_end_matches('/'));
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis());
+    let send = || {
+        let mut sent = Vec::new();
+        for (i, (name, path)) in files.iter().enumerate() {
+            let bytes = std::fs::read(path).map_err(|e| format!("{name}: {e}"))?;
+            let dir = format!("{base}/{now}-{i}");
+            ctl.request(ControlRequest::CreateDir { path: dir.clone(), recursive: true }).map_err(|e| format!("couldn't make {dir} on {alias}: {e}"))?;
+            let to = format!("{dir}/{name}");
+            ctl.request_with_deadline(ControlRequest::WriteFile { path: to.clone() }, &bytes, Duration::from_secs(180))
+                .map_err(|e| format!("copying {name} to {alias}: {e}"))?;
+            sent.push(to);
+        }
+        Ok(sent)
+    };
+    let sent = send();
+    if let Ok(ReplyOk::Entries(old)) = ctl.request(ControlRequest::ReadDir { dir: base.clone(), root: None }) {
+        for e in old.iter().filter(|e| sent_long_ago(&e.name, now)) {
+            let _ = ctl.request(ControlRequest::Remove { path: format!("{base}/{}", e.name), recursive: true });
+        }
+    }
+    ctl.close();
+    sent
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
@@ -722,6 +816,14 @@ pub fn agent_rows() -> Vec<(u64, String, String, Option<CLIAgent>, AgentSessionS
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_old_sends_are_cleared() {
+        let week = SENT_KEPT.as_millis();
+        assert!(sent_long_ago("1000-0", week + 1001));
+        assert!(!sent_long_ago("1000-0", week + 1000));
+        assert!(!sent_long_ago("notes", u128::MAX) && !sent_long_ago("my-folder", u128::MAX));
+    }
 
     #[test]
     fn page_ids_keep_local_panes_and_tell_hosts_apart() {

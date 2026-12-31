@@ -30,6 +30,8 @@
     "allow-term-resize",
     "allow-term-drop-paths",
     "allow-term-drop-save",
+    "allow-term-send-files",
+    "allow-term-clipboard-set",
     "allow-term-bench-config",
     "allow-term-bench-report",
     "core:event:allow-listen",
