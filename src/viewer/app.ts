@@ -1222,17 +1222,16 @@ export const APP_HTML = /* html */ `<!doctype html>
   .wb-proj .pd { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--warn); }
   .wb-proj .ud { flex: none; display: flex; color: var(--faint); }
   .wb-sep { flex: none; width: 1px; height: 16px; margin: 0 8px 0 6px; background: var(--sep); }
-  .wb-tabs { position: relative; display: flex; align-items: center; gap: 3px; min-width: 0; flex: 0 1 auto; overflow: hidden; }
+  .wb-tabs { position: relative; display: flex; align-self: flex-end; gap: 3px; min-width: 0; flex: 0 1 auto; overflow: hidden; }
   .wb-tabs.clip { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 24px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 24px), transparent); }
-  .wtab { position: relative; display: flex; align-items: center; gap: 7px; flex: 0 1 auto; max-width: 200px; min-width: 116px; height: 30px; padding: 0 30px 0 9px; box-sizing: border-box; border-radius: 8px; color: var(--soft); text-decoration: none; white-space: nowrap; letter-spacing: -0.003em; -webkit-user-drag: none; transition: background-color 180ms var(--fade), color 180ms var(--fade), box-shadow 180ms var(--fade); }
-  .wtab:hover { background: var(--tab-hov); transition-duration: 70ms; }
-  .wtab[aria-current="true"], .wtab.sv.cur { background: var(--panel); color: var(--fg); box-shadow: var(--tab-on); }
-  .wtab:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--bar), 0 0 0 3.5px var(--accent); }
-  .wtab::before { content: ""; position: absolute; left: -2px; top: 8px; width: 1px; height: 14px; background: var(--sep); transition: opacity 180ms var(--fade); }
-  .wtab:first-child::before, .wtab[aria-current="true"]::before, .wtab[aria-current="true"] + .wtab::before, .wtab.cur::before, .wtab.cur + .wtab::before, .wtab:hover::before, .wtab:hover + .wtab::before { opacity: 0; }
+  .wtab { position: relative; display: flex; align-items: center; gap: 7px; flex: 0 1 auto; max-width: 200px; min-width: 116px; height: 38px; padding: 0 30px 0 9px; box-sizing: border-box; border-radius: 9px 9px 0 0; background: color-mix(in srgb, var(--panel) 45%, var(--bar)); box-shadow: inset 0 0 0 1px var(--sep); color: var(--soft); font-weight: 550; text-decoration: none; white-space: nowrap; letter-spacing: -0.003em; -webkit-user-drag: none; transition: background-color 180ms var(--fade), color 180ms var(--fade), box-shadow 180ms var(--fade); }
+  .wtab:hover { background: var(--panel); color: var(--fg); transition-duration: 70ms; }
+  .wtab[aria-current="true"], .wtab.sv.cur { background: var(--panel); color: var(--fg); box-shadow: inset 0 3px var(--accent), inset 0 1px 0 1px var(--sep); }
+  .wtab:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; }
   .wtab > .ti, .wchip > .ti { flex: none; display: flex; color: var(--faint); }
   .wtab > .ti svg, .wchip > .ti svg { width: 16px; height: 16px; }
-  .wtab:hover > .ti, .wtab[aria-current="true"] > .ti { color: var(--soft); }
+  .wtab > .ti { color: var(--soft); }
+  .wtab[aria-current="true"] > .ti, .wtab.sv.cur .wchip[aria-current="true"] > .ti { color: var(--accent); }
   .wtab .ti .sd, .wchip .ti .sd { box-shadow: 0 0 0 2px var(--bar); }
   .wtab[aria-current="true"] .ti .sd, .wtab.cur .ti .sd { box-shadow: 0 0 0 2px var(--panel); }
   .wtab .name, .wchip .name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
@@ -1240,12 +1239,13 @@ export const APP_HTML = /* html */ `<!doctype html>
   .wtab .sr, .wchip .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
   .wtab .wx, .wchip .wx { all: unset; position: absolute; right: 5px; top: 5px; display: inline-flex; align-items: center; justify-content: center; min-width: 20px; height: 20px; box-sizing: border-box; border-radius: 5px; color: var(--muted); opacity: 0; transform: scale(.8); transition: opacity 140ms var(--fade), transform 200ms var(--move), background-color 120ms var(--fade); }
   .wtab:hover .wx, .wtab .wx:focus-visible, .wchip:hover .wx { opacity: 1; transform: none; }
-  .wtab[aria-current="true"] .wx { opacity: .5; transform: none; }
+  .wtab > .wx { top: 9px; }
+  .wtab[aria-current="true"] .wx { opacity: .75; transform: none; }
   .wtab[aria-current="true"]:hover .wx { opacity: 1; }
   .wtab .wx:hover, .wchip .wx:hover { background: var(--press); color: var(--fg); }
   .wtab .wx.sure { opacity: 1; transform: none; padding: 0 6px; background: var(--warn-soft); color: var(--warn); font-size: 11.5px; font-weight: 500; }
   .wtab.needs { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--warn) 65%, transparent); }
-  .wtab.needs[aria-current="true"], .wtab.sv.cur.needs { box-shadow: var(--tab-on), inset 0 0 0 1.5px color-mix(in srgb, var(--warn) 75%, transparent); }
+  .wtab.needs[aria-current="true"], .wtab.sv.cur.needs { box-shadow: inset 0 3px var(--accent), inset 0 0 0 1.5px color-mix(in srgb, var(--warn) 75%, transparent); }
   /* A split view: one tab, its panes side by side inside it, the focused one brighter. */
   .wtab.sv { gap: 5px; padding: 0 3px; max-width: 380px; min-width: 200px; flex-shrink: .5; }
   .wchip { position: relative; display: flex; align-items: center; gap: 7px; flex: 0 1 auto; min-width: 0; height: 24px; padding: 0 24px 0 7px; box-sizing: border-box; border-radius: 6px; color: var(--soft); text-decoration: none; -webkit-user-drag: none; }
